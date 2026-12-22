@@ -1,10 +1,8 @@
 /**
- * ModalJobAiControls — compact provider/model/reasoning controls for ad hoc
- * job-submission dialogs.
+ * ModalJobAiControls — compact provider/model/reasoning controls for ad hoc job-submission dialogs.
  *
- * This intentionally mirrors NewChatArea's provider-first behavior so modal
- * jobs can share the same workspace-scoped provider defaults, effort-tier mode,
- * and legacy model + reasoning-effort fallback without copy-pasting composer
+ * This intentionally mirrors NewChatArea's provider-first behavior so modal jobs can share the same workspace-scoped
+ * provider defaults, effort-tier mode, and legacy model + reasoning-effort fallback without copy-pasting composer
  * state into each dialog.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -48,18 +46,11 @@ export interface UseModalJobAiSelectionOptions {
     workspaceId?: string;
     mode?: ChatModeForModel;
     initialSelection?: InitialModalJobAiSelection;
-    /**
-     * When set, overrides the locally-fetched provider list.
-     * Pass this when the available providers should come from a remote target server.
-     */
+    /** When set, overrides the locally-fetched provider list. */
     externalAgentProviders?: AgentSelectorProvider[];
     /** Exact server that supplied external catalogs; absent owners cannot open local settings. */
     configurationBaseUrl?: string;
-    /**
-     * When set, overrides the locally-fetched effort-tier map per provider.
-     * Key is the concrete provider id (e.g. 'copilot', 'codex'); value is the
-     * normalized tier map for that provider fetched from a remote target server.
-     */
+    /** When set, overrides the locally-fetched effort-tier map per provider. */
     externalEffortTierMap?: Partial<Record<string, LocalEffortTiersMap>>;
 }
 

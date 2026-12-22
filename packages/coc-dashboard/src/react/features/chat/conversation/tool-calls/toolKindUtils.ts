@@ -1,13 +1,4 @@
-/**
- * Tool-kind classification + metric extraction helpers used by the
- * "whisper-row" compact rendering variant. Pure, side-effect-free.
- *
- * Visual contract per reference design:
- *   - Each tool call renders as a flat row inside a tool-list:
- *       [kind pill]  [path / summary]  [metric]  [duration]  [chevron]
- *   - The kind pill is color-coded by tool category (read/grep/edit/shell/...).
- *   - The metric is a short result-derived stat (lines, hits, files, +N −M, ...).
- */
+/** Tool-kind classification + metric extraction helpers used by the "whisper-row" compact rendering variant. */
 
 import { normalizeToolName } from './toolNormalization';
 
@@ -79,10 +70,7 @@ export function getToolKindInfo(toolName: string): ToolKindInfo {
     }
 }
 
-/**
- * Tailwind class string for the kind pill, keyed off ToolKindClass.
- * Light + dark variants paired with reference design tokens.
- */
+/** Tailwind class string for the kind pill, keyed off ToolKindClass. */
 export const KIND_PILL_CLASSES: Record<ToolKindClass, string> = {
     read:  'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#5b4bdb]/20 dark:text-[#79c0ff]',
     grep:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
@@ -120,10 +108,7 @@ function formatCount(n: number): string {
     return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-/**
- * Extract a simple metric for the given tool. Best-effort, pure.
- * Returns plain text (no markup); rendering layer wraps add/del segments.
- */
+/** Extract a simple metric for the given tool. */
 export function getToolMetric(
     toolName: string,
     args: Record<string, any> | null,
@@ -187,11 +172,7 @@ export function getToolMetric(
     }
 }
 
-/**
- * Compact whisper-row metric for a shell call that classified into a semantic
- * family. Mirrors getToolMetric's shell branch but labels the count by family
- * (hits for Search, files for Files, lines for Read/Git). Pure, best-effort.
- */
+/** Compact whisper-row metric for a shell call that classified into a semantic family. */
 export function getSemanticShellMetric(
     metricKind: 'hits' | 'lines' | 'files',
     result: string | undefined,

@@ -1,13 +1,8 @@
 /**
- * diffDefinitionReturn — the way back from an Explorer file a diff's go to
- * definition opened.
+ * diffDefinitionReturn — the way back from an Explorer file a diff's go to definition opened.
  *
- * The diff and the Explorer tab live in unrelated subtrees (the diff is often
- * the panel's own Git tab, kept alive while hidden), so this is a small
- * cross-tree store keyed by panel scope and Explorer tab id. The Explorer tab
- * shows a "Back to <ref> · <file>" chip and the panel's Back key consults it
- * first; taking it re-selects the tab that hosted the diff and lets the diff
- * restore its file, side, cursor and scroll.
+ * The diff and the Explorer tab live in unrelated subtrees (the diff is often the panel's own Git tab, kept alive
+ * while hidden), so this is a small cross-tree store keyed by panel scope and Explorer tab id.
  */
 
 import { useSyncExternalStore } from 'react';

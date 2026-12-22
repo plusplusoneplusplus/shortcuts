@@ -1,13 +1,11 @@
 /**
  * RalphSubmitNode — single PR-submit node card for the workflow pane.
  *
- * Pure presentational. Renders a status dot, a header line
- * (`PR submit #N · STATUS`), and a status-dependent body: the PR link on a
- * completed submit, the failure reason on a failed one, progress copy
- * otherwise. When a `processId` is present and an `onSelect` handler is
- * supplied, the card is clickable and forwards that process id so the host
- * can open the submit chat in the detail pane. The card root is a `div`
- * (not a `button`) because a completed node nests a real `<a>` link.
+ * Pure presentational. Renders a status dot, a header line (`PR submit #N · STATUS`), and a status-dependent body:
+ * the PR link on a completed submit, the failure reason on a failed one, progress copy otherwise. When a `processId`
+ * is present and an `onSelect` handler is supplied, the card is clickable and forwards that process id so the host
+ * can open the submit chat in the detail pane. The card root is a `div` (not a `button`) because a completed node
+ * nests a real `<a>` link.
  */
 
 import type React from 'react';

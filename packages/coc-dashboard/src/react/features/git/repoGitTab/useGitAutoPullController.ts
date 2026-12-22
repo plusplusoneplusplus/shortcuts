@@ -1,17 +1,15 @@
 /**
  * useGitAutoPullController — the per-repo auto-pull setting and its server status.
  *
- * Auto-pull runs entirely on the server: it ticks whether or not a dashboard tab
- * is open, and the schedule survives a reload because the server anchors it on a
- * persisted `lastRunAt`. This hook is therefore a *reader* — it owns no timer and
- * never initiates a pull.
+ * Auto-pull runs entirely on the server: it ticks whether or not a dashboard tab is open, and the schedule survives a
+ * reload because the server anchors it on a persisted `lastRunAt`. This hook is therefore a *reader* — it owns no
+ * timer and never initiates a pull.
  *
  * It does two things:
- *   1. Writes the interval, still through the per-repo preferences PATCH (the
- *      preference remains the single place the setting is stored).
- *   2. Reads `GET /api/workspaces/:id/git/auto-pull` for the live schedule
- *      (`nextRunAt`) and the last run's outcome, refreshing on a slow poll so a
- *      pull that happened in the background becomes visible without a reload.
+ *   1. Writes the interval, still through the per-repo preferences PATCH (the preference remains the single place the
+ *      setting is stored).
+ *   2. Reads `GET /api/workspaces/:id/git/auto-pull` for the live schedule (`nextRunAt`) and the last run's outcome,
+ *      refreshing on a slow poll so a pull that happened in the background becomes visible without a reload.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -49,7 +47,7 @@ export interface UseGitAutoPullControllerReturn {
 export function useGitAutoPullController({
     workspaceId,
 }: UseGitAutoPullControllerOptions): UseGitAutoPullControllerReturn {
-    // AC-07: prefs and the status read target the selected clone's server.
+    // Prefs and the status read target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     const [autoPull, setAutoPullState] = useState<AutoPullSetting | undefined>(undefined);
@@ -89,9 +87,8 @@ export function useGitAutoPullController({
         return startLiveRead({ read: refreshStatus, everyMs: AUTO_PULL_STATUS_POLL_MS }).stop;
     }, [refreshStatus]);
 
-    // Persist an interval change per repo, then reflect it locally so the control
-    // shows the new value immediately; the server re-arms its timer from the
-    // preference change, so re-read the status once that has landed.
+    // Persist an interval change per repo, then reflect it locally so the control shows the new value immediately;
+    // the server re-arms its timer from the preference change, so re-read the status once that has landed.
     const setAutoPull = useCallback((next: AutoPullSetting) => {
         setAutoPullState(next);
         patchRepoPreferences(cloneClient, workspaceId, { autoPull: next })

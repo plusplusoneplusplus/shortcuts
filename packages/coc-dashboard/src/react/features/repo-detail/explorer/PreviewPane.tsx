@@ -1,22 +1,7 @@
 /**
-
- * PreviewPane — the Explorer's file preview: a full-bleed viewer plus a
- * floating close/save toolbar.
+ * PreviewPane — the Explorer's file preview: a full-bleed viewer plus a floating close/save toolbar.
  *
- * Composition only. `filePreviewIdentity` derives the exact file and its
- * transport/editability policy; `useFilePreviewSession` owns the buffer,
- * dirty/save/discard/reload transitions and the owner registrations;
- * `usePreviewModelAttachment` owns everything attached to the mounted Monaco
- * model. This component renders the viewer, toolbar, notices and badges.
- *
- * It is also the first host of language support (AC-02/AC-03). This is where the
- * decision is made that a blob is a *live repo document*: a real file in this
- * workspace, read whole, reachable on the workspace's own host. A trusted
- * absolute path, a truncated oversize file and a binary blob all stay ordinary
- * viewers with no document behind them. Once that decision is made and the
- * editor has a model, this is also where the model is moved onto its shadow
- * language and the Monaco language providers are registered over the document —
- * one registration per model, disposed with it.
+ * Composition only.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -69,21 +54,14 @@ export interface PreviewPaneProps extends FileBlameHostProps {
     markdownPreview?: boolean;
     /** Unified right-panel opt-in: an "Open in Explorer" action under the binary placeholder. */
     revealBinary?: boolean;
-    /**
-     * One-based line to scroll to and highlight once the content is loaded. Set
-     * when the file is opened from a content-search hit.
-     */
+    /** One-based line to scroll to and highlight once the content is loaded. */
     revealLine?: number;
     endLine?: number;
-    /**
-     * One-based column within `revealLine` for the cursor. A search hit leaves it
-     * unset; a language-server navigation supplies the target symbol's column.
-     */
+    /** One-based column within `revealLine` for the cursor. */
     revealColumn?: number;
     /**
-     * Changes whenever the owner navigated here again, even to the position
-     * already shown — a repeat pick of the same symbol. Nothing reads the
-     * value; it re-runs the editor's reveal so the line re-centres.
+     * Changes whenever the owner navigated here again, even to the position already shown — a repeat pick of the same
+     * symbol. Nothing reads the value; it re-runs the editor's reveal so the line re-centres.
      */
     revealNonce?: number;
     /**
@@ -101,39 +79,33 @@ export interface PreviewPaneProps extends FileBlameHostProps {
      */
     onDirtyChange?: (isDirty: boolean) => void;
     /**
-     * Hands the owner a way to save this buffer, so a tab-close prompt can write
-     * the file without the user re-visiting the tab (AC-04). Called with the save
-     * function while the buffer is editable, and with `null` when it stops being
-     * editable or unmounts. The function resolves `true` only when the write
-     * succeeded — a failed save leaves the buffer dirty and shows the error here.
+     * Hands the owner a way to save this buffer, so a tab-close prompt can write the file without the user
+     * re-visiting the tab. Called with the save function while the buffer is editable, and with `null` when it stops
+     * being editable or unmounts. The function resolves `true` only when the write succeeded — a failed save leaves
+     * the buffer dirty and shows the error here.
      */
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
     /**
-     * Notified whenever this buffer starts loading, fails, or settles (and with
-     * `'ready'` on unmount). Lets the owner mark the matching tab as loading or
-     * errored in the tab strip without reaching into the buffer (AC-05/AC-06).
+     * Notified whenever this buffer starts loading, fails, or settles (and with `'ready'` on unmount). Lets the owner
+     * mark the matching tab as loading or errored in the tab strip without reaching into the buffer.
      */
     onStatusChange?: (status: PreviewStatus) => void;
     /**
-     * Notified when the blob read fails with a 404 — the file no longer exists
-     * on disk. Lets an owner whose file list may be stale (e.g. the working-tree
-     * panel) react by refreshing instead of leaving a dead Retry loop.
+     * Notified when the blob read fails with a 404 — the file no longer exists on disk. Lets an owner whose file list
+     * may be stale (e.g. the working-tree panel) react by refreshing instead of leaving a dead Retry loop.
      */
     onNotFound?: () => void;
     /**
-     * Where a "go to definition" that lands in ANOTHER file should open. The
-     * surface that renders this pane owns its tab strip, so it is the one that
-     * opens or re-activates the target tab and passes the position back down as
-     * `revealLine` / `revealColumn`. A pane whose host sets no handler still
-     * navigates within its own file — Monaco does that itself — but a
-     * cross-file jump is declined, so nothing silently disappears.
+     * Where a "go to definition" that lands in ANOTHER file should open. The surface that renders this pane owns its
+     * tab strip, so it is the one that opens or re-activates the target tab and passes the position back down as
+     * `revealLine` / `revealColumn`. A pane whose host sets no handler still navigates within its own file — Monaco
+     * does that itself — but a cross-file jump is declined, so nothing silently disappears.
      */
     onNavigate?: (target: PreviewNavigateTarget) => void;
     /**
-     * Where a definition that lands OUTSIDE every workspace should open — a
-     * standard-library header, a dependency source. The target carries the
-     * host's opaque capability, never a path, and opens read-only. A host that
-     * sets no handler declines the jump rather than showing the user nothing.
+     * Where a definition that lands OUTSIDE every workspace should open — a standard-library header, a dependency
+     * source. The target carries the host's opaque capability, never a path, and opens read-only. A host that sets no
+     * handler declines the jump rather than showing the user nothing.
      */
     onNavigateExternal?: (target: PreviewExternalNavigateTarget) => void;
     /** Registers this file's live Monaco location capture/restore handle. */
@@ -146,9 +118,8 @@ export interface PreviewPaneProps extends FileBlameHostProps {
      */
     onModelShare?: (context: EditorModelMountContext | null) => void;
     /**
-     * Hands a host-rendered "Reload from disk" control its handler and busy
-     * state (and `null` on unmount). A host that sets it renders the button
-     * itself; without it the button sits in this pane's floating toolbar.
+     * Hands a host-rendered "Reload from disk" control its handler and busy state (and `null` on unmount). A host
+     * that sets it renders the button itself; without it the button sits in this pane's floating toolbar.
      */
     onReloadControlChange?: (control: FileReloadControl | null) => void;
 }

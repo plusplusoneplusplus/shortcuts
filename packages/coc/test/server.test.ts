@@ -14,7 +14,8 @@ import { createExecutionServer } from '../src/server/index';
 import { createRequestHandler, readJsonBody, sendJson } from '@plusplusoneplusplus/coc-server';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { Route } from '@plusplusoneplusplus/coc-server';
-import { DEFAULT_SKILLS_SETTINGS, type ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
 import { MY_WORK_WORKSPACE_ID } from '../src/server/workspaces/my-work-workspace';
 
 // ============================================================================

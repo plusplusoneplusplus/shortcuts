@@ -1,7 +1,6 @@
 /**
- * repoGroupChatRowLabels — presentation helpers for a repo group's aggregated chat
- * list (canvas option B): the plain repo prefix shown before member chat titles,
- * the Pinned section, and the per-row unread rule.
+ * repoGroupChatRowLabels — presentation helpers for a repo group's aggregated chat list (canvas option B): the plain
+ * repo prefix shown before member chat titles, the Pinned section, and the per-row unread rule.
  */
 import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
@@ -20,11 +19,7 @@ function shorten(name: string): string {
     return name.length > OWNER_PREFIX_MAX_LENGTH ? name.slice(0, OWNER_PREFIX_MAX_LENGTH - 1) + '…' : name;
 }
 
-/**
- * Owner labels keyed by workspace id. Group-owned chats get no prefix. Member
- * prefixes use compact registered names; collisions gain deterministic short
- * aliases, while full hover/focus labels include the workspace identity.
- */
+/** Owner labels keyed by workspace id. */
 export function buildRepoGroupOwnerLabels(
     sources: readonly RepoGroupChatSource[],
 ): Map<string, RepoGroupOwnerLabel> {
@@ -72,9 +67,8 @@ function pinTime(row: RepoGroupChatRow): number {
 }
 
 /**
- * Split loaded history into the Pinned section (newest pin first, like the repo
- * list; ties break on row identity) and the rest, which keeps the feed's global
- * latest-activity order.
+ * Split loaded history into the Pinned section (newest pin first, like the repo list; ties break on row identity) and
+ * the rest, which keeps the feed's global latest-activity order.
  */
 export function partitionPinnedRows(history: readonly RepoGroupChatRow[]): {
     pinned: RepoGroupChatRow[];

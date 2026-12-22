@@ -1,22 +1,18 @@
 /**
- * AC-04: the descriptor an inline canvas embed opens in the unified panel.
+ * The descriptor an inline canvas embed opens in the unified panel.
  *
- * A canvas embed is the one AC-04 entry point that had no open action at all —
- * `CanvasEmbed` renders the canvas inline inside the transcript, so there was
- * never a second surface to reroute. What it does carry is everything the
- * descriptor needs: the clone the canvas was fetched from and its title.
+ * A canvas embed is the one AC-04 entry point that had no open action at all — `CanvasEmbed` renders the canvas
+ * inline inside the transcript, so there was never a second surface to reroute.
  *
  * Two rules live here rather than in the component:
- *  - A canvas belongs to the chat it was embedded in, never to whichever chat
- *    happens to be selected when the click lands, so `chatId` is required and a
- *    missing one declines instead of filing an unowned workspace tab.
- *  - `ownerWorkspaceId` is the embed's own workspace — the clone whose canvas
- *    API served the bytes — while the panel's scope may be a repo group. When
- *    they differ the strip earns a repo label, which is why the workspace list
- *    is passed in.
+ *  - A canvas belongs to the chat it was embedded in, never to whichever chat happens to be selected when the click
+ *    lands, so `chatId` is required and a missing one declines instead of filing an unowned workspace tab.
+ *  - `ownerWorkspaceId` is the embed's own workspace — the clone whose canvas API served the bytes — while the
+ *    panel's scope may be a repo group. When they differ the strip earns a repo label, which is why the workspace
+ *    list is passed in.
  *
- * The descriptor itself is `canvasOpenInput`'s, shared with the "+" menu: two
- * ways of opening the same canvas must reach the same tab id.
+ * The descriptor itself is `canvasOpenInput`'s, shared with the "+" menu: two ways of opening the same canvas must
+ * reach the same tab id.
  */
 
 import { canvasOpenInput } from './unifiedPanelOpenMenuModel';
@@ -47,10 +43,7 @@ export interface CanvasEmbedTabInputArgs {
     workspaces?: readonly CanvasEmbedWorkspace[];
 }
 
-/**
- * The tab an embed's "open in panel" action files, or null when the embed
- * cannot name a canvas or a chat to own it.
- */
+/** The tab an embed's "open in panel" action files, or null when the embed cannot name a canvas or a chat to own it. */
 export function canvasEmbedTabInput(args: CanvasEmbedTabInputArgs): OpenUnifiedTabInput | null {
     const canvasId = args.canvasId.trim();
     if (canvasId === '') return null;

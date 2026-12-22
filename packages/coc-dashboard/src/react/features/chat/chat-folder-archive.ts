@@ -1,10 +1,8 @@
 /**
- * chat-folder-archive — pure helpers for "Archive all chats" on a folder (AC-09).
+ * chat-folder-archive — pure helpers for "Archive all chats" on a folder.
  *
- * Archiving is a *view* state in this list: a chat's membership row is never
- * touched, so an archived chat keeps its folder and unarchiving puts it right
- * back. All this module does is decide which of a folder's members an
- * archive-all should actually touch, and phrase the confirm and the undo toast.
+ * Archiving is a *view* state in this list: a chat's membership row is never touched, so an archived chat keeps its
+ * folder and unarchiving puts it right back.
  */
 
 /** What an "Archive all chats" on one folder would do, resolved before asking. */
@@ -12,8 +10,8 @@ export interface FolderArchiveTargets {
     /** Members that will be archived. */
     archivableIds: string[];
     /**
-     * Pinned members, deliberately skipped: pinning auto-unarchives a chat, so
-     * archiving one would immediately undo itself. The toast reports the count.
+     * Pinned members, deliberately skipped: pinning auto-unarchives a chat, so archiving one would immediately undo
+     * itself.
      */
     pinnedSkippedIds: string[];
     /** Members that are already archived — nothing to do for these. */
@@ -28,9 +26,8 @@ export interface ResolveFolderArchiveTargetsOptions {
 /**
  * Split a folder's members into what an archive-all touches, skips and ignores.
  *
- * Membership is read from the same `processId -> folderId` map the tree renders
- * from, so this covers every member of the folder in the workspace — not just
- * the ones the current tab happens to show.
+ * Membership is read from the same `processId -> folderId` map the tree renders from, so this covers every member of
+ * the folder in the workspace — not just the ones the current tab happens to show.
  */
 export function resolveFolderArchiveTargets(
     folderIdByProcess: ReadonlyMap<string, string>,
@@ -51,9 +48,8 @@ export function resolveFolderArchiveTargets(
 }
 
 /**
- * True when the menu item is worth offering. Everything already archived (or a
- * folder holding nothing but pinned rows) leaves nothing to archive, so the
- * item renders disabled rather than silently doing nothing.
+ * True when the menu item is worth offering. Everything already archived (or a folder holding nothing but pinned
+ * rows) leaves nothing to archive, so the item renders disabled rather than silently doing nothing.
  */
 export function canArchiveFolder(targets: FolderArchiveTargets): boolean {
     return targets.archivableIds.length > 0;

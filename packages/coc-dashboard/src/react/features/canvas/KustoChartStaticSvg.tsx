@@ -1,10 +1,9 @@
 /**
- * Hand-drawn SVG Kusto chart — the fallback renderer (AC-06).
+ * Hand-drawn SVG Kusto chart — the fallback renderer.
  *
- * This is the original chart implementation, kept intact: it has no dependency
- * on any chart library, so it always draws even when the vendored recharts
- * bundle cannot be fetched. `KustoChart.tsx` falls back to it when the runtime
- * loader rejects. It is static: no hover tooltip, no legend toggling, no zoom.
+ * This is the original chart implementation, kept intact: it has no dependency on any chart library, so it always
+ * draws even when the vendored recharts bundle cannot be fetched. `KustoChart.tsx` falls back to it when the runtime
+ * loader rejects.
  */
 
 import { useMemo } from 'react';

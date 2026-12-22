@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 
 /**
- * Returns the height (in px) that the virtual keyboard currently
- * occupies — i.e. the difference between `window.innerHeight` and
- * `visualViewport.height`.  Returns 0 on desktop / when the keyboard
- * is closed.
+ * Returns the height (in px) that the virtual keyboard currently occupies — i.e. the difference between
+ * `window.innerHeight` and `visualViewport.height`.
  */
 export function useVisualViewport(): number {
     const [keyboardHeight, setKeyboardHeight] = useState(0);

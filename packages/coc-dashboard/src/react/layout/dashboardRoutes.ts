@@ -1,17 +1,11 @@
 /**
  * dashboardRoutes — the SPA route registry.
  *
- * This module owns every pure route parser, canonicalizer, and hash builder for
- * the dashboard, plus `resolveDashboardRoute`, which turns one `location.hash`
- * into a single ordered list of typed {@link RouteEffect}s (state dispatches +
- * canonical navigations). The `Router` component reads the hash, builds a
- * {@link RouteContext}, calls `resolveDashboardRoute`, and hands the effects to
- * {@link applyRouteEffects} — so route recognition, legacy redirects, and stale-
- * selection clearing are one testable contract rather than an imperative
- * dispatcher.
- *
- * The parser/builder names are re-exported from `Router.tsx` for backward
- * compatibility with existing importers.
+ * This module owns every pure route parser, canonicalizer, and hash builder for the dashboard, plus
+ * `resolveDashboardRoute`, which turns one `location.hash` into a single ordered list of typed {@link RouteEffect}s
+ * (state dispatches + canonical navigations). The `Router` component reads the hash, builds a {@link RouteContext},
+ * calls `resolveDashboardRoute`, and hands the effects to {@link applyRouteEffects} — so route recognition, legacy
+ * redirects, and stale-selection clearing are one testable contract rather than an imperative dispatcher.
  */
 
 import { noteRestoredRoute } from './restoredRoute';
@@ -130,25 +124,11 @@ export function parseActivityDeepLink(hash: string): string | null {
 
 export { buildRepoGroupChatHash, parseRepoGroupChatDeepLink, type RepoGroupChatDeepLink } from './repoGroupChatLink';
 
-/** Parse a tasks deep-link: `#repos/{wsId}/tasks/{taskId}`. */
-export function parseTasksDeepLink(hash: string): string | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'tasks' && parts[3]) {
-        if (parts[3] === 'ralph') return null;
-        return decodeSegment(parts[3]);
-    }
-    return null;
-}
-
 /**
- * Parse a Ralph workflow deep-link:
- *   `#repos/{wsId}/(activity|chats|tasks)/ralph/{sessionId}`
- *   `#repos/{wsId}/(activity|chats|tasks)/ralph/{sessionId}/{filename}`
+ * Parse a Ralph workflow deep-link: `#repos/{wsId}/(activity|chats)/ralph/{sessionId}`
+ * `#repos/{wsId}/(activity|chats)/ralph/{sessionId}/{filename}`
  *
- * Returns `{ workspaceId, sessionId, fileName? }` when the hash matches,
- * `null` otherwise. The chat-surface segment is allowed to be either alias
- * (matches `parseActivityDeepLink`). A trailing slash after `{sessionId}` is
- * treated the same as the bare session URL.
+ * Returns `{ workspaceId, sessionId, fileName? }` when the hash matches, `null` otherwise.
  */
 export function parseRalphSessionDeepLink(
     hash: string,
@@ -157,7 +137,7 @@ export function parseRalphSessionDeepLink(
     if (
         parts[0] === 'repos' &&
         parts[1] &&
-        (parts[2] === 'chats' || parts[2] === 'activity' || parts[2] === 'tasks') &&
+        (parts[2] === 'chats' || parts[2] === 'activity') &&
         parts[3] === 'ralph' &&
         parts[4]
     ) {
@@ -173,11 +153,7 @@ export function parseRalphSessionDeepLink(
     return null;
 }
 
-/**
- * Parse a note deep-link: `#repos/{wsId}/notes/{path/segments}`.
- * Each path segment is decoded individually so embedded `/` delimiters
- * within segment names (encoded as `%2F`) are preserved correctly.
- */
+/** Parse a note deep-link: `#repos/{wsId}/notes/{path/segments}`. */
 export function parseNoteDeepLink(hash: string): string | null {
     const parts = hashSegments(hash);
     if (parts[0] === 'repos' && parts[1] && parts[2] === 'notes' && parts[3]) {
@@ -186,21 +162,12 @@ export function parseNoteDeepLink(hash: string): string | null {
     return null;
 }
 
-/**
- * Build a hash string for a note deep-link.
- * Each segment of the note path is URI-encoded individually.
- */
+/** Build a hash string for a note deep-link. */
 export function buildNoteHash(wsId: string, notePath: string): string {
     return repoHashBase(wsId) + '/notes/' + encodePath(notePath);
 }
 
-/**
- * The `/<tab>…` suffix of a repo sub-tab route. Git's detail is panel-owned
- * (the panel's own `coc://git` page tab carries its member and view) for
- * every workspace except My Work / My Life, whose Git tab is a page with no
- * commit/file deep link of its own — so, like every other plain tab, it falls
- * through to the bare `/git` suffix below.
- */
+/** The `/<tab>…` suffix of a repo sub-tab route. */
 export function buildRepoSubTabSuffix(
     tab: RepoSubTab,
     state: AppContextState,
@@ -213,7 +180,7 @@ export function buildRepoSubTabSuffix(
         if (!state.selectedNotePath) return '/notes';
         return '/notes/' + encodePath(state.selectedNotePath);
     }
-    if ((tab === 'chats' || tab === 'activity' || tab === 'tasks') && selectedTaskId) {
+    if ((tab === 'chats' || tab === 'activity') && selectedTaskId) {
         return '/' + tab + '/' + encodeSegment(selectedTaskId);
     }
     return '/' + tab;
@@ -285,9 +252,8 @@ export function parseAdminSubTab(hash: string): AdminSubTab | null {
 // ── Route resolution ──────────────────────────────────────────────────────────
 
 /**
- * Ambient context a route needs to resolve. `isSchedulesInSlide`
- * is a getter read lazily, exactly where the imperative dispatcher
- * read them (never for routes that do not depend on them).
+ * Ambient context a route needs to resolve. `isSchedulesInSlide` is a getter read lazily, exactly where the
+ * imperative dispatcher read them (never for routes that do not depend on them).
  */
 export interface RouteContext {
     queueState: QueueContextState;
@@ -313,10 +279,9 @@ export interface RouteResolution {
 }
 
 /**
- * Route segments that select a page the right panel owns for an ordinary
- * workspace: Notes/Settings (only My Work / My Life have them as real pages)
- * and Git, whose detail now lives in the panel's `coc://git` page tab for
- * every workspace except My Work / My Life, which keep a real Git page.
+ * Route segments that select a page the right panel owns for an ordinary workspace: Notes/Settings (only My Work / My
+ * Life have them as real pages) and Git, whose detail now lives in the panel's `coc://git` page tab for every
+ * workspace except My Work / My Life, which keep a real Git page.
  */
 function isWorkspacePanelOnlySegment(segment: string | undefined, next: string | undefined): boolean {
     if (segment === 'settings') return next !== 'display';
@@ -367,6 +332,11 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/' + resolveChatSubTab(), mode: 'replace' });
         return;
     }
+    // Old Plans tab links carried a task id: keep it, on the chat tab.
+    if (parts[2] === 'tasks') {
+        effects.push({ kind: 'navigate', hash: ['#repos', parts[1], resolveChatSubTab(), ...parts.slice(3)].join('/'), mode: 'replace' });
+        return;
+    }
     // A repo or group has no Notes/Settings page: both are right-panel tabs, so a
     // page selector lands on the workspace rather than selecting a hidden view.
     if (!isVirtualWorkspaceId(repoId) && isWorkspacePanelOnlySegment(parts[2], parts[3])) {
@@ -382,32 +352,26 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         effects.push({ kind: 'app', action: { type: 'RECORD_REPO_ROUTE_SUFFIX', repoId, suffix: '/' + parts.slice(2).join('/') } });
     }
     if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
-        // Explorer addresses the panel while chats stay visible. (A non-virtual
-        // `git` segment never reaches here: the redirect above already sent it
-        // to the workspace's chat tab, since Git is panel-owned for every
-        // workspace except My Work / My Life, which keep it as a real page.)
-        // When the schedules-in-slide flag is ON, schedule routes
-        // (#repos/{id}/schedules/...) live in the chat-list "Scheduled" slide +
-        // main pane, not the standalone Schedules sub-tab. Keep the chat surface
-        // mounted so RepoChatTab can host the schedule detail/editor. Flag OFF ⇒
-        // unchanged.
+        // Explorer addresses the panel while chats stay visible. (A non-virtual `git` segment never reaches here: the
+        // redirect above already sent it to the workspace's chat tab, since Git is panel-owned for every workspace
+        // except My Work / My Life, which keep it as a real page.) When the schedules-in-slide flag is ON, schedule
+        // routes (#repos/{id}/schedules/...) live in the chat-list "Scheduled" slide + main pane, not the standalone
+        // Schedules sub-tab.
         if (parts[2] === 'explorer' || (parts[2] === 'schedules' && ctx.isSchedulesInSlide())) {
             effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: resolveChatSubTab() } });
         } else {
             effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: parts[2] as RepoSubTab } });
         }
     }
-    // Schedule deep-link handling: #repos/{id}/schedules/{scheduleId}.
-    // `/schedules/new` is the create route (flag ON) — it carries no selected id,
-    // so treat it like the bare list route here.
+    // Schedule deep-link handling: #repos/{id}/schedules/{scheduleId}. `/schedules/new` is the create route (flag ON)
+    // — it carries no selected id, so treat it like the bare list route here.
     if (parts[2] === 'schedules' && parts[3] && parts[3] !== 'new') {
         effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCHEDULE', id: decodeSegment(parts[3]) } });
     } else if (parts[2] === 'schedules') {
         effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCHEDULE', id: null } });
     }
-    // Chats / activity deep-link handling — select task when ID present. Both URL
-    // segments are aliases for the chat surface (canonical key differs by layout
-    // mode). Parent-run sub-segments are owned by RepoChatTab detail panes.
+    // Chats / activity deep-link handling — select task when ID present. Both URL segments are aliases for the chat
+    // surface (canonical key differs by layout mode). Parent-run sub-segments are owned by RepoChatTab detail panes.
     if ((parts[2] === 'chats' || parts[2] === 'activity') && parts[3] === 'member' && isRepoGroupWorkspaceId(repoId)) {
         // Member selection belongs to the group view, never the group's queue.
         // Reserve incomplete member links too, so "member" cannot become a task id.
@@ -417,18 +381,9 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     } else if (parts[2] === 'chats' || parts[2] === 'activity') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
     }
-    // Tasks deep-link handling — select task when ID present. Skip parent-run
-    // sub-segments (handled by RepoChatTab).
-    if (parts[2] === 'tasks' && parts[3] && parts[3] !== 'ralph') {
-        effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: decodeSegment(parts[3]), repoId } });
-    } else if (parts[2] === 'tasks') {
-        effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
-    }
-    // Git for My Work / My Life is a real, page-level tab (`NotesGitTab`); it
-    // has no commit/file deep link of its own, so `SET_REPO_SUB_TAB` above is
-    // the whole story. Every other workspace's Git detail is panel-owned and
+    // Git for My Work / My Life is a real, page-level tab (`NotesGitTab`); it has no commit/file deep link of its
+    // own, so `SET_REPO_SUB_TAB` above is the whole story. Every other workspace's Git detail is panel-owned and
     // addressed by the panel's own `coc://git` page tab, not this hash.
-    // Explorer deep-link: #repos/{id}/explorer/{path}
     if (parts[2] === 'explorer' && parts[3]) {
         effects.push({ kind: 'app', action: { type: 'SET_EXPLORER_PATH', path: decodeSegment(parts.slice(3).join('/')) } });
     } else if (parts[2] === 'explorer') {
@@ -469,11 +424,9 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
 /**
  * Convert one `location.hash` value into an ordered list of typed effects.
  *
- * This is the single route-resolution contract: every legacy redirect, stale-
- * selection clear, and state dispatch that used to live inside the router's
- * imperative `handleHash` is expressed here as a `RouteEffect`, in the exact
- * order it previously ran. Pure and context-injected, so it is unit-testable
- * without a mounted router.
+ * This is the single route-resolution contract: every legacy redirect, stale-selection clear, and state dispatch that
+ * used to live inside the router's imperative `handleHash` is expressed here as a `RouteEffect`, in the exact order
+ * it previously ran. Pure and context-injected, so it is unit-testable without a mounted router.
  */
 export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): RouteResolution {
     const effects: RouteEffect[] = [];
@@ -537,9 +490,8 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
 }
 
 /**
- * Apply resolved route effects in order: state dispatches go to the app/queue
- * reducers; navigations canonicalize the URL. `replace` always runs (legacy
- * redirects); `replaceState` runs only when the hash actually changes.
+ * Apply resolved route effects in order: state dispatches go to the app/queue reducers; navigations canonicalize the
+ * URL. `replace` always runs (legacy redirects); `replaceState` runs only when the hash actually changes.
  */
 export function applyRouteEffects(
     effects: RouteEffect[],

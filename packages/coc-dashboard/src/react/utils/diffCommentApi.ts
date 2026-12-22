@@ -12,9 +12,7 @@ import type { UpdateDiffCommentRequest } from '../features/git/hooks/useDiffComm
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { commentsApi } from '../api/comments';
 
-// ============================================================================
-// Storage key
-// ============================================================================
+// ── Storage key ──
 
 /**
  * Compute SHA-256 storage key for a diff context.
@@ -34,17 +32,14 @@ export async function computeStorageKey(ctx: DiffCommentContext): Promise<string
         .join('');
 }
 
-// ============================================================================
-// Fetch helpers
-// ============================================================================
+// ── Fetch helpers ──
 
 /**
  * LIST the diff comments stored for a ref range (`oldRef`..`newRef`).
  *
- * Routed to the workspace's clone (AC-07) like the writes below. This one is
- * load-bearing: the list route does not resolve the workspace, so a remote
- * clone's id answers 200 with an EMPTY list on the local server instead of
- * failing — the UI would silently show "no comments".
+ * Routed to the workspace's clone like the writes below. This one is load-bearing: the list route does not resolve
+ * the workspace, so a remote clone's id answers 200 with an EMPTY list on the local server instead of failing — the
+ * UI would silently show "no comments".
  */
 export async function listDiffCommentsForRange(
     wsId: string,
@@ -62,8 +57,8 @@ export async function patchDiffComment(
     updates: UpdateDiffCommentRequest,
     client?: CocClient,
 ): Promise<DiffComment> {
-    // Route to the workspace's clone (AC-07): remote clones hit their own server,
-    // local/unknown ids resolve to the default origin (unchanged).
+    // Route to the workspace's clone: remote clones hit their own server, local/unknown ids resolve to the default
+    // origin (unchanged).
     return await commentsApi(client ?? getCocClientForWorkspace(wsId)).update(wsId, 'diff', storageKey, id, updates) as DiffComment;
 }
 

@@ -1,14 +1,13 @@
 /**
- * Inbox — threads that need you (an unanswered question) or failed in the
- * last day, plus what is working now, across every project on this computer.
+ * Inbox — threads that need you (an unanswered question) or failed in the last day, plus what is working now, across
+ * every project on this computer.
  *
  * Two sources, merged into one list:
  *   - this server's chats (`processes.summaries`), and
- *   - each local project's sandbox threads, read the same way its Threads
- *     panel reads them (`remote-chats`). Those threads may run on this
- *     computer or on a remote server, whose chats this server's process list
- *     never holds. A chat in a sandbox here that a project lists comes from
- *     the project's listing only, so it shows once, under the project's name.
+ *   - each local project's sandbox threads, read the same way its Threads panel reads them (`remote-chats`). Those
+ *     threads may run on this computer or on a remote server, whose chats this server's process list never holds. A
+ *     chat in a sandbox here that a project lists comes from the project's listing only, so it shows once, under the
+ *     project's name.
  */
 
 import { inboxProjects, inboxProjectsKey } from './projectStatus';
@@ -46,9 +45,8 @@ export interface InboxItem {
     state: ThreadState;
     activityAt?: string;
     /**
-     * The row's latest-message line, as the project's Threads panel shows it:
-     * a running thread's live status, else its latest reply (a finished
-     * thread's final answer). Empty when there is none.
+     * The row's latest-message line, as the project's Threads panel shows it: a running thread's live status, else
+     * its latest reply (a finished thread's final answer).
      */
     preview: string;
     /** Pull requests the thread opened, with their last known state (sandbox threads). */
@@ -97,12 +95,7 @@ export function sandboxWhere(link: SandboxThread): string {
     return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel || link.serverId}`;
 }
 
-/**
- * Inbox rows: needs-you first, then failed (last day), working, queued; newest
- * activity first within each. `summaries` may repeat a chat (two pages merged).
- * `projects` are local projects' sandbox listings: their threads use the
- * project's own states and Resolve marks, the same as its Threads panel.
- */
+/** Inbox rows: needs-you first, then failed (last day), working, queued; newest activity first within each. */
 export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.now(), projects: readonly ProjectSandboxThreads[] = []): InboxItem[] {
     const listedHere = new Set(projects.flatMap(p => p.links.filter(isLocalSandboxChat).map(link => link.workspaceId)));
     const items: InboxItem[] = [];
@@ -139,9 +132,8 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
 }
 
 /**
- * Each project's newest sandbox thread activity, finished and resolved threads
- * included (the Inbox keeps only rows that need a look). A Resolve mark is not
- * activity: only the thread's own times count.
+ * Each project's newest sandbox thread activity, finished and resolved threads included (the Inbox keeps only rows
+ * that need a look). A Resolve mark is not activity: only the thread's own times count.
  */
 export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map<string, string> {
     const out = new Map<string, string>();
@@ -173,9 +165,8 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
 }
 
 /**
- * The Inbox, refreshed while the page is visible and at once when `active`
- * turns on (the Inbox is opened). A project whose listing fails keeps its last
- * good one, so its rows don't flip to bare sandbox rows on a slow read.
+ * The Inbox, refreshed while the page is visible and at once when `active` turns on (the Inbox is opened). A project
+ * whose listing fails keeps its last good one, so its rows don't flip to bare sandbox rows on a slow read.
  */
 export interface InboxReadState {
     /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
@@ -253,11 +244,9 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
 const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
 
 /**
- * Where an Inbox row for a chat in one of this computer's sandboxes opens. The
- * chat's own workspace (`sandbox-<id>`) is not a project, so it opens as a
- * sandbox thread of the project that started it: the local project whose
- * sandbox chat links name that workspace. Links outlive the sandbox and need no
- * sandbox hosting. Null when no project links it.
+ * Where an Inbox row for a chat in one of this computer's sandboxes opens. The chat's own workspace (`sandbox-<id>`)
+ * is not a project, so it opens as a sandbox thread of the project that started it: the local project whose sandbox
+ * chat links name that workspace. Null when no project links it.
  */
 export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, projects: readonly ShellProject[]): Promise<string | null> {
     const workspaceId = summary.workspaceId ?? '';

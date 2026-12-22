@@ -1,9 +1,6 @@
 /**
- * VoiceDictationButton — composer mic button. Click to start recording, click
- * again to stop. While dictating, a live waveform of the mic level sits to
- * the left of the button. Text arrives while you speak: a live preview of the phrase
- * (`onPartial`) and each finished phrase (`onTranscript`). Hidden unless the
- * `voice.enabled` admin setting is on.
+ * VoiceDictationButton — composer mic button. Text arrives while you speak: a live preview of the phrase
+ * (`onPartial`) and each finished phrase (`onTranscript`). Hidden unless the `voice.enabled` admin setting is on.
  */
 
 import { useContext, useEffect, useRef, type MutableRefObject } from 'react';
@@ -48,8 +45,7 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
     const onActiveChangeRef = useRef(onActiveChange);
     onActiveChangeRef.current = onActiveChange;
     useEffect(() => { onActiveChangeRef.current?.(active); }, [active]);
-    // Only the first mount may auto-start; a later re-render must not restart
-    // a recording the user stopped.
+    // Only the first mount may auto-start; a later re-render must not restart a recording the user stopped.
     const autoStartedRef = useRef(false);
     useEffect(() => {
         if (!autoStart || !enabled || autoStartedRef.current) return;
@@ -57,9 +53,8 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
         void start();
     }, [autoStart, enabled, start]);
     const toastCtx = useContext(ToastContext);
-    // The toast context value changes whenever the toast list does, so it must
-    // not be an effect dependency: that re-fired this effect after every toast
-    // and popped the same error forever. Toast once per failed attempt.
+    // The toast context value changes whenever the toast list does, so it must not be an effect dependency: that
+    // re-fired this effect after every toast and popped the same error forever. Toast once per failed attempt.
     const addToastRef = useRef(toastCtx?.addToast);
     addToastRef.current = toastCtx?.addToast;
     useEffect(() => {

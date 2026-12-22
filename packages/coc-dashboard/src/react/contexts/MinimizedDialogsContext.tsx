@@ -1,10 +1,9 @@
 /**
  * MinimizedDialogsContext — centralized manager for minimized dialog pills.
  *
- * Instead of each dialog rendering its own `fixed bottom-4 right-4` pill
- * (which causes overlaps when multiple dialogs are minimized), dialogs
- * register their minimized state here and the {@link MinimizedDialogsTray}
- * renders them as a non-overlapping vertical stack in the bottom-right.
+ * Instead of each dialog rendering its own `fixed bottom-4 right-4` pill (which causes overlaps when multiple dialogs
+ * are minimized), dialogs register their minimized state here and the {@link MinimizedDialogsTray} renders them as a
+ * non-overlapping vertical stack in the bottom-right.
  */
 
 import { createContext, useContext, useCallback, useMemo, useRef, useState, useEffect, type ReactNode } from 'react';

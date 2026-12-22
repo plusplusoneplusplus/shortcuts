@@ -1,27 +1,22 @@
 /**
- * Explorer selections as unified-panel file tabs (AC-04).
+ * Explorer selections as unified-panel file tabs.
  *
- * With the unified panel on, an Explorer mounted inside it is a NAVIGATOR: a
- * file it opens becomes a tab in the panel's own strip rather than a buffer in
- * a second, nested editor. This module is the translation — Explorer's
- * `{ path, name, line? }` into the descriptor the panel files.
+ * With the unified panel on, an Explorer mounted inside it is a NAVIGATOR: a file it opens becomes a tab in the
+ * panel's own strip rather than a buffer in a second, nested editor.
  *
  * Two things it has to get right that the "+" menu's `fileOpenInput` does not:
  *
- *  - A trusted absolute path (`ExactOpen`'s `__trusted__:` form) is NOT a
- *    repo-relative path and must reach `PreviewPane` byte-identical — the same
- *    prefix test is what makes it read an absolute file. Normalizing it would
- *    mangle a Windows path (`__trusted__:C:\x` -> `.../C:/x`), so trusted paths
- *    pass through untouched and take their label from the absolute name.
- *  - Trusted absolute paths remain byte-identical so `PreviewPane` can apply its
- *    own trusted-path guard and omit the write route.
+ *  - A trusted absolute path (`ExactOpen`'s `__trusted__:` form) is NOT a repo-relative path and must reach
+ *    `PreviewPane` byte-identical — the same prefix test is what makes it read an absolute file. Normalizing it would
+ *    mangle a Windows path (`__trusted__:C:\x` -> `.../C:/x`), so trusted paths pass through untouched and take their
+ *    label from the absolute name.
+ *  - Trusted absolute paths remain byte-identical so `PreviewPane` can apply its own trusted-path guard and omit the
+ *    write route.
  *
- * Explorer's preview/pinned distinction is honored, but not here: this builder
- * returns the descriptor and the *caller* decides which slot it lands in.
- * `UnifiedRightPanel.openTreeFile` sends a single click (`preview: true`) to
- * the panel's one replaceable preview slot and everything else to a permanent
- * tab (AC-03), so `options.preview` reaches this function only to be ignored —
- * a preview tab and a permanent tab describe the same resource identically.
+ * Explorer's preview/pinned distinction is honored, but not here: this builder returns the descriptor and the
+ * *caller* decides which slot it lands in. `UnifiedRightPanel.openTreeFile` sends a single click (`preview: true`) to
+ * the panel's one replaceable preview slot and everything else to a permanent tab, so `options.preview` reaches this
+ * function only to be ignored — a preview tab and a permanent tab describe the same resource identically.
  */
 
 import { TRUSTED_PATH_PREFIX, fileName as trustedFileName } from '../explorer/ExactOpen';

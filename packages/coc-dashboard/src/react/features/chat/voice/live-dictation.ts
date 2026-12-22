@@ -1,7 +1,6 @@
 /**
- * Pieces of live dictation that need no browser audio APIs, so they can be
- * unit-tested: splitting the microphone stream into phrases at pauses, and
- * replacing the live (still changing) words at the end of the draft.
+ * Pieces of live dictation that need no browser audio APIs, so they can be unit-tested: splitting the microphone
+ * stream into phrases at pauses, and replacing the live (still changing) words at the end of the draft.
  */
 
 import { mergeChunks } from './wav-encoder';
@@ -25,9 +24,8 @@ export function rms(chunk: Float32Array): number {
 export const LEVELS_PER_CHUNK = 2;
 
 /**
- * Height of a waveform bar, 0 to 1, for a slice's RMS level. Silence is 0
- * (drawn as a dot); speech maps on a log scale from -40 dB to -10 dB, never
- * below 0.15 so quiet speech still shows a bar.
+ * Height of a waveform bar, 0 to 1, for a slice's RMS level. Silence is 0 (drawn as a dot); speech maps on a log
+ * scale from -40 dB to -10 dB, never below 0.15 so quiet speech still shows a bar.
  */
 export function levelBar(level: number): number {
     if (!(level >= SILENCE_RMS)) return 0;
@@ -44,9 +42,8 @@ export function chunkLevels(chunk: Float32Array): number[] {
 }
 
 /**
- * Collects microphone chunks for the phrase being spoken. `push` returns true
- * when the phrase has ended (a pause after speech, or the length cap); the
- * caller then `take`s it.
+ * Collects microphone chunks for the phrase being spoken. `push` returns true when the phrase has ended (a pause
+ * after speech, or the length cap); the caller then `take`s it.
  */
 export class PhraseSegmenter {
     private chunks: Float32Array[] = [];
@@ -106,10 +103,8 @@ export class PhraseSegmenter {
 }
 
 /**
- * Replace the live words at the end of `draft`. `prevSuffix` is what the last
- * call appended (including its separating space). If the draft no longer ends
- * with it (the user edited the end), the new words are appended instead.
- * Returns the new draft and the suffix to pass next time.
+ * Replace the live words at the end of `draft`. If the draft no longer ends with it (the user edited the end), the
+ * new words are appended instead.
  */
 export function replaceLiveText(draft: string, prevSuffix: string, text: string): { draft: string; suffix: string } {
     const base = prevSuffix && draft.endsWith(prevSuffix) ? draft.slice(0, draft.length - prevSuffix.length) : draft;

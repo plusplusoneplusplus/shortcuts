@@ -1,17 +1,14 @@
 /**
  * useExplorerLiveUpdates — keeps a mounted File Explorer in step with disk.
  *
- * Live path: the owning server's native watcher pushes the directories that
- * changed (see explorerLiveSync); `refreshDirs` re-reads just those. A change
- * the server cannot localize, or a reconnect, triggers `refreshAll`.
+ * Live path: the owning server's native watcher pushes the directories that changed (see explorerLiveSync);
+ * `refreshDirs` re-reads just those. A change the server cannot localize, or a reconnect, triggers `refreshAll`.
  *
- * Fallback: while the server is not live (no native watcher, socket down,
- * unresolved owner) the tree polls `refreshAll` every {@link EXPLORER_POLL_MS}
- * while the page is visible. Either way, returning to the window refreshes.
+ * Fallback: while the server is not live (no native watcher, socket down, unresolved owner) the tree polls
+ * `refreshAll` every {@link EXPLORER_POLL_MS} while the page is visible.
  *
- * Refreshes never overlap: changes that arrive while one runs are merged and
- * applied once it finishes, so an older response can never land last. The next
- * one waits {@link EXPLORER_RELOAD_GAP_MS} after the last, so a reload that
+ * Refreshes never overlap: changes that arrive while one runs are merged and applied once it finishes, so an older
+ * response can never land last. The next one waits {@link EXPLORER_RELOAD_GAP_MS} after the last, so a reload that
  * itself stirs the watcher cannot chain into an endless loop.
  */
 

@@ -1,10 +1,9 @@
 /**
  * useCanvasExport — copy / download / save-to-Notes / export-as-HTML.
  *
- * Export state is deliberately separate from edit + save state: an export
- * failure must never look like a failed save. The browser-only primitives
- * (clipboard write, blob download) are injectable so the transitions can be
- * unit-tested without a real download.
+ * Export state is deliberately separate from edit + save state: an export failure must never look like a failed save.
+ * The browser-only primitives (clipboard write, blob download) are injectable so the transitions can be unit-tested
+ * without a real download.
  */
 
 import { useCallback, useState } from 'react';
@@ -106,17 +105,14 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         }
     }, [workspaceId, flashExportStatus]);
 
-    // Export the canvas as a single self-contained, portable HTML file (rendered,
-    // images inlined, diagrams pre-rasterized — see the html-export/ pipeline).
-    // The orchestrator never throws; the extra try/catch guarantees the panel
-    // stays mounted even if building the browser deps ever fails.
+    // Export the canvas as a single self-contained, portable HTML file (rendered, images inlined, diagrams
+    // pre-rasterized — see the html-export/ pipeline). The orchestrator never throws; the extra try/catch guarantees
+    // the panel stays mounted even if building the browser deps ever fails.
     const exportHtml = useCallback(async () => {
         const current = canvasRef.current;
         if (!current) return;
-        // Kusto canvases are interactive (live query + table/chart) and
-        // have no meaningful static-HTML snapshot — not HTML-exportable.
-        // HTML pages are already HTML (Download file), and images have no
-        // document body to export.
+        // Kusto canvases are interactive (live query + table/chart) and have no meaningful static-HTML snapshot — not
+        // HTML-exportable.
         const type = canvasTypeOf(current);
         if (type === 'kusto' || type === 'copilot-extension' || type === 'html' || type === 'image') return;
         setExportOpen(false);

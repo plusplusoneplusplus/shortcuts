@@ -1,7 +1,5 @@
 /**
- * useAllCommitComments — every diff comment of one commit across all of its
- * files, plus the commit-level AI actions. Reading, CRUD, live refresh and the
- * copy-all prompt come from the shared `useReviewComments`.
+ * useAllCommitComments — every diff comment of one commit across all of its files, plus the commit-level AI actions.
  */
 
 import { useState, useCallback, useRef } from 'react';
@@ -14,9 +12,7 @@ import { useReviewComments } from './useReviewComments';
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
 
-// ============================================================================
-// Return type
-// ============================================================================
+// ── Return type ──
 
 export interface UseAllCommitCommentsReturn {
     comments: DiffComment[];
@@ -37,9 +33,7 @@ export interface UseAllCommitCommentsReturn {
     copyAllCommentsAsPrompt: () => Promise<void>;
 }
 
-// ============================================================================
-// Hook
-// ============================================================================
+// ── Hook ──
 
 /** Poll a queued task until it completes or fails. */
 async function pollTaskResult<T>(client: CocClient, taskId: string, timeoutMs = 180_000): Promise<T> {
@@ -70,9 +64,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
     const commentsRef = useRef<DiffComment[]>(comments);
     commentsRef.current = comments;
 
-    // ------------------------------------------------------------------
-    // resolveWithAI — commit-level batch resolve via AI
-    // ------------------------------------------------------------------
+    // ── resolveWithAI — commit-level batch resolve via AI ──
 
     const resolveWithAI = useCallback(async (userContext?: string, skills?: string[]) => {
         setResolving(true);
@@ -90,9 +82,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
         }
     }, [wsId, hash, cloneClient, fetchComments]);
 
-    // ------------------------------------------------------------------
-    // fixWithAI — resolve a single comment via AI
-    // ------------------------------------------------------------------
+    // ── fixWithAI — resolve a single comment via AI ──
 
     const fixWithAI = useCallback(async (id: string, userContext?: string, skills?: string[]) => {
         const comment = commentsRef.current.find(c => c.id === id);
@@ -116,9 +106,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
         }
     }, [wsId, cloneClient, fetchComments]);
 
-    // ------------------------------------------------------------------
-    // clearAiError
-    // ------------------------------------------------------------------
+    // ── clearAiError ──
 
     const clearAiError = useCallback((id: string) => {
         setAiErrors(prev => { const m = new Map(prev); m.delete(id); return m; });

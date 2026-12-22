@@ -1,10 +1,7 @@
 /**
- * Skills and skill folders on ExtensionService (EXTENSION_KIND_SKILL and
- * EXTENSION_KIND_SKILL_FOLDER) for one repo, or globally when `repoId` is
- * empty. Calls go to the server behind the client the caller holds, so a
- * remote clone's skills are read and changed on the server that owns it.
- * Answers become the dashboard's skill models (`SkillInfo`, `DiscoveredSkill`,
- * `EffectiveSkillPath`, ...).
+ * Skills and skill folders on ExtensionService (EXTENSION_KIND_SKILL and EXTENSION_KIND_SKILL_FOLDER) for one repo,
+ * or globally when `repoId` is empty. Calls go to the server behind the client the caller holds, so a remote clone's
+ * skills are read and changed on the server that owns it.
  */
 
 import {

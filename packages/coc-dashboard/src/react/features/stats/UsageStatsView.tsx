@@ -213,9 +213,8 @@ export function UsageStatsView() {
     const [days, setDays] = useState<number | undefined>(30);
     const { data, loading, error, reload } = useTokenUsageStats(days);
 
-    // A malformed/empty response (e.g. `{}` with no `entries`) must not crash the
-    // render — normalise to a nullable array and gate every entries-dependent
-    // branch on it instead of on `data` truthiness.
+    // A malformed/empty response (e.g. `{}` with no `entries`) must not crash the render — normalise to a nullable
+    // array and gate every entries-dependent branch on it instead of on `data` truthiness.
     const entries = data?.entries ?? null;
     const grandTotal = entries ? sumUsage(entries) : null;
 

@@ -62,9 +62,8 @@ async function readStatus(source: SandboxUsageSource): Promise<GetSandboxCapacit
 }
 
 /**
- * Polls each server's sandbox status (`SandboxService.GetSandboxCapacity`)
- * every 30 s. Servers that fail keep an `error` entry so the page can show
- * "—" instead of a stale number.
+ * Polls each server's sandbox status (`SandboxService.GetSandboxCapacity`) every 30 s. Servers that fail keep an
+ * `error` entry so the page can show "—" instead of a stale number.
  */
 export function useServerSandboxUsage(sources: SandboxUsageSource[]): Record<string, SandboxUsage> {
     const [usage, setUsage] = useState<Record<string, SandboxUsage>>({});

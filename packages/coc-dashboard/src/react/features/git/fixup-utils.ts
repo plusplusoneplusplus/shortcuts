@@ -1,9 +1,8 @@
 /**
  * Fixup/squash/amend commit detection and visual grouping utilities.
  *
- * Parses commit subjects to detect `fixup!`, `squash!`, and `amend!` prefixes,
- * matches fixups to their nearest earlier target commit, and assigns rotating
- * color slots so the UI can render color-coded group indicators.
+ * Parses commit subjects to detect `fixup!`, `squash!`, and `amend!` prefixes, matches fixups to their nearest
+ * earlier target commit, and assigns rotating color slots so the UI can render color-coded group indicators.
  */
 
 /** Minimal commit shape needed by the fixup grouping logic. */
@@ -77,10 +76,8 @@ const PILL_LABELS: Record<FixupType, string> = {
 // ── Parsing ────────────────────────────────────────────────────────────────
 
 /**
- * Attempt to parse a commit subject as a fixup/squash/amend commit.
- * Returns `null` if the subject is not a fixup-style commit.
- *
- * Handles nested prefixes: "fixup! fixup! X" → targetSubject = "X", type = "fixup".
+ * Attempt to parse a commit subject as a fixup/squash/amend commit. Returns `null` if the subject is not a
+ * fixup-style commit.
  */
 export function parseFixupSubject(subject: string): ParsedFixup | null {
     const match = FIXUP_RE.exec(subject);
@@ -110,12 +107,8 @@ export function parseFixupSubject(subject: string): ParsedFixup | null {
 /**
  * Build fixup group mappings from a list of commits.
  *
- * For each fixup commit, finds the **nearest earlier** commit whose subject
- * exactly matches the unwrapped target subject. Color slots are assigned
- * incrementally and wrap around after 6.
- *
- * Commits with no matching target in the list are silently skipped (they
- * render normally without any fixup treatment).
+ * Commits with no matching target in the list are silently skipped (they render normally without any fixup
+ * treatment).
  */
 export function buildFixupGroups(commits: readonly FixupCommitInput[]): FixupGroupMap {
     const targetGroups = new Map<string, FixupGroupTarget>();

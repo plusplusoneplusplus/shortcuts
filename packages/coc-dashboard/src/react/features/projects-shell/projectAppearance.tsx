@@ -1,9 +1,7 @@
 /**
- * projectAppearance — the icons and colors a project can pick, like the
- * Claude app's project icon picker. The server stores only the keys
- * (`group.json` `icon` / `color`, listed as `projectIcon` / `projectColor`);
- * what each key draws lives here. Keys are stored, so never rename or
- * remove one; add new ones only (the iOS app mirrors these lists).
+ * projectAppearance — the icons and colors a project can pick, like the Claude app's project icon picker. The server
+ * stores only the keys (`group.json` `icon` / `color`, listed as `projectIcon` / `projectColor`); what each key draws
+ * lives here. Keys are stored, so never rename or remove one; add new ones only (the iOS app mirrors these lists).
  */
 
 import { cn } from '../../ui';

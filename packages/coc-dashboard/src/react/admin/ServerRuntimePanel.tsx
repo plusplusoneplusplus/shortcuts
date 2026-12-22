@@ -1,10 +1,9 @@
 /**
- * ServerRuntimePanel — the admin Server tab: runtime metadata, display-name
- * save, and the rebuild-and-restart lifecycle control.
+ * ServerRuntimePanel — the admin Server tab: runtime metadata, display-name save, and the rebuild-and-restart
+ * lifecycle control.
  *
- * Restart state is owned by `useServerRuntime` in the host (the sidebar shares
- * the same restart action). The desktop-shell guard hides the restart row here
- * because exit-75 restart has no supervisor in the Electron shell.
+ * Restart state is owned by `useServerRuntime` in the host (the sidebar shares the same restart action). The
+ * desktop-shell guard hides the restart row here because exit-75 restart has no supervisor in the Electron shell.
  */
 import { Spinner } from '../ui';
 import { AdminRow, SourceBadge } from './adminControls';
@@ -134,9 +133,8 @@ export function ServerRuntimePanel({
                     </div>
                 </header>
                 <div className="ar-card-body">
-                    {/* Hidden in the Electron desktop shell: exit-75 restart has no
-                        supervisor there, so the server never comes back. Drop the
-                        whole row rather than leave an empty one. */}
+                    {/* Hidden in the Electron desktop shell: exit-75 restart has no supervisor there, so the server
+                        never comes back. Drop the whole row rather than leave an empty one. */}
                     {!isDesktop && (
                         <AdminRow
                             name="Rebuild & restart"

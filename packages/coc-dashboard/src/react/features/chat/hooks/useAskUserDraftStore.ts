@@ -1,8 +1,7 @@
 /**
  * localStorage-backed draft persistence for active ask_user batches.
  *
- * Drafts are scoped by process id and batch id so different chats/repos cannot
- * leak answers into one another.
+ * Drafts are scoped by process id and batch id so different chats/repos cannot leak answers into one another.
  */
 
 import { isRecord } from '../../../utils/typeGuards';

@@ -1,18 +1,13 @@
 /**
- * ReplaceRow — the Search view's replace surface (goal §2.2), shaped like VS
- * Code's: a chevron spanning both rows on the left, the query box on the top
- * row, and the replace field revealed underneath it.
+ * ReplaceRow — the Search view's replace surface (goal §2.2), shaped like VS Code's: a chevron spanning both rows on
+ * the left, the query box on the top row, and the replace field revealed underneath it.
  *
- * It takes the query row as `children` rather than sitting beside it, because
- * the chevron is one control for *both* rows — pinning it next to the query box
- * and rendering the replace field somewhere else would need the two to agree on
- * an indent they cannot see.
+ * It takes the query row as `children` rather than sitting beside it, because the chevron is one control for *both*
+ * rows — pinning it next to the query box and rendering the replace field somewhere else would need the two to agree
+ * on an indent they cannot see.
  *
- * The chevron is drawn *into* the gutter both fields leave for it rather than
- * in a flex column of its own: a column would indent the whole search surface
- * by its own width, which a 250px sidebar cannot spare.
- *
- * Purely presentational: the panel owns the state and does the writing.
+ * The chevron is drawn *into* the gutter both fields leave for it rather than in a flex column of its own: a column
+ * would indent the whole search surface by its own width, which a 250px sidebar cannot spare.
  */
 
 import type { ReactNode } from 'react';
@@ -27,9 +22,8 @@ export interface ReplaceRowProps {
     expanded: boolean;
     onToggleExpanded: () => void;
     /**
-     * Set when replacing is impossible for the current query — a multi-line
-     * query, which the endpoint rejects outright. The field stays visible but
-     * inert, with this as the explanation, so the reason is never a mystery.
+     * Set when replacing is impossible for the current query — a multi-line query, which the endpoint rejects
+     * outright. The field stays visible but inert, with this as the explanation, so the reason is never a mystery.
      */
     disabledReason?: string;
     /** Prefix for every `data-testid`, matching the SearchBar's convention. */

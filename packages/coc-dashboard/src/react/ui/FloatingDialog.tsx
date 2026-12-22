@@ -53,18 +53,15 @@ export interface FloatingDialogProps {
     /** Maximum height in px when resizable (unconstrained by default). */
     maxHeight?: number;
     /**
-     * When true, removes default `p-6 gap-4` padding from the panel and makes the content area
-     * fill all available space (`flex-1 min-h-0`). Use when children need to fill the dialog height
-     * (e.g. a full-height chat view).
+     * When true, removes default `p-6 gap-4` padding from the panel and makes the content area fill all available
+     * space (`flex-1 min-h-0`).
      */
     noPadding?: boolean;
     /** Optional id applied to the close (×) button for test selection. */
     closeButtonId?: string;
     /**
-     * When provided, replaces the built-in header entirely. Receives the mouseDown handler
-     * needed for drag support so the consumer can attach it to their custom header element.
-     * When this prop is set, `title`, `onMinimize`, `disableClose`, and `closeButtonId` have
-     * no effect on the header (the consumer owns all header UI).
+     * When provided, replaces the built-in header entirely. Receives the mouseDown handler needed for drag support so
+     * the consumer can attach it to their custom header element.
      */
     renderHeader?: (dragProps: { onMouseDown: (e: React.MouseEvent) => void }) => ReactNode;
     /** When true, the dialog fills the entire viewport and resize handles are hidden. */
@@ -76,9 +73,8 @@ export interface FloatingDialogProps {
 /**
  * FloatingDialog — a draggable, optionally resizable fixed-position panel with no backdrop overlay.
  *
- * Renders via a React portal into document.body. The rest of the page remains
- * fully interactive behind it. Use instead of Dialog on desktop/tablet to avoid
- * the dark overlay blocking the rest of the UI.
+ * Renders via a React portal into document.body. The rest of the page remains fully interactive behind it. Use
+ * instead of Dialog on desktop/tablet to avoid the dark overlay blocking the rest of the UI.
  */
 export function FloatingDialog({
     open,

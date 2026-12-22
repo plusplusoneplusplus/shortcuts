@@ -1,12 +1,10 @@
 /**
  * UnifiedGitTab — the body of a workspace's Git tab.
  *
- * An empty host: `RepoGitTab` owns the git selection and portals its
- * `RepoGitDetailPane` in here (see `unifiedGitTabHost.ts`), so the diff views,
- * toolbars, comments, and navigation are exactly the ones the middle pane used
- * to show. The node is published by panel scope while this tab is mounted,
- * together with the tab's dirty/save callbacks so an edited diff guards the
- * tab close.
+ * An empty host: `RepoGitTab` owns the git selection and portals its `RepoGitDetailPane` in here (see
+ * `unifiedGitTabHost.ts`), so the diff views, toolbars, comments, and navigation are exactly the ones the middle pane
+ * used to show. The node is published by panel scope while this tab is mounted, together with the tab's dirty/save
+ * callbacks so an edited diff guards the tab close.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -55,9 +53,8 @@ export function UnifiedGitTab({ scopeWorkspaceId, onDirtyChange, onRegisterSave,
     useEffect(() => {
         const node = nodeRef.current;
         if (!node) return;
-        // Git detail is a React portal owned by the left Git list. A native
-        // capture listener follows its DOM host even when React events bubble
-        // through that other tree or a diff stops propagation.
+        // Git detail is a React portal owned by the left Git list. A native capture listener follows its DOM host
+        // even when React events bubble through that other tree or a diff stops propagation.
         const onMouseDown = (event: MouseEvent) => {
             if (event.button !== 0 || node.offsetParent === null || !(event.target instanceof Element)) return;
             const control = event.target.closest(

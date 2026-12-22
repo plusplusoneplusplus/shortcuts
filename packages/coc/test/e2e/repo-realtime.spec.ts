@@ -6,12 +6,8 @@
  * internally and the SPA client reacts by re-fetching and re-rendering.
  */
 
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
-import { seedWorkspace, seedProcess, patchProcess, request } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
+import { test, expect } from './fixtures/server-fixture';
+import { seedWorkspace, seedProcess, patchProcess } from './fixtures/seed';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
 
 // ================================================================
@@ -51,49 +47,7 @@ test.describe('Repo real-time: stats badge', () => {
 });
 
 // ================================================================
-// 8.2 — tasks-changed refreshes task list
-// ================================================================
-
-test.describe('Repo real-time: task list', () => {
-    test('tasks-changed refreshes task list', async ({ page, serverUrl, dataDir }) => {
-        // Create a real repo fixture with tasks
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rt-tasks-'));
-        const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(getTaskRoot(dataDir, 'ws-rt-tasks'));
-
-        try {
-            // Register workspace pointing to the real repo (triggers TaskWatcher auto-watch)
-            await seedWorkspace(serverUrl, 'ws-rt-tasks', 'rt-tasks-repo', repoDir);
-
-            // Navigate straight to the Tasks sub-tab for the seeded workspace.
-            await gotoWorkspace(page, serverUrl, 'ws-rt-tasks', 'tasks');
-            await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
-
-            // Wait for initial tasks to finish loading — fixture includes "task-a"
-            await expect(page.locator('[data-testid="task-tree"]')).toContainText('task-a', {
-                timeout: 15000,
-            });
-
-            // Create a new task file over FileService (triggers file write → TaskWatcher → WS broadcast)
-            const createBody = JSON.stringify({ root: { kind: 'ROOT_KIND_TASKS', id: 'ws-rt-tasks' }, path: 'realtime-new-task.md' });
-            await request(`${serverUrl}/rpc/coc.v1.FileService/CreateFile`, {
-                method: 'POST',
-                body: createBody,
-                headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(createBody)) },
-            });
-
-            // Task tree should re-render with the new task visible (no page refresh)
-            await expect(page.locator('[data-testid="task-tree"]')).toContainText('realtime-new-task', {
-                timeout: 10000,
-            });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-});
-
-// ================================================================
-// 8.3 — Process status change updates stats badge
+// 8.2 — Process status change updates stats badge
 // ================================================================
 
 test.describe('Repo real-time: process status change', () => {

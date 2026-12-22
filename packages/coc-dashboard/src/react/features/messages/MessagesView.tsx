@@ -1,9 +1,8 @@
 /**
- * Messages: the signed-in user's Teams chats. Chat list on the left, the
- * open chat on the right (newest at the bottom, live), composer with Enter
- * to send. Below the chats, the user's Teams teams and channels; a channel
- * shows its posts with their latest replies, refreshed every 30 seconds.
- * Message text is shown as plain text; provider HTML is never rendered.
+ * Messages: the signed-in user's Teams chats. Chat list on the left, the open chat on the right (newest at the
+ * bottom, live), composer with Enter to send. Below the chats, the user's Teams teams and channels; a channel shows
+ * its posts with their latest replies, refreshed every 30 seconds. Message text is shown as plain text; provider HTML
+ * is never rendered.
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';

@@ -1,6 +1,4 @@
-/**
- * notesApi - compatibility wrappers over the typed CoC notes client.
- */
+/** notesApi - compatibility wrappers over the typed CoC notes client. */
 
 import { type CocClient } from '../../api/coc-client';
 import { type CreateNoteNodeResponse, type NoteContentResponse, type NoteFileContentAtRevisionResponse, type NoteFileLogResponse, type NoteFilePreviewResponse, type NoteNodeType, type NoteSearchResponse, type NoteTreeNode, type NoteTreeResponse, type NotesGitAutoCommitStatus, type NotesRootEntry, type NotesRootsResponse, type NotesGitCommitResponse, type NotesGitDiff, type NotesGitLogResponse, type NotesGitStatus, type NotesGitSyncResponse, type RenameNoteNodeResponse, type ReorderNotesResponse, type RestoreNoteVersionResponse, type SaveNoteCheckpointResponse, type SaveNoteContentResponse, type TextAnchor, type UploadNoteImageResponse } from '@plusplusoneplusplus/coc-shared/coc';
@@ -20,8 +18,8 @@ async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
 }
 
 /**
- * Notes domain client for a workspace, routed to the workspace's clone (AC-07):
- * remote clones hit their server, local clones the default origin.
+ * Notes domain client for a workspace, routed to the workspace's clone: remote clones hit their server, local clones
+ * the default origin.
  */
 /** Notes calls aimed at the clone-aware client `client(wsId)` returns; notes git goes over `GitService`. */
 export const createNotesApi = (client: (wsId: string) => CocClient) => {

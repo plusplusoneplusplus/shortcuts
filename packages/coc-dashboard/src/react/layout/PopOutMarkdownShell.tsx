@@ -1,8 +1,8 @@
 /**
  * PopOutMarkdownShell — standalone shell for markdown review in a separate browser window.
  *
- * Rendered when `window.location.hash` starts with `#popout/markdown`.
- * URL format: `/?workspace=<wsId>#popout/markdown/<encodedFilePath>?fetchMode=tasks|auto&displayPath=<encodedDisplayPath>`
+ * URL format:
+ * `/?workspace=<wsId>#popout/markdown/<encodedFilePath>?fetchMode=tasks|auto&displayPath=<encodedDisplayPath>`
  */
 
 import { useEffect, useRef, useCallback, useMemo } from 'react';
@@ -100,8 +100,7 @@ function PopOutMarkdownContent({ params }: { params: PopOutMarkdownParams }) {
                         </span>
                     </div>
                 </div>
-                {/* Full-screen editor — both fetch modes render the shared
-                    NoteEditor shell; the IO adapter differs. */}
+                {/* Full-screen editor — both fetch modes render the shared NoteEditor shell; the IO adapter differs. */}
                 <div className="flex-1 min-h-0 overflow-hidden">
                     <NoteEditor
                         workspaceId={params.wsId}

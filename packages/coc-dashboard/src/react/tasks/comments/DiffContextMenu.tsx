@@ -1,7 +1,4 @@
-/**
- * DiffContextMenu — portal-based right-click context menu for diff viewers.
- * Wraps the generic ContextMenu with an "Add comment" item.
- */
+/** DiffContextMenu — portal-based right-click context menu for diff viewers. */
 
 import { ContextMenu } from './ContextMenu';
 

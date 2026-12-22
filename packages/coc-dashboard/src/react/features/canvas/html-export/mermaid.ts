@@ -1,25 +1,17 @@
 /**
  * Layer C — mermaid pre-render for the canvas → self-contained HTML export.
  *
- * `inlineMermaid(html, mermaidApi)` scans rendered markdown body HTML for mermaid
- * diagram blocks and replaces each with the diagram rendered to an inline `<svg>`,
- * so the exported file shows the diagram **without shipping the mermaid runtime**.
+ * `inlineMermaid(html, mermaidApi)` scans rendered markdown body HTML for mermaid diagram blocks and replaces each
+ * with the diagram rendered to an inline `<svg>`, so the exported file shows the diagram **without shipping the
+ * mermaid runtime**.
  *
- * Two source formats are handled, since both occur in the repo:
- *   1. `chatMarkdownToHtml` (the markdown export path) emits a `.mermaid-container`
- *      div (see forge `renderMermaidContainer`) whose HTML-escaped source lives in
- *      `<div class="mermaid-source"…><code>…</code></div>`.
- *   2. Plain `marked` output — `<pre><code class="language-mermaid">…</code></pre>`.
- *
- * The mermaid API is injected (`{ render(id, code) → { svg } }`, sync or async) so
- * this layer unit-tests with a plain mock and stays decoupled from the real,
- * DOM-bound `mermaid.render`. Rendering runs client-side because mermaid is
+ * The mermaid API is injected (`{ render(id, code) → { svg } }`, sync or async) so this layer unit-tests with a plain
+ * mock and stays decoupled from the real, DOM-bound `mermaid.render`. Rendering runs client-side because mermaid is
  * browser-only; only the resulting SVG string reaches the output.
  *
- * Failure is non-fatal: if the API throws or yields no SVG, the block is replaced
- * with a plain, self-contained `<pre><code class="language-mermaid">` code block
- * preserving the diagram source, and a warning is recorded — the export always
- * completes.
+ * Failure is non-fatal: if the API throws or yields no SVG, the block is replaced with a plain, self-contained
+ * `<pre><code class="language-mermaid">` code block preserving the diagram source, and a warning is recorded — the
+ * export always completes.
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
@@ -30,11 +22,7 @@ export interface MermaidRenderResult {
     svg: string;
 }
 
-/**
- * Injected mermaid renderer. Mirrors mermaid v10's `render(id, code)` (which
- * returns a Promise); a synchronous `{ svg }` return is also accepted so mocks
- * stay trivial.
- */
+/** Injected mermaid renderer. */
 export interface MermaidRenderApi {
     render(id: string, code: string): Promise<MermaidRenderResult> | MermaidRenderResult;
 }
@@ -48,11 +36,10 @@ export interface InlineMermaidResult {
 }
 
 /**
- * Matches either mermaid block format. Alternative 1 captures the escaped source
- * of a forge `.mermaid-container` (group 1); alternative 2 captures a plain
- * `language-mermaid` code block (group 2). The container's fixed, non-nested
- * markup (`renderMermaidContainer`) ends in `</code></div></div></div>`, so the
- * lazy body match cannot over-run into a following container.
+ * Matches either mermaid block format. Alternative 1 captures the escaped source of a forge `.mermaid-container`
+ * (group 1); alternative 2 captures a plain `language-mermaid` code block (group 2). The container's fixed,
+ * non-nested markup (`renderMermaidContainer`) ends in `</code></div></div></div>`, so the lazy body match cannot
+ * over-run into a following container.
  */
 const MERMAID_BLOCK_RE = new RegExp(
     '<div class="mermaid-container"[^>]*>[\\s\\S]*?' +
@@ -117,10 +104,9 @@ async function renderBlock(
 }
 
 /**
- * Replace every mermaid block in `html` with its diagram rendered to inline SVG.
- * Blocks are rendered in document order with deterministic ids; a render failure
- * degrades that one block to a source code block and records a warning without
- * aborting. When no mermaid blocks are present the input is returned unchanged.
+ * Replace every mermaid block in `html` with its diagram rendered to inline SVG. Blocks are rendered in document
+ * order with deterministic ids; a render failure degrades that one block to a source code block and records a warning
+ * without aborting.
  */
 export async function inlineMermaid(
     html: string,

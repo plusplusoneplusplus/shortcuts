@@ -1,19 +1,12 @@
 /**
- * DangerousCommandApprovalCard — the chat-side face of the dangerous-command
- * guard.
+ * DangerousCommandApprovalCard — the chat-side face of the dangerous-command guard.
  *
- * The guard holds a `Bash` call and asks the user through the ordinary
- * `ask_user` channel, tagging the question with an `approval` block. Without
- * this card the prompt still renders — as a three-option select whose question
- * text happens to contain the command — but the command runs together with the
- * prose and there is nothing to tell the user *why* it was stopped. This is the
- * one place the full command text is presented for a human to judge, so it is
- * shown verbatim in a monospace block: no markdown, no truncation, no
- * re-wrapping that could hide a trailing `; rm -rf /`.
+ * The guard holds a `Bash` call and asks the user through the ordinary `ask_user` channel, tagging the question with
+ * an `approval` block. Without this card the prompt still renders — as a three-option select whose question text
+ * happens to contain the command — but the command runs together with the prose and there is nothing to tell the user
+ * *why* it was stopped.
  *
- * Read-only. Answering happens through the normal option rows in
- * `AskUserInline`, which is what keeps the answer on the existing
- * ask-user-response route.
+ * Read-only.
  */
 
 interface DangerousCommandApproval {

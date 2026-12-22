@@ -1,16 +1,12 @@
 /**
- * useWhisperDiffPanelState — open/close state for the transient read-only
- * whisper diff panel (AC-03).
+ * useWhisperDiffPanelState — open/close state for the transient read-only whisper diff panel.
  *
- * Holds the single active `WhisperDiffOpenContext` (a new `open()` *replaces*
- * the previous one — single document, no tabs/history). `onOpen` fires
- * synchronously whenever the panel opens so the host can close the other
- * mutually-exclusive right-side panels (source canvas / agent
- * canvas), keeping exactly one right panel visible at a time — mirroring
+ * `onOpen` fires synchronously whenever the panel opens so the host can close the other mutually-exclusive right-side
+ * panels (source canvas / agent canvas), keeping exactly one right panel visible at a time — mirroring
  * `useSourceCanvasState`.
  *
- * This hook owns only the open/close lifecycle; the renderable diff itself is
- * derived from the held context by `useWhisperDiffState`.
+ * This hook owns only the open/close lifecycle; the renderable diff itself is derived from the held context by
+ * `useWhisperDiffState`.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { WhisperDiffOpenContext } from '../conversation/tool-calls/WhisperCollapsedGroup';

@@ -1,11 +1,7 @@
 /**
- * Chat list layout over ProjectService: chat folders, filed and pinned chat
- * groups, pin order and read (seen) state (plus ChatService.UpdateChat for
- * marking one chat unread), aimed at the same server (and through the same
- * fetch) as the clone-aware `CocClient` the caller holds.
- *
- * Answers keep the shapes the hooks and their caches hold: ISO times,
- * `"<type>:<groupId>"` keys.
+ * Chat list layout over ProjectService: chat folders, filed and pinned chat groups, pin order and read (seen) state
+ * (plus ChatService.UpdateChat for marking one chat unread), aimed at the same server (and through the same fetch) as
+ * the clone-aware `CocClient` the caller holds.
  */
 
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';

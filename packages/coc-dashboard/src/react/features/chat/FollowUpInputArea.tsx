@@ -86,9 +86,8 @@ export interface FollowUpInputAreaProps {
     /** Inline error that should not expose the retry affordance. */
     nonRetryableError?: string | null;
     /**
-     * Re-run the whole task from its original payload. When provided alongside a
-     * `nonRetryableError`, a "Retry task" button is shown inside the error block
-     * so an un-continuable failed chat still has a one-click recovery path.
+     * Re-run the whole task from its original payload. When provided alongside a `nonRetryableError`, a "Retry task"
+     * button is shown inside the error block so an un-continuable failed chat still has a one-click recovery path.
      */
     onRetryTask?: () => void;
     /** Disables the "Retry task" button while a retry is in flight. */
@@ -176,10 +175,8 @@ export interface FollowUpInputAreaProps {
     /** When set, the provider menu is unavailable and this reason is announced. */
     providerSwitchDisabledReason?: string;
     /**
-     * Current per-turn reasoning-effort override (`'low' | 'medium' | 'high' | 'xhigh'`).
-     * `null` means no override — the executor falls back to the persisted
-     * per-model effort, then the SDK default. When omitted, the effort pill
-     * is rendered as an unselected control. Wired via `onEffortChange`.
+     * Current per-turn reasoning-effort override (`'low' | 'medium' | 'high' | 'xhigh'`). `null` means no override —
+     * the executor falls back to the persisted per-model effort, then the SDK default.
      */
     effortOverride?: EffortLevel | null;
     /** Called when the user picks (or clears) a reasoning-effort level. */
@@ -189,15 +186,13 @@ export interface FollowUpInputAreaProps {
     /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
     fixedEffortNote?: string;
     /**
-     * Model-specific effort options. Pass `buildEffortOptionsForModel(model.supportedReasoningEfforts)`
-     * to show only the efforts supported by the active session model.
-     * Defaults to all four options when omitted.
+     * Model-specific effort options. Pass `buildEffortOptionsForModel(model.supportedReasoningEfforts)` to show only
+     * the efforts supported by the active session model. Defaults to all four options when omitted.
      */
     effortOptions?: readonly EffortPillOption[];
     /**
-     * When true, the Effort Tier selector replaces the model picker and effort
-     * pill. Requires `effortTierMap`, `selectedEffortTier`, and
-     * `onEffortTierChange` to be set.
+     * When true, the Effort Tier selector replaces the model picker and effort pill. Requires `effortTierMap`,
+     * `selectedEffortTier`, and `onEffortTierChange` to be set.
      */
     useEffortTierMode?: boolean;
     /** Tier map for the active provider. Used when `useEffortTierMode` is true. */
@@ -213,9 +208,8 @@ export interface FollowUpInputAreaProps {
     /** The composer provider's model catalog for the custom panel. */
     customModels?: readonly ModelInfo[];
     /**
-     * Response style for this conversation. Rendered as a Style chip beside
-     * Effort only when both this and `onChatStyleChange` are set — the owner
-     * (ChatDetail) resolves the feature flag against the server that owns the
+     * Response style for this conversation. Rendered as a Style chip beside Effort only when both this and
+     * `onChatStyleChange` are set — the owner (ChatDetail) resolves the feature flag against the server that owns the
      * process, so this component stays flag-agnostic.
      */
     chatStyle?: ChatStyle;
@@ -316,26 +310,20 @@ export function FollowUpInputArea({
     }
     const inputWrapperRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    // Container-width signal for the compact composer footer: the toolbar
-    // measures its OWN width (not the viewport) so it compacts when the
-    // composer pane is narrow — e.g. when the reference/note panel is open
-    // beside it on a wide screen. Width 0 means "not yet measured" (or SSR /
-    // no ResizeObserver), in which case we keep the full/wide layout.
-    // The full-label layout (provider · mode · model/effort · tools · cwd/ctx
-    // · send) needs ~820px, so anything below the raised wide threshold
-    // compacts — not just the 640px `narrow` tier — keeping the toolbar on a
+    // Container-width signal for the compact composer footer: the toolbar measures its OWN width (not the viewport)
+    // so it compacts when the composer pane is narrow — e.g. when the reference/note panel is open beside it on a
+    // wide screen. Width 0 means "not yet measured" (or SSR / no ResizeObserver), in which case we keep the full/wide
+    // layout. The full-label layout (provider · mode · model/effort · tools · cwd/ctx · send) needs ~820px, so
+    // anything below the raised wide threshold compacts — not just the 640px `narrow` tier — keeping the toolbar on a
     // single line instead of wrapping. Three tiers of shedding:
-    //  - narrow (<820): drop text labels (model chip icon-only, cwd basename,
-    //    no "Effort:" prefix); the meta strip's container queries handle its
-    //    own fit independently.
-    //  - tight (<640): swap in the mobile controls — the segmented mode pills
-    //    become the tap-to-cycle button and slash/attach fold into
-    //    the "⋯" overflow menu — so a narrow PANE gets the same treatment a
-    //    narrow VIEWPORT already does. The narrow-tier row (provider · mode
-    //    pills · effort · style · tools · Send) needs ~600px, so the fold
-    //    happens before it stops fitting.
-    //  - minimal (<380): provider chip and Send go icon-only.
-    // The toolbar never wraps: it is `flex-nowrap` at every viewport.
+    //  - narrow (<820): drop text labels (model chip icon-only, cwd basename, no "Effort:" prefix); the meta strip's
+    //    container queries handle its own fit independently.
+    //  - tight (<640): swap in the mobile controls — the segmented mode pills become the tap-to-cycle button and
+    //    slash/attach fold into the "⋯" overflow menu — so a narrow PANE gets the same treatment a narrow VIEWPORT
+    //    already does. The narrow-tier row (provider · mode pills · effort · style · tools · Send) needs ~600px, so
+    //    the fold happens before it stops fitting.
+    //  - minimal (<380): provider chip and Send go icon-only. The toolbar never wraps: it is `flex-nowrap` at every
+    //    viewport.
     const toolbarRef = useRef<HTMLDivElement>(null);
     const toolbarWidth = useContainerWidth(toolbarRef, { wideThreshold: 820, mediumThreshold: 640 });
     const isToolbarNarrow = toolbarWidth.width > 0 && !toolbarWidth.isWide;
@@ -439,14 +427,12 @@ export function FollowUpInputArea({
         }
     };
 
-    // Subscribe to the conversation process's real-time warm status, pushed from the
-    // backend WarmClientRegistry over a warm-only SSE channel (AC-02). The
-    // returned status feeds the tiny warm indicator next to the send
-    // button. The subscription stays open across an active turn (so the dot
-    // shows green while a reply is generating) and across completion (so it
-    // catches the active → warm transition on a finished conversation); only the
-    // absence of a process gates it. The stream is the single source of truth for
-    // the dot — providers that never warm (e.g. Claude) emit only `cold`.
+    // Subscribe to the conversation process's real-time warm status, pushed from the backend WarmClientRegistry over
+    // a warm-only SSE channel. The returned status feeds the tiny warm indicator next to the send button. The
+    // subscription stays open across an active turn (so the dot shows green while a reply is generating) and across
+    // completion (so it catches the active → warm transition on a finished conversation); only the absence of a
+    // process gates it. The stream is the single source of truth for the dot — providers that never warm (e.g.
+    // Claude) emit only `cold`.
     const warmStatus = useWarmClientStatus({
         workspaceId: activeWorkspaceId,
         processId: activeProcessId,
@@ -456,10 +442,9 @@ export function FollowUpInputArea({
     // Reset dismiss state whenever a new set of suggestions arrives.
     useEffect(() => { setSuggestionsDismissed(false); }, [suggestions]);
 
-    // Mobile/tablet (≤1023px) overflow ("⋯") menu state for the inner
-    // toolbar's low-priority tool actions (slash / attach). On
-    // desktop (lg+) those actions render inline and this menu is hidden, so
-    // the desktop layout is unchanged.
+    // Mobile/tablet (≤1023px) overflow ("⋯") menu state for the inner toolbar's low-priority tool actions (slash /
+    // attach). On desktop (lg+) those actions render inline and this menu is hidden, so the desktop layout is
+    // unchanged.
     const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
     const toolsMenuRef = useRef<HTMLDivElement>(null);
     useDismiss(toolsMenuOpen, [toolsMenuRef], () => setToolsMenuOpen(false));
@@ -651,9 +636,8 @@ export function FollowUpInputArea({
     }
 
     /**
-     * Insert the dragged Explorer paths at the caret. Returns true when the
-     * drop was a file-path drop, so the session-context path (including its
-     * unsupported-payload error) never sees it.
+     * Insert the dragged Explorer paths at the caret. Returns true when the drop was a file-path drop, so the
+     * session-context path (including its unsupported-payload error) never sees it.
      */
     function handleFilePathDrop(e: React.DragEvent<HTMLElement>): boolean {
         // The internal CoC file-path MIME wins; an OS file drop (desktop only)
@@ -663,8 +647,7 @@ export function FollowUpInputArea({
             paths = readFilePathDragPayload(e.dataTransfer)?.paths ?? null;
         } else if (dataTransferHasOsFileDrag(e.dataTransfer)) {
             const osPaths = readOsFileDropPaths(e.dataTransfer, workspaceRoot ?? workingDirectory);
-            // No resolvable path (browser SPA, or a non-disk File) — leave the
-            // drop to whoever else wants it.
+            // No resolvable path (browser SPA, or a non-disk File) — leave the drop to whoever else wants it.
             if (osPaths.length === 0) return false;
             paths = osPaths;
         } else {
@@ -717,9 +700,8 @@ export function FollowUpInputArea({
         onAttachSessionContext?.(validation.payload);
     }
 
-    // Accept selections attached from a Monaco editor pill in this repo view
-    // ("Attach as context"). The handler is read through a ref so the single
-    // subscription always validates against the latest attached items.
+    // Accept selections attached from a Monaco editor pill in this repo view ("Attach as context"). The handler is
+    // read through a ref so the single subscription always validates against the latest attached items.
     function handleActiveChatAttach(payload: SessionContextAttachmentDragPayload): boolean {
         if (!isContextComposerVisible(rootRef.current)) return false;
         const validation = validateSessionContextDrop({
@@ -1013,24 +995,20 @@ export function FollowUpInputArea({
                             ref={richTextRef}
                             disabled={inputDisabled}
                             value={followUpInput}
-                            // Backticked file paths (from a mention or a file drop) are
-                            // painted as pills by the overlay; the text itself stays plain
-                            // (AC-04).
+                            // Backticked file paths (from a mention or a file drop) are painted as pills by the
+                            // overlay; the text itself stays plain.
                             pillPaths
                             // Voice-dictated text shows in the grey phantom style while dictating.
                             phantomFrom={dictation.phantomStart ?? undefined}
-                            // Ghost text is suppressed while the file popup is open
-                            // so Tab means exactly one thing (AC-05).
+                            // Ghost text is suppressed while the file popup is open so Tab means exactly one thing.
                             ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
                             placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : stackedPlaceholder}
                             aria-label="Message"
-                            // border-transparent + focus:ring-transparent neutralize the
-                            // base RichTextInput's 1px gray border and default blue
-                            // focus:ring-2, so the inner contenteditable adds no visible
-                            // border or ring inside the outer card. The card itself
-                            // owns the visible mode-coloured focus-within ring (see
-                            // chat-input-bar above), and the toolbar above carries
-                            // the only horizontal divider via its own border-t.
+                            // border-transparent + focus:ring-transparent neutralize the base RichTextInput's 1px
+                            // gray border and default blue focus:ring-2, so the inner contenteditable adds no visible
+                            // border or ring inside the outer card. The card itself owns the visible mode-coloured
+                            // focus-within ring (see chat-input-bar above), and the toolbar above carries the only
+                            // horizontal divider via its own border-t.
                             className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-transparent disabled:opacity-60"
                             onChange={handleEditorChange}
                             onKeyDown={handleEditorKeyDown}
@@ -1060,10 +1038,8 @@ export function FollowUpInputArea({
                                 model={composerModel}
                             />}
                             {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />}
-                            {/* Mode pill selector — desktop (≥1024px viewport) with
-                                 a pane wide enough for the segmented control. When
-                                 the toolbar's own container is tight, the pills give
-                                 way to the same cycle button phones use. */}
+                            {/* Mode pill selector — desktop (≥1024px viewport) with a pane wide enough for the
+                                segmented control. */}
                             {!hideModeSelector && !settingsPending && !isToolbarTight && (
                                 <div data-testid="mode-selector" className="shrink-0 mr-0.5 hidden lg:flex">
                                     <ModePillSelector
@@ -1074,11 +1050,9 @@ export function FollowUpInputArea({
                                     />
                                 </div>
                             )}
-                            {/* Compact mode cycle button — mobile/tablet (≤1023px)
-                                 or a container-tight pane on desktop. The segmented
-                                 ModePillSelector is too wide for a single row in
-                                 either case, so it collapses to a single
-                                 tap-to-cycle button here. */}
+                            {/* Compact mode cycle button — mobile/tablet (≤1023px) or a container-tight pane on
+                                desktop. The segmented ModePillSelector is too wide for a single row in either case, so
+                                it collapses to a single tap-to-cycle button here. */}
                             {!hideModeSelector && !settingsPending && (
                                 <button
                                     type="button"
@@ -1142,12 +1116,9 @@ export function FollowUpInputArea({
                                                 {modelCommand.modelOverride || sessionModel || 'model'}
                                             </span>
                                         )}
-                                        {/* Mirrors AgentSelectorChip: chevron
-                                             only, no inline ✕ clear. The
-                                             override is cleared via the "Use
-                                             default" entry rendered at the top
-                                             of ModelCommandMenu when an
-                                             override is set. */}
+                                        {/* Mirrors AgentSelectorChip: chevron only, no inline ✕ clear. The override is
+                                            cleared via the "Use default" entry rendered at the top of ModelCommandMenu
+                                            when an override is set. */}
                                         <svg
                                             width="7" height="7"
                                             viewBox="0 0 8 6"
@@ -1175,10 +1146,8 @@ export function FollowUpInputArea({
                                     />
                                 </div>
                             )}
-                            {/* Effort pill — picks the per-turn
-                                 `reasoningEffort` sent with this follow-up.
-                                 Hidden when the parent has not wired
-                                 `onEffortChange` or when tier mode is active. */}
+                            {/* Effort pill — picks the per-turn `reasoningEffort` sent with this follow-up. Hidden
+                                when the parent has not wired `onEffortChange` or when tier mode is active. */}
                             {!settingsPending && !useEffortTierMode && onEffortChange && (
                                 <EffortPillSelector
                                     value={effortOverride}
@@ -1191,30 +1160,22 @@ export function FollowUpInputArea({
                             )}
                             {/* Style always trails Effort, whether tiers or the legacy pill show. */}
                             {!isToolbarMinimal && chatStyleSelector}
-                            {/* Flexible middle — hosts the live metadata (cwd +
-                                 context-window fuel gauge) right-aligned. Its
-                                 flex-basis is 0 so the wrapping algorithm sees a
-                                 zero hypothetical size: the meta strip can never
-                                 push the toolbar onto a second line. It grows
-                                 into the free space and shrinks by truncating
-                                 the cwd path (min-w-0 chain). Because basis-0
-                                 makes its width equal the toolbar's free space
-                                 regardless of content, it doubles as an
-                                 inline-size @container: the strip's fixed-width
-                                 pieces (ctx gauge, cwd chip) collapse or hide via
-                                 container queries when the free space can't fit them —
-                                 they must never overlap the tools/send zone.
-                                 The numeric ctx percentage remains visible until
-                                 even its compact 44px footprint cannot fit. */}
+                            {/* Flexible middle — hosts the live metadata (cwd + context-window fuel gauge)
+                                right-aligned. Its flex-basis is 0 so the wrapping algorithm sees a zero hypothetical
+                                size: the meta strip can never push the toolbar onto a second line. It grows into the
+                                free space and shrinks by truncating the cwd path (min-w-0 chain). Because basis-0
+                                makes its width equal the toolbar's free space regardless of content, it doubles as an
+                                inline-size @container: the strip's fixed-width pieces (ctx gauge, cwd chip) collapse
+                                or hide via container queries when the free space can't fit them — they must never
+                                overlap the tools/send zone. The numeric ctx percentage remains visible until even its
+                                compact 44px footprint cannot fit. */}
                             <div
                                 className="flex-1 basis-0 min-w-0 [container-type:inline-size] flex items-center justify-end"
                                 data-testid="chat-toolbar-flex-middle"
                             >
                                 <div className="flex items-center min-w-0">
-                                    {/* Fit gate: compact context usage is ~44px of
-                                         unshrinkable content. Below that free space
-                                         the strip hides rather than bleeding over
-                                         the tools/send zone. */}
+                                    {/* Fit gate: compact context usage is ~44px of unshrinkable content. Below that
+                                        free space the strip hides rather than bleeding over the tools/send zone. */}
                                     <div
                                         className="flex items-center min-w-0 [@container_(max-width:43px)]:hidden"
                                         data-testid="chat-toolbar-meta-fit-gate"
@@ -1234,13 +1195,10 @@ export function FollowUpInputArea({
                                     </div>
                                 </div>
                             </div>
-                            {/* Tools zone — slash/attach live on the
-                                 right of the flexible middle (matches the OpenDesign
-                                 composer ordering: mode · model · tools · send).
-                                 On mobile/tablet (≤1023px) or a container-tight pane
-                                 these collapse into a single overflow ("⋯") menu so
-                                 the toolbar stays on one row; otherwise they render
-                                 inline. */}
+                            {/* Tools zone — slash/attach live on the right of the flexible middle (matches the
+                                OpenDesign composer ordering: mode · model · tools · send). On mobile/tablet (≤1023px)
+                                or a container-tight pane these collapse into a single overflow ("⋯") menu so the
+                                toolbar stays on one row; otherwise they render inline. */}
                             <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden')} data-testid="chat-toolbar-overflow">
                                 <button
                                     type="button"
@@ -1293,9 +1251,8 @@ export function FollowUpInputArea({
                                     </div>
                                 )}
                             </div>
-                            {/* Inline tool buttons — desktop only, and only while
-                                 the pane isn't container-tight (tight panes use the
-                                 overflow menu above instead). */}
+                            {/* Inline tool buttons — desktop only, and only while the pane isn't container-tight
+                                (tight panes use the overflow menu above instead). */}
                             {!isToolbarTight && <>
                             <button
                                 type="button"
@@ -1331,8 +1288,7 @@ export function FollowUpInputArea({
                             </button>
                             </>}
                             <ChatPluginsButton workspaceId={activeWorkspaceId} processId={activeProcessId} provider={composerProvider} />
-                            {/* Mic stays visible at every width (tight panes
-                                 included) whenever voice dictation is on. */}
+                            {/* Mic stays visible at every width (tight panes included) whenever voice dictation is on. */}
                             <VoiceDictationButton
                                 disabled={inputDisabled}
                                 testIdPrefix="follow-up"

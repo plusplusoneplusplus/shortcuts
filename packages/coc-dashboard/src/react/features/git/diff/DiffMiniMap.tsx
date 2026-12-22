@@ -1,13 +1,9 @@
 /**
  * DiffMiniMap — compact vertical overview of a unified diff.
  *
- * Shows colored strips whose vertical position and height are derived from the
- * actual rendered pixel layout of the diff viewer (via `data-diff-line-index`
- * elements).  This ensures correct alignment even when long lines wrap to
+ * Shows colored strips whose vertical position and height are derived from the actual rendered pixel layout of the
+ * diff viewer (via `data-diff-line-index` elements). This ensures correct alignment even when long lines wrap to
  * multiple visual rows.
- *
- * Users can click anywhere on the strip to scroll the diff viewer to that
- * position, or drag the viewport indicator.
  */
 
 import { diffLayoutRect } from './diffLayoutRect';
@@ -64,10 +60,7 @@ export function getSegmentColor(type: SegmentType): string {
     }
 }
 
-/**
- * Measure pixel offsets (top + height) of each diff line element within
- * the scroll container.  Returns per-line offsets plus total content height.
- */
+/** Measure pixel offsets (top + height) of each diff line element within the scroll container. */
 export function measureLineOffsets(
     scrollContainer: HTMLElement,
 ): { offsets: Array<LineOffset | undefined>; totalHeight: number } {
@@ -122,10 +115,7 @@ function findLastMeasuredOffset(
     return null;
 }
 
-/**
- * Compute segment position/size as percentages of total content height
- * using pixel-accurate line offsets.
- */
+/** Compute segment position/size as percentages of total content height using pixel-accurate line offsets. */
 export function computeSegmentPositions(
     segments: DiffSegment[],
     lineOffsets: Array<LineOffset | undefined>,
@@ -191,9 +181,8 @@ export function DiffMiniMap({ diffLines, scrollContainerRef }: DiffMiniMapProps)
 
         const { offsets, totalHeight } = measureLineOffsets(sc);
 
-        // When the diff viewer is windowed (large files), only viewport rows are
-        // mounted, so DOM measurement covers a fraction of the lines. Fall back to
-        // uniform offsets derived from the virtual content height (scrollHeight),
+        // When the diff viewer is windowed (large files), only viewport rows are mounted, so DOM measurement covers a
+        // fraction of the lines. Fall back to uniform offsets derived from the virtual content height (scrollHeight),
         // which reflects the virtualizer's estimated total size.
         const measuredCount = offsets.reduce((n, o) => (o ? n + 1 : n), 0);
         if (totalLines > 0 && measuredCount > 0 && measuredCount < totalLines) {

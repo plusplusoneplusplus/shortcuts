@@ -1,11 +1,7 @@
 /**
- * ReposView — full-width content area for the Repos tab.
- * Repo selection is handled via the RepoTabStrip in the TopBar.
- * Mobile: master-detail (MobileScopeList or repo detail). The list is the full
- * scope model — pinned scopes, My Work / My Life, repo groups, and git-remote
- * clusters — not just the registered-repo grid `ReposGrid` still renders for the
+ * ReposView — full-width content area for the Repos tab. The list is the full scope model — pinned scopes, My Work /
+ * My Life, repo groups, and git-remote clusters — not just the registered-repo grid `ReposGrid` still renders for the
  * desktop hamburger popover.
- * Tablet/Desktop: full-width RepoDetail (repo chosen from top-bar tabs).
  */
 
 import { useCallback } from 'react';
@@ -51,11 +47,10 @@ export function ReposView() {
         );
     }
 
-    // If a specific repo was requested via deep-link but hasn't appeared in the
-    // list yet (repo data still loading), keep showing the loading indicator
-    // rather than flashing the empty "Select a repository" panel.
-    // Exception: my_work is a virtual workspace that won't appear in repos list (only when enabled).
-    // Repo groups are virtual too — they never appear in the repos list.
+    // If a specific repo was requested via deep-link but hasn't appeared in the list yet (repo data still loading),
+    // keep showing the loading indicator rather than flashing the empty "Select a repository" panel. Exception:
+    // my_work is a virtual workspace that won't appear in repos list (only when enabled). Repo groups are virtual too
+    // — they never appear in the repos list.
     if (loading && state.selectedRepoId && !(myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID) && !isRepoGroupWorkspaceId(state.selectedRepoId) && !findRepoBySelectionId(repos, state.selectedRepoId)) {
         return (
             <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>

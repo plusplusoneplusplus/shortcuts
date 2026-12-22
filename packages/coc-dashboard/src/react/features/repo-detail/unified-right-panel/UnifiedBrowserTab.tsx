@@ -67,15 +67,11 @@ export interface UnifiedBrowserTabProps {
     resolveCocPage: (address: CocAddress) => CocPage | string;
     /** Takes a typed address that opens somewhere other than this tab's own page; true when it did. */
     openElsewhere?: (url: string) => boolean;
-    /**
-     * Live sessions of this tab's `coc://terminal` page; empty when it shows
-     * another page. The panel confirms before a close kills them.
-     */
+    /** Live sessions of this tab's `coc://terminal` page; empty when it shows another page. */
     onTerminalSessionsChange?: (tabId: string, sessions: readonly TerminalSessionSummary[]) => void;
     /**
-     * Bumped each time the panel opens or focuses this tab at `coc://terminal`
-     * (the "+" menu, a link). The page the tab opened at asks for a session only
-     * through it, so a restored tab never starts one on its own.
+     * Bumped each time the panel opens or focuses this tab at `coc://terminal` (the "+" menu, a link). The page the
+     * tab opened at asks for a session only through it, so a restored tab never starts one on its own.
      */
     cocOpenRequest?: number;
     /** Canvas page: close, unsaved edits, the switcher chip, and the loaded title. */
@@ -90,10 +86,7 @@ export interface UnifiedBrowserTabProps {
     gitMembers?: readonly Repo[];
 }
 
-/**
- * One step of the tab's own history. The live web page is a single `web`
- * entry whose back/forward the engine owns; `coc://` pages sit around it.
- */
+/** One step of the tab's own history. */
 type CocEntry = {
     kind: 'coc'; address: CocAddress; page: CocPage; nonce: number;
     /** The page the tab opened at; its terminal requests come from the panel (`cocOpenRequest`). */
@@ -114,15 +107,12 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
 }
 
 /**
- * A general web browser tab. The address field accepts an http(s) URL or a
- * bare domain, or a `coc://` page (Terminal, Settings, Canvas) that shows the
- * panel's own view in place of the page; anything else is rejected inline
- * and never searched. The web page stays loaded, hidden, while a `coc://` page
- * shows, and the tab's back/forward step between them.
+ * A general web browser tab. The address field accepts an http(s) URL or a bare domain, or a `coc://` page (Terminal,
+ * Settings, Canvas) that shows the panel's own view in place of the page; anything else is rejected inline and never
+ * searched.
  *
- * Electron guests live in the app-level webview layer; native engines track
- * this tab's placeholder. Both survive panel unmounts and close with the tab.
- * The web app offers Open in system browser instead.
+ * Electron guests live in the app-level webview layer; native engines track this tab's placeholder. The web app
+ * offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
     workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, openElsewhere, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
@@ -229,10 +219,8 @@ export function UnifiedBrowserTab({
             setTabHistory({ entries: [...entries.slice(0, index + 1), WEB_ENTRY], index: index + 1 });
             return;
         }
-        // A Notes or Git address changed from outside this tab (a link, the
-        // menu, the Git detail's own selection) moves the deep address. Notes
-        // follows it in place; each Git commit, view or file is its own
-        // back/forward step.
+        // A Notes or Git address changed from outside this tab (a link, the menu, the Git detail's own selection)
+        // moves the deep address.
         if (!url || !isCocAddressText(url) || url === sentUrl.current) return;
         const entry = cocEntry(url, resolveCocPage);
         if (typeof entry === 'string' || (entry.page.kind !== 'notes' && entry.page.kind !== 'git')) return;

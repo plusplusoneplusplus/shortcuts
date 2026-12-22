@@ -1,13 +1,9 @@
 /**
- * usePreviewModelAttachment — everything `PreviewPane` attaches to one mounted
- * Monaco model, under one exact lifetime.
+ * usePreviewModelAttachment — everything `PreviewPane` attaches to one mounted Monaco model, under one exact
+ * lifetime.
  *
- * The returned `mountModel` builds an `AttachmentScope` per model mount:
- * navigation capture, editing-model registration, definition preview, the
- * shadow language, language providers, the definition link cue and the editor
- * navigator all register their release with it. Model replacement, identity
- * change and unmount dispose the scope once; its aborted signal stops any
- * identity resolution still running from publishing an error or a target.
+ * Model replacement, identity change and unmount dispose the scope once; its aborted signal stops any identity
+ * resolution still running from publishing an error or a target.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
@@ -99,11 +95,9 @@ export function usePreviewModelAttachment({
     const hostRef = useRef(host);
     hostRef.current = host;
 
-    // A jump that leaves this file. It is answered here rather than in the
-    // navigation module because only this pane knows which workspace it is
-    // showing: a target in an unowned workspace is not this surface's to open,
-    // and declining it leaves Monaco free to fall through instead of opening
-    // the wrong repo's file.
+    // A jump that leaves this file. It is answered here rather than in the navigation module because only this pane
+    // knows which workspace it is showing: a target in an unowned workspace is not this surface's to open, and
+    // declining it leaves Monaco free to fall through instead of opening the wrong repo's file.
     const handleNavigate = useCallback((
         target: LanguageNavigationTarget | ExternalNavigationTarget,
     ) => {
@@ -139,15 +133,9 @@ export function usePreviewModelAttachment({
     // providers are registered under the same id the model carries.
     const monacoLanguageId = getMonacoLanguage(fileName);
 
-    // With a model in hand and a document behind it, hover / definition /
-    // references / completion / signature help become real. Everything is torn
-    // down when the model goes away, and rebuilt when the document is replaced,
-    // because a provider outliving its buffer would answer out of a closed
-    // document.
-    //
-    // The casts narrow the real Monaco namespace to the structural slices the
-    // language modules describe; they carry no runtime Monaco dependency, so
-    // this boundary is where the two meet.
+    // With a model in hand and a document behind it, hover / definition / references / completion / signature help
+    // become real. Everything is torn down when the model goes away, and rebuilt when the document is replaced,
+    // because a provider outliving its buffer would answer out of a closed document.
     const mountModel = useCallback(({ editor, monaco, model }: EditorModelMountContext) => {
         const scope = createAttachmentScope();
         const navigationController = createEditorNavigationController(editor);
@@ -181,9 +169,8 @@ export function usePreviewModelAttachment({
                     return owner ? (targetPath, signal) => loadDefinitionSource(owner, targetPath, signal) : undefined;
                 }
                 : undefined,
-            // clangd answers a jump into `std::string_view` with a libstdc++
-            // header. Only the attachment that received that answer holds the
-            // capability to read it, so the reader is this document's own view.
+            // clangd answers a jump into `std::string_view` with a libstdc++ header. Only the attachment that
+            // received that answer holds the capability to read it, so the reader is this document's own view.
             readExternalSource: (resourceId, signal) => languageView.readExternalSource(resourceId, { signal }),
             readExternalSemanticTokens: (resourceId, signal) =>
                 languageView.readExternalSemanticTokens(resourceId, { signal }),
@@ -191,10 +178,8 @@ export function usePreviewModelAttachment({
             showUnavailableForRejectedTarget: groupPreview,
         });
         scope.add(() => previewSource.dispose());
-        // Before registering anything, move the model off `typescript` /
-        // `javascript` so Monaco's bundled worker stops answering for it. The
-        // providers below then register under whichever id the model ended up
-        // carrying, which is also the id nothing else provides for.
+        // Before registering anything, move the model off `typescript` / `javascript` so Monaco's bundled worker
+        // stops answering for it.
         const shadow = applyShadowLanguage(monaco as unknown as ShadowMonaco, model);
         if (shadow) scope.add(() => shadow.revert());
         const registration = registerLanguageProviders({

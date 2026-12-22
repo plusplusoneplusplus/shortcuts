@@ -84,8 +84,8 @@ export function useProcessSearch(
     const queryRef = useRef(query);
     queryRef.current = query;
 
-    // Route a single-workspace search to that clone's server (AC-07); an
-    // all-workspace search ('__all'/undefined) resolves to the default client.
+    // Route a single-workspace search to that clone's server; an all-workspace search ('__all'/undefined) resolves to
+    // the default client.
     const client = useCocClient(workspace);
 
     const executeSearch = useCallback(async (q: string, signal: AbortSignal, offset = 0) => {

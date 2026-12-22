@@ -1,10 +1,6 @@
 /**
- * Settings > Providers > Accounts: the GitHub and Azure DevOps accounts this
- * server can use, the host defaults, and owner/organization rules.
- *
- * GitHub accounts sign in with GitHub's device flow (CoC shows a code, the
- * user approves it on github.com) or a pasted token. Azure DevOps accounts
- * come from the Azure CLI; "Sign in" runs `az login --use-device-code`.
+ * Settings > Providers > Accounts: the GitHub and Azure DevOps accounts this server can use, the host defaults, and
+ * owner/organization rules.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

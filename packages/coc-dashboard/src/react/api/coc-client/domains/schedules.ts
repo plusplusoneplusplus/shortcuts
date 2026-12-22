@@ -10,9 +10,8 @@ function schedulePath(workspaceId: string, scheduleId: string, suffix = ''): str
 }
 
 /**
- * The schedule route AutomationService does not replace: the API trigger's
- * fire path, which outside callers hit with a bearer token. Everything else
- * is AutomationService (`@plusplusoneplusplus/coc-api`).
+ * The schedule route AutomationService does not replace: the API trigger's fire path, which outside callers hit with
+ * a bearer token.
  */
 export class SchedulesClient {
   constructor(private readonly transport: RequestAdapter) {}

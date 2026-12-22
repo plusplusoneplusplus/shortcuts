@@ -1,25 +1,20 @@
 /**
  * unifiedTerminalClose — the terminal half of AC-05's close guard.
  *
- * A unified `terminal` tab hosts the workspace's whole `TerminalView`, so its ✕
- * is not "close a buffer" but "end however many PTYs are running behind it".
- * Everything else in the panel detaches on close; a terminal has to be asked
- * about first, and the answer has to reach the server before the tab goes away.
+ * A unified `terminal` tab hosts the workspace's whole `TerminalView`, so its ✕ is not "close a buffer" but "end
+ * however many PTYs are running behind it".
  *
  * Two invariants this module exists to keep:
  *
- *  - **Only live sessions count.** A session the server never created (a tab
- *    still connecting) and an exited tombstone have no process to kill, so a
- *    tab holding only those closes silently — the goal's "already ended → no
+ *  - **Only live sessions count.** A session the server never created (a tab still connecting) and an exited
+ *    tombstone have no process to kill, so a tab holding only those closes silently — the goal's "already ended → no
  *    prompt to kill a nonexistent process".
- *  - **A failed terminate is not a close.** `terminateTerminalSessions` rejects
- *    when any session survives, so the caller keeps the tab and shows the
- *    error. A 404 is not a failure: the process is gone, which is what was
- *    asked for.
+ *  - **A failed terminate is not a close.** `terminateTerminalSessions` rejects when any session survives, so the
+ *    caller keeps the tab and shows the error. A 404 is not a failure: the process is gone, which is what was asked
+ *    for.
  *
- * Pure except for the one REST call, which is routed by the owning clone
- * (`getCocClientForWorkspace`) exactly as `TerminalView`'s own ✕ routes it — a
- * group member's terminal is ended on the member's server, not the page origin.
+ * Pure except for the one REST call, which is routed by the owning clone (`getCocClientForWorkspace`) exactly as
+ * `TerminalView`'s own ✕ routes it — a group member's terminal is ended on the member's server, not the page origin.
  */
 
 import { ServerService } from '@plusplusoneplusplus/coc-api';

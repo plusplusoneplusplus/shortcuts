@@ -1,17 +1,12 @@
 /**
- * group-folder-key — resolve the storage key and the member process ids of a
- * rendered chat *group* row (AC-02).
+ * group-folder-key — resolve the storage key and the member process ids of a rendered chat *group* row.
  *
- * Folder membership for a group is keyed on `"<type>:<groupId>"` in the
- * server-side sidecar (`group-folder-store.ts`), never on the individual
- * children, so everything the renderer needs is: which key does this rendered
- * group entry map to, and which chats live inside it.
+ * Folder membership for a group is keyed on `"<type>:<groupId>"` in the server-side sidecar
+ * (`group-folder-store.ts`), never on the individual children, so everything the renderer needs is: which key does
+ * this rendered group entry map to, and which chats live inside it.
  *
- * This mirrors `group-pinning.ts` deliberately — same key grammar, same
- * "resolve a target off the entry" shape — but covers four group types rather
- * than three: `spawned-tree` is filable even though it is not pinnable.
- *
- * Pure utility: no React, no side effects.
+ * This mirrors `group-pinning.ts` deliberately — same key grammar, same "resolve a target off the entry" shape — but
+ * covers four group types rather than three: `spawned-tree` is filable even though it is not pinnable.
  */
 
 import type { ProcessGroupFolder, ProcessGroupFolderType } from '@plusplusoneplusplus/coc-shared/coc';
@@ -32,9 +27,8 @@ function nonEmpty(value: unknown): string | undefined {
 }
 
 /**
- * Resolve the `{ type, groupId }` a rendered list entry files under, or `null`
- * for a plain chat row (and for a group whose id is missing, which would
- * otherwise file under a key nothing can ever resolve back).
+ * Resolve the `{ type, groupId }` a rendered list entry files under, or `null` for a plain chat row (and for a group
+ * whose id is missing, which would otherwise file under a key nothing can ever resolve back).
  */
 export function getGroupFolderTarget(entry: any): GroupFolderTarget | null {
     const kind = entry?.kind;
@@ -68,11 +62,7 @@ function collectSpawnedNodeIds(node: any, into: string[]): void {
     }
 }
 
-/**
- * Every process id rendered *inside* a group row, including the group's own
- * root chat for a spawned tree. Used to keep a filed group's children out of
- * the per-chat folder counts and out of the loose folder-member list.
- */
+/** Every process id rendered *inside* a group row, including the group's own root chat for a spawned tree. */
 export function collectGroupProcessIds(entry: any): string[] {
     const kind = entry?.kind;
     const ids: string[] = [];
@@ -88,9 +78,8 @@ export function collectGroupProcessIds(entry: any): string[] {
 }
 
 /**
- * Normalize whatever `GET /api/workspaces/:ws/group-folders` handed back into
- * the `key -> folderId` lookup the view model reads. Accepts either half of the
- * response so callers do not have to care which one they cached.
+ * Normalize whatever `GET /api/workspaces/:ws/group-folders` handed back into the `key -> folderId` lookup the view
+ * model reads. Accepts either half of the response so callers do not have to care which one they cached.
  */
 export function buildGroupFolderMap(
     source: Readonly<Record<string, string>> | readonly ProcessGroupFolder[] | undefined,

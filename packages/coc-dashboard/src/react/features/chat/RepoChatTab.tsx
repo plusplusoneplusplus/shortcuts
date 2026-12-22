@@ -52,7 +52,7 @@ import { getGroupPinKey } from './group-pinning';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
-import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { parseActivityDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
 import { afterOpenChat } from '../../api/backgroundReads';
 import { readQueueTask } from '../../queue/queueRpc';
@@ -66,18 +66,16 @@ export interface RepoChatTabProps {
     sourceSelectionId?: string;
     mode?: 'chats' | 'tasks';
     /**
-     * When `'split-workspace'`, the tab renders ONLY its conversation list in
-     * place and portals its detail pane into `detailContainer` (gated on
-     * `detailActive`), so chat + git can feed ONE shared detail region — see
-     * `SplitWorkspacePanel`. Absent ⇒ the tab renders its own list + detail
-     * exactly as before (strict no-op, no regression on the flag-off path).
+     * When `'split-workspace'`, the tab renders ONLY its conversation list in place and portals its detail pane into
+     * `detailContainer` (gated on `detailActive`), so chat + git can feed ONE shared detail region — see
+     * `SplitWorkspacePanel`.
      */
     layout?: 'split-workspace';
     /** Portal target for the detail pane when `layout === 'split-workspace'`. */
     detailContainer?: HTMLElement | null;
     /**
-     * Only portal the detail when this tab holds the last click (AC-04) — so the
-     * shared region never shows chat and git detail at the same time.
+     * Only portal the detail when this tab holds the last click — so the shared region never shows chat and git
+     * detail at the same time.
      */
     detailActive?: boolean;
     /** Fired when the user clicks in the chat list, so the parent marks chat last-clicked. */
@@ -90,16 +88,13 @@ export interface RepoChatTabProps {
     /** Scope shown in the collapsed-rail pinned preview (defaults to the workspace id). */
     railScopeLabel?: string;
     /**
-     * Pin the shared status/action cluster to the bottom of this tab's own
-     * conversation-list column, instead of the app-wide `GlobalStatusDock`
-     * painting a partial-width band beneath it. No-ops in classic / mobile via
-     * `DockedStatusFooter`'s own gate.
+     * Pin the shared status/action cluster to the bottom of this tab's own conversation-list column, instead of the
+     * app-wide `GlobalStatusDock` painting a partial-width band beneath it.
      */
     dockStatusFooter?: boolean;
     /**
-     * Split layout only: replaces the native conversation list (the repo-group
-     * aggregated list) while this tab keeps owning selection and the detail pane.
-     * `selectTask` is the native row-click path for this tab's own chats.
+     * Split layout only: replaces the native conversation list (the repo-group aggregated list) while this tab keeps
+     * owning selection and the detail pane.
      */
     renderList?: (ctx: RepoChatTabListContext) => ReactNode;
     /** Replacement list's unread projection, using its existing owner-qualified selection. */
@@ -146,9 +141,8 @@ function getActiveProcessIds(tasks: any[]): string[] {
 }
 
 /**
- * True on pointer/desktop devices (mouse/trackpad with hover). Gates the
- * hover-to-float peek so touch devices keep the existing drawer behavior.
- * Defaults to true when matchMedia is unavailable (SSR / jsdom).
+ * True on pointer/desktop devices (mouse/trackpad with hover). Defaults to true when matchMedia is unavailable (SSR /
+ * jsdom).
  */
 function hasFinePointerDevice(): boolean {
     try {
@@ -175,9 +169,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const routeId = sourceSelectionId ?? workspaceId;
     const { state: queueState, dispatch: queueDispatch } = useQueue();
 
-    // Per-clone client (AC-07): the Activity tab's conversation LIST + queue +
-    // group-pins + pause/resume all load from THIS clone's
-    // server. A local clone resolves to the default origin (unchanged).
+    // Per-clone client: the Activity tab's conversation LIST + queue + group-pins + pause/resume all load from THIS
+    // clone's server. A local clone resolves to the default origin (unchanged).
     const cloneClient = useCocClient(routeId);
 
     // Seed from per-workspace caches so revisiting a repo renders the sidebar
@@ -243,9 +236,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const { state: appState, dispatch: appDispatch } = useApp();
     const { refreshUnseenCounts } = useRepos();
-    // Route navigation and inline openers share one server-qualified selection.
-    // Mirroring it under the bare workspace id can retain a child when Back
-    // reapplies an unchanged route, and conflates equal ids on different hosts.
+    // Route navigation and inline openers share one server-qualified selection. Mirroring it under the bare workspace
+    // id can retain a child when Back reapplies an unchanged route, and conflates equal ids on different hosts.
     const selectedTaskId = queueState.selectedTaskIdByRepo[routeId] ?? null;
     const { isMobile, isTablet } = useBreakpoint();
     const activityLeftPanelWidthStorageKey = getActivityLeftPanelWidthStorageKey(workspaceId);
@@ -256,11 +248,10 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         maxWidth: 600,
         storageKey: activityLeftPanelWidthStorageKey,
     });
-    // On the mobile split-workspace path the shell owns the full-screen detail
-    // push, so every existing `setMobileShowDetail` call site has to drive the
-    // shell instead of this component's own branch. Wrapping the setter keeps
-    // that to one place: outside the mobile Workspace panel the context is null
-    // and this is exactly the plain `useState` it has always been (AC-02).
+    // On the mobile split-workspace path the shell owns the full-screen detail push, so every existing
+    // `setMobileShowDetail` call site has to drive the shell instead of this component's own branch. Wrapping the
+    // setter keeps that to one place: outside the mobile Workspace panel the context is null and this is exactly the
+    // plain `useState` it has always been.
     const mobileWorkspacePane = useMobileWorkspacePane();
     const [ownMobileShowDetail, setOwnMobileShowDetail] = useState(false);
     const mobileShowDetail = mobileWorkspacePane ? mobileWorkspacePane.detailOpen : ownMobileShowDetail;
@@ -396,10 +387,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 groupPinsRequest,
             ]);
             if (generation !== fetchGenerationRef.current || ownerRef.current !== ownerKey) return;
-            // Each live snapshot takes precedence over reads admitted before it.
-            // Only update queue/pause state when the queue fetch actually succeeded —
-            // a transient network error must not clear the running list out from under
-            // the user (this was the "no tasks in queue" flash on rapid repo switches).
+            // Each live snapshot takes precedence over reads admitted before it. Only update queue/pause state when
+            // the queue fetch actually succeeded — a transient network error must not clear the running list out from
+            // under the user (this was the "no tasks in queue" flash on rapid repo switches).
             if (queueData) {
                 queueDispatch({
                     type: 'REPO_QUEUE_UPDATED',
@@ -438,10 +428,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const fetchQueue = fetchQueueAndHistory;
 
-    // A Ralph session completed or paused for input: its queue and the asking
-    // chat's ralph.phase (the attention marker) changed. After a reconnect
-    // nothing was replayed, so force a fresh queue read even if an earlier
-    // request is still pending; the shared reader supersedes that result.
+    // A Ralph session completed or paused for input: its queue and the asking chat's ralph.phase (the attention
+    // marker) changed. After a reconnect nothing was replayed, so force a fresh queue read even if an earlier request
+    // is still pending; the shared reader supersedes that result.
     useServerChanges(unresolvedRemote ? null : cloneClient, 'ralph', workspaceIds => {
         if (!changeConcerns(workspaceIds, workspaceId)) return;
         fetchQueue();
@@ -496,9 +485,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             return next.length === prev.length ? prev : next;
         });
 
-        // Detect task departures or arrivals and refetch history.
-        // Departure: a previously-active process disappeared (task completed/failed).
-        // Arrival: a process already in local history became active again (follow-up re-queue).
+        // Detect task departures or arrivals and refetch history. Arrival: a process already in local history became
+        // active again (follow-up re-queue).
         const currIds = activeProcessIds;
         const prevIds = prevActiveIdsRef.current;
         const hasDeparture = prevIds.some(id => !activeProcessIdSet.has(id));
@@ -528,9 +516,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setLoading(false);
     }, [repoQueue, history, fetchHistory]);
 
-    // Merge title / customTitle / lastMessagePreview updates from process-updated
-    // WS events into history items so the sidebar reflects renames and new turn
-    // previews without a refetch.
+    // Merge title / customTitle / lastMessagePreview updates from process-updated WS events into history items so the
+    // sidebar reflects renames and new turn previews without a refetch.
     useEffect(() => {
         if (cloneClient.options?.baseUrl || unresolvedRemote || !history.length || !appState.processes.length) return;
         setHistory(prev => {
@@ -554,9 +541,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         });
     }, [appState.processes, history]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Drop the selection of a chat that no longer exists and show the list. The
-    // navigation also overwrites the remembered route, so the next visit to the
-    // workspace does not restore the missing chat again.
+    // Drop the selection of a chat that no longer exists and show the list. The navigation also overwrites the
+    // remembered route, so the next visit to the workspace does not restore the missing chat again.
     const leaveMissingChat = useCallback(() => {
         queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
         setSelectedTask(null);
@@ -571,9 +557,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const probedChatRef = useRef('');
     useEffect(() => () => { probedChatRef.current = ''; }, [selectedTaskId, routeId]);
-    // Clear selection if the selected task is no longer reachable.
-    // Tasks from deep-links may not appear in the paginated history list,
-    // so we verify via the API before clearing.
+    // Clear selection if the selected task is no longer reachable. Tasks from deep-links may not appear in the
+    // paginated history list, so we verify via the API before clearing.
     useEffect(() => {
         if (!selectedTaskId || loading || unresolvedRemote) return;
         const allTasks = [...running, ...queued, ...history];
@@ -602,22 +587,19 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             })
             .catch(() => {
                 if (cancelled()) return;
-                // An explicit URL is the requested identity even if the owner
-                // cannot find it. Keep ChatDetail mounted to show its read error.
-                // A route restored from memory is not a request: the chat may
-                // have moved (e.g. into a project), so fall back to the list.
+                // An explicit URL is the requested identity even if the owner cannot find it. A route restored from
+                // memory is not a request: the chat may have moved (e.g. into a project), so fall back to the list.
                 const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
                 if (location.hash.startsWith(routePrefix) && !isRestoredRoute(location.hash)
-                    && (parseActivityDeepLink(location.hash) ?? parseTasksDeepLink(location.hash)) === selectedTaskId) return;
+                    && parseActivityDeepLink(location.hash) === selectedTaskId) return;
                 leaveMissingChat();
             });
         void probeProcess;
     }, [selectedTaskId, running, queued, history, loading, unresolvedRemote, leaveMissingChat, routeId, cloneClient]);
 
-    // The list probe above cannot see every stale chat: a remembered route can
-    // name a chat whose queue entry survives while its conversation is gone,
-    // and ChatDetail then 404s. A route restored from memory falls back to the
-    // list in that case too; an explicit link keeps the error on screen.
+    // The list probe above cannot see every stale chat: a remembered route can name a chat whose queue entry survives
+    // while its conversation is gone, and ChatDetail then 404s. A route restored from memory falls back to the list
+    // in that case too; an explicit link keeps the error on screen.
     const handleChatNotFound = useCallback((taskId: string) => {
         if (taskId !== selectedTaskId || !isRestoredRoute(location.hash)) return;
         const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
@@ -660,12 +642,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const { unseenProcessIds, markSeen: rawMarkSeen, markAllSeen: rawMarkAllSeen, markTasksSeen: rawMarkTasksSeen, markUnseen: rawMarkUnseen } = useUnseenChat(workspaceId, history, selectedTaskId);
 
     /**
-     * Set of process IDs that currently have one or more pending ask-user questions
-     * (i.e. the AI is waiting for user input). Derived from the global process index,
-     * which is seeded from `/api/processes/summaries` on bootstrap and kept fresh by
-     * `process-updated` WebSocket events. Falls back to `running` task entries that
-     * carry a `pendingAskUserCount` from the queue read so the indicator is
-     * correct even if the process index has not arrived yet.
+     * Set of process IDs that currently have one or more pending ask-user questions (i.e. the AI is waiting for user
+     * input). Falls back to `running` task entries that carry a `pendingAskUserCount` from the queue read so the
+     * indicator is correct even if the process index has not arrived yet.
      */
     const awaitingInputProcessIds = useMemo(() => {
         const ids = new Set<string>();
@@ -688,17 +667,14 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     // Chat-list feed: bucket a mid-`/compact` conversation into RUNNING TASKS.
     //
-    // When a user runs `/compact` on an already-completed conversation, the
-    // compact route flips the process-store status to `running` +
-    // `metadata.compaction.state='running'` (restoring the prior terminal status
-    // on settle) and broadcasts `process-updated`. That conversation finished
-    // long ago, so it is NOT in the in-memory task queue that feeds the `running`
-    // bucket — without this merge it stays in `history` and renders under
-    // COMPLETED TASKS the whole time. Scope the process index to THIS workspace
-    // (it is the global index) so a compaction in another workspace never
-    // surfaces here, then let the pure, provider-agnostic helper promote matching
-    // rows into `running` (and out of `history`). Returns the same references
-    // when nothing is compacting, so the ChatListPane props stay stable.
+    // When a user runs `/compact` on an already-completed conversation, the compact route flips the process-store
+    // status to `running` + `metadata.compaction.state='running'` (restoring the prior terminal status on settle) and
+    // broadcasts `process-updated`. That conversation finished long ago, so it is NOT in the in-memory task queue
+    // that feeds the `running` bucket — without this merge it stays in `history` and renders under COMPLETED TASKS
+    // the whole time. Scope the process index to THIS workspace (it is the global index) so a compaction in another
+    // workspace never surfaces here, then let the pure, provider-agnostic helper promote matching rows into `running`
+    // (and out of `history`). Returns the same references when nothing is compacting, so the ChatListPane props stay
+    // stable.
     const workspaceProcesses = useMemo(
         () => (!cloneClient.options?.baseUrl && !unresolvedRemote && Array.isArray(appState.processes) ? appState.processes : [])
             .filter((p: any) => p?.workspaceId === workspaceId),
@@ -709,14 +685,11 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         [running, history, workspaceProcesses],
     );
 
-    // On settle, pull the restored terminal row back into history. The
-    // terminal-only history endpoint excludes a `running` process, so a reload
-    // mid-compaction (or a compaction that started in another tab) leaves the
-    // conversation absent from local `history` and shown only via a synthesized
-    // running row. When it settles it is no longer promoted into `running`, so
-    // without a refetch it would vanish entirely — refetch history so the
-    // now-terminal row reappears under COMPLETED. Idempotent (and cheap) for the
-    // common case where the row was already in local history.
+    // On settle, pull the restored terminal row back into history. The terminal-only history endpoint excludes a
+    // `running` process, so a reload mid-compaction (or a compaction that started in another tab) leaves the
+    // conversation absent from local `history` and shown only via a synthesized running row. When it settles it is no
+    // longer promoted into `running`, so without a refetch it would vanish entirely — refetch history so the
+    // now-terminal row reappears under COMPLETED.
     const prevCompactingIdsRef = useRef<Set<string>>(new Set());
     useEffect(() => {
         const current = new Set<string>();
@@ -736,9 +709,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setTimeout(() => refreshUnseenCounts([workspaceId]), 300);
     }, [refreshUnseenCounts, workspaceId]);
 
-    // Only refresh the workspace-scoped unseen count when the seen-state
-    // actually changed. Reopening an already-seen conversation (a warm A→B→A
-    // switch) no-ops the raw mark, so we skip the redundant `count` round-trip.
+    // Only refresh the workspace-scoped unseen count when the seen-state actually changed. Reopening an already-seen
+    // conversation (a warm A→B→A switch) no-ops the raw mark, so we skip the redundant `count` round-trip.
     const markSeen = useCallback((processId: string) => {
         if (rawMarkSeen(processId)) scheduleUnseenRefresh();
     }, [rawMarkSeen, scheduleUnseenRefresh]);
@@ -770,28 +742,25 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         queueDispatch({ type: 'SELECT_QUEUE_TASK', id: processId, repoId: routeId });
         setSelectedTask(task || null);
         selectedTaskRef.current = task || null;
-        // Commit the mobile detail-pane state BEFORE updating location.hash.
-        // The hash change triggers the Router's synchronous useLayoutEffect which
-        // re-dispatches SELECT_QUEUE_TASK — if mobileShowDetail isn't already true
-        // by then, an intermediate render shows the list with a "selected" highlight
-        // instead of navigating to the detail pane (requiring a second tap).
+        // Commit the mobile detail-pane state BEFORE updating location.hash. The hash change triggers the Router's
+        // synchronous useLayoutEffect which re-dispatches SELECT_QUEUE_TASK — if mobileShowDetail isn't already true
+        // by then, an intermediate render shows the list with a "selected" highlight instead of navigating to the
+        // detail pane (requiring a second tap).
         if (isMobile) setMobileShowDetail(true);
-        // Use the canonical path segment matching `mode` so the Router doesn't
-        // fire a legacy /activity/ → /chats/ redirect (location.replace), which
-        // causes an extra hashchange + render cycle visible as a one-frame blink.
+        // Use the canonical path segment matching `mode` so the Router doesn't fire a legacy /activity/ → /chats/
+        // redirect (location.replace), which causes an extra hashchange + render cycle visible as a one-frame blink.
         const tabSegment = mode === 'tasks' ? 'tasks' : mode === 'chats' ? 'chats' : 'activity';
         location.hash = queueJobHash(routeId, { ...task, id, processId }, tabSegment);
     }, [queueDispatch, workspaceId, routeId, isMobile, selectedTaskId, markSeen, markReadByProcessId, mode]);
 
-    // Selecting a conversation from the floating peek opens it in the main pane
-    // and collapses the list back to the rail — without persisting (AC-05).
+    // Selecting a conversation from the floating peek opens it in the main pane and collapses the list back to the
+    // rail — without persisting.
     const handlePeekSelectTask = useCallback((id: string, task?: any) => {
         selectTask(id, task);
         hoverPeek.close();
     }, [selectTask, hoverPeek]);
 
-    // Collapsed-rail shortcuts open through the same selection path as a list
-    // click, leaving the rail collapsed.
+    // Collapsed-rail shortcuts open through the same selection path as a list click, leaving the rail collapsed.
     const handleOpenRailShortcut = useCallback((task: any) => {
         onActivateDetail?.();
         selectTask(task.id, task);
@@ -933,10 +902,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }, [groupPins, workspaceId, cloneClient]);
 
     /**
-     * Save a drag-reordered Pinned section. Pin time is the sort key, so the
-     * new order renders at once by restamping chats and group pins locally
-     * with the server's `now - i` scheme; the server's stamps replace them on
-     * success, and a failure puts the old stamps back.
+     * Save a drag-reordered Pinned section. Pin time is the sort key, so the new order renders at once by restamping
+     * chats and group pins locally with the server's `now - i` scheme; the server's stamps replace them on success,
+     * and a failure puts the old stamps back.
      */
     const handleReorderPins = useCallback(async (entries: PinOrderEntry[]) => {
         const previousChatStamps = new Map(history.map(item => [item.id, item.pinnedAt]));
@@ -969,18 +937,16 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const [selectedRalphSessionId, setSelectedRalphSessionId] = useState<string | null>(null);
     const [selectedRalphFileName, setSelectedRalphFileName] = useState<string | null>(null);
 
-    // Schedules-in-Scheduled-slide (flag `schedulesInScheduledSlide`, default
-    // off): when a `#repos/{ws}/schedules/{id|new}` route is active, the main
-    // pane hosts the schedule editor / detail (AC-02/03) instead of a chat.
-    // Parsed straight from the hash so it is deep-linkable and survives reload;
-    // no-op (null) when the flag is off, so the flag-off path is unchanged.
+    // Schedules-in-Scheduled-slide (flag `schedulesInScheduledSlide`, default off): when a
+    // `#repos/{ws}/schedules/{id|new}` route is active, the main pane hosts the schedule editor / detail instead of a
+    // chat. Parsed straight from the hash so it is deep-linkable and survives reload; no-op (null) when the flag is
+    // off, so the flag-off path is unchanged.
     const schedulesInSlideEnabled = useSchedulesInScheduledSlideEnabled();
     const [scheduleRoute, setScheduleRoute] = useState<ScheduleMainPaneRoute | null>(
         () => schedulesInSlideEnabled ? parseScheduleMainPaneRoute(location.hash, workspaceId) : null,
     );
-    // Whether the active hash is *any* `#repos/{ws}/schedules...` route (bare
-    // landing hash included, unlike `scheduleRoute`). Drives forcing the
-    // chat-list "Scheduled" slide active so a deep-linked / redirected schedule
+    // Whether the active hash is *any* `#repos/{ws}/schedules...` route (bare landing hash included, unlike
+    // `scheduleRoute`). Drives forcing the chat-list "Scheduled" slide active so a deep-linked / redirected schedule
     // surface lands on the right sidebar segment (AC-03 deep-link / AC-04).
     const [scheduleScopeActive, setScheduleScopeActive] = useState<boolean>(
         () => schedulesInSlideEnabled ? isSchedulesRoute(location.hash, workspaceId) : false,
@@ -1009,12 +975,11 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         return () => window.removeEventListener('hashchange', apply);
     }, [schedulesInSlideEnabled, workspaceId]);
 
-    // On mobile the list/detail share one column (`mobileShowDetail`). An active
-    // schedule route (create / detail) takes over the detail pane, so opening a
-    // schedule must flip to detail and closing it (route → null) must drop back
-    // to the list. Reacts only to schedule-route transitions so it never fights
-    // the chat-selection flow that otherwise owns `mobileShowDetail`; a no-op
-    // when the flag is off (scheduleRoute stays null), keeping mobile unchanged.
+    // On mobile the list/detail share one column (`mobileShowDetail`). An active schedule route (create / detail)
+    // takes over the detail pane, so opening a schedule must flip to detail and closing it (route → null) must drop
+    // back to the list. Reacts only to schedule-route transitions so it never fights the chat-selection flow that
+    // otherwise owns `mobileShowDetail`; a no-op when the flag is off (scheduleRoute stays null), keeping mobile
+    // unchanged.
     const prevScheduleRouteActiveRef = useRef(scheduleRoute !== null);
     useEffect(() => {
         const active = scheduleRoute !== null;
@@ -1088,9 +1053,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (isMobile) setMobileShowDetail(true);
     }, [queueDispatch, routeId, isMobile]);
 
-    // Desktop with a unified right panel: a Ralph session's status lives in a
-    // "Ralph" panel tab and the main pane shows one of its chats. Without a
-    // panel (mobile, or hosts such as My Work) the workflow pane stays in main.
+    // Desktop with a unified right panel: a Ralph session's status lives in a "Ralph" panel tab and the main pane
+    // shows one of its chats. Without a panel (mobile, or hosts such as My Work) the workflow pane stays in main.
     const panelHost = useUnifiedPanelHost();
     const ralphInPanel = !isMobile && panelHost !== null;
     const findListTask = useCallback((id: string) => latestConversationRun([...mergedRunning, ...queued, ...mergedHistory], id), [mergedRunning, queued, mergedHistory]);
@@ -1103,9 +1067,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         }, sessionId);
     }, [panelHost, workspaceId]);
 
-    // A selected session (list click or `/ralph/<id>` deep link) resolves to its
-    // running iteration, else the latest iteration, else the grilling chat. The
-    // chat selection then opens the Ralph tab (below).
+    // A selected session (list click or `/ralph/<id>` deep link) resolves to its running iteration, else the latest
+    // iteration, else the grilling chat. The chat selection then opens the Ralph tab (below).
     useEffect(() => {
         if (!ralphInPanel || !selectedRalphSessionId || loading) return;
         const target = pickRalphSessionMainChat([...mergedRunning, ...queued, ...mergedHistory], selectedRalphSessionId);
@@ -1132,8 +1095,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (sessionId) openRalphPanelTab(sessionId, selectedTaskId);
     }, [ralphInPanel, selectedTaskId, selectedTask, findListTask, openRalphPanelTab]);
 
-    // An iteration clicked inside this workspace's Ralph panel tab swaps the
-    // main pane to that iteration's chat.
+    // An iteration clicked inside this workspace's Ralph panel tab swaps the main pane to that iteration's chat.
     useEffect(() => {
         if (!ralphInPanel) return;
         const handler = (event: Event) => {
@@ -1174,11 +1136,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         onEnterList: () => setMobileShowDetail(false),
     });
 
-    // Focus the detail wrapper on pointer-down over non-interactive content so
-    // Ctrl+F originates from [data-pane="detail"] and ChatListPane's guard lets
-    // native find-in-page handle it instead of opening the list search.
-    // Touch/pen taps are skipped: moving focus would blur the composer and
-    // collapse the on-screen keyboard while the user long-presses to select.
+    // Focus the detail wrapper on pointer-down over non-interactive content so Ctrl+F originates from
+    // [data-pane="detail"] and ChatListPane's guard lets native find-in-page handle it instead of opening the list
+    // search.
     const handleDetailPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
         const target = e.target as Element;
@@ -1257,11 +1217,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         />
     );
 
-    // The detail pane content (schedule host / last-clicked chat / Ralph).
-    // Shared by the desktop two-pane layout and the
-    // split-workspace portal below, so the routing lives in one place. The
-    // schedule host takes precedence when a `/schedules/{id|new}` route is
-    // active + flag on (AC-02/03); otherwise the existing chat routing applies.
+    // The detail pane content (schedule host / last-clicked chat / Ralph). Shared by the desktop two-pane layout and
+    // the split-workspace portal below, so the routing lives in one place. The schedule host takes precedence when a
+    // `/schedules/{id|new}` route is active + flag on; otherwise the existing chat routing applies.
     const detailPaneContent = (schedulesInSlideEnabled && scheduleRoute) ? (
         <ScheduleMainPane workspaceId={workspaceId} route={scheduleRoute} />
     ) : selectedRalphSessionId && !ralphInPanel ? (
@@ -1290,15 +1248,10 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         />
     );
 
-    // Split-workspace layout : render only
-    // the conversation LIST in place and portal the detail pane into a
-    // parent-provided container, so chat + git share ONE detail region. Only the
-    // last-clicked tab (`detailActive`) portals, so the shared region never shows
-    // two panes (AC-04). A capture-phase click anywhere in the list marks chat as
-    // last-clicked — this also flips the pane back to chat on a re-click of the
-    // already-selected conversation. The shell (`SplitWorkspacePanel`) owns the
-    // width/height dividers and the narrow-width fallback, so this branch keeps no
-    // resize handle or mobile split of its own.
+    // Split-workspace layout : render only the conversation LIST in place and portal the detail pane into a
+    // parent-provided container, so chat + git share ONE detail region. Only the last-clicked tab (`detailActive`)
+    // portals, so the shared region never shows two panes. The shell (`SplitWorkspacePanel`) owns the width/height
+    // dividers and the narrow-width fallback, so this branch keeps no resize handle or mobile split of its own.
     if (layout === 'split-workspace') {
         return (
             <ChatPreferencesProvider key={cacheKey} workspaceId={workspaceId} archiveScopeKey={unresolvedRemote ? undefined : cacheKey}>
@@ -1434,8 +1387,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             <div className={cn('relative flex h-full overflow-hidden', isDragging && 'select-none')} data-testid="activity-split-panel">
             {listCollapsed ? (
                 <>
-                {/* Collapsed rail — a thin strip with an expand affordance.
-                    Hovering it floats the full list open as a temporary peek (AC-01). */}
+                {/* Collapsed rail — a thin strip with an expand affordance. Hovering it floats the full list open as a
+                    temporary peek. */}
                 <div
                     className="w-9 flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col items-center pt-2"
                     data-testid="activity-list-collapsed"
@@ -1471,8 +1424,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                         Chats
                     </span>
                 </div>
-                {/* Floating peek — the full list overlaid on the conversation
-                    (AC-02): no backdrop, no focus trap, reuses ChatListPane. */}
+                {/* Floating peek — the full list overlaid on the conversation: no backdrop, no focus trap, reuses
+                    ChatListPane. */}
                 {hoverPeek.isOpen && (
                     <div
                         ref={peekPanelRef}
@@ -1510,9 +1463,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     data-testid="activity-list-panel"
                 >
                     {listPane}
-                    {/* Group / virtual workspaces host the status cluster here so
-                        the chat detail pane keeps full height (GlobalStatusDock
-                        stands down for this sub-tab). */}
+                    {/* Group / virtual workspaces host the status cluster here so the chat detail pane keeps full
+                        height (GlobalStatusDock stands down for this sub-tab). */}
                     {dockStatusFooter && <DockedStatusFooter />}
                 </div>
 

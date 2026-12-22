@@ -1,10 +1,9 @@
 /**
  * Client-side cache for commits list data.
  *
- * Module-level Map keyed by workspaceId. Caches the initial commits page so
- * that switching back to the git tab does not trigger a network round-trip.
- * Only an explicit user Refresh (refresh=true) or a WebSocket git-changed
- * event clears the cache for a workspace.
+ * Module-level Map keyed by workspaceId. Caches the initial commits page so that switching back to the git tab does
+ * not trigger a network round-trip. Only an explicit user Refresh (refresh=true) or a WebSocket git-changed event
+ * clears the cache for a workspace.
  */
 
 import type { GitCommitItem } from '../commits/CommitList';

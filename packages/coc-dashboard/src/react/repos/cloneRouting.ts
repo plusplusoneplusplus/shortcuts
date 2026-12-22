@@ -1,14 +1,8 @@
 /**
- * Per-clone request routing (AC-03).
+ * Per-clone request routing.
  *
- * Resolves a clone (workspace) to its remote `baseUrl`, then hands callers a
- * CocClient routed to that clone — remote clones to their server's origin, local
- * clones to the default page origin. The source of truth is AC-01's remote
- * markers: a workspace tagged by `aggregateRemoteWorkspaces` carries
- * `{ remote, baseUrl }`; local workspaces carry neither (`isRemoteWorkspace`
- * distinguishes them).
- *
- * These are the PRIMITIVES; wiring them into individual tabs is AC-07.
+ * Resolves a clone (workspace) to its remote `baseUrl`, then hands callers a CocClient routed to that clone — remote
+ * clones to their server's origin, local clones to the default page origin.
  */
 
 import type { CocClient } from '../api/coc-client';
@@ -33,9 +27,7 @@ function refId(ref: CloneRef | undefined): string | undefined {
 /**
  * Resolve a clone's remote `baseUrl`, or `undefined` for a local clone.
  *
- * Accepts either a workspace object (checked directly via its remote marker) or
- * a workspace id (looked up in the supplied `repos` list). Pure — no React, no
- * context access — so it is unit-testable and reusable from non-React code.
+ * Pure — no React, no context access — so it is unit-testable and reusable from non-React code.
  */
 export function resolveCloneBaseUrl(ref: CloneRef | undefined, repos: RepoData[] = []): string | undefined {
     // Direct object with a remote marker — trust it without a lookup.
@@ -57,14 +49,13 @@ export function resolveCloneBaseUrl(ref: CloneRef | undefined, repos: RepoData[]
 /**
  * Resolve a clone's remote baseUrl for the hooks, WITHOUT any React context.
  *
- *  • A bare workspace id resolves through the module-level registry, which AC-01's
- *    aggregation keeps in sync with the live repo list (online + cached/offline
- *    remote clones). This needs no ReposProvider, so the hooks are safe in deep
- *    per-tab components and in unit tests that don't mount the app shell.
+ *  • A bare workspace id resolves through the module-level registry, which AC-01's aggregation keeps in sync with the
+ *    live repo list (online + cached/offline remote clones). This needs no ReposProvider, so the hooks are safe in
+ *    deep per-tab components and in unit tests that don't mount the app shell.
  *  • A workspace OBJECT resolves purely from its own remote marker.
  *
- * The registry is the single source of truth for id→baseUrl; the hooks never read
- * the ReposContext, avoiding a hard provider dependency for every tab.
+ * The registry is the single source of truth for id→baseUrl; the hooks never read the ReposContext, avoiding a hard
+ * provider dependency for every tab.
  */
 function resolveCloneBaseUrlForHook(ref: CloneRef | undefined): string | undefined {
     if (typeof ref === 'string') {
@@ -77,11 +68,10 @@ function resolveCloneBaseUrlForHook(ref: CloneRef | undefined): string | undefin
 /**
  * Subscribe a component to its clone's resolved `baseUrl` (`undefined` = local).
  *
- * The registry can resolve a bare workspace id only after remote aggregation
- * runs, and the active clone key changes with selection — both may happen after
- * a tab first renders. Subscribing re-renders the caller whenever the resolved
- * endpoint changes, so a routed client never stays pinned to the page origin
- * that happened to answer on the first render.
+ * The registry can resolve a bare workspace id only after remote aggregation runs, and the active clone key changes
+ * with selection — both may happen after a tab first renders. Subscribing re-renders the caller whenever the resolved
+ * endpoint changes, so a routed client never stays pinned to the page origin that happened to answer on the first
+ * render.
  */
 export function useCloneBaseUrl(ref?: CloneRef): string | undefined {
     const id = typeof ref === 'string' ? ref : refId(ref);
@@ -96,10 +86,9 @@ export function useCloneBaseUrl(ref?: CloneRef): string | undefined {
 }
 
 /**
- * The server a `remote:<server>:<workspace>` reference names while no endpoint
- * is registered for it, else `null`. A caller that must never read from this
- * machine waits on it instead of using `useCocClient`, which falls back to the
- * local client. Re-renders when the server registers.
+ * The server a `remote:<server>:<workspace>` reference names while no endpoint is registered for it, else `null`. A
+ * caller that must never read from this machine waits on it instead of using `useCocClient`, which falls back to the
+ * local client.
  */
 export function useUnresolvedRemoteServer(ref?: string | null): string | null {
     const baseUrl = useCloneBaseUrl(ref ?? undefined);
@@ -116,9 +105,8 @@ export function useResolveCloneBaseUrl(): (ref: CloneRef | undefined) => string 
 }
 
 /**
- * Hook returning the CocClient for a given clone: routed to the clone's remote
- * server when it is remote, else the default origin client. Pass `undefined` to
- * always get the default client.
+ * Hook returning the CocClient for a given clone: routed to the clone's remote server when it is remote, else the
+ * default origin client. Pass `undefined` to always get the default client.
  */
 export function useCocClient(ref?: CloneRef): CocClient {
     const baseUrl = useCloneBaseUrl(ref);
@@ -129,9 +117,8 @@ export function useCocClient(ref?: CloneRef): CocClient {
 }
 
 /**
- * Hook returning a `cloneWsUrl`-style builder pre-bound to a clone's baseUrl:
- * `buildWsUrl(path)` yields a remote ws(s) URL for a remote clone, or the
- * legacy page-origin URL for a local clone. AC-07 wires this into the WS hooks.
+ * Hook returning a `cloneWsUrl`-style builder pre-bound to a clone's baseUrl: `buildWsUrl(path)` yields a remote
+ * ws(s) URL for a remote clone, or the legacy page-origin URL for a local clone.
  */
 export function useCloneWsUrl(ref?: CloneRef): (path: string) => string {
     const baseUrl = useCloneBaseUrl(ref);

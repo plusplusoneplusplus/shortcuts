@@ -1,7 +1,4 @@
-/**
- * RepoTabStrip — horizontal tab strip for repo switching in the TopBar.
- * Shows visible tabs that fit, with a "+N" overflow pill and dropdown for the rest.
- */
+/** RepoTabStrip — horizontal tab strip for repo switching in the TopBar. */
 
 import { useState, useRef, useEffect, useCallback, useMemo, useContext } from 'react';
 import { AddRepoDialog } from '../../repos/AddRepoDialog';
@@ -146,9 +143,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     const { state: queueState, dispatch: queueDispatch } = useQueue();
 
     const repoIds = useMemo(() => repos.map(repo => String(repo.workspace.id)), [repos]);
-    // Ref to the flat ordered id list; synced below so the ordering hook's
-    // drag/drop callbacks read the latest order without depending on it at
-    // render time (the order is itself derived from the hook's repoTabOrder).
+    // Ref to the flat ordered id list; synced below so the ordering hook's drag/drop callbacks read the latest order
+    // without depending on it at render time (the order is itself derived from the hook's repoTabOrder).
     const allRepoIdsRef = useRef<string[]>([]);
     const {
         groupOrder,
@@ -538,7 +534,6 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 </button>
                             )}
                         </div>
-                        {/* Repo list */}
                         <div className="max-h-[320px] overflow-y-auto" data-testid="overflow-repo-list">
                             {filteredReposForDropdown.length === 0 ? (
                                 <div

@@ -1,14 +1,11 @@
 /**
  * diffFindModel — pure search model for the in-diff Ctrl+F find widget.
  *
- * The diff viewers virtualize any file over VIRTUALIZE_THRESHOLD lines, so the
- * native browser/Electron find-in-page cannot see off-screen matches. This
- * module searches the *full* diff model (every code-content line of every file
- * in the current review), independent of what is currently mounted in the DOM,
- * and returns match ranges the viewer can highlight and scroll into view.
+ * The diff viewers virtualize any file over VIRTUALIZE_THRESHOLD lines, so the native browser/Electron find-in-page
+ * cannot see off-screen matches.
  *
- * Everything here is pure and DOM-free so it can be unit-tested exhaustively and
- * reused by both UnifiedDiffViewer and SideBySideDiffViewer.
+ * Everything here is pure and DOM-free so it can be unit-tested exhaustively and reused by both UnifiedDiffViewer and
+ * SideBySideDiffViewer.
  */
 
 import type { DiffLine } from './UnifiedDiffViewer';
@@ -18,10 +15,8 @@ export interface DiffMatch {
     /** Index into the diff-line model (`DiffLine.index`) of the containing line. */
     lineIndex: number;
     /**
-     * Start offset of the match within the line's *content* — i.e. within
-     * `line.content.slice(1)` (the diff prefix char `+`/`-`/` ` removed), which
-     * is exactly the text the syntax highlighter renders. Offsets therefore line
-     * up 1:1 with the decoded characters of the highlighted HTML.
+     * Start offset of the match within the line's *content* — i.e. within `line.content.slice(1)` (the diff prefix
+     * char `+`/`-`/` ` removed), which is exactly the text the syntax highlighter renders.
      */
     start: number;
     /** End offset (exclusive) of the match within the line's content. */
@@ -29,11 +24,8 @@ export interface DiffMatch {
 }
 
 /**
- * True when a diff line carries searchable code content. Search targets code
- * content only — never line numbers, file paths, hunk headers, or git meta
- * lines (matching the feature's out-of-scope list). Mirrors the `isContent`
- * predicate used by `computeHighlightedHtml`, so match offsets align with the
- * highlighted output.
+ * True when a diff line carries searchable code content. Search targets code content only — never line numbers, file
+ * paths, hunk headers, or git meta lines (matching the feature's out-of-scope list).
  */
 export function isSearchableLine(line: DiffLine): boolean {
     return (line.type === 'added' || line.type === 'removed' || line.type === 'context')
@@ -46,12 +38,11 @@ export function lineSearchText(line: DiffLine): string {
 }
 
 /**
- * Find every occurrence of `query` across the full diff model, in document
- * order (top-to-bottom, left-to-right within a line). Default matching is
- * case-insensitive plain substring; pass `caseSensitive` to make it exact.
+ * Find every occurrence of `query` across the full diff model, in document order (top-to-bottom, left-to-right within
+ * a line). Default matching is case-insensitive plain substring; pass `caseSensitive` to make it exact.
  *
- * Matches are non-overlapping: after a hit the scan resumes past its end, so
- * searching "aa" in "aaaa" yields two matches, not three.
+ * Matches are non-overlapping: after a hit the scan resumes past its end, so searching "aa" in "aaaa" yields two
+ * matches, not three.
  */
 export function computeDiffMatches(
     diffLines: DiffLine[],
@@ -78,21 +69,14 @@ export function computeDiffMatches(
     return matches;
 }
 
-/**
- * Next match index with wrap-around. Returns 0 when nothing is active yet
- * (`current < 0`), and -1 when there are no matches.
- */
+/** Next match index with wrap-around. */
 export function nextMatchIndex(current: number, total: number): number {
     if (total <= 0) return -1;
     if (current < 0) return 0;
     return (current + 1) % total;
 }
 
-/**
- * Previous match index with wrap-around. Returns the last match when nothing is
- * active yet (`current < 0`) or when already at the first, and -1 when there are
- * no matches.
- */
+/** Previous match index with wrap-around. */
 export function prevMatchIndex(current: number, total: number): number {
     if (total <= 0) return -1;
     if (current <= 0) return total - 1;
@@ -107,18 +91,15 @@ export interface LineMatchRange {
 }
 
 /**
- * Shared Tailwind class strings for the find-match overlay, reused by both
- * viewers (and injected into hljs HTML by `applyMatchHighlights`) so match
- * highlighting reads correctly in light and dark themes. The active match is
- * emphasized with a distinct, stronger background.
+ * Shared Tailwind class strings for the find-match overlay, reused by both viewers (and injected into hljs HTML by
+ * `applyMatchHighlights`) so match highlighting reads correctly in light and dark themes.
  */
 export const MATCH_HIGHLIGHT_CLASS = 'bg-[#ffe066] text-black dark:bg-[#8a6d00] dark:text-white rounded-[2px]';
 export const ACTIVE_MATCH_HIGHLIGHT_CLASS = 'bg-[#ff9e2c] text-black dark:bg-[#c2410c] dark:text-white rounded-[2px]';
 
 /**
- * Group matches by their containing line so a row renderer can look up the
- * ranges for a given line in O(1). The match at `activeIndex` (into the flat
- * `matches` array) is flagged `active` so the viewer can emphasize it.
+ * Group matches by their containing line so a row renderer can look up the ranges for a given line in O(1). The match
+ * at `activeIndex` (into the flat `matches` array) is flagged `active` so the viewer can emphasize it.
  */
 export function groupMatchesByLine(
     matches: DiffMatch[],
@@ -135,19 +116,11 @@ export function groupMatchesByLine(
 }
 
 /**
- * Overlay match-highlight `<mark>` tags onto an already-highlighted HTML string
- * (the output of `highlightBlock`/`escapeHtml`) without breaking its syntax
- * spans or word-level intra-line diff markup.
+ * Overlay match-highlight `<mark>` tags onto an already-highlighted HTML string (the output of
+ * `highlightBlock`/`escapeHtml`) without breaking its syntax spans or word-level intra-line diff markup.
  *
- * The HTML is a mix of tag tokens (`<span …>`, `</span>`, `<mark …>`) and text
- * runs that may contain HTML entities (`&lt;`, `&amp;`, …). Each entity and each
- * plain character counts as exactly one source character, which is how the
- * highlighter escapes content — so decoded text offsets align 1:1 with the
- * `start`/`end` offsets produced by `computeDiffMatches`.
- *
- * To keep tag nesting valid, a `<mark>` never spans a tag boundary: it is closed
- * before any tag and reopened after it while still inside the range. Ranges are
- * assumed non-overlapping (as produced by `computeDiffMatches`).
+ * To keep tag nesting valid, a `<mark>` never spans a tag boundary: it is closed before any tag and reopened after it
+ * while still inside the range.
  */
 export function applyMatchHighlights(
     html: string,
@@ -235,12 +208,10 @@ export interface IntraMatchSegment {
 }
 
 /**
- * Overlay find-match ranges onto the word-level intra-line diff parts of a line
- * (the React-node render path, not the hljs-HTML path). The concatenated part
- * texts equal the line content (each character = one offset), so the `start`/
- * `end` offsets from `computeDiffMatches` index directly into it. Splits parts
- * at range boundaries and coalesces runs sharing the same (changed, match)
- * state so the renderer emits a minimal number of spans.
+ * Overlay find-match ranges onto the word-level intra-line diff parts of a line (the React-node render path, not the
+ * hljs-HTML path). The concatenated part texts equal the line content (each character = one offset), so the `start`/
+ * `end` offsets from `computeDiffMatches` index directly into it. Splits parts at range boundaries and coalesces runs
+ * sharing the same (changed, match) state so the renderer emits a minimal number of spans.
  */
 export function splitIntraPartsByRanges(
     parts: { text: string; changed: boolean }[],

@@ -1,11 +1,9 @@
 /**
- * changedFileSource — "Open file" on a changed-file row: the file's current
- * working copy as a raw source editor tab, never its diff or a rendered
- * Markdown view.
+ * changedFileSource — "Open file" on a changed-file row: the file's current working copy as a raw source editor tab,
+ * never its diff or a rendered Markdown view.
  *
- * The raw view is a per-tab request (`rawSource`); the global Markdown preview
- * setting is unchanged. With a unified panel the tab lands there and an open
- * tab for the same owner and path is focused rather than duplicated; without
+ * The raw view is a per-tab request (`rawSource`); the global Markdown preview setting is unchanged. With a unified
+ * panel the tab lands there and an open tab for the same owner and path is focused rather than duplicated; without
  * one, the Explorer deep link shows its Monaco source view.
  */
 

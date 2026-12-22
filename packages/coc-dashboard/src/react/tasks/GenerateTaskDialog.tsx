@@ -1,9 +1,4 @@
-/**
- * GenerateTaskDialog — modal dialog for AI-powered task generation.
- *
- * Submits the task to the queue via useQueueTaskGeneration, then closes.
- * The user can track progress in the Queue tab.
- */
+/** GenerateTaskDialog — modal dialog for AI-powered task generation. */
 
 import { listProviderModels } from '../api/providerModels';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -18,7 +13,7 @@ import { AttachmentPreviews } from '../ui/AttachmentPreviews';
 import { useGlobalToast } from '../contexts/ToastContext';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAiControls';
-import { type TaskFolder, filterGitMetadataFolders } from './hooks/useTaskTree';
+import { type TaskFolder, filterGitMetadataFolders } from './taskFolders';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { tasksFiles } from './tasksRpc';
@@ -105,11 +100,9 @@ export function GenerateTaskDialog({
     onSuccess,
     onClose,
 }: GenerateTaskDialogProps) {
-    // --- breakpoint ---
     const { isMobile } = useBreakpoint();
     const richTextRef = useRef<RichTextInputHandle>(null);
 
-    // --- preferences (persisted model + depth + effort) ---
     const { models: savedModels, setModel: persistModel, depth: savedDepth, setDepth: persistDepth, effort: savedEffort, setEffort: persistEffort } = usePreferences(wsId);
     const { addToast } = useGlobalToast();
 
@@ -451,7 +444,6 @@ export function GenerateTaskDialog({
                         </button>
                     </div>
 
-                    {/* Effort tab */}
                     {configTab === 'effort' && (
                         <div data-testid="effort-panel" className="flex gap-2">
                             {(['low', 'medium', 'high'] as EffortLevel[]).map(level => (
@@ -473,7 +465,6 @@ export function GenerateTaskDialog({
                         </div>
                     )}
 
-                    {/* Advanced tab */}
                     {configTab === 'advanced' && (
                         <div data-testid="advanced-panel" className="flex flex-col gap-4">
                             {/* Model (optional) */}

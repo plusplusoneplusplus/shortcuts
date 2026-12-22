@@ -1,14 +1,11 @@
 /**
- * useRepoMentions — state for the `#repo_name` mention picker shown in a
- * repo-group chat composer.
+ * useRepoMentions — state for the `#repo_name` mention picker shown in a repo-group chat composer.
  *
- * Deliberately shaped like `useSlashCommands`/`useModelCommand` so the two
- * composers can slot it into their existing keyboard-priority chain without
- * reordering anything: `handleKeyDown` returns true only when it consumed the
- * event, and the caller performs the actual insert on Enter/Tab.
+ * Deliberately shaped like `useSlashCommands`/`useModelCommand` so the two composers can slot it into their existing
+ * keyboard-priority chain without reordering anything: `handleKeyDown` returns true only when it consumed the event,
+ * and the caller performs the actual insert on Enter/Tab.
  *
- * The picker is a typing convenience only — selection writes plain text into
- * the composer and nothing else.
+ * The picker is a typing convenience only — selection writes plain text into the composer and nothing else.
  */
 
 import { useState, useCallback, useRef } from 'react';
@@ -45,11 +42,9 @@ export interface UseRepoMentionsResult {
 const MENTION_CHAR = /[a-zA-Z0-9_.@-]/;
 
 /**
- * @param members The group's resolved membership, or `undefined` while it is
- * still loading (the menu stays closed in that case, rather than flashing an
- * empty list).
- * @param enabled False outside a repo-group workspace — `#` then does nothing
- * new and types as ordinary text.
+ * @param members The group's resolved membership, or `undefined` while it is still loading (the menu stays closed in
+ *   that case, rather than flashing an empty list).
+ * @param enabled False outside a repo-group workspace — `#` then does nothing new and types as ordinary text.
  */
 export function useRepoMentions(
     members: RepoMentionEntry[] | undefined,

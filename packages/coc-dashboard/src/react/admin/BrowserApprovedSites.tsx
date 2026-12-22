@@ -7,11 +7,7 @@ import { browserSitesApi } from '../api/integrations';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 
 
-/**
- * Admin → Browser card managing persistent browser-control site approvals.
- * The list is global to the server
- * (shared by all workspaces); removing a site makes the agent ask again.
- */
+/** Admin → Browser card managing persistent browser-control site approvals. */
 export function BrowserApprovedSites() {
     const adminServer = useAdminServer();
     const [sites, setSites] = useState<string[] | null>(null);

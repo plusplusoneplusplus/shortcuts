@@ -1,8 +1,7 @@
 /**
- * A repo's chat list rows straight from ChatService.ListChats (repo_id +
- * include_detail): finished chats page by page and pinned chats, turned into
- * the row shapes the chat list renders (ms timestamps for history rows, ISO
- * strings for pinned rows). Deletes go to `chatRpc(client).deleteChat`.
+ * A repo's chat list rows straight from ChatService.ListChats (repo_id + include_detail): finished chats page by page
+ * and pinned chats, turned into the row shapes the chat list renders (ms timestamps for history rows, ISO strings for
+ * pinned rows).
  */
 import { ConnectError } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';

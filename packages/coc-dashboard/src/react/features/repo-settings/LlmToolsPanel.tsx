@@ -1,7 +1,4 @@
-/**
- * LlmToolsPanel — Per-repo LLM tools enable/disable settings panel.
- * Follows the same toggle pattern used by Agent Skills.
- */
+/** LlmToolsPanel — Per-repo LLM tools enable/disable settings panel. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Extension, ListExtensionsResponse, LlmToolParam } from '@plusplusoneplusplus/coc-api';
@@ -18,20 +15,14 @@ interface LlmToolsPanelProps {
     workspaceId: string;
 }
 
-/**
- * Render one compact parameter token: `name: type*` for required params and
- * `name?: type` for optional ones. The `type` is already a compact label such
- * as a primitive, `{...}` (nested object) or `[...]` (array), so nested shapes
- * stay collapsed.
- */
+/** Render one compact parameter token: `name: type*` for required params and `name?: type` for optional ones. */
 function formatParam(param: LlmToolParam): string {
     return `${param.name}${param.required ? '' : '?'}: ${param.type}${param.required ? '*' : ''}`;
 }
 
 /**
- * Compact, inline-expandable parameter summary for a single tool. Lives outside
- * the toggle <label> so activating it never flips the enable/disable checkbox.
- * Renders a small empty-state for tools with no params (`[]`) or no schema
+ * Compact, inline-expandable parameter summary for a single tool. Lives outside the toggle <label> so activating it
+ * never flips the enable/disable checkbox. Renders a small empty-state for tools with no params (`[]`) or no schema
  * (`undefined`) instead of a blank row.
  */
 function ToolParams({ tool }: { tool: Extension }) {
@@ -107,8 +98,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
     const { addToast } = useGlobalToast();
     const cloneClient = useCocClient(workspaceId);
     const baseUrl = useCloneBaseUrl(workspaceId);
-    // Seed from a warm per-workspace cache hit so a reopen paints without a
-    // loading flash and without refetching (AC-01).
+    // Seed from a warm per-workspace cache hit so a reopen paints without a loading flash and without refetching.
     const seed = peekConfig<ListExtensionsResponse>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
     const [tools, setTools] = useState<Extension[]>(seed?.extensions ?? []);
     const [disabledTools, setDisabledTools] = useState<string[]>(seed?.llmToolPolicy?.disabled ?? []);
@@ -120,7 +110,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
     const loadConfig = useCallback(() => {
         const generation = ++loadGenerationRef.current;
         const key = configCacheKey.llmToolsConfig(workspaceId, baseUrl);
-        // Warm cache hit — apply synchronously without a loading flash (AC-01).
+        // Warm cache hit — apply synchronously without a loading flash.
         const cached = peekConfig<ListExtensionsResponse>(key);
         if (cached !== undefined) {
             setTools(cached.extensions ?? []);
@@ -157,8 +147,8 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         setSaving(true);
         try {
             await updateLlmToolPolicy(cloneClient, workspaceId, { disabled: nextDisabled });
-            // AC-05: drop the cached workspace config so other readers (e.g. the
-            // chat conversation-retrieval check) refetch the changed config.
+            // Drop the cached workspace config so other readers (e.g. the chat conversation-retrieval check) refetch
+            // the changed config.
             invalidateConfig(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
             invalidateRepoPreferences(cloneClient, workspaceId);
         } catch (e: unknown) {

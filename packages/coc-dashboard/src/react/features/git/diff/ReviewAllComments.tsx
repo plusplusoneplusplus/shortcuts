@@ -1,7 +1,6 @@
 /**
- * ReviewAllComments — full-panel list of every comment in one review (branch
- * range or working tree), grouped by file, with CRUD and Copy as prompt.
- * CommitDetail shows the same list as a toolbar sidebar.
+ * ReviewAllComments — full-panel list of every comment in one review (branch range or working tree), grouped by file,
+ * with CRUD and Copy as prompt.
  */
 
 import { Spinner } from '../../../ui';

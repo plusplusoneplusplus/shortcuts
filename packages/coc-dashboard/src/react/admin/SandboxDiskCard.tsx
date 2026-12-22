@@ -12,11 +12,7 @@ export function formatGb(bytes: number): string {
     return `${(bytes / GB).toFixed(1)} GB`;
 }
 
-/**
- * Live disk usage for the sandbox location on the configured machine. New
- * sandboxes are refused when their checkout would leave less than the
- * "Keep free on disk" amount free there.
- */
+/** Live disk usage for the sandbox location on the configured machine. */
 export function SandboxDiskCard() {
     const server = useAdminServer();
     const [caps, setCaps] = useState<SandboxCapabilities | null>(null);

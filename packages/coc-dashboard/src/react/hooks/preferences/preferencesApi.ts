@@ -6,9 +6,8 @@ import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 
 /**
- * Client-side subset of PerRepoPreferences (server: preferences-handler.ts).
- * Only the fields consumed by the preferences context are listed here;
- * expand as needed.
+ * Client-side subset of PerRepoPreferences (server: preferences-handler.ts). Only the fields consumed by the
+ * preferences context are listed here; expand as needed.
  */
 export interface PerRepoPrefsClient extends PerRepoPreferences {
   /** Preferred file-list display mode across all git views. */
@@ -29,10 +28,7 @@ export interface PerRepoPrefsClient extends PerRepoPreferences {
   };
 }
 
-/**
- * GET /api/workspaces/:wsId/preferences
- * Throws an Error if the response is not ok (non-2xx).
- */
+/** GET /api/workspaces/:wsId/preferences Throws an Error if the response is not ok (non-2xx). */
 export async function getWorkspacePreferences(wsId: string, client = getCocClientForWorkspace(wsId)): Promise<PerRepoPrefsClient> {
   try {
     return await getRepoPreferences(client, wsId) as PerRepoPrefsClient;
@@ -45,9 +41,8 @@ export async function getWorkspacePreferences(wsId: string, client = getCocClien
 }
 
 /**
- * PATCH /api/workspaces/:wsId/preferences
- * Merges `partial` into the stored preferences on the server.
- * Fire-and-forget callers should handle (or ignore) the returned Promise.
+ * PATCH /api/workspaces/:wsId/preferences Merges `partial` into the stored preferences on the server. Fire-and-forget
+ * callers should handle (or ignore) the returned Promise.
  */
 export async function patchWorkspacePreferences(
   wsId: string,

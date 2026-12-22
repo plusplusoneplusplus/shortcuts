@@ -1,11 +1,9 @@
 /**
- * The Git tab's first-screen data as cache entries, and a prefetch that fills
- * them without mounting the tab.
+ * The Git tab's first-screen data as cache entries, and a prefetch that fills them without mounting the tab.
  *
- * `useRepoGitData` and `prefetchRepoGitData` both turn the server's first
- * commit page and branch range into the same cache entries, so a repo that was
- * prefetched (a repo group warms its members, a chip hover warms one) opens
- * with its list already drawn instead of a spinner.
+ * `useRepoGitData` and `prefetchRepoGitData` both turn the server's first commit page and branch range into the same
+ * cache entries, so a repo that was prefetched (a repo group warms its members, a chip hover warms one) opens with
+ * its list already drawn instead of a spinner.
  */
 
 import type { CocClient } from '../../../api/coc-client';
@@ -69,9 +67,8 @@ export function branchRangeCacheEntry(data: CompareResponse): CachedBranchRange 
 const inFlight = new Map<string, Promise<void>>();
 
 /**
- * Fill the commits and branch-range caches for `workspaceId` if they are
- * empty. Concurrent calls share one read; failures are dropped (the tab reads
- * again when it mounts), and an entry the tab wrote meanwhile is never replaced.
+ * Fill the commits and branch-range caches for `workspaceId` if they are empty. Concurrent calls share one read;
+ * failures are dropped (the tab reads again when it mounts), and an entry the tab wrote meanwhile is never replaced.
  */
 export function prefetchRepoGitData(client: CocClient, workspaceId: string): Promise<void> {
     const pending = inFlight.get(workspaceId);

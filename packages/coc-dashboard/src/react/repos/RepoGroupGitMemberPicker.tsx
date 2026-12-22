@@ -24,9 +24,8 @@ export interface RepoGroupGitMemberPickerProps {
     gitInfo: RepoGroupMemberGitInfo;
     selectRef?: Ref<HTMLButtonElement>;
     /**
-     * Replaces the trigger's repo name and badges: the chip row's "all
-     * repositories" button shows "+N" hidden members, or only its chevron.
-     * The list itself is unchanged.
+     * Replaces the trigger's repo name and badges: the chip row's "all repositories" button shows "+N" hidden
+     * members, or only its chevron.
      */
     triggerLabel?: string;
 }
@@ -251,9 +250,8 @@ export function RepoGroupGitMemberPicker({
 
     return (
         <div
-            // A flex box, not a block: an inline-flex trigger inside a block
-            // never shrinks below its content, so a narrow Git column drew the
-            // `/ branch` breadcrumb on top of the repo name instead of truncating it.
+            // A flex box, not a block: an inline-flex trigger inside a block never shrinks below its content, so a
+            // narrow Git column drew the `/ branch` breadcrumb on top of the repo name instead of truncating it.
             className="relative flex min-w-[4.5rem] shrink"
             data-testid="repo-group-git-member-picker"
             data-selected-member={selectedId ?? ''}

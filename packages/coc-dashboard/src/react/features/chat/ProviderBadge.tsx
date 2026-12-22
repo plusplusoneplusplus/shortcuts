@@ -1,20 +1,8 @@
 /**
  * ProviderBadge — pill-style indicator showing the AI provider for a chat.
  *
- * Visual contract mirrors `ChatStatusPill` (the "Thinking" pill in the chat
- * header): a rounded-full bordered pill with a leading colored dot followed
- * by the provider label ("Copilot", "Codex", "Claude", or "Auto (pending)").
- * Provider-specific
- * brand colors set the dot, text, and border tints:
- *
- *   - Copilot — green (matches the existing assistant avatar accent)
- *   - Claude  — warm coral/orange (Anthropic brand)
- *   - Codex   — indigo/blue-purple (OpenAI Codex cloud icon palette)
- *
- * The same provider palette also drives the assistant turn avatar so the
- * avatar's color tracks whichever provider produced the response. Consumers
- * outside this file should use {@link getProviderAvatarClasses} to opt into
- * the shared palette.
+ * The same provider palette also drives the assistant turn avatar so the avatar's color tracks whichever provider
+ * produced the response.
  */
 
 import { cn } from '../../ui/cn';
@@ -94,10 +82,9 @@ export function getTaskProviderBadgeProvider(task: any): ProviderBadgeProvider |
 }
 
 /**
- * Returns the Tailwind class string for the round assistant-turn avatar that
- * corresponds to the given provider. Falls back to Copilot's palette for
- * unknown / undefined providers so the visual stays in the existing green
- * family (no surprise color shift when provider metadata is missing).
+ * Returns the Tailwind class string for the round assistant-turn avatar that corresponds to the given provider. Falls
+ * back to Copilot's palette for unknown / undefined providers so the visual stays in the existing green family (no
+ * surprise color shift when provider metadata is missing).
  */
 export function getProviderAvatarClasses(provider: ChatProvider | undefined): string {
     if (provider && PROVIDER_VARIANTS[provider]) {

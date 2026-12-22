@@ -2,12 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import {
-    autoInstallDefaultSkills,
-    getBundledSkillsPath,
-    getBundledSkillsRegistry,
-    parseBundledSkillVersion,
-} from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
+import { autoInstallDefaultSkills, getBundledSkillsRegistry, parseSkillVersionFromFile } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_BUNDLED_SKILLS, DEFAULT_CONFIG } from '../../src/config';
 import { getDefaultSkillsToInstall } from '../../src/server/skills/default-skill-selection';
 
@@ -20,7 +16,7 @@ describe('bundled propose-diff skill', () => {
         const content = fs.readFileSync(skillPath, 'utf-8');
         expect(content).toMatch(/^---\r?\nname: propose-diff\r?\n/);
         expect(content).toContain(`description: ${entry?.description}`);
-        expect(parseBundledSkillVersion('propose-diff')).toBe('0.0.1');
+        expect(parseSkillVersionFromFile(path.join(getBundledSkillsPath(), 'propose-diff', 'SKILL.md'))).toBe('0.0.1');
     });
 
     it('installs by default without requiring cron or canvas features', () => {
@@ -38,12 +34,12 @@ describe('bundled propose-diff skill', () => {
                 cronEnabled: false,
                 canvasEnabled: false,
             });
-            const result = await autoInstallDefaultSkills(installPath, defaults);
+            const result = await autoInstallDefaultSkills(getBundledSkillsPath(), installPath, defaults);
             expect(result.errors).toEqual([]);
             expect(result.installed).toContain('propose-diff');
             const installedPath = path.join(installPath, 'propose-diff', 'SKILL.md');
             expect(fs.readFileSync(installedPath, 'utf-8')).toBe(fs.readFileSync(skillPath, 'utf-8'));
-            const repeated = await autoInstallDefaultSkills(installPath, ['propose-diff']);
+            const repeated = await autoInstallDefaultSkills(getBundledSkillsPath(), installPath, ['propose-diff']);
             expect(repeated).toEqual({ installed: [], skipped: ['propose-diff'], errors: [] });
         } finally {
             fs.rmSync(installPath, { recursive: true, force: true });

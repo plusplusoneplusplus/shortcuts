@@ -1,11 +1,9 @@
 /**
- * File rail + diff/overview column + chat column, shared by every pop-out
- * review type.
+ * File rail + diff/overview column + chat column, shared by every pop-out review type.
  *
- * Review-type specifics stay in the adapters: they hand in the diff renderer,
- * the "nothing selected" overview, and the chat side panel. Everything the
- * rail needs — reviewed/visited state — is derived from the shared review model here so it
- * cannot diverge between commit, PR, and branch-range.
+ * Review-type specifics stay in the adapters: they hand in the diff renderer, the "nothing selected" overview, and
+ * the chat side panel. Everything the rail needs — reviewed/visited state — is derived from the shared review model
+ * here so it cannot diverge between commit, PR, and branch-range.
  */
 
 import { useRef, type ReactNode } from 'react';

@@ -1,17 +1,14 @@
 /**
  * repoGroupChatFeed — pure model for a repo group's aggregated chat list.
  *
- * The group's owning server answers the project feed (ChatService.ListChats `project_feed`) with rows
- * from the group itself and every explicit member. This module turns those pages
- * into rows with a stable identity and keeps them consistent while pages are
- * appended and the list refreshes live:
+ * The group's owning server answers the project feed (ChatService.ListChats `project_feed`) with rows from the group
+ * itself and every explicit member. This module turns those pages into rows with a stable identity and keeps them
+ * consistent while pages are appended and the list refreshes live:
  *
- * - Identity is `serverKey | ownerWorkspaceId | canonicalChatId`. Titles, URLs and
- *   list positions never identify a chat, so an equal id or title under another
- *   owner (or another server) stays a separate row.
- * - A chat moving queued → running → history keeps one canonical id (the queue
- *   task's `processId`, else its `queue_<taskId>` alias), so it shows once, in the
- *   most active section it is in.
+ * - Identity is `serverKey | ownerWorkspaceId | canonicalChatId`. Titles, URLs and list positions never identify a
+ *   chat, so an equal id or title under another owner (or another server) stays a separate row.
+ * - A chat moving queued → running → history keeps one canonical id (the queue task's `processId`, else its
+ *   `queue_<taskId>` alias), so it shows once, in the most active section it is in.
  *
  * Nothing here moves, merges or re-owns chats — it is navigation state only.
  */
@@ -105,11 +102,7 @@ function uniqueRows(rows: RepoGroupChatRow[], taken: Set<string>): RepoGroupChat
     return kept;
 }
 
-/**
- * Build the model from a first page. Each chat appears once: running wins over
- * queued, queued over history (a queued follow-up of a finished chat shares the
- * chat's process id).
- */
+/** Build the model from a first page. */
 export function buildRepoGroupChatFeedModel(
     response: RepoGroupChatFeedResponse<object, object>,
     serverKey: string,
@@ -135,9 +128,8 @@ export function buildRepoGroupChatFeedModel(
 }
 
 /**
- * Append a "Load more" page. Rows already shown (in any section) are
- * skipped, so an overlap between pages never duplicates a chat. Sources and
- * counts come from the newer page.
+ * Append a "Load more" page. Rows already shown (in any section) are skipped, so an overlap between pages never
+ * duplicates a chat.
  */
 export function appendRepoGroupChatFeedPage(
     model: RepoGroupChatFeedModel,
@@ -174,10 +166,8 @@ export function allRepoGroupChatRows(model: RepoGroupChatFeedModel): RepoGroupCh
 }
 
 /**
- * Whether a change signal from the group's owning server can change the list:
- * a chat or queue change in any source workspace, or a change of a chat the
- * list shows (removals name the chat only). A signal naming nothing (empty
- * lists) may concern anything.
+ * Whether a change signal from the group's owning server can change the list: a chat or queue change in any source
+ * workspace, or a change of a chat the list shows (removals name the chat only).
  */
 export function isRepoGroupChatFeedChange(
     topic: string,

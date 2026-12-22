@@ -1,11 +1,6 @@
 /**
- * fileCommentComposer — "Comment" on a changed-file row: a file-level review
- * comment on that file of that review, composed without selecting the file.
- *
- * The comment is a normal diff comment for the file's own comment context with
- * `scope: 'file'` and no selection, stored through the review owner's
- * diff-comments API. Open comment views of the review refresh through the
- * existing review comment channel.
+ * fileCommentComposer — "Comment" on a changed-file row: a file-level review comment on that file of that review,
+ * composed without selecting the file.
  */
 
 import { useRef, useState, type ReactNode } from 'react';

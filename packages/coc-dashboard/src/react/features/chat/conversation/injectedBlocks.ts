@@ -5,9 +5,8 @@ export interface ExtractedInjectedBlocks {
     selectedSkills?: string;
     selectedSkillNames?: string[];
     /**
-     * Server instructions that deliver a late ask_user answer: the
-     * `<coc-ask-user-resume>` block, or the legacy unwrapped wording. The
-     * questions and answers stay in `text`.
+     * Server instructions that deliver a late ask_user answer: the `<coc-ask-user-resume>` block, or the legacy
+     * unwrapped wording.
      */
     askUserResume?: string;
 }
@@ -24,10 +23,9 @@ const ASK_USER_RESUME_TAG = 'coc-ask-user-resume';
 const INJECTED_TAGS = ['chat-style', CHAT_MODE_TAG, 'selected_skills', ASK_USER_RESUME_TAG] as const;
 
 /**
- * Turns stored before the `<coc-ask-user-resume>` block carried the same
- * instructions unwrapped: this exact opening paragraph, the numbered answers,
- * then a final `Continue.` line. Only that whole shape matches, so a user's
- * own text that merely quotes part of it is left alone.
+ * Turns stored before the `<coc-ask-user-resume>` block carried the same instructions unwrapped: this exact opening
+ * paragraph, the numbered answers, then a final `Continue.` line. Only that whole shape matches, so a user's own text
+ * that merely quotes part of it is left alone.
  */
 const LEGACY_ASK_USER_RESUME_PREFIX =
     'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
@@ -56,13 +54,11 @@ function trimLeadingBlankLines(text: string): string {
 /**
  * Recovers the selected skill names from the `<selected_skills>` block text.
  *
- * This parses a prompt string built by `prependSelectedSkillsDirective` in
- * `server/executors/prompt-builder.ts` — the two must stay in sync. Once the
- * selected skills are persisted as structured turn metadata, delete this
- * parser and read the names off the turn instead.
+ * This parses a prompt string built by `prependSelectedSkillsDirective` in `server/executors/prompt-builder.ts` — the
+ * two must stay in sync. Once the selected skills are persisted as structured turn metadata, delete this parser and
+ * read the names off the turn instead.
  *
- * Never throws: an absent or reworded sentence yields `[]`, and the caller
- * falls back to showing the raw block only.
+ * Never throws: an absent or reworded sentence yields `[]`, and the caller falls back to showing the raw block only.
  */
 export function parseSelectedSkillNames(block: string): string[] {
     const match = /^The user explicitly selected these skills:[ \t]*(.+?)\.?[ \t]*$/m.exec(block);
@@ -81,10 +77,9 @@ export function parseSelectedSkillNames(block: string): string[] {
 }
 
 /**
- * Removes the server-injected blocks from the leading prefix of display text
- * while retaining each complete block verbatim. Blocks may appear in any order
- * and any subset; each tag is consumed at most once, so a quoted repeat in the
- * user's own text stays in `text`.
+ * Removes the server-injected blocks from the leading prefix of display text while retaining each complete block
+ * verbatim. Blocks may appear in any order and any subset; each tag is consumed at most once, so a quoted repeat in
+ * the user's own text stays in `text`.
  */
 export function extractInjectedBlocks(text: string): ExtractedInjectedBlocks {
     let remaining = text;
@@ -140,24 +135,18 @@ export function extractInjectedBlocks(text: string): ExtractedInjectedBlocks {
 }
 
 /**
- * Project a stored `chatModeContext` marker down to the part a transcript may
- * show: the `<coc-read-only-mode>` section, including any nested plan save
- * destination, and a sentinel chat's `<coc-sentinel-dispatcher>` block.
+ * Project a stored `chatModeContext` marker down to the part a transcript may show: the `<coc-read-only-mode>`
+ * section, including any nested plan save destination, and a sentinel chat's `<coc-sentinel-dispatcher>` block.
  *
- * The marker is the directive the executor actually sent, so it is the only
- * source that reflects a workspace's live plan destination — the route that
- * writes the user turn's display copy cannot read the filesystem, and a
- * re-injection caused purely by folder drift leaves no leading block in the
- * stored content at all.
+ * The marker is the directive the executor actually sent, so it is the only source that reflects a workspace's live
+ * plan destination — the route that writes the user turn's display copy cannot read the filesystem, and a
+ * re-injection caused purely by folder drift leaves no leading block in the stored content at all.
  *
- * The trailing half of the marker is the repo's mode-specific instructions
- * (`.github/coc/instructions-<mode>.md`), which have never been surfaced in a
- * transcript and would bury the user's message, so they are dropped here.
+ * The trailing half of the marker is the repo's mode-specific instructions (`.github/coc/instructions-<mode>.md`),
+ * which have never been surfaced in a transcript and would bury the user's message, so they are dropped here.
  *
- * Returns `undefined` for a marker with no read-only section — an autopilot
- * transition note or an instructions-only block. Callers fall back to the
- * block extracted from the stored turn content, which already carries the
- * transition prose alone.
+ * Returns `undefined` for a marker with no read-only section — an autopilot transition note or an instructions-only
+ * block.
  */
 export function projectChatModeContextForDisplay(marker: string | undefined): string | undefined {
     if (!marker) {

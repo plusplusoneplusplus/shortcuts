@@ -9,9 +9,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
-import { seedWorkspace, seedProcess, seedQueueTask, request } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
+import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { seedWorkspace, seedProcess, seedQueueTask, request, updateServerSettings } from './fixtures/seed';
+import { createRepoFixture } from './fixtures/repo-fixtures';
 import {
     createMultiCommitRepo,
     navigateToGitTab,
@@ -321,56 +321,47 @@ test.describe('Sub-tab Navigation', () => {
         await expect(page.getByTestId('unified-right-panel').getByRole('tab', { name: /Notes/ })).toHaveCount(1);
     });
 
-    test('switch to Tasks tab', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-sub-3', 'tasks-repo', '/tmp/tasks-repo');
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-sub-3');
-
-        await page.click('button[data-subtab="tasks"]');
-        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
-
-        await expect(page.locator('.repo-tasks-toolbar')).toBeVisible();
-    });
-
     test('clicking the active header tab returns to Workspace', async ({ page, serverUrl }) => {
+        await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         await seedWorkspace(serverUrl, 'ws-sub-activity', 'activity-repo', '/tmp/activity-repo');
 
         await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-sub-activity', 'tasks');
-        const tasks = page.locator('button[data-subtab="tasks"]');
-        await expect(tasks).toHaveAttribute('data-active', 'true');
-        await tasks.click();
-        await expect(tasks).toHaveAttribute('data-active', 'false');
+        await gotoWorkspace(page, serverUrl, 'ws-sub-activity', 'dreams');
+        const dreams = page.locator('button[data-subtab="dreams"]');
+        await expect(dreams).toHaveAttribute('data-active', 'true');
+        await dreams.click();
+        await expect(dreams).toHaveAttribute('data-active', 'false');
         await expect(page.locator('button[data-subtab="activity"]')).toHaveCount(0);
         await expect(page.locator('button[data-subtab="settings"]')).toHaveCount(0);
         await expect(page.getByTestId('split-workspace-panel')).toBeVisible({ timeout: 10000 });
     });
 
     test('sub-tab state persists on re-select', async ({ page, serverUrl }) => {
+        await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         await seedWorkspace(serverUrl, 'ws-sub-4a', 'repo-alpha', '/tmp/repo-alpha');
         await seedWorkspace(serverUrl, 'ws-sub-4b', 'repo-beta', '/tmp/repo-beta');
 
         await page.goto(serverUrl);
         await gotoWorkspace(page, serverUrl, 'ws-sub-4a');
-        await page.click('button[data-subtab="tasks"]');
-        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
+        await page.click('button[data-subtab="dreams"]');
+        await expect(page.locator('button[data-subtab="dreams"]')).toHaveAttribute('data-active', 'true');
 
         await gotoWorkspace(page, serverUrl, 'ws-sub-4b');
         await gotoWorkspace(page, serverUrl, 'ws-sub-4a');
 
-        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
+        await expect(page.locator('button[data-subtab="dreams"]')).toHaveAttribute('data-active', 'true');
     });
 
     test('hash navigation works for sub-tab', async ({ page, serverUrl }) => {
+        await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         await seedWorkspace(serverUrl, 'ws-sub-5', 'hash-repo', '/tmp/hash-repo');
 
-        await page.goto(`${serverUrl}/#repos/ws-sub-5/tasks`);
+        await page.goto(`${serverUrl}/#repos/ws-sub-5/dreams`);
 
         await expect(page.locator('[data-tab="repos"]')).toHaveClass(/active/);
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
 
-        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
+        await expect(page.locator('button[data-subtab="dreams"]')).toHaveAttribute('data-active', 'true');
         await expect(page.locator('button[data-subtab="settings"]')).toHaveCount(0);
     });
 
@@ -805,14 +796,13 @@ test.describe('Hash Navigation — Remaining Sub-tabs', () => {
         }
     });
 
-    test('hash navigation to #repos/<id>/tasks selects Tasks sub-tab', async ({ page, serverUrl }) => {
+    test('old Plans tab link #repos/<id>/tasks opens Activity', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-hash-tasks', 'hash-tasks-repo', '/tmp/hash-tasks-repo');
 
         await page.goto(`${serverUrl}/#repos/ws-hash-tasks/tasks`);
 
-        await expect(page.locator('[data-tab="repos"]')).toHaveClass(/active/);
-        await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
+        await expect(page).toHaveURL(`${serverUrl}/#repos/ws-hash-tasks/activity`);
+        await expect(page.getByTestId('split-workspace-panel')).toBeVisible({ timeout: 10000 });
     });
 
     test('hash navigation to #repos/<id>/schedules opens Activity when the Schedules sub-tab is hidden', async ({ page, serverUrl }) => {
@@ -847,26 +837,6 @@ test.describe('Sub-tab Badges', () => {
         await expect(page.locator('#repo-sub-tab-content')).toBeVisible();
     });
 
-    test('tasks count badge appears when repo has tasks', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tasks-badge-'));
-        const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(getTaskRoot(dataDir, 'ws-badge-tasks'));
-
-        try {
-            await seedWorkspace(serverUrl, 'ws-badge-tasks', 'badge-tasks-repo', repoDir);
-
-            await page.goto(serverUrl);
-            await gotoWorkspace(page, serverUrl, 'ws-badge-tasks');
-
-            // Tasks sub-tab should show a count badge (bg-[#5b4bdb] span)
-            const tasksTabBtn = page.locator('button[data-subtab="tasks"]');
-            await expect(tasksTabBtn).toBeVisible();
-            // Wait for task count to load (the badge span inside tasks button)
-            await expect(tasksTabBtn.locator('span')).toBeVisible({ timeout: 10000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
 });
 
 // ================================================================

@@ -9,11 +9,7 @@ export interface SkillsSourceRailProps {
     onSelect: (source: SkillsSourceItem) => void;
     onRemove: (source: SkillsSourceItem) => void;
     onAddFolder: (folderPath: string) => void;
-    /**
-     * Read-only rail: the source list still filters, but nothing that mutates the
-     * source set is offered. A repo group has no skills folder of its own, so
-     * adding folders / linking repos / removing sources have nowhere to land.
-     */
+    /** Read-only rail: the source list still filters, but nothing that mutates the source set is offered. */
     readOnly?: boolean;
 }
 

@@ -1,12 +1,9 @@
 /**
- * Motion for the Threads list when a thread changes state, like the Claude
- * app: the row slides to its new group while its neighbours and the group
- * headers close up or make room (FLIP), the stage dot pings once in its new
- * color, and the row flashes a faint tint of that color.
+ * Motion for the Threads list when a thread changes state, like the Claude app: the row slides to its new group while
+ * its neighbours and the group headers close up or make room (FLIP), the stage dot pings once in its new color, and
+ * the row flashes a faint tint of that color.
  *
- * Only a real state change animates. First load, search, regrouping, "Show
- * more" and new threads appear in place. With prefers-reduced-motion nothing
- * moves; the dot just changes color.
+ * Only a real state change animates.
  */
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
@@ -66,11 +63,10 @@ function prefersReducedMotion(): boolean {
 type Part = 'row' | 'dot' | 'header';
 
 /**
- * Register rows (`ref={motion.ref('row', id)}`), their dot wrappers
- * (`'dot'`) and group headers (`'header', label`); the hook animates them
- * after a render in which some row's state changed. Rows and headers must
- * share one positioned offsetParent (the list's scroller), so their
- * offsetTop values compare and ignore scrolling and in-flight transforms.
+ * Register rows (`ref={motion.ref('row', id)}`), their dot wrappers (`'dot'`) and group headers (`'header', label`);
+ * the hook animates them after a render in which some row's state changed. Rows and headers must share one positioned
+ * offsetParent (the list's scroller), so their offsetTop values compare and ignore scrolling and in-flight
+ * transforms.
  */
 export function useThreadRowMotion(items: readonly ThreadItem[]): { ref: (part: Part, key: string) => (el: HTMLElement | null) => void } {
     const els = useRef(new Map<string, HTMLElement>());

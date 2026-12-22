@@ -1,12 +1,6 @@
 /**
- * SourceCanvasNotePopOutButton — the "Pop out" header action for the docked
- * note editor (AC-03). Only shown in markdown/editable mode (`kind: 'note'`).
- *
- * Reuses the floating dialog's pop-out flow verbatim: it resolves the same
- * workspace/path/fetchMode/taskRootPath via `resolveMarkdownReviewTarget`, opens
- * the standalone `#popout/markdown` window (`PopOutMarkdownShell`), marks the
- * file popped out (`mdPopOutKey`), and closes the canvas note — matching what
- * `MarkdownReviewDialog.handlePopOut` does today.
+ * SourceCanvasNotePopOutButton — the "Pop out" header action for the docked note editor. Only shown in
+ * markdown/editable mode (`kind: 'note'`).
  */
 import { useCallback, useMemo } from 'react';
 import { useApp } from '../../../contexts/AppContext';

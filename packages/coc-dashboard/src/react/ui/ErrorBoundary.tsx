@@ -1,9 +1,8 @@
 /**
- * ErrorBoundary — catches unhandled React render errors and displays
- * a recovery UI instead of a white screen.
+ * ErrorBoundary — catches unhandled React render errors and displays a recovery UI instead of a white screen.
  *
- * Without this, any uncaught error in the component tree causes React
- * to unmount the entire app, producing a blank page with no feedback.
+ * Without this, any uncaught error in the component tree causes React to unmount the entire app, producing a blank
+ * page with no feedback.
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
@@ -11,9 +10,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 interface Props {
     children: ReactNode;
     /**
-     * Replaces the default full-screen recovery UI. Use it when the boundary
-     * guards a small region (a panel, a card) where a 100vh takeover would be
-     * wrong. Receives the caught error so the caller can surface its message.
+     * Replaces the default full-screen recovery UI. Receives the caught error so the caller can surface its message.
      */
     fallback?: ReactNode | ((error: Error | null) => ReactNode);
 }

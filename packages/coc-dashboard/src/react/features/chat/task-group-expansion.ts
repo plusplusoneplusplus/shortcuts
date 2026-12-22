@@ -1,13 +1,10 @@
 /**
- * task-group-expansion — workspace-scoped expand/collapse state for
- * hierarchical task-group rows in the chat list (Ralph sessions, future
- * group types).
+ * task-group-expansion — workspace-scoped expand/collapse state for hierarchical task-group rows in the chat list
+ * (Ralph sessions, future group types).
  *
- * One state object keyed by group kind replaces per-feature useState
- * triplets. The pure helpers are unit-testable; `useTaskGroupExpansion`
- * wraps them for ChatListPane. Expansion is cleared when the workspace
- * changes, and per-kind set identity is preserved when another kind is
- * toggled so memoized consumers do not recompute.
+ * The pure helpers are unit-testable; `useTaskGroupExpansion` wraps them for ChatListPane. Expansion is cleared when
+ * the workspace changes, and per-kind set identity is preserved when another kind is toggled so memoized consumers do
+ * not recompute.
  */
 
 import { useCallback, useEffect, useState } from 'react';

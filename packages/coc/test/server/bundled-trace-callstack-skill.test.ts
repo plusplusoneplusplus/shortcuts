@@ -5,11 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import {
-    getBundledSkillsPath,
-    getBundledSkillsRegistry,
-    parseBundledSkillVersion,
-} from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
+import { getBundledSkillsRegistry, parseSkillVersionFromFile } from '@plusplusoneplusplus/coc-native';
 describe('bundled trace-callstack skill', () => {
     const skillPath = path.join(getBundledSkillsPath(), 'trace-callstack', 'SKILL.md');
 
@@ -22,6 +19,6 @@ describe('bundled trace-callstack skill', () => {
     it('has a matching name and a parseable semver version in its frontmatter', () => {
         const content = fs.readFileSync(skillPath, 'utf-8');
         expect(content).toMatch(/^---\r?\nname: trace-callstack\r?\n/);
-        expect(parseBundledSkillVersion('trace-callstack')).toMatch(/^\d+\.\d+\.\d+$/);
+        expect(parseSkillVersionFromFile(path.join(getBundledSkillsPath(), 'trace-callstack', 'SKILL.md'))).toMatch(/^\d+\.\d+\.\d+$/);
     });
 });

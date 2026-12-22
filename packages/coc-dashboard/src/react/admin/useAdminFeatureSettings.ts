@@ -1,14 +1,4 @@
-/**
- * useAdminFeatureSettings — controller for the registry-driven "Workspace
- * Features" card.
- *
- * Owns the current + last-saved feature values (keyed by flat config key, e.g.
- * 'cron.enabled'), per-card saving/dirty state, the
- * runtime-config patch on save. Rows, dirty
- * state, and the save payload all derive from the admin setting registry —
- * adding a setting there with `ui` metadata surfaces it with no per-setting
- * code here.
- */
+/** useAdminFeatureSettings — controller for the registry-driven "Workspace Features" card. */
 import { useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';

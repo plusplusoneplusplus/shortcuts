@@ -1,19 +1,13 @@
 /**
- * PaperPopupDialog — the ⛶ Popout (maximized modal) for a decorated paper link
- * (paper-link-embed, AC-04).
+ * PaperPopupDialog — the ⛶ Popout (maximized modal) for a decorated paper link (paper-link-embed, AC-04).
  *
- * Mirrors the PdfBlock ⛶ full-window flow: RichEditorCore holds a `popupPaper`
- * state, the decoration's ⛶ Popout button (via the extension's
- * `onRequestPopout` option) sets it, and this component resolves the paper to a
- * pdf.js-loadable target (the `.pdf` href) and then delegates to the existing {@link PdfPopupDialog}
- * so the maximized modal, pdf.js text layer, Quick Ask, and annotation layers
- * are all reused, not rebuilt.
+ * Mirrors the PdfBlock ⛶ full-window flow: RichEditorCore holds a `popupPaper` state, the decoration's ⛶ Popout
+ * button (via the extension's `onRequestPopout` option) sets it, and this component resolves the paper to a
+ * pdf.js-loadable target (the `.pdf` href) and then delegates to the existing {@link PdfPopupDialog} so the maximized
+ * modal, pdf.js text layer, Quick Ask, and annotation layers are all reused, not rebuilt.
  *
- * While the paper is being resolved a
- * loading modal is shown at the same maximized size; a resolution failure shows
- * an error with an "open in a new tab" escape hatch. Rendering is fully gated on
- * `paper`: when it is `null` the component returns `null`, so closing unmounts
- * the reader.
+ * Rendering is fully gated on `paper`: when it is `null` the component returns `null`, so closing unmounts the
+ * reader.
  */
 
 import { useEffect, useState } from 'react';
@@ -24,10 +18,7 @@ import type { PaperLinkInfo } from './paperLink';
 export interface PaperPopupDialogProps {
     /** The paper to show maximized, or `null` to keep the dialog closed. */
     paper: PaperLinkInfo | null;
-    /**
-     * Resolve the paper to a pdf.js-loadable target ({url,label}). For arXiv this
-     * ingests + caches the PDF; for a direct `.pdf` it echoes the href.
-     */
+    /** Resolve the paper to a pdf.js-loadable target ({url,label}). */
     resolveSource: (info: PaperLinkInfo) => Promise<PdfPopupTarget>;
     /** Called when the reader dismisses the dialog (backdrop / ✕ / Esc). */
     onClose: () => void;

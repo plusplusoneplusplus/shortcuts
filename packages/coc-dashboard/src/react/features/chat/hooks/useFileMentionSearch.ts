@@ -1,13 +1,10 @@
 /**
- * useFileMentionSearch — debounced, multi-repo file search behind the composer's
- * file-mention popup (AC-03).
+ * useFileMentionSearch — debounced, multi-repo file search behind the composer's file-mention popup.
  *
- * Every repo in the session's repo group is queried in parallel through the
- * existing warm file index (FileService `SearchFiles` on the REPO root), and the per-repo
- * result lists are merged into one ranked list labelled by repo. The debounce
- * and single-in-flight `AbortController` are lifted from `QuickOpen.tsx`: a fast
- * typist should issue one request per pause, not one per keystroke, and a
- * superseded query must never overwrite a newer one's results.
+ * Every repo in the session's repo group is queried in parallel through the existing warm file index (FileService
+ * `SearchFiles` on the REPO root), and the per-repo result lists are merged into one ranked list labelled by repo.
+ * The debounce and single-in-flight `AbortController` are lifted from `QuickOpen.tsx`: a fast typist should issue one
+ * request per pause, not one per keystroke, and a superseded query must never overwrite a newer one's results.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -17,10 +14,7 @@ import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 /** Maximum results requested per repo, matching `QuickOpen`. */
 export const FILE_MENTION_RESULT_LIMIT = 50;
 
-/**
- * How long typing must pause before a search is issued. Matches `QuickOpen`'s
- * `SEARCH_DEBOUNCE_MS`.
- */
+/** How long typing must pause before a search is issued. */
 export const FILE_MENTION_DEBOUNCE_MS = 40;
 
 /** A repo to search, in the group's own order — the order breaks score ties. */

@@ -1,6 +1,5 @@
 /**
- * Union types and helpers that allow comment UI components
- * (CommentCard, CommentPopover, CommentSidebar) to accept
+ * Union types and helpers that allow comment UI components (CommentCard, CommentPopover, CommentSidebar) to accept
  * both TaskComment and DiffComment without `as any` casts.
  */
 
@@ -9,9 +8,7 @@ import { CATEGORY_INFO, getCommentCategory } from './task-comments-types';
 import type { DiffComment, DiffCommentReply, DiffCommentCategory } from './diff-comment-types';
 import { getDiffCommentCategory } from './diff-comment-types';
 
-// ============================================================================
-// Union Types
-// ============================================================================
+// ── Union Types ──
 
 /** A comment from either the task or diff system. */
 export type AnyComment = TaskComment | DiffComment;
@@ -22,9 +19,7 @@ export type AnyCommentReply = TaskCommentReply | DiffCommentReply;
 /** Category values are identical across both systems. */
 export type AnyCommentCategory = TaskCommentCategory | DiffCommentCategory;
 
-// ============================================================================
-// Type Guards
-// ============================================================================
+// ── Type Guards ──
 
 /** Narrow to TaskComment by checking for the `taskId` field. */
 export function isTaskComment(comment: AnyComment): comment is TaskComment {
@@ -36,9 +31,7 @@ export function isDiffComment(comment: AnyComment): comment is DiffComment {
     return 'context' in comment;
 }
 
-// ============================================================================
-// Category Helpers
-// ============================================================================
+// ── Category Helpers ──
 
 /** Get the category for any comment type. */
 export function getAnyCommentCategory(comment: AnyComment): AnyCommentCategory {

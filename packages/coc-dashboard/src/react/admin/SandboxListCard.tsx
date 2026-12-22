@@ -79,10 +79,9 @@ function listError(err: unknown): string {
 }
 
 /**
- * Every sandbox on the configured machine: what made it (project, server),
- * what runs in it, its repos, size and last activity, with Open chat,
- * Discard and Restore. Lists this server's own sandboxes even when hosting
- * for other servers is off.
+ * Every sandbox on the configured machine: what made it (project, server), what runs in it, its repos, size and last
+ * activity, with Open chat, Discard and Restore. Lists this server's own sandboxes even when hosting for other
+ * servers is off.
  */
 export function SandboxListCard() {
     const server = useAdminServer();

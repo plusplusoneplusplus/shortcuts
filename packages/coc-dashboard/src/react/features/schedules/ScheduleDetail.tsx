@@ -20,16 +20,10 @@ export interface ScheduleDetailProps {
     onDelete: (scheduleId: string) => void;
     onCancelEdit: () => void;
     onSaved: () => void;
-    /**
-     * Whether to render the "Duplicate" action. Defaults to `true` (Repo ▸
-     * Schedules tab). The Scheduled-slide main pane passes `false` — duplicate
-     * is intentionally out of scope for that surface (this pass).
-     */
+    /** Whether to render the "Duplicate" action. Defaults to `true` (Repo ▸ Schedules tab). */
     showDuplicate?: boolean;
     /**
-     * Forwarded to the inline edit `ScheduleForm`'s `onDirtyChange`, so a
-     * host can guard navigate-away while editing. Optional — the classic Repo ▸
-     * Schedules tab leaves it unset (no guard).
+     * Forwarded to the inline edit `ScheduleForm`'s `onDirtyChange`, so a host can guard navigate-away while editing.
      */
     onEditDirtyChange?: (dirty: boolean) => void;
 }
@@ -323,7 +317,6 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             </header>
                             <div className="px-4 py-3" data-testid="schedule-info">
                                 <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2 text-xs items-baseline">
-                                    {/* Target */}
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Target</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
                                         <span
@@ -340,7 +333,6 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                         )}
                                     </dd>
 
-                                    {/* Params */}
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Params</dt>
                                     <dd className="min-w-0 m-0">
                                         {paramEntries.length === 0 ? (
@@ -360,7 +352,6 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                         )}
                                     </dd>
 
-                                    {/* On Failure */}
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">On Failure</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] m-0">{failureLabel(schedule.onFailure)}</dd>
 
@@ -390,7 +381,6 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                         </>
                                     )}
 
-                                    {/* Created */}
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Created</dt>
                                     <dd className="text-[#656d76] dark:text-[#848484] m-0">{formatRelativeTime(schedule.createdAt)}</dd>
                                 </dl>

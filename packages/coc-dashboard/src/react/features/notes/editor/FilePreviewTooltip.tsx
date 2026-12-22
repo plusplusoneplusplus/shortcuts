@@ -1,8 +1,6 @@
 /**
  * FilePreviewTooltip — floating tooltip for file-path hover preview.
  *
- * Shows file path, first ~10 lines of content, and an "Open" button.
- * Rendered as a React portal anchored to the hovered element.
  * Handles file-not-found state gracefully.
  */
 
@@ -76,10 +74,9 @@ export function FilePreviewTooltip({
     // Position tooltip below the anchor element
     const [pos, setPos] = useState({ top: 0, left: 0 });
     useEffect(() => {
-        // The anchor can be replaced under the cursor (e.g. a ProseMirror
-        // redraw recreates the hovered element) before the hover timer fires.
-        // Measuring a detached element yields an all-zero rect, which would
-        // pin the tooltip to the top-left corner — dismiss instead.
+        // The anchor can be replaced under the cursor (e.g. a ProseMirror redraw recreates the hovered element)
+        // before the hover timer fires. Measuring a detached element yields an all-zero rect, which would pin the
+        // tooltip to the top-left corner — dismiss instead.
         const rect = anchorEl.getBoundingClientRect();
         const zeroRect = rect.top === 0 && rect.left === 0
             && rect.width === 0 && rect.height === 0;
@@ -126,14 +123,12 @@ export function FilePreviewTooltip({
             onMouseLeave={onMouseLeave}
             data-testid="file-preview-tooltip"
         >
-            {/* Header: file path */}
             <div className="file-preview-tooltip-header">
                 <span className="file-preview-tooltip-path" title={filePath}>
                     📄 {filePath}
                 </span>
             </div>
 
-            {/* Body */}
             <div className="file-preview-tooltip-body">
                 {loading && (
                     <div className="file-preview-tooltip-loading">Loading…</div>

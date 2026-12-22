@@ -1,7 +1,4 @@
-/**
- * SkillsInstalledPanel — lists the globally installed skills (ExtensionService).
- * Each item shows name, version badge, description, toggle, and delete button.
- */
+/** SkillsInstalledPanel — lists the globally installed skills (ExtensionService). */
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../ui';

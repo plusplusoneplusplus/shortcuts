@@ -1,10 +1,9 @@
 /**
- * Raw-file line range (1-based, inclusive) a selection in a rendered Markdown
- * preview covers, or null when the range is not inside `root`.
+ * Raw-file line range (1-based, inclusive) a selection in a rendered Markdown preview covers, or null when the range
+ * is not inside `root`.
  *
- * The shared renderer stamps each top-level block with the raw-file lines it
- * spans (`data-line-start` / `data-line-end`), so a selection covers the lines
- * from its first block's start to its last block's end.
+ * The shared renderer stamps each top-level block with the raw-file lines it spans (`data-line-start` /
+ * `data-line-end`), so a selection covers the lines from its first block's start to its last block's end.
  */
 export function markdownPreviewSelectionLines(rawContent: string, root: HTMLElement, range: Range): { start: number; end: number } | null {
     if (range.collapsed || !root.contains(range.commonAncestorContainer)) return null;

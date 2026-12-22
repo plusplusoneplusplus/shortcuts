@@ -1,8 +1,7 @@
 /**
- * "Resolve and close sandbox" asks first when the sandbox still has work in
- * flight: chats running or queued (closing stops them), chats waiting on an
- * answer (their questions are dropped), and repo work no pull request carries
- * (kept only on the sandbox's branch on its server).
+ * "Resolve and close sandbox" asks first when the sandbox still has work in flight: chats running or queued (closing
+ * stops them), chats waiting on an answer (their questions are dropped), and repo work no pull request carries (kept
+ * only on the sandbox's branch on its server).
  */
 import { create } from '@bufbuild/protobuf';
 import { SandboxChatSchema, SandboxCloseCheckSchema, type SandboxCloseCheck, type SandboxThread } from '@plusplusoneplusplus/coc-api';

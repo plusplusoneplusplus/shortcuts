@@ -1,18 +1,15 @@
 /**
- * Programmer-calculator logic — a C-style integer evaluator that falls back to
- * real (double) math when the expression asks for it.
+ * Programmer-calculator logic — a C-style integer evaluator that falls back to real (double) math when the expression
+ * asks for it.
  *
- * Dependency-free and React-free so it can be unit-tested directly. Integer
- * expressions run on `bigint` so 64-bit values stay exact, and every
- * intermediate result is truncated to the selected width, which is what makes
- * overflow wrap the way it does in C.
+ * Dependency-free and React-free so it can be unit-tested directly. Integer expressions run on `bigint` so 64-bit
+ * values stay exact, and every intermediate result is truncated to the selected width, which is what makes overflow
+ * wrap the way it does in C.
  *
- * The moment a real value enters — a decimal literal, `**`, a named function or
- * a constant — that operand and everything above it becomes an IEEE-754 double.
  * `/` on two integers stays integer division, so `7/2` is still `3`.
  *
- * Errors are returned as values (`{ ok: false, error }`) — nothing here throws,
- * so a card can keep showing the previous good value next to the message.
+ * Errors are returned as values (`{ ok: false, error }`) — nothing here throws, so a card can keep showing the
+ * previous good value next to the message.
  */
 
 export type CalcWidth = 8 | 16 | 32 | 64;
@@ -83,9 +80,8 @@ export function formatBinaryGrouped(value: bigint, width: CalcWidth): string {
 }
 
 /**
- * Render a real DEC readout: up to 15 significant digits with trailing zeros
- * stripped. Round-tripping through `Number` leaves the exponent notation to
- * JavaScript, which only reaches for it at |x| >= 1e21 or < 1e-6, and prints
+ * Render a real DEC readout: up to 15 significant digits with trailing zeros stripped. Round-tripping through
+ * `Number` leaves the exponent notation to JavaScript, which only reaches for it at |x| >= 1e21 or < 1e-6, and prints
  * `-0` as `0`.
  */
 export function formatReal(value: number): string {
@@ -102,9 +98,7 @@ export function toHexLiteral(value: bigint, width: CalcWidth): string {
     return `0x${truncate(value, width).toString(16).toUpperCase()}`;
 }
 
-// ---------------------------------------------------------------------------
-// Tokenizer
-// ---------------------------------------------------------------------------
+// ── Tokenizer ──
 
 type Token =
     | { kind: 'num'; value: bigint; text: string }
@@ -218,8 +212,7 @@ function scanRealTail(input: string, start: number): number {
         while (j < input.length && /[0-9]/.test(input[j]!)) j++;
     }
     if (input[j] === 'e' || input[j] === 'E') {
-        // Only swallow the `e` when a real exponent follows, so `2e` still reads
-        // as `2` next to the constant `e`.
+        // Only swallow the `e` when a real exponent follows, so `2e` still reads as `2` next to the constant `e`.
         let k = j + 1;
         if (input[k] === '+' || input[k] === '-') k++;
         if (/[0-9]/.test(input[k] ?? '')) {
@@ -247,9 +240,7 @@ function parseDigits(digits: string, radix: number, original: string): bigint {
     return out;
 }
 
-// ---------------------------------------------------------------------------
-// Named functions and constants — all real-producing, all case-insensitive
-// ---------------------------------------------------------------------------
+// ── Named functions and constants — all real-producing, all case-insensitive ──
 
 interface CalcFunction {
     /** Fixed argument count, or `null` for "one or more". */
@@ -282,9 +273,7 @@ function lookup<T>(table: Record<string, T>, name: string): T | undefined {
     return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Parser — recursive descent, C precedence (weakest binding first)
-// ---------------------------------------------------------------------------
+// ── Parser — recursive descent, C precedence (weakest binding first) ──
 
 /** An operand mid-evaluation: still exact, or already promoted to a double. */
 type Val = { kind: 'int'; value: bigint } | { kind: 'real'; value: number };
@@ -347,9 +336,8 @@ class Parser {
             this.pos++;
             const operand = this.parseUnary();
             if (op === '+') return operand;
-            // A negated integer keeps its sign here and only wraps once an
-            // integer operator or the final result asks for it, so `sqrt(-1)`
-            // sees -1 rather than the unsigned wrap of -1.
+            // A negated integer keeps its sign here and only wraps once an integer operator or the final result asks
+            // for it, so `sqrt(-1)` sees -1 rather than the unsigned wrap of -1.
             if (op === '-') {
                 if (operand.kind === 'real') return real(-operand.value);
                 return { kind: 'int', value: -operand.value };
@@ -441,9 +429,8 @@ class Parser {
     }
 
     /**
-     * Promote an operand to a double. A value that is still positive reads
-     * through the signed setting, so `0xFFFFFFFF` is 4294967295 unsigned and -1
-     * signed, matching the DEC readout.
+     * Promote an operand to a double. A value that is still positive reads through the signed setting, so
+     * `0xFFFFFFFF` is 4294967295 unsigned and -1 signed, matching the DEC readout.
      */
     private toNumber(v: Val): number {
         if (v.kind === 'real') return v.value;
@@ -525,13 +512,7 @@ class Parser {
     }
 }
 
-/**
- * Evaluate an expression at the given width and signedness.
- *
- * Supported: `+ - * / %`, `**`, `~ & | ^ << >>`, parentheses, unary `+ - ~`,
- * `0x` / `0b` / `0o` / decimal / real / scientific literals, the constants `pi`
- * and `e`, and the named functions in `FUNCTIONS` — all case-insensitive.
- */
+/** Evaluate an expression at the given width and signedness. */
 export function evaluate(input: string, opts: CalcOptions): CalcResult {
     if (!input.trim()) return { ok: false, error: 'Empty expression' };
     try {

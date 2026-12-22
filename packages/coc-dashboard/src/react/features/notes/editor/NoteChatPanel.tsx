@@ -42,9 +42,8 @@ export interface NoteChatPanelProps {
     /** Called whenever the chat existence state changes (taskId goes from null→set or set→null). */
     onHasChatChange?: (hasChat: boolean) => void;
     /**
-     * Where this panel is currently presented — drives which window actions
-     * the compact header shows (minimize/pin for 'lens', unpin for
-     * 'side-panel', neither for 'embedded'). Defaults to 'embedded'.
+     * Where this panel is currently presented — drives which window actions the compact header shows (minimize/pin
+     * for 'lens', unpin for 'side-panel', neither for 'embedded'). Defaults to 'embedded'.
      */
     presentation?: NotesChatWindowMode;
     /** Minimizes the Lens. Only meaningful when presentation is 'lens'. */
@@ -70,9 +69,8 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     const workspaceLabel = resolveWorkspaceName(workspaceId, null, appState.workspaces) ?? workspaceId;
     const workspaceRoot = appState.workspaces?.find((w: any) => w.id === workspaceId)?.rootPath;
     const noteContextLabel = noteTitle || notePath?.split('/').pop()?.replace(/\.md$/, '') || 'No note selected';
-    // The section the selected note belongs to (its nearest parent folder), or
-    // null at the notes root. Drives the Section toggle segment, the section
-    // header label, and the "Use section scope" banner action.
+    // The section the selected note belongs to (its nearest parent folder), or null at the notes root. Drives the
+    // Section toggle segment, the section header label, and the "Use section scope" banner action.
     const sectionPath = noteSectionOf(notePath);
     const sectionLabel = sectionPath?.split('/').pop() ?? sectionPath;
     const headerContextLabel = scope === 'per-note'
@@ -88,10 +86,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     // a slim warning strip below it. Computed once here so the two can't desync.
     const chatNotePath = chatNoteContext?.notePath ?? null;
     const chatNoteTitle = chatNoteContext?.noteTitle ?? null;
-    // Only meaningful in per-note scope. Under section scope every sibling
-    // legitimately shares the chat, so flagging each sibling click as a switch
-    // would fire the banner constantly and defeat the whole feature — the chat
-    // follows the selection instead (see the auto-move effect below).
+    // Only meaningful in per-note scope. Under section scope every sibling legitimately shares the chat, so flagging
+    // each sibling click as a switch would fire the banner constantly and defeat the whole feature — the chat follows
+    // the selection instead (see the auto-move effect below).
     const isNoteSwitched = scope === 'per-note'
         && chatNotePath !== null && notePath !== null && notePath !== chatNotePath;
 
@@ -123,9 +120,8 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
         return moved;
     }, [moveChatNote]);
 
-    // Section scope: the chat follows the selection inside its folder, with no
-    // banner and no confirmation — that is what "one chat for this folder"
-    // means. The server rejects a target outside the bound folder, so a stray
+    // Section scope: the chat follows the selection inside its folder, with no banner and no confirmation — that is
+    // what "one chat for this folder" means. The server rejects a target outside the bound folder, so a stray
     // selection can't retarget where the agent writes.
     const lastAutoMovedRef = useRef<string | null>(null);
     useEffect(() => {
@@ -138,10 +134,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
         void moveChatTo(notePath, noteTitle);
     }, [scope, taskId, notePath, noteTitle, chatNotePath, moveChatTo]);
 
-    // Banner actions (per-note scope only). `Continue here` keeps the task and
-    // moves it; `Use section scope` does the same and widens the scope, so the
-    // sibling you just clicked — and every other note in the folder — resolves
-    // to this chat from now on.
+    // Banner actions (per-note scope only). `Continue here` keeps the task and moves it; `Use section scope` does the
+    // same and widens the scope, so the sibling you just clicked — and every other note in the folder — resolves to
+    // this chat from now on.
     const handleContinueHere = useCallback(() => {
         if (!notePath) return;
         void moveChatTo(notePath, noteTitle);
@@ -166,10 +161,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
         // references, and attachments and shows its inline error; no binding is made.
         await onBeforeSend?.();
 
-        // Split the shared submission into useNotesChat.createChat's shape. Skills
-        // and the Auto-routing intent travel through dedicated fields; the rest of
-        // the generic context passes through untouched (the Notes-owned reserved
-        // keys always win the reserved-key merge server-side, AC-07).
+        // Split the shared submission into useNotesChat.createChat's shape. Skills and the Auto-routing intent travel
+        // through dedicated fields; the rest of the generic context passes through untouched (the Notes-owned
+        // reserved keys always win the reserved-key merge server-side, AC-07).
         const rawContext = submission.context ?? {};
         const { skills: rawSkills, autoProviderRouting, ...genericContext } = rawContext as {
             skills?: unknown;
@@ -197,19 +191,16 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
             submission.attachments && submission.attachments.length > 0 ? submission.attachments : undefined,
             aiSelection,
         );
-        // createChat swallows request errors and returns null. Surface that as a
-        // rejection so the shared composer keeps the input, references, and
-        // attachments and shows its inline error (AC-06) — no binding was created.
+        // createChat swallows request errors and returns null. Surface that as a rejection so the shared composer
+        // keeps the input, references, and attachments and shows its inline error — no binding was created.
         if (!newTaskId) {
             throw new Error('Failed to create Notes chat. Please try again.');
         }
         return newTaskId;
     }, [onBeforeSend, createChat]);
 
-    // Exact trimmed, case-insensitive /new and /clear reset the active Notes
-    // binding and clear only the typed command — without flushing the note,
-    // creating a queue task, or consuming pending references/attachments (AC-04).
-    // Returning true tells the shared composer the input was a local command.
+    // Exact trimmed, case-insensitive /new and /clear reset the active Notes binding and clear only the typed command
+    // — without flushing the note, creating a queue task, or consuming pending references/attachments.
     const handleInterceptSubmit = useCallback((raw: string): boolean => {
         if (/^\/(new|clear)$/i.test(raw.trim())) {
             resetChat();
@@ -221,10 +212,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     // Section scope still needs a note to know which folder it is scoped to.
     const noNoteSelected = scope !== 'per-workspace' && !notePath;
 
-    // Fold the pending note switch and note references into one pending prefix;
-    // undefined when none is present. The switch line leads — it names the note everything after it is
-    // about, so "summarize this" resolves against the newest link rather than an
-    // earlier one still sitting in the transcript.
+    // Fold the pending note switch and note references into one pending prefix; undefined when none is present. The
+    // switch line leads — it names the note everything after it is about, so "summarize this" resolves against the
+    // newest link rather than an earlier one still sitting in the transcript.
     const switchPrefix = pendingSwitchNotePath
         ? `${formatNoteSwitchLink(workspaceId, pendingSwitchNotePath)}\n\n`
         : '';
@@ -275,13 +265,9 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
                         </div>
                     </div>
                 ) : (
-                    // The empty state is the shared initial composer (AC-01). Notes
-                    // supplies only a thin adapter: the compact AI-settings chip,
-                    // Ask/Autopilot-only modes, its robot identity and scope copy,
-                    // selected-text references as a pending prefix + accessory chips,
-                    // and a scope-isolated draft key (AC-02/03/04/05). The
-                    // `flex-1 min-h-0` wrapper lets the h-full composer fill the space
-                    // below the compact header and keep its input bottom-docked.
+                    // The empty state is the shared initial composer. Notes supplies only a thin adapter: the compact
+                    // AI-settings chip, Ask/Autopilot-only modes, its robot identity and scope copy, selected-text
+                    // references as a pending prefix + accessory chips, and a scope-isolated draft key.
                     <div className="flex-1 min-h-0">
                         <InitialChatComposer
                             workspaceId={workspaceId}

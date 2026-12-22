@@ -5,7 +5,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { extractSkillSection, getBundledSkillsPath, SkillSectionNotFoundError } from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
+import { extractSkillSection, SkillSectionNotFoundError } from '@plusplusoneplusplus/coc-native';
 import {
     assembleDreamSystemPrompt,
     DREAM_CARD_CATEGORIES_PLACEHOLDER,

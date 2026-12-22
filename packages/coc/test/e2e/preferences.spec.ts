@@ -2,7 +2,7 @@
  * Preferences E2E Tests (007)
  *
  * Tests model preference persistence (SettingService, WORKSPACE scope), application to
- * model <select> elements in AI dialogs, and cross-dialog synchronization.
+ * model <select> elements in AI dialogs, and reuse when the dialog is reopened.
  *
  * Preferences are stored server-side in the temp data directory
  * (via the server fixture's process store) — NOT in localStorage.
@@ -11,10 +11,10 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
+import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { getWorkspaceSettings, patchWorkspaceSettings, seedWorkspace } from './fixtures/seed';
-import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
-import { gotoWorkspace } from './fixtures/remote-shell';
+import { createRepoFixture } from './fixtures/repo-fixtures';
+import { openNoteEditor, openRunSkillDialog, seedNote } from './fixtures/note-editor';
 
 /**
  * Add prompt fixtures so the Run Skill submenu has items to render.
@@ -28,7 +28,7 @@ function createPromptFixtures(repoDir: string): void {
     );
 }
 
-/** Helper: create repo, seed workspace, navigate to Tasks sub-tab. */
+/** Helper: create repo, seed workspace, open a note in the editor. */
 async function setupRepoForPrefs(
     page: import('@playwright/test').Page,
     serverUrl: string,
@@ -37,51 +37,20 @@ async function setupRepoForPrefs(
     wsId = 'ws-prefs',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(getTaskRoot(dataDir, wsId));
+    seedNote(dataDir, wsId);
     createPromptFixtures(repoDir);
 
     await seedWorkspace(serverUrl, wsId, 'prefs-repo', repoDir);
 
-    await gotoWorkspace(page, serverUrl, wsId, 'tasks');
-    await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
-
-    await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+    await openNoteEditor(page, serverUrl, wsId);
 
     return repoDir;
 }
 
-/** Helper: open the Run Skill EnqueueDialog for the first file row. Closes it first if already open. */
-async function openFollowPromptDialog(page: import('@playwright/test').Page): Promise<void> {
-    // Close the EnqueueDialog if already open
-    const existing = page.locator('[data-testid="floating-dialog-panel"]');
-    if (await existing.isVisible().catch(() => false)) {
-        await page.locator('[data-testid="dialog-close-btn"]').first().click();
-        await existing.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-    }
-    const fileRow = page.locator('.miller-file-row').first();
-    await expect(fileRow).toBeVisible({ timeout: 10000 });
-    await fileRow.click({ button: 'right' });
-    const contextMenu = page.locator('[data-testid="context-menu"]');
-    await expect(contextMenu).toBeVisible({ timeout: 5000 });
-    await contextMenu.getByRole('menuitem', { name: /Run Skill/ }).click();
-    await expect(page.locator('[data-testid="floating-dialog-panel"]')).toBeVisible({ timeout: 5000 });
-}
-
-/** Helper: open the Update Document modal for the first file row. Closes EnqueueDialog first if open. */
-async function openUpdateDocumentDialog(page: import('@playwright/test').Page): Promise<void> {
-    // Close EnqueueDialog if open
-    const fp = page.locator('[data-testid="floating-dialog-panel"]');
-    if (await fp.isVisible().catch(() => false)) {
-        await page.locator('[data-testid="dialog-close-btn"]').first().click();
-        await fp.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-    }
-    const fileRow = page.locator('.miller-file-row').first();
-    await expect(fileRow).toBeVisible({ timeout: 10000 });
-    await fileRow.click({ button: 'right' });
-    const contextMenu = page.locator('[data-testid="context-menu"]');
-    await expect(contextMenu).toBeVisible({ timeout: 5000 });
-    await contextMenu.getByRole('menuitem', { name: /Update Document/ }).click();
-    await expect(page.locator('#update-doc-overlay')).toBeVisible({ timeout: 5000 });
+/** Helper: close the Run Skill dialog. */
+async function closeRunSkillDialog(page: import('@playwright/test').Page): Promise<void> {
+    await page.locator('[data-testid="dialog-close-btn"]').first().click();
+    await expect(runSkillScope(page)).toBeHidden({ timeout: 3000 });
 }
 
 type DialogScope = ReturnType<import('@playwright/test').Page['locator']>;
@@ -95,11 +64,6 @@ const MOCK_MODELS = [
 /** Scope locator for the Run Skill (EnqueueDialog) floating panel. */
 function runSkillScope(page: import('@playwright/test').Page): DialogScope {
     return page.locator('[data-testid="floating-dialog-panel"]');
-}
-
-/** Scope locator for the Update Document modal overlay. */
-function updateDocScope(page: import('@playwright/test').Page): DialogScope {
-    return page.locator('#update-doc-overlay');
 }
 
 /** The compact model-picker chip button within a dialog's AI controls. */
@@ -134,7 +98,7 @@ async function switchProvider(scope: DialogScope, providerId: string): Promise<v
 test.describe('Preferences (007)', () => {
 
     // Mock the provider/model endpoints feeding the chip-based AI controls so the
-    // Run Skill and Update Document dialogs render a deterministic provider list
+    // Run Skill dialog renders a deterministic provider list
     // and model menu (the legacy <select> + /api/models flow was replaced by the
     // New-Chat-style ModalJobAiControls picker).
     test.beforeEach(async ({ page }) => {
@@ -167,7 +131,7 @@ test.describe('Preferences (007)', () => {
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             const scope = runSkillScope(page);
 
             // The chip-based model picker is shown (legacy <select> removed).
@@ -191,7 +155,7 @@ test.describe('Preferences (007)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             const scope = runSkillScope(page);
 
             await pickModel(page, scope, 'enqueue', 'gpt-4');
@@ -203,27 +167,11 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.3 selecting a model in Update Document updates the model chip', async ({ page, serverUrl, dataDir }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
-        try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
-            await openUpdateDocumentDialog(page);
-            const scope = updateDocScope(page);
-
-            await expect(modelChip(scope, 'update-doc')).toBeVisible({ timeout: 10000 });
-            await pickModel(page, scope, 'update-doc', 'claude-3-5-sonnet');
-
-            await expect(modelChip(scope, 'update-doc')).toContainText('claude-3-5-sonnet');
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
     test('7P.4 selecting a provider in Run Skill persists lastChatProvider to server', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             const scope = runSkillScope(page);
 
             await switchProvider(scope, 'codex');
@@ -248,10 +196,9 @@ test.describe('Preferences (007)', () => {
 
             // Reload to pick up preference.
             await page.reload();
-            await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10_000 });
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-prefs');
 
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             const scope = runSkillScope(page);
 
             await expect(providerChip(scope)).toContainText('Codex', { timeout: 10000 });
@@ -260,21 +207,19 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.6 provider preference syncs across dialogs within same page', async ({ page, serverUrl, dataDir }) => {
+    test('7P.6 provider preference is kept when the dialog is reopened', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Switch provider in Run Skill (persists to server).
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             await switchProvider(runSkillScope(page), 'codex');
             await page.waitForTimeout(500);
-            await page.locator('[data-testid="dialog-close-btn"]').first().click();
-            await page.locator('[data-testid="floating-dialog-panel"]').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+            await closeRunSkillDialog(page);
 
-            // Open Update Document — should reflect the same persisted provider.
-            await openUpdateDocumentDialog(page);
-            await expect(providerChip(updateDocScope(page))).toContainText('Codex', { timeout: 10000 });
+            await openRunSkillDialog(page);
+            await expect(providerChip(runSkillScope(page))).toContainText('Codex', { timeout: 10000 });
         } finally {
             safeRmSync(tmpDir);
         }
@@ -286,19 +231,17 @@ test.describe('Preferences (007)', () => {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set provider via Run Skill dialog.
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             await switchProvider(runSkillScope(page), 'codex');
             await page.waitForTimeout(500);
-            await page.locator('[data-testid="dialog-close-btn"]').first().click();
-            await page.locator('[data-testid="floating-dialog-panel"]').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+            await closeRunSkillDialog(page);
 
             // Reload.
             await page.reload();
-            await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10_000 });
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-prefs');
 
             // Open dialog again — provider should be preserved.
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             await expect(providerChip(runSkillScope(page))).toContainText('Codex', { timeout: 10000 });
         } finally {
             safeRmSync(tmpDir);
@@ -309,7 +252,7 @@ test.describe('Preferences (007)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
             const scope = runSkillScope(page);
 
             // Pick an override; the chip reflects it.
@@ -351,7 +294,7 @@ test.describe('Preferences (007)', () => {
         try {
             // Create first workspace with skills
             const repoDir1 = createRepoFixture(path.join(tmpDir, 'repo1'));
-            createTasksFixture(getTaskRoot(dataDir, 'ws-prefs'));
+            seedNote(dataDir, 'ws-prefs');
             createPromptFixtures(repoDir1);
 
             // Add a skill to first workspace
@@ -366,7 +309,6 @@ test.describe('Preferences (007)', () => {
 
             // Create second workspace with a different skill
             const repoDir2 = createRepoFixture(path.join(tmpDir, 'repo2'));
-            createTasksFixture(getTaskRoot(dataDir, 'ws-prefs-2'));
             const skill2Dir = path.join(repoDir2, '.github', 'skills', 'review');
             fs.mkdirSync(skill2Dir, { recursive: true });
             fs.writeFileSync(
@@ -376,10 +318,9 @@ test.describe('Preferences (007)', () => {
 
             await seedWorkspace(serverUrl, 'ws-prefs-2', 'prefs-repo-2', repoDir2);
 
-            await gotoWorkspace(page, serverUrl, 'ws-prefs', 'tasks');
-            await expect(page.locator('.miller-columns')).toBeVisible({ timeout: 10000 });
+            await openNoteEditor(page, serverUrl, 'ws-prefs');
 
-            await openFollowPromptDialog(page);
+            await openRunSkillDialog(page);
 
             // Wait for SkillPicker trigger to appear (skills loaded for first workspace)
             await expect(page.locator('[data-testid="skill-picker-trigger"]')).toBeVisible({ timeout: 10000 });

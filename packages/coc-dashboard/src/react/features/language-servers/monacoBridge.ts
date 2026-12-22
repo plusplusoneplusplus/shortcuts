@@ -1,22 +1,14 @@
 /**
- * Pure conversions between Monaco's editor vocabulary and the LSP vocabulary
- * used by `documentStore.ts` (AC-02, AC-03).
+ * Pure conversions between Monaco's editor vocabulary and the LSP vocabulary used by `documentStore.ts`.
  *
- * Nothing here imports Monaco at runtime — only its types — so the whole layer
- * is testable without a real editor and without the Monaco bundle. The two
- * coordinate systems differ in exactly one way that matters, and it is easy to
- * get wrong in both directions:
+ * Nothing here imports Monaco at runtime — only its types — so the whole layer is testable without a real editor and
+ * without the Monaco bundle. The two coordinate systems differ in exactly one way that matters, and it is easy to get
+ * wrong in both directions:
  *
  *   - Monaco positions are one-based (line 1, column 1 is the first character).
- *   - LSP positions are zero-based, and under the default `utf-16` position
- *     encoding a character offset counts UTF-16 code units — which is what a
- *     Monaco column counts too. So the conversion is a pure ±1 on both axes and
- *     stays correct for astral-plane characters, where a naive code-point count
- *     would drift.
- *
- * If a server ever negotiates `utf-8` or `utf-32` position encoding, this is
- * the module that has to learn about it; nothing above it does arithmetic on
- * positions.
+ *   - LSP positions are zero-based, and under the default `utf-16` position encoding a character offset counts UTF-16
+ *     code units — which is what a Monaco column counts too. So the conversion is a pure ±1 on both axes and stays
+ *     correct for astral-plane characters, where a naive code-point count would drift.
  */
 
 import type { editor as monacoEditor, IRange } from 'monaco-editor';
@@ -37,9 +29,8 @@ export interface MonacoRange {
 }
 
 /**
- * Monaco's marker severities. Mirrored as literals rather than imported so this
- * module stays free of a runtime Monaco dependency; the values are part of
- * Monaco's public API and are stable.
+ * Monaco's marker severities. Mirrored as literals rather than imported so this module stays free of a runtime Monaco
+ * dependency; the values are part of Monaco's public API and are stable.
  */
 export const MONACO_MARKER_SEVERITY = {
     hint: 1,
@@ -78,16 +69,14 @@ export function toMonacoRange(range: LspRange): MonacoRange {
 /**
  * Translates one Monaco content-change event into LSP content changes.
  *
- * Monaco reports the changes of a single event sorted by descending position,
- * and every range is expressed against the document as it was *before* the
- * whole event. LSP applies incremental changes one after another, each against
- * the document produced by the previous one. Those two models agree only
- * because of the descending order: applying a later edit first cannot move the
- * offsets of an earlier one. So the order Monaco hands us is exactly the order
- * LSP needs, and re-sorting it would corrupt the server's copy.
+ * Monaco reports the changes of a single event sorted by descending position, and every range is expressed against
+ * the document as it was *before* the whole event. LSP applies incremental changes one after another, each against
+ * the document produced by the previous one. Those two models agree only because of the descending order: applying a
+ * later edit first cannot move the offsets of an earlier one. So the order Monaco hands us is exactly the order LSP
+ * needs, and re-sorting it would corrupt the server's copy.
  *
- * A change whose range is missing is dropped rather than guessed at; the store
- * falls back to a full-text change whenever any change lacks a range.
+ * A change whose range is missing is dropped rather than guessed at; the store falls back to a full-text change
+ * whenever any change lacks a range.
  */
 export function toContentChanges(
     changes: readonly { range: IRange; rangeLength: number; text: string }[],
@@ -123,10 +112,9 @@ export function toMarkerSeverity(severity: number | undefined): number {
 /**
  * One LSP diagnostic as a Monaco marker.
  *
- * `code` is normalized to a string because a server may send a number and
- * Monaco renders the value verbatim. A code object (`{ value, target }`) keeps
- * only its value: the target is a documentation link, and we do not open
- * arbitrary URLs from a language server.
+ * `code` is normalized to a string because a server may send a number and Monaco renders the value verbatim. A code
+ * object (`{ value, target }`) keeps only its value: the target is a documentation link, and we do not open arbitrary
+ * URLs from a language server.
  */
 export function toMarkerData(diagnostic: LspDiagnostic): monacoEditor.IMarkerData {
     const range = toMonacoRange(diagnostic.range);

@@ -30,9 +30,8 @@ interface Chip {
 }
 
 /**
- * Names the mode a directive put the turn in. The directive body is built by
- * `buildChatModeDirective`, so read-only and the autopilot transition note are
- * located by their own markers rather than by string equality; anything else
+ * Names the mode a directive put the turn in. The directive body is built by `buildChatModeDirective`, so read-only
+ * and the autopilot transition note are located by their own markers rather than by string equality; anything else
  * (including older or hand-written blocks) falls back to a plain label.
  */
 function chatModeLabel(block: string): string {
@@ -103,11 +102,7 @@ function buildChips({ chatMode, chatStyle, selectedSkills, skillNames, askUserRe
     return chips;
 }
 
-/**
- * Renders the server-injected prefix blocks of a user turn as one chip row.
- * Clicking a chip opens the verbatim block below the row; only one is open at
- * a time, and clicking the open chip closes it.
- */
+/** Renders the server-injected prefix blocks of a user turn as one chip row. */
 export function InjectedBlockChips(props: InjectedBlockChipsProps) {
     const [openId, setOpenId] = useState<string | undefined>(undefined);
     const [showAllSkills, setShowAllSkills] = useState(false);

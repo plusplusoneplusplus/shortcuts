@@ -1,13 +1,7 @@
 /**
  * PopOutCanvasShell — standalone shell for a canvas in a separate browser window.
  *
- * Rendered when `window.location.hash` starts with `#popout/canvas`.
  * URL format: `/?workspace=<wsId>&canvasId=<canvasId>#popout/canvas`
- *
- * The window renders the shared CanvasPanel full-screen. It re-reads the
- * canvas (bumps `reloadNonce`) when the owning server signals a change of it
- * (EventService `changes` topic "canvases": user saves, AI edits, extension
- * capability calls from any window), and again when the window regains focus.
  */
 
 import { useEffect, useRef, useState } from 'react';

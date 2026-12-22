@@ -1,13 +1,10 @@
 /**
- * RemoteServerBadge — the tiny cloud glyph on a repo-picker group row whose
- * collection includes at least one clone served by another CoC server, so a
- * user scanning the picker can tell "this one isn't all local" at a glance.
+ * RemoteServerBadge — the tiny cloud glyph on a repo-picker group row whose collection includes at least one clone
+ * served by another CoC server, so a user scanning the picker can tell "this one isn't all local" at a glance.
  *
- * Purely presentational, and deliberately just a glyph: the row is already
- * carrying a name, a sublabel, a clone count and an unread badge, so a text
- * pill would crowd it. Server names live in the hover/accessible text only —
- * `Includes a repo from remote server Dev Box`, or the generic
- * `Includes a repo from a remote server` when no name is known.
+ * Purely presentational, and deliberately just a glyph: the row is already carrying a name, a sublabel, a clone count
+ * and an unread badge, so a text pill would crowd it. Server names live in the hover/accessible text only — `Includes
+ * a repo from remote server Dev Box`, or the generic `Includes a repo from a remote server` when no name is known.
  */
 
 function CloudGlyph() {

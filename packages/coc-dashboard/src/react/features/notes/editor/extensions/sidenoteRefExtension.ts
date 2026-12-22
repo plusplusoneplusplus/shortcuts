@@ -1,19 +1,14 @@
 /**
- * sidenoteRefExtension — Tiptap inline atom for a Quick Ask side-note reference
- * marker (Goal: notes-quick-ask, AC-03 persistence; AC-04 will layer the chip
- * popover on top).
+ * sidenoteRefExtension — Tiptap inline atom for a Quick Ask side-note reference marker (Goal: notes-quick-ask, AC-03
+ * persistence; AC-04 will layer the chip popover on top).
  *
- * The marker round-trips through the note `.md` in footnote form
- * (`[^qa-<id>]` + a bottom definition block) via {@link ../noteMarkdown} and the
- * helpers in {@link ./sidenoteFootnote}. This node is the payload-carrying atom:
- * it parses the marker's id, question, answer, and optional selection-anchor
- * data attributes and re-emits them so the payload survives an edit/save
- * cycle. Its ProseMirror plugin resolves persisted anchors against the current
- * document and renders non-serialized dotted-underline decorations.
+ * The marker round-trips through the note `.md` in footnote form (`[^qa-<id>]` + a bottom definition block) via
+ * {@link ../noteMarkdown} and the helpers in {@link ./sidenoteFootnote}. This node is the payload-carrying atom: it
+ * parses the marker's id, question, answer, and optional selection-anchor data attributes and re-emits them so the
+ * payload survives an edit/save cycle.
  *
- * The node must be registered whenever a note that could contain footnotes is
- * loaded — even with the Quick Ask flag off — otherwise Tiptap would drop the
- * unknown span and destroy the persisted side-note on the next save. Creating
+ * The node must be registered whenever a note that could contain footnotes is loaded — even with the Quick Ask flag
+ * off — otherwise Tiptap would drop the unknown span and destroy the persisted side-note on the next save. Creating
  * new markers stays gated by the flag in the layer, not here.
  */
 
@@ -58,11 +53,7 @@ function contextScore(
     return score;
 }
 
-/**
- * Resolve one persisted side-note anchor in the current document. The normal
- * Notes anchor matcher supplies the content match; the marker position breaks
- * repeated-text ties in favor of the occurrence associated with this chip.
- */
+/** Resolve one persisted side-note anchor in the current document. */
 export function resolveSidenoteAnchorRange(
     doc: ProseMirrorNode,
     markerPos: number,
@@ -170,9 +161,8 @@ export const SidenoteRefExtension = Node.create({
                 renderHTML: (attrs) =>
                     attrs.answer != null ? { 'data-qa-answer': attrs.answer } : {},
             },
-            // The full multi-turn thread, carried verbatim as a JSON string so it
-            // survives an edit/save cycle (AC-03). Opaque to the node — parsed and
-            // re-encoded only on the `.md` save path (see appendQaFootnoteDefs).
+            // The full multi-turn thread, carried verbatim as a JSON string so it survives an edit/save cycle. Opaque
+            // to the node — parsed and re-encoded only on the `.md` save path (see appendQaFootnoteDefs).
             turns: {
                 default: null,
                 parseHTML: (el: HTMLElement) => el.getAttribute('data-qa-turns') || null,

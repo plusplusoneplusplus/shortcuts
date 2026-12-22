@@ -1,10 +1,8 @@
 /**
  * Dashboard config — reads server-provided configuration.
  *
- * Bootstrap config comes from window.__DASHBOARD_CONFIG__ (set by the HTML
- * template).  Feature flags are refreshed at page load from the
- * server's runtime config (ServerService.GetServer, Server.features) so admin changes take effect
- * on refresh without a server restart.
+ * Feature flags are refreshed at page load from the server's runtime config (ServerService.GetServer,
+ * Server.features) so admin changes take effect on refresh without a server restart.
  */
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { fetchRuntimeConfig } from '../api/runtimeConfig';
@@ -13,12 +11,7 @@ interface DashboardConfig {
     apiBasePath: string;
     wsPath: string;
     hostname?: string;
-    /**
-     * Raw feature-flag map as embedded by the server / returned by
-     * the runtime config (Server.features). Flags are flattened onto this object on read,
-     * so new registry-driven flags need no per-flag plumbing here — read them
-     * with isFeatureEnabled()/getFeatureValue() or add a typed accessor below.
-     */
+    /** Raw feature-flag map as embedded by the server / returned by the runtime config (Server.features). */
     features?: Record<string, unknown>;
     terminalEnabled?: boolean;
     myWorkEnabled?: boolean;
@@ -64,15 +57,9 @@ interface DashboardConfig {
     diffContentSearchEnabled?: boolean;
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
-    /**
-     * Whether opt-in Git worktree execution is enabled (feature flag). Doubles
-     * as the target-server capability signal in the runtime config (Server.features).
-     */
+    /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
-    /**
-     * Whether the chat Style selector is enabled (feature flag). Doubles as the
-     * target-server capability signal in the runtime config (Server.features).
-     */
+    /** Whether the chat Style selector is enabled (feature flag). */
     chatStyleSelectorEnabled?: boolean;
     /** Whether idle follow-ups may select a different concrete provider. */
     chatProviderSwitchingEnabled?: boolean;
@@ -85,7 +72,6 @@ interface DashboardConfig {
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
-    showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
@@ -158,9 +144,7 @@ export function applyRuntimeConfigPatch(patch: Record<string, unknown>): void {
 }
 
 /**
- * Generic read of a boolean runtime feature flag by its
- * RuntimeDashboardConfig.features name (e.g. 'serversEnabled').
- * Prefer this (or a typed accessor below) for new registry-driven flags.
+ * Generic read of a boolean runtime feature flag by its RuntimeDashboardConfig.features name (e.g. 'serversEnabled').
  */
 export function isFeatureEnabled(flag: string): boolean {
     return (getConfig() as unknown as Record<string, unknown>)[flag] === true;
@@ -172,9 +156,8 @@ export function getFeatureValue(flag: string): unknown {
 }
 
 /**
- * Fetch fresh feature flags (fetchRuntimeConfig) and merge them
- * into the active config.  Called once on page load from App initialization.
- * Non-fatal: if the endpoint fails, the SPA falls back to bootstrap config.
+ * Fetch fresh feature flags (fetchRuntimeConfig) and merge them into the active config. Non-fatal: if the endpoint
+ * fails, the SPA falls back to bootstrap config.
  */
 export async function loadRuntimeConfig(): Promise<void> {
     if (_runtimeConfigPromise) return _runtimeConfigPromise;
@@ -203,10 +186,8 @@ async function _doLoadRuntimeConfig(): Promise<void> {
         if (!data || typeof data !== 'object' || !data.features) { _runtimeConfigPromise = null; return; }
         _runtimeConfigLoaded = true;
 
-        // Merge runtime features into the active config, preserving
-        // bootstrap-only fields. Flags are spread flat so every flag in
-        // RuntimeDashboardConfig.features lands on the config without
-        // per-flag plumbing.
+        // Merge runtime features into the active config, preserving bootstrap-only fields. Flags are spread flat so
+        // every flag in RuntimeDashboardConfig.features lands on the config without per-flag plumbing.
         _runtimeConfig = {
             ...bootstrap,
             ...data.features,
@@ -257,11 +238,7 @@ export interface BackendEndpointInfo {
     wsUrl: string;
 }
 
-/**
- * Pure composer for {@link BackendEndpointInfo}. Kept DOM-free so it can be unit
- * tested without a browser. `protocol` is the page protocol (e.g. "https:") and
- * decides the ws/wss scheme.
- */
+/** Pure composer for {@link BackendEndpointInfo}. Kept DOM-free so it can be unit tested without a browser. */
 export function composeBackendEndpointInfo(
     origin: string,
     host: string,
@@ -278,10 +255,8 @@ export function composeBackendEndpointInfo(
 }
 
 /**
- * Resolve the backend endpoints the SPA is actually connected to. Host/port
- * come from `window.location` (the address the browser dialed), combined with
- * the raw API base and WS path from config. Returns undefined outside a browser
- * (e.g. SSR/test contexts without a location).
+ * Resolve the backend endpoints the SPA is actually connected to. Returns undefined outside a browser (e.g. SSR/test
+ * contexts without a location).
  */
 export function getBackendEndpointInfo(): BackendEndpointInfo | undefined {
     const loc = (globalThis as typeof globalThis & { window?: Window }).window?.location;
@@ -364,11 +339,6 @@ export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
 }
 
-/** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
-export function isShowPlanDepTab(): boolean {
-    return getConfig().showPlanDepTab === true;
-}
-
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */
 export function isScopeSwitcherEnabled(): boolean {
     return getConfig().scopeSwitcherEnabled === true;
@@ -422,9 +392,8 @@ export function isCommitChatLensEnabled(): boolean {
 }
 
 /**
- * Returns the dormant mode for the lens: 'ghost' (fade), 'pill' (collapse), or
- * 'ghost-then-pill' (fade, then auto-collapse to the pill after 15s). Falls back
- * to 'ghost' for any unknown/absent value.
+ * Returns the dormant mode for the lens: 'ghost' (fade), 'pill' (collapse), or 'ghost-then-pill' (fade, then
+ * auto-collapse to the pill after 15s). Falls back to 'ghost' for any unknown/absent value.
  */
 export function getCommitChatLensDormantMode(): 'ghost' | 'pill' | 'ghost-then-pill' {
     const mode = getConfig().commitChatLensDormantMode;
@@ -457,11 +426,7 @@ export function isChatPadEnabled(): boolean {
     return getConfig().chatPadEnabled === true;
 }
 
-/**
- * Returns true when opt-in Git worktree execution is enabled on the active
- * server. Reads the same runtime flag the target server advertises as its
- * worktree capability signal.
- */
+/** Returns true when opt-in Git worktree execution is enabled on the active server. */
 export function isGitWorktreeExecutionEnabled(): boolean {
     return getConfig().gitWorktreeExecutionEnabled === true;
 }
@@ -496,21 +461,15 @@ export function isVoiceSoundsEnabled(): boolean {
 }
 
 /**
- * Returns true when the File Explorer's multi-tab editor is enabled
- * (`features.explorerEditorTabs`).
+ * Returns true when the File Explorer's multi-tab editor is enabled (`features.explorerEditorTabs`).
  *
- * With the flag off the Explorer keeps its current single replaceable preview
- * pane; with it on the editor area grows a VS Code-style tab strip whose tabs
- * are persisted per workspace. Gates UI only — nothing server-side changes.
+ * Gates UI only — nothing server-side changes.
  */
 export function isExplorerEditorTabsEnabled(): boolean {
     return getConfig().explorerEditorTabsEnabled !== false;
 }
 
-/**
- * Returns true when the chat Style selector is enabled on the active server.
- * Reads the same runtime flag a target server advertises as its Style capability.
- */
+/** Returns true when the chat Style selector is enabled on the active server. */
 export function isChatStyleSelectorEnabled(): boolean {
     return getConfig().chatStyleSelectorEnabled === true;
 }
@@ -521,9 +480,8 @@ export function isChatProviderSwitchingEnabled(): boolean {
 }
 
 /**
- * The style new conversations start on for the active server
- * (`features.defaultChatStyle`). `'default'` means "add no style instruction",
- * and is also what an older server that omits the flag reads as.
+ * The style new conversations start on for the active server (`features.defaultChatStyle`). `'default'` means "add no
+ * style instruction", and is also what an older server that omits the flag reads as.
  *
  * Used to seed a composer, never to override a pick the user already made.
  */
@@ -553,9 +511,8 @@ export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'freehand'
 }
 
 /**
- * Build id of the dashboard code this page loaded (`buildId` in the embedded
- * bootstrap config). Read from the bootstrap config only: runtime config
- * reloads describe the server, not the code running in this tab.
+ * Build id of the dashboard code this page loaded (`buildId` in the embedded bootstrap config). Read from the
+ * bootstrap config only: runtime config reloads describe the server, not the code running in this tab.
  */
 export function getPageBuildId(): string | undefined {
     const buildId = getBootstrapConfig().buildId;
@@ -567,11 +524,7 @@ export function getBindAddress(): string | undefined {
     return getConfig().bindAddress;
 }
 
-/**
- * Returns true when the server is bound to an address that exposes it on all
- * network interfaces. Currently matches IPv4 wildcard '0.0.0.0' and the IPv6
- * wildcard '::' (and the equivalent '[::]' display form).
- */
+/** Returns true when the server is bound to an address that exposes it on all network interfaces. */
 export function isExposedBinding(): boolean {
     const addr = getConfig().bindAddress;
     if (!addr) return false;

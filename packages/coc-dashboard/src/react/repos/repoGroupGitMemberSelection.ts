@@ -1,7 +1,6 @@
 /**
- * Which member a repo group's Git page shows, and when a pick may switch it.
- * Shared by the Git toolbar's member picker (`RepoGroupGitTab`) and the Git
- * page tab's "Switch repository" context submenu so both follow one rule set.
+ * Which member a repo group's Git page shows, and when a pick may switch it. Shared by the Git toolbar's member
+ * picker (`RepoGroupGitTab`) and the Git page tab's "Switch repository" context submenu so both follow one rule set.
  */
 
 import { useCallback, useState } from 'react';
@@ -15,9 +14,8 @@ export function healthyRepoGroupMembers(members: readonly Repo[]): Repo[] {
 }
 
 /**
- * Resolve which member the git panel should show. `preferred` is honoured only
- * when it is still a healthy member of the group; otherwise the first healthy
- * member wins, and `undefined` means "nothing to show".
+ * Resolve which member the git panel should show. `preferred` is honoured only when it is still a healthy member of
+ * the group; otherwise the first healthy member wins, and `undefined` means "nothing to show".
  */
 export function resolveRepoGroupGitMember(
     members: readonly Repo[] | undefined,
@@ -29,9 +27,8 @@ export function resolveRepoGroupGitMember(
 }
 
 /**
- * The member a group's Git page shows: an explicit member in the page's address
- * wins outright (and shows nothing when it is not a healthy member); with none,
- * the remembered preference decides.
+ * The member a group's Git page shows: an explicit member in the page's address wins outright (and shows nothing when
+ * it is not a healthy member); with none, the remembered preference decides.
  */
 export function selectedRepoGroupGitMember(
     members: readonly Repo[] | undefined,
@@ -57,9 +54,8 @@ export function canSwitchRepoGroupGitMember(
 }
 
 /**
- * The remembered member pick for a group, backed by AppContext when it is
- * mounted and by local state otherwise (pop-out shells and unit tests render
- * this panel standalone, and a forgotten pick there is harmless).
+ * The remembered member pick for a group, backed by AppContext when it is mounted and by local state otherwise
+ * (pop-out shells and unit tests render this panel standalone, and a forgotten pick there is harmless).
  */
 export function useRepoGroupGitMemberPreference(groupId: string): [string | null, (memberId: string) => void] {
     const app = useAppOptional();
@@ -74,9 +70,8 @@ export function useRepoGroupGitMemberPreference(groupId: string): [string | null
 }
 
 /**
- * What each member's Git page last showed, per group (this session only), so
- * switching back to a repo reopens its commit or diff instead of an empty
- * detail. Keyed `<group workspace id>\n<member id>`.
+ * What each member's Git page last showed, per group (this session only), so switching back to a repo reopens its
+ * commit or diff instead of an empty detail.
  */
 const rememberedMemberViews = new Map<string, PersistedGitView>();
 

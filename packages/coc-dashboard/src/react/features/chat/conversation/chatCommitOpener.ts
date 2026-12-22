@@ -1,10 +1,9 @@
 /**
  * chatCommitOpener — how a commit row inside a conversation opens its commit.
  *
- * `ChatDetail` provides an opener only while the unified right panel is showing
- * this chat and can host the commit's repository; the commit then opens in the
- * panel's Git tab and the chat stays on screen. Without one (pop-outs, lens and
- * side-panel chats, group-level chats) rows keep the workspace Git route.
+ * `ChatDetail` provides an opener only while the unified right panel is showing this chat and can host the commit's
+ * repository; the commit then opens in the panel's Git tab and the chat stays on screen. Without one (pop-outs, lens
+ * and side-panel chats, group-level chats) rows keep the workspace Git route.
  */
 
 import { createContext, useContext } from 'react';

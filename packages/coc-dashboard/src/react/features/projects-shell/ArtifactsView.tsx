@@ -1,14 +1,11 @@
 /**
- * ArtifactsView — every artifact the chats saved, like the Claude app's
- * Artifacts page: this machine's global chats' and each local project's or
- * repo's, plus each project and repo on a connected server, newest first,
- * searchable and filterable by type. Remote entries carry their server's name.
- * Picking one shows it beside the list, read from its own server, with a link
- * to the chat that made it. The open artifact lives in the URL
- * (`#artifacts/<selectionId>/<artifactId>`), so Back closes it and it can be
- * linked or reloaded. A project's sandbox threads' artifacts list under the
- * project, with the thread's title (see threadArtifacts.ts). Pictures one
- * thread saved share one card ("N images"); the viewer steps through them. A server that is offline or does not answer never
+ * ArtifactsView — every artifact the chats saved, like the Claude app's Artifacts page: this machine's global chats'
+ * and each local project's or repo's, plus each project and repo on a connected server, newest first, searchable and
+ * filterable by type. Remote entries carry their server's name. Picking one shows it beside the list, read from its
+ * own server, with a link to the chat that made it. The open artifact lives in the URL
+ * (`#artifacts/<selectionId>/<artifactId>`), so Back closes it and it can be linked or reloaded. A project's sandbox
+ * threads' artifacts list under the project, with the thread's title (see threadArtifacts.ts). Pictures one thread
+ * saved share one card ("N images"); the viewer steps through them. A server that is offline or does not answer never
  * blanks the page: the rest shows, with one quiet line naming that server.
  */
 
@@ -30,9 +27,8 @@ import { listSandboxThreads } from '../../repos/repoGroupService';
 import { offlineSandboxHosts, sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
 
 /**
- * A workspace whose artifacts and schedules the pages list: Global, a local
- * project or repo, or a project or repo on a connected server (`baseUrl` and
- * `serverLabel` set; `selectionId` is then `remote:<server>:<id>`).
+ * A workspace whose artifacts and schedules the pages list: Global, a local project or repo, or a project or repo on
+ * a connected server (`baseUrl` and `serverLabel` set; `selectionId` is then `remote:<server>:<id>`).
  */
 export interface ArtifactSource {
     workspaceId: string; selectionId: string; name: string; baseUrl?: string; serverLabel?: string;
@@ -84,12 +80,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number | undefined, timed: bool
 }
 
 /**
- * Read every source at once, each on its own. A source on a server the
- * registry reports offline is not read; its server is named in
- * `offlineServers`. A source that fails is
- * skipped; a connected server that fails or takes longer than `timeoutMs` is
- * named in `failedServers`, and never holds back the rest. `onProgress`
- * reports the results so far each time a source settles.
+ * Read every source at once, each on its own. A source on a server the registry reports offline is not read; its
+ * server is named in `offlineServers`. A source that fails is skipped; a connected server that fails or takes longer
+ * than `timeoutMs` is named in `failedServers`, and never holds back the rest.
  */
 export async function readEverySource<T>(
     sources: readonly ArtifactSource[],
@@ -126,9 +119,8 @@ export async function readEverySource<T>(
 }
 
 /**
- * Quiet status lines for connected servers the page did not show: offline ones
- * (with a link to the Servers page and the last check as a tooltip), and online
- * ones whose read failed or timed out.
+ * Quiet status lines for connected servers the page did not show: offline ones (with a link to the Servers page and
+ * the last check as a tooltip), and online ones whose read failed or timed out.
  */
 export function UnreadableServers({ servers, offline = [] }: { servers: readonly string[]; offline?: readonly string[] }) {
     if (servers.length === 0 && offline.length === 0) return null;

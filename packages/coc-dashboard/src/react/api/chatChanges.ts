@@ -1,9 +1,7 @@
 /**
- * Chat live updates: on a server's `chats` change signal (EventService
- * `changes`, see serverChanges), each changed chat is re-read once (GetChat,
- * record view) and handed to every listener on that server as its summary,
- * the shape the chat index holds, or as removed when it is gone. One read per
- * chat and signal, however many views listen.
+ * Chat live updates: on a server's `chats` change signal (EventService `changes`, see serverChanges), each changed
+ * chat is re-read once (GetChat, record view) and handed to every listener on that server as its summary, the shape
+ * the chat index holds, or as removed when it is gone.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -63,9 +61,8 @@ function open(client: CocClient, hub: Hub): () => void {
 }
 
 /**
- * Follow the chats of `client`'s server. Signals that name no chat (all chats
- * cleared, data imported) reach `subscribeServerChanges(client, 'chats', ...)`
- * listeners only; they re-read their whole list.
+ * Follow the chats of `client`'s server. Signals that name no chat (all chats cleared, data imported) reach
+ * `subscribeServerChanges(client, 'chats', ...)` listeners only; they re-read their whole list.
  */
 export function subscribeChatChanges(client: CocClient, listener: Listener): () => void {
     const key = rpcTargetOf(client).apiBase;

@@ -1,18 +1,14 @@
 /**
  * diffDefinitionLocate — where a definition sits in the version a diff shows.
  *
- * Definition providers answer in current-code coordinates (the working copy
- * the language server and symbol index read). A diff side is a snapshot: a
- * commit, the index, a parent. A matching path or an in-range line number is
- * no proof that the coordinate applies to it, so a reveal inside the review is
- * allowed only with evidence tied to the snapshot:
+ * A matching path or an in-range line number is no proof that the coordinate applies to it, so a reveal inside the
+ * review is allowed only with evidence tied to the snapshot:
  *
  *   - the snapshot text equals the current text, so every coordinate holds; or
- *   - the current definition line appears exactly once, verbatim, in the
- *     snapshot, so the definition merely moved.
+ *   - the current definition line appears exactly once, verbatim, in the snapshot, so the definition merely moved.
  *
- * Anything else (missing, edited or repeated line) is unreliable; the caller
- * opens current source instead, labeled as such.
+ * Anything else (missing, edited or repeated line) is unreliable; the caller opens current source instead, labeled as
+ * such.
  */
 
 import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';

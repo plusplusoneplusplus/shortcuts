@@ -1,21 +1,18 @@
 /**
- * RalphStartPanel — shown below a completed grilling-phase process,
- * or when a goal.md / *.goal.md file was created during the conversation.
+ * RalphStartPanel — shown below a completed grilling-phase process, or when a goal.md / *.goal.md file was created
+ * during the conversation.
  *
  * Source of the goal spec (independent of endpoint):
- * - **File-based:** when `goalFilePath` is set, reads the goal spec from that
- *   file via FileService (the server root). This is preferred whenever a goal file exists,
- *   because the file is the authoritative spec — the last assistant turn is
- *   often a short synthesis/confirmation that drops detail.
- * - **Turn-based fallback:** when no `goalFilePath` is provided, extracts the
- *   goal spec from the last assistant turn (looking for a `## Goal` block).
+ * - **File-based:** when `goalFilePath` is set, reads the goal spec from that file via FileService (the server root).
+ *   This is preferred whenever a goal file exists, because the file is the authoritative spec — the last assistant
+ *   turn is often a short synthesis/confirmation that drops detail.
+ * - **Turn-based fallback:** when no `goalFilePath` is provided, extracts the goal spec from the last assistant turn
+ *   (looking for a `## Goal` block).
  *
  * Endpoint (independent of source):
- * - When `useLaunchEndpoint` is true, posts to `/api/ralph-launch` (mints a
- *   fresh Ralph session — used when a goal file was authored outside any
- *   grilling-phase process).
- * - Otherwise, posts to `/api/processes/:id/ralph-start` (continues a
- *   completed grilling-phase process).
+ * - When `useLaunchEndpoint` is true, posts to `/api/ralph-launch` (mints a fresh Ralph session — used when a goal
+ *   file was authored outside any grilling-phase process).
+ * - Otherwise, posts to `/api/processes/:id/ralph-start` (continues a completed grilling-phase process).
  */
 import { useState, useEffect, useRef } from 'react';
 import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
@@ -45,11 +42,8 @@ import { launchRalph, ralphCapabilities, recordRalphStartAdmitted, reserveRalphS
 import { serverFilesAt } from '../repo-detail/explorer/repoFiles';
 
 /**
- * Pointer persisted onto the **source** chat's process metadata
- * (`metadata.ralphLaunchedSession`) after a direct goal.md launch. It lets the
- * banner recover and re-render the launched session's live state when the
- * source chat is reopened — including after a reload and when the run targets a
- * different/remote repo than the source chat.
+ * Pointer persisted onto the **source** chat's process metadata (`metadata.ralphLaunchedSession`) after a direct
+ * goal.md launch.
  */
 export interface RalphLaunchedSession {
     sessionId: string;
@@ -73,30 +67,20 @@ export interface RalphStartPanelProps {
     turns: ClientConversationTurn[];
     onStarted: (newProcessId: string, workspaceId?: string) => void;
     /**
-     * Optional path to a goal spec file. When set, the panel loads the goal
-     * text from this file instead of extracting it from the conversation
-     * turns. Independent of which endpoint is called.
+     * Optional path to a goal spec file. When set, the panel loads the goal text from this file instead of extracting
+     * it from the conversation turns.
      */
     goalFilePath?: string;
-    /**
-     * When true, confirm posts to `/api/ralph-launch` (mints a fresh session).
-     * When false/unset, confirm posts to `/api/processes/:id/ralph-start`
-     * (continues the referenced grilling-phase process). Default: false.
-     */
+    /** When true, confirm posts to `/api/ralph-launch` (mints a fresh session). Default: false. */
     useLaunchEndpoint?: boolean;
     /**
-     * Pointer (from the source chat's `metadata.ralphLaunchedSession`) to the
-     * most recently launched session. When present and readable, the banner
-     * shows that session's live state alongside Start Ralph. Path 2 only.
+     * Pointer (from the source chat's `metadata.ralphLaunchedSession`) to the most recently launched session. Path 2
+     * only.
      */
     launchedSession?: RalphLaunchedSession;
 }
 
-/**
- * Map a launched session's record to the slim banner status. Executing shows
- * the iteration count; terminal collapses the various terminal reasons into the
- * three outcome buckets named in the spec (complete / failed / cancelled).
- */
+/** Map a launched session's record to the slim banner status. */
 function deriveLaunchedStatus(record: RalphSessionRecord): { label: string; iteration?: string } {
     if (record.phase !== 'complete') {
         return { label: 'Ralph executing', iteration: `${record.currentIteration}/${record.maxIterations}` };
@@ -175,9 +159,8 @@ export function RalphStartPanel({
         : undefined;
     const worktreeSupported = useWorktreeCapability(selectedTargetApiBase, { enabled: worktreeFeatureEnabled });
 
-    // Route source metadata persistence from the exact resolved target. A local
-    // source deliberately uses the page-origin client, while a remote source
-    // carries its URL directly instead of depending on the clone registry.
+    // Route source metadata persistence from the exact resolved target. A local source deliberately uses the
+    // page-origin client, while a remote source carries its URL directly instead of depending on the clone registry.
     const sourceClientRef = repoSelection.sourceTarget?.local
         ? undefined
         : repoSelection.sourceTarget?.baseUrl
@@ -255,10 +238,9 @@ export function RalphStartPanel({
         setStarting(true);
         setError(null);
         try {
-            // Endpoint is controlled by `useLaunchEndpoint`, independent of
-            // whether the goal came from a file. Grilling-phase callers pass a
-            // `goalFilePath` to load the file's content but keep the
-            // ralph-start endpoint so the existing process/session is reused.
+            // Endpoint is controlled by `useLaunchEndpoint`, independent of whether the goal came from a file.
+            // Grilling-phase callers pass a `goalFilePath` to load the file's content but keep the ralph-start
+            // endpoint so the existing process/session is reused.
             const sameSourceTarget = isSameRalphExecutionTarget(repoSelection.sourceTarget, selectedTarget);
             const targetApiBase = getRalphExecutionRepoApiBase(selectedTarget);
             const launchNew = useLaunchEndpoint || !sameSourceTarget;
@@ -310,14 +292,11 @@ export function RalphStartPanel({
                 }
             }
 
-            // Any launch that hits `/ralph-launch` mints a fresh session and
-            // returns its id — this covers both the direct launch path
-            // (`useLaunchEndpoint`) and a grilling-phase launch into a target
-            // that differs from the source chat (`!sameSourceTarget`, e.g. an
-            // SSH remote repo). Persist a pointer onto the SOURCE chat's process
-            // metadata so the banner can recover/track this session on reopen +
-            // reload, then reflect it locally right away (latest-only).
-            // Best-effort: a failed patch must not block navigation.
+            // Any launch that hits `/ralph-launch` mints a fresh session and returns its id — this covers both the
+            // direct launch path (`useLaunchEndpoint`) and a grilling-phase launch into a target that differs from
+            // the source chat (`!sameSourceTarget`, e.g. an SSH remote repo). Persist a pointer onto the SOURCE
+            // chat's process metadata so the banner can recover/track this session on reopen + reload, then reflect
+            // it locally right away (latest-only). Best-effort: a failed patch must not block navigation.
             if ((useLaunchEndpoint || !sameSourceTarget) && result?.sessionId) {
                 const pointer: RalphLaunchedSession = {
                     sessionId: result.sessionId,

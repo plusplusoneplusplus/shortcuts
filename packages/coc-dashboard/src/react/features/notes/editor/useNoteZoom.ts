@@ -3,20 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 /**
  * Per-note zoom store for the individual note page (`NoteEditor`).
  *
- * The chosen zoom level scales the note content body via the CSS `zoom`
- * property (see AC-02) and is remembered per note in `localStorage` so a note
- * reopens at the level it was last read at. It is browser-local only — never
- * synced to the server and never a note edit (no dirty state / save).
+ * The chosen zoom level scales the note content body via the CSS `zoom` property and is remembered per note in
+ * `localStorage` so a note reopens at the level it was last read at. It is browser-local only — never synced to the
+ * server and never a note edit (no dirty state / save).
  *
- * Storage shape mirrors `useNoteSeenState.ts`: one per-workspace JSON blob under
- * key `coc-notes-zoom-<workspaceId>` mapping the normalized note path → zoom
- * level (a percentage number). Note identity is the normalized path within the
- * workspace (the stable within-workspace id). A note that has never been zoomed
- * defaults to 100%.
+ * Storage shape mirrors `useNoteSeenState.ts`: one per-workspace JSON blob under key `coc-notes-zoom-<workspaceId>`
+ * mapping the normalized note path → zoom level (a percentage number). Note identity is the normalized path within
+ * the workspace (the stable within-workspace id). A note that has never been zoomed defaults to 100%.
  *
- * The persist behaviour mirrors `NotesSidebarCollapse.ts`: lazy `useState` init
- * from storage, a persist `useEffect`, and a `skipPersistRef` so mounting or
- * switching notes/workspaces (which re-reads the stored level) does not write
+ * The persist behaviour mirrors `NotesSidebarCollapse.ts`: lazy `useState` init from storage, a persist `useEffect`,
+ * and a `skipPersistRef` so mounting or switching notes/workspaces (which re-reads the stored level) does not write
  * back — only an explicit user zoom persists.
  */
 
@@ -103,9 +99,8 @@ export interface UseNoteZoomResult {
 }
 
 /**
- * Persisted, per-note zoom level for the individual note page. Restores the
- * remembered level when the note (or workspace) changes, and only writes to
- * storage on an explicit user zoom — never on mount or on a note/workspace
+ * Persisted, per-note zoom level for the individual note page. Restores the remembered level when the note (or
+ * workspace) changes, and only writes to storage on an explicit user zoom — never on mount or on a note/workspace
  * switch (`skipPersistRef`).
  */
 export function useNoteZoom(workspaceId: string, notePath: string): UseNoteZoomResult {

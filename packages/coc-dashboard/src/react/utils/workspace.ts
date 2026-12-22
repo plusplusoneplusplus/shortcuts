@@ -1,11 +1,8 @@
-/**
- * Resolves workspace IDs to human-readable names using the AppContext workspace list.
- */
+/** Resolves workspace IDs to human-readable names using the AppContext workspace list. */
 
 /**
- * Resolve a workspace ID to a display name.
- * Checks the workspaces array first, then falls back to process-level workspaceName,
- * and finally the raw ID.
+ * Resolve a workspace ID to a display name. Checks the workspaces array first, then falls back to process-level
+ * workspaceName, and finally the raw ID.
  */
 export function resolveWorkspaceName(
     workspaceId: string | null | undefined,
@@ -19,9 +16,7 @@ export function resolveWorkspaceName(
     return workspaceId;
 }
 
-/**
- * Extract workspace ID from a process object, checking both top-level and metadata fields.
- */
+/** Extract workspace ID from a process object, checking both top-level and metadata fields. */
 export function getProcessWorkspaceId(process: any): string | null {
     return process?.workspaceId
         || process?.metadata?.workspaceId

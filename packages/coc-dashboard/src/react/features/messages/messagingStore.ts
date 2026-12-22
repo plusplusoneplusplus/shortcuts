@@ -1,8 +1,7 @@
 /**
- * Teams chats for the Messages view, over the server's Connect
- * MessagingService: status, chat list, open-chat history and one live
- * EventService messages subscription that keeps them current. A module-level store so the
- * sidebar badge and the view share one stream.
+ * Teams chats for the Messages view, over the server's Connect MessagingService: status, chat list, open-chat history
+ * and one live EventService messages subscription that keeps them current. A module-level store so the sidebar badge
+ * and the view share one stream.
  */
 
 import { useSyncExternalStore } from 'react';

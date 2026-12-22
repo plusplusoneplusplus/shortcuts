@@ -1,14 +1,13 @@
 /**
  * Ctrl/Cmd+Shift+T: the session-only stack of user-closed `browser` tabs.
  *
- * One bounded stack per exact panel scope (owner-qualified panel storage key
- * plus chat), kept in module memory so it survives panel remounts and
- * workspace/chat switches but not a reload. Entries are plain snapshots — the
- * owner, last committed URL and title — never view ids or live guests, so a
- * restore always goes through a fresh browser open with a new view identity.
+ * One bounded stack per exact panel scope (owner-qualified panel storage key plus chat), kept in module memory so it
+ * survives panel remounts and workspace/chat switches but not a reload. Entries are plain snapshots — the owner, last
+ * committed URL and title — never view ids or live guests, so a restore always goes through a fresh browser open with
+ * a new view identity.
  *
- * Only deliberate closes record (the panel calls `recordClosedBrowserTab` from
- * its user-close path); lifecycle and cleanup teardown never reach it.
+ * Only deliberate closes record (the panel calls `recordClosedBrowserTab` from its user-close path); lifecycle and
+ * cleanup teardown never reach it.
  */
 
 import { browserOpenInput } from './unifiedBrowserTabs';

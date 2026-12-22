@@ -1,9 +1,8 @@
 /**
  * useCanvasVersions — per-revision browsing and restore-as-latest.
  *
- * Version history is best-effort: a failed list/fetch leaves the current view
- * untouched rather than surfacing an error. Restore never rewrites history — it
- * writes the old content back as a NEW revision through the normal
+ * Version history is best-effort: a failed list/fetch leaves the current view untouched rather than surfacing an
+ * error. Restore never rewrites history — it writes the old content back as a NEW revision through the normal
  * revision-checked save, so a 409 surfaces the same conflict state as an edit.
  */
 

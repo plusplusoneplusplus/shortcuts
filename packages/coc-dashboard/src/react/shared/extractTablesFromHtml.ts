@@ -1,10 +1,8 @@
 /**
- * extractTablesFromHtml — scrapes rendered `<table>` elements produced by
- * forge's `renderTable()` and extracts structured data for interactive
- * table upgrade via TanStack Table.
+ * extractTablesFromHtml — scrapes rendered `<table>` elements produced by forge's `renderTable()` and extracts
+ * structured data for interactive table upgrade via TanStack Table.
  *
- * Eligibility heuristic: ≥ MIN_ROWS data rows, ≥ 2 columns, not inside
- * a code block.
+ * Eligibility heuristic: ≥ MIN_ROWS data rows, ≥ 2 columns, not inside a code block.
  */
 
 /** Minimum data rows for a table to be eligible for interactive upgrade. */
@@ -30,12 +28,7 @@ export interface ExtractedTable {
     data: ExtractedTableData;
 }
 
-/**
- * Infer alignment from the computed `text-align` style or CSS class on a
- * table cell element. Handles both forge's class-based approach
- * (`align-center`, `align-right`) and `marked`'s inline style approach
- * (`style="text-align: center"`).
- */
+/** Infer alignment from the computed `text-align` style or CSS class on a table cell element. */
 function inferAlignment(cell: HTMLElement): ColumnAlignment {
     if (cell.classList.contains('align-center')) return 'center';
     if (cell.classList.contains('align-right')) return 'right';
@@ -45,9 +38,7 @@ function inferAlignment(cell: HTMLElement): ColumnAlignment {
     return 'left';
 }
 
-/**
- * Decode HTML-entity-encoded text from a `data-table-markdown` attribute.
- */
+/** Decode HTML-entity-encoded text from a `data-table-markdown` attribute. */
 function decodeAttr(raw: string): string {
     return raw
         .replace(/&#10;/g, '\n')
@@ -57,10 +48,7 @@ function decodeAttr(raw: string): string {
         .replace(/&amp;/g, '&');
 }
 
-/**
- * Try to extract data from a single `<table>` element.
- * Returns null if the table doesn't meet eligibility criteria.
- */
+/** Try to extract data from a single `<table>` element. Returns null if the table doesn't meet eligibility criteria. */
 function extractFromTable(
     tableEl: HTMLTableElement,
     wrapperEl: HTMLElement,
@@ -100,9 +88,8 @@ function extractFromTable(
 }
 
 /**
- * Reconstruct markdown from extracted table data when no copy button is
- * present (e.g. tables rendered by `marked` rather than forge's
- * `renderTable`).
+ * Reconstruct markdown from extracted table data when no copy button is present (e.g. tables rendered by `marked`
+ * rather than forge's `renderTable`).
  */
 function reconstructMarkdown(headers: string[], alignments: ColumnAlignment[], rows: string[][]): string {
     const stripTags = (html: string): string => {
@@ -127,8 +114,6 @@ function reconstructMarkdown(headers: string[], alignments: ColumnAlignment[], r
  * Supports two HTML shapes:
  * 1. Forge's `renderTable()`: `<div class="md-table-container"><table class="md-table">…</table></div>`
  * 2. Standard `marked` output: bare `<table><thead>…</thead><tbody>…</tbody></table>`
- *
- * Tables inside code blocks or failing the eligibility heuristic are skipped.
  */
 export function extractTablesFromHtml(container: HTMLElement): ExtractedTable[] {
     const results: ExtractedTable[] = [];

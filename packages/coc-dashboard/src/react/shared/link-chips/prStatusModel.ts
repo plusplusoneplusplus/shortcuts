@@ -1,9 +1,8 @@
 /**
  * PR hover card — review and merge status lines. Pure, no I/O.
  *
- * Both GitHub and Azure DevOps PRs reach the dashboard in the same canonical
- * shape (PullRequestService): reviewers with a vote, a mergeability state and
- * an auto-merge (GitHub) / auto-complete (Azure DevOps) state. These helpers
+ * Both GitHub and Azure DevOps PRs reach the dashboard in the same canonical shape (PullRequestService): reviewers
+ * with a vote, a mergeability state and an auto-merge (GitHub) / auto-complete (Azure DevOps) state. These helpers
  * turn them into the one-line summaries the card shows while a PR is open.
  */
 import type { CiTone } from './PrHoverCard';
@@ -39,9 +38,8 @@ function reviewerKey(r: PrReviewerLike, index: number): string {
 }
 
 /**
- * One entry per reviewer, with the vote that stands. GitHub lists every review
- * in order (a comment-only review has no vote and does not undo an approval),
- * Azure DevOps lists each reviewer once.
+ * One entry per reviewer, with the vote that stands. GitHub lists every review in order (a comment-only review has no
+ * vote and does not undo an approval), Azure DevOps lists each reviewer once.
  */
 export function latestVotes(reviewers: readonly PrReviewerLike[]): PrReviewerLike[] {
     const byKey = new Map<string, PrReviewerLike>();

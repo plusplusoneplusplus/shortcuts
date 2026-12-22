@@ -1,9 +1,8 @@
 /**
  * NoteEditorCommentBackend — injectable comment-thread contract for NoteEditor.
  *
- * Decouples thread loading and anchor refresh from the notes-specific REST API
- * so the editor shell can be reused with either a notes backend or a no-op
- * backend (e.g. MarkdownReviewEditor).
+ * Decouples thread loading and anchor refresh from the notes-specific REST API so the editor shell can be reused with
+ * either a notes backend or a no-op backend (e.g. MarkdownReviewEditor).
  */
 
 import { noteCommentsApi, type CommentThread } from '../noteCommentsApi';

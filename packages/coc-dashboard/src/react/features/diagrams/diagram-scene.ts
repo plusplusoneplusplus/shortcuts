@@ -1,6 +1,5 @@
 /**
- * Helpers for normalising Excalidraw scene data into the shape
- * `@excalidraw/excalidraw`'s `initialData` prop expects.
+ * Helpers for normalising Excalidraw scene data into the shape `@excalidraw/excalidraw`'s `initialData` prop expects.
  */
 
 import { restoreElements, convertToExcalidrawElements } from '@excalidraw/excalidraw';
@@ -32,14 +31,11 @@ export function unwrapDiagramResponse(data: any): ExcalidrawScene {
 }
 
 /**
- * Parse a canvas-store `content` string (an Excalidraw scene serialized as JSON)
- * into a renderable `ExcalidrawScene`.
+ * Parse a canvas-store `content` string (an Excalidraw scene serialized as JSON) into a renderable `ExcalidrawScene`.
  *
- * `excalidraw` canvases persist the server-normalized scene as their UTF-8
- * artifact content, so the viewer reads it straight from the canvas store
- * rather than the (removed) `/api/diagrams` endpoint. Malformed or empty
- * content degrades to an empty scene so the viewer renders blank instead of
- * crashing.
+ * `excalidraw` canvases persist the server-normalized scene as their UTF-8 artifact content, so the viewer reads it
+ * straight from the canvas store rather than the (removed) `/api/diagrams` endpoint. Malformed or empty content
+ * degrades to an empty scene so the viewer renders blank instead of crashing.
  */
 export function parseSceneContent(content: string | null | undefined): ExcalidrawScene {
     if (!content || !content.trim()) return { elements: [], appState: {} };
@@ -53,28 +49,22 @@ export function parseSceneContent(content: string | null | undefined): Excalidra
 /**
  * Normalise raw scene elements so Excalidraw can render them.
  *
- * LLM-generated diagrams come in a "skeleton" shape — they carry the visible
- * attributes (id/type/x/y/width/height/text/points/...) but omit Excalidraw's
- * internal bookkeeping fields (`version`, `versionNonce`, `groupIds`,
- * `isDeleted`, `updated`, fractional `index`, default style fields like
- * `roughness`/`opacity`/`strokeStyle`, plus type-specific fields such as
- * `containerId`/`baseline`/`lineHeight` for text and `startBinding`/
- * `endBinding`/`points` defaults for arrows).
+ * LLM-generated diagrams come in a "skeleton" shape — they carry the visible attributes
+ * (id/type/x/y/width/height/text/points/...) but omit Excalidraw's internal bookkeeping fields (`version`,
+ * `versionNonce`, `groupIds`, `isDeleted`, `updated`, fractional `index`, default style fields like
+ * `roughness`/`opacity`/`strokeStyle`, plus type-specific fields such as `containerId`/`baseline`/`lineHeight` for
+ * text and `startBinding`/ `endBinding`/`points` defaults for arrows).
  *
  * Strategy:
- *   1. First pipe through `convertToExcalidrawElements`, which understands the
- *      skeleton shape and produces fully-formed Excalidraw elements (filling
- *      in style defaults, text baselines/originalText, arrow point defaults,
- *      and assigning proper fractional `index` values).
- *   2. Then pipe through `restoreElements` for an extra safety net — it
- *      patches anything `convertToExcalidrawElements` left out (e.g. bindings
- *      it could not infer) and guarantees a renderable shape.
+ *   1. First pipe through `convertToExcalidrawElements`, which understands the skeleton shape and produces
+ *      fully-formed Excalidraw elements (filling in style defaults, text baselines/originalText, arrow point
+ *      defaults, and assigning proper fractional `index` values).
+ *   2. Then pipe through `restoreElements` for an extra safety net — it patches anything
+ *      `convertToExcalidrawElements` left out (e.g. bindings it could not infer) and guarantees a renderable shape.
  *
- * We pass `regenerateIds: false` so existing element ids survive — that way
- * any references between elements (binding ids, containerId, ...) keep
- * pointing at the right targets. Each step is independently `try`/`catch`-ed
- * so a malformed scene degrades to "best effort" rather than crashing the
- * viewer.
+ * We pass `regenerateIds: false` so existing element ids survive — that way any references between elements (binding
+ * ids, containerId, ...) keep pointing at the right targets. Each step is independently `try`/`catch`-ed so a
+ * malformed scene degrades to "best effort" rather than crashing the viewer.
  */
 export function normaliseSceneElements(elements: any[]): any[] {
     if (!Array.isArray(elements) || elements.length === 0) return [];
@@ -104,11 +94,9 @@ export function normaliseSceneElements(elements: any[]): any[] {
 /**
  * Recenter bound text elements within their container rectangles.
  *
- * LLM-generated diagrams specify explicit x/y/width for text elements
- * that often don't align with the container's geometry after Excalidraw
- * recalculates font metrics. For text with `containerId` set, we
- * recompute x/y so the text is centered within the container, matching
- * what Excalidraw's editor would produce.
+ * LLM-generated diagrams specify explicit x/y/width for text elements that often don't align with the container's
+ * geometry after Excalidraw recalculates font metrics. For text with `containerId` set, we recompute x/y so the text
+ * is centered within the container, matching what Excalidraw's editor would produce.
  */
 function recenterBoundText(elements: any[]): any[] {
     const byId = new Map<string, any>();
@@ -139,11 +127,8 @@ function recenterBoundText(elements: any[]): any[] {
 /**
  * Build the `initialData` object for `<Excalidraw />` in view-only mode.
  *
- * Guarantees a safe `appState` (with `collaborators` Map and view-mode flags)
- * even if the stored scene's `appState` is missing fields, which would
- * otherwise trip Excalidraw's first-render assertions. Elements are
- * normalised through `restoreElements` so skeleton inputs from the LLM
- * actually render.
+ * Guarantees a safe `appState` (with `collaborators` Map and view-mode flags) even if the stored scene's `appState`
+ * is missing fields, which would otherwise trip Excalidraw's first-render assertions.
  */
 export function buildViewerInitialData(scene: ExcalidrawScene) {
     return {

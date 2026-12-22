@@ -1,6 +1,4 @@
-/**
- * Shared between the notes editor (Run Ralph button) and ChatDetail goal detection.
- */
+/** Shared between the notes editor (Run Ralph button) and ChatDetail goal detection. */
 
 /** Returns true if the file path ends with `goal.md` or `*.goal.md`. */
 export function isGoalFile(filePath: string): boolean {

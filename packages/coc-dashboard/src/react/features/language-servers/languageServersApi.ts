@@ -1,13 +1,10 @@
 /**
- * Workspace-scoped language-server configuration for the SPA, over the
- * ExtensionService RPCs (GetLanguageServers, UpdateLanguageServers,
- * InstallLanguageServer, RetryLanguageServer).
+ * Workspace-scoped language-server configuration for the SPA, over the ExtensionService RPCs (GetLanguageServers,
+ * UpdateLanguageServers, InstallLanguageServer, RetryLanguageServer).
  *
- * `languageServersApi` routes every call through `getCocClientForWorkspace`,
- * so configuration is read from and written to the host that owns the files —
- * not the host whose page happens to be on screen, and not a repo group's
- * virtual workspace. `languageServersFor(client)` aims at a given owner.
- * Answers keep the old REST shapes (`LanguageServerConfigResponse`).
+ * `languageServersApi` routes every call through `getCocClientForWorkspace`, so configuration is read from and
+ * written to the host that owns the files — not the host whose page happens to be on screen, and not a repo group's
+ * virtual workspace.
  */
 
 import { timestampDate } from '@bufbuild/protobuf/wkt';
@@ -97,11 +94,7 @@ export const languageServersApi: LanguageServersApi = {
 
 export type { LanguageServerConfigRejection };
 
-/**
- * Field-level errors from a rejected write, or `null` when the failure was
- * something else. A settings form anchors messages on `errors[].field` and
- * restores `config` as the last valid state.
- */
+/** Field-level errors from a rejected write, or `null` when the failure was something else. */
 export function parseLanguageServerRejection(error: unknown): LanguageServerConfigRejection | null {
     if (!(error instanceof ConnectError)) return null;
     const [detail] = error.findDetails(LanguageServerRejectionSchema);

@@ -1,8 +1,7 @@
 /**
- * knownCommit — hands an already-read commit from the surface that opened it
- * (e.g. the rail's outgoing list) to the Git detail that restores it from a
- * `coc://git` address, so a commit outside the loaded history page shows at
- * once instead of waiting on a `getCommit` refetch.
+ * knownCommit — hands an already-read commit from the surface that opened it (e.g. the rail's outgoing list) to the
+ * Git detail that restores it from a `coc://git` address, so a commit outside the loaded history page shows at once
+ * instead of waiting on a `getCommit` refetch.
  *
  * One slot is enough: only the latest explicit open is ever being restored.
  */

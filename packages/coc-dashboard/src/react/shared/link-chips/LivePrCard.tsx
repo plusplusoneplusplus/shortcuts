@@ -1,8 +1,6 @@
 /**
- * A PR hover card that, while the PR is open, also loads its live status
- * (CI checks and reviews) when the card opens, and shows it with the merge
- * line from the detail. Used by every PR hover card (chat links, thread rows,
- * standalone chips), for GitHub and Azure DevOps alike.
+ * A PR hover card that, while the PR is open, also loads its live status (CI checks and reviews) when the card opens,
+ * and shows it with the merge line from the detail.
  */
 import { PrCardContent, type PrCardInfo } from './PrHoverCard';
 import { loadPrLiveStatus, prLiveStatusKey, useLinkChip, type PrLiveStatus } from './linkChipData';

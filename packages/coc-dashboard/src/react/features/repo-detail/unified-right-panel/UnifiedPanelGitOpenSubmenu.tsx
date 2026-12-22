@@ -1,8 +1,7 @@
 /**
- * UnifiedPanelGitOpenSubmenu — the body of a Git tab's "Open" submenu: the
- * owner's working tree ("Workspace") and its few most recent commits. A group
- * tab that names no member first asks which repository to open; nothing is
- * read until one is chosen.
+ * UnifiedPanelGitOpenSubmenu — the body of a Git tab's "Open" submenu: the owner's working tree ("Workspace") and its
+ * few most recent commits. A group tab that names no member first asks which repository to open; nothing is read
+ * until one is chosen.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';

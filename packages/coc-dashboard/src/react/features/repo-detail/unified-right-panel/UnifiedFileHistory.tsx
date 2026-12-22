@@ -1,13 +1,9 @@
 /**
- * UnifiedFileHistory — the read-only Git history of one right-panel file tab
- * (`features.fileHistory`).
+ * UnifiedFileHistory — the read-only Git history of one right-panel file tab (`features.fileHistory`).
  *
- * It replaces the file view while open; the panel keeps the file's
- * `PreviewPane` mounted underneath, so unsaved edits survive. The list is the
- * commits on HEAD that touched the file, newest first and following renames,
- * fetched a page at a time from the tab's owner. Picking a commit shows that
- * file's diff in the same place through the Git tab's `FileDiffPanel`, with
- * the path the file had in that commit (and its older path for a rename).
+ * It replaces the file view while open; the panel keeps the file's `PreviewPane` mounted underneath, so unsaved edits
+ * survive. Picking a commit shows that file's diff in the same place through the Git tab's `FileDiffPanel`, with the
+ * path the file had in that commit (and its older path for a rename).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

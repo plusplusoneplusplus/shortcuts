@@ -1,26 +1,17 @@
 /**
- * Pure conversions from LSP *result payloads* into the shapes Monaco's
- * language providers return (AC-03).
+ * Pure conversions from LSP *result payloads* into the shapes Monaco's language providers return.
  *
- * `monacoBridge.ts` owns positions and diagnostics — the things needed to keep
- * a buffer synchronized. This module owns the answers: hover, definition,
- * references, completion and signature help. It is separate for one practical
- * reason: every function here is a total function from an untrusted JSON blob
- * to a Monaco value, and a language server is free to omit any optional field
- * or send a shape the specification allows but our first server never does. So
- * each one takes `unknown` and narrows, rather than trusting a cast.
- *
- * Nothing here imports Monaco at runtime, and nothing here talks to the
- * transport. The provider layer above supplies the request and turns the
- * `uri` strings below into `monaco.Uri` values; it is also the layer that
- * decides which models are eligible for language support at all.
+ * `monacoBridge.ts` owns positions and diagnostics — the things needed to keep a buffer synchronized. This module
+ * owns the answers: hover, definition, references, completion and signature help. It is separate for one practical
+ * reason: every function here is a total function from an untrusted JSON blob to a Monaco value, and a language
+ * server is free to omit any optional field or send a shape the specification allows but our first server never does.
+ * So each one takes `unknown` and narrows, rather than trusting a cast.
  *
  * Two deliberate omissions:
- *   - A completion item's `command` is dropped. Executing a command a server
- *     names would run editor actions we have not implemented, and none of the
- *     selected features need it.
- *   - A documentation `MarkupContent` marked `plaintext` is escaped rather than
- *     passed through, because Monaco renders every markdown string as markdown.
+ *   - A completion item's `command` is dropped. Executing a command a server names would run editor actions we have
+ *     not implemented, and none of the selected features need it.
+ *   - A documentation `MarkupContent` marked `plaintext` is escaped rather than passed through, because Monaco
+ *     renders every markdown string as markdown.
  */
 
 import type { LspRange } from './documentStore';
@@ -37,9 +28,8 @@ export interface MonacoHover {
 }
 
 /**
- * Monaco's `languages.LocationLink` with the URI still a string. The provider
- * layer parses it, because only that layer knows which URIs name a live repo
- * document and which name a dependency outside the workspace.
+ * Monaco's `languages.LocationLink` with the URI still a string. The provider layer parses it, because only that
+ * layer knows which URIs name a live repo document and which name a dependency outside the workspace.
  */
 export interface MonacoLocationLink {
     uri: string;
@@ -105,9 +95,8 @@ export interface MonacoSignatureHelp {
 }
 
 /**
- * Monaco's `languages.CompletionItemKind`, mirrored as literals. The two
- * enumerations agree on none of their numbering, so the table below is the
- * whole point of this constant: LSP's `Text` is 1 and Monaco's is 18.
+ * Monaco's `languages.CompletionItemKind`, mirrored as literals. The two enumerations agree on none of their
+ * numbering, so the table below is the whole point of this constant: LSP's `Text` is 1 and Monaco's is 18.
  */
 export const MONACO_COMPLETION_KIND = {
     method: 0,
@@ -182,11 +171,8 @@ export function toCompletionKind(kind: unknown): number {
 }
 
 /**
- * `MarkedString | MarkupContent | (MarkedString | MarkupContent)[]` to one
- * markdown string, or null when there is nothing to show.
- *
- * A `{ language, value }` marked string becomes a fenced code block, which is
- * how a TypeScript server sends the signature line of a hover.
+ * `MarkedString | MarkupContent | (MarkedString | MarkupContent)[]` to one markdown string, or null when there is
+ * nothing to show.
  */
 export function toMarkdownString(value: unknown): MonacoMarkdownString | null {
     const parts: string[] = [];
@@ -229,11 +215,7 @@ function collectMarkdown(value: unknown, parts: string[]): void {
     parts.push(record.value);
 }
 
-/**
- * Escapes the characters that would otherwise turn plain text into markup.
- * Monaco has no plaintext mode for hover contents, so text a server declared
- * plain has to be neutralized here or it renders as formatting.
- */
+/** Escapes the characters that would otherwise turn plain text into markup. */
 export function escapeMarkdown(text: string): string {
     return text.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, (character) => '\\' + character);
 }
@@ -253,10 +235,9 @@ export function toHover(result: unknown): MonacoHover | null {
 }
 
 /**
- * `textDocument/definition` or `textDocument/references` result to location
- * links. Accepts all three shapes the specification allows — a single
- * `Location`, a `Location[]`, and a `LocationLink[]` — and drops entries that
- * carry no usable URI or range instead of failing the whole navigation.
+ * `textDocument/definition` or `textDocument/references` result to location links. Accepts all three shapes the
+ * specification allows — a single `Location`, a `Location[]`, and a `LocationLink[]` — and drops entries that carry
+ * no usable URI or range instead of failing the whole navigation.
  */
 export function toLocationLinks(result: unknown): MonacoLocationLink[] {
     if (!result) {
@@ -312,9 +293,8 @@ function toLocationLink(entry: unknown): MonacoLocationLink | null {
 /**
  * `textDocument/completion` result to a Monaco completion list.
  *
- * `fallbackRange` is the word range Monaco computed at the cursor. It is used
- * for every item the server did not give an explicit edit for, which is the
- * common case for a TypeScript server answering a plain identifier prefix.
+ * `fallbackRange` is the word range Monaco computed at the cursor. It is used for every item the server did not give
+ * an explicit edit for, which is the common case for a TypeScript server answering a plain identifier prefix.
  */
 export function toCompletionList(result: unknown, fallbackRange: MonacoRange): MonacoCompletionList {
     if (!result) {
@@ -511,9 +491,8 @@ function toParameters(value: unknown): MonacoParameterInformation[] {
 }
 
 /**
- * A parameter label is either the substring itself or a pair of offsets into
- * the signature label. The offsets are UTF-16 code-unit offsets in both
- * protocols, so the pair passes through unchanged.
+ * A parameter label is either the substring itself or a pair of offsets into the signature label. The offsets are
+ * UTF-16 code-unit offsets in both protocols, so the pair passes through unchanged.
  */
 function toParameterLabel(label: unknown): string | [number, number] | null {
     if (typeof label === 'string') {

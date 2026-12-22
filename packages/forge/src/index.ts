@@ -171,7 +171,7 @@ export type {
 } from './pipeline-types';
 
 // ============================================================================
-// Template Engine and Skill Resolver
+// Template Engine
 // ============================================================================
 
 export {
@@ -183,33 +183,12 @@ export {
     validateVariables,
 } from './utils/template-engine';
 
-export {
-    resolveSkill,
-    resolveSkillSync,
-    resolveSkillWithDetails,
-    resolveSkillWithDetailsSync,
-    getSkillsDirectory,
-    getSkillDirectory,
-    getSkillPromptPath,
-    skillExists,
-    listSkills,
-    validateSkill,
-    SkillResolverError,
-    SKILL_PROMPT_FILENAME,
-} from './skills/skill-resolver';
-export type { SkillResolutionResult, SkillMetadata } from './skills/skill-resolver';
 
 // ============================================================================
 // Queue System
 // ============================================================================
 
 export * from './queue';
-
-// ============================================================================
-// Discovery
-// ============================================================================
-
-export * from './discovery';
 
 // ============================================================================
 // Git
@@ -228,7 +207,7 @@ export * from './diff';
 // ============================================================================
 
 export {
-    // Message protocol (PromptFileInfo is exported from ./discovery)
+    // Message protocol
     SkillInfo as EditorSkillInfo,
     SerializedPredefinedComment,
     WebviewSettings,

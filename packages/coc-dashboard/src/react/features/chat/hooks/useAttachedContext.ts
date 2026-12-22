@@ -960,9 +960,7 @@ function formatFileSelectionContextBlock(item: AttachedFileSelectionContextItem)
     return `<context ${attributes}>\n${fence}\n${item.snippet}\n${fence}\n</context>`;
 }
 
-/**
- * Format attached context items into a text block to prepend to the user message.
- */
+/** Format attached context items into a text block to prepend to the user message. */
 export function formatAttachedContext(items: AttachedContextItem[]): string {
     if (items.length === 0) return '';
     return items.map(item => {

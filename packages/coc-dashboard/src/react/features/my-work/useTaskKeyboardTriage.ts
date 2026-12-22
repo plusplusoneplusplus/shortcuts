@@ -1,25 +1,20 @@
 /**
  * useTaskKeyboardTriage — the key dispatcher behind the Today tab.
  *
- * Triage is a repetitive scan-and-decide loop, and that loop should never need
- * the mouse: `j`/`k` move, `x` toggles, `e` edits in place, `d` opens the due
- * picker, `s` defers to tomorrow, `/` jumps to the filter. Every one of these
- * calls the exact handler the corresponding click calls, so this is an
- * accelerator over the existing UI rather than a second way to do things.
+ * Triage is a repetitive scan-and-decide loop, and that loop should never need the mouse: `j`/`k` move, `x` toggles,
+ * `e` edits in place, `d` opens the due picker, `s` defers to tomorrow, `/` jumps to the filter. Every one of these
+ * calls the exact handler the corresponding click calls, so this is an accelerator over the existing UI rather than a
+ * second way to do things.
  *
- * Scoping rules, in order — a global handler that fires while the user is on
- * Notes or in a dialog is worse than no shortcuts at all:
- *  - never while focus is on a text-entry surface (quick-add, the inline
- *    editor, the filter, the date input) — otherwise typing "extra" toggles and
- *    edits things;
- *  - never while the tab is unmounted or hidden. The Today tab is a keep-alive
- *    pane that stays mounted under `display:none` when another sub-tab is
- *    showing, so `enabled` alone is not enough and `offsetParent === null` is
+ * Scoping rules, in order — a global handler that fires while the user is on Notes or in a dialog is worse than no
+ * shortcuts at all:
+ *  - never while focus is on a text-entry surface (quick-add, the inline editor, the filter, the date input) —
+ *    otherwise typing "extra" toggles and edits things;
+ *  - never while the tab is unmounted or hidden. The Today tab is a keep-alive pane that stays mounted under
+ *    `display:none` when another sub-tab is showing, so `enabled` alone is not enough and `offsetParent === null` is
  *    the check that catches it;
- *  - never from inside a dialog or the conversation detail pane layered over
- *    the tab.
- * The listener is registered once and removed on unmount; every changing input
- * is read through a ref, so nothing here re-registers on a keystroke.
+ *  - never from inside a dialog or the conversation detail pane layered over the tab. The listener is registered once
+ *    and removed on unmount; every changing input is read through a ref, so nothing here re-registers on a keystroke.
  */
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
@@ -62,9 +57,8 @@ export function stepSelection(order: string[], selectedId: string | null, delta:
 
 export function useTaskKeyboardTriage(options: TaskKeyboardTriageOptions): void {
     const { containerRef } = options;
-    // Every input changes on nearly every render (`order` is a fresh array, the
-    // callbacks close over current state). Reading them through one ref keeps
-    // the effect's dep list down to the container, so the listener is attached
+    // Every input changes on nearly every render (`order` is a fresh array, the callbacks close over current state).
+    // Reading them through one ref keeps the effect's dep list down to the container, so the listener is attached
     // once for the life of the tab instead of being torn down per keystroke.
     const optionsRef = useRef(options);
     optionsRef.current = options;
@@ -87,8 +81,7 @@ export function useTaskKeyboardTriage(options: TaskKeyboardTriageOptions): void 
             // Focus sits in a dialog or the detail pane layered over the tab.
             if (!insideThis && targetEl?.closest('[role="dialog"],[data-pane="detail"]')) return;
 
-            // An open snooze menu owns the keyboard: `s` in there should not
-            // also snooze the row behind it.
+            // An open snooze menu owns the keyboard: `s` in there should not also snooze the row behind it.
             if (o.menuOpen) {
                 if (e.key === 'Escape') { e.preventDefault(); o.onEscape(); }
                 return;

@@ -1,21 +1,14 @@
 /**
  * QuickOpen — the command palette, in files mode or symbols mode.
  *
- * One dialog, two questions. `Ctrl+P` opens it on files, `Ctrl+,` on symbols
- * (Visual Studio's Go To All), and the typed prefixes `f `, `t `, `m ` and
- * `:N` move between them without closing anything — see `paletteQuery.ts` for
- * the grammar. Keeping it one component is the point: two palettes would drift
- * apart in keyboard handling, highlighting and placement, and could stack.
+ * `Ctrl+P` opens it on files, `Ctrl+,` on symbols (Visual Studio's Go To All), and the typed prefixes `f `, `t `, `m
+ * ` and `:N` move between them without closing anything — see `paletteQuery.ts` for the grammar.
  *
- * Files are searched on the server, debounced, and only the top matches are
- * rendered. The repo path list never crosses the network — in a large repo that
- * list is multiple megabytes, and matching it on the render thread stalls
- * typing. Symbols are answered over the language-server bridge instead
- * (`useWorkspaceSymbols`), fanned out across every server that can answer and
- * merged as the answers land, so the fast index shows results while a heavier
- * server is still warming.
- *
- * Portal-rendered to document.body.
+ * Files are searched on the server, debounced, and only the top matches are rendered. The repo path list never
+ * crosses the network — in a large repo that list is multiple megabytes, and matching it on the render thread stalls
+ * typing. Symbols are answered over the language-server bridge instead (`useWorkspaceSymbols`), fanned out across
+ * every server that can answer and merged as the answers land, so the fast index shows results while a heavier server
+ * is still warming.
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -35,25 +28,21 @@ import { matchesKindFilter, parsePaletteQuery, type PaletteMode } from './palett
 const RESULT_LIMIT = 50;
 
 /**
- * How long typing must pause before a search is issued. Short enough to feel
- * immediate on a localhost round-trip, long enough that a fast typist issues one
- * request instead of one per character.
+ * How long typing must pause before a search is issued. Short enough to feel immediate on a localhost round-trip,
+ * long enough that a fast typist issues one request instead of one per character.
  */
 const SEARCH_DEBOUNCE_MS = 40;
 
 /**
- * The pause Go To All (`Ctrl+,`) waits for instead. Every search issued from a
- * palette opened on symbols — including an `f ` file search — waits this long,
- * so a language-server fan-out runs once per pause rather than per keystroke.
- * `Ctrl+P` keeps `SEARCH_DEBOUNCE_MS`.
+ * The pause Go To All (`Ctrl+,`) waits for instead. Every search issued from a palette opened on symbols — including
+ * an `f ` file search — waits this long, so a language-server fan-out runs once per pause rather than per keystroke.
  */
 export const GO_TO_ALL_DEBOUNCE_MS = 500;
 
 /**
- * The prefix grammar, spelled out for the user. The prefixes in
- * `paletteQuery.ts` are worth nothing if nobody knows they exist, so the
- * palette names them wherever it has room: in the empty state before anything
- * is typed, and in the footer until a prefix takes over the label.
+ * The prefix grammar, spelled out for the user. The prefixes in `paletteQuery.ts` are worth nothing if nobody knows
+ * they exist, so the palette names them wherever it has room: in the empty state before anything is typed, and in the
+ * footer until a prefix takes over the label.
  */
 const PREFIX_HINTS: ReadonlyArray<{ prefix: string; label: string }> = [
     { prefix: 'f', label: 'files' },
@@ -116,9 +105,8 @@ const KIND_GLYPHS: Record<number, string> = {
 /**
  * Emphasise the characters at `indices` in `target`.
  *
- * The indices come from the scorer that produced the result, so the highlight
- * always shows the match the ranking was based on — re-deriving it here used to
- * let the two disagree.
+ * The indices come from the scorer that produced the result, so the highlight always shows the match the ranking was
+ * based on — re-deriving it here used to let the two disagree.
  */
 export function highlightMatches(target: string, indices: readonly number[]): (string | JSX.Element)[] {
     if (indices.length === 0) return [target];
@@ -392,9 +380,8 @@ export function QuickOpen({
         return () => previous?.focus();
     }, [open]);
 
-    // Keep the highlight on the row it was on, by identity rather than index:
-    // a slower server folding its results in must never move the selection out
-    // from under an Enter press.
+    // Keep the highlight on the row it was on, by identity rather than index: a slower server folding its results in
+    // must never move the selection out from under an Enter press.
     useEffect(() => {
         setHighlightIndex(previous => {
             const pinned = highlightKeyRef.current;
@@ -524,9 +511,8 @@ export function QuickOpen({
                             Some repositories are still indexing.
                         </div>
                     )}
-                    {/* Only blank out while the first search of a query is in
-                        flight — once results exist they stay rendered, so typing
-                        never flickers. */}
+                    {/* Only blank out while the first search of a query is in flight — once results exist they stay
+                        rendered, so typing never flickers. */}
                     {parsed.lineTarget !== undefined ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-line-target">
                             {onLineSelect

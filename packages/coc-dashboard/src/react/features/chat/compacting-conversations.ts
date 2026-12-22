@@ -1,20 +1,15 @@
 /**
- * compacting-conversations — bucket mid-`/compact` conversations into the
- * chat-list `running` list (and out of `history`).
+ * compacting-conversations — bucket mid-`/compact` conversations into the chat-list `running` list (and out of
+ * `history`).
  *
- * When a user runs `/compact` on an already-completed conversation, the compact
- * route flips the process-store status to `running` and sets
- * `metadata.compaction.state = 'running'` for the duration, restoring the prior
- * terminal status on settle (success or failure). That conversation finished
- * long ago, so it is NOT in the in-memory task queue that feeds the chat-list
- * `running` bucket — it stays in `history` and renders under COMPLETED TASKS the
- * whole time. This helper closes that gap on the SPA side: it promotes such
- * conversations into `running` so `ChatListPane` shows them under RUNNING TASKS,
- * then lets them fall back to their prior terminal section once compaction
- * settles.
+ * When a user runs `/compact` on an already-completed conversation, the compact route flips the process-store status
+ * to `running` and sets `metadata.compaction.state = 'running'` for the duration, restoring the prior terminal status
+ * on settle (success or failure). That conversation finished long ago, so it is NOT in the in-memory task queue that
+ * feeds the chat-list `running` bucket — it stays in `history` and renders under COMPLETED TASKS the whole time. This
+ * helper closes that gap on the SPA side: it promotes such conversations into `running` so `ChatListPane` shows them
+ * under RUNNING TASKS, then lets them fall back to their prior terminal section once compaction settles.
  *
- * Provider-agnostic: keys only on process-store status + compaction metadata,
- * never on the provider name. Pure utility: no React, no side effects.
+ * Provider-agnostic: keys only on process-store status + compaction metadata, never on the provider name.
  */
 
 /** Minimal shape of a client-side process index entry this module reads. The
@@ -29,9 +24,8 @@ export interface CompactionProcessLike {
     compaction?: { state?: string } | null;
     /** Legacy/nested location — some callers pass the raw metadata envelope. */
     metadata?: { compaction?: { state?: string } | null } | null;
-    // Fallback display fields used when the conversation is absent from local
-    // history (e.g. a reload lands mid-compaction — the terminal-only history
-    // endpoint excludes a `running` process).
+    // Fallback display fields used when the conversation is absent from local history (e.g. a reload lands
+    // mid-compaction — the terminal-only history endpoint excludes a `running` process).
     title?: string;
     customTitle?: string;
     displayName?: string;
@@ -43,9 +37,8 @@ export interface CompactionProcessLike {
 }
 
 /**
- * True when a process is mid-`/compact`: process-store status `running` AND
- * `metadata.compaction.state === 'running'`. Both conditions are required so a
- * settled compaction (status restored to a terminal `priorStatus`,
+ * True when a process is mid-`/compact`: process-store status `running` AND `metadata.compaction.state ===
+ * 'running'`. Both conditions are required so a settled compaction (status restored to a terminal `priorStatus`,
  * `compaction.state` `completed`/`failed`) is NOT treated as running.
  */
 export function isCompactingProcess(proc: CompactionProcessLike | null | undefined): boolean {
@@ -90,11 +83,7 @@ function synthesizeRunningRow(proc: CompactionProcessLike): any {
     };
 }
 
-/**
- * Merge mid-compaction conversations into the chat-list `running` list and out
- * of `history`. Returns the same array references unchanged when nothing is
- * compacting, so callers can rely on referential stability for memoization.
- */
+/** Merge mid-compaction conversations into the chat-list `running` list and out of `history`. */
 export function mergeCompactingConversations(input: MergeCompactingInput): MergeCompactingResult {
     const { running, history, processes } = input;
 
@@ -119,14 +108,10 @@ export function mergeCompactingConversations(input: MergeCompactingInput): Merge
 
     for (const item of history ?? []) {
         if (item && compactingIds.has(item.id)) {
-            // A compacting conversation must never render under COMPLETED. Drop
-            // it from history; promote it into running unless the queue already
-            // surfaces it there (avoid a duplicate row).
+            // A compacting conversation must never render under COMPLETED. Drop it from history; promote it into
+            // running unless the queue already surfaces it there (avoid a duplicate row).
             if (!runningIds.has(item.id)) {
-                // Promote the exact (already chat-shaped) history row into
-                // running. Force `status: 'running'` so any status-derived
-                // rendering treats it as in-progress; the running section also
-                // forces taskStatus.
+                // Promote the exact (already chat-shaped) history row into running.
                 promoted.push({ ...item, status: 'running' });
             }
             handledIds.add(item.id);
@@ -136,10 +121,9 @@ export function mergeCompactingConversations(input: MergeCompactingInput): Merge
         if (item) nextHistory.push(item);
     }
 
-    // Reload fallback: a compacting conversation is excluded from the
-    // terminal-only history endpoint, so it may be absent from `history`.
-    // Synthesize a running row from the process index entry so it still shows
-    // under RUNNING TASKS across a reload.
+    // Reload fallback: a compacting conversation is excluded from the terminal-only history endpoint, so it may be
+    // absent from `history`. Synthesize a running row from the process index entry so it still shows under RUNNING
+    // TASKS across a reload.
     for (const proc of processes ?? []) {
         if (!isCompactingProcess(proc)) continue;
         if (runningIds.has(proc.id) || handledIds.has(proc.id)) continue;

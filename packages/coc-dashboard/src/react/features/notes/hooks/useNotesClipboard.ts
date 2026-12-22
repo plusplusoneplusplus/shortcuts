@@ -1,16 +1,11 @@
 /**
- * useNotesClipboard — cut/copy/paste clipboard state for the notes sidebar tree
- * (AC-04).
+ * useNotesClipboard — cut/copy/paste clipboard state for the notes sidebar tree.
  *
- * The clipboard holds a snapshot of the rows a Cut/Copy captured (pages and
- * folders alike) plus the mode. Cut+Paste moves the rows (via renameNode); the
- * clipboard is cleared once pasted. Copy+Paste duplicates them with
- * name-collision handling ("name copy", "name copy 2", …) and the clipboard
- * persists so the copy can be pasted again.
+ * Copy+Paste duplicates them with name-collision handling ("name copy", "name copy 2", …) and the clipboard persists
+ * so the copy can be pasted again.
  *
- * The heavy lifting (which rows actually move/copy and to what name) lives in the
- * pure {@link planClipboardPaste} planner so it can be unit-tested directly and
- * reused by both the context-menu and keyboard-shortcut callers.
+ * The heavy lifting (which rows actually move/copy and to what name) lives in the pure {@link planClipboardPaste}
+ * planner so it can be unit-tested directly and reused by both the context-menu and keyboard-shortcut callers.
  */
 
 import { useState, useCallback, useMemo } from 'react';
@@ -47,9 +42,8 @@ export interface UseNotesClipboardResult {
 }
 
 /**
- * Reduce a set of clipboard rows to their "selection roots": drop any row that
- * lives inside another captured row (moving/copying the ancestor already carries
- * the descendant). Mirrors the roots filter used by `planBulkMove`.
+ * Reduce a set of clipboard rows to their "selection roots": drop any row that lives inside another captured row
+ * (moving/copying the ancestor already carries the descendant).
  */
 function selectionRoots(items: NoteClipboardItem[]): NoteClipboardItem[] {
     return items.filter(
@@ -60,9 +54,8 @@ function selectionRoots(items: NoteClipboardItem[]): NoteClipboardItem[] {
 /**
  * De-dupe a name against the names already present in a destination folder.
  *
- * Returns the name unchanged when there is no collision; otherwise appends
- * `" copy"`, then `" copy 2"`, `" copy 3"`, … The extension of page files
- * (`.md`) is preserved so `notes.md` → `notes copy.md`.
+ * Returns the name unchanged when there is no collision; otherwise appends `" copy"`, then `" copy 2"`, `" copy 3"`,
+ * … The extension of page files (`.md`) is preserved so `notes.md` → `notes copy.md`.
  */
 export function dedupeCopyName(name: string, existingNames: Set<string>): string {
     if (!existingNames.has(name)) return name;
@@ -124,10 +117,7 @@ export function planClipboardPaste(
     return { moves: [], copies };
 }
 
-/**
- * Hook holding the notes clipboard. Cut/Copy replace the clipboard; the pending
- * cut paths are derived so tree rows can dim while a cut is staged.
- */
+/** Hook holding the notes clipboard. */
 export function useNotesClipboard(): UseNotesClipboardResult {
     const [clipboard, setClipboard] = useState<NotesClipboard | null>(null);
 

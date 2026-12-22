@@ -1,9 +1,7 @@
 /**
  * useRepoGroupMembers — one-shot read of a repo group's resolved membership.
  *
- * Shared by the two surfaces that need it: `RepoGroupView`'s right-dock target
- * picker and the group's Settings tab (`RepoGroupSettingsTab`). Kept in its own
- * module so the Settings tab does not have to import the view that renders it.
+ * Kept in its own module so the Settings tab does not have to import the view that renders it.
  */
 import { useEffect, useState } from 'react';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
@@ -11,10 +9,9 @@ import { getRepoGroup } from './repoGroupService';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
 
 /**
- * Fetch the group's members. Returns `undefined` while the request is in flight
- * or when it fails — the dock reads that as "no picker" (better than flashing an
- * empty one, and it degrades to a scope-only dock rather than an error state)
- * and the Settings tab reads it as "still loading".
+ * Fetch the group's members. Returns `undefined` while the request is in flight or when it fails — the dock reads
+ * that as "no picker" (better than flashing an empty one, and it degrades to a scope-only dock rather than an error
+ * state) and the Settings tab reads it as "still loading".
  *
  * `enabled` lets a consumer that is not on screen skip the request entirely.
  */
@@ -32,9 +29,8 @@ export function useRepoGroupMembers(
         }
         let cancelled = false;
         setMembers(undefined);
-        // `getRepoGroup` can also throw synchronously (e.g. the clone router has
-        // no client for this base URL yet), which would otherwise escape the
-        // effect and tear down whichever view mounted us.
+        // `getRepoGroup` can also throw synchronously (e.g. the clone router has no client for this base URL yet),
+        // which would otherwise escape the effect and tear down whichever view mounted us.
         try {
             getRepoGroup(workspaceId, baseUrl, client)
                 .then(project => {

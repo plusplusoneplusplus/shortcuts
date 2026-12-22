@@ -1,9 +1,8 @@
 /**
- * quickSwitcherRecents — the "recently used" list behind the Ctrl/Cmd+K quick
- * switcher. Every hash the dashboard visits is recorded in localStorage with a
- * timestamp; the switcher maps each entry to the item whose hash is its
- * longest prefix, so `#repos/x/git` counts as using workspace `x` and
- * `#repos/x/chats/y` counts as using chat `y` (not workspace `x`).
+ * quickSwitcherRecents — the "recently used" list behind the Ctrl/Cmd+K quick switcher. Every hash the dashboard
+ * visits is recorded in localStorage with a timestamp; the switcher maps each entry to the item whose hash is its
+ * longest prefix, so `#repos/x/git` counts as using workspace `x` and `#repos/x/chats/y` counts as using chat `y`
+ * (not workspace `x`).
  */
 
 import { parseRepoGroupChatDeepLink } from '../dashboardRoutes';
@@ -24,10 +23,9 @@ function storage(): Storage | null {
 }
 
 /**
- * Canonical form of a visited hash: no query string or trailing slash, and the
- * other routes that open a chat (`/activity/<id>`, a project's
- * `/chats/member/<owner>/<id>`) rewritten to the owner's `/chats/<id>` route
- * that switcher items use. Empty or bare `#` hashes are not visits.
+ * Canonical form of a visited hash: no query string or trailing slash, and the other routes that open a chat
+ * (`/activity/<id>`, a project's `/chats/member/<owner>/<id>`) rewritten to the owner's `/chats/<id>` route that
+ * switcher items use. Empty or bare `#` hashes are not visits.
  */
 export function normalizeRecentHash(hash: string): string | null {
     let h = (hash || '').split('?')[0].replace(/\/+$/, '');
@@ -67,9 +65,8 @@ export function recordQuickSwitcherVisit(hash: string, at = Date.now()): void {
 }
 
 /**
- * Hashes that only count as used on an exact visit. `#repos/<id>/...` is a
- * workspace route, so it must not credit the Repos page when that workspace
- * is gone.
+ * Hashes that only count as used on an exact visit. `#repos/<id>/...` is a workspace route, so it must not credit the
+ * Repos page when that workspace is gone.
  */
 export const EXACT_ONLY_HASHES: ReadonlySet<string> = new Set(['#repos']);
 

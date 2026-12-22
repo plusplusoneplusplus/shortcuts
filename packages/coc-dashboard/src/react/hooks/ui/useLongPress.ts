@@ -1,13 +1,4 @@
-/**
- * useLongPress — touch long-press gesture hook.
- *
- * Returns touch event handlers that detect a long-press gesture and invoke
- * `onLongPress(x, y)` after the configured delay, cancelling if the finger
- * moves beyond `moveThreshold` pixels.
- *
- * `didLongPress()` lets callers suppress the `onClick` that fires immediately
- * after `touchend`.
- */
+/** useLongPress — touch long-press gesture hook. */
 
 import { useRef, useEffect } from 'react';
 
@@ -17,9 +8,8 @@ export interface UseLongPressOptions {
     /** Pixel movement budget before the press is cancelled. Default: 10. */
     moveThreshold?: number;
     /**
-     * When true, cancels any in-progress long-press timer.
-     * Useful to pass `!!draggedTaskId` so a drag start (at 300 ms) cancels
-     * the context-menu timer (at 500 ms) for queued items.
+     * When true, cancels any in-progress long-press timer. Useful to pass `!!draggedTaskId` so a drag start (at 300
+     * ms) cancels the context-menu timer (at 500 ms) for queued items.
      */
     cancelSignal?: boolean;
 }

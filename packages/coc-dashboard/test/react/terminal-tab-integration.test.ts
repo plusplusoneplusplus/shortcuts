@@ -11,7 +11,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
     VALID_REPO_SUB_TABS,
-    REPO_TAB_SHORTCUTS,
 } from '../../src/react/layout/Router';
 import { SUB_TABS, VISIBLE_SUB_TABS } from '../../src/react/features/repo-detail/RepoDetail';
 
@@ -44,10 +43,6 @@ describe('Router terminal integration', () => {
         const parts = hash.replace(/^#/, '').split('/');
         expect(parts[0]).toBe('repos');
         expect(VALID_REPO_SUB_TABS.has(parts[2])).toBe(true);
-    });
-
-    it('Alt+T shortcut maps to tasks', () => {
-        expect(REPO_TAB_SHORTCUTS['t']).toBe('tasks');
     });
 
     it('keyboard handler guards terminal shortcut on isTerminalEnabled', () => {

@@ -1,11 +1,6 @@
 /**
- * ToolCallDetailSections — the expandable detail body shared by both the
- * whisper-row and default-card ToolCallView variants. Given a computed
- * ToolCallRenderModel it renders shell/sql sections, edit/create/view/patch
- * previews, generic args, the task_complete markdown body, result, error, and a trailing
- * timing line (start time + duration) — the same
- * facts in the same order for every variant. Only the error color differs, so
- * variants pass an `errorClassName`.
+ * ToolCallDetailSections — the expandable detail body shared by both the whisper-row and default-card ToolCallView
+ * variants. Only the error color differs, so variants pass an `errorClassName`.
  */
 
 import React, { useMemo } from 'react';
@@ -281,11 +276,7 @@ export interface ToolCallDetailSectionsProps {
     onShowShellOutput?: () => void;
 }
 
-/**
- * Renders the shared, variant-independent detail body for a tool call. Order
- * and gating exactly mirror the historical inline JSX so both variants show the
- * same facts.
- */
+/** Renders the shared, variant-independent detail body for a tool call. */
 export function ToolCallDetailSections({ model, errorClassName, onImageClick, onShowShellOutput }: ToolCallDetailSectionsProps) {
     const {
         name,

@@ -1,10 +1,8 @@
 /**
- * DevToolsDialog — wraps DevToolsPanel in an overlay Dialog, mirroring
- * AdminDialog. Unmounting on close is what resets the panel's in-memory state.
+ * DevToolsDialog — wraps DevToolsPanel in an overlay Dialog, mirroring AdminDialog.
  *
- * The header carries a pop-out button that reopens the panel as its own window
- * (`#popout/dev-tools`) and closes the dialog, so a tool can stay on screen
- * while the user works in the main window.
+ * The header carries a pop-out button that reopens the panel as its own window (`#popout/dev-tools`) and closes the
+ * dialog, so a tool can stay on screen while the user works in the main window.
  */
 
 import { Dialog } from '../../ui/Dialog';
@@ -27,9 +25,8 @@ export function DevToolsDialog({ open, onClose }: DevToolsDialogProps) {
             DEV_TOOLS_POPOUT_WINDOW_NAME,
             'width=900,height=900',
         );
-        // On Electron the open is intercepted into a native window and returns
-        // null even though a window appeared (see popOutOpened) — only a real
-        // block should leave the dialog up.
+        // On Electron the open is intercepted into a native window and returns null even though a window appeared
+        // (see popOutOpened) — only a real block should leave the dialog up.
         if (!popOutOpened(handle)) return;
         onClose();
     };

@@ -1,22 +1,12 @@
 /**
  * useMessageNavigation — vim-style j/k navigation between conversation turns.
  *
- * Behavior (only fires when the chat input is NOT focused):
- *   - `j` → next turn
- *   - `k` → previous turn (no wrap on either edge)
- *   - `g` then `g` within ~500ms → first turn
- *   - `Shift+G` → last turn
- *   - `Esc` → blur the chat input (and focus the chat container so j/k work)
- *   - `i` → focus the chat input (return to typing)
+ * Scoping: the hook listens on the chat container element supplied via `containerRef`. Each chat (inline + each
+ * floating chat) owns its own container, so multiple chats do not fight. The container should have `tabIndex={-1}` so
+ * it can receive focus when the user presses Esc.
  *
- * Scoping: the hook listens on the chat container element supplied via
- * `containerRef`. Each chat (inline + each floating chat) owns its own
- * container, so multiple chats do not fight. The container should have
- * `tabIndex={-1}` so it can receive focus when the user presses Esc.
- *
- * The hook discovers navigable turns from the DOM at keypress time using
- * `[data-turn-index]`, naturally excluding deleted/archived turns. Bubbles
- * inside an element marked `data-pinned-section` are ignored to avoid the
+ * The hook discovers navigable turns from the DOM at keypress time using `[data-turn-index]`, naturally excluding
+ * deleted/archived turns. Bubbles inside an element marked `data-pinned-section` are ignored to avoid the
  * pinned-section duplicates competing with the main timeline copy.
  */
 
@@ -139,9 +129,8 @@ export function useMessageNavigation(opts: MessageNavigationOptions): MessageNav
                 return;
             }
 
-            // For all other keys, only act if focus is NOT inside an editable
-            // element (so typing in the chat input is unaffected) AND the event
-            // target is inside our container.
+            // For all other keys, only act if focus is NOT inside an editable element (so typing in the chat input is
+            // unaffected) AND the event target is inside our container.
             if (!target || !container.contains(target)) return;
             if (isEditable(active)) return;
 
@@ -195,7 +184,6 @@ export function useMessageNavigation(opts: MessageNavigationOptions): MessageNav
                 return;
             }
 
-            // `Shift+G` → last.
             if (e.key === 'G' && e.shiftKey) {
                 const last = indices[indices.length - 1];
                 setCurrentTurnIndex(last);

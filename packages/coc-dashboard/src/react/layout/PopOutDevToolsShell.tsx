@@ -1,12 +1,8 @@
 /**
  * PopOutDevToolsShell — standalone shell for Dev Tools in a separate window.
  *
- * Rendered when `window.location.hash` starts with `#popout/dev-tools`.
- * URL format: `/#popout/dev-tools`
- *
- * The tool cards are pure client-side widgets (no API, no app state), so this
- * shell only needs the theme so the popped-out window matches the main window's
- * light/dark setting.
+ * The tool cards are pure client-side widgets (no API, no app state), so this shell only needs the theme so the
+ * popped-out window matches the main window's light/dark setting.
  */
 
 import { useEffect } from 'react';

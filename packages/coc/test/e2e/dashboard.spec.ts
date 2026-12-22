@@ -73,8 +73,7 @@ async function makeWorkspace(serverUrl: string, idPrefix: string): Promise<{
  *
  * The Activity tab renders ChatListPane in tasks/queue mode (showing the
  * filter dropdown, pause/resume, and "No tasks in queue" empty state) in
- * classic UI mode (the test server's default). The Tasks sub-tab in classic
- * mode renders TasksPanel (file-based plan tasks) which is a different UI.
+ * classic UI mode (the test server's default).
  */
 function tasksTabUrl(serverUrl: string, wsId: string): string {
     return `${serverUrl}/#repos/${encodeURIComponent(wsId)}/activity`;

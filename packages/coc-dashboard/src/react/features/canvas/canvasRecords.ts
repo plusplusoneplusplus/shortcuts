@@ -1,14 +1,11 @@
 /**
- * Artifact and canvas records over FileService ARTIFACTS roots, aimed at the
- * same server (and through the same fetch) as the clone-aware `CocClient` the
- * caller holds.
+ * Artifact and canvas records over FileService ARTIFACTS roots, aimed at the same server (and through the same fetch)
+ * as the clone-aware `CocClient` the caller holds.
  *
- * A record is a proto {@link File} of the root (`name` is the title,
- * `document` the format, language, owning chat and last editor, `revision` the
- * record revision); an opened one carries its text as a {@link CanvasDoc}.
- * Errors are the RPC's `ConnectError`s: a save on a stale revision is
- * `Code.Aborted` ({@link isRecordConflict}), a missing or forbidden record
- * `NotFound` / `Unauthenticated` / `PermissionDenied` ({@link isRecordGone}).
+ * A record is a proto {@link File} of the root (`name` is the title, `document` the format, language, owning chat and
+ * last editor, `revision` the record revision); an opened one carries its text as a {@link CanvasDoc}. Errors are the
+ * RPC's `ConnectError`s: a save on a stale revision is `Code.Aborted` ({@link isRecordConflict}), a missing or
+ * forbidden record `NotFound` / `Unauthenticated` / `PermissionDenied` ({@link isRecordGone}).
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

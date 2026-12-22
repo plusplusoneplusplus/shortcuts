@@ -8,10 +8,7 @@ import type { QueueAction } from '../contexts/QueueContext';
 import { subscribeServerChanges } from '../api/serverChanges';
 import { readWorkspaceQueue, workspaceReadSource } from '../api/workspaceReads';
 
-/**
- * Keep QueueContext's per-repo queues of `client`'s server fresh. `onChange`
- * runs after every signal (the local server re-reads its all-repos queue there).
- */
+/** Keep QueueContext's per-repo queues of `client`'s server fresh. */
 export function subscribeQueueChanges(client: CocClient, dispatch: Dispatch<QueueAction>, onChange?: () => void): () => void {
     const source = workspaceReadSource(client);
     return subscribeServerChanges(client, 'queue', workspaceIds => {

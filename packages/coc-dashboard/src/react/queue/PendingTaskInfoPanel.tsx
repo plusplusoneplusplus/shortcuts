@@ -51,9 +51,8 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
     const priorityLabel = task.priority || 'normal';
     const created = task.createdAt ? new Date(task.createdAt).toLocaleString() : '';
     const model = task.config?.model || '';
-    // `effortTier` is consumed at enqueue; `afterEffortTier` is what survives on
-    // the task config. Auto tasks have no model until execution picks a provider,
-    // so the tier is the only honest thing to show in the Model row's place.
+    // `effortTier` is consumed at enqueue; `afterEffortTier` is what survives on the task config. Auto tasks have no
+    // model until execution picks a provider, so the tier is the only honest thing to show in the Model row's place.
     const effortTier = task.config?.afterEffortTier || task.config?.effortTier || '';
     const workingDir = task.payload?.workingDirectory || '';
     const planFilePath = task.payload?.planFilePath || '';
@@ -63,7 +62,6 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
 
     return (
         <div className="pending-task-info space-y-5">
-            {/* Name */}
             <div className="flex items-center gap-2">
                 <span className="text-2xl">⏳</span>
                 <h2 className="text-lg font-semibold text-[#1e1e1e] dark:text-[#cccccc] m-0">{name}</h2>

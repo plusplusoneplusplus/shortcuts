@@ -1,19 +1,10 @@
 /**
  * monacoDiffController — lifecycle for one Monaco diff editor instance.
  *
- * The React component owns a host element; everything else — async editor
- * creation, model swaps, option/theme/layout pushes, diff readiness, hunk
- * navigation and disposal — lives here, against the narrow
- * `DiffEditorAdapter` interface. The real adapter
- * (`monacoDiffEditorAdapter.ts`) is a thin mapping onto Monaco's API; tests
- * drive the controller with an owned fake adapter.
- *
  * Guarantees:
  *   - an adapter that resolves after `dispose()` is disposed immediately;
- *   - the latest models/options/theme/size are applied when the adapter
- *     arrives, whatever order they were set in;
- *   - diff updates after a model swap or disposal never reach the navigator
- *     or `onLineChanges` for the wrong models;
+ *   - the latest models/options/theme/size are applied when the adapter arrives, whatever order they were set in;
+ *   - diff updates after a model swap or disposal never reach the navigator or `onLineChanges` for the wrong models;
  *   - the adapter and its diff listener are each disposed exactly once.
  */
 
@@ -71,8 +62,7 @@ export interface GlyphWidgetSpec {
 }
 
 /**
- * A side editor and its model, handed to a language host (AC-06). Monaco
- * values, typed only: this module never touches them.
+ * A side editor and its model, handed to a language host. Monaco values, typed only: this module never touches them.
  */
 export interface DiffLanguageMountContext {
     editor: MonacoApi.editor.ICodeEditor;
@@ -115,26 +105,21 @@ export interface DiffEditorAdapter {
     /** Scroll `side` so `line` is centred. */
     revealLine(side: DiffEditorSide, line: number): void;
     /**
-     * Centre `line` on `side`, clamped to that model, and put the cursor at
-     * `column`. With `scrollTop`, restore that scroll offset instead of
-     * centring. Optional; the controller falls back to `revealLine`.
+     * Centre `line` on `side`, clamped to that model, and put the cursor at `column`. With `scrollTop`, restore that
+     * scroll offset instead of centring. Optional; the controller falls back to `revealLine`.
      */
     revealPosition?(side: DiffEditorSide, line: number, column: number, scrollTop?: number): void;
     /** Cursor and scroll offset of `side`; null with no model. Optional. */
     getViewPosition?(side: DiffEditorSide): DiffEditorPosition | null;
     /**
-     * Mount language features on the modified model, but only when that model
-     * is exactly `documentUri` (the real working-copy document). Returns null
-     * and mounts nothing for any other model: a synthetic ref side, a conflict
-     * variant, or no model. The mount is undone before the next model swap and
-     * on dispose, whichever comes first.
+     * Mount language features on the modified model, but only when that model is exactly `documentUri` (the real
+     * working-copy document). Returns null and mounts nothing for any other model: a synthetic ref side, a conflict
+     * variant, or no model.
      */
     attachModifiedLanguage(documentUri: string, mount: DiffLanguageMount): Disposable | null;
     /**
-     * Mount definition-only features on one side, but only when that side's
-     * model is a ref-backed `coc-diff-ref:` snapshot; a working-copy document
-     * never qualifies. One mount per side, undone before the next model swap
-     * and on dispose. Optional for adapters without historical navigation.
+     * Mount definition-only features on one side, but only when that side's model is a ref-backed `coc-diff-ref:`
+     * snapshot; a working-copy document never qualifies. Optional for adapters without historical navigation.
      */
     attachHistoricalLanguage?(side: DiffEditorSide, mount: DiffLanguageMount): Disposable | null;
     /**
@@ -169,9 +154,8 @@ export interface MonacoDiffControllerCallbacks {
     /** Fired when the adapter failed to be created. */
     onError?(error: unknown): void;
     /**
-     * Fired after a new model pair reaches the editor. View zones, glyph
-     * widgets and decorations belong to the editor, not the models, and were
-     * cleared by the swap: re-add them here.
+     * Fired after a new model pair reaches the editor. View zones, glyph widgets and decorations belong to the
+     * editor, not the models, and were cleared by the swap: re-add them here.
      */
     onModelsApplied?(models: DiffModelsInput): void;
 }

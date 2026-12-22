@@ -5,24 +5,15 @@ import { notesFiles } from '../notesFiles';
 import { useQueueOptional } from '../../../contexts/QueueContext';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../../api/workspaceReads';
 
-/**
- * Live "chat ongoing" signal for the notes tree (AC-01).
- *
- * A note's bound chat task (from `note_chat_bindings`, exposed via
- * `notesFiles(client).listChatBindings()` → notePath → taskId) is "ongoing" when that task's
- * live status in the existing queue store is `running` or `cancelling`. No new
- * server endpoint or persistent state is introduced — the bindings listing and
- * QueueContext are both pre-existing sources.
- */
+/** Live "chat ongoing" signal for the notes tree. */
 
 /** Task statuses that count as an in-progress chat. */
 const RUNNING_STATUSES: ReadonlySet<string> = new Set(['running', 'cancelling']);
 
 /**
- * Pure predicate powering {@link useNoteChatRunning}. A page node shows the
- * indicator only when it has a binding whose taskId is currently running.
- * Folders (and any node without a binding, or bound to a finished/unknown task)
- * return `false` — there is no folder rollup (AC-02.3).
+ * Pure predicate powering {@link useNoteChatRunning}. A page node shows the indicator only when it has a binding
+ * whose taskId is currently running. Folders (and any node without a binding, or bound to a finished/unknown task)
+ * return `false` — there is no folder rollup.
  */
 export function isNoteChatRunningFor(
     node: NoteTreeNode,
@@ -36,9 +27,8 @@ export function isNoteChatRunningFor(
 }
 
 /**
- * Build the set of taskIds whose live queue status is running/cancelling for a
- * given workspace. Scans both the running and queued lists so a `cancelling`
- * task is caught regardless of which bucket the queue keeps it in.
+ * Build the set of taskIds whose live queue status is running/cancelling for a given workspace. Scans both the
+ * running and queued lists so a `cancelling` task is caught regardless of which bucket the queue keeps it in.
  */
 export function collectRunningTaskIds(
     repoQueueEntry: { running?: unknown[]; queued?: unknown[] } | undefined,
@@ -60,10 +50,9 @@ export function collectRunningTaskIds(
 /**
  * Returns a predicate `isNoteChatRunning(node)` for the notes tree.
  *
- * The bindings map is (re)fetched on mount and again whenever the workspace's
- * live running-task set changes, so a chat started elsewhere (e.g. from a note's
- * chat panel) surfaces its notePath→taskId binding without a page reload, and a
- * settled run drops out within the normal status-refresh cadence (AC-01 DoD).
+ * The bindings map is (re)fetched on mount and again whenever the workspace's live running-task set changes, so a
+ * chat started elsewhere (e.g. from a note's chat panel) surfaces its notePath→taskId binding without a page reload,
+ * and a settled run drops out within the normal status-refresh cadence (AC-01 DoD).
  */
 export function useNoteChatRunning(workspaceId: string): (node: NoteTreeNode) => boolean {
     const cloneClient = useCocClient(workspaceId);

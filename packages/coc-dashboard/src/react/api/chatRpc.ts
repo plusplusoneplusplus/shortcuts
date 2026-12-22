@@ -1,8 +1,6 @@
 /**
- * The generated ChatService client for the server behind a CoC client (the
- * one `useCocClient` picked, so remote chats reach their own server). Callers
- * use proto requests and answers directly; failures are ConnectErrors, with
- * the server's error code in `errorCodeOf(err)`.
+ * The generated ChatService client for the server behind a CoC client (the one `useCocClient` picked, so remote chats
+ * reach their own server).
  */
 
 import type { Client } from '@connectrpc/connect';

@@ -1,16 +1,13 @@
 /**
  * What the editor tells the user about their language server.
  *
- * Two statuses describe one document and neither is complete on its own. The
- * store's status says whether *this* document is synchronized (`detached`,
- * `ready`, `unavailable`); the host's session status says what the *process*
- * is doing (`starting`, `reconnecting`, `failed`, and so on). A document can be
- * detached because the server is still starting, because it crashed, or because
- * the socket dropped, and the user needs those told apart.
+ * Two statuses describe one document and neither is complete on its own. The store's status says whether *this*
+ * document is synchronized (`detached`, `ready`, `unavailable`); the host's session status says what the *process* is
+ * doing (`starting`, `reconnecting`, `failed`, and so on). A document can be detached because the server is still
+ * starting, because it crashed, or because the socket dropped, and the user needs those told apart.
  *
- * This module is the one place that reconciles them into a single line of
- * text, a tone, and whether a retry is worth offering. It is pure and free of
- * React so the wording can be pinned by tests without a DOM.
+ * This module is the one place that reconciles them into a single line of text, a tone, and whether a retry is worth
+ * offering. It is pure and free of React so the wording can be pinned by tests without a DOM.
  */
 
 import type { LanguageDocumentSnapshot } from './documentStore';
@@ -107,9 +104,8 @@ export function describeLanguageStatus(
         return { label: name, title: detailed(`${name} is ready`, state), tone: 'ready', canRestart: true, busy: false };
     }
 
-    // Attached to nothing, with no failure reported: the socket is down, the
-    // session was replaced, or the process has not been asked for yet. All
-    // three resolve themselves, and all three are worth a retry.
+    // Attached to nothing, with no failure reported: the socket is down, the session was replaced, or the process has
+    // not been asked for yet. All three resolve themselves, and all three are worth a retry.
     return { label: `${name} connecting…`, title: detailed(`Connecting to ${name}`, state), tone: 'pending', canRestart: true, busy: true };
 }
 
@@ -119,9 +115,8 @@ function serverLabel(state: LanguageServerSessionStateView | null | undefined, d
 }
 
 /**
- * The tooltip. Everything the host chose to report, in the order a user would
- * ask for it, and nothing it did not: `detail` and `runtime` are already
- * scrubbed of host paths and environment values on the way out.
+ * The tooltip. Everything the host chose to report, in the order a user would ask for it, and nothing it did not:
+ * `detail` and `runtime` are already scrubbed of host paths and environment values on the way out.
  */
 function detailed(headline: string, state: LanguageServerSessionStateView | null | undefined): string {
     const parts = [headline];

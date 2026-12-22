@@ -1,11 +1,9 @@
 /**
- * RemoteConnectionPoller — keeps the remote status dots current. Reads the
- * server registry (`servers.list()`, answered from the server's cache) when
- * the server signals a `servers` change, and on topology events; it polls
- * every POLL_MS only while those signals are not live (the server keeps
- * probing remotes on its own).
- * Also re-polls when `refreshKey` changes. When a server's status changes it calls `onStatusChanged` so the repo list
- * can refetch (a server that came online gets its live projects and socket).
+ * RemoteConnectionPoller — keeps the remote status dots current. Reads the server registry (`servers.list()`,
+ * answered from the server's cache) when the server signals a `servers` change, and on topology events; it polls
+ * every POLL_MS only while those signals are not live (the server keeps probing remotes on its own). When a server's
+ * status changes it calls `onStatusChanged` so the repo list can refetch (a server that came online gets its live
+ * projects and socket).
  */
 
 import { fetchRemoteServers } from '../../utils/serverRegistry';

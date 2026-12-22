@@ -1,9 +1,4 @@
-/**
- * useNewChatSessionDrop — makes the desktop "+ New chat" button a drop target
- * for session-context drags (AC-01). A drop buffers the dropped item(s) and
- * opens a fresh new-chat composer, which merges them via the existing
- * attached-context path.
- */
+/** useNewChatSessionDrop — makes the desktop "+ New chat" button a drop target for session-context drags. */
 
 import React, { useCallback, useRef, useState } from 'react';
 import { dataTransferHasSessionContext, readSessionContextDropPayloads } from '../sessionContextDrop';
@@ -37,8 +32,7 @@ export function useNewChatSessionDrop({ enabled = true, seedWorkspaceId, openNew
 
     const handleNewChatDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
         if (!enabled || !dataTransferHasSessionContext(e.dataTransfer)) return;
-        // preventDefault on dragover is required for the accepted MIME so the
-        // browser fires a `drop` on this button.
+        // preventDefault on dragover is required for the accepted MIME so the browser fires a `drop` on this button.
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         setNewChatDropActive(true);
@@ -58,9 +52,8 @@ export function useNewChatSessionDrop({ enabled = true, seedWorkspaceId, openNew
         resetNewChatDropState();
         const payloads = readSessionContextDropPayloads(e.dataTransfer);
         if (payloads.length === 0) return;
-        // Buffer the items, then open the composer via the normal new-chat flow.
-        // The composer drains the buffer and validates each item (workspace
-        // alignment, dedupe, cap) before attaching — no auto-send.
+        // Buffer the items, then open the composer via the normal new-chat flow. The composer drains the buffer and
+        // validates each item (workspace alignment, dedupe, cap) before attaching — no auto-send.
         pushNewChatSeedContext(payloads, seedWorkspaceId);
         openNewChat?.();
     }, [enabled, resetNewChatDropState, openNewChat, seedWorkspaceId]);

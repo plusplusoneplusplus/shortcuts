@@ -1,8 +1,4 @@
-/**
- * useProviderModels — provider-scoped model hooks.
- * Fetches model catalog, enabled/reasoning-effort state, and query
- * operations from GET /api/agent-providers/:provider/models*.
- */
+/** useProviderModels — provider-scoped model hooks. */
 import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort, type ProviderRpcTarget } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
 import {
@@ -34,7 +30,7 @@ export interface ProviderModelInfo {
     };
     supportedReasoningEfforts: string[];
     defaultReasoningEffort?: string;
-    /** Billing metadata, including long-context tier support. Preserved verbatim from the catalog. */
+    /** Billing metadata, including long-context tier support. */
     billing?: ProviderModelBillingInfo;
 }
 
@@ -99,9 +95,8 @@ function mapModelsResponse(data: unknown): ProviderModelInfo[] {
 export type AgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 /**
- * Owning server for provider-model reads/writes: `baseUrl` scopes the shared
- * caches, `client` (when given) carries the requests — Desktop Admin passes
- * its target-scoped client. Both omitted means the page origin.
+ * Owning server for provider-model reads/writes: `baseUrl` scopes the shared caches, `client` (when given) carries
+ * the requests — Desktop Admin passes its target-scoped client.
  */
 export interface ProviderModelsOwner {
     baseUrl?: string;
@@ -203,8 +198,8 @@ export function useProviderModelConfig(provider: AgentProvider, owner?: Provider
             const updated = localModels.map(m => m.id === modelId ? { ...m, enabled } : m);
             const enabledModels = updated.filter(m => m.id === modelId ? enabled : m.enabled).map(m => m.id);
             await setEnabledModels(provider, enabledModels, ownerTarget(owner));
-            // Enabled-model set changed — drop the cached catalog so other
-            // consumers (e.g. the chat model picker) refetch (AC-05).
+            // Enabled-model set changed — drop the cached catalog so other consumers (e.g. the chat model picker)
+            // refetch.
             invalidateConfig(configCacheKey.models(provider, baseUrl));
         } catch {
             setLocalModels(models);
@@ -224,8 +219,7 @@ export function useProviderModelConfig(provider: AgentProvider, owner?: Provider
         }
         try {
             await setModelEffort(provider, modelId, effort, ownerTarget(owner));
-            // Reasoning-effort map changed — drop the cached map so the next
-            // read refetches (AC-05).
+            // Reasoning-effort map changed — drop the cached map so the next read refetches.
             invalidateConfig(configCacheKey.reasoningEfforts(provider, baseUrl));
         } catch {
             setReasoningEfforts(prev);

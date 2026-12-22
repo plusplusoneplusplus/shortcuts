@@ -1,24 +1,19 @@
 /**
- * Go To All's answer lane: `workspace/symbol` fanned out over every attached
- * language server and merged as the answers land.
+ * Go To All's answer lane: `workspace/symbol` fanned out over every attached language server and merged as the
+ * answers land.
  *
- * The shape of the problem is what dictates the shape of this module. A repo
- * with `coc-symbols` and `rust-analyzer` enabled has one server that answers a
- * palette keystroke in milliseconds off a SQLite index and one that may take
- * seconds to warm. Waiting for both before rendering would make the fast one
- * useless, so nothing here ever awaits the whole fan-out before emitting: each
- * server's result is merged into the running list and pushed to the caller the
- * moment it arrives.
+ * A repo with `coc-symbols` and `rust-analyzer` enabled has one server that answers a palette keystroke in
+ * milliseconds off a SQLite index and one that may take seconds to warm. Waiting for both before rendering would make
+ * the fast one useless, so nothing here ever awaits the whole fan-out before emitting: each server's result is merged
+ * into the running list and pushed to the caller the moment it arrives.
  *
  * What it deliberately does not do:
- *   - It does not rank files and symbols into one list. They are different
- *     questions with different scorers; the palette keeps them in two modes.
- *   - It does not re-score. `coc-symbols` already returns the match indices its
- *     ranking used; a server that returns none is appended below the scored
- *     ones rather than given a guessed score.
- *   - It does not fail. A server that times out, dies, or has never heard of
- *     `workspace/symbol` is "no answer", and only *every* target failing turns
- *     into a failure the palette shows.
+ *   - It does not rank files and symbols into one list. They are different questions with different scorers; the
+ *     palette keeps them in two modes.
+ *   - It does not re-score. `coc-symbols` already returns the match indices its ranking used; a server that returns
+ *     none is appended below the scored ones rather than given a guessed score.
+ *   - It does not fail. A server that times out, dies, or has never heard of `workspace/symbol` is "no answer", and
+ *     only *every* target failing turns into a failure the palette shows.
  */
 
 import { parseBrowserDocumentUri } from './documentStore';
@@ -60,9 +55,8 @@ export interface WorkspaceSymbolQuery {
     query: string;
     signal?: AbortSignal;
     /**
-     * Called once per server that answered, with the merged list so far.
-     * `pending` counts the servers still outstanding, which is what separates
-     * "streaming" from "done" in the palette.
+     * Called once per server that answered, with the merged list so far. `pending` counts the servers still
+     * outstanding, which is what separates "streaming" from "done" in the palette.
      */
     onResults?: (results: WorkspaceSymbolResult[], pending: number) => void;
     /** Upper bound on rendered rows; matches the palette's own limit. */
@@ -76,11 +70,7 @@ export interface WorkspaceSymbolOutcome {
 
 const DEFAULT_LIMIT = 50;
 
-/**
- * Members queried at once in a repo group. Each one holds language-server
- * sessions on its host for as long as the palette is open, so this is a bound
- * on sessions as much as on sockets.
- */
+/** Members queried at once in a repo group. */
 export const MAX_CONCURRENT_MEMBERS = 6;
 
 /** True when this server advertises `workspace/symbol`. */
@@ -98,9 +88,8 @@ export function supportsWorkspaceSymbols(info: LanguageServerAttachedInfo): bool
 /**
  * Query every server on every target, merging progressively.
  *
- * Resolves once every target has settled. Callers that render as results
- * arrive should use `onResults` and treat the returned value as the final
- * state rather than the only one.
+ * Resolves once every target has settled. Callers that render as results arrive should use `onResults` and treat the
+ * returned value as the final state rather than the only one.
  */
 export async function queryWorkspaceSymbols(
     options: WorkspaceSymbolQuery,
@@ -168,11 +157,9 @@ export async function queryWorkspaceSymbols(
 /**
  * Stable order across merges.
  *
- * Each server ranked its own answer, and those scores are not comparable
- * across servers — so what carries across is a row's *position within the
- * answer it came from*. Rows a server scored (they carry match indices) sort
- * above rows nobody scored, and a late merge therefore folds in below the hits
- * already on screen instead of shuffling them.
+ * Each server ranked its own answer, and those scores are not comparable across servers — so what carries across is a
+ * row's *position within the answer it came from*. Rows a server scored (they carry match indices) sort above rows
+ * nobody scored, and a late merge therefore folds in below the hits already on screen instead of shuffling them.
  */
 function rank(
     merged: Map<string, WorkspaceSymbolResult>,

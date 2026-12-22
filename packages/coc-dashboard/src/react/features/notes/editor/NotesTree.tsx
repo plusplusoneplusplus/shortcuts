@@ -28,10 +28,9 @@ export interface NotesTreeProps {
     onContextMenu: (node: NoteTreeNode, x: number, y: number) => void;
     isNoteUpdated?: (node: NoteTreeNode) => boolean;
     /**
-     * Per-note "chat ongoing" predicate (AC-01). When it returns true for a page
-     * row, that row shows the animated in-progress ellipsis in place of the blue
-     * updated dot. Unlike `isNoteUpdated` there is NO folder rollup — collapsed
-     * parents never show a descendant's indicator (AC-02.3).
+     * Per-note "chat ongoing" predicate. When it returns true for a page row, that row shows the animated in-progress
+     * ellipsis in place of the blue updated dot. Unlike `isNoteUpdated` there is NO folder rollup — collapsed parents
+     * never show a descendant's indicator.
      */
     isNoteChatRunning?: (node: NoteTreeNode) => boolean;
     /**
@@ -44,17 +43,16 @@ export interface NotesTreeProps {
     dragDrop?: NotesDragDropHandlers;
     /** Set of paths in the current multi-selection. */
     multiSelectedPaths?: Set<string>;
-    /** Paths staged for a pending cut (AC-04) — their rows dim until pasted. */
+    /** Paths staged for a pending cut — their rows dim until pasted. */
     cutPaths?: Set<string>;
     /**
-     * Drag payload for the current multi-selection (path/name/type per selected
-     * row). Attached to a dragged row that is itself part of the selection so a
-     * drag carries the whole set. Ignored for single-row drags.
+     * Drag payload for the current multi-selection (path/name/type per selected row). Attached to a dragged row that
+     * is itself part of the selection so a drag carries the whole set. Ignored for single-row drags.
      */
     selectionDragItems?: NoteDragItem[];
     /** Multi-selection handler forwarding modifier key state. */
     onSelectWithModifiers?: (path: string, shiftKey: boolean, ctrlKey: boolean) => void;
-    /** Path of the row currently being inline-renamed (AC-06); null = none. */
+    /** Path of the row currently being inline-renamed; null = none. */
     renamingPath?: string | null;
     /** Double-click on a row's name requests inline rename. */
     onStartRename?: (node: NoteTreeNode) => void;
@@ -63,9 +61,8 @@ export interface NotesTreeProps {
     /** Cancel the inline rename (Esc). */
     onRenameCancel?: () => void;
     /**
-     * `data-testid` for the root `role="tree"` element. Stacked root sections
-     * pass a per-section id so several trees stay addressable; the single-tree
-     * sidebar keeps the default.
+     * `data-testid` for the root `role="tree"` element. Stacked root sections pass a per-section id so several trees
+     * stay addressable; the single-tree sidebar keeps the default.
      */
     rootTestId?: string;
 }

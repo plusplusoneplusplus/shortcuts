@@ -1,24 +1,17 @@
 /**
- * WhatChangedStrip — the "what happened while I was away" line at the top of
- * the Today tab.
- *
- * Renders the newest few entries of the Work Radar timeline note
- * (`notes/Work/timeline.md`), five at most, each linking back to its thread.
+ * WhatChangedStrip — the "what happened while I was away" line at the top of the Today tab.
  *
  * Three rules shape everything here:
  *
- * 1. **Nothing to show costs nothing.** No note, no entries, a fetch that
- *    failed, or a strip the user dismissed all render `null` — not an empty
- *    box, not a "no updates yet" placeholder. Nothing writes that note yet, so
- *    empty is the normal state, and a placeholder pinned above the task list
- *    would be a permanent tax on the most valuable space on the page.
- * 2. **It can never break the tab.** The task list below is the content that
- *    matters. A failed fetch is logged and swallowed; there is no error state
- *    and no retry, because a strip that shouts about itself is worse than one
- *    that quietly isn't there.
- * 3. **Dismissible.** Once read, it is read. The dismissal lasts the browser
- *    session — Today is a keep-alive tab, so component state alone would also
- *    survive tab switches, but not the reload that a morning refresh implies.
+ * 1. **Nothing to show costs nothing.** No note, no entries, a fetch that failed, or a strip the user dismissed all
+ *    render `null` — not an empty box, not a "no updates yet" placeholder. Nothing writes that note yet, so empty is
+ *    the normal state, and a placeholder pinned above the task list would be a permanent tax on the most valuable
+ *    space on the page.
+ * 2. **It can never break the tab.** The task list below is the content that matters. A failed fetch is logged and
+ *    swallowed; there is no error state and no retry, because a strip that shouts about itself is worse than one that
+ *    quietly isn't there.
+ * 3. **Dismissible.** Once read, it is read. The dismissal lasts the browser session — Today is a keep-alive tab, so
+ *    component state alone would also survive tab switches, but not the reload that a morning refresh implies.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { readMyWorkTimeline } from './myWorkItems';
@@ -146,9 +139,8 @@ export function WhatChangedStrip({ workspaceId, active = true }: WhatChangedStri
 }
 
 /**
- * The thread label, as a link when the bullet carried one the server was
- * willing to resolve. An unlinkable label still renders — knowing *which*
- * thread moved is most of the value of the line.
+ * The thread label, as a link when the bullet carried one the server was willing to resolve. An unlinkable label
+ * still renders — knowing *which* thread moved is most of the value of the line.
  */
 function ThreadLabel({ entry, onOpenNote }: {
     entry: MyWorkTimelineEntry;

@@ -1071,7 +1071,6 @@ timeout: 300
                 'idleTimeout: 900',
                 'persist: false',
                 'showReportIntent: true',
-                'showPlanDepTab: true',
                 'toolCompactness: 1',
                 'taskCardDensity: dense',
                 'groupSingleLineMessages: false',
@@ -1761,7 +1760,6 @@ timeout: 300
                   "servers": {
                     "enabled": true,
                   },
-                  "showPlanDepTab": false,
                   "showReportIntent": true,
                   "skills": {
                     "autoDetectDefaultFolders": true,
@@ -1939,7 +1937,6 @@ timeout: 300
                   "serve.serverName": "file",
                   "serve.theme": "file",
                   "servers.enabled": "file",
-                  "showPlanDepTab": "default",
                   "showReportIntent": "file",
                   "taskCardDensity": "file",
                   "teamsIc3OwnCommands.workspaceId": "default",

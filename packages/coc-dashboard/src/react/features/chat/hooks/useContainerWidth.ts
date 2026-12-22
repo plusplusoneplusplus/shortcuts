@@ -43,14 +43,12 @@ function computeState(width: number, wide: number, medium: number): ContainerWid
 }
 
 /**
- * Measures the `clientWidth` of the element referenced by `ref` via
- * ResizeObserver and returns a tier classification (`wide` / `medium` / `narrow`).
+ * Measures the `clientWidth` of the element referenced by `ref` via ResizeObserver and returns a tier classification
+ * (`wide` / `medium` / `narrow`).
  *
- * Thresholds default to 700/500px but are tunable per call site via options —
- * containers whose full layout needs more room (e.g. the chat composer
- * toolbar) pass a higher `wideThreshold` so compaction kicks in before their
- * content stops fitting. A bare number as the second argument is accepted as
- * `throttleMs` for backwards compatibility.
+ * Thresholds default to 700/500px but are tunable per call site via options — containers whose full layout needs more
+ * room (e.g. the chat composer toolbar) pass a higher `wideThreshold` so compaction kicks in before their content
+ * stops fitting.
  *
  * Updates are throttled to avoid excessive re-renders during panel resize drags.
  */

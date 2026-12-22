@@ -1,9 +1,6 @@
 /**
- * InteractiveTable — TanStack Table v8 wrapper for sorted, filtered,
- * paginated tables with numeric column aggregation.
- *
- * Rendered via portal into the DOM position of the original static
- * `<table>` produced by forge's `renderTable()`.
+ * InteractiveTable — TanStack Table v8 wrapper for sorted, filtered, paginated tables with numeric column
+ * aggregation.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,18 +20,14 @@ import {
 import type { ColumnAlignment, ExtractedTableData } from './extractTablesFromHtml';
 import { useDismiss } from '../hooks/ui/useDismiss';
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
+// ── Constants ──
 
 /** Rows above which pagination kicks in. */
 const PAGINATION_THRESHOLD = 25;
 
 const PAGE_SIZE = 25;
 
-// ---------------------------------------------------------------------------
-// Column type inference
-// ---------------------------------------------------------------------------
+// ── Column type inference ──
 
 /** Strip HTML tags to get plain text for type inference and aggregation. */
 function stripHtml(html: string): string {
@@ -45,10 +38,7 @@ function stripHtml(html: string): string {
     return (tmp.textContent ?? '').trim();
 }
 
-/**
- * Return true when every non-empty cell in a column parses as a finite number.
- * Accepts commas as thousands separators (e.g. "1,234.56").
- */
+/** Return true when every non-empty cell in a column parses as a finite number. */
 export function isNumericColumn(cells: string[]): boolean {
     let nonEmpty = 0;
     for (const raw of cells) {
@@ -61,9 +51,7 @@ export function isNumericColumn(cells: string[]): boolean {
     return nonEmpty > 0;
 }
 
-// ---------------------------------------------------------------------------
-// Column widths
-// ---------------------------------------------------------------------------
+// ── Column widths ──
 
 /** Smallest share of the table any single column may take, in percent. */
 const MIN_COLUMN_SHARE = 8;
@@ -84,14 +72,11 @@ function percentile(sorted: number[], p: number): number {
 }
 
 /**
- * Derive each column's share of the table width from the length of the text it
- * holds, as percentages summing to 100.
+ * Derive each column's share of the table width from the length of the text it holds, as percentages summing to 100.
  *
- * The ratio comes straight from the strings already in props — no DOM
- * measurement, so no forced reflow and nothing that only works in a real
- * browser. Character count is a rough stand-in for rendered width in a
- * proportional font, which is enough to tell "narrower" from "wider"; the user
- * can still drag a column that lands off.
+ * The ratio comes straight from the strings already in props — no DOM measurement, so no forced reflow and nothing
+ * that only works in a real browser. Character count is a rough stand-in for rendered width in a proportional font,
+ * which is enough to tell "narrower" from "wider"; the user can still drag a column that lands off.
  */
 export function computeColumnWeights(headers: string[], rows: string[][]): number[] {
     const colCount = headers.length;
@@ -116,10 +101,9 @@ export function computeColumnWeights(headers: string[], rows: string[][]): numbe
     const minShare = Math.min(MIN_COLUMN_SHARE, even);
     const maxShare = Math.max(MAX_COLUMN_SHARE, even);
 
-    // Pin the worst offender, then hand what is left to the columns still free
-    // to move, and look again. Doing one at a time keeps the total at 100: a
-    // column that was only under the floor because a neighbour was hogging the
-    // width gets pulled back up by the redistribution instead of being pinned.
+    // Pin the worst offender, then hand what is left to the columns still free to move, and look again. Doing one at
+    // a time keeps the total at 100: a column that was only under the floor because a neighbour was hogging the width
+    // gets pulled back up by the redistribution instead of being pinned.
     const clamped = new Array<boolean>(colCount).fill(false);
     for (let pass = 0; pass < colCount; pass++) {
         let worst = -1;
@@ -167,9 +151,7 @@ function parseNumeric(html: string): number {
     return Number(text);
 }
 
-// ---------------------------------------------------------------------------
-// Aggregation
-// ---------------------------------------------------------------------------
+// ── Aggregation ──
 
 interface AggregationResult {
     sum: number;
@@ -207,9 +189,7 @@ function computeAggregation(rows: string[][]): Map<number, AggregationResult> {
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// CSV export
-// ---------------------------------------------------------------------------
+// ── CSV export ──
 
 /** Build a CSV string from headers + rows (plain text, no HTML). */
 export function tableToCsv(headers: string[], rows: string[][]): string {
@@ -227,9 +207,7 @@ export function tableToCsv(headers: string[], rows: string[][]): string {
     return lines.join('\n');
 }
 
-// ---------------------------------------------------------------------------
-// Format helpers
-// ---------------------------------------------------------------------------
+// ── Format helpers ──
 
 function formatNumber(n: number): string {
     // Use locale formatting with up to 2 decimal places
@@ -250,18 +228,12 @@ function effectiveAlign(align: ColumnAlignment, numeric: boolean): ColumnAlignme
     return numeric && align === 'left' ? 'right' : align;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+// ── Component ──
 
 export interface InteractiveTableProps extends ExtractedTableData {
     /** Unique key for React reconciliation. */
     tableKey: string;
-    /**
-     * Fill the parent's height and own the vertical scroll, so the header
-     * sticks while the body scrolls. Opt-in: chat markdown tables leave this
-     * off and keep growing inline.
-     */
+    /** Fill the parent's height and own the vertical scroll, so the header sticks while the body scrolls. */
     fillHeight?: boolean;
     /** Wrap cell text to the available width instead of ellipsizing it. */
     wrapText?: boolean;
@@ -299,10 +271,8 @@ export function InteractiveTable({
     columnSizingRef.current = columnSizing;
 
     /**
-     * Before the first drag, capture every column's laid-out width so the table
-     * can swap the <colgroup> percentages for explicit pixels without the other
-     * columns jumping. A no-op once seeded, or when nothing has been laid out
-     * yet (e.g. jsdom, where every measured width is 0).
+     * Before the first drag, capture every column's laid-out width so the table can swap the <colgroup> percentages
+     * for explicit pixels without the other columns jumping.
      */
     const seedColumnSizes = useCallback(() => {
         if (Object.keys(columnSizingRef.current).length > 0) return;
@@ -454,8 +424,7 @@ export function InteractiveTable({
 
     const filteredRowCount = table.getFilteredRowModel().rows.length;
 
-    // Share of the table each column gets before any drag, derived from the
-    // length of the text it holds.
+    // Share of the table each column gets before any drag, derived from the length of the text it holds.
     const columnWeights = useMemo(() => computeColumnWeights(headers, rows), [headers, rows]);
 
     // Explicit widths only kick in once the user has actually dragged a handle;
@@ -579,27 +548,23 @@ export function InteractiveTable({
                 </div>
             </div>
 
-            {/* Table */}
             <div className="interactive-table-scroll">
                 <table
                     ref={tableElRef}
                     className={`md-table interactive-md-table${
                         hasSizedColumns ? ' interactive-md-table-resized' : ''
                     }`}
-                    // Once the columns carry explicit widths the table has to be
-                    // exactly as wide as their sum. Leaving it at `max-content`
-                    // lets Chrome re-measure the content and hand the slack to
-                    // the widest column, which makes the table jump the moment
-                    // the widths are seeded — before any drag has happened.
+                    // Once the columns carry explicit widths the table has to be exactly as wide as their sum.
+                    // Leaving it at `max-content` lets Chrome re-measure the content and hand the slack to the widest
+                    // column, which makes the table jump the moment the widths are seeded — before any drag has
+                    // happened.
                     style={hasSizedColumns
                         ? { width: table.getTotalSize() }
                         : minTableWidth === undefined ? undefined : { minWidth: minTableWidth }}
                 >
-                    {/* Before the first drag the ratio comes from the content.
-                        Hidden columns are skipped so each <col> lines up with a
-                        rendered cell; once dragged, the explicit px widths on
-                        the <th> take over and this goes away. Wrapped tables
-                        size their columns from the content instead. */}
+                    {/* Before the first drag the ratio comes from the content. Hidden columns are skipped so each
+                        <col> lines up with a rendered cell; once dragged, the explicit px widths on the <th> take over
+                        and this goes away. Wrapped tables size their columns from the content instead. */}
                     {!hasSizedColumns && !wrapText && (
                         <colgroup>
                             {table.getVisibleLeafColumns().map(col => {
@@ -721,10 +686,9 @@ export function InteractiveTable({
                                             }`}
                                             title={plain === '' ? undefined : plain}
                                         >
-                                            {/* The <td> is exactly as wide as its column under
-                                                fixed layout; the inner block carries the clipping
-                                                so an over-long value ellipsizes cleanly instead of
-                                                bleeding past the cell padding. */}
+                                            {/* The <td> is exactly as wide as its column under fixed layout; the inner
+                                                block carries the clipping so an over-long value ellipsizes cleanly
+                                                instead of bleeding past the cell padding. */}
                                             <span className="interactive-table-cell-text">
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </span>
@@ -764,7 +728,6 @@ export function InteractiveTable({
                 </table>
             </div>
 
-            {/* Pagination */}
             {needsPagination && (
                 <div className="interactive-table-pagination select-none">
                     <button

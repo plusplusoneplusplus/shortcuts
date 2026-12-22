@@ -7,9 +7,8 @@ import { sameChatOwner } from './browser-demo';
 import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserAnnotationSession } from './browser-annotation';
 
 /**
- * Saved page comments queued in one chat composer. In memory only. Each chip
- * keeps the chat and mode instance it was created in: a later chat switch or
- * navigation never retargets it, and removing it only touches its own pin.
+ * Saved page comments queued in one chat composer. In memory only. Each chip keeps the chat and mode instance it was
+ * created in: a later chat switch or navigation never retargets it, and removing it only touches its own pin.
  */
 export interface BrowserAnnotationChip {
     /** Unique across modes; pin ids are only unique within one mode. */

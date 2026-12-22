@@ -77,8 +77,7 @@ export interface NoteEditorProps {
     commentCount?: number;
     /** Called with the flushSave function so the parent can trigger a save before sending chat messages. */
     onFlushSave?: (flush: () => Promise<void>) => void;
-    /** Reports unsaved-edit state to the host (a tab strip shows it for a hidden
-     *  editor). Reports clean on unmount. */
+    /** Reports unsaved-edit state to the host (a tab strip shows it for a hidden editor). Reports clean on unmount. */
     onDirtyChange?: (dirty: boolean) => void;
     /** Publishes a save entry point that flushes the autosave debounce and
      *  reports whether the note landed, so a host closing this editor can save
@@ -113,17 +112,14 @@ export interface NoteEditorProps {
     isDefaultRoot?: boolean;
     /** Root identifier for multi-root notes support. When set, scopes content/image API calls. */
     root?: string;
-    /** Best-effort: 1-based source line to scroll near when the note opens. When
-     *  set, the editor proportionally scrolls toward this line once content has
-     *  loaded; it falls back to the top when a precise jump is not feasible.
-     *  No range highlight is applied. */
+    /**
+     * Best-effort: 1-based source line to scroll near when the note opens. When set, the editor proportionally
+     * scrolls toward this line once content has loaded; it falls back to the top when a precise jump is not feasible.
+     */
     scrollToLine?: number | null;
 }
 
-/**
- * Find contiguous changed regions in the editor document from word diff chunks.
- * Groups runs of add/remove chunks, maps text offsets to ProseMirror positions.
- */
+/** Find contiguous changed regions in the editor document from word diff chunks. */
 function findChangedRegionsInDoc(
     chunks: DiffChunk[],
     doc: { descendants: (callback: (node: { isText: boolean; text?: string }, pos: number) => void) => void },
@@ -232,13 +228,12 @@ export function NoteEditor({
     const canRunSkill = Boolean(notePath);
     const { dispatch: queueDispatch } = useQueue();
     const normalizedNotePath = notePath?.replace(/\\/g, '/') ?? '';
-    // Per-note zoom (AC-01/02/03) — remembered per note path in localStorage and
-    // applied via CSS `zoom` on the note content body (not the toolbar/chrome).
+    // Per-note zoom — remembered per note path in localStorage and applied via CSS `zoom` on the note content body
+    // (not the toolbar/chrome).
     const noteZoom = useNoteZoom(workspaceId, normalizedNotePath);
     const noteZoomCss = `${noteZoom.zoom}%`;
-    // AC-04 — Cmd/Ctrl `=`/`-`/`0` zoom shortcuts. Attached to the note-editor
-    // container (below) so they only fire while focus is within this note; that
-    // focus scoping is what keeps them from hijacking the browser page-zoom
+    // Cmd/Ctrl `=`/`-`/`0` zoom shortcuts. Attached to the note-editor container (below) so they only fire while
+    // focus is within this note; that focus scoping is what keeps them from hijacking the browser page-zoom
     // elsewhere. Depends only on the stable zoom action callbacks.
     const { zoomIn: noteZoomIn, zoomOut: noteZoomOut, reset: noteZoomReset } = noteZoom;
     const handleZoomKeyDown = useCallback(
@@ -267,21 +262,17 @@ export function NoteEditor({
     const [aiEditCount, setAiEditCount] = useState(0);
     const [aiEditsVisible, setAiEditsVisible] = useState(true);
     const aiEditRegionsRef = useRef<Array<{ id: string; from: number; to: number }>>([]);
-    // Markdown of the note as it was immediately before the *first* AI edit in the
-    // current batch. Discard restores this. In-memory and ephemeral by design: it
-    // dies with the decorations on reload, note switch, Keep, or Discard. The
-    // separate boolean mirrors it into render state so the pill can hide Discard
-    // when there is nothing to restore (a ref alone would not re-render).
+    // Markdown of the note as it was immediately before the *first* AI edit in the current batch. The separate
+    // boolean mirrors it into render state so the pill can hide Discard when there is nothing to restore (a ref alone
+    // would not re-render).
     const aiEditPreContentRef = useRef<string | null>(null);
     const [aiEditCanDiscard, setAiEditCanDiscard] = useState(false);
 
-    // TOC state
     const [tocOpen, setTocOpen] = useState(false);
     const [tocEntries, setTocEntries] = useState<TocEntry[]>([]);
     const [tocActiveIndex, setTocActiveIndex] = useState<number | null>(null);
     const editorScrollContainerRef = useRef<HTMLDivElement | null>(null);
 
-    // Source mode state
     const [viewMode, setViewModeRaw] = useState<NoteViewMode>(initialViewMode ?? 'rich');
     const [sourceDirty, setSourceDirty] = useState(false);
     const viewModeRef = useRef(viewMode);
@@ -497,9 +488,8 @@ export function NoteEditor({
         scheduleSave(ed);
     }, []);
 
-    // paper-link-embed (AC-03/AC-04): a decorated `.pdf` link renders its own
-    // URL (pdf.js loads same-origin PDFs and falls back to an iframe otherwise).
-    // Stable (`[]` deps) so the viewers' resolve effects do not refire.
+    // paper-link-embed: a decorated `.pdf` link renders its own URL (pdf.js loads same-origin PDFs and falls back to
+    // an iframe otherwise). Stable (`[]` deps) so the viewers' resolve effects do not refire.
     const resolvePaperSource = useCallback(
         async (info: PaperLinkInfo): Promise<PdfPopupTarget> => ({ url: info.href, label: info.href }),
         [],
@@ -983,9 +973,8 @@ export function NoteEditor({
         const scrollContainer = editorScrollContainerRef.current;
         if (!scrollContainer) return;
 
-        // Resolve each entry through its ProseMirror position rather than
-        // zipping the entry list against `querySelectorAll('h1, h2, h3')` by
-        // index — `extractHeadings` skips empty headings, so those two lists
+        // Resolve each entry through its ProseMirror position rather than zipping the entry list against
+        // `querySelectorAll('h1, h2, h3')` by index — `extractHeadings` skips empty headings, so those two lists
         // drift apart and the wrong row lights up.
         const updateActive = () => {
             setTocActiveIndex(findActiveTocIndex(tocEntries, editor, scrollContainer));
@@ -1107,9 +1096,8 @@ export function NoteEditor({
 
                 // Capture previous doc text before updating content
                 const previousDocText = ed.state.doc.textContent;
-                // ...and the previous markdown, which is what Discard restores.
-                // Held locally until we know decorations actually apply: the diff
-                // can still bail out below (identical text, >50% rewrite, no
+                // ...and the previous markdown, which is what Discard restores. Held locally until we know
+                // decorations actually apply: the diff can still bail out below (identical text, >50% rewrite, no
                 // mappable regions), and a snapshot with no pill would go stale.
                 const previousMarkdown = rawMarkdownRef.current;
 
@@ -1143,9 +1131,8 @@ export function NoteEditor({
                 const regions = findChangedRegionsInDoc(chunks, ed.state.doc);
                 if (regions.length === 0) return;
 
-                // Apply decorations and update count. Regions accumulate across
-                // events, so keep the *earliest* snapshot since the last clear —
-                // Discard must revert everything the pill is currently reporting.
+                // Apply decorations and update count. Regions accumulate across events, so keep the *earliest*
+                // snapshot since the last clear — Discard must revert everything the pill is currently reporting.
                 if (aiEditPreContentRef.current === null) {
                     aiEditPreContentRef.current = previousMarkdown;
                     setAiEditCanDiscard(true);
@@ -1174,9 +1161,8 @@ export function NoteEditor({
             if (chunks.every(c => c.type === 'equal')) return;
             const regions = findChangedRegionsInDoc(chunks, ed.state.doc);
             if (regions.length === 0) return;
-            // This path *replaces* the regions with one turn's edit, so the
-            // snapshot is replaced too — with that turn's server-stored pre-edit
-            // content rather than an accumulated local one.
+            // This path *replaces* the regions with one turn's edit, so the snapshot is replaced too — with that
+            // turn's server-stored pre-edit content rather than an accumulated local one.
             aiEditRegionsRef.current = regions;
             aiEditPreContentRef.current = detail.preEditContent;
             setAiEditCanDiscard(true);
@@ -1443,9 +1429,8 @@ export function NoteEditor({
                         </div>
                     )}
 
-                    {/* Rich editor — always mounted so the TipTap instance is never
-                        destroyed.  Hidden via CSS when source mode, loading, error,
-                        or empty state is active. */}
+                    {/* Rich editor — always mounted so the TipTap instance is never destroyed. Hidden via CSS when
+                        source mode, loading, error, or empty state is active. */}
                     <div
                         ref={editorScrollContainerRef}
                         className="flex-1 overflow-y-auto relative"
@@ -1507,9 +1492,8 @@ export function NoteEditor({
                             />
                         </div>
 
-                        {/* Quick Ask (✨ Ask AI) over the WYSIWYG note text. Mounted
-                            only in rich mode — never over the source textarea
-                            (AC-01). Gated internally by the quickAskSidenotes flag. */}
+                        {/* Quick Ask (✨ Ask AI) over the WYSIWYG note text. Mounted only in rich mode — never over the
+                            source textarea. Gated internally by the quickAskSidenotes flag. */}
                         {!editorHidden && viewMode === 'rich' && (
                             <NoteQuickAskLayer
                                 containerRef={editorScrollContainerRef}
@@ -1588,10 +1572,9 @@ export function NoteEditor({
                         label: 'Open link',
                         icon: '🔗',
                         onClick: () => {
-                            // A bare `#fragment` is a same-note heading anchor,
-                            // resolved against the live headings — handing it to
-                            // `openLink` would open a stray window at the SPA
-                            // root, the same bug the Ctrl+click path fixes.
+                            // A bare `#fragment` is a same-note heading anchor, resolved against the live headings —
+                            // handing it to `openLink` would open a stray window at the SPA root, the same bug the
+                            // Ctrl+click path fixes.
                             if (!(editor && jumpToHeadingAnchor(editor, editorScrollContainerRef.current, linkHref))
                                 && !linkHref.startsWith('#')) {
                                 openLink(linkHref, linkHandlerConfig);
@@ -1667,7 +1650,6 @@ export function NoteEditor({
                 />
             )}
 
-            {/* Save indicator */}
             <div className="absolute bottom-3 right-3 text-xs select-none" data-testid="save-indicator">
                 {uploadingImage && (
                     <span className="text-[#888] mr-2">
@@ -1697,7 +1679,6 @@ export function NoteEditor({
                 )}
             </div>
 
-            {/* Ralph launch dialog */}
             {ralphDialogOpen && isGoal && (
                 <RalphLaunchDialog
                     open={ralphDialogOpen}

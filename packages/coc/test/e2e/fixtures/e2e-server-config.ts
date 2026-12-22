@@ -5,8 +5,6 @@
  * compiled server bundle) so it can be both consumed by the Playwright
  * server-fixture and asserted by a plain vitest unit test.
  *
- * - `showPlanDepTab: true` — many specs navigate the deprecated Plans/Tasks
- *   sub-tab, which is gated off by default.
  * - `features.scopeSwitcher` also ships default-on; it swaps the My Work / My
  *   Life toggles and the workspace identity chip for a sliding segmented switcher
  *   in the remote-first header. Pin it off so the header stays what the specs target.
@@ -25,4 +23,4 @@
  *   Pin it off so the suite exercises the model-picker UI it targets.
  */
 export const E2E_SERVER_CONFIG_YAML =
-    'showPlanDepTab: true\nfeatures:\n  scopeSwitcher: false\n  commitChatLens: false\neffortLevels:\n  enabled: false\n';
+    'features:\n  scopeSwitcher: false\n  commitChatLens: false\neffortLevels:\n  enabled: false\n';

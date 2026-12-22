@@ -9,10 +9,7 @@ import { RalphWorkflowPaneContainer } from '../../chat/RalphWorkflowPaneContaine
 import { dispatchRalphIterationSelect } from '../../chat/ralphIterationSelect';
 import type { CocPage } from './unifiedPanelAddresses';
 
-/**
- * The body of a `coc://` page inside a web tab. Each page reuses an existing
- * view; nothing here is re-implemented.
- */
+/** The body of a `coc://` page inside a web tab. */
 export function UnifiedCocPage({ page, active, terminalOpenRequest, reloadNonce = 0, onTerminalSessionsChange, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, notePath = null, onNotesSelectionChange, selectedChatId = null }: {
     page: CocPage;
     active: boolean;

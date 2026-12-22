@@ -19,9 +19,8 @@ export interface CommitChatPanelProps {
     onClose: () => void;
     hideEmptyHeader?: boolean;
     /**
-     * Filled with this panel's rebind action while mounted, so the surrounding
-     * lens frame can own the drop target without a second binding hook (which
-     * would fetch twice and swap only its own copy of the state).
+     * Filled with this panel's rebind action while mounted, so the surrounding lens frame can own the drop target
+     * without a second binding hook (which would fetch twice and swap only its own copy of the state).
      */
     bindExistingChatRef?: MutableRefObject<BindExistingChatFn | null>;
 }

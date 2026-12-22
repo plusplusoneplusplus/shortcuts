@@ -1,8 +1,4 @@
-/**
- * Single-terminal component. Renders one xterm.js Terminal instance,
- * wires it to a useTerminalWebSocket connection, and syncs xterm's
- * color theme with the dashboard's light/dark mode.
- */
+/** Single-terminal component. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
@@ -31,9 +27,8 @@ export interface TerminalPanelProps {
     focusRequest?: number;
     isActive: boolean;
     /**
-     * Attached to an exited session (AC-05): the replayed scrollback is still
-     * rendered, but keystrokes go nowhere — the server rejects input for a
-     * tombstone, so swallowing it here avoids a stream of terminal-errors.
+     * Attached to an exited session: the replayed scrollback is still rendered, but keystrokes go nowhere — the
+     * server rejects input for a tombstone, so swallowing it here avoids a stream of terminal-errors.
      */
     readOnly?: boolean;
     /** Restart an exited session through the owning view's manual lifecycle. */
@@ -123,9 +118,8 @@ export function TerminalPanel({
                     onServerSessionCreated?.(msg.session);
                     break;
                 case 'terminal-replay':
-                    // Server-side scrollback for a session we just attached to.
-                    // Arrives before any live output, so writing it straight in
-                    // restores the screen exactly as it was.
+                    // Server-side scrollback for a session we just attached to. Arrives before any live output, so
+                    // writing it straight in restores the screen exactly as it was.
                     if (msg.truncated) {
                         term.write('\x1b[90m[scrollback truncated]\x1b[0m\r\n');
                     }
@@ -158,10 +152,9 @@ export function TerminalPanel({
     const keyHandlerRef = useRef(clipboard.handleKeyEvent);
     keyHandlerRef.current = clipboard.handleKeyEvent;
 
-    // Desktop Edit ▸ Copy (macOS Cmd+C): claim the copy only while this
-    // terminal holds focus — xterm's hidden textarea lives inside the
-    // container — and only when something is actually selected, so an ordinary
-    // text field elsewhere still falls back to the native copy.
+    // Desktop Edit ▸ Copy (macOS Cmd+C): claim the copy only while this terminal holds focus — xterm's hidden
+    // textarea lives inside the container — and only when something is actually selected, so an ordinary text field
+    // elsewhere still falls back to the native copy.
     useDesktopTerminalCopy(useCallback(() => {
         const container = termRef.current;
         if (!container || !container.contains(document.activeElement)) return false;
@@ -202,9 +195,8 @@ export function TerminalPanel({
             keyHandlerRef.current(event as TerminalKeyEventLike),
         );
         const container = termRef.current;
-        // Capture before xterm's textarea/element handlers. Native keyboard and
-        // Electron Edit menu paste both arrive here; cancel DOM insertion and
-        // all parallel handlers, then let xterm normalize/bracket plain text.
+        // Capture before xterm's textarea/element handlers. Native keyboard and Electron Edit menu paste both arrive
+        // here; cancel DOM insertion and all parallel handlers, then let xterm normalize/bracket plain text.
         const handlePaste = (event: ClipboardEvent) => {
             if (!container.contains(document.activeElement)) return;
             event.preventDefault();

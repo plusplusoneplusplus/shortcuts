@@ -4,16 +4,14 @@
  * Branch order matters and mirrors the panel's rules:
  *  1. loading / load error
  *  2. Installed Copilot extensions — unified desktop guest or a plain fallback
- *  3. Excalidraw scenes, Kusto canvases and image artifacts — host-rendered
- *     views, including history revisions, so their content never reaches the
- *     markdown pipeline
+ *  3. Excalidraw scenes, Kusto canvases and image artifacts — host-rendered views, including history revisions, so
+ *     their content never reaches the markdown pipeline
  *  4. Edit mode — Monaco for code and HTML artifacts, a plain textarea otherwise
  *  5. SVG code canvases — the isolated SVG render surface
  *  6. HTML artifacts — a sandboxed iframe (see HtmlArtifactView)
  *  7. everything else — the chat markdown renderer
  *
- * History views are read-only: no edit branch is reachable while
- * `viewingVersion` is set.
+ * History views are read-only: no edit branch is reachable while `viewingVersion` is set.
  */
 
 import { useCallback, useMemo } from 'react';
@@ -68,12 +66,10 @@ export function CanvasBodyRenderer({
     );
     const canvasType = canvasTypeOf(canvas);
     const previewMarkdown = previewMarkdownFor(kind, canvas, displayedContent, !!viewingVersion);
-    // Canvas Preview uses the chat's clean marked-based renderer so markdown
-    // source markers (###, **, backticks, >, list bullets, link URL syntax) are
-    // fully rendered instead of shown as faded hint spans. Diff/file/task
-    // previews keep the editor-style forge renderer (useMarkdownPreview).
-    // SVG fences only activate for markdown canvases; code canvases already
-    // route to SvgCanvasView, and ordinary code canvases stay as source.
+    // Canvas Preview uses the chat's clean marked-based renderer so markdown source markers (###, **, backticks, >,
+    // list bullets, link URL syntax) are fully rendered instead of shown as faded hint spans. SVG fences only
+    // activate for markdown canvases; code canvases already route to SvgCanvasView, and ordinary code canvases stay
+    // as source.
     const svgFenceEnabled = !kind.isCode && !kind.isExcalidraw && !kind.isHtml;
     const previewHtml = useMemo(
         () => chatMarkdownToHtml(previewMarkdown, workspaceId, { svgFenceEnabled, canvasEmbedEnabled: canvasType === 'markdown' }),
@@ -85,11 +81,8 @@ export function CanvasBodyRenderer({
         onSelectionChange?.(text.length > 0 ? text : null);
     }, [onSelectionChange]);
 
-    // Right-clicking an inline markdown image opens a custom "Copy image" menu.
-    // Images come from `dangerouslySetInnerHTML`, so there is no per-image React
-    // node — detection is event-delegation based. The native browser menu is
-    // suppressed only when the pointer is over an inline image; anywhere else in
-    // the preview the native menu is left untouched.
+    // Right-clicking an inline markdown image opens a custom "Copy image" menu. The native browser menu is suppressed
+    // only when the pointer is over an inline image; anywhere else in the preview the native menu is left untouched.
     const handlePreviewContextMenu = useCallback((e: React.MouseEvent) => {
         const target = e.target as unknown;
         if (target instanceof HTMLImageElement && target.classList.contains('chat-inline-image')) {
@@ -98,10 +91,9 @@ export function CanvasBodyRenderer({
         }
     }, [onImageMenu]);
 
-    // Native Ctrl+C over the preview: when the selection includes an inline
-    // image, inline it as a base64 data-URI so it survives a paste into Word /
-    // Google Docs / rich email (relative proxy URLs are otherwise dropped).
-    // Text-only selections fall through to the browser's native copy untouched.
+    // Native Ctrl+C over the preview: when the selection includes an inline image, inline it as a base64 data-URI so
+    // it survives a paste into Word / Google Docs / rich email (relative proxy URLs are otherwise dropped). Text-only
+    // selections fall through to the browser's native copy untouched.
     const handlePreviewCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
         const result = copySelectionWithInlineImages(
             window.getSelection(),
@@ -113,9 +105,8 @@ export function CanvasBodyRenderer({
         }
     }, [notify]);
 
-    // A plain click on a web link opens a browser tab in the hosting right
-    // panel, owned by this canvas's clone and the chat the panel shows. Without
-    // a panel or desktop browser view, the link keeps its normal behavior.
+    // A plain click on a web link opens a browser tab in the hosting right panel, owned by this canvas's clone and
+    // the chat the panel shows. Without a panel or desktop browser view, the link keeps its normal behavior.
     const panelHost = useUnifiedPanelHost();
     const handlePreviewClick = useCallback((e: React.MouseEvent) => {
         if (!panelHost) return;

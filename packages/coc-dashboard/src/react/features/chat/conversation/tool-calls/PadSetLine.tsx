@@ -1,10 +1,4 @@
-/**
- * PadSetLine — compact one-line rendering for Chat Pad `pad_set` tool calls.
- *
- * One call renders as "📌 Saved to pad: Request ID"; a run of consecutive
- * calls in the same turn renders as one line, "📌 Saved 3 items to pad",
- * with the saved keys in the tooltip.
- */
+/** PadSetLine — compact one-line rendering for Chat Pad `pad_set` tool calls. */
 import { normalizeToolName } from './toolNormalization';
 import { isRecord } from '../../../../utils/typeGuards';
 

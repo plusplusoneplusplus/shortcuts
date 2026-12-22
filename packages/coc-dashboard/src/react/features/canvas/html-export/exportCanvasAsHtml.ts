@@ -1,22 +1,12 @@
 /**
  * Layer E — the canvas → self-contained HTML export orchestrator.
  *
- * `exportCanvasAsHtml(canvas, deps)` dispatches by canvas type and wires the
- * lower layers into one standalone document, then triggers the download:
- *   - markdown → render (B: collect + resolve assets) → (C: inline mermaid) →
- *     bake code highlighting → (A: serialize).
- *   - code     → (A: serialize; Layer A highlights the source itself).
- *   - excalidraw → (D: rasterize scene to SVG) → (A: serialize).
+ * Every browser-only capability (markdown render, `fetch`, `mermaid.render`, excalidraw `exportToSvg`, and the DOM
+ * download) is INJECTED via `deps`, so the orchestrator unit-tests with plain mocks and never imports the DOM-bound
+ * or Node-unloadable libraries (`@excalidraw/excalidraw`, mermaid) directly.
  *
- * Every browser-only capability (markdown render, `fetch`, `mermaid.render`,
- * excalidraw `exportToSvg`, and the DOM download) is INJECTED via `deps`, so the
- * orchestrator unit-tests with plain mocks and never imports the DOM-bound or
- * Node-unloadable libraries (`@excalidraw/excalidraw`, mermaid) directly. Layer
- * F supplies the real implementations.
- *
- * Never throws: any failure is caught and returned as `{ ok: false, error }`,
- * and per-image / per-diagram problems surface as aggregated `warnings` while
- * the export still completes. Deterministic — no `Date.now()` / `Math.random()`.
+ * Never throws: any failure is caught and returned as `{ ok: false, error }`, and per-image / per-diagram problems
+ * surface as aggregated `warnings` while the export still completes.
  */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
@@ -37,9 +27,7 @@ export interface ExportableCanvas {
     title: string;
     /** Canvas type; drives the render pipeline. */
     type: CanvasHtmlExportType;
-    /**
-     * Raw canvas source: Markdown text, code, or Excalidraw scene JSON.
-     */
+    /** Raw canvas source: Markdown text, code, or Excalidraw scene JSON. */
     content: string;
     /** Language hint for `code` canvases. */
     language?: string;
@@ -61,11 +49,9 @@ export interface ExportCanvasAsHtmlDeps {
     /** Triggers a browser download of the built document. Production: `browserDownload`. */
     triggerDownload: (filename: string, html: string) => void;
     /**
-     * Returns the self-contained KaTeX CSS (layout + inlined fonts) embedded into
-     * a markdown export so rendered math styles offline. Production:
-     * `getExportKatexCss` (extracted from the loaded app stylesheets). Optional —
-     * when absent or returning `''`, math markup ships unstyled but the export
-     * still succeeds.
+     * Returns the self-contained KaTeX CSS (layout + inlined fonts) embedded into a markdown export so rendered math
+     * styles offline. Optional — when absent or returning `''`, math markup ships unstyled but the export still
+     * succeeds.
      */
     getMathCss?: () => string;
 }
@@ -85,10 +71,8 @@ export interface ExportCanvasAsHtmlResult {
 }
 
 /**
- * Slugify a canvas title into a cross-platform-safe filename stem: lowercased,
- * every run of non-alphanumeric characters collapsed to a single dash, trimmed,
- * capped in length. Windows-illegal characters (`< > : " / \ | ? *`) and control
- * characters are removed by construction. Falls back to `canvas` when empty.
+ * Slugify a canvas title into a cross-platform-safe filename stem: lowercased, every run of non-alphanumeric
+ * characters collapsed to a single dash, trimmed, capped in length. Falls back to `canvas` when empty.
  */
 function slugifyTitle(title: string): string {
     const slug = String(title ?? '')
@@ -108,11 +92,9 @@ export function htmlExportFilename(canvas: { title: string }): string {
 /**
  * Map a collected image reference to a fetchable, same-origin URL.
  *   - an origin-relative URL (the proxy URL `/api/…`) is fetched as-is;
- *   - a remote/inline ref (should not reach here — `collectImageRefs` filters
- *     them) is returned unchanged;
- *   - anything else (a local filesystem path or a relative `.attachments/…` ref
- *     captured from `data-local-path`) is wrapped in the workspace image proxy
- *     URL so the browser can fetch it same-origin.
+ *   - a remote/inline ref (should not reach here — `collectImageRefs` filters them) is returned unchanged;
+ *   - anything else (a local filesystem path or a relative `.attachments/…` ref captured from `data-local-path`) is
+ *     wrapped in the workspace image proxy URL so the browser can fetch it same-origin.
  */
 export function refToUrl(ref: string, workspaceId: string): string {
     if (/^(data:|blob:)/i.test(ref) || /^(https?:)?\/\//i.test(ref)) return ref;
@@ -121,9 +103,8 @@ export function refToUrl(ref: string, workspaceId: string): string {
 }
 
 /**
- * Default DOM download implementation for `triggerDownload`. Blobs the document
- * as `text/html` and clicks a transient `<a download>`; browser-only, so it is
- * injected rather than called directly by the orchestrator.
+ * Default DOM download implementation for `triggerDownload`. Blobs the document as `text/html` and clicks a transient
+ * `<a download>`; browser-only, so it is injected rather than called directly by the orchestrator.
  */
 export function browserDownload(filename: string, html: string): void {
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -145,9 +126,8 @@ async function buildMarkdownDocument(
 ): Promise<string> {
     const rendered = deps.renderMarkdown(canvas.content, canvas.workspaceId);
 
-    // Layer B — collect local image refs from the rendered `<img>` tags and
-    // resolve them to inline data URIs (mermaid/code passes below never touch
-    // `<img>`, so these keys stay valid for Layer A's rewrite).
+    // Layer B — collect local image refs from the rendered `<img>` tags and resolve them to inline data URIs
+    // (mermaid/code passes below never touch `<img>`, so these keys stay valid for Layer A's rewrite).
     const refs = collectImageRefs(rendered);
     const fetchFn: AssetFetchFn = (ref) => deps.fetch(refToUrl(ref, canvas.workspaceId));
     const { assets, warnings: assetWarnings } = await resolveAssets(refs, fetchFn);
@@ -202,11 +182,7 @@ async function buildExcalidrawDocument(
     return built.html;
 }
 
-/**
- * Export a canvas to a self-contained, portable HTML file and trigger its
- * download. Returns `{ ok, html, filename, warnings }` on success, or
- * `{ ok: false, error, warnings }` for an unsupported type or a caught failure.
- */
+/** Export a canvas to a self-contained, portable HTML file and trigger its download. */
 export async function exportCanvasAsHtml(
     canvas: ExportableCanvas,
     deps: ExportCanvasAsHtmlDeps,

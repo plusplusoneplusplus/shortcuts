@@ -1,24 +1,21 @@
 /**
- * useUnifiedPanelTabs — the React face of the unified right panel's tab
- * session, for one workspace viewed from one chat selection.
+ * useUnifiedPanelTabs — the React face of the unified right panel's tab session, for one workspace viewed from one
+ * chat selection.
  *
- * `unifiedPanelTabsModel` holds the rules and `unifiedPanelStore` holds the
- * plumbing; this hook is the join. Callers get an operation-shaped API —
- * `open`, `activate`, `close`, `move` — instead of threading the previous state
- * through a model function by hand.
+ * `unifiedPanelTabsModel` holds the rules and `unifiedPanelStore` holds the plumbing; this hook is the join. Callers
+ * get an operation-shaped API — `open`, `activate`, `close`, `move` — instead of threading the previous state through
+ * a model function by hand.
  *
  * Two properties the call sites depend on:
  *
- *  - **Every action callback is referentially stable.** They are the deps of
- *    keyboard handlers and memoized strip rows. Actions never close over the
- *    rendered state; they go through the functional setter, which reads the
- *    freshest persisted value at call time, so two actions fired in one tick
- *    compose rather than the second clobbering the first.
+ *  - **Every action callback is referentially stable.** They are the deps of keyboard handlers and memoized strip
+ *    rows. Actions never close over the rendered state; they go through the functional setter, which reads the
+ *    freshest persisted value at call time, so two actions fired in one tick compose rather than the second
+ *    clobbering the first.
  *
- *  - **`chatId` selects a view, not a session.** The stored state holds every
- *    chat's tabs at once, so switching chats changes what this hook reports
- *    without touching what is stored — which is what makes chat-owned tabs come
- *    back, with their selection, when the user returns.
+ *  - **`chatId` selects a view, not a session.** The stored state holds every chat's tabs at once, so switching chats
+ *    changes what this hook reports without touching what is stored — which is what makes chat-owned tabs come back,
+ *    with their selection, when the user returns.
  */
 
 import { useCallback, useMemo, useRef } from 'react';
@@ -57,10 +54,7 @@ export interface UnifiedPanelTabsApi {
     activeId: string | null;
     /** The active tab object, or null when the panel is empty. */
     active: UnifiedPanelTab | null;
-    /**
-     * The chat's Automation tab, layered into every chat's view. Never stored;
-     * it cannot be closed or moved.
-     */
+    /** The chat's Automation tab, layered into every chat's view. Never stored; it cannot be closed or moved. */
     automationId: string | null;
 
     /** The section's replaceable preview tab, or null. See `previewTab`. */
@@ -70,19 +64,15 @@ export interface UnifiedPanelTabsApi {
     open(input: OpenUnifiedTabInput): void;
     /** Open a new tab directly after `besideId` in strip order, and select it. */
     openBeside(input: OpenUnifiedTabInput, besideId: string): void;
-    /**
-     * Open a file into this section's single preview slot — the file tree's
-     * single click. See `openPreviewTab`; the caller resolves an outgoing dirty
-     * preview first, exactly as it does before a close.
-     */
+    /** Open a file into this section's single preview slot — the file tree's single click. */
     openPreview(input: OpenUnifiedPreviewTabInput): void;
     /** Make a preview tab permanent, in place. One-way. See `promoteTab`. */
     promote(id: string): void;
     /** Show an already-visible tab. A no-op for a tab this chat cannot see. */
     activate(id: string): void;
     /**
-     * Remove a tab. Layout only: confirming a terminal kill and resolving
-     * unsaved edits belong to the caller, before this runs (AC-05).
+     * Remove a tab. Layout only: confirming a terminal kill and resolving unsaved edits belong to the caller, before
+     * this runs.
      */
     close(id: string): void;
     /** Reorder within the tab's strip section. */
@@ -102,9 +92,8 @@ export interface UnifiedPanelTabsApi {
 }
 
 /**
- * The unified panel's tab session for `workspaceId`, viewed from `chatId`
- * (null when no chat is selected). Safe to call from several components at
- * once: they share one persisted session through the store.
+ * The unified panel's tab session for `workspaceId`, viewed from `chatId` (null when no chat is selected). Safe to
+ * call from several components at once: they share one persisted session through the store.
  */
 export function useUnifiedPanelTabs(
     workspaceId: string,
@@ -123,9 +112,8 @@ export function useUnifiedPanelTabs(
     const latestAutomation = useRef(automationId);
     latestAutomation.current = automationId;
 
-    // The latest state and chat, readable from a stable callback without making
-    // that callback depend on the render. Only the pure lookups need them; the
-    // mutating actions go through the functional setter instead.
+    // The latest state and chat, readable from a stable callback without making that callback depend on the render.
+    // Only the pure lookups need them; the mutating actions go through the functional setter instead.
     const latest = useRef(state);
     latest.current = state;
     const latestChat = useRef(chatId);

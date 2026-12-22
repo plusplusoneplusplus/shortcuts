@@ -1,14 +1,10 @@
 /**
  * Ctrl/Cmd+1–9 browser-tab switching.
  *
- * Numbering follows the browser convention over the web (`browser`) tabs the
- * strip renders, in their visible order: 1–8 pick that tab and 9 the last one.
- * Each tab shows at most one hint, and only digits that reach a tab are hinted:
- * with nine or fewer tabs every tab shows its position; with more, tabs 9 to
- * n-1 show nothing and the last shows 9. Other tab kinds are never numbered.
- *
- * The platform modifier is Command on macOS and Control elsewhere; Shift,
- * Alt/AltGr and the other platform's modifier leave the key alone.
+ * Numbering follows the browser convention over the web (`browser`) tabs the strip renders, in their visible order:
+ * 1–8 pick that tab and 9 the last one. Each tab shows at most one hint, and only digits that reach a tab are hinted:
+ * with nine or fewer tabs every tab shows its position; with more, tabs 9 to n-1 show nothing and the last shows 9.
+ * Other tab kinds are never numbered.
  */
 
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';

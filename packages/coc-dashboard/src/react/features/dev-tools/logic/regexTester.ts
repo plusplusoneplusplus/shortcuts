@@ -21,10 +21,9 @@ export interface RegexMatch {
     text: string;
     captures: RegexCapture[];
     /**
-     * Named groups, straight from `match.groups`. Kept separate from
-     * `captures` because a `RegExpExecArray` gives no index→name mapping and
-     * guessing one by comparing values gets it wrong whenever two groups
-     * capture the same text.
+     * Named groups, straight from `match.groups`. Kept separate from `captures` because a `RegExpExecArray` gives no
+     * index→name mapping and guessing one by comparing values gets it wrong whenever two groups capture the same
+     * text.
      */
     named: Record<string, string | undefined>;
 }
@@ -69,9 +68,8 @@ function capturesOf(match: RegExpExecArray): RegexCapture[] {
 /**
  * Run the pattern over `subject`.
  *
- * The pattern is always executed with `g` so every match is found regardless of
- * what the user typed; a zero-length match advances `lastIndex` by hand, which
- * is what keeps `//` or `a*` from looping forever.
+ * The pattern is always executed with `g` so every match is found regardless of what the user typed; a zero-length
+ * match advances `lastIndex` by hand, which is what keeps `//` or `a*` from looping forever.
  */
 export function runRegex(pattern: string, flags: string, subject: string): RegexResult<RegexRun> {
     const compiled = compileRegex(pattern, flags.includes('g') ? flags : `${flags}g`);
@@ -95,8 +93,7 @@ export function runRegex(pattern: string, flags: string, subject: string): Regex
     const segments: RegexSegment[] = [];
     let cursor = 0;
     for (const match of matches) {
-        // A zero-length match has nothing to highlight, so it only matters for
-        // the count.
+        // A zero-length match has nothing to highlight, so it only matters for the count.
         if (match.end === match.start) continue;
         if (match.start > cursor) segments.push({ text: subject.slice(cursor, match.start), match: false });
         segments.push({ text: match.text, match: true });

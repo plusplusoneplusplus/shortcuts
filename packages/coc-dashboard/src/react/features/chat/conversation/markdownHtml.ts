@@ -52,9 +52,8 @@ function rewriteBareExcalidrawLinks(html: string): string {
 }
 
 /**
- * Pre-pass: for every ![alt](url) and [text](url) whose url is a Windows
- * absolute path, normalize backslashes to forward slashes and, if the url
- * contains whitespace, wrap it in <...> so CommonMark parses it correctly.
+ * Pre-pass: for every ![alt](url) and [text](url) whose url is a Windows absolute path, normalize backslashes to
+ * forward slashes and, if the url contains whitespace, wrap it in <...> so CommonMark parses it correctly.
  */
 export function normalizeMarkdownLinkUrls(text: string): string {
     return text.replace(
@@ -89,11 +88,7 @@ function rewriteLocalImagePaths(html: string, wsId: string): string {
     );
 }
 
-/**
- * Convert markdown to semantic HTML using `marked` for chat messages.
- * Produces proper `<h3>`, `<strong>`, `<ul>`, `<pre><code>`, etc.
- * File paths are linkified for hover previews.
- */
+/** Convert markdown to semantic HTML using `marked` for chat messages. */
 export function chatMarkdownToHtml(
     content: string,
     wsId?: string,
@@ -136,9 +131,8 @@ export function chatMarkdownToHtml(
 }
 
 /**
- * Drops a trailing Markdown link that is not closed yet (`[text`, `[text]`,
- * `[text](ur`, `![alt](im`) so a streaming reply never shows it as raw text
- * that then turns into a link. Text inside code fences or inline code is kept.
+ * Drops a trailing Markdown link that is not closed yet (`[text`, `[text]`, `[text](ur`, `![alt](im`) so a streaming
+ * reply never shows it as raw text that then turns into a link. Text inside code fences or inline code is kept.
  */
 export function holdIncompleteLink(markdown: string): string {
     const fences = markdown.split('\n').filter(line => /^[ \t]*(```|~~~)/.test(line)).length;

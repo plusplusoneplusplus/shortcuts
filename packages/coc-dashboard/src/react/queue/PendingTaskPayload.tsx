@@ -74,7 +74,6 @@ export function PendingTaskPayload({ task }: { task: any }) {
             );
         }
 
-        // Task generation
         if (ctx.taskGeneration) {
             const tg = ctx.taskGeneration;
             return (
@@ -100,7 +99,6 @@ export function PendingTaskPayload({ task }: { task: any }) {
             );
         }
 
-        // Resolve comments
         if (ctx.resolveComments) {
             const rc = ctx.resolveComments;
             const commentIds = Array.isArray(rc.commentIds) ? rc.commentIds : [];

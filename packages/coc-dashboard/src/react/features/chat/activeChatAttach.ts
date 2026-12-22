@@ -1,19 +1,13 @@
 /**
- * activeChatAttach — a tiny module-level pub/sub channel that routes a
- * selection attached from a Monaco editor ("Attach as context" pill) to the
- * chat composer open in the same repo view.
+ * activeChatAttach — a tiny module-level pub/sub channel that routes a selection attached from a Monaco editor
+ * ("Attach as context" pill) to the chat composer open in the same repo view.
  *
- * The editors (explorer preview, right-panel file tabs, diff viewer) and the
- * chat composer live in unrelated subtrees, so there is no shared React state
- * to thread the payload through. A mounted follow-up composer subscribes for
- * its workspace; the pill calls `attachSelectionToChat`, which hands the
- * payload to the most relevant subscriber for that workspace. When no chat is
- * open for the workspace the payload falls back to the new-chat composer via
- * `pushNewChatSeedContext`.
+ * The editors (explorer preview, right-panel file tabs, diff viewer) and the chat composer live in unrelated
+ * subtrees, so there is no shared React state to thread the payload through. When no chat is open for the workspace
+ * the payload falls back to the new-chat composer via `pushNewChatSeedContext`.
  *
- * Subscriptions use an opaque destination id: a local workspace id or a
- * concrete remote clone key. Callers must pass the same owner identity to
- * subscribe and attach; payload sourceWorkspaceId stays a plain workspace id.
+ * Subscriptions use an opaque destination id: a local workspace id or a concrete remote clone key. Callers must pass
+ * the same owner identity to subscribe and attach; payload sourceWorkspaceId stays a plain workspace id.
  */
 
 import type { SessionContextAttachmentDragPayload } from './sessionContextDrag';
@@ -33,11 +27,7 @@ interface Subscriber {
 // Ordered oldest → newest; the newest (or most recently bumped) wins.
 let subscribers: Subscriber[] = [];
 
-/**
- * Subscribe a chat composer for its concrete `destinationId`. Returns an
- * unsubscribe function and a `bump` function that marks this composer as the
- * most recent target (call it when the composer gains focus).
- */
+/** Subscribe a chat composer for its concrete `destinationId`. */
 export function subscribeActiveChatAttach(
     destinationId: string,
     handler: ActiveChatAttachHandler,
