@@ -159,7 +159,7 @@ describe('Desktop Preferences browser engines', () => {
         expect(screen.queryByTestId('browser-group-history')).toBeNull();
         const nav = screen.getByRole('navigation', { name: 'Browser sections' });
         expect(Array.from(nav.querySelectorAll('button')).map(b => b.textContent)).toEqual([
-            'Engine', 'Profiles & sign-ins', 'AI Browser Control', 'Pages & Previews',
+            'Engine', 'Profiles & sign-ins', 'AI Browser Control', 'Pages & search',
         ]);
         const scrollIntoView = vi.fn();
         engine.scrollIntoView = scrollIntoView;

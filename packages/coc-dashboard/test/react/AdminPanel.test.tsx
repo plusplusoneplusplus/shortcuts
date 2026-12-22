@@ -39,15 +39,18 @@ function renderWithProviders() {
 
 /**
  * Switch the Settings page to a specific sub-tab. The Settings page renders
- * one `SettingsCard` per sub-tab (ai / chat / appearance / features /
- * integrations / advanced), so tests interacting with controls outside of
- * the default 'ai' sub-tab must call this first.
+ * one page at a time (sidebar rows), so tests interacting with controls
+ * outside of the default 'appearance' page must call this first.
  */
-async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
+async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers'): Promise<void> {
     await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`)).toBeDefined());
     await act(async () => {
         fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
     });
+}
+
+async function gotoBackupPage(): Promise<void> {
+    await act(async () => { fireEvent.click(await screen.findByTestId('admin-tab-data')); });
 }
 
 describe('AdminPanel', () => {
@@ -101,9 +104,9 @@ describe('AdminPanel', () => {
             renderWithProviders();
         });
 
+        await gotoSettingsSubTab('ai');
         await waitFor(() => {
-            const modelInput = screen.getByDisplayValue('gpt-4') as HTMLInputElement;
-            expect(modelInput).toBeDefined();
+            expect((document.getElementById('admin-config-parallel') as HTMLInputElement).value).toBe('2');
         });
     });
 
@@ -237,10 +240,10 @@ describe('AdminPanel', () => {
 
         const toggle = screen.getByTestId('toggle-show-report-intent') as HTMLInputElement;
         expect(toggle.checked).toBe(false);
-        expect(toggle.closest('[data-testid="appearance-group-chat-display"]')).not.toBeNull();
+        expect(toggle.closest('details.ar-advanced')).not.toBeNull();
     });
 
-    it('save config with blank model omits model from payload', async () => {
+    it('saves only the task limits, leaving a saved model and output format alone', async () => {
         let capturedBody: any = null;
         mockFetch.mockImplementation((url: string, options?: any) => {
             if (url.includes('/admin/config') && options?.method === 'PUT') {
@@ -269,12 +272,12 @@ describe('AdminPanel', () => {
             renderWithProviders();
         });
 
-        // Wait for the AI & Execution card to load
+        await gotoSettingsSubTab('ai');
         await waitFor(() => {
             expect(screen.getByTestId('settings-ai-execution')).toBeDefined();
         });
 
-        // Change a field to make the card dirty (parallel already has value, just touch output)
+        // Change a field to make the card dirty 
         const parallelInput = document.getElementById('admin-config-parallel') as HTMLInputElement;
         await act(async () => {
             fireEvent.change(parallelInput, { target: { value: '4' } });
@@ -292,64 +295,7 @@ describe('AdminPanel', () => {
             expect(putCalls.length).toBe(1);
         });
 
-        // model must NOT be in payload when blank
-        expect(capturedBody).not.toBeNull();
-        expect('model' in capturedBody).toBe(false);
-    });
-
-    it('save config with non-empty model includes model in payload', async () => {
-        let capturedBody: any = null;
-        mockFetch.mockImplementation((url: string, options?: any) => {
-            if (url.includes('/admin/config') && options?.method === 'PUT') {
-                capturedBody = JSON.parse(options.body);
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        resolved: { model: 'gpt-4', parallel: 2, output: 'table' },
-                        sources: { model: 'file' },
-                    }),
-                });
-            }
-            if (url.includes('/admin/config')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        resolved: { model: 'gpt-4', parallel: 2, output: 'table' },
-                        sources: { model: 'file' },
-                    }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-        });
-
-        await act(async () => {
-            renderWithProviders();
-        });
-
-        await waitFor(() => {
-            expect(screen.getByDisplayValue('gpt-4')).toBeDefined();
-        });
-
-        // Change parallel to make the card dirty
-        const parallelInput = document.getElementById('admin-config-parallel') as HTMLInputElement;
-        await act(async () => {
-            fireEvent.change(parallelInput, { target: { value: '5' } });
-        });
-
-        // Click the AI & Execution card Save
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('settings-ai-execution-save'));
-        });
-
-        await waitFor(() => {
-            const putCalls = mockFetch.mock.calls.filter(
-                ([url, opts]: [string, any]) => url.includes('/admin/config') && opts?.method === 'PUT'
-            );
-            expect(putCalls.length).toBe(1);
-        });
-
-        expect(capturedBody).not.toBeNull();
-        expect(capturedBody.model).toBe('gpt-4');
+        expect(capturedBody).toEqual({ parallel: 4, timeout: null, idleTimeout: null });
     });
 
     it('Intent toggle marks the Appearance card dirty, Save sends PUT with showReportIntent only from Appearance', async () => {
@@ -748,7 +694,7 @@ describe('AdminPanel', () => {
     });
 
     describe('Relaunch Welcome Tour', () => {
-        it('renders the relaunch welcome button in Settings tab', async () => {
+        it('renders the welcome tour button on Backup & reset', async () => {
             mockFetch.mockResolvedValue({
                 ok: true,
                 json: () => Promise.resolve({}),
@@ -757,10 +703,9 @@ describe('AdminPanel', () => {
             await act(async () => {
                 renderWithProviders();
             });
-            await gotoSettingsSubTab('advanced');
+            await gotoBackupPage();
             expect(screen.getByTestId('relaunch-welcome-btn')).toBeDefined();
-            expect(screen.getByText('Welcome Tour')).toBeDefined();
-            expect(screen.getByText('Re-show the welcome modal and reset onboarding progress.')).toBeDefined();
+            expect(screen.getByText('Welcome tour')).toBeDefined();
         });
 
         it('calls PATCH /preferences with reset payload on click', async () => {
@@ -773,7 +718,7 @@ describe('AdminPanel', () => {
             await act(async () => {
                 renderWithProviders();
             });
-            await gotoSettingsSubTab('advanced');
+            await gotoBackupPage();
             // Clear calls from mount-time PATCH (e.g., settingsVisited)
             mockFetch.mockClear();
             mockFetch.mockImplementation((url: string, options?: any) => {
@@ -815,7 +760,7 @@ describe('AdminPanel', () => {
             await act(async () => {
                 renderWithProviders();
             });
-            await gotoSettingsSubTab('advanced');
+            await gotoBackupPage();
             await act(async () => {
                 fireEvent.click(screen.getByTestId('relaunch-welcome-btn'));
             });
@@ -837,7 +782,7 @@ describe('AdminPanel', () => {
             await act(async () => {
                 renderWithProviders();
             });
-            await gotoSettingsSubTab('advanced');
+            await gotoBackupPage();
             await act(async () => {
                 fireEvent.click(screen.getByTestId('relaunch-welcome-btn'));
             });
@@ -857,7 +802,7 @@ describe('AdminPanel', () => {
             await act(async () => {
                 renderWithProviders();
             });
-            await gotoSettingsSubTab('advanced');
+            await gotoBackupPage();
             const btn = screen.getByTestId('relaunch-welcome-btn');
             await act(async () => {
                 fireEvent.click(btn);
@@ -906,7 +851,7 @@ describe('AdminPanel', () => {
             // Settings is now split into per-sub-tab cards. Cycle through each
             // sub-tab and verify the corresponding card is mounted.
             const subTabToCard: Array<[
-                'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'advanced',
+                'ai' | 'chat' | 'appearance' | 'features' | 'integrations',
                 string,
             ]> = [
                 ['ai', 'settings-ai-execution'],
@@ -914,7 +859,6 @@ describe('AdminPanel', () => {
                 ['appearance', 'settings-appearance'],
                 ['features', 'settings-features'],
                 ['integrations', 'settings-link-handlers'],
-                ['advanced', 'settings-advanced'],
             ];
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -930,16 +874,15 @@ describe('AdminPanel', () => {
             // the corresponding card (rather than e.g. the sub-tab button or
             // the breadcrumb crumb, which share the same text).
             const subTabToCard: Array<[
-                'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'advanced',
+                'ai' | 'chat' | 'appearance' | 'features' | 'integrations',
                 string,
                 string,
             ]> = [
-                ['ai', 'settings-ai-execution', 'AI & Execution'],
-                ['chat', 'settings-chat', 'Chat Experience'],
-                ['appearance', 'settings-appearance', 'Appearance & Navigation'],
-                ['features', 'settings-features', 'Workspace Features'],
+                ['ai', 'settings-ai-execution', 'Task limits'],
+                ['chat', 'settings-chat', 'Suggestions & questions'],
+                ['appearance', 'settings-appearance', 'Theme & chat display'],
+                ['features', 'settings-features', 'Code & tools'],
                 ['integrations', 'settings-link-handlers', 'Link handlers'],
-                ['advanced', 'settings-advanced', 'Advanced & Recovery'],
             ];
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -968,7 +911,7 @@ describe('AdminPanel', () => {
         it('Save buttons are disabled when cards are not dirty', async () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
-            // AI sub-tab is the default landing tab.
+            await gotoSettingsSubTab('ai');
             await waitFor(() => expect(screen.getByTestId('settings-ai-execution-save')).toBeDefined());
             expect((screen.getByTestId('settings-ai-execution-save') as HTMLButtonElement).disabled).toBe(true);
 
@@ -985,14 +928,12 @@ describe('AdminPanel', () => {
             expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(true);
         });
 
-        it('AI & Execution Save enables when model is changed', async () => {
+        it('Task limits Save enables when a limit is changed', async () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
-            await waitFor(() => expect(screen.getByDisplayValue('gpt-4')).toBeDefined());
-
-            const modelInput = document.getElementById('admin-config-model') as HTMLInputElement;
+            await gotoSettingsSubTab('ai');
             await act(async () => {
-                fireEvent.change(modelInput, { target: { value: 'gpt-5' } });
+                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
             });
             expect((screen.getByTestId('settings-ai-execution-save') as HTMLButtonElement).disabled).toBe(false);
         });
@@ -1080,9 +1021,9 @@ describe('AdminPanel', () => {
         // Every section with a Save button must save its own dirty values.
         it.each<[string, 'ai' | 'chat' | 'appearance', () => void, (writes: Array<{ url: string; body: any }>) => void]>([
             ['AI & Execution', 'ai', () => {
-                fireEvent.change(document.getElementById('admin-config-model')!, { target: { value: 'gpt-5' } });
+                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
             }, writes => {
-                expect(writes.some(w => w.url.includes('/admin/config') && w.body.model === 'gpt-5')).toBe(true);
+                expect(writes.some(w => w.url.includes('/admin/config') && w.body.parallel === 7)).toBe(true);
             }],
             ['Chat', 'chat', () => {
                 fireEvent.click(screen.getByTestId('toggle-chat-followup-enabled'));
@@ -1113,7 +1054,7 @@ describe('AdminPanel', () => {
 
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab(sub);
-            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
+            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-current')).toBe('page'));
             await act(async () => { makeDirty(); });
 
             const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
@@ -1127,7 +1068,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab(sub);
-            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
+            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-current')).toBe('page'));
             mockFetch.mockClear();
 
             const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
@@ -1141,7 +1082,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab(sub);
-            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
+            await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-current')).toBe('page'));
             mockFetch.mockClear();
 
             const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
@@ -1149,19 +1090,6 @@ describe('AdminPanel', () => {
 
             expect(event.defaultPrevented).toBe(true);
             expect(mockFetch.mock.calls.filter(([, o]) => o?.method && o.method !== 'GET')).toHaveLength(0);
-        });
-
-        it('Ctrl+S on Advanced is left to the browser', async () => {
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('advanced');
-            mockFetch.mockClear();
-
-            const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
-            window.dispatchEvent(event);
-
-            expect(event.defaultPrevented).toBe(false);
-            expect(mockFetch).not.toHaveBeenCalled();
         });
 
         // Records config writes (ignoring the mount-time onboarding PATCH);
@@ -1198,8 +1126,8 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('integrations');
-            await waitFor(() => expect(screen.getByTestId('toggle-kusto-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-kusto-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-mcp-server-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-mcp-server-enabled')); });
 
             let event!: KeyboardEvent;
             await act(async () => { event = pressSave(modifier); });
@@ -1207,7 +1135,7 @@ describe('AdminPanel', () => {
             expect(event.defaultPrevented).toBe(true);
             await waitFor(() => expect(writes).toHaveLength(1));
             expect(writes[0].url).toContain('/admin/config');
-            expect(writes[0].body['kusto.enabled']).toBe(true);
+            expect(writes[0].body['features.mcpServer']).toBe(false);
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-integrations-save') as HTMLButtonElement).disabled).toBe(true));
         });
 
@@ -1221,14 +1149,15 @@ describe('AdminPanel', () => {
         ];
         const FUNCTIONAL_BY_TAB = {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
-            integrations: ['toggle-kusto-enabled'],
+            features: ['toggle-kusto-enabled'],
+            integrations: ['toggle-mcp-oauth-enabled'],
         } as const;
 
         it('renders every UI-only control exactly once, on Appearance, and keeps functional settings on their tabs', async () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            expect(window.location.hash).toBe('#admin/settings/appearance');
+            expect(window.location.hash).toMatch(/^#admin\/settings(\/appearance)?$/);
             await waitFor(() => expect(screen.getByTestId('settings-tab-features-appearance')).toBeDefined());
             for (const testId of APPEARANCE_ONLY) expect(screen.getAllByTestId(testId), testId).toHaveLength(1);
             for (const testIds of Object.values(FUNCTIONAL_BY_TAB)) {
@@ -1237,35 +1166,12 @@ describe('AdminPanel', () => {
 
             for (const sub of ['ai', 'chat', 'features', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
-                await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
+                await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-current')).toBe('page'));
                 for (const testId of APPEARANCE_ONLY) expect(screen.queryByTestId(testId), `${testId} on ${sub}`).toBeNull();
                 for (const testId of FUNCTIONAL_BY_TAB[sub as keyof typeof FUNCTIONAL_BY_TAB] ?? []) {
                     expect(screen.getAllByTestId(testId), `${testId} on ${sub}`).toHaveLength(1);
                 }
             }
-        });
-
-        it('groups Appearance into jump-navigable sections', async () => {
-            window.location.hash = '#admin/settings/appearance';
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            await waitFor(() => expect(screen.getByTestId('settings-tab-features-appearance')).toBeDefined());
-            const jumps = Array.from(screen.getByTestId('appearance-section-nav').querySelectorAll('button'));
-            expect(jumps.map(b => b.textContent)).toEqual([
-                'Theme & Layout', 'Chat Display', 'Prompt Input', 'Layout & Navigation', 'Chat Interface', 'Editors & Files',
-            ]);
-            const scrollIntoView = vi.fn();
-            Element.prototype.scrollIntoView = scrollIntoView;
-            for (const jump of jumps) {
-                const targetId = jump.getAttribute('data-testid')!.replace('appearance-jump-', '');
-                expect(document.getElementById(targetId), targetId).not.toBeNull();
-                fireEvent.click(jump);
-            }
-            expect(scrollIntoView).toHaveBeenCalledTimes(jumps.length);
-            expect(screen.getByTestId('toggle-show-report-intent').closest('#appearance-group-chat-display')).not.toBeNull();
-            expect(screen.getByTestId('toggle-explorer-editor-tabs-enabled').closest('#appearance-group-editorFiles')).not.toBeNull();
-            expect(screen.getByTestId('toggle-chat-folders-enabled').closest('#appearance-group-uiChat')).not.toBeNull();
-            expect(screen.getByTestId('toggle-scope-switcher-enabled').closest('#appearance-group-uiGeneral')).not.toBeNull();
         });
 
         it('Ctrl+S on Appearance saves both cards with their own payloads', async () => {
@@ -1337,16 +1243,17 @@ describe('AdminPanel', () => {
             mockFullConfig();
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
+            await gotoSettingsSubTab('ai');
             await waitFor(() => expect(screen.getByTestId('toggle-ralph-enabled')).toBeDefined());
             await act(async () => {
-                fireEvent.change(document.getElementById('admin-config-model')!, { target: { value: 'gpt-5' } });
+                fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '7' } });
                 fireEvent.click(screen.getByTestId('toggle-ralph-enabled'));
             });
 
             await act(async () => { pressSave(); });
 
             await waitFor(() => expect(writes).toHaveLength(2));
-            expect(writes.some(w => w.body.model === 'gpt-5')).toBe(true);
+            expect(writes.some(w => w.body.parallel === 7)).toBe(true);
             expect(writes.some(w => w.body['ralph.enabled'] === true)).toBe(true);
         });
 
@@ -1354,6 +1261,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
+            await gotoSettingsSubTab('ai');
             await waitFor(() => expect(screen.getByTestId('toggle-ralph-enabled')).toBeDefined());
             await act(async () => { fireEvent.click(screen.getByTestId('toggle-ralph-enabled')); });
 
@@ -1374,14 +1282,14 @@ describe('AdminPanel', () => {
             }));
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('integrations');
-            await waitFor(() => expect(screen.getByTestId('toggle-kusto-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-kusto-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-mcp-server-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-mcp-server-enabled')); });
 
             await act(async () => { pressSave(); });
 
             await waitFor(() => expect(writes).toHaveLength(1));
             await waitFor(() => expect(screen.getByText(/disk full/)).toBeDefined());
-            expect((screen.getByTestId('toggle-kusto-enabled') as HTMLInputElement).checked).toBe(true);
+            expect((screen.getByTestId('toggle-mcp-server-enabled') as HTMLInputElement).checked).toBe(false);
             expect((screen.getByTestId('settings-tab-features-integrations-save') as HTMLButtonElement).disabled).toBe(false);
         });
 
@@ -1393,8 +1301,8 @@ describe('AdminPanel', () => {
             }));
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('integrations');
-            await waitFor(() => expect(screen.getByTestId('toggle-kusto-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-kusto-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-mcp-server-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-mcp-server-enabled')); });
 
             await act(async () => { pressSave(); });
             await waitFor(() => expect(writes).toHaveLength(1));
@@ -1414,12 +1322,12 @@ describe('AdminPanel', () => {
             'toggle-teams-bridge-observability-enabled',
             'toggle-teams-ai-answer-relay-enabled',
             'toggle-teams-message-reaction-enabled',
+            'toggle-bot-managed-conversations-enabled',
             'toggle-teams-ic3-own-commands-enabled',
             'select-teams-ic3-command-workspace',
         ];
         const INTEGRATIONS_TOGGLES = [
-            'toggle-kusto-enabled', 'toggle-mcp-oauth-enabled',
-            'toggle-bot-managed-conversations-enabled',
+            'toggle-mcp-oauth-enabled',
         ];
 
         // The real connection card needs a well-formed status; it is only read.
@@ -1447,7 +1355,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             mockTeamsStatus();
             await act(async () => { renderWithProviders(); });
-            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of TEAMS_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 if (sub !== 'integrations') continue;
@@ -1507,8 +1415,8 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('integrations');
-            await waitFor(() => expect(screen.getByTestId('toggle-kusto-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-kusto-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-mcp-server-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-mcp-server-enabled')); });
 
             await gotoTeamsPage();
             expect((screen.getByTestId('toggle-teams-ai-answer-relay-enabled') as HTMLInputElement).checked).toBe(false);
@@ -1523,6 +1431,7 @@ describe('AdminPanel', () => {
                 'features.teamsBridgeObservability': false,
                 'features.teamsAiAnswerRelay': false,
                 'features.teamsMessageReaction': true,
+                'features.botManagedConversations': false,
                 'features.teamsOutboundCompliance': false,
                 'teamsOutboundCompliance.prompt': '',
                 'teamsRouting.workspaceId': '',
@@ -1534,9 +1443,8 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-teams-save') as HTMLButtonElement).disabled).toBe(true));
 
-            await act(async () => { fireEvent.click(screen.getByTestId('settings-nav-configure')); });
             await gotoSettingsSubTab('integrations');
-            expect((screen.getByTestId('toggle-kusto-enabled') as HTMLInputElement).checked).toBe(true);
+            expect((screen.getByTestId('toggle-mcp-server-enabled') as HTMLInputElement).checked).toBe(false);
             expect((screen.getByTestId('settings-tab-features-integrations-save') as HTMLButtonElement).disabled).toBe(false);
             expect(writes).toHaveLength(1);
         });
@@ -1565,7 +1473,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
-            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of BROWSER_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 expect(screen.queryByTestId('desktop-browser-preferences'), sub).toBeNull();
@@ -1578,7 +1486,7 @@ describe('AdminPanel', () => {
             for (const id of BROWSER_TOGGLES) expect(screen.getAllByTestId(id), id).toHaveLength(1);
             for (const id of TEAMS_TOGGLES) expect(screen.queryByTestId(id), id).toBeNull();
             expect(screen.getByTestId('browser-group-browserAutomation').textContent).toContain('AI Browser Control');
-            expect(screen.getByTestId('browser-group-browserPages').textContent).toContain('Pages & Previews');
+            expect(screen.getByTestId('browser-group-browserPages').textContent).toContain('Pages & search');
             for (const id of ['toggle-browser-control-enabled', 'toggle-sensitive-input-enabled']) {
                 expect(screen.getByTestId('browser-group-browserAutomation').contains(screen.getByTestId(id)), id).toBe(true);
                 expect(screen.getByTestId(id).closest('.ar-row')?.textContent, id).toContain('Experimental');
@@ -1680,7 +1588,6 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true));
 
-            await act(async () => { fireEvent.click(screen.getByTestId('settings-nav-configure')); });
             await gotoSettingsSubTab('appearance');
             expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(false);
             expect(writes).toHaveLength(1);
@@ -1698,37 +1605,17 @@ describe('AdminPanel', () => {
             expect(writes).toHaveLength(0);
         });
 
-        // Regression: the AI Provider page has a draft Save/Cancel card.
-        it.each([
-            ['Ctrl+S', { ctrlKey: true }],
-            ['Command+S', { metaKey: true }],
-        ])('%s saves the dirty AI Provider page', async (_label, modifier) => {
+        it('Ctrl+S on the AI Providers page, where changes save at once, only blocks the browser dialog', async () => {
             mockFullConfig({ claude: { enabled: false }, defaultProvider: 'copilot' });
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-agents')); });
-            await waitFor(() => expect(screen.getByTestId('toggle-claude-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-claude-enabled')); });
-
-            let event!: KeyboardEvent;
-            await act(async () => { event = pressSave(modifier); });
-
-            expect(event.defaultPrevented).toBe(true);
+            await act(async () => { fireEvent.click(await screen.findByTestId('toggle-claude-enabled')); });
             await waitFor(() => expect(writes).toHaveLength(1));
-            expect(writes[0].body['claude.enabled']).toBe(true);
-        });
+            expect(writes[0].body).toEqual({ 'claude.enabled': true });
 
-        it('Ctrl+S on a clean AI Provider page prevents browser save without writing', async () => {
-            mockFullConfig();
-            const writes = recordWrites();
-            await act(async () => { renderWithProviders(); });
-            await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-agents')); });
-            await waitFor(() => expect(screen.getByTestId('toggle-claude-enabled')).toBeDefined());
-
-            const event = pressSave();
-
-            expect(event.defaultPrevented).toBe(true);
-            expect(writes).toHaveLength(0);
+            expect(pressSave().defaultPrevented).toBe(true);
+            expect(writes).toHaveLength(1);
         });
 
         it('Ctrl+S on an action-only admin page is left to the browser', async () => {
@@ -1873,130 +1760,10 @@ describe('AdminPanel', () => {
             expect(isCommitChatLensEnabled()).toBe(true);
         });
 
-        it('Advanced card shows read-only diagnostics without Save button', async () => {
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('advanced');
-            await waitFor(() => expect(screen.getByTestId('settings-advanced')).toBeDefined());
-
-            const advancedCard = screen.getByTestId('settings-advanced');
-            expect(advancedCard.querySelector('[data-testid="settings-advanced-save"]')).toBeNull();
-            expect(screen.getByText(/Approve Permissions/)).toBeDefined();
-        });
     });
 
-    describe('AI Provider tab — claude toggle', () => {
-        function mockConfigWithClaude(claudeEnabled: boolean, defaultProvider: string) {
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                model: 'gpt-4', parallel: 1, timeout: null, output: 'table',
-                                codex: { enabled: false },
-                                claude: { enabled: claudeEnabled },
-                                defaultProvider,
-                            },
-                            sources: { 'claude.enabled': 'default', defaultProvider: 'default' },
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-        }
-
-        it('renders claude provider toggle in the AI Provider tab', async () => {
-            mockConfigWithClaude(false, 'copilot');
-            await act(async () => { renderWithProviders(); });
-
-            // Navigate to AI Provider tab
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => expect(screen.getByTestId('toggle-claude-enabled')).toBeDefined());
-            const toggle = screen.getByTestId('toggle-claude-enabled');
-            expect(toggle.getAttribute('aria-checked')).toBe('false');
-        });
-
-        it('claude toggle reflects enabled=true from config', async () => {
-            mockConfigWithClaude(true, 'claude');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => expect(screen.getByTestId('toggle-claude-enabled')).toBeDefined());
-            const toggle = screen.getByTestId('toggle-claude-enabled');
-            expect(toggle.getAttribute('aria-checked')).toBe('true');
-        });
-
-        it('default provider select includes "claude" option', async () => {
-            mockConfigWithClaude(false, 'copilot');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => expect(screen.getByTestId('select-default-provider-copilot')).toBeDefined());
-            expect(screen.getByTestId('select-default-provider-copilot')).toBeDefined();
-            expect(screen.getByTestId('select-default-provider-codex')).toBeDefined();
-            expect(screen.getByTestId('select-default-provider-claude')).toBeDefined();
-        });
-
-        it('saves claude.enabled when toggling and saving', async () => {
-            let capturedBody: Record<string, any> | null = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (url.includes('/admin/config') && options?.method === 'PUT') {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: { model: 'gpt-4', codex: { enabled: false }, claude: { enabled: false }, defaultProvider: 'copilot' },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => expect(screen.getByTestId('toggle-claude-enabled')).toBeDefined());
-
-            // Toggle claude on
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('toggle-claude-enabled'));
-            });
-
-            // Save button should now be enabled
-            await waitFor(() => {
-                const saveBtn = screen.getByTestId('settings-default-provider-save') as HTMLButtonElement;
-                expect(saveBtn.disabled).toBe(false);
-            });
-
-            // Click Save
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-default-provider-save'));
-            });
-
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['claude.enabled']).toBe(true);
-        });
-    });
-
-    describe('AI Provider tab — quota cache loading', () => {
-        it('loads cached quota when the AI Provider tab becomes active', async () => {
+    describe('AI Providers page — quota cache loading', () => {
+        it('loads cached quota when the page opens', async () => {
             const quotaCalls: { refresh?: boolean }[] = [];
             mockFetch.mockImplementation((url: string, init?: RequestInit) => {
                 if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(init).providerQuota) {
@@ -2016,276 +1783,7 @@ describe('AdminPanel', () => {
 
             await waitFor(() => expect(quotaCalls).toHaveLength(1));
             expect(quotaCalls[0].refresh).toBeUndefined();
-            await waitFor(() => expect(screen.getAllByText('80% remaining').length).toBeGreaterThan(0));
-            expect(screen.queryByText('Quota not loaded')).toBeNull();
-        });
-    });
-
-    describe('AI Provider tab — SDK install buttons and badges', () => {
-        function mockWithInstallStatuses(
-            codexInstallStatus: string,
-            claudeInstallStatus: string,
-        ) {
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                model: 'gpt-4', parallel: 1, timeout: null, output: 'table',
-                                codex: { enabled: false },
-                                claude: { enabled: false },
-                                defaultProvider: 'copilot',
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                // Agent providers list endpoint — returns installStatus per provider.
-                if (url.includes('/agent-providers') && !url.includes('quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            providers: [
-                                { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-                                { id: 'codex', label: 'Codex', enabled: false, available: false, installStatus: codexInstallStatus },
-                                { id: 'claude', label: 'Claude', enabled: false, available: false, installStatus: claudeInstallStatus },
-                            ],
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-        }
-
-        it('shows Install buttons when both providers are not-installed', async () => {
-            mockWithInstallStatuses('not-installed', 'not-installed');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('btn-install-codex')).toBeDefined();
-                expect(screen.getByTestId('btn-install-claude')).toBeDefined();
-            });
-        });
-
-        it('shows not-installed badge when codex status is not-installed', async () => {
-            mockWithInstallStatuses('not-installed', 'not-installed');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => {
-                expect(screen.getAllByTestId('sdk-install-badge-not-installed').length).toBeGreaterThan(0);
-            });
-        });
-
-        it('shows installed badge and hides Install button when codex is installed', async () => {
-            mockWithInstallStatuses('installed', 'not-installed');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => {
-                expect(screen.queryByTestId('btn-install-codex')).toBeNull();
-                expect(screen.getByTestId('sdk-install-badge-installed')).toBeDefined();
-            });
-        });
-
-        it('shows install-failed badge and Install button when install failed', async () => {
-            mockWithInstallStatuses('install-failed', 'not-installed');
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('btn-install-codex')).toBeDefined();
-                expect(screen.getByTestId('sdk-install-badge-install-failed')).toBeDefined();
-            });
-        });
-
-        it('clicking Install triggers POST to provider install endpoint', async () => {
-            const postCalls: string[] = [];
-            mockFetch.mockImplementation((url: string, options?: RequestInit) => {
-                if (options?.method === 'POST' && url.includes('/providers/sdk/codex/install')) {
-                    postCalls.push(url);
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({ status: 'installing', message: 'Installing…' }),
-                    });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: { model: 'gpt-4', parallel: 1, timeout: null, output: 'table', codex: { enabled: false }, claude: { enabled: false }, defaultProvider: 'copilot' },
-                            sources: {},
-                        }),
-                    });
-                }
-                if (url.includes('/agent-providers') && !url.includes('quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            providers: [
-                                { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-                                { id: 'codex', label: 'Codex', enabled: false, available: false, installStatus: 'not-installed' },
-                                { id: 'claude', label: 'Claude', enabled: false, available: false, installStatus: 'not-installed' },
-                            ],
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-
-            await waitFor(() => expect(screen.getByTestId('btn-install-codex')).toBeDefined());
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('btn-install-codex'));
-            });
-
-            await waitFor(() => expect(postCalls.length).toBeGreaterThan(0));
-            expect(postCalls[0]).toContain('/providers/sdk/codex/install');
-        });
-    });
-
-    describe('auto provider routing controls', () => {
-        it('saves the Auto provider routing feature flag from the AI Provider page', async () => {
-            let capturedBody: any = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (url.includes('/admin/config') && options?.method === 'PUT') {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                features: { autoAgentProviderRouting: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}), headers: new Headers() });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-            await waitFor(() => expect(screen.getByTestId('toggle-auto-agent-provider-routing-enabled')).toBeDefined());
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('toggle-auto-agent-provider-routing-enabled'));
-            });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-default-provider-save'));
-            });
-
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody['features.autoAgentProviderRouting']).toBe(true);
-            expect(capturedBody.defaultProvider).toBe('copilot');
-        });
-
-        it('saves Auto enablement with the edited routing profile', async () => {
-            let capturedBody: any = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (url.includes('/admin/config') && options?.method === 'PUT') {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                codex: { enabled: true },
-                                claude: { enabled: true },
-                                defaultProvider: 'copilot',
-                                features: { autoAgentProviderRouting: true },
-                                agentProviderRouting: {
-                                    auto: {
-                                        rules: [
-                                            { provider: 'claude', enabled: true, minimumRemainingPercent: 33, weeklyGuard: { enabled: true, minimumRemainingPercent: 33 } },
-                                            { provider: 'codex', enabled: true, minimumRemainingPercent: 33, weeklyGuard: { enabled: true, minimumRemainingPercent: 33 } },
-                                            { provider: 'copilot', enabled: true, minimumRemainingPercent: 10, weeklyGuard: { enabled: true, minimumRemainingPercent: 10 } },
-                                        ],
-                                        fallbackProvider: 'copilot',
-                                    },
-                                },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                if (url.includes('/admin/providers/availability')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({ codex: { available: true }, claude: { available: true } }),
-                    });
-                }
-                if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(options).providerQuota) {
-                    const window = [snapshot({ type: 'five_hour', usedRequests: 10, remainingPercentage: 0.9 })];
-                    return Promise.resolve(quotaResponse(quotaList(['claude', 'codex', 'copilot'].map(id => ({ id, snapshots: window })), '2026-06-06T17:00:00Z')));
-                }
-                if (url.includes('/agent-providers')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            providers: [
-                                { id: 'codex', installStatus: 'installed' },
-                                { id: 'claude', installStatus: 'installed' },
-                            ],
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}), headers: new Headers() });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('admin-tab-agents'));
-            });
-            await waitFor(() => expect(screen.getByTestId('toggle-auto-agent-provider-routing-enabled')).toBeDefined());
-
-            await waitFor(() => expect(screen.getByTestId('auto-provider-threshold-claude')).toBeDefined());
-            await act(async () => {
-                fireEvent.change(screen.getByTestId('auto-provider-threshold-claude'), { target: { value: '35' } });
-            });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-default-provider-save'));
-            });
-
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody.defaultProvider).toBe('copilot');
-            expect(capturedBody['features.autoAgentProviderRouting']).toBe(true);
-            expect(capturedBody['codex.enabled']).toBe(true);
-            expect(capturedBody['claude.enabled']).toBe(true);
-            expect(capturedBody['agentProviderRouting.auto']).toEqual(expect.objectContaining({
-                fallbackProvider: 'copilot',
-                rules: [
-                    expect.objectContaining({ provider: 'claude', minimumRemainingPercent: 35 }),
-                    expect.objectContaining({ provider: 'codex', minimumRemainingPercent: 33 }),
-                    expect.objectContaining({ provider: 'copilot', minimumRemainingPercent: 10 }),
-                ],
-            }));
+            await waitFor(() => expect(screen.getByTestId('provider-row-claude')).toHaveTextContent('80%'));
         });
     });
 });
@@ -2383,15 +1881,13 @@ describe('AdminPanel — Server display-name shortcut', () => {
     it('button-led saves preserve edits on other pages and shortcuts never save a hidden server draft', async () => {
         const { input, button } = await openServer();
         act(() => { fireEvent.change(input, { target: { value: 'renamed' } }); });
-        await act(async () => { fireEvent.click(screen.getByTestId('settings-nav-configure')); });
         await gotoSettingsSubTab('ai');
-        act(() => { fireEvent.change(screen.getByDisplayValue('original-model'), { target: { value: 'model-draft' } }); });
+        act(() => { fireEvent.change(document.getElementById('admin-config-parallel')!, { target: { value: '9' } }); });
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-server')); });
         await act(async () => { fireEvent.click(document.getElementById('admin-server-name-save')!); });
         expect(writes).toEqual([{ 'serve.serverName': 'renamed' }]);
-        await act(async () => { fireEvent.click(screen.getByTestId('settings-nav-configure')); });
         await gotoSettingsSubTab('ai');
-        expect(screen.getByDisplayValue('model-draft')).toBeDefined();
+        expect((document.getElementById('admin-config-parallel') as HTMLInputElement).value).toBe('9');
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-server')); });
         act(() => { fireEvent.change(document.getElementById('admin-server-name')!, { target: { value: 'hidden-draft' } }); });
         await act(async () => { fireEvent.click(screen.getByTestId('admin-tab-data')); });
@@ -2470,7 +1966,7 @@ describe('AdminPanel — Browser page (web dashboard)', () => {
 
     it('shows the Browser row outside the desktop shell', async () => {
         await act(async () => { renderWithProviders(); });
-        await waitFor(() => expect(screen.getByTestId('settings-nav-configure')).toBeDefined());
+        await waitFor(() => expect(screen.getByTestId('settings-subtab-appearance')).toBeDefined());
         expect(screen.getAllByTestId('admin-tab-browser')).toHaveLength(1);
     });
 

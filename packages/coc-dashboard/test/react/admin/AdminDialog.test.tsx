@@ -176,7 +176,7 @@ describe('AdminDialog borderless frame', () => {
 
 
 it('opening tier configuration does not write onboarding or configuration settings', async () => {
-    window.location.hash = '#admin/agents?section=effort-tiers&provider=codex';
+    window.location.hash = '#admin/models?section=effort-tiers&provider=codex';
     const fetchMock = vi.mocked(fetch);
     const view = renderWithProviders(<AdminDialog open onClose={vi.fn()} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());

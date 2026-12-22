@@ -372,7 +372,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                             onClick={() => setOpen(false)}
                             data-testid="agent-provider-quota-admin-link"
                         >
-                            Admin → AI Providers
+                            Admin → AI providers
                         </a>
                     </div>
                 </div>,
