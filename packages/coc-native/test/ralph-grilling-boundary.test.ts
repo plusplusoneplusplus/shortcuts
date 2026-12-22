@@ -59,8 +59,15 @@ function subst(text: string, root: string, json: boolean): string {
 
 function scrub(text: string, root: string): string {
     const goal = goalFile(root);
-    return text.split(esc(goal)).join(GOAL).split(goal).join(GOAL)
-        .split(esc(root)).join('<root>').split(root).join('<root>').replace(UUID, '<uuid>');
+    let out = text.split(esc(goal)).join(GOAL).split(goal).join(GOAL)
+        .split(esc(root)).join('<root>').split(root).join('<root>');
+    if (process.platform === 'win32') {
+        // The golden was recorded on POSIX: Windows spells the same paths with
+        // backslashes, and prompts spell the root with forward slashes.
+        const slashed = root.replace(/\\/g, '/');
+        out = out.split(slashed).join('<root>').replace(/\\\\/g, '/').replace(/\\/g, '/');
+    }
+    return out.replace(UUID, '<uuid>');
 }
 
 function seed(root: string, files: any[]): void {
@@ -101,6 +108,11 @@ async function outcome(root: string, run: () => Promise<unknown>): Promise<{ res
 }
 
 function expectError(actual: any, expected: any, name: string): void {
+    if (process.platform === 'win32' && expected.code === 'EISDIR' && actual?.code === 'EPERM') {
+        // Windows reports renaming onto a directory as EPERM (so did Node's fs).
+        expect(actual.name, name).toBe(expected.name);
+        return;
+    }
     expect(actual, name).toEqual({ ...expected, message: expected.message.replace(UUID, '<uuid>') });
 }
 
