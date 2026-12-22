@@ -83,6 +83,7 @@ mod task;
 mod task_group_store;
 mod transcripts;
 mod usage_cost;
+mod voice;
 mod warm_scopes;
 mod watch;
 mod workspace_execution;

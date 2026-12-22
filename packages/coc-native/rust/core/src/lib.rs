@@ -68,5 +68,6 @@ pub mod symbol_index;
 pub mod tool_result;
 pub mod transcripts;
 pub mod usage_cost;
+pub mod voice;
 pub mod warm_scopes;
 pub mod watch;
