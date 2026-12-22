@@ -32,7 +32,7 @@ export type CommentTarget = Message<"coc.v1.CommentTarget"> & {
   projectId: string;
 
   /**
-   * file, diff, note or artifact.
+   * file, diff, note, artifact or page.
    *
    * @generated from field: string kind = 3;
    */
@@ -440,8 +440,8 @@ export const CommentViewSchema: GenEnum<CommentView> = /*@__PURE__*/
 
 /**
  * CommentService covers review comments on every kind of target: task files
- * ("file"), diffs ("diff"), notes ("note") and artifacts ("artifact"). A
- * target is (kind, key) in one repo or project; key is the target's own id (a
+ * ("file"), diffs ("diff"), notes ("note"), artifacts ("artifact") and web pages
+ * in CoC's browser ("page", keyed by chat id). A target is (kind, key) in one repo or project; key is the target's own id (a
  * task file path, a diff storage key, a note path...). Some kinds take extra
  * target parameters (a note's root) in params. A reply is a comment whose
  * parent_id is set.
@@ -508,7 +508,8 @@ export const CommentService: GenService<{
   },
   /**
    * ResolveComments starts a Resolve with AI chat for open comments: the
-   * one action, since it starts a chat rather than changing comments.
+   * one action, since it starts a chat rather than changing comments. For
+   * "page" it sends the open comments to their own chat and marks them sent.
    *
    * @generated from rpc coc.v1.CommentService.ResolveComments
    */

@@ -298,7 +298,7 @@ describe('BrowserAnnotationTab document transport', () => {
             Object.defineProperty(root, 'elementFromPoint', { configurable: true, value: () => root.querySelector('.save') });
             root.querySelector('.save')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
             await f.tab.poll();
-            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Exact selected element', selection }]);
+            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Exact selected element', selection, scroll: { x: 0, y: 0 } }]);
             const click = (element: Element) => {
                 Object.defineProperty(root, 'elementFromPoint', { configurable: true, value: () => element });
                 element.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
@@ -308,7 +308,7 @@ describe('BrowserAnnotationTab document transport', () => {
             click(root.querySelector('.save')!);
             await f.tab.poll();
             expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1,
-                comment: 'Revised comment', selection: { ...selection, immediate: false } }]);
+                comment: 'Revised comment', selection: { ...selection, immediate: false }, scroll: { x: 0, y: 0 } }]);
             click(root.querySelector('.pin')!); click(root.querySelector('.delete')!);
             await f.tab.poll();
             expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'delete', id: '1' }]);
@@ -487,7 +487,7 @@ describe('BrowserAnnotationTab document transport', () => {
             expect(f.view.captureAnnotation).toHaveBeenCalledExactlyOnceWith(selection.rect, selection.page.viewport);
             click('.save');
             await f.tab.poll();
-            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Save quickly', selection }]);
+            expect(f.sink.events).toHaveBeenLastCalledWith([{ type: 'comment', id: '1', number: 1, comment: 'Save quickly', selection, scroll: { x: 0, y: 0 } }]);
             click('.pin'); root.querySelector('textarea')!.value = 'Edit without recapture'; click('.save');
             await f.tab.poll();
             expect(f.view.captureAnnotation).toHaveBeenCalledTimes(1);

@@ -10,7 +10,7 @@ import { dispatchClickOnce, ClickOnceError, type ClickOncePolicy } from './brows
 import { validateHtmlPagePath, type HtmlPageBounds } from './html-page-policy';
 import type { BrowserHistoryStore } from './browser-history';
 import { BrowserHumanTakeover } from './browser-human-takeover';
-import { BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, type BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, showBrowserPins, type BrowserControlPage, type BrowserPinsCommand, type BrowserPinsReport } from '@plusplusoneplusplus/coc/browser-control';
 import { withRichClipboard, type RichClipboard } from './browser-rich-clipboard';
 import { BrowserDemoRecorders } from './browser-demo-recorder';
 import { BrowserAnnotationTab, type BrowserAnnotationEndReason, type BrowserAnnotationTabSink } from './browser-annotation-tab';
@@ -208,6 +208,17 @@ export class BrowserHostManager {
     removeAnnotation(ownerId: number, viewId: unknown, sessionKey: unknown, id: string): Promise<void> {
         const annotation = this.annotationEntry(ownerId, viewId, sessionKey).annotation;
         return annotation && !annotation.stopped ? annotation.tab.remove(id) : Promise.resolve();
+    }
+
+    /** Draw saved comments on a loaded web page; quietly nothing on any other page. */
+    async showPins(ownerId: number, viewId: unknown, sessionKey: unknown, command: BrowserPinsCommand): Promise<BrowserPinsReport> {
+        const entry = this.annotationEntry(ownerId, viewId, sessionKey);
+        const none = { gone: [], clicked: [] };
+        const state = entry.view?.snapshot();
+        if (!entry.view?.control || entry.sourceKind !== 'url' || !state || state.loading || state.error
+            || !validateBrowserUrl(state.url).ok || this.options.isAppUrl?.(state.url)) return none;
+        await entry.view.waitForControlReady?.(AbortSignal.timeout(2_000));
+        return showBrowserPins(entry.view.control, command);
     }
 
     /** Live owner/server policy, independent of AI browser-control availability. */

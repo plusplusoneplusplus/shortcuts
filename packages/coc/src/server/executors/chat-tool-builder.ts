@@ -19,6 +19,7 @@ import { createChecklistTool } from '../llm-tools/checklist-tool';
 import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-script-tools';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
+import { createReplyPageCommentTool } from '../llm-tools/page-comment-tools';
 import {
     applyLlmToolPreferences,
     buildAskUserAddon,
@@ -230,6 +231,14 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
                 ...(options.canvasToolsEnabled !== undefined ? { enabled: options.canvasToolsEnabled } : {}),
             },
         ));
+    }
+
+    // Always offered, so a comment sent into a running turn can be answered in it.
+    if (options.includeCanvasTools !== false && options.dataDir && options.workspaceId && options.processId
+        && resolveConfig(path.join(options.dataDir, CONFIG_FILE_NAME)).browserControl.annotationEnabled !== false) {
+        addons.push({ tools: [createReplyPageCommentTool({
+            dataDir: options.dataDir, workspaceId: options.workspaceId, processId: options.processId,
+        })], suffix: '' });
     }
 
     if (options.canvasExtensionRuntime && options.dataDir && options.workspaceId && options.processId) {

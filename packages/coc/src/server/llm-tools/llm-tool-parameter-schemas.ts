@@ -260,6 +260,15 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['artifactId', 'commentId', 'text'],
     },
+    reply_page_comment: {
+        type: 'object',
+        properties: {
+            commentId: { type: 'string' },
+            text: { type: 'string' },
+            fixed: { type: 'boolean' },
+        },
+        required: ['commentId', 'text'],
+    },
     read_canvas: {
         type: 'object',
         properties: {

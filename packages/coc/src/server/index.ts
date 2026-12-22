@@ -119,6 +119,7 @@ import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { CronStore } from './cron/cron-store';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
+import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
 // Close Handler Builder
@@ -1104,6 +1105,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled());
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
+    const pageCommentStore = new PageCommentStore(dataDir);
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
@@ -1117,6 +1119,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             browserNavigationApprovals.forgetConversation(workspaceId, process.id);
             void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
+            pageCommentStore.deleteChat(workspaceId, process.id);
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);
