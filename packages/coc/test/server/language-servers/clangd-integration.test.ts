@@ -1,3 +1,4 @@
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -5,9 +6,7 @@ import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolveClangdRuntime } from '../../../src/server/language-servers/clangd-adapter';
-import { CLANGD_PRESET } from '../../../src/server/language-servers/presets';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Diagnostic {
@@ -27,10 +26,10 @@ int main() {
 const BROKEN_SOURCE = SOURCE.replace('return answer();', 'return ; broken');
 // Initial diagnostics can arrive before semantic requests are ready on loaded
 // Windows runners, so exercise clangd with the same timeout as production.
-const CLANGD_REQUEST_TIMEOUT_MS = CLANGD_PRESET.requestTimeoutMs ?? 120_000;
+const CLANGD_REQUEST_TIMEOUT_MS = languageServerPreset('clangd').requestTimeoutMs ?? 120_000;
 // clangd can take longer than 45s to answer initialize on loaded Windows runners.
 const CLANGD_START_TIMEOUT_MS = 120_000;
-const discoveredRuntime = resolveClangdRuntime(CLANGD_PRESET);
+const discoveredRuntime = resolveClangdRuntime(languageServerPreset('clangd'));
 const describeWithClangd = discoveredRuntime.origin === 'unavailable' ? describe.skip : describe;
 let root: string;
 let session: LanguageServerSession;
@@ -78,7 +77,7 @@ describeWithClangd('real clangd runtime', () => {
         fs.writeFileSync(path.join(root, '.clangd'), '{}\n');
         fs.writeFileSync(path.join(root, 'main.cpp'), SOURCE);
         const enabled: LanguageServerDefinition = {
-            ...CLANGD_PRESET,
+            ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: fallbackFlags() },
         };
         const prepared = prepareDefinitionForRoot(enabled, root);
@@ -162,7 +161,7 @@ int main() { return 0; }
             arguments: ['clang++', '-DFROM_DATABASE', '-std=c++17', '-c', file],
         }]));
         const enabled: LanguageServerDefinition = {
-            ...CLANGD_PRESET,
+            ...languageServerPreset('clangd'),
             initializationOptions: { fallbackFlags: ['-DFROM_FALLBACK'] },
         };
         const prepared = prepareDefinitionForRoot(enabled, databaseRoot);

@@ -1,3 +1,4 @@
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
@@ -7,11 +8,9 @@ import {
     resolvePythonRuntime,
     resolvePythonServerRoot,
 } from '../../../src/server/language-servers/python-adapter';
-import { PYTHON_PRESET } from '../../../src/server/language-servers/presets';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
-    return { ...PYTHON_PRESET, ...overrides };
+    return { ...languageServerPreset('python'), ...overrides };
 }
 
 describe('resolvePythonRuntime', () => {
@@ -176,11 +175,11 @@ describe('applyPythonRuntime', () => {
 });
 
 describe('resolvePythonServerRoot', () => {
-    it.each(PYTHON_PRESET.rootMarkers)('uses the nearest %s marker', marker => {
+    it.each(languageServerPreset('python').rootMarkers)('uses the nearest %s marker', marker => {
         const root = path.resolve('/repo with spaces/\u9879\u76ee');
         const project = path.join(root, 'packages', 'api');
         const resolved = resolvePythonServerRoot(
-            PYTHON_PRESET,
+            languageServerPreset('python'),
             root,
             path.join('packages', 'api', 'src', 'main.py'),
             {
@@ -195,11 +194,11 @@ describe('resolvePythonServerRoot', () => {
 
     it('falls back to the workspace and refuses traversal outside it', () => {
         const root = path.resolve('/repo');
-        expect(resolvePythonServerRoot(PYTHON_PRESET, root, 'src/main.py', {
+        expect(resolvePythonServerRoot(languageServerPreset('python'), root, 'src/main.py', {
             exists: () => false,
             realpath: candidate => candidate,
         })).toBe(root);
-        expect(resolvePythonServerRoot(PYTHON_PRESET, root, '../outside/main.py', {
+        expect(resolvePythonServerRoot(languageServerPreset('python'), root, '../outside/main.py', {
             exists: () => true,
             realpath: candidate => candidate,
         })).toBe(root);
@@ -209,7 +208,7 @@ describe('resolvePythonServerRoot', () => {
         const root = 'C:\\Repos\\App';
         const project = 'C:\\Repos\\App\\packages\\api';
         const resolved = resolvePythonServerRoot(
-            PYTHON_PRESET,
+            languageServerPreset('python'),
             root,
             'packages\\api\\src\\main.py',
             {
@@ -230,7 +229,7 @@ describe('resolvePythonServerRoot', () => {
         const realpath = (candidate: string): string => candidate.replace(linkedRoot, realRoot);
 
         const linked = resolvePythonServerRoot(
-            PYTHON_PRESET,
+            languageServerPreset('python'),
             linkedRoot,
             'packages/api/src/main.py',
             {
@@ -239,7 +238,7 @@ describe('resolvePythonServerRoot', () => {
             },
         );
         const direct = resolvePythonServerRoot(
-            PYTHON_PRESET,
+            languageServerPreset('python'),
             realRoot,
             'packages/api/src/main.py',
             {
@@ -256,7 +255,7 @@ describe('resolvePythonServerRoot', () => {
         const root = path.resolve('/repo');
         const linkedProject = path.join(root, 'linked-project');
         const resolved = resolvePythonServerRoot(
-            PYTHON_PRESET,
+            languageServerPreset('python'),
             root,
             'linked-project/src/main.py',
             {

@@ -10,6 +10,7 @@
  * until something sends a request.
  */
 
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -23,15 +24,7 @@ import {
     writeLanguageServerConfig,
 } from '../../../src/server/language-servers/repository';
 import type { PrepareDefinitionDeps } from '../../../src/server/language-servers/adapters';
-import {
-    CLANGD_PRESET,
-    COC_SYMBOLS_PRESET,
-    PYTHON_PRESET,
-    RUST_PRESET,
-    TYPESCRIPT_PRESET,
-} from '../../../src/server/language-servers/presets';
 import { symbolIndexDatabasePath } from '../../../src/server/language-servers/symbols-adapter';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
@@ -151,7 +144,7 @@ describe('LanguageServerManager selection', () => {
             if (workspaceId === 'existing') {
                 fs.mkdirSync(path.dirname(configPath), { recursive: true });
                 fs.writeFileSync(configPath, JSON.stringify({ enabled: false, definitions: [
-                    { ...PYTHON_PRESET, enabled: false, settings: { python: { pythonPath: 'my-python' } } },
+                    { ...languageServerPreset('python'), enabled: false, settings: { python: { pythonPath: 'my-python' } } },
                 ] }));
             }
             const before = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : undefined;
@@ -171,7 +164,7 @@ describe('LanguageServerManager selection', () => {
     });
 
     it('reports an explicit missing-runtime error for a configured built-in without opt-in', async () => {
-        const harness = createHarness([{ ...RUST_PRESET, command: path.join(tempDir('coc-missing-runtime-'), 'rust-analyzer') }]);
+        const harness = createHarness([{ ...languageServerPreset('rust'), command: path.join(tempDir('coc-missing-runtime-'), 'rust-analyzer') }]);
         const result = acquireTxt(harness, 'browser', 'src/main.rs');
         expect(result.ok).toBe(true);
         if (!result.ok) return;
@@ -372,7 +365,7 @@ describe('LanguageServerManager session identity', () => {
 
     it('hands the symbol index the database for the workspace being acquired', () => {
         const binary = path.join(path.sep, 'opt', 'coc', 'coc-symbols-lsp');
-        const harness = createHarness([{ ...COC_SYMBOLS_PRESET, priority: 200 }], {
+        const harness = createHarness([{ ...languageServerPreset('coc-symbols'), priority: 200 }], {
             prepareDeps: { resolveSymbolsLspBinary: () => binary },
         });
         const result = harness.manager.acquire({
@@ -394,7 +387,7 @@ describe('LanguageServerManager session identity', () => {
     });
 
     it('shares a workspace-scoped definition across browser editing sessions', () => {
-        const harness = createHarness([{ ...CLANGD_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('clangd') }], {
             prepareDeps: {
                 resolveOnPath: () => undefined,
                 isExecutable: () => false,
@@ -488,7 +481,7 @@ describe('LanguageServerManager session identity', () => {
     });
 
     it('reuses one Rust session across Cargo workspace crates and isolates a standalone crate', () => {
-        const harness = createHarness([{ ...RUST_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('rust') }], {
             prepareDeps: {
                 runRustupWhich: () => undefined,
                 resolveOnPath: () => undefined,
@@ -541,7 +534,7 @@ describe('LanguageServerManager session identity', () => {
     });
 
     it('shares Python sessions within a project and isolates nested projects', () => {
-        const harness = createHarness([{ ...PYTHON_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('python') }], {
             prepareDeps: {
                 resolveBundled: () => '/coc/pyright/langserver.index.js',
                 nodePath: '/node',
@@ -1032,7 +1025,7 @@ describe('LanguageServerManager runtime preparation', () => {
 
     it('hands the session the resolved TypeScript runtime instead of the bare command', () => {
         const workspaceRoot = tempDir('coc-lsp-ts-repo-');
-        const harness = createHarness([{ ...TYPESCRIPT_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('typescript') }], {
             prepareDeps: typescriptDeps(workspaceRoot),
         });
         const result = harness.manager.acquire({
@@ -1058,7 +1051,7 @@ describe('LanguageServerManager runtime preparation', () => {
     });
 
     it('forwards Rust install guidance without exposing a host path', () => {
-        const harness = createHarness([{ ...RUST_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('rust') }], {
             prepareDeps: {
                 runRustupWhich: () => undefined,
                 resolveOnPath: () => undefined,
@@ -1081,7 +1074,7 @@ describe('LanguageServerManager runtime preparation', () => {
     });
 
     it('applies definition request and idle timeouts to the session', () => {
-        const harness = createHarness([{ ...CLANGD_PRESET }], {
+        const harness = createHarness([{ ...languageServerPreset('clangd') }], {
             prepareDeps: {
                 resolveOnPath: () => undefined,
                 isExecutable: () => false,

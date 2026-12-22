@@ -9,6 +9,7 @@
  * deleted, and releases everything on shutdown.
  */
 
+import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -23,7 +24,6 @@ import {
     getActiveLanguageServerManager,
 } from '../../../src/server/language-servers/active';
 import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
 import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';

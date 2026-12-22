@@ -4,6 +4,7 @@
  * missing.
  */
 
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -12,9 +13,7 @@ import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolvePythonRuntime } from '../../../src/server/language-servers/python-adapter';
-import { PYTHON_PRESET } from '../../../src/server/language-servers/presets';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 let root: string;
@@ -248,7 +247,7 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(root, 'window.pyw'), WINDOW_TEXT);
     fs.writeFileSync(path.join(root, 'unopened.py'), 'broken: int = "not an int"\n');
 
-    const enabled: LanguageServerDefinition = { ...PYTHON_PRESET };
+    const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
     const prepared = prepareDefinitionForRoot(enabled, root);
     session = new LanguageServerSession({
         definition: prepared.definition,
@@ -288,7 +287,7 @@ afterAll(async () => {
 
 describe('packaged Python runtime', () => {
     it('resolves the Pyright entry point packaged with CoC', () => {
-        const runtime = resolvePythonRuntime(PYTHON_PRESET, root);
+        const runtime = resolvePythonRuntime(languageServerPreset('python'), root);
 
         expect(runtime.origin).toBe('bundled');
         expect(runtime.command).toBe(process.execPath);
@@ -318,7 +317,7 @@ describe('packaged Python runtime', () => {
     });
 
     it('ships basic type checking for open files by default', () => {
-        expect(PYTHON_PRESET.settings).toEqual({
+        expect(languageServerPreset('python').settings).toEqual({
             python: {
                 analysis: {
                     typeCheckingMode: 'basic',
@@ -437,7 +436,7 @@ describe('Python workspace settings', () => {
         fs.writeFileSync(path.join(strictRoot, 'pyproject.toml'), '[project]\nname = "strict-fixture"\nversion = "1.0.0"\n');
         fs.writeFileSync(path.join(strictRoot, 'strict.py'), strictText);
         const definition: LanguageServerDefinition = {
-            ...PYTHON_PRESET,
+            ...languageServerPreset('python'),
             settings: {
                 python: {
                     analysis: {
@@ -515,7 +514,7 @@ describe.skipIf(!hostPython)(`project virtual environment${hostPython ? '' : ` (
         fs.writeFileSync(packageStub, 'def greet(name: str) -> str: ...\n');
         fs.writeFileSync(path.join(packageRoot, 'py.typed'), '');
 
-        const enabled: LanguageServerDefinition = { ...PYTHON_PRESET };
+        const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
         const prepared = prepareDefinitionForRoot(enabled, envRoot);
         expect((prepared.definition.settings as { python?: { pythonPath?: string } }).python?.pythonPath).toBe(envPython);
 

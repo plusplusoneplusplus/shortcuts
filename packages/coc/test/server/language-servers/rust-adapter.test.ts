@@ -1,7 +1,7 @@
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
-import { RUST_PRESET } from '../../../src/server/language-servers/presets';
 import {
     RUST_ANALYZER_INSTALL_GUIDANCE,
     RUST_ANALYZER_RECOVERY_COMMAND,
@@ -10,7 +10,6 @@ import {
     resolveRustRuntime,
     resolveRustServerRoot,
 } from '../../../src/server/language-servers/rust-adapter';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 
 const rootPath = path.resolve(path.sep, 'repos', 'rust-app');
 const rustupAnalyzer = path.resolve(
@@ -26,7 +25,7 @@ const rustupAnalyzer = path.resolve(
 const pathAnalyzer = path.resolve(path.sep, 'tools', 'bin', process.platform === 'win32' ? 'rust-analyzer.exe' : 'rust-analyzer');
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
-    return { ...RUST_PRESET, ...overrides };
+    return { ...languageServerPreset('rust'), ...overrides };
 }
 
 describe('resolveRustRuntime', () => {

@@ -18,7 +18,8 @@ import { createTriggerInfrastructure } from '../../../src/server/infrastructure/
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { TriggerManager } from '../../../src/server/triggers/trigger-manager';
 import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
-import type { CiChecksFetcher, CiPrChecksSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
+import type { CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
+import type { CiChecksFetcher } from '../../../src/server/triggers/ci-failure-evaluator';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';
 
 // Chat reads run on the native thread pool, which fake timers can't flush:

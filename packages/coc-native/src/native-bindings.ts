@@ -1230,6 +1230,26 @@ export declare class NativeTaskQueueStateHandle {
   stats(now: number): QueueStateStats
 }
 
+/** The trigger store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeTriggerStoreHandle {
+  /** Opens the store, creating the table (and the to-do columns) when missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a trigger; an active one throws once the server-wide limit is reached. */
+  insert(record: NativeTriggerRecord): void
+  update(record: NativeTriggerRecord): void
+  /** Write only while the stored revision is still `expectedRevision`. */
+  updateIfRevision(record: NativeTriggerRecord, expectedRevision: number): boolean
+  getById(id: string): NativeTriggerRecord | null
+  getByProcess(processId: string): Array<NativeTriggerRecord>
+  getByWorkspace(workspaceId: string): Array<NativeTriggerRecord>
+  getActive(): Array<NativeTriggerRecord>
+  getAll(): Array<NativeTriggerRecord>
+  delete(id: string): boolean
+  countActive(): number
+  /** Take the SQLite writer inside an open transaction. */
+  reserveWriter(): void
+}
+
 /**
  * One turn's wall-clock, idle and turn-end grace timers. Lengths that are
  * zero, negative or not finite turn that timer off.
@@ -1782,6 +1802,9 @@ export interface BaseAnchorData {
 
 export declare function batchRelocateAnchorPositions(content: string, anchors: Array<BaseAnchorData>, options?: AnchorMatchConfig | undefined | null): Array<AnchorRelocationResult>
 
+/** Most specific matching pattern, or undefined. */
+export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
+
 export interface BrowserAnnotationComment {
   number: number
   comment: string
@@ -1901,8 +1924,20 @@ export interface BrowserTakeoverState {
   error?: string
 }
 
+/** One bounded excerpt section per failed job; undefined when no job has a log. */
+export declare function buildCiFailureExcerpt(jobs: Array<NativeCiExcerptJob>, maxLines: number, maxJobLines: number): string | null
+
+/** `mode` is `mixed`, `rerun-unavailable` or `already-rerun`. */
+export declare function buildCiInfraSection(prNumber: string, mode: string, jobs: Array<NativeCiInfraFailedJob>): string
+
+export declare function buildConflictGaveUpNotice(args: NativeConflictGaveUpArgs): string
+
+export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): string
+
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
+
+export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
@@ -2019,6 +2054,9 @@ export interface ChecklistToolCall {
  */
 export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
 
+/** Whether the job's first failed step ran before its code was checked out. */
+export declare function ciFailedBeforeCheckout(steps?: Array<NativeCiJobStep> | undefined | null): boolean
+
 export interface CiFixCheck {
   name: string
   detailsUrl?: string
@@ -2028,6 +2066,15 @@ export interface CiFixOtherChecks {
   cancelledChecks?: readonly CiFixCheck[]
   pendingChecks?: readonly CiFixCheck[]
 }
+
+/** Stable key of a workflow run across attempts. */
+export declare function ciRunKey(run: NativeGithubActionsRun): string
+
+/** Classify a failed job from the failing part of its log and label its excerpt section. */
+export declare function classifyCiFailedJob(job: NativeCiFailedJobLog): NativeCiClassifiedJob
+
+/** The short CI infrastructure reason of a failed job, or undefined for a real failure. */
+export declare function classifyCiInfraFailure(evidence: NativeCiJobFailureEvidence): string | null
 
 /** The account info (JSON text) as a full, unused quota window. */
 export declare function claudeAccountInfoQuota(infoJson: string): Array<ClaudeQuotaEntry>
@@ -2489,6 +2536,9 @@ export interface CodexTurnInput {
   imagePaths: Array<string>
 }
 
+/** The de-duplicated workflow runs the failing checks' `detailsUrl`s name, in order. */
+export declare function collectFailingCiRuns(detailsUrls: Array<string | undefined | null>): Array<NativeGithubActionsRun>
+
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
@@ -2814,6 +2864,9 @@ export declare function detectEmphasis(text: string): MarkdownEmphasis
 
 export declare function detectHeadingLevel(line: string): number
 
+/** Ids of the candidates the workspace appears to use, in candidate order. */
+export declare function detectLanguageServerLanguages(workspaceRoot: string, candidates: Array<LanguageServerDetectionCandidate>, maxDepth?: number | undefined | null, maxEntries?: number | undefined | null): Array<string>
+
 export declare function detectLineType(line: string, inCodeBlock: boolean): 'heading' | 'blockquote' | 'unordered-list' | 'ordered-list' | 'task-list' | 'horizontal-rule' | 'code-fence-start' | 'code-fence-end' | 'table-row' | 'paragraph' | 'empty'
 
 /** Positive creation evidence only; at most one PR per tool call. */
@@ -2997,6 +3050,12 @@ export declare function ensureCopilotFolderTrusted(configPath: string, folder: s
 export declare function estimateCopilotTokenCost(modelId: string, usage: CopilotTokenCounts): CopilotTokenCostBreakdown | null
 
 /**
+ * Evaluate one tick of a `ci-failure` monitor: the decision, or the one
+ * fact it needs first (see `core::triggers::evaluator`).
+ */
+export declare function evaluateCiFailure(input: NativeCiEvaluationInput): NativeCiEvaluationStep
+
+/**
  * Whether a file can go to Claude as a base64 image block (content first,
  * extension as the fallback, 10 MB limit); `null` when it is not an image at
  * all.
@@ -3025,6 +3084,9 @@ export declare function extractLinks(text: string): Array<MarkdownLink>
 
 /** Extract a 1-based selection. UTF-16, including lone surrogate units. */
 export declare function extractTextFromSelection(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number): string
+
+/** The index in `jobs` of the failed job behind a failing check, if any. */
+export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array<NativeCiFailedJob>): number | null
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -4121,7 +4183,82 @@ export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
 
+export declare function jobFailureExcerpt(log: string, maxLines: number): string
+
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
+
+/** Built-in definitions as a JSON array, in preset order. */
+export declare function languageServerBuiltInDefinitions(): string
+
+/** The parts of a definition detection reads. */
+export interface LanguageServerDetectionCandidate {
+  id: string
+  rootMarkers?: Array<string>
+  filePatterns?: Array<string>
+}
+
+/** Detection's excluded directories and default limits. */
+export declare function languageServerDetectionLimits(): LanguageServerDetectionLimits
+
+/** Detection's fixed limits. */
+export interface LanguageServerDetectionLimits {
+  excludedDirectories: Array<string>
+  maxDepth: number
+  maxEntries: number
+}
+
+/** One inherited environment variable, in key order. */
+export interface LanguageServerEnvEntry {
+  key: string
+  value?: string
+}
+
+/** Lowercase extension with its dot, or `""`. */
+export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * The `PATH` entry a server environment sets, or undefined when the
+ * workspace adds no folders.
+ */
+export declare function languageServerPathEntry(searchPaths: Array<string>, win32: boolean, env: Array<LanguageServerEnvEntry>, homeDir: string): LanguageServerPathEntry | null
+
+/** The `PATH` variable a server environment sets. */
+export interface LanguageServerPathEntry {
+  key: string
+  value: string
+}
+
+/** Literal (non-wildcard) UTF-16 units in a pattern. */
+export declare function languageServerPatternSpecificity(pattern: string): number
+
+/** One existence check of the project-root walk. */
+export interface LanguageServerRootProbe {
+  /** The root when `candidate` exists. */
+  dir: string
+  candidate: string
+}
+
+/**
+ * The resolved workspace root and the marker probes from the file's
+ * directory up to it, for a caller that checks existence itself.
+ */
+export declare function languageServerRootProbes(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): LanguageServerRootWalk
+
+/** The workspace root and the probes of the walk towards it. */
+export interface LanguageServerRootWalk {
+  root: string
+  probes: Array<LanguageServerRootProbe>
+}
+
+/** The parts of a definition selection reads. */
+export interface LanguageServerSelectionCandidate {
+  id: string
+  filePatterns: Array<string>
+  priority?: number
+}
+
+/** Ids of the presets whose server is found on the host. */
+export declare function languageServerToolchainPresetIds(): Array<string>
 
 export declare function levenshteinDistance(a: string, b: string): number
 
@@ -4179,6 +4316,9 @@ export interface MarkdownHighlightResult {
   isCodeFenceEnd?: boolean
 }
 
+/** The reason of the first known infrastructure signature in `text`. */
+export declare function matchCiInfraSignature(text?: string | undefined | null): string | null
+
 /**
  * Screen one shell command against the built-in disallow list.
  *
@@ -4187,6 +4327,9 @@ export interface MarkdownHighlightResult {
  * core module for what that costs and why it is the trade taken.
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
+
+/** True when the workspace-relative path matches the glob pattern. */
+export declare function matchesLanguageServerPattern(pattern: string, filePath: string): boolean
 
 /** One file's servers (`MCPConfigLoadResult`, servers as JSON text). */
 export interface McpConfigFileLoad {
@@ -4235,6 +4378,9 @@ export interface McpSkippedServer {
   /** `not-an-object`, or `unsupported` (no `command`, no `http`/`sse` `url`). */
   reason: 'not-an-object' | 'unsupported'
 }
+
+/** Built-ins layered with a JSON array of workspace definitions; JSON array. */
+export declare function mergeLanguageServerDefinitions(configuredJson: string): string
 
 /**
  * Merge `{ name: config }` JSON objects, later ones winning; `explicitJson`
@@ -4308,6 +4454,187 @@ export interface NativeChatRecovery {
   resume: boolean
 }
 
+export interface NativeCiCheck {
+  id: string
+  name: string
+  status: string
+  detailsUrl?: string
+}
+
+export interface NativeCiClassifiedJob {
+  label: string
+  infraReason?: string
+}
+
+export interface NativeCiCountEntry {
+  key: string
+  value: number
+}
+
+export interface NativeCiEvaluationInput {
+  state: NativeCiMonitorState
+  snapshot: NativeCiSnapshot
+  inFlight: boolean
+  manualCi: boolean
+  now: number
+  hasLogFetcher: boolean
+  hasRerunner: boolean
+  /** The log fetcher answered (`logs` is what it found, if anything). */
+  logsFetched: boolean
+  logs?: NativeCiFailureLogs
+  /** Whether each requested run was re-run, in request order. */
+  reruns?: Array<boolean>
+}
+
+export interface NativeCiEvaluationOutcome {
+  fire: boolean
+  next?: NativeCiNextState
+  changed?: boolean
+  /** `merged` or `closed`: disarm. */
+  settled?: string
+  actionPrompt?: string
+  repairKind?: string
+  prAutoFix?: NativeCiPrAutoFix
+  retryLimitReached: boolean
+  notice?: NativeCiKeyedText
+  headsUp?: NativeCiKeyedText
+}
+
+/**
+ * `outcome`, or a request: `fetchLogs` (indexes of the failing checks) or
+ * `rerun` (the runs to re-run, in order).
+ */
+export interface NativeCiEvaluationStep {
+  kind: string
+  outcome?: NativeCiEvaluationOutcome
+  failingChecks?: Array<number>
+  runs?: Array<NativeCiRunRef>
+}
+
+export interface NativeCiExcerptJob {
+  label: string
+  log: string
+}
+
+export interface NativeCiFailedJob {
+  name: string
+  jobId?: string
+  run: NativeCiRunRef
+  infraReason?: string
+}
+
+/**
+ * A failed job as the jobs API lists it, with its (trimmed) log and,
+ * when the log is empty, its check-run annotations.
+ */
+export interface NativeCiFailedJobLog {
+  name: string
+  runId: string
+  steps?: Array<NativeCiJobStep>
+  log: string
+  annotations?: Array<string>
+}
+
+export interface NativeCiFailureLogs {
+  excerpt?: string
+  jobs: Array<NativeCiFailedJob>
+}
+
+export interface NativeCiInfraFailedJob {
+  name: string
+  reason: string
+}
+
+export interface NativeCiInfraReruns {
+  sha: string
+  runs: Array<NativeCiCountEntry>
+  note?: string
+}
+
+/** What the classifier looks at for one failed job. */
+export interface NativeCiJobFailureEvidence {
+  steps?: Array<NativeCiJobStep>
+  log?: string
+  annotations?: Array<string>
+}
+
+/** One step of a GitHub Actions job. */
+export interface NativeCiJobStep {
+  name?: string
+  conclusion?: string
+  number?: number
+}
+
+export interface NativeCiKeyedText {
+  key: string
+  text: string
+}
+
+export interface NativeCiMergeability {
+  state: string
+  blockedReason?: string
+}
+
+/** The monitor fields the evaluator reads and writes; records are entry lists. */
+export interface NativeCiMonitorState {
+  lastSeenChecks: Array<NativeCiStatusEntry>
+  repairScope?: string
+  prKey?: string
+  repairStatus?: string
+  conflictAttempts?: Array<NativeCiCountEntry>
+  conflictAttemptKey?: string
+  conflictAwaitingHead?: string
+  conflictBlocked?: string
+  conflictNoticeKey?: string
+  conflictSteerKey?: string
+  attemptSha?: string
+  attemptCount?: number
+  attemptNotified?: boolean
+  ciFailureWaitSince?: number
+  infraReruns?: NativeCiInfraReruns
+}
+
+export interface NativeCiNextState {
+  /** The event keys assigned, in first-assignment order. */
+  assigned: Array<string>
+  state: NativeCiMonitorState
+}
+
+export interface NativeCiPrAutoFix {
+  kind: string
+  prNumber: string
+  prUrl?: string
+  failingChecks?: number
+}
+
+export interface NativeCiRunRef {
+  host: string
+  owner: string
+  repo: string
+  runId: string
+  attempt?: number
+  completed?: boolean
+}
+
+export interface NativeCiSnapshot {
+  prStatus: string
+  prNumber: string
+  prUrl?: string
+  headRef?: string
+  headSha?: string
+  baseSha?: string
+  baseRef?: string
+  prKey?: string
+  checksHeadSha?: string
+  mergeability?: NativeCiMergeability
+  checks: Array<NativeCiCheck>
+}
+
+export interface NativeCiStatusEntry {
+  key: string
+  value: string
+}
+
 /**
  * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
  * give `endpoint` and `token` to the stdio bridge child.
@@ -4326,6 +4653,21 @@ export interface NativeCompactionBatch {
   bytesAfter: number
   /** The cursor for the next batch. */
   lastId: number
+}
+
+export interface NativeConflictGaveUpArgs {
+  prNumber: string
+  reason: string
+  headRef?: string
+  baseRef?: string
+}
+
+export interface NativeConflictHeadsUpArgs {
+  prNumber: string
+  headRef?: string
+  baseRef?: string
+  headSha?: string
+  baseSha?: string
 }
 
 export interface NativeConversationSearchFilter {
@@ -4386,6 +4728,14 @@ export interface NativeForkOptions {
   workspaceId?: string
   workingDirectory?: string
   keepTitle?: boolean
+}
+
+/** A GitHub Actions workflow run named by a check URL. */
+export interface NativeGithubActionsRun {
+  host: string
+  owner: string
+  repo: string
+  runId: string
 }
 
 /** A help entry supplied by a consumer with its own grammar. */
@@ -4822,6 +5172,27 @@ export interface NativeTaskGroupMembership {
   groupId: string
 }
 
+/** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
+export interface NativeTriggerRecord {
+  id: string
+  workspaceId: string
+  processId: string
+  status: string
+  event: string
+  action: string
+  inFlight: boolean
+  createdAt: string
+  /** `null` never expires. */
+  expiresAt?: string
+  lastTickAt?: string
+  nextTickAt?: string
+  revision: number
+  binding?: string
+  outcome?: string
+  outcomeReason?: string
+  delivery?: string
+}
+
 /** What a feed-driven Watch stream does next. */
 export interface NativeWatchStep {
   /**
@@ -4900,6 +5271,9 @@ export declare function normalizeExecutionPath(pathLike: string): string
 
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
+
+/** The POSIX workspace-relative form used for matching. */
+export declare function normalizeLanguageServerPath(filePath: string): string
 
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
@@ -5166,6 +5540,8 @@ export declare function parseFreehandJournalUsage(text: string, tokenLimit?: num
  */
 export declare function parseGitBranchStatus(output: string): Promise<GitRepositoryStatus>
 
+export declare function parseGithubActionsRun(detailsUrl?: string | undefined | null): NativeGithubActionsRun | null
+
 /**
  * Parse supplied host, WSL or remote unified-patch text on a libuv worker.
  * No Git execution, repository lookup, authentication or cached state is involved.
@@ -5228,6 +5604,8 @@ export interface PendingMcpOAuth {
   originalMessage?: string
   originalTurnIndex?: number
 }
+
+export declare function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number
 
 /** A rough sound-alike key: "get hub" and "GitHub" both give "gtb". */
 export declare function phoneticKey(text: string): string
@@ -5899,6 +6277,15 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** LSP language id from the extension map, else the first language id. */
+export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
+
+/**
+ * Nearest directory from the file up to the workspace root holding a root
+ * marker on disk, or the workspace root.
+ */
+export declare function resolveLanguageServerRoot(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): string
+
 /** `resolvePathForHostFilesystem`. */
 export declare function resolvePathForHostFilesystem(basePath: string, segments?: Array<string> | undefined | null): string
 
@@ -6186,6 +6573,12 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
+
+/** Indexes of the candidates that claim the file, in preference order. */
+export declare function selectLanguageServersForFile(candidates: Array<LanguageServerSelectionCandidate>, relativePath: string): Array<number>
+
+/** Indexes of every candidate in preference order, ignoring file patterns. */
+export declare function selectLanguageServersForWorkspace(candidates: Array<LanguageServerSelectionCandidate>): Array<number>
 
 /**
  * A tool result (JSON text) as `{ content: [...] }` JSON text when it holds
@@ -6499,6 +6892,8 @@ export declare function trimTrailingPathSeparators(p: string): string
 /** The tail of `prompt` whisper can use (at most `max` chars, default 1000). */
 export declare function trimVoicePrompt(prompt?: string | undefined | null, max?: number | undefined | null): string | null
 
+export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
+
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {
   p50?: number
@@ -6606,6 +7001,18 @@ export interface UsageStatsTotals {
  * TypeScript never returned from.
  */
 export declare function validateCronExpression(expr: string): void
+
+/** Validate one definition given as JSON; `{ok, definition}` or `{ok, errors}` JSON. */
+export declare function validateLanguageServerDefinitionJson(rawJson: string): string
+
+/** Validate a JSON list of definitions; `{definitions, errors}` JSON. */
+export declare function validateLanguageServerDefinitionsJson(rawJson: string): string
+
+/**
+ * Validate search paths given as JSON for Windows (`win32`) or POSIX rules;
+ * `{searchPaths, errors}` JSON.
+ */
+export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
 
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be
@@ -6820,6 +7227,8 @@ export interface WindowsExecutionContext {
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
+
+export declare function withCiInfraSection(promptText: string, section: string): string
 
 /**
  * `pluginDirectories` with every plugin that holds one of the folder's

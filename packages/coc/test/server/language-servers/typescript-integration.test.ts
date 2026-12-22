@@ -16,6 +16,7 @@
  * nothing and the first case here fails.
  */
 
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -24,8 +25,6 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolveTypeScriptRuntime } from '../../../src/server/language-servers/typescript-adapter';
-import { TYPESCRIPT_PRESET } from '../../../src/server/language-servers/presets';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {
@@ -254,7 +253,7 @@ function completionLabels(result: unknown): string[] {
 
 beforeAll(async () => {
     root = createProject();
-    const enabled: LanguageServerDefinition = { ...TYPESCRIPT_PRESET };
+    const enabled: LanguageServerDefinition = { ...languageServerPreset('typescript') };
     const prepared = prepareDefinitionForRoot(enabled, root);
     session = new LanguageServerSession({
         definition: prepared.definition,
@@ -296,7 +295,7 @@ describe('packaged TypeScript runtime', () => {
     });
 
     it('resolves the language server packaged with CoC for a project that has none', () => {
-        const runtime = resolveTypeScriptRuntime(TYPESCRIPT_PRESET, root);
+        const runtime = resolveTypeScriptRuntime(languageServerPreset('typescript'), root);
         expect(runtime.server).toBe('bundled');
         expect(runtime.command).toBe(process.execPath);
         expect(runtime.args[0].replace(/\\/g, '/')).toContain('typescript-language-server/lib/cli.mjs');
@@ -305,7 +304,7 @@ describe('packaged TypeScript runtime', () => {
     });
 
     it('drives it with the TypeScript packaged with CoC and reports both in the label', () => {
-        const runtime = resolveTypeScriptRuntime(TYPESCRIPT_PRESET, root);
+        const runtime = resolveTypeScriptRuntime(languageServerPreset('typescript'), root);
         expect(runtime.typescript).toBe('bundled');
         expect(runtime.typescriptVersion).toMatch(/^\d+\.\d+/);
         expect(fs.existsSync(runtime.tsserverPath!)).toBe(true);
@@ -561,7 +560,7 @@ export const PanelHeader = (props: PanelHeaderProps) => props.title;
         );
         fs.writeFileSync(path.join(symbolRoot, 'src', 'PanelHeader.tsx'), COMPONENT_TSX);
 
-        const enabled: LanguageServerDefinition = { ...TYPESCRIPT_PRESET };
+        const enabled: LanguageServerDefinition = { ...languageServerPreset('typescript') };
         const prepared = prepareDefinitionForRoot(enabled, symbolRoot);
         symbolSession = new LanguageServerSession({
             definition: prepared.definition,
