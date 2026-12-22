@@ -8,7 +8,7 @@
  * `Menu.buildFromTemplate`, `tray.setContextMenu`) lives in `main.ts`.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import {
     buildAppMenuTemplate,
@@ -17,34 +17,15 @@ import {
     devTunnelStatusLabel,
     devTunnelPublicUrlLabel,
     DEV_TUNNEL_URL_LABEL_MAX,
-    DEV_TUNNEL_OFFLINE_URL_SUFFIX,
-    CHECK_FOR_UPDATES_LABEL,
-    UPDATE_CHANNEL_LABEL,
-    AUTO_UPDATE_LABEL,
-    AUTO_UPDATE_OFF_LABEL,
-    AUTO_UPDATE_IDLE_LABEL,
-    REPORT_ISSUE_LABEL,
-    DEV_TUNNEL_MENU_LABEL,
-    DEV_TUNNEL_CONFIGURE_LABEL,
-    DEV_TUNNEL_START_LABEL,
-    DEV_TUNNEL_STOP_LABEL,
-    DEV_TUNNEL_RETRY_LABEL,
-    DEV_TUNNEL_SHOW_ERROR_LABEL,
-    DEV_TUNNEL_COPY_URL_LABEL,
-    DEBUG_MENU_LABEL,
-    OPEN_LOGS_VIEWER_LABEL,
-    REVEAL_LOG_FILES_LABEL,
-    TOGGLE_DEVTOOLS_LABEL,
     buildDebugMenu,
     buildEditMenu,
-    EDIT_MENU_LABEL,
-    EDIT_COPY_LABEL,
     type DebugMenuHandlers,
     type DevTunnelMenuHandlers,
     type DevTunnelMenuInput,
 } from '../src/app-menu';
 import type { DevTunnelHostState } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ElevationState } from '../src/elevation';
+import { setDesktopLanguage } from '../src/i18n';
 
 type Item = MenuItemConstructorOptions;
 
@@ -71,7 +52,7 @@ describe('buildAppMenuTemplate — macOS', () => {
 
     it('places "Check for Updates…" directly after "About CoC" across a separator', () => {
         const aboutIdx = labelIdx(appSubmenu, 'About CoC');
-        const checkIdx = labelIdx(appSubmenu, CHECK_FOR_UPDATES_LABEL);
+        const checkIdx = labelIdx(appSubmenu, 'Check for Updates…');
         expect(aboutIdx).toBeGreaterThanOrEqual(0);
         expect(checkIdx).toBe(aboutIdx + 2); // about, separator, check
         expect(isSeparator(appSubmenu[aboutIdx + 1])).toBe(true);
@@ -80,18 +61,18 @@ describe('buildAppMenuTemplate — macOS', () => {
     });
 
     it('places "Update Channel" directly after "Check for Updates…"', () => {
-        const checkIdx = labelIdx(appSubmenu, CHECK_FOR_UPDATES_LABEL);
-        const channelIdx = labelIdx(appSubmenu, UPDATE_CHANNEL_LABEL);
+        const checkIdx = labelIdx(appSubmenu, 'Check for Updates…');
+        const channelIdx = labelIdx(appSubmenu, 'Update Channel');
         expect(channelIdx).toBe(checkIdx + 1);
     });
 
     it('places "Auto Update" directly after "Update Channel"', () => {
-        const channelIdx = labelIdx(appSubmenu, UPDATE_CHANNEL_LABEL);
-        expect(labelIdx(appSubmenu, AUTO_UPDATE_LABEL)).toBe(channelIdx + 1);
+        const channelIdx = labelIdx(appSubmenu, 'Update Channel');
+        expect(labelIdx(appSubmenu, 'Auto Update')).toBe(channelIdx + 1);
     });
 
     it('separates the update items from the hide/quit cluster with a separator', () => {
-        const autoIdx = labelIdx(appSubmenu, AUTO_UPDATE_LABEL);
+        const autoIdx = labelIdx(appSubmenu, 'Auto Update');
         expect(isSeparator(appSubmenu[autoIdx + 1])).toBe(true);
         const hideIdx = roleIdx(appSubmenu, 'hide');
         const quitIdx = roleIdx(appSubmenu, 'quit');
@@ -108,13 +89,13 @@ describe('buildAppMenuTemplate — macOS', () => {
     it('preserves the standard Edit/View/Window menus', () => {
         const roles = template.map((i) => i.role);
         // Edit is no longer a role — it is expanded so Copy can be customized.
-        expect(template.map((i) => i.label)).toContain(EDIT_MENU_LABEL);
+        expect(template.map((i) => i.label)).toContain('Edit');
         expect(roles).toContain('viewMenu');
         expect(roles).toContain('windowMenu');
     });
 
     it('wires the Check-for-Updates click to the provided handler (AC-02)', () => {
-        const check = appSubmenu.find((i) => i.label === CHECK_FOR_UPDATES_LABEL)!;
+        const check = appSubmenu.find((i) => i.label === 'Check for Updates…')!;
         expect(typeof check.click).toBe('function');
         (check.click as () => void)();
         expect(handlers.onCheckForUpdates).toHaveBeenCalledTimes(1);
@@ -130,7 +111,7 @@ describe('buildAppMenuTemplate — Update Channel submenu', () => {
             onSetUpdateChannel,
         });
         const appSubmenu = submenuOf(template[0]);
-        const channelItem = appSubmenu.find((i) => i.label === UPDATE_CHANNEL_LABEL)!;
+        const channelItem = appSubmenu.find((i) => i.label === 'Update Channel')!;
         const sub = submenuOf(channelItem);
         const stableItem = sub.find((i) => i.label === 'Stable')!;
         const preItem = sub.find((i) => i.label === 'Prerelease')!;
@@ -147,7 +128,7 @@ describe('buildAppMenuTemplate — Update Channel submenu', () => {
             onSetUpdateChannel: vi.fn(),
         });
         const appSubmenu = submenuOf(template[0]);
-        const channelItem = appSubmenu.find((i) => i.label === UPDATE_CHANNEL_LABEL)!;
+        const channelItem = appSubmenu.find((i) => i.label === 'Update Channel')!;
         const sub = submenuOf(channelItem);
         expect(sub.find((i) => i.label === 'Stable')!.checked).toBe(false);
         expect(sub.find((i) => i.label === 'Prerelease')!.checked).toBe(true);
@@ -161,7 +142,7 @@ describe('buildAppMenuTemplate — Update Channel submenu', () => {
             onSetUpdateChannel,
         });
         const appSubmenu = submenuOf(template[0]);
-        const channelItem = appSubmenu.find((i) => i.label === UPDATE_CHANNEL_LABEL)!;
+        const channelItem = appSubmenu.find((i) => i.label === 'Update Channel')!;
         const sub = submenuOf(channelItem);
         (sub.find((i) => i.label === 'Prerelease')!.click as () => void)();
         expect(onSetUpdateChannel).toHaveBeenCalledWith('prerelease');
@@ -174,7 +155,7 @@ describe('buildAppMenuTemplate — Update Channel submenu', () => {
             onCheckForUpdates: vi.fn(),
         });
         const appSubmenu = submenuOf(template[0]);
-        const channelItem = appSubmenu.find((i) => i.label === UPDATE_CHANNEL_LABEL)!;
+        const channelItem = appSubmenu.find((i) => i.label === 'Update Channel')!;
         const sub = submenuOf(channelItem);
         expect(sub.find((i) => i.label === 'Stable')!.checked).toBe(true);
     });
@@ -187,7 +168,7 @@ describe('buildAppMenuTemplate — Update Channel submenu', () => {
         });
         const help = template.find((i) => i.label === 'Help')!;
         const items = submenuOf(help);
-        const channelItem = items.find((i) => i.label === UPDATE_CHANNEL_LABEL)!;
+        const channelItem = items.find((i) => i.label === 'Update Channel')!;
         expect(channelItem).toBeDefined();
         const sub = submenuOf(channelItem);
         expect(sub.find((i) => i.label === 'Prerelease')!.checked).toBe(true);
@@ -205,17 +186,17 @@ describe('buildAppMenuTemplate — Auto Update submenu', () => {
             it('sits directly after "Update Channel", next to "Check for Updates…"', () => {
                 const template = buildAppMenuTemplate(platform, 'CoC', { onCheckForUpdates: vi.fn() });
                 for (const items of updateHosts(template, platform)) {
-                    const checkIdx = labelIdx(items, CHECK_FOR_UPDATES_LABEL);
-                    expect(labelIdx(items, UPDATE_CHANNEL_LABEL)).toBe(checkIdx + 1);
-                    expect(labelIdx(items, AUTO_UPDATE_LABEL)).toBe(checkIdx + 2);
+                    const checkIdx = labelIdx(items, 'Check for Updates…');
+                    expect(labelIdx(items, 'Update Channel')).toBe(checkIdx + 1);
+                    expect(labelIdx(items, 'Auto Update')).toBe(checkIdx + 2);
                 }
             });
 
             it('defaults to "Off" checked when no mode is provided', () => {
                 const template = buildAppMenuTemplate(platform, 'CoC', { onCheckForUpdates: vi.fn() });
                 for (const items of updateHosts(template, platform)) {
-                    const sub = submenuOf(items.find((i) => i.label === AUTO_UPDATE_LABEL)!);
-                    expect(sub.map((i) => i.label)).toEqual([AUTO_UPDATE_OFF_LABEL, AUTO_UPDATE_IDLE_LABEL]);
+                    const sub = submenuOf(items.find((i) => i.label === 'Auto Update')!);
+                    expect(sub.map((i) => i.label)).toEqual(['Off', 'When Idle']);
                     expect(sub.every((i) => i.type === 'radio')).toBe(true);
                     expect(sub[0].checked).toBe(true);
                     expect(sub[1].checked).toBe(false);
@@ -228,7 +209,7 @@ describe('buildAppMenuTemplate — Auto Update submenu', () => {
                     autoUpdateMode: 'idle',
                 });
                 for (const items of updateHosts(template, platform)) {
-                    const sub = submenuOf(items.find((i) => i.label === AUTO_UPDATE_LABEL)!);
+                    const sub = submenuOf(items.find((i) => i.label === 'Auto Update')!);
                     expect(sub[0].checked).toBe(false);
                     expect(sub[1].checked).toBe(true);
                 }
@@ -241,7 +222,7 @@ describe('buildAppMenuTemplate — Auto Update submenu', () => {
                     onSetAutoUpdateMode,
                 });
                 const [items] = updateHosts(template, platform);
-                const sub = submenuOf(items.find((i) => i.label === AUTO_UPDATE_LABEL)!);
+                const sub = submenuOf(items.find((i) => i.label === 'Auto Update')!);
                 (sub[1].click as () => void)();
                 expect(onSetAutoUpdateMode).toHaveBeenLastCalledWith('idle');
                 (sub[0].click as () => void)();
@@ -259,7 +240,7 @@ describe('buildAppMenuTemplate — Windows', () => {
     it('preserves the standard File/Edit/View/Window menus', () => {
         const roles = template.map((i) => i.role);
         expect(roles).toContain('fileMenu');
-        expect(template.map((i) => i.label)).toContain(EDIT_MENU_LABEL);
+        expect(template.map((i) => i.label)).toContain('Edit');
         expect(roles).toContain('viewMenu');
         expect(roles).toContain('windowMenu');
     });
@@ -269,7 +250,7 @@ describe('buildAppMenuTemplate — Windows', () => {
         expect(help).toBeDefined();
         const items = submenuOf(help!);
         const aboutIdx = labelIdx(items, 'About CoC');
-        const checkIdx = labelIdx(items, CHECK_FOR_UPDATES_LABEL);
+        const checkIdx = labelIdx(items, 'Check for Updates…');
         expect(aboutIdx).toBeGreaterThanOrEqual(0);
         expect(items[aboutIdx].role).toBe('about');
         expect(checkIdx).toBeGreaterThan(aboutIdx);
@@ -278,7 +259,7 @@ describe('buildAppMenuTemplate — Windows', () => {
 
     it('wires the Check-for-Updates click to the provided handler (AC-02)', () => {
         const items = submenuOf(template.find((i) => i.label === 'Help')!);
-        const check = items.find((i) => i.label === CHECK_FOR_UPDATES_LABEL)!;
+        const check = items.find((i) => i.label === 'Check for Updates…')!;
         (check.click as () => void)();
         expect(handlers.onCheckForUpdates).toHaveBeenCalledTimes(1);
     });
@@ -302,7 +283,7 @@ describe('buildAppMenuTemplate — Report an Issue… (AC-01)', () => {
 
             it('puts "Report an Issue…" first, followed by a separator', () => {
                 const items = submenuOf(help!);
-                expect(items[0].label).toBe(REPORT_ISSUE_LABEL);
+                expect(items[0].label).toBe('Report an Issue…');
                 expect(isSeparator(items[1])).toBe(true);
             });
 
@@ -312,8 +293,8 @@ describe('buildAppMenuTemplate — Report an Issue… (AC-01)', () => {
                 expect(labels.slice(1)).toEqual(
                     expect.arrayContaining([
                         'About CoC',
-                        CHECK_FOR_UPDATES_LABEL,
-                        UPDATE_CHANNEL_LABEL,
+                        'Check for Updates…',
+                        'Update Channel',
                     ]),
                 );
                 expect(labelIdx(items, 'About CoC')).toBeGreaterThan(0);
@@ -330,7 +311,7 @@ describe('buildAppMenuTemplate — Report an Issue… (AC-01)', () => {
                     onCheckForUpdates: vi.fn(),
                 });
                 const items = submenuOf(bare.find((i) => i.label === 'Help')!);
-                expect(items[0].label).toBe(REPORT_ISSUE_LABEL);
+                expect(items[0].label).toBe('Report an Issue…');
                 expect(() => (items[0].click as () => void)()).not.toThrow();
             });
         });
@@ -343,7 +324,7 @@ describe('buildAppMenuTemplate — Report an Issue… (AC-01)', () => {
         });
         const app = submenuOf(template[0]);
         expect(app[0].role).toBe('about');
-        expect(app.some((i) => i.label === REPORT_ISSUE_LABEL)).toBe(false);
+        expect(app.some((i) => i.label === 'Report an Issue…')).toBe(false);
     });
 });
 
@@ -352,7 +333,7 @@ describe('buildTrayMenuTemplate', () => {
     const template = buildTrayMenuTemplate(handlers);
 
     it('does NOT contain a "Check for Updates…" item (AC-03)', () => {
-        expect(template.some((i) => i.label === CHECK_FOR_UPDATES_LABEL)).toBe(false);
+        expect(template.some((i) => i.label === 'Check for Updates…')).toBe(false);
     });
 
     it('keeps only show / hide / quit, in order', () => {
@@ -433,7 +414,7 @@ describe('buildDevTunnelMenu', () => {
 
     it('labels the top-level menu "Dev Tunnel"', () => {
         const { menu } = build({ status: 'off' }, false);
-        expect(menu.label).toBe(DEV_TUNNEL_MENU_LABEL);
+        expect(menu.label).toBe('Dev Tunnel');
     });
 
     it('starts with a DISABLED status row reflecting the runtime status', () => {
@@ -452,7 +433,7 @@ describe('buildDevTunnelMenu', () => {
 
     it('always offers Configure… and wires its click', () => {
         const { items, handlers } = build({ status: 'off' }, false);
-        const configure = items.find((i) => i.label === DEV_TUNNEL_CONFIGURE_LABEL)!;
+        const configure = items.find((i) => i.label === 'Configure…')!;
         expect(configure).toBeDefined();
         (configure.click as () => void)();
         expect(handlers.onConfigure).toHaveBeenCalledTimes(1);
@@ -460,17 +441,17 @@ describe('buildDevTunnelMenu', () => {
 
     it('shows Start (not Stop) while the feature is disabled, and wires it', () => {
         const { items, handlers } = build({ status: 'off' }, false);
-        expect(labels(items)).toContain(DEV_TUNNEL_START_LABEL);
-        expect(labels(items)).not.toContain(DEV_TUNNEL_STOP_LABEL);
-        (items.find((i) => i.label === DEV_TUNNEL_START_LABEL)!.click as () => void)();
+        expect(labels(items)).toContain('Start');
+        expect(labels(items)).not.toContain('Stop');
+        (items.find((i) => i.label === 'Start')!.click as () => void)();
         expect(handlers.onStart).toHaveBeenCalledTimes(1);
     });
 
     it('shows Stop (not Start) while the feature is enabled, and wires it', () => {
         const { items, handlers } = build({ status: 'starting' }, true);
-        expect(labels(items)).toContain(DEV_TUNNEL_STOP_LABEL);
-        expect(labels(items)).not.toContain(DEV_TUNNEL_START_LABEL);
-        (items.find((i) => i.label === DEV_TUNNEL_STOP_LABEL)!.click as () => void)();
+        expect(labels(items)).toContain('Stop');
+        expect(labels(items)).not.toContain('Start');
+        (items.find((i) => i.label === 'Stop')!.click as () => void)();
         expect(handlers.onStop).toHaveBeenCalledTimes(1);
     });
 
@@ -480,8 +461,8 @@ describe('buildDevTunnelMenu', () => {
             error: { category: 'unexpected-exit', message: 'host exited' },
         };
         const { items } = build(state, true);
-        expect(labels(items)).toContain(DEV_TUNNEL_STOP_LABEL);
-        expect(labels(items)).toContain(DEV_TUNNEL_RETRY_LABEL);
+        expect(labels(items)).toContain('Stop');
+        expect(labels(items)).toContain('Retry');
     });
 
     it('shows Retry ONLY when the status is failed, and wires it', () => {
@@ -489,26 +470,26 @@ describe('buildDevTunnelMenu', () => {
             const state: DevTunnelHostState =
                 status === 'online' ? { status, publicUrl: 'https://x.devtunnels.ms/' } : { status };
             const { items } = build(state, status !== 'off');
-            expect(labels(items)).not.toContain(DEV_TUNNEL_RETRY_LABEL);
+            expect(labels(items)).not.toContain('Retry');
         }
         const { items, handlers } = build(
             { status: 'failed', error: { category: 'url-timeout', message: 'timed out' } },
             true,
         );
-        const retry = items.find((i) => i.label === DEV_TUNNEL_RETRY_LABEL)!;
+        const retry = items.find((i) => i.label === 'Retry')!;
         (retry.click as () => void)();
         expect(handlers.onRetry).toHaveBeenCalledTimes(1);
     });
 
     it('shows Show Last Error… ONLY when an error is present, and wires it', () => {
         const { items: noError } = build({ status: 'off' }, false);
-        expect(labels(noError)).not.toContain(DEV_TUNNEL_SHOW_ERROR_LABEL);
+        expect(labels(noError)).not.toContain('Show Last Error…');
 
         const { items, handlers } = build(
             { status: 'failed', error: { category: 'not-owned', message: 'not yours' } },
             true,
         );
-        const show = items.find((i) => i.label === DEV_TUNNEL_SHOW_ERROR_LABEL)!;
+        const show = items.find((i) => i.label === 'Show Last Error…')!;
         expect(show).toBeDefined();
         (show.click as () => void)();
         expect(handlers.onShowLastError).toHaveBeenCalledTimes(1);
@@ -552,7 +533,7 @@ describe('buildDevTunnelMenu', () => {
         ]) {
             const { items } = build(state, state.status !== 'off', makeHandlers(), stable);
             expect(items[1].enabled).toBe(false);
-            expect(items[1].label).toBe(`k0n84s8w-4000.usw2.devtunnels.ms${DEV_TUNNEL_OFFLINE_URL_SUFFIX}`);
+            expect(items[1].label).toBe(`k0n84s8w-4000.usw2.devtunnels.ms${' (not online)'}`);
         }
     });
 
@@ -578,7 +559,7 @@ describe('buildDevTunnelMenu', () => {
             } as DevTunnelHostState,
         ]) {
             const { items } = build(state, state.status !== 'off');
-            expect(labels(items)).not.toContain(DEV_TUNNEL_COPY_URL_LABEL);
+            expect(labels(items)).not.toContain('Copy Public URL');
         }
 
         // A cached stable URL makes it copyable even while off.
@@ -588,14 +569,14 @@ describe('buildDevTunnelMenu', () => {
             makeHandlers(),
             'https://k0n84s8w-4000.usw2.devtunnels.ms',
         );
-        (offItems.find((i) => i.label === DEV_TUNNEL_COPY_URL_LABEL)!.click as () => void)();
+        (offItems.find((i) => i.label === 'Copy Public URL')!.click as () => void)();
         expect(offHandlers.onCopyPublicUrl).toHaveBeenCalledTimes(1);
 
         const { items, handlers } = build(
             { status: 'online', publicUrl: 'https://abc-4000.usw2.devtunnels.ms' },
             true,
         );
-        const copy = items.find((i) => i.label === DEV_TUNNEL_COPY_URL_LABEL)!;
+        const copy = items.find((i) => i.label === 'Copy Public URL')!;
         expect(copy).toBeDefined();
         (copy.click as () => void)();
         expect(handlers.onCopyPublicUrl).toHaveBeenCalledTimes(1);
@@ -621,10 +602,10 @@ describe('buildAppMenuTemplate — Dev Tunnel menu (AC-01, Windows only)', () =>
             onCheckForUpdates: vi.fn(),
             devTunnel,
         });
-        const tunnel = template.find((i) => i.label === DEV_TUNNEL_MENU_LABEL);
+        const tunnel = template.find((i) => i.label === 'Dev Tunnel');
         expect(tunnel).toBeDefined();
         // Placed before the Help menu.
-        const tunnelIdx = template.findIndex((i) => i.label === DEV_TUNNEL_MENU_LABEL);
+        const tunnelIdx = template.findIndex((i) => i.label === 'Dev Tunnel');
         const helpIdx = template.findIndex((i) => i.label === 'Help');
         expect(tunnelIdx).toBeGreaterThanOrEqual(0);
         expect(tunnelIdx).toBeLessThan(helpIdx);
@@ -632,7 +613,7 @@ describe('buildAppMenuTemplate — Dev Tunnel menu (AC-01, Windows only)', () =>
 
     it('omits the Dev Tunnel menu on win32 when devTunnel is not provided', () => {
         const template = buildAppMenuTemplate('win32', 'CoC', { onCheckForUpdates: vi.fn() });
-        expect(template.some((i) => i.label === DEV_TUNNEL_MENU_LABEL)).toBe(false);
+        expect(template.some((i) => i.label === 'Dev Tunnel')).toBe(false);
     });
 
     it('never adds the Dev Tunnel menu on macOS even if devTunnel is provided', () => {
@@ -640,7 +621,7 @@ describe('buildAppMenuTemplate — Dev Tunnel menu (AC-01, Windows only)', () =>
             onCheckForUpdates: vi.fn(),
             devTunnel,
         });
-        expect(template.some((i) => i.label === DEV_TUNNEL_MENU_LABEL)).toBe(false);
+        expect(template.some((i) => i.label === 'Dev Tunnel')).toBe(false);
     });
 });
 
@@ -652,20 +633,16 @@ describe('buildDebugMenu (Fix 3)', () => {
     });
 
     it('labels the top-level menu "Debug"', () => {
-        expect(buildDebugMenu(makeHandlers()).label).toBe(DEBUG_MENU_LABEL);
+        expect(buildDebugMenu(makeHandlers()).label).toBe('Debug');
     });
 
     it('lists Open Logs Viewer, Reveal Log Files, (separator), Toggle Developer Tools in order', () => {
         const items = submenuOf(buildDebugMenu(makeHandlers()));
         const labels = items.filter((i) => i.label).map((i) => i.label);
-        expect(labels).toEqual([
-            OPEN_LOGS_VIEWER_LABEL,
-            REVEAL_LOG_FILES_LABEL,
-            TOGGLE_DEVTOOLS_LABEL,
-        ]);
+        expect(labels).toEqual(['Open Logs Viewer', 'Reveal Log Files', 'Toggle Developer Tools']);
         // The DevTools toggle is separated from the two log actions.
-        const revealIdx = labelIdx(items, REVEAL_LOG_FILES_LABEL);
-        const devtoolsIdx = labelIdx(items, TOGGLE_DEVTOOLS_LABEL);
+        const revealIdx = labelIdx(items, 'Reveal Log Files');
+        const devtoolsIdx = labelIdx(items, 'Toggle Developer Tools');
         expect(isSeparator(items[revealIdx + 1])).toBe(true);
         expect(devtoolsIdx).toBe(revealIdx + 2);
     });
@@ -675,9 +652,9 @@ describe('buildDebugMenu (Fix 3)', () => {
         const items = submenuOf(buildDebugMenu(handlers));
         const click = (label: string) =>
             (items.find((i) => i.label === label)!.click as () => void)();
-        click(OPEN_LOGS_VIEWER_LABEL);
-        click(REVEAL_LOG_FILES_LABEL);
-        click(TOGGLE_DEVTOOLS_LABEL);
+        click('Open Logs Viewer');
+        click('Reveal Log Files');
+        click('Toggle Developer Tools');
         expect(handlers.onOpenLogsViewer).toHaveBeenCalledTimes(1);
         expect(handlers.onRevealLogFiles).toHaveBeenCalledTimes(1);
         expect(handlers.onToggleDevTools).toHaveBeenCalledTimes(1);
@@ -696,7 +673,7 @@ describe('buildAppMenuTemplate — Debug menu (Fix 3)', () => {
             onCheckForUpdates: vi.fn(),
             debug,
         });
-        const debugIdx = template.findIndex((i) => i.label === DEBUG_MENU_LABEL);
+        const debugIdx = template.findIndex((i) => i.label === 'Debug');
         const windowIdx = template.findIndex((i) => i.role === 'windowMenu');
         expect(debugIdx).toBeGreaterThanOrEqual(0);
         expect(debugIdx).toBeGreaterThan(windowIdx);
@@ -707,7 +684,7 @@ describe('buildAppMenuTemplate — Debug menu (Fix 3)', () => {
             onCheckForUpdates: vi.fn(),
             debug,
         });
-        const debugIdx = template.findIndex((i) => i.label === DEBUG_MENU_LABEL);
+        const debugIdx = template.findIndex((i) => i.label === 'Debug');
         const helpIdx = template.findIndex((i) => i.label === 'Help');
         expect(debugIdx).toBeGreaterThanOrEqual(0);
         expect(debugIdx).toBeLessThan(helpIdx);
@@ -716,7 +693,7 @@ describe('buildAppMenuTemplate — Debug menu (Fix 3)', () => {
     it('omits the Debug menu when no debug handlers are provided (both platforms)', () => {
         for (const platform of ['darwin', 'win32'] as const) {
             const template = buildAppMenuTemplate(platform, 'CoC', { onCheckForUpdates: vi.fn() });
-            expect(template.some((i) => i.label === DEBUG_MENU_LABEL)).toBe(false);
+            expect(template.some((i) => i.label === 'Debug')).toBe(false);
         }
     });
 
@@ -731,10 +708,10 @@ describe('buildAppMenuTemplate — Debug menu (Fix 3)', () => {
                 onCheckForUpdates: vi.fn(),
                 debug: handlers,
             });
-            const items = submenuOf(template.find((i) => i.label === DEBUG_MENU_LABEL)!);
-            (items.find((i) => i.label === OPEN_LOGS_VIEWER_LABEL)!.click as () => void)();
-            (items.find((i) => i.label === REVEAL_LOG_FILES_LABEL)!.click as () => void)();
-            (items.find((i) => i.label === TOGGLE_DEVTOOLS_LABEL)!.click as () => void)();
+            const items = submenuOf(template.find((i) => i.label === 'Debug')!);
+            (items.find((i) => i.label === 'Open Logs Viewer')!.click as () => void)();
+            (items.find((i) => i.label === 'Reveal Log Files')!.click as () => void)();
+            (items.find((i) => i.label === 'Toggle Developer Tools')!.click as () => void)();
             expect(handlers.onOpenLogsViewer).toHaveBeenCalledTimes(1);
             expect(handlers.onRevealLogFiles).toHaveBeenCalledTimes(1);
             expect(handlers.onToggleDevTools).toHaveBeenCalledTimes(1);
@@ -762,9 +739,9 @@ describe('buildAppMenuTemplate — elevation status row', () => {
         expect(items[aboutIdx + 1].enabled).toBe(false);
         // The separator + update items still follow, just shifted by one row.
         expect(isSeparator(items[aboutIdx + 2])).toBe(true);
-        expect(items[aboutIdx + 3].label).toBe(CHECK_FOR_UPDATES_LABEL);
-        expect(items[aboutIdx + 4].label).toBe(UPDATE_CHANNEL_LABEL);
-        expect(items[aboutIdx + 5].label).toBe(AUTO_UPDATE_LABEL);
+        expect(items[aboutIdx + 3].label).toBe('Check for Updates…');
+        expect(items[aboutIdx + 4].label).toBe('Update Channel');
+        expect(items[aboutIdx + 5].label).toBe('Auto Update');
     });
 
     it('renders the standard and unknown states on Windows too', () => {
@@ -787,7 +764,7 @@ describe('buildAppMenuTemplate — elevation status row', () => {
             expect(items.some((i) => String(i.label ?? '').startsWith('Elevation:'))).toBe(false);
             const aboutIdx = labelIdx(items, 'About CoC');
             expect(isSeparator(items[aboutIdx + 1])).toBe(true);
-            expect(items[aboutIdx + 2].label).toBe(CHECK_FOR_UPDATES_LABEL);
+            expect(items[aboutIdx + 2].label).toBe('Check for Updates…');
         }
     });
 });
@@ -814,7 +791,7 @@ describe('buildEditMenu — Copy delegation (AC-06)', () => {
                 const onCopy = vi.fn();
                 const items = submenuOf(buildEditMenu(platform, onCopy));
                 expect(roleIdx(items, 'copy')).toBe(-1);
-                const copy = items[labelIdx(items, EDIT_COPY_LABEL)];
+                const copy = items[labelIdx(items, 'Copy')];
                 expect(copy.accelerator).toBe('CmdOrCtrl+C');
                 (copy.click as () => void)();
                 expect(onCopy).toHaveBeenCalledTimes(1);
@@ -822,14 +799,14 @@ describe('buildEditMenu — Copy delegation (AC-06)', () => {
 
             it('keeps Copy between Cut and Paste', () => {
                 const items = submenuOf(buildEditMenu(platform, vi.fn()));
-                expect(labelIdx(items, EDIT_COPY_LABEL)).toBe(roleIdx(items, 'cut') + 1);
-                expect(roleIdx(items, 'paste')).toBe(labelIdx(items, EDIT_COPY_LABEL) + 1);
+                expect(labelIdx(items, 'Copy')).toBe(roleIdx(items, 'cut') + 1);
+                expect(roleIdx(items, 'paste')).toBe(labelIdx(items, 'Copy') + 1);
             });
 
             it('falls back to the standard copy role with no delegate', () => {
                 const items = submenuOf(buildEditMenu(platform));
                 expect(roleIdx(items, 'copy')).toBeGreaterThanOrEqual(0);
-                expect(labelIdx(items, EDIT_COPY_LABEL)).toBe(-1);
+                expect(labelIdx(items, 'Copy')).toBe(-1);
             });
 
             it('is the Edit menu the app template uses', () => {
@@ -838,10 +815,10 @@ describe('buildEditMenu — Copy delegation (AC-06)', () => {
                     onCheckForUpdates: vi.fn(),
                     onCopy,
                 });
-                const edit = template.find((i) => i.label === EDIT_MENU_LABEL);
+                const edit = template.find((i) => i.label === 'Edit');
                 expect(edit).toBeDefined();
                 const items = submenuOf(edit!);
-                (items[labelIdx(items, EDIT_COPY_LABEL)].click as () => void)();
+                (items[labelIdx(items, 'Copy')].click as () => void)();
                 expect(onCopy).toHaveBeenCalledTimes(1);
             });
         });
@@ -877,7 +854,7 @@ describe.each(['darwin', 'win32'] as const)('update menu state on %s', platform 
 
     it('restores the ordinary check action after cleanup', () => {
         const { items } = updateItems({});
-        expect(items.find(item => item.label === CHECK_FOR_UPDATES_LABEL)?.enabled).toBe(true);
+        expect(items.find(item => item.label === 'Check for Updates…')?.enabled).toBe(true);
     });
 });
 
@@ -886,9 +863,9 @@ describe('window close accelerator regression', () => {
         const template = buildAppMenuTemplate(platform, 'CoC', { onCheckForUpdates: vi.fn() });
         const windowMenu = template.find(item => item.role === 'windowMenu')!;
         expect(submenuOf(windowMenu)).toEqual([
-            { role: 'minimize' }, { role: 'zoom' },
+            { role: 'minimize', label: 'Minimize' }, { role: 'zoom', label: 'Zoom' },
             // null/undefined would restore Electron's default CommandOrControl+W.
-            { role: 'close', accelerator: '', registerAccelerator: false },
+            { role: 'close', label: 'Close', accelerator: '', registerAccelerator: false },
         ]);
         expect(template.find(item => item.role === 'fileMenu')).toBeDefined();
     });
@@ -896,9 +873,9 @@ describe('window close accelerator regression', () => {
     it('keeps macOS Quit and window management without installing Command+W window close', () => {
         const template = buildAppMenuTemplate('darwin', 'CoC', { onCheckForUpdates: vi.fn() });
         expect(submenuOf(template[0]).some(item => item.role === 'quit')).toBe(true);
-        // Electron's macOS windowMenu contains minimize/zoom/front, not close.
         expect(template.find(item => item.role === 'fileMenu')).toBeUndefined();
-        expect(template.find(item => item.role === 'windowMenu')).toEqual({ role: 'windowMenu' });
+        expect(submenuOf(template.find(item => item.role === 'windowMenu')!).map(item => item.role ?? item.type))
+            .toEqual(['minimize', 'zoom', 'separator', 'front']);
     });
 });
 
@@ -912,10 +889,28 @@ describe('reload accelerator regression', () => {
         const items = submenuOf(viewMenu[0]);
         for (const role of ['reload', 'forceReload'] as const) {
             // null/undefined would restore Electron's default CommandOrControl(+Shift)+R.
-            expect(items.find(item => item.role === role)).toEqual({ role, accelerator: '', registerAccelerator: false });
+            expect(items.find(item => item.role === role)).toMatchObject({ role, accelerator: '', registerAccelerator: false });
         }
         expect(items.filter(item => item.role !== undefined).map(item => item.role)).toEqual([
             'reload', 'forceReload', 'toggleDevTools', 'resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen',
         ]);
+    });
+});
+
+describe('language', () => {
+    afterEach(() => setDesktopLanguage('en'));
+
+    it.each(['darwin', 'win32', 'linux'] as const)('%s names every menu item, roles included, in Chinese', platform => {
+        setDesktopLanguage('zh-Hans');
+        const template = buildAppMenuTemplate(platform, 'CoC', { onCheckForUpdates: vi.fn(), elevation: 'standard' });
+        const english: string[] = [];
+        const visit = (items: MenuItemConstructorOptions[]) => {
+            for (const item of items) {
+                if (item.type !== 'separator' && item.label !== 'CoC' && !/[\u4e00-\u9fff]/.test(item.label ?? '')) english.push(item.label ?? String(item.role));
+                if (Array.isArray(item.submenu)) visit(item.submenu);
+            }
+        };
+        visit(template);
+        expect(english).toEqual([]);
     });
 });

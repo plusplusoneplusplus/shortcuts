@@ -21,7 +21,6 @@ import {
     REPORT_ISSUE_URL_MAX,
     REPORT_ISSUE_DESCRIPTION_MAX,
     REPORT_ISSUE_SCREENSHOT_PLACEHOLDER,
-    REPORT_ISSUE_PUBLIC_NOTICE,
     REPORT_ISSUE_TITLE_ID,
     REPORT_ISSUE_DESCRIPTION_ID,
     REPORT_ISSUE_COUNTER_ID,
@@ -305,7 +304,7 @@ describe('renderReportIssueHtml', () => {
         expect(html).toContain(`id="${REPORT_ISSUE_SUBMIT_ID}"`);
         expect(html).toContain(`id="${REPORT_ISSUE_CANCEL_ID}"`);
         expect(html).toContain('- App version: 1.2.3');
-        expect(html).toContain(REPORT_ISSUE_PUBLIC_NOTICE);
+        expect(html).toContain('This report is posted as a public issue on github.com/plusplusoneplusplus/shortcuts. Do not include passwords, tokens, or anything private.');
         // The wiring function is embedded verbatim — one source of truth.
         expect(html).toContain('wireReportIssueModal(document, bridge)');
         expect(html).toContain('window.cocDesktop.reportIssue');

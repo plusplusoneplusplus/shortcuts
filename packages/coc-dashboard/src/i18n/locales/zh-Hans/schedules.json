@@ -199,5 +199,9 @@
     "triageNewIssues": "分类新议题",
     "explainFailedCiRuns": "解释失败的 CI 运行",
     "weeklySummary": "每周总结",
-    "repoLower": "仓库"
+    "repoLower": "仓库",
+    "runningLower": "运行中",
+    "pausedLower": "已暂停",
+    "failedLower": "失败",
+    "anyChange": "任何更改"
 }

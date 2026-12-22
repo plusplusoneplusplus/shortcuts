@@ -80,7 +80,7 @@ export function describeContentSearchResults(results: ContentSearchResultState):
                 results.matches.map(match => JSON.stringify([match.routingRef ?? null, match.workspaceId, match.path])),
             ).size;
             const matches = results.matches.length;
-            const summary = `${matches} ${matches === 1 ? 'result' : 'results'}`
+            const summary = tr('repoDetail.countResults2', { count: matches })
                 + tr('repoDetail.inCountFiles', { count: files });
             const capped = results.truncated ? tr('repoDetail.summaryShowingTheFirstResults', { summary }) : summary;
             return appendFailureNote(capped, results.failures);

@@ -85,7 +85,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
         <AccountRow key={account.id} account={account} checking={checking === account.id}
             onCheck={account.provider === 'github' ? () => checkAccess(account) : undefined}
             onDefault={() => run(() => api.setDefault(account.id), tr('admin.loginIsNowTheDefaultFor', { login: account.login, host: account.host }))}
-            onRemove={() => run(() => api.remove(account.id), `Removed ${account.login}`)} />
+            onRemove={() => run(() => api.remove(account.id), tr('admin.removedName', { name: account.login }))} />
     ));
 
     return (
@@ -239,7 +239,7 @@ function GitHubAdd({ api, onAccess, signInAvailable, legacyToken, onAdded, onErr
             setToken(''); setHost(''); setTokenOpen(false);
             onAccess(account.login, result);
             await onAdded();
-            onSuccess(`Added ${account.login}`);
+            onSuccess(tr('admin.addedName', { name: account.login }));
         } catch (err) {
             onError(getSpaCocClientErrorMessage(err, tr('admin.gitHubDidNotAcceptThisToken')));
         } finally {
@@ -335,7 +335,7 @@ function GitHubAdd({ api, onAccess, signInAvailable, legacyToken, onAdded, onErr
 
 /** What the token just added can do. Warnings only: a read-only token is a valid choice. */
 function TokenAccessPanel({ login, access, onClose }: { login: string; access: TokenAccessView; onClose: () => void }) {
-    const pushLabel = { 'can-push': 'can push', 'read-only': 'read-only', unknown: tr('admin.gitHubDidNotSay') } as const;
+    const pushLabel = { 'can-push': tr('admin.canPush'), 'read-only': tr('admin.readOnlyLower'), unknown: tr('admin.gitHubDidNotSay') } as const;
     return (
         <div className="ar-row" data-testid="github-token-access" role="status">
             <div className="ar-label-block">
@@ -385,7 +385,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
         try {
             await api.addAzureCliAccount(a.upn, a.tenant);
             await onAdded();
-            onSuccess(`Connected ${a.upn}`);
+            onSuccess(tr('admin.connectedName', { name: a.upn }));
         } catch (err) {
             onError(getSpaCocClientErrorMessage(err, tr('admin.couldNotConnectThisAccount')));
         }

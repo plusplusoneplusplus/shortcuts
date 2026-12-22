@@ -67,10 +67,10 @@ function statusDot(status: AgentRunStatus): string {
 
 function statusLabel(status: AgentRunStatus): string {
     switch (status) {
-        case 'running': return 'running';
-        case 'failed': return 'failed';
-        case 'queued': return 'queued';
-        default: return 'done';
+        case 'running': return tr('chat.agentRunning');
+        case 'failed': return tr('chat.agentFailed');
+        case 'queued': return tr('chat.agentQueued');
+        default: return tr('chat.agentDone');
     }
 }
 
