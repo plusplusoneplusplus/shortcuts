@@ -7,6 +7,10 @@
  * SQLite rows; mapping them to domain objects stays with the caller (forge's
  * `SqliteProcessStore`). There is no JavaScript fallback.
  *
+ * A turn's tool args and results are stored once per turn: inserts pack the
+ * `tool_calls` and `timeline` columns and every turn read resolves them
+ * (`rust/core/src/store/tool_output.rs`), so rows read as they were written.
+ *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/process_store.rs`.
  */
@@ -30,6 +34,7 @@ export type NativePromptCompletion = Bindings.NativePromptCompletion;
 export type NativePromptAutocompleteQuery = Bindings.NativePromptAutocompleteQuery;
 export type NativeRelayProjection = Bindings.NativeRelayProjection;
 export type NativeStorageCounts = Bindings.NativeStorageCounts;
+export type NativeCompactionBatch = Bindings.NativeCompactionBatch;
 
 /** Rows of `text`, `source`, `workspaceId`, `processId` and `timestamp`, newest first. */
 export interface NativePromptAutocompleteRows {
@@ -50,7 +55,7 @@ function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
     return (
         typeof candidate?.NativeProcessStoreHandle === 'function' &&
         // The last capability added; a binary without it predates the full store.
-        typeof candidate.NativeProcessStoreHandle.prototype?.getRelayRequestProjection === 'function' &&
+        typeof candidate.NativeProcessStoreHandle.prototype?.compactTurnToolOutput === 'function' &&
         typeof candidate.initializeProcessDatabase === 'function' &&
         typeof candidate.processSchemaInfo === 'function'
     );
@@ -65,6 +70,26 @@ export function loadNativeProcessStore(): NativeProcessStoreAddon {
         `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the process store.\n` +
             'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
     );
+}
+
+/**
+ * The text stored as a process's `result`: a string as is, an object as JSON
+ * without the fields its final turn already holds (`toolCalls`, `timeline`,
+ * `pendingSuggestions`).
+ */
+export function processResultText(result: unknown): string {
+    if (typeof result === 'string') return result;
+    if (result && typeof result === 'object' && !Array.isArray(result)) {
+        const addon = loadNativeAddon() as Partial<Pick<typeof Bindings, 'processResultText'>> | null;
+        if (typeof addon?.processResultText !== 'function') {
+            throw new NativeAddonLoadError(
+                `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export processResultText.\n` +
+                    'Rebuild it with `npm run build:native -w packages/coc-native`.',
+            );
+        }
+        return addon.processResultText(JSON.stringify({ ...(result as Record<string, unknown>) }));
+    }
+    return JSON.stringify(result);
 }
 
 /** Thrown by {@link initializeProcessDatabase} for a database below the supported floor. */
@@ -314,6 +339,18 @@ export class NativeProcessStore {
     /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
     public truncateTurns(processId: string, fromTurnIndex: number): NativeSqliteRow[] {
         return withSqliteError(() => this.handle.truncateTurns(processId, fromTurnIndex) as NativeSqliteRow[]);
+    }
+
+    // ── Tool output compaction ──────────────────────────────────────────
+
+    /** Pack up to `batchSize` finished turns stored, before packing, after row id `afterId`. */
+    public compactTurnToolOutput(afterId: number, batchSize: number): NativeCompactionBatch {
+        return withSqliteError(() => this.handle.compactTurnToolOutput(afterId, batchSize));
+    }
+
+    /** Drop the fields the final turn holds from up to `batchSize` stored results after `afterRowId`. */
+    public compactProcessResults(afterRowId: number, batchSize: number): NativeCompactionBatch {
+        return withSqliteError(() => this.handle.compactProcessResults(afterRowId, batchSize));
     }
 
     // ── Workspaces ──────────────────────────────────────────────────────

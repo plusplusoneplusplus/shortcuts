@@ -38,6 +38,10 @@ pub struct CodexClientThreadOptions {
     pub approval_policy: Option<String>,
     /// `turn/start`'s `effort`.
     pub model_reasoning_effort: Option<String>,
+    /// A new thread's `baseInstructions`, in place of Codex's own.
+    pub base_instructions: Option<String>,
+    /// Start a new thread that Codex does not save (default false).
+    pub ephemeral: Option<bool>,
 }
 
 /// One thing a turn produced: `event` (`event` is exec-style event JSON),
@@ -142,6 +146,8 @@ impl NativeCodexClient {
             sandbox_mode: options.sandbox_mode,
             approval_policy: options.approval_policy,
             reasoning_effort: options.model_reasoning_effort,
+            base_instructions: options.base_instructions,
+            ephemeral: options.ephemeral.unwrap_or(false),
         };
         let id = self.client.run_turn(
             spawn_options(spawn),

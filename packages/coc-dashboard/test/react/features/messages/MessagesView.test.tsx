@@ -309,6 +309,6 @@ describe('MessagesView', () => {
 
         const signedOut = fakeClient(MessagingState.READY, MessagingState.SIGNED_OUT);
         render(<MessagesView chatId={null} store={signedOut.store} />);
-        expect(await screen.findByText(/Sign in to Teams in Settings > Messaging to see your channels/)).toBeTruthy();
+        expect(await screen.findByText(/Sign in to Teams in Settings > Teams to see your channels/)).toBeTruthy();
     });
 });

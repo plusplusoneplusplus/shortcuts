@@ -58,6 +58,12 @@ export interface CommentKindHandler<C extends BaseComment> {
     listAll?(wsId: string, query: URLSearchParams): Promise<C[]>;
     /** The target key a comment from `listAll` lives under. Required with `listAll`. */
     keyOf?(comment: C): string;
+    /** The fields an update may change, checked. Defaults to every field but the fixed ones. */
+    parseUpdate?(body: Record<string, unknown>): CommentResult<Record<string, unknown>>;
+    /** One comment for GET, with anything too large for the list. Defaults to the comment as read. */
+    detail?(target: CommentTarget, comment: C): Promise<C>;
+    /** The comment after a new reply, e.g. to change its status. */
+    onReply?(comment: C, reply: BaseReply): C;
     /** Create a comment from a request body; returns the new comment and its target key. `key` is the query key, if any. */
     create(wsId: string, key: string | undefined, query: URLSearchParams, body: any): Promise<CommentResult<{ comment: C; key: string }>>;
     /** Prompt for an Ask AI request (Clarify, Go Deeper, custom question). */
@@ -187,12 +193,15 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
         async get(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string): Promise<BaseComment> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
             const comment = (await handler.read(target)).find((c: BaseComment) => c.id === commentId);
-            return comment ?? fail(404, 'Comment not found');
+            if (!comment) fail(404, 'Comment not found');
+            return handler.detail ? handler.detail(target, comment) : comment;
         },
 
         async update(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: Record<string, unknown>): Promise<BaseComment> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            const updates = Object.fromEntries(Object.entries(body ?? {}).filter(([k]) => !IMMUTABLE_FIELDS.includes(k)));
+            const parsed = handler.parseUpdate?.(body ?? {});
+            if (parsed && isError(parsed)) return fail(parsed.status ?? 400, parsed.error);
+            const updates = Object.fromEntries(Object.entries(parsed ?? body ?? {}).filter(([k]) => !IMMUTABLE_FIELDS.includes(k)));
             const out = await mutate(handler, target, commentId, (comments, i) => {
                 comments[i] = { ...comments[i], ...updates, updatedAt: new Date().toISOString() };
                 return true;
@@ -219,7 +228,8 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
             const out = await mutate(handler, target, commentId, (comments, i) => {
                 const now = new Date().toISOString();
                 const reply: BaseReply = { id: crypto.randomUUID(), author: body.author || 'Anonymous', text, createdAt: now, ...(body.isAI ? { isAI: true } : {}) };
-                comments[i] = { ...comments[i], replies: [...(comments[i].replies ?? []), reply], updatedAt: now };
+                const replied = { ...comments[i], replies: [...(comments[i].replies ?? []), reply], updatedAt: now };
+                comments[i] = handler.onReply?.(replied, reply) ?? replied;
                 return reply;
             });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });

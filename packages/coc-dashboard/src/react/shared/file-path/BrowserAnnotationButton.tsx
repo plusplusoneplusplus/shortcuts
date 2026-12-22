@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, getFeatureValue } from '../../utils/config';
-import { BrowserAnnotationSession, type DesktopBrowserAnnotation } from './browser-annotation';
+import { BrowserAnnotationSession, type BrowserAnnotationDeliveryEvent, type BrowserCommentDraft, type DesktopBrowserAnnotation } from './browser-annotation';
 import { applyBrowserAnnotationEvents, sendImmediateBrowserAnnotation } from './browser-annotation-chips';
 import { sendStandaloneBrowserAnnotation } from './browser-annotation-standalone-send';
 import type { BrowserDemoOwner } from './browser-bridge';
@@ -71,6 +71,8 @@ export interface BrowserAnnotationButtonProps {
     documentKey: string;
     /** The chat whose composer receives saved comments; fixed for each mode. */
     chatOwner: BrowserDemoOwner | null;
+    /** Stores a comment in the chat's saved comments. Without it (a chat not started yet) comments wait in the composer. */
+    onComment?: (draft: BrowserCommentDraft) => Promise<void>;
 }
 
 /** One tab/document owns a mode; main performs takeover before injecting the overlay. */
@@ -99,7 +101,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     useEffect(() => {
         let disposed = false;
         void props.bridge.setEnabled(props.sessionKey, policy.enabled).catch(() => {
-            if (!disposed) setError('Could not apply annotation setting. Retry Annotate.');
+            if (!disposed) setError('Could not apply the comment setting. Retry Comment.');
         });
         return () => { disposed = true; };
     }, [props.bridge, props.sessionKey, policy.enabled]);
@@ -112,7 +114,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
         operation.current = current;
         if (live.current) setPhase('stopping');
         try { await previous.stop(); }
-        catch { if (live.current) setError('Could not exit annotation mode. Retry Annotate or close the tab.'); }
+        catch { if (live.current) setError('Could not stop commenting. Retry Comment or close the tab.'); }
         finally {
             if (operation.current === current) {
                 operation.current = null;
@@ -125,6 +127,27 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
         // Cleanup revokes the old generation synchronously, including pending Start.
         return () => { void stop(); };
     }, [props.bridge, props.sessionKey, props.viewId, props.documentKey, allowed, ownerKey]);
+
+    const receive = (owner: BrowserDemoOwner, from: BrowserAnnotationSession, events: readonly BrowserAnnotationDeliveryEvent[]) => {
+        const immediate = applyBrowserAnnotationEvents(owner, from, events);
+        for (const chip of immediate) void sendImmediateBrowserAnnotation(chip, sendStandaloneBrowserAnnotation).catch(failure => {
+            if (live.current) setError(failure instanceof Error ? failure.message : String(failure));
+        });
+    };
+    /** Saved comments draw their own pin, so the editor's goes. One that cannot be saved waits in the composer instead. */
+    const save = async (owner: BrowserDemoOwner, from: BrowserAnnotationSession, onComment: NonNullable<typeof props.onComment>,
+        event: Extract<BrowserAnnotationDeliveryEvent, { type: 'comment' }>) => {
+        const image = event.selection.captureId ? from.takeCapture(event.selection.captureId) : undefined;
+        try {
+            await onComment({ comment: event.comment, selection: event.selection, scroll: event.scroll, image: image?.dataUrl,
+                sendNow: event.selection.immediate });
+            await from.remove(event.id);
+        } catch (failure) {
+            if (image) from.retainCapture(event.selection.captureId, image);
+            receive(owner, from, [{ ...event, selection: { ...event.selection, immediate: false } }]);
+            if (live.current) setError(`Could not save the comment, so it is waiting in the message box. ${failure instanceof Error ? failure.message : String(failure)}`);
+        }
+    };
 
     const toggle = async () => {
         if (operation.current) return;
@@ -139,10 +162,11 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
             // The session drops foreign and late notifications; saved comments outlive the mode.
             if (event.type === 'events') {
                 try {
-                    const immediate = applyBrowserAnnotationEvents(owner, next, event.events);
-                    for (const chip of immediate) void sendImmediateBrowserAnnotation(chip, sendStandaloneBrowserAnnotation).catch(failure => {
-                        if (live.current) setError(failure instanceof Error ? failure.message : String(failure));
-                    });
+                    const { onComment } = props;
+                    for (const item of event.events) {
+                        if (item.type === 'comment' && onComment) void save(owner, next, onComment, item);
+                        else receive(owner, next, [item]);
+                    }
                 }
                 catch (failure) {
                     setError(failure instanceof Error ? failure.message : String(failure));
@@ -165,10 +189,10 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
             const started = await next.start();
             if (session.current !== next) return;
             if (started) setPhase('on');
-            else { session.current = null; setPhase('off'); setError('Annotation unavailable. Check that this page is ready and retry.'); }
+            else { session.current = null; setPhase('off'); setError('Commenting is unavailable. Check that this page is ready and retry.'); }
         } catch {
             if (session.current === next) {
-                session.current = null; setPhase('off'); setError('Could not start annotation mode. Retry Annotate.');
+                session.current = null; setPhase('off'); setError('Could not start commenting. Retry Comment.');
             }
         } finally { if (operation.current === current) operation.current = null; }
     };
@@ -187,18 +211,18 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     const alert = error && <span role="alert" className="w-full text-xs text-[#cf222e]">{error}</span>;
     if (!policy.enabled || props.excluded) return alert;
     const agent = takeover?.status === 'agent' || Boolean(activity && (!takeover || takeover.status === 'terminated'));
-    const reason = !props.bridge.supported ? 'Annotation is unavailable in this desktop version.'
-        : !props.ready ? 'Open a loaded web page to annotate.'
-        : !props.active ? 'Select this tab to annotate.'
-        : !props.chatOwner ? 'Open a chat to receive annotation comments.'
-        : agent && !policy.takeoverEnabled ? 'Enable human takeover in Admin → Browser to annotate during an agent turn.'
+    const reason = !props.bridge.supported ? 'Commenting is unavailable in this desktop version.'
+        : !props.ready ? 'Open a loaded web page to comment on.'
+        : !props.active ? 'Select this tab to comment.'
+        : !props.chatOwner ? 'Open a chat to receive comments.'
+        : agent && !policy.takeoverEnabled ? 'Enable human takeover in Admin → Browser to comment during an agent turn.'
         : takeover?.status === 'taking-over' || takeover?.status === 'checking' ? 'Wait for browser control to settle.' : null;
     const pending = phase === 'starting' || phase === 'stopping';
     return <>
-        <button type="button" aria-label="Annotate" aria-pressed={phase === 'on'} disabled={pending || Boolean(reason)}
-            title={reason ?? (phase === 'on' ? 'Exit annotation mode (Esc)' : agent ? 'Take over and annotate this page' : 'Annotate this page')}
-            className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 aria-pressed:bg-blue-100 dark:aria-pressed:bg-blue-900"
-            onClick={() => { void toggle(); }}>{phase === 'starting' ? 'Starting…' : phase === 'stopping' ? 'Exiting…' : 'Annotate'}</button>
+        <button type="button" aria-label="Comment on page" aria-pressed={phase === 'on'} disabled={pending || Boolean(reason)}
+            title={reason ?? (phase === 'on' ? 'Stop commenting (Esc)' : agent ? 'Take over and comment on this page' : 'Comment on this page')}
+            className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 aria-pressed:border-[#5b4bdb] aria-pressed:bg-[#5b4bdb]/10 aria-pressed:text-[#5b4bdb] dark:aria-pressed:border-[#8577f5] dark:aria-pressed:bg-[#8577f5]/15 dark:aria-pressed:text-[#8577f5]"
+            onClick={() => { void toggle(); }}>{phase === 'starting' ? 'Starting…' : phase === 'stopping' ? 'Exiting…' : 'Comment'}</button>
         {alert}
     </>;
 }

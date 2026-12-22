@@ -120,6 +120,10 @@ export function createMockSettingService(definitions: MockSettingDefinition[], r
 
     return {
         ...accounts.rpcs,
+        checkClaudeProxy: ({ baseUrl }) => {
+            if (!baseUrl) {throw new ConnectError('Enter the proxy address first.', Code.InvalidArgument);}
+            return {};
+        },
         getSettings: (req) => {
             const typed = req.keys.filter(k => typedFor(req.scope, k));
             const stored = req.keys.filter(k => !typedFor(req.scope, k));

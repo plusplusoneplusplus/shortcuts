@@ -22,7 +22,7 @@ export class TeamsChannelsOffError extends Error {
     }
 }
 
-/** The Teams messaging Graph sign-in (Admin > Messaging). */
+/** The Teams messaging Graph sign-in (Admin > Teams). */
 export interface TeamsChannelsCredential {
     getToken(signal?: AbortSignal, forceRefresh?: boolean): Promise<string>;
     getStatus(): 'unauthenticated' | 'authenticated' | 'error';

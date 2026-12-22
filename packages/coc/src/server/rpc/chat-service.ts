@@ -6,16 +6,18 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
+import { projectAccessOf, type ProjectAccessApproval } from '../workspaces/project-access';
 import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
-import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
+import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
-    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
+    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
+    addToolMeanings, threadResultFromJson, ChecklistItemStatus, ChecklistSchema,
     commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
@@ -334,6 +336,16 @@ function modelOf(process: Pick<AIProcess, 'metadata' | 'conversationTurns'> | un
     return provider || model ? create(ModelChoiceSchema, { provider, model, effort }) : undefined;
 }
 
+const ACCESS_KIND = { folder: ContextKind.FOLDER, github: ContextKind.GITHUB, ado: ContextKind.ADO, git: ContextKind.GIT } as const;
+
+/** What a project access card asks to add. */
+function projectAccessPart(approval: ProjectAccessApproval | undefined) {
+    return approval ? { projectAccess: {
+        kind: ACCESS_KIND[approval.item], name: approval.name, location: approval.location, machine: approval.machine ?? '',
+        branch: approval.branch ?? '', readOnly: approval.readOnly, projectName: approval.projectName,
+    } } : {};
+}
+
 function questionOf(q: PendingAskUserQuestion): Question {
     const sensitive = q.type === 'sensitive-input';
     const options = sensitive ? [] : q.type === 'yes-no' || q.type === 'confirm'
@@ -346,6 +358,7 @@ function questionOf(q: PendingAskUserQuestion): Question {
         recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
+        ...projectAccessPart(projectAccessOf(q)),
     });
 }
 
@@ -468,6 +481,33 @@ export function turnsToMessages(
     return messages;
 }
 
+/** The thread results a turn the server posted carries; none for a message a person or another chat wrote. */
+function threadResultsOf(turn: ConversationTurn) {
+    if (turn.role !== 'user' || turn.turnSource?.source === 'chat' || !turn.content?.includes(THREAD_RESULT_PREFIX)) {return [];}
+    const payload = parseThreadResultPayload(turn.content);
+    return payload ? threadResultEntries(payload).map(threadResultFromJson) : [threadResultFromJson({})];
+}
+
+/** The tools an AI keeps its checklist with. */
+const CHECKLIST_TOOL = /(?:^|__|-)(?:update_checklist|TodoWrite|todo_list|update_todos|TaskCreate|TaskUpdate)$/;
+const CHECKLIST_STATUS = { done: ChecklistItemStatus.DONE, in_progress: ChecklistItemStatus.IN_PROGRESS, pending: ChecklistItemStatus.PENDING };
+
+/** The chat's current checklist. Only checklist calls are handed on: a page of turns can hold megabytes of tool output. */
+function checklistOf(turns: readonly ConversationTurn[]) {
+    let found = false;
+    const keeps = (call: ToolCall | undefined) => {
+        const kept = !!call && CHECKLIST_TOOL.test(call.name);
+        found ||= kept;
+        return kept;
+    };
+    const calls = turns.map(turn => ({
+        role: turn.role, timeline: (turn.timeline ?? []).filter(item => keeps(item.toolCall)).map(({ toolCall }) => ({ toolCall })),
+        toolCalls: turn.timeline?.some(item => item.toolCall) ? [] : (turn.toolCalls ?? []).filter(keeps),
+    }));
+    const list = found ? latestChecklist(calls) : null;
+    return list ? create(ChecklistSchema, { title: list.title ?? '', items: list.steps.map(step => ({ text: step.text, status: CHECKLIST_STATUS[step.status] })) }) : undefined;
+}
+
 /**
  * A conversation turn as a message: text and tool calls in timeline order, with stable part ids.
  * An assistant message's `createdAt` is when the reply started and each part's
@@ -532,19 +572,23 @@ export function turnToMessage(
     }
     if (turn !== stored) {
         const calls = turn.timeline?.length ? turn.timeline.flatMap(item => item.toolCall ? [item.toolCall] : []) : turn.toolCalls ?? [];
-        const seen = new Set<string>();
+        const args = new Map<string, typeof calls[number]['args']>();
         for (const call of calls) {
-            if (seen.has(call.id)) {continue;}
-            seen.add(call.id);
-            for (const q of answeredQuestionsOf(call)) {
+            // A call can have a start row and a finished one. The answers are on the finished row, which may lack its args.
+            if (Object.keys(call.args ?? {}).length > 0) {args.set(call.id, call.args);}
+            for (const q of answeredQuestionsOf({ ...call, args: args.get(call.id) ?? call.args })) {
                 if (open.has(q.questionId)) {continue;}
+                open.add(q.questionId);
                 parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
                     id: q.questionId, text: q.question, options: q.options, recommended: -1,
                     allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
-                    answer: q.answer, multiple: q.multiple,
+                    answer: q.answer, multiple: q.multiple, ...projectAccessPart(q.projectAccess),
                 }) } }));
             }
         }
+    }
+    if (turn.role === 'assistant') {
+        addToolMeanings(parts, new Set((turn.timeline ?? []).flatMap(item => item.toolCall?.approvalOutcome === 'deny' ? [`tool-${item.toolCall.id}`] : [])));
     }
     const usage = turn.role === 'assistant' && turn.tokenUsage ? create(UsageSchema, {
         inputTokens: BigInt(Math.round(turn.tokenUsage.inputTokens ?? 0)), outputTokens: BigInt(Math.round(turn.tokenUsage.outputTokens ?? 0)),
@@ -562,6 +606,7 @@ export function turnToMessage(
         relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
             ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
             : undefined,
+        threadResults: threadResultsOf(turn),
     });
 }
 
@@ -872,6 +917,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
         chat.workRepoIds = await workRepoIdsOf(entry.workspaceId);
+        chat.checklist = checklistOf(withLiveTurn(process.id, history.page.turns));
         return { chat, process };
     }
 
@@ -935,16 +981,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     /**
-     * `turns` as messages, with the streaming reply as the executor holds it
-     * now. The stored streaming turn is only rewritten every few seconds; the
-     * live one has every chunk so far. Same ids and times, so a client sees the
-     * text grow rather than a new message.
+     * `turns` with the streaming reply as the executor holds it now. The stored
+     * streaming turn is only rewritten every few seconds; the live one has every
+     * chunk so far. Same ids and times, so a client sees the text grow rather
+     * than a new message.
      */
-    function liveMessages(process: AIProcess, turns: ConversationTurn[]): Message[] {
-        const live = store.getLiveStreamingTurn?.(process.id);
+    function withLiveTurn(chatId: string, turns: ConversationTurn[]): ConversationTurn[] {
+        const live = store.getLiveStreamingTurn?.(chatId);
         const streaming = live ? turns.filter(t => t.role === 'assistant' && t.streaming).at(-1) : undefined;
-        const shown = !streaming || !live ? turns : turns.map(t => t === streaming ? { ...t, content: live.content, timeline: live.timeline } : t);
-        return turnsToMessages(process.id, shown, process.pendingAskUser ?? [], shownAsMessage, askUserAnswersOf(process));
+        return !streaming || !live ? turns : turns.map(t => t === streaming ? { ...t, content: live.content, timeline: live.timeline } : t);
+    }
+
+    function liveMessages(process: AIProcess, turns: ConversationTurn[]): Message[] {
+        return turnsToMessages(process.id, withLiveTurn(process.id, turns), process.pendingAskUser ?? [], shownAsMessage, askUserAnswersOf(process));
     }
 
     function choiceToPayload(model: ModelChoice | undefined): Record<string, unknown> {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { browserAnnotationSnapshot } from '../src/browser-annotation-snapshot';
+import { browserAnnotationSnapshot } from '../../src/browser-control/browser-annotation-snapshot';
 
 beforeEach(() => { document.body.innerHTML = ''; document.title = ''; });
 

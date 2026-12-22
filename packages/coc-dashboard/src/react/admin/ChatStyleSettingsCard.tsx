@@ -3,8 +3,7 @@
  *
  * Chat styles get their own card rather than a slot on the Features card: the per-style prompt text is multiline free
  * text, which the registry-driven `AdminSettingUiSpec.control` shapes cannot express. The card is only rendered while
- * `features.chatStyleSelector` is on (AdminPanel hides it otherwise), so nothing here re-checks that flag — it is
- * mirrored read-only just so the dependency is discoverable from here.
+ * `features.chatStyleSelector` is on (AdminPanel hides it otherwise), so nothing here re-checks that flag.
  */
 import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';
@@ -15,8 +14,6 @@ import type { ChatStylePromptDraft } from './useAdminChatStyleSettings';
 export interface ChatStyleSettingsCardProps {
     defaultChatStyle: ChatStyle;
     setDefaultChatStyle: (style: ChatStyle) => void;
-    /** Current value of `features.chatStyleSelector`, mirrored read-only. */
-    selectorEnabled: boolean;
     /** Effective prompt text per editable style. */
     prompts: ChatStylePromptDraft;
     setPrompt: (style: EditableChatStyle, text: string) => void;
@@ -33,7 +30,6 @@ export interface ChatStyleSettingsCardProps {
 export function ChatStyleSettingsCard({
     defaultChatStyle,
     setDefaultChatStyle,
-    selectorEnabled,
     prompts,
     setPrompt,
     resetPrompt,
@@ -108,18 +104,6 @@ export function ChatStyleSettingsCard({
                     </div>
                 </AdminRow>
             ))}
-
-            <AdminRow
-                name="Style selector"
-                hint="The composer style dropdown is a feature flag, edited on the Features tab. This card is hidden while it is off."
-            >
-                <span className="ar-muted" data-testid="chat-style-selector-mirror" style={{ fontSize: 12.5 }}>
-                    {selectorEnabled ? 'Enabled' : 'Disabled'}
-                </span>
-                <a className="ar-btn ar-btn-ghost ar-btn-sm" href="#admin/settings/features">
-                    Features
-                </a>
-            </AdminRow>
         </SettingsCard>
     );
 }

@@ -92,7 +92,28 @@ describe('Connect RPC: SettingService', () => {
     const client = () => createCocClient(SettingService, createCocTransport({ baseUrl }));
 
     describe('SERVER scope', () => {
-        it('reads the resolved config, defaults, sources and revision', async () => {
+        it('checks a Claude proxy at its health address without sending a credential', async () => {
+        const seen: http.IncomingMessage[] = [];
+        let status = 200;
+        const proxy = http.createServer((req, res) => { seen.push(req); res.writeHead(status).end('ok'); });
+        await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve));
+        const url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+        const client = createCocClient(SettingService, createCocTransport({ baseUrl }));
+        await client.checkClaudeProxy({ baseUrl: `${url}/` });
+        expect(seen.map(req => req.url)).toEqual(['/health']);
+        expect(seen[0].headers).not.toHaveProperty('authorization');
+        status = 404;
+        await expect(client.checkClaudeProxy({ baseUrl: url })).rejects.toMatchObject({
+            code: Code.FailedPrecondition, rawMessage: expect.stringContaining('HTTP 404'),
+        });
+        await new Promise(resolve => proxy.close(resolve));
+        await expect(client.checkClaudeProxy({ baseUrl: url })).rejects.toMatchObject({ code: Code.Unavailable });
+        for (const bad of ['', 'http://192.168.1.2:8080']) {
+            await expect(client.checkClaudeProxy({ baseUrl: bad })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        }
+    });
+
+    it('reads the resolved config, defaults, sources and revision', async () => {
             const all = await client().getSettings({ scope: SERVER });
             expect(Object.keys(all.values)).toEqual(expect.arrayContaining(['serve', 'features']));
             expect(all.revision).toBe(0n);

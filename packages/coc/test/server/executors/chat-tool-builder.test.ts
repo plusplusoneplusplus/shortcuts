@@ -98,6 +98,7 @@ describe('buildChatToolBundle', () => {
             'read_artifact',
             'read_canvas',
             'reply_artifact_comment',
+            'reply_page_comment',
             'run_tool_script',
             'save_artifact_file',
             'search_conversations',

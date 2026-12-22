@@ -61,6 +61,8 @@ export interface AdminSettingUiSpec {
     label: string;
     hint: string;
     badge?: AdminSettingBadge;
+    /** Rarely needed: listed in the page's closed Advanced section. */
+    advanced?: boolean;
     /** Only render when this other (boolean) setting is currently on. */
     dependsOn?: string;
     /** Defaults to a toggle when omitted. */

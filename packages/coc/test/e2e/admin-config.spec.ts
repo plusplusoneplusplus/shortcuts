@@ -1,9 +1,9 @@
 /**
  * Admin Config, Display Settings, Chat Settings & Restart E2E Tests
  *
- * Covers the per-card save model: AI & Execution card (load, save, validation,
- * error state), Chat Experience card (intent toggle, tool compactness, follow-up
- * save, count validation), Workspace Features card (terminal toggle), and the
+ * Covers the per-card save model: Task limits card (load, save, validation,
+ * error state), Suggestions & questions card (intent toggle, tool compactness, follow-up
+ * save, count validation), Code & tools card (terminal toggle), and the
  * Server Restart flow.
  */
 
@@ -116,10 +116,10 @@ async function navigateToAdmin(page: import('@playwright/test').Page, serverUrl:
     await expect(page.locator('#admin-page-content')).not.toBeEmpty({ timeout: 5000 });
 }
 
-/** Switch the Settings tab to one of its sub-tab cards. The Settings tab defaults to `ai`. */
+/** Open one of the settings pages. Admin opens on `appearance`. */
 async function gotoSettingsSubTab(
     page: import('@playwright/test').Page,
-    sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'advanced',
+    sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations',
 ): Promise<void> {
     const tab = page.locator(`[data-testid="settings-subtab-${sub}"]`);
     await expect(tab).toBeVisible({ timeout: 5000 });
@@ -147,12 +147,12 @@ test.describe('Admin: Configuration section', () => {
 
         await navigateToAdmin(page, serverUrl);
 
+        await gotoSettingsSubTab(page, 'ai');
+
         // Config form should be populated from resolved values
-        await expect(page.locator('#admin-config-model')).toHaveValue('gpt-4', { timeout: 5000 });
-        await expect(page.locator('#admin-config-parallel')).toHaveValue('2');
+        await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
         await expect(page.locator('#admin-config-timeout')).toHaveValue('3600');
         await expect(page.locator('#admin-config-idle-timeout')).toHaveValue('900');
-        await expect(page.locator('#admin-config-output')).toHaveValue('json');
 
         // configFilePath is on the Server tab
         await page.click('[data-testid="admin-tab-server"]');
@@ -179,9 +179,10 @@ test.describe('Admin: Configuration section', () => {
         });
 
         await navigateToAdmin(page, serverUrl);
+        await gotoSettingsSubTab(page, 'ai');
         await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
 
-        // Change a value to make the AI & Execution card dirty
+        // Change a value to make the Task limits card dirty
         await page.fill('#admin-config-parallel', '4');
 
         // Intercept the PUT request to verify payload
@@ -194,7 +195,9 @@ test.describe('Admin: Configuration section', () => {
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}').values;
         expect(body.parallel).toBe(4);
-        expect(body.output).toBe('json');
+        // Values with no control on the page are left alone.
+        expect(body).not.toHaveProperty('output');
+        expect(body).not.toHaveProperty('model');
 
         // Toast should appear
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
@@ -214,6 +217,7 @@ test.describe('Admin: Configuration section', () => {
         });
 
         await navigateToAdmin(page, serverUrl);
+        await gotoSettingsSubTab(page, 'ai');
         await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
 
         // Set invalid parallel value
@@ -238,9 +242,11 @@ test.describe('Admin: Configuration section', () => {
         });
 
         await navigateToAdmin(page, serverUrl);
+        await gotoSettingsSubTab(page, 'ai');
         await expect(page.locator('#admin-config-parallel')).toHaveValue('2', { timeout: 5000 });
 
         // Set invalid timeout value (-5)
+        await page.locator('[data-testid="settings-ai-execution"] summary').click();
         await page.fill('#admin-config-timeout', '-5');
         await page.click('[data-testid="settings-ai-execution-save"]');
 
@@ -261,6 +267,7 @@ test.describe('Admin: Configuration section', () => {
 
         await navigateToAdmin(page, serverUrl);
 
+        await gotoSettingsSubTab(page, 'ai');
         // Config error element should be visible
         await expect(page.locator('[data-testid="admin-config-error"]')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('[data-testid="admin-config-error"]')).toContainText('Failed to load configuration');
@@ -409,6 +416,7 @@ test.describe('Admin: Chat settings', () => {
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'chat');
         const input = page.getByTestId('input-orchestrator-thread-auto-compact-tokens');
+        await page.locator('[data-testid="chat-advanced"] > summary').click();
         await expect(input).toHaveValue('500000');
         await expect(page.getByText('Orchestrator thread auto-compaction threshold (tokens)', { exact: true })).toBeVisible();
         await input.fill('350000');

@@ -29,6 +29,8 @@ export interface NativeViewTabProps {
     toolbar: ReactNode;
     /** Banners, errors and fallbacks drawn between the toolbar and the view. */
     children?: ReactNode;
+    /** A column beside the view, shown with it. */
+    aside?: ReactNode;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface NativeViewTabProps {
  * a placeholder registered with the guest layer or native placement hook.
  */
 export function NativeViewTab({
-    bridge, viewId, embed, shown, surfaceHidden, placeholderTestId, toolbar, children,
+    bridge, viewId, embed, shown, surfaceHidden, placeholderTestId, toolbar, children, aside,
 }: NativeViewTabProps) {
     const placeholder = useRef<HTMLDivElement>(null);
     const placement = useMemo(() => bridge && embed !== 'webview' ? {
@@ -54,12 +56,15 @@ export function NativeViewTab({
             {toolbar}
             {children}
             {bridge && (
-                <div
-                    ref={placeholder}
-                    className="min-h-0 flex-1"
-                    style={{ display: surfaceHidden ? 'none' : undefined }}
-                    data-testid={placeholderTestId}
-                />
+                <div className="flex min-h-0 flex-1" style={{ display: surfaceHidden ? 'none' : undefined }}>
+                    <div
+                        ref={placeholder}
+                        className="min-h-0 min-w-0 flex-1"
+                        style={{ display: surfaceHidden ? 'none' : undefined }}
+                        data-testid={placeholderTestId}
+                    />
+                    {aside}
+                </div>
             )}
         </div>
     );

@@ -11,6 +11,7 @@ use super::sql::{
     assignments as checked_assignments, insert_sql, integer, named, placeholders, positional, text,
     text_column,
 };
+use super::tool_output;
 use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
@@ -192,12 +193,15 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
     })
 }
 
-/// Insert turns as given; each row carries its own `process_id`.
+/// Insert turns; each row carries its own `process_id`. Tool args and
+/// results shared within a turn are stored once ([`tool_output`]).
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
     let statement =
         database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
     for turn in turns {
-        statement.run(&named(&TURN_INSERT_COLUMNS, turn))?;
+        let mut turn = turn.clone();
+        tool_output::pack_turn_row(&mut turn);
+        statement.run(&named(&TURN_INSERT_COLUMNS, &turn))?;
     }
     Ok(())
 }
@@ -214,7 +218,8 @@ pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
 
 /// Every turn of a process, soft-deleted ones included.
 pub fn get_turn_rows(database: &Database, process_id: &str) -> Result<Vec<Row>> {
-    database.prepare(TURNS_BY_PROCESS).all(&positional(vec![text(process_id)]))
+    let rows = database.prepare(TURNS_BY_PROCESS).all(&positional(vec![text(process_id)]))?;
+    Ok(tool_output::unpack_turn_rows(rows))
 }
 
 fn with_turns(database: &Database, process: Option<Row>) -> Result<Option<ProcessRecord>> {
@@ -332,6 +337,7 @@ pub fn get_process_history(
             }
         }
         rows.reverse();
+        let rows = tool_output::unpack_turn_rows(rows);
         let has_more = match rows.first().and_then(|row| integer(row, "turn_index")) {
             Some(oldest) => database
                 .prepare("SELECT 1 FROM conversation_turns WHERE process_id = ? AND turn_index < ? LIMIT 1")
@@ -599,12 +605,13 @@ pub fn set_turn_archived(
 
 /// Pinned, not deleted turns of a process, most recently pinned first.
 pub fn get_pinned_turn_rows(database: &Database, process_id: &str) -> Result<Vec<Row>> {
-    database
+    let rows = database
         .prepare(
             "SELECT * FROM conversation_turns WHERE process_id = ? AND pinned_at IS NOT NULL \
              AND deleted_at IS NULL ORDER BY pinned_at DESC",
         )
-        .all(&positional(vec![text(process_id)]))
+        .all(&positional(vec![text(process_id)]))?;
+    Ok(tool_output::unpack_turn_rows(rows))
 }
 
 /// Replace a turn's content. An explicit edit of a live streaming placeholder

@@ -223,7 +223,7 @@ export function createTavilyWebSearchTool(options: TavilyWebSearchToolOptions) {
             const apiKey = await resolveApiKey(options);
             if (!apiKey) {
                 return {
-                    error: 'Tavily API key not configured. Set it in Admin → Providers (Tavily Web Search).',
+                    error: 'Tavily API key not configured. Set it in Admin → Accounts (Tavily Web Search).',
                 };
             }
 

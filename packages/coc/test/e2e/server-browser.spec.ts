@@ -57,7 +57,7 @@ test.describe('Server browser', () => {
             await seedProcess(remote.url, 'queue_remote-chat', { type: 'chat', status: 'completed', workspaceId: 'ws-remote', metadata: { type: 'chat', workspaceId: 'ws-remote', mode: 'autopilot' },
                 conversationTurns: [
                     { role: 'user', content: 'Start the dev server', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                    { role: 'assistant', content: 'It runs.', timestamp: new Date(), turnIndex: 1, timeline: [] },
+                    { role: 'assistant', content: `It runs. [Open the app](http://localhost:${port}/)`, timestamp: new Date(), turnIndex: 1, timeline: [] },
                 ] });
             const set = await updateServerSettings(remote.url, { 'browserControl.enabled': true, 'browserControl.serverBrowserEnabled': true });
             expect(set.status, set.body).toBe(200);
@@ -92,6 +92,11 @@ test.describe('Server browser', () => {
 
             await canvas.click({ position: { x: 20, y: 180 } });
             await expect(activeTab).toContainText('Popup page');
+
+            // A link in the chat means the remote server's port too.
+            await page.getByRole('link', { name: 'Open the app' }).click();
+            await expect(activeTab).toContainText('Dev app');
+            await expect.poll(() => streamedColor(page, 20, 20)).toBe('f00');
 
             // Outside pages open on this computer instead.
             const popupAddress = panel.getByLabel('Address').locator('visible=true');

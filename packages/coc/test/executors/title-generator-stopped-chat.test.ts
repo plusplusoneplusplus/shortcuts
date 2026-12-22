@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import { TitleGenerationService, TITLE_GENERATION_MODEL } from '../../src/server/executors/title-generator';
+import { TitleGenerationService } from '../../src/server/executors/title-generator';
 
 const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action.\n</chat-style>';
 
@@ -27,7 +27,7 @@ describe('TitleGenerationService for stopped chats', () => {
     function service() {
         return new TitleGenerationService({
             store: store as any,
-            aiService: { transform } as any,
+            resolveAiService: () => ({ transform }) as any,
             queueManager: queueManager as any,
         });
     }
@@ -44,7 +44,7 @@ describe('TitleGenerationService for stopped chats', () => {
                 processes.set(id, { ...processes.get(id), ...updates });
             }),
         };
-        transform = vi.fn(async () => ({ success: true, text: 'Fix stopped chat titles', effectiveModel: TITLE_GENERATION_MODEL }));
+        transform = vi.fn(async () => ({ success: true, text: 'Fix stopped chat titles', effectiveModel: 'gpt-6-luna' }));
         queueManager = { updateTask: vi.fn() };
     });
 

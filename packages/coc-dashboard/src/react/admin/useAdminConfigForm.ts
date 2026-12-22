@@ -1,7 +1,7 @@
 /**
- * useAdminConfigForm — controller for the "AI & Execution" and "Chat Experience" config cards.
+ * useAdminConfigForm — controller for the "Task limits" (AI behavior) and "Suggestions & questions" (Chat) cards.
  *
- * Owns the model/parallel/timeout/output form, the chat behaviour toggles (follow-up suggestions, ask-user), per-card
+ * Owns the parallel/timeout form, the chat behaviour toggles (follow-up suggestions, ask-user), per-card
  * dirty/saving state, validation, and the `admin.updateConfig` payloads. Both cards read the same resolved config
  * object, so they hydrate together.
  */
@@ -11,14 +11,10 @@ import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettin
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
 
-export const VALID_OUTPUT_OPTIONS = ['table', 'json', 'csv', 'markdown'] as const;
-
 interface AiExecSnapshot {
-    model: string;
     parallel: string;
     timeout: string;
     idleTimeout: string;
-    output: string;
 }
 
 interface ChatSnapshot {
@@ -33,12 +29,12 @@ export interface UseAdminConfigFormOptions {
 
 export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
     const adminServer = useAdminServer();
-    // AI & Execution
+    // Task limits
     const [configForm, setConfigForm] = useState<Record<string, string>>({});
-    const [aiExecSnapshot, setAiExecSnapshot] = useState<AiExecSnapshot>({ model: '', parallel: '1', timeout: '', idleTimeout: '', output: 'table' });
+    const [aiExecSnapshot, setAiExecSnapshot] = useState<AiExecSnapshot>({ parallel: '1', timeout: '', idleTimeout: '' });
     const [aiExecSaving, setAiExecSaving] = useState(false);
 
-    // Chat Experience
+    // Suggestions & questions
     const [chatFollowUpEnabled, setChatFollowUpEnabled] = useState(true);
     const [chatFollowUpCount, setChatFollowUpCount] = useState('3');
     const [chatAskUserEnabled, setChatAskUserEnabled] = useState(false);
@@ -48,14 +44,12 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
     /** Loads both cards from a freshly-fetched resolved config. */
     const hydrate = useCallback((resolved: any) => {
         const form = {
-            model: resolved.model ?? '',
             parallel: String(resolved.parallel ?? 1),
             timeout: resolved.timeout != null ? String(resolved.timeout) : '',
             idleTimeout: resolved.idleTimeout != null ? String(resolved.idleTimeout) : '',
-            output: resolved.output ?? 'table',
         };
         setConfigForm(form);
-        setAiExecSnapshot({ model: form.model, parallel: form.parallel, timeout: form.timeout, idleTimeout: form.idleTimeout, output: form.output });
+        setAiExecSnapshot(form);
 
         const fue = resolved.chat?.followUpSuggestions?.enabled ?? true;
         const fuc = String(resolved.chat?.followUpSuggestions?.count ?? 3);
@@ -66,11 +60,9 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
         setChatSnapshot({ followUpEnabled: fue, followUpCount: fuc, askUserEnabled: aue });
     }, []);
 
-    const aiExecDirty = configForm.model !== aiExecSnapshot.model ||
-        configForm.parallel !== aiExecSnapshot.parallel ||
+    const aiExecDirty = configForm.parallel !== aiExecSnapshot.parallel ||
         configForm.timeout !== aiExecSnapshot.timeout ||
-        configForm.idleTimeout !== aiExecSnapshot.idleTimeout ||
-        configForm.output !== aiExecSnapshot.output;
+        configForm.idleTimeout !== aiExecSnapshot.idleTimeout;
 
     const chatDirty = chatFollowUpEnabled !== chatSnapshot.followUpEnabled ||
         chatFollowUpCount !== chatSnapshot.followUpCount ||
@@ -100,19 +92,13 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
                 idleTimeoutValue = idleTimeout;
             }
         }
-        if (!(VALID_OUTPUT_OPTIONS as readonly string[]).includes(configForm.output)) {
-            errors.push(`Output must be one of: ${VALID_OUTPUT_OPTIONS.join(', ')}`);
-        }
         if (errors.length) { addToast(errors.join('; '), 'error'); return; }
         setAiExecSaving(true);
         try {
-            const payload: Record<string, unknown> = { parallel, output: configForm.output };
-            if (configForm.model?.trim()) payload.model = configForm.model.trim();
-            payload.timeout = timeoutValue;
-            payload.idleTimeout = idleTimeoutValue;
+            const payload: Record<string, unknown> = { parallel, timeout: timeoutValue, idleTimeout: idleTimeoutValue };
             await updateServerConfig(payload, adminServer.client);
             addToast('Settings saved', 'success');
-            setAiExecSnapshot({ model: configForm.model, parallel: configForm.parallel, timeout: configForm.timeout, idleTimeout: configForm.idleTimeout, output: configForm.output });
+            setAiExecSnapshot({ parallel: configForm.parallel, timeout: configForm.timeout, idleTimeout: configForm.idleTimeout });
         } catch (err: unknown) {
             addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
         } finally {
@@ -156,11 +142,11 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
     }, [chatSnapshot]);
 
     return {
-        // AI & Execution
+        // Task limits
         configForm, setConfigForm,
         aiExecDirty, aiExecSaving,
         handleSaveAiExec, handleCancelAiExec,
-        // Chat Experience
+        // Suggestions & questions
         chatFollowUpEnabled, setChatFollowUpEnabled,
         chatFollowUpCount, setChatFollowUpCount,
         chatAskUserEnabled, setChatAskUserEnabled,

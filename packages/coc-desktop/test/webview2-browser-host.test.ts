@@ -4,14 +4,13 @@ import { WebView2BrowserHost } from '../src/webview2-browser-host';
 import { BROWSER_FRAME_CDP_EVENTS, BrowserHostError, type BrowserEventSink, type BrowserHostedView } from '../src/browser-host-contract';
 import { BrowserHostManager } from '../src/browser-host-manager';
 import { BrowserHistoryStore } from '../src/browser-history';
-import { BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD, BrowserControlPage, buildBrowserAnnotationExpression, type BrowserAnnotationCommand } from '@plusplusoneplusplus/coc/browser-control';
 import { BrowserDownloadStore } from '../src/browser-downloads';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { captureWebView2Annotation } from '../src/webview2-annotation-capture';
-import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../src/browser-annotation-tab';
-import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationEvent } from '../src/browser-annotation-dom';
+import type { BrowserAnnotationEvent } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../src/webview2-annotation-capture', () => ({ captureWebView2Annotation: vi.fn() }));
 
@@ -489,6 +488,8 @@ describe('WebView2 owner-scoped native popups', () => {
         for (const [view, viewId] of [[h.root, '7:tab:1'], [h.popup, '7:tab:1:popup:1']] as const) {
             mocks.request.mockResolvedValueOnce({ cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } })
                 .mockResolvedValueOnce({ result: { value: { valueJson: '1', valueTruncated: false } } })
+                // No comment pins to hide.
+                .mockResolvedValueOnce({ result: { value: false } })
                 .mockResolvedValueOnce({ data: 'fixture==' });
             const page = new BrowserControlPage(view.control!);
             expect(await page.screenshot(undefined, format)).toEqual({

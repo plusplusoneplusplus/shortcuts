@@ -168,7 +168,7 @@ describe('ModalJobAiControls', () => {
         });
         fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
         fireEvent.click(screen.getByTestId('effort-tier-configure'));
-        expect(window.location.hash).toBe('#admin/agents?section=effort-tiers&provider=codex');
+        expect(window.location.hash).toBe('#admin/models?section=effort-tiers&provider=codex');
         expect(readResolved()).toEqual(before);
         expect(mocks.patchRepo).not.toHaveBeenCalled();
     });

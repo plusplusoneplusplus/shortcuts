@@ -289,9 +289,9 @@ export class TeamsChatsRuntime {
         this.lastError = undefined;
         this.client = region ? (this.options.createClient ?? (options => new Ic3ChatClient(options)))({ region }) : undefined;
         if (!this.enabled) {
-            this.lastError = 'Messages is turned off in Admin > Messaging.';
+            this.lastError = 'Messages is turned off in Admin > Teams.';
         } else if (!region) {
-            this.lastError = 'Set the Teams IC3 region in Admin > Messaging to see your chats.';
+            this.lastError = 'Set the Teams IC3 region in Admin > Teams to see your chats.';
         }
         this.setState(region ? 'ready' : 'not-configured', true);
         if (this.client && this.subscribers.size > 0) {this.startWatch();}

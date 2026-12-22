@@ -946,8 +946,8 @@ function initFilePathPreviewDelegation(): void {
         scheduleScrollEnd();
     });
 
-    // Chat web links open in the right panel's browser tab when the desktop app
-    // can host one; otherwise (or with a modifier key) the browser default runs.
+    // Chat web links open in the right panel's browser tab when the desktop app or
+    // the chat's server can host one; otherwise (or with a modifier key) the browser default runs.
     document.body.addEventListener('click', (event) => {
         const link = panelBrowserLinkFromClick(event as MouseEvent);
         if (!link?.closest('.chat-message')) return;

@@ -8,6 +8,7 @@ import { StringDecoder } from 'node:string_decoder';
 const START_TIMEOUT_MS = 30_000;
 const COMMAND_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 2000;
+const APPARMOR_HELP = 'https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md';
 
 export type CdpMessageListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
@@ -33,6 +34,7 @@ export class ChromiumProcess {
     private nextId = 1;
     private readonly pending = new Map<number, PendingCall>();
     private stderr = '';
+    private sandboxBlocked = false;
     private exited?: Error;
     private readonly cleaned: Promise<void>;
     private finishCleanup!: () => void;
@@ -51,11 +53,19 @@ export class ChromiumProcess {
             }
             if (parts.at(-1)) buffered.push(parts.at(-1)!);
         });
-        child.stderr!.setEncoding('utf8').on('data', (text: string) => { this.stderr = (this.stderr + text).slice(-STDERR_TAIL); });
+        child.stderr!.setEncoding('utf8').on('data', (text: string) => {
+            const output = this.stderr + text;
+            // Remembered, since what Chromium prints after it can push it out of the tail.
+            this.sandboxBlocked ||= output.includes('No usable sandbox');
+            this.stderr = output.slice(-STDERR_TAIL);
+        });
         // Writing to a dying process reports through `exit`; an unhandled stream error would take the server down.
         for (const stream of child.stdio) stream?.on('error', () => {});
         child.once('error', error => this.exit(new Error(`Could not start Chromium: ${error.message}`)));
-        child.once('close', (code, signal) => this.exit(new Error(`Chromium stopped (${signal ?? `exit code ${code}`})${this.stderr.trim() ? `: ${this.stderr.trim()}` : ''}`)));
+        child.once('close', (code, signal) => this.exit(new Error(this.sandboxBlocked
+            ? `The system on this server blocks the sandbox of ${options.executable}, so the browser cannot start. Ubuntu 23.10 and later do this to browsers without an AppArmor profile. `
+                + `Install Google Chrome, which has one, or add a profile for this browser: ${APPARMOR_HELP}`
+            : `Chromium stopped (${signal ?? `exit code ${code}`})${this.stderr.trim() ? `: ${this.stderr.trim()}` : ''}`)));
     }
 
     static async start(options: ChromiumProcessOptions): Promise<ChromiumProcess> {
