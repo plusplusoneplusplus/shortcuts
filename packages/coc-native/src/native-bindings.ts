@@ -7139,6 +7139,96 @@ export interface StoppedChatResumeState {
   sdkSessionId?: string
 }
 
+/** The image blob entries of every `<dataDir>/blobs/*.images.json`. */
+export declare function storageCollectBlobs(dataDir: string): StorageCollected
+
+/** A collect pass: the snapshots as JSON array text, and the warnings. */
+export interface StorageCollected {
+  itemsJson: string
+  warnings: Array<StorageMessage>
+  thrown?: StorageThrown
+}
+
+/** The queue snapshots of every repo's `queues.json`. */
+export declare function storageCollectQueues(dataDir: string): StorageCollected
+
+/**
+ * Remove each directory recursively (missing ones are fine); one
+ * `<prefix><path>: <message>` per failure.
+ */
+export declare function storageDeleteDirectories(dirs: Array<string>, prefix: string): Array<string>
+
+/** Unlink one file: its Node error message, or `null`. */
+export declare function storageDeleteFile(file: string): string | null
+
+/** Unlink each file; one `<prefix><path>: <message>` per failure. */
+export declare function storageDeleteFiles(files: Array<string>, prefix: string): Array<string>
+
+/** Unlink each file, a missing one not failing; one `<prefix><message>` per failure. */
+export declare function storageDeleteFilesMissingOk(files: Array<string>, prefix: string): Array<string>
+
+/** True when `path` exists and is a directory. Never throws. */
+export declare function storageIsDirectory(path: string): boolean
+
+/** Sorted `<dataDir>/blobs/*.images.json` paths. */
+export declare function storageListBlobFiles(dataDir: string): Array<string>
+
+/** Every repo data directory under `<dataDir>/repos`, sorted by repo id. */
+export declare function storageListRepoDirs(dataDir: string): Array<StorageRepoDir>
+
+/** Existing `<repoDir>/<filename>` paths across every repo directory. */
+export declare function storageListRepoFiles(dataDir: string, filename: string): Array<string>
+
+/**
+ * A warning or error: `text`, or `prefix` followed by the message
+ * `JSON.parse(json)` throws.
+ */
+export interface StorageMessage {
+  text?: string
+  prefix?: string
+  json?: string
+}
+
+/** `<dataDir>/config.yaml` and `<dataDir>/skills`, those that exist. */
+export declare function storagePreservedFiles(dataDir: string): Array<string>
+
+/** A repo's root path from its `queues.json`, or `""`. */
+export declare function storageReadRepoRootPath(repoDir: string): string
+
+/** A per-repo data directory, `<dataDir>/repos/<repoId>`. */
+export interface StorageRepoDir {
+  repoId: string
+  dir: string
+}
+
+/** A restore pass: how many files were written, and the errors. */
+export interface StorageRestored {
+  written: number
+  errors: Array<StorageMessage>
+  thrown?: StorageThrown
+}
+
+/** An exception to rethrow: a `TypeError` or an `Error` with this message. */
+export interface StorageThrown {
+  typeError: boolean
+  message: string
+}
+
+/**
+ * The first problem with an export payload (given as `JSON.stringify`
+ * text), or `null` when it is valid.
+ */
+export declare function storageValidateExportPayload(payloadJson: string): string | null
+
+/** Restore image blob entries (`mode` `replace` or `merge`). */
+export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mode: string): StorageRestored
+
+/**
+ * Restore queue snapshots (`mode` `replace` or `merge`); `savedAt` stamps
+ * every file written.
+ */
+export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
+
 export declare function stripAttachedFileBlocks(text: string): string
 
 /** Drop full-line `//` comments from JSONC text (Copilot CLI config files). */

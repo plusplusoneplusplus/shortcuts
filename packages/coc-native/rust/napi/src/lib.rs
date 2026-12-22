@@ -85,6 +85,7 @@ mod shared_reference;
 mod shared_runtime;
 mod skills;
 mod sqlite;
+mod storage_snapshot;
 mod task;
 mod task_group_store;
 mod terminal_sessions;

@@ -66,6 +66,7 @@ pub mod shared_reference;
 pub mod shared_runtime;
 pub mod skills;
 pub mod sqlite;
+pub mod storage_snapshot;
 pub mod store;
 pub mod symbol_index;
 pub mod terminal_sessions;
