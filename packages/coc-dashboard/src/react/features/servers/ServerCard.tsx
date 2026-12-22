@@ -7,7 +7,7 @@ type CardServer = RemoteServer | { id: 'local'; label: string; url: string };
 
 export interface ServerCardHealth {
     server: CardServer;
-    status: 'checking' | 'online' | 'offline';
+    status: 'checking' | 'online' | 'offline' | 'idle' | 'connecting';
     version?: string;
     serverName?: string;
     uptime?: number;

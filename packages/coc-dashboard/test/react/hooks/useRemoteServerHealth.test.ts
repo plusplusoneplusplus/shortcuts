@@ -6,6 +6,7 @@ import {
 } from '../../../src/react/hooks/useRemoteServerHealth';
 import type { RemoteServer } from '../../../src/react/utils/serverRegistry';
 import { rpcRequestBody } from '../../helpers/rpc-fetch';
+import { resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 
 const SERVER_A: RemoteServer = {
     id: 'a',
@@ -58,6 +59,7 @@ describe('useRemoteServerHealth', () => {
     });
 
     afterEach(() => {
+        resetRemoteConnectionStoreForTests();
         vi.unstubAllGlobals();
         vi.useRealTimers();
         vi.restoreAllMocks();
@@ -179,6 +181,100 @@ describe('useRemoteServerHealth', () => {
         } finally {
             unmount();
         }
+    });
+
+    it('updates the fast server without waiting 10 seconds for the slow server', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+            const id = rpcRequestBody(init).id;
+            const answer = jsonResponse({ serverId: id, status: id === 'a' ? 'online' : 'offline' });
+            return id === 'a' ? Promise.resolve(answer) : new Promise(resolve => setTimeout(() => resolve(answer), 10_000));
+        });
+        const { result, unmount } = renderHook(() => useRemoteServerHealth(TWO_SERVERS));
+        try {
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(result.current.healthStates.map(s => s.status)).toEqual(['online', 'checking']);
+            await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+            expect(result.current.healthStates.map(s => s.status)).toEqual(['online', 'offline']);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally { unmount(); }
+    });
+
+    it('shows known registry states immediately and refreshes them', async () => {
+        setRemoteServerStatuses([
+            { serverId: 'a', label: 'Box A', status: 'online', baseUrl: 'https://a.example.com', lastChecked: 42 },
+            { serverId: 'b', label: 'Box B', status: 'connecting' },
+        ]);
+        fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+        const { result, unmount } = renderHook(() => useRemoteServerHealth(TWO_SERVERS));
+        try {
+            expect(result.current.healthStates.map(s => s.status)).toEqual(['online', 'connecting']);
+            expect(result.current.healthStates[0].lastChecked).toBe(42);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally { unmount(); }
+    });
+
+    it('keeps the last state during interval refresh and does not overlap a slow check', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockResolvedValueOnce(jsonResponse({ serverId: 'a', status: 'online' }));
+        fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+        const { result, unmount } = renderHook(() => useRemoteServerHealth(ONE_SERVER));
+        try {
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(result.current.healthStates[0].status).toBe('online');
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            expect(result.current.healthStates[0].status).toBe('online');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally { unmount(); }
+    });
+
+    it('ignores a superseded answer and refreshes only the requested server', async () => {
+        vi.useFakeTimers();
+        let finishOld!: (response: Response) => void;
+        let finishNew!: (response: Response) => void;
+        let aCalls = 0;
+        fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+            if (rpcRequestBody(init).id === 'b') return Promise.resolve(jsonResponse({ serverId: 'b', status: 'offline' }));
+            aCalls++;
+            return new Promise<Response>(resolve => { if (aCalls === 1) finishOld = resolve; else finishNew = resolve; });
+        });
+        const { result, unmount } = renderHook(() => useRemoteServerHealth(TWO_SERVERS));
+        try {
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            act(() => { result.current.refetch('a'); });
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            await act(async () => {
+                finishOld(jsonResponse({ serverId: 'a', status: 'offline' }));
+                await vi.advanceTimersByTimeAsync(0);
+            });
+            expect(result.current.healthStates.map(s => s.status)).toEqual(['checking', 'offline']);
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+            await act(async () => {
+                finishNew(jsonResponse({ serverId: 'a', status: 'online' }));
+                await vi.advanceTimersByTimeAsync(0);
+            });
+            expect(result.current.healthStates.map(s => s.status)).toEqual(['online', 'offline']);
+        } finally { unmount(); }
+    });
+
+    it('does not replace a newer registry answer with an old one', async () => {
+        vi.useFakeTimers();
+        let finishOld!: (response: Response) => void;
+        const oldOwner = { apiBase: '/api', fetch: () => new Promise<Response>(resolve => { finishOld = resolve; }) };
+        const newOwner = { apiBase: '/other/api', fetch: async () => jsonResponse({ serverId: 'a', status: 'online' }) };
+        const { result, rerender, unmount } = renderHook(({ owner }) => useRemoteServerHealth(ONE_SERVER, owner), {
+            initialProps: { owner: oldOwner },
+        });
+        try {
+            rerender({ owner: newOwner });
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(result.current.healthStates[0].status).toBe('online');
+            await act(async () => {
+                finishOld(jsonResponse({ serverId: 'a', status: 'offline' }));
+                await vi.advanceTimersByTimeAsync(0);
+            });
+            expect(result.current.healthStates[0].status).toBe('online');
+        } finally { unmount(); }
     });
 
     it('clears the polling interval on unmount', () => {
