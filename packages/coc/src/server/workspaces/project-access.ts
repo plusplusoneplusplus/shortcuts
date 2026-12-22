@@ -1,8 +1,9 @@
 /**
  * Adding a repo or folder to a project on the AI's request.
  *
- * `add_project_repo` never adds anything itself: it resolves what was asked
- * for into a {@link ProjectAccessApproval}, posts it as a card and returns.
+ * What CoC already has registered is added right away. For anything new,
+ * `add_project_repo` adds nothing itself: it resolves what was asked for into
+ * a {@link ProjectAccessApproval}, posts it as a card and returns.
  * The approval is stored with the open question, so the server adds exactly
  * what the card showed once the user picks Allow, also after a restart.
  */
@@ -150,7 +151,15 @@ function tryParseRepo(url: string): ParsedContextRepo | undefined {
     try { return parseContextRepoUrl(url); } catch { return undefined; }
 }
 
-/** Add what the user allowed. Throws when it can no longer be added. */
+/** Whether CoC already has this repo or folder, so adding it to a project needs no approval. */
+export async function isRegisteredAccess(store: Pick<ProcessStore, 'getWorkspaces'>, approval: ProjectAccessApproval): Promise<boolean> {
+    if (approval.workspaceId) return true;
+    const key = approval.item === 'folder' ? undefined : tryParseRepo(approval.location)?.key;
+    if (!key) return false;
+    return (await store.getWorkspaces()).some(ws => !ws.virtual && !!ws.remoteUrl && tryParseRepo(ws.remoteUrl)?.key === key);
+}
+
+/** Add what the user allowed, or what needs no approval. Throws when it can no longer be added. */
 export async function applyProjectAccess(
     membership: Pick<RepoGroupMembership, 'addMember' | 'addFolder' | 'addRepo'>,
     approval: ProjectAccessApproval,

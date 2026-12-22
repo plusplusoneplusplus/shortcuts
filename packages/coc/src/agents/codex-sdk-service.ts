@@ -26,7 +26,7 @@
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import type { Attachment, SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
-import { denyAllPermissions } from './types';
+import { denyAllPermissions, TEXT_ONLY_SYSTEM_PROMPT } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, WarmClientRef, RewindResult, CompactResult } from './sdk-service-interface';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult } from './copilot-sdk-service';
@@ -463,6 +463,47 @@ interface CodexClient {
     resumeThread(threadId: string, options?: CodexStartThreadOptions): CodexThread;
 }
 
+/** Codex features a text-only request turns off: its tools, integrations and hooks. */
+const CODEX_TEXT_ONLY_DISABLED_FEATURES = [
+    'shell_tool', 'unified_exec', 'apps', 'plugins', 'multi_agent', 'view_image', 'image_generation',
+    'tool_suggest', 'skill_search', 'hooks', 'browser_use', 'computer_use', 'goals', 'sleep_tool',
+];
+
+/**
+ * Thread config of a text-only request: no instructions or MCP servers beyond
+ * the prompt. Codex always keeps its script and patch tools; the read-only
+ * sandbox stops them from changing anything. Codex merges this over the user's `config.toml`, so each
+ * MCP server configured there has to be turned off by name.
+ */
+async function codexTextOnlyConfig(env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
+    return {
+        web_search: 'disabled',
+        project_doc_max_bytes: 0,
+        developer_instructions: '',
+        notify: [],
+        include_permissions_instructions: false,
+        include_apps_instructions: false,
+        include_environment_context: false,
+        include_collaboration_mode_instructions: false,
+        skills: { include_instructions: false },
+        agents: { enabled: false },
+        features: Object.fromEntries(CODEX_TEXT_ONLY_DISABLED_FEATURES.map(name => [name, false])),
+        mcp_servers: Object.fromEntries((await configuredCodexMcpServers(env)).map(name => [name, { enabled: false }])),
+    };
+}
+
+/** Names of the `[mcp_servers.<name>]` tables in the user's Codex `config.toml`. */
+async function configuredCodexMcpServers(env: NodeJS.ProcessEnv): Promise<string[]> {
+    let toml: string;
+    try {
+        toml = await fs.readFile(path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), 'utf-8');
+    } catch {
+        return []; // no user config
+    }
+    const headers = toml.matchAll(/^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))/gm);
+    return [...new Set([...headers].map(match => match[1] ?? match[2] ?? match[3]))];
+}
+
 /** A turn client: {@link CodexAppServerClient}, whose extras are optional so tests can stub it. */
 type AppServerTurnClient = CodexClient & Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'setSkillRoots' | 'steer'>>;
 
@@ -503,6 +544,10 @@ interface CodexStartThreadOptions {
     networkAccessEnabled?: boolean;
     /** Reasoning effort passed to the Codex backend (e.g. 'low', 'medium', 'high', 'xhigh'). */
     modelReasoningEffort?: string;
+    /** Instructions in place of Codex's own. */
+    baseInstructions?: string;
+    /** Codex saves no rollout of the thread. */
+    ephemeral?: boolean;
 }
 
 // ============================================================================
@@ -686,7 +731,9 @@ export class CodexSDKService implements ISDKService {
         const env = options.environmentVariables && Object.keys(options.environmentVariables).length > 0
             ? codexProcessEnv(options.environmentVariables)
             : undefined;
-        const extraConfig = options.codexThreadConfig && Object.keys(options.codexThreadConfig).length > 0
+        const extraConfig = options.textOnly
+            ? await codexTextOnlyConfig({ ...process.env, ...options.environmentVariables })
+            : options.codexThreadConfig && Object.keys(options.codexThreadConfig).length > 0
             ? options.codexThreadConfig
             : undefined;
         // Staged skills are offered per app-server process, so like thread
@@ -1249,12 +1296,13 @@ export class CodexSDKService implements ISDKService {
             watchdog.stopUsagePolling();
             await compactionWatcher.scan();
             let tokenUsage = turn.tokenUsage ? JSON.parse(turn.tokenUsage) as TokenUsage : undefined;
-            if (tokenUsage && threadId && !abortController.signal.aborted) {
+            // A text-only thread is never saved, so it has no rollout to read.
+            if (tokenUsage && threadId && !options.textOnly && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
             }
             // With no model requested codex runs its own default; name it from
             // the rollout so the turn and the chat's usage are not "unknown".
-            const reportedModel = effectiveModel ?? (threadId ? await this.readRolloutModel(threadId) : undefined);
+            const reportedModel = effectiveModel ?? (threadId && !options.textOnly ? await this.readRolloutModel(threadId) : undefined);
 
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
             options.onStreamingChunk?.('');
@@ -1413,6 +1461,7 @@ export class CodexSDKService implements ISDKService {
             approvalPolicy: plan.approvalPolicy,
             sandboxMode: plan.sandboxMode,
             networkAccessEnabled: true,
+            ...(options.textOnly ? { sandboxMode: 'read-only', networkAccessEnabled: false, baseInstructions: TEXT_ONLY_SYSTEM_PROMPT, ephemeral: true } : {}),
         };
     }
 
@@ -1423,11 +1472,15 @@ export class CodexSDKService implements ISDKService {
         const result = await this.sendMessage({
             prompt: input,
             model: options?.model,
-            workingDirectory: options?.cwd,
+            reasoningEffort: options?.reasoningEffort,
+            // No tools run, so a neutral folder: a repo's would only add its context.
+            workingDirectory: os.tmpdir(),
+            environmentVariables: options?.environmentVariables,
             timeoutMs: options?.timeoutMs,
             signal: options?.signal,
             loadDefaultMcpConfig: options?.loadDefaultMcpConfig ?? false,
             onPermissionRequest: options?.onPermissionRequest ?? denyAllPermissions,
+            textOnly: true,
         });
         if (!result.success) {
             return {

@@ -2043,6 +2043,10 @@ export interface CodexClientThreadOptions {
   approvalPolicy?: string
   /** `turn/start`'s `effort`. */
   modelReasoningEffort?: string
+  /** A new thread's `baseInstructions`, in place of Codex's own. */
+  baseInstructions?: string
+  /** Start a new thread that Codex does not save (default false). */
+  ephemeral?: boolean
 }
 
 /**

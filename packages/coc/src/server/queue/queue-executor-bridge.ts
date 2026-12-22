@@ -34,6 +34,7 @@ import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { TitleGenerationService } from '../executors/title-generator';
+import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { ExecutorRegistry } from '../executors/executor-registry';
 import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled, skillDirectoriesForPlugins } from '../plugins';
 import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
@@ -293,7 +294,13 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         };
         this.titleGenerationService = new TitleGenerationService({
             store,
-            aiService: this.aiService,
+            // Strict, unlike getAiServiceForProvider: a disabled provider must
+            // not have its chat's text sent to another one.
+            resolveAiService: provider => this.runtime.resolveAiServiceForProvider?.(provider) ?? this.aiService,
+            defaultProvider: options.provider,
+            resolveEnvironment: async workspaceId => this.dataDir
+                ? resolveChatEnvironmentVariables(store, this.dataDir, workspaceId)
+                : undefined,
             defaultWorkingDirectory: this.defaultWorkingDirectory,
         });
         const skillCfg = async (
