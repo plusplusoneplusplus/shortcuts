@@ -8,7 +8,7 @@
  * `COC_REQUIRE_CLANGD=1` to turn a missing runtime into a failure.
  */
 
-import { languageServerPreset } from '@plusplusoneplusplus/coc-native';
+import { languageServerPreset, parseExternalResourceUri } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -22,7 +22,6 @@ import { resolveClangdRuntime } from '../../../src/server/language-servers/clang
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
-import { parseExternalResourceUri } from '../../../src/server/language-servers/uri-mapping';
 import { LanguageServerWebSocketServer } from '../../../src/server/language-servers/ws-bridge';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import {

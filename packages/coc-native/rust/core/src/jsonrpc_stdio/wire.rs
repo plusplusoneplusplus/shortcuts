@@ -30,7 +30,20 @@ pub enum Framing {
     /// case-insensitive, other headers are ignored, a frame without a valid
     /// length is skipped up to its blank line ([`ContentLengthSplitter`]).
     ContentLength,
+    /// `Content-Length` frames read the way coc's language-server host read
+    /// them ([`LspSplitter`]): only the first `Content-Length` header counts,
+    /// an empty body is a message, a frame over [`LSP_MAX_MESSAGE_BYTES`]
+    /// drops everything buffered, and every framing problem comes out as a
+    /// [`LSP_REPORT`]-prefixed line instead of being skipped silently.
+    Lsp,
 }
+
+/// Starts a line [`LspSplitter`] emits for a framing problem rather than a
+/// message body; the rest of the line is the problem's message.
+pub const LSP_REPORT: char = '\0';
+
+/// The largest body [`LspSplitter`] buffers, in bytes.
+pub const LSP_MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 
 impl Framing {
     /// Frame one outbound message (`text` as [`request_line`] and friends
@@ -38,7 +51,7 @@ impl Framing {
     pub fn frame(self, text: String) -> Vec<u8> {
         match self {
             Framing::Trimmed | Framing::Readline => text.into_bytes(),
-            Framing::ContentLength => {
+            Framing::ContentLength | Framing::Lsp => {
                 let body = text.strip_suffix('\n').unwrap_or(&text);
                 let mut frame = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
                 frame.extend_from_slice(body.as_bytes());
@@ -150,6 +163,76 @@ impl ContentLengthSplitter {
         self.pending.drain(..start);
         bodies
     }
+}
+
+/// Splits a byte stream into LSP bodies (see [`Framing::Lsp`]), as coc's
+/// TypeScript `LspMessageReader` did.
+#[derive(Debug, Default)]
+pub struct LspSplitter {
+    pending: Vec<u8>,
+}
+
+impl LspSplitter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feed `bytes`; returns the bodies they complete (decoded as UTF-8
+    /// lossily) and [`LSP_REPORT`] lines for unusable frames, in order.
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        self.pending.extend_from_slice(bytes);
+        let mut out = Vec::new();
+        let mut start = 0;
+        loop {
+            let rest = &self.pending[start..];
+            let Some(separator) = rest.windows(4).position(|w| w == b"\r\n\r\n") else {
+                break;
+            };
+            // Buffer's `ascii` decoding keeps the low seven bits.
+            let header: String = rest[..separator].iter().map(|&b| char::from(b & 0x7f)).collect();
+            let body_start = separator + 4;
+            let Some(length) = lsp_content_length(&header) else {
+                start += body_start;
+                out.push(format!("{LSP_REPORT}Unusable message header: {}", json_string(&header)));
+                continue;
+            };
+            if length > LSP_MAX_MESSAGE_BYTES as f64 {
+                self.pending.clear();
+                out.push(format!(
+                    "{LSP_REPORT}Message of {} bytes exceeds the {LSP_MAX_MESSAGE_BYTES} byte limit",
+                    crate::sandbox_manager::js_number(length)
+                ));
+                return out;
+            }
+            let length = length as usize;
+            if rest.len() - body_start < length {
+                break;
+            }
+            out.push(String::from_utf8_lossy(&rest[body_start..body_start + length]).into_owned());
+            start += body_start + length;
+        }
+        self.pending.drain(..start);
+        out
+    }
+}
+
+/// The first `Content-Length` header's value when it is all digits
+/// (`/^\d+$/` after `trim`), else `None`.
+fn lsp_content_length(header: &str) -> Option<f64> {
+    for line in header.split("\r\n") {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        if js_trim(name).to_lowercase() != "content-length" {
+            continue;
+        }
+        let raw = js_trim(value);
+        if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        return raw.parse::<f64>().ok();
+    }
+    None
 }
 
 /// The `Content-Length` of one header block, when it is a valid number.
