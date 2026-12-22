@@ -52,6 +52,13 @@ service SettingService {
   // settings (ADMIN_SETTING_DEFINITIONS) or the typed keys above.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
 
+  // CheckClaudeProxy asks the server to reach a Claude proxy at its /health
+  // address, so a "claude.baseUrl" can be tried before it is saved. Sends no
+  // credential. A URL the setting refuses is InvalidArgument, a proxy that
+  // doesn't answer is Unavailable, and one that answers with an error is
+  // FailedPrecondition; each message is for display.
+  rpc CheckClaudeProxy(CheckClaudeProxyRequest) returns (CheckClaudeProxyResponse);
+
   // Connected GitHub / Azure DevOps accounts (account.proto). Bad input is
   // InvalidArgument; an unknown id is NotFound; a GitHub token GitHub refuses
   // is InvalidArgument, GitHub not answering is Unavailable. Rules and
@@ -127,3 +134,9 @@ message UpdateSettingsResponse {
   // SERVER only: a written setting needs RestartServer to take effect.
   bool restart_required = 5;
 }
+
+message CheckClaudeProxyRequest {
+  string base_url = 1;
+}
+
+message CheckClaudeProxyResponse {}
