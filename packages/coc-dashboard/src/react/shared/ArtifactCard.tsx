@@ -19,16 +19,17 @@ import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ImageArtifactPreview } from './ImageArtifactPreview';
+import { tr } from '../../i18n';
 
 const KIND_ICONS: Record<string, string> = {
     markdown: '📄', code: '⌨️', svg: '🖼️', excalidraw: '✏️', html: '🌐', image: '🖼️',
 };
 const KIND_LABELS: Record<string, string> = {
-    markdown: 'Document', code: 'Code', svg: 'SVG', excalidraw: 'Drawing', html: 'HTML page', image: 'Image',
+    markdown: tr('shared.document'), code: tr('shared.code'), svg: 'SVG', excalidraw: tr('shared.drawing'), html: tr('shared.htmlPage'), image: tr('shared.image'),
 };
 
 export function artifactKindLabel(kind: string): string {
-    return KIND_LABELS[kind] ?? 'Artifact';
+    return KIND_LABELS[kind] ?? tr('shared.artifact');
 }
 
 type OpenableArtifact = Pick<ChatArtifactRef, 'artifactId' | 'title'> & { kind?: string };
@@ -147,10 +148,10 @@ export function ArtifactCard({ artifact, onOpen, workspaceId }: { artifact: Chat
             <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{artifact.title}</span>
                 <span className="block text-[10px] text-[#848484]">
-                    {artifactKindLabel(artifact.kind)}{artifact.revision > 1 ? ` · rev ${artifact.revision}` : ''}
+                    {artifactKindLabel(artifact.kind)}{artifact.revision > 1 ? ` ${tr('shared.revRevision', { revision: artifact.revision })}` : ''}
                 </span>
             </span>
-            {onOpen && <span className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">Open ↗</span>}
+            {onOpen && <span className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">{tr('shared.open')}</span>}
         </>
     );
     const className = 'flex w-full max-w-sm items-center gap-2 rounded-md border border-[#e0e0e0] bg-white px-2.5 py-1.5 text-left dark:border-[#3c3c3c] dark:bg-[#252526]';
@@ -159,7 +160,7 @@ export function ArtifactCard({ artifact, onOpen, workspaceId }: { artifact: Chat
             type="button"
             className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]`}
             onClick={() => onOpen(artifact)}
-            title={preview ? undefined : 'Open as a tab in the right panel'}
+            title={preview ? undefined : tr('shared.openAsATabInThe')}
             data-testid="artifact-card"
             data-artifact-id={artifact.artifactId}
         >

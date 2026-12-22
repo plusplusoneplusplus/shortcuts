@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeNotesChanged } from '../notesChanges';
 import { notesApi, type NoteTreeNode } from '../notesApi';
+import { tr } from '../../../../i18n';
 
 /** Everything one root's section needs to render its body. */
 export interface NotesRootTreeState {
@@ -103,7 +104,7 @@ export function useNotesTrees(workspaceId: string, activeRootIds: string[]): Use
             if (isStale()) return;
             // Keep the last good tree on a failed refresh — the section surfaces the error as a banner rather than
             // blanking the list. A first-load failure has no previous tree, so it still renders the error state.
-            const message = err?.message ?? 'Failed to load notes tree';
+            const message = err?.message ?? tr('notes.failedToLoadNotesTree');
             setCache(prev => {
                 const prevEntries = prev.scopeKey === scopeKey ? prev.entries : {};
                 const current = prevEntries[rootId] ?? IDLE_STATE;

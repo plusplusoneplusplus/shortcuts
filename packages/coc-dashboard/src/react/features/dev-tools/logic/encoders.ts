@@ -8,6 +8,7 @@
  */
 
 import { escapeHtmlAttribute } from '@plusplusoneplusplus/tiptap-kit/html';
+import { tr } from '../../../../i18n';
 
 export type EncodeResult = { ok: true; value: string } | { ok: false; error: string };
 
@@ -36,7 +37,7 @@ export function base64ToBytes(text: string): { ok: true; value: Uint8Array } | {
     let bits = 0;
     for (const ch of cleaned) {
         const index = B64_ALPHABET.indexOf(ch);
-        if (index < 0) return { ok: false, error: `"${ch}" is not a valid base64 character` };
+        if (index < 0) return { ok: false, error: tr('devTools.chIsNotAValidBase64', { ch }) };
         acc = (acc << 6) | index;
         bits += 6;
         if (bits >= 8) {
@@ -45,7 +46,7 @@ export function base64ToBytes(text: string): { ok: true; value: Uint8Array } | {
         }
     }
     // A trailing group of 6 leftover bits is an incomplete byte, not padding.
-    if (bits >= 6) return { ok: false, error: 'Truncated base64 input' };
+    if (bits >= 6) return { ok: false, error: tr('devTools.truncatedBase64Input') };
     return { ok: true, value: Uint8Array.from(bytes) };
 }
 
@@ -61,7 +62,7 @@ export function decodeBase64(text: string): EncodeResult {
     try {
         return { ok: true, value: new TextDecoder('utf-8', { fatal: true }).decode(bytes.value) };
     } catch {
-        return { ok: false, error: 'Decoded bytes are not valid UTF-8' };
+        return { ok: false, error: tr('devTools.decodedBytesAreNotValidUtf') };
     }
 }
 
@@ -70,7 +71,7 @@ export function encodeUrl(text: string): EncodeResult {
     try {
         return { ok: true, value: encodeURIComponent(text) };
     } catch {
-        return { ok: false, error: 'Input cannot be URL-encoded' };
+        return { ok: false, error: tr('devTools.inputCannotBeUrlEncoded') };
     }
 }
 
@@ -79,7 +80,7 @@ export function decodeUrl(text: string): EncodeResult {
     try {
         return { ok: true, value: decodeURIComponent(text) };
     } catch {
-        return { ok: false, error: 'Malformed percent-escape in input' };
+        return { ok: false, error: tr('devTools.malformedPercentEscapeInInput') };
     }
 }
 
@@ -120,12 +121,12 @@ export type EncoderMode =
     | 'html-unescape';
 
 export const ENCODER_MODES: readonly { id: EncoderMode; label: string }[] = [
-    { id: 'base64-encode', label: 'Base64 encode' },
-    { id: 'base64-decode', label: 'Base64 decode' },
-    { id: 'url-encode', label: 'URL encode' },
-    { id: 'url-decode', label: 'URL decode' },
-    { id: 'html-escape', label: 'HTML escape' },
-    { id: 'html-unescape', label: 'HTML unescape' },
+    { id: 'base64-encode', label: tr('devTools.base64Encode') },
+    { id: 'base64-decode', label: tr('devTools.base64Decode') },
+    { id: 'url-encode', label: tr('devTools.urlEncode') },
+    { id: 'url-decode', label: tr('devTools.urlDecode') },
+    { id: 'html-escape', label: tr('devTools.htmlEscape') },
+    { id: 'html-unescape', label: tr('devTools.htmlUnescape') },
 ];
 
 /** Run whichever transform `mode` names. */
@@ -144,6 +145,6 @@ export function runEncoder(mode: EncoderMode, text: string): EncodeResult {
         case 'html-unescape':
             return unescapeHtml(text);
         default:
-            return { ok: false, error: 'Unknown mode' };
+            return { ok: false, error: tr('devTools.unknownMode') };
     }
 }

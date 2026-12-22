@@ -22,6 +22,7 @@ import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
 import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';
 import { getCanvas, isRecordConflict, isRecordGone, revisionOf, saveCanvas, type CanvasDoc } from '../canvasRecords';
+import { tr } from '../../../../i18n';
 
 export interface UseCanvasRecordOptions {
     client: CocClient;
@@ -66,10 +67,10 @@ export interface CanvasRecord {
 
 /** A load failure the user can act on: a missing or forbidden canvas says so. */
 function canvasLoadErrorMessage(err: unknown): string {
-    if (!isRecordGone(err)) return 'Failed to load canvas';
+    if (!isRecordGone(err)) return tr('canvas.failedToLoadCanvas');
     return err instanceof ConnectError && err.code === Code.NotFound
-        ? 'Canvas not found in this workspace'
-        : 'You do not have access to this canvas';
+        ? tr('canvas.canvasNotFoundInThisWorkspace')
+        : tr('canvas.youDoNotHaveAccessTo');
 }
 
 export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, reloadNonce }: UseCanvasRecordOptions): CanvasRecord {

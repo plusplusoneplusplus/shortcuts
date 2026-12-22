@@ -3,6 +3,8 @@
  * where the server is.
  */
 
+import { tr } from '../../../i18n';
+
 export interface ScheduleClockOptions {
     /** IANA zone the server reads the cron expression in. Unknown: text is left alone. */
     serverZone?: string | null;
@@ -18,11 +20,11 @@ export function timeUntil(iso: string | null | undefined, now = Date.now()): str
     const t = Date.parse(iso ?? '');
     if (!Number.isFinite(t)) return '';
     const diff = t - now;
-    if (diff <= 30_000) return 'due now';
+    if (diff <= 30_000) return tr('schedules.dueNow');
     const minutes = Math.round(diff / 60_000);
-    if (minutes < 60) return `in ${minutes}m`;
+    if (minutes < 60) return tr('ui.inMinutesShort', { count: minutes });
     const hours = Math.round(minutes / 60);
-    return hours < 48 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
+    return hours < 48 ? tr('ui.inHoursShort', { count: hours }) : tr('ui.inDaysShort', { count: Math.round(hours / 24) });
 }
 
 const CLOCK_TIME = /\b(\d{2}):(\d{2})\b/;
@@ -101,10 +103,10 @@ export function describeScheduleClock(text: string, opts: ScheduleClockOptions):
     if (!r) return text;
     const viewerTime = new Intl.DateTimeFormat(opts.locale, { timeZone: r.viewer, hour: 'numeric', minute: '2-digit' }).format(new Date(r.at));
     const shift = civilDay(r.viewer, r.at) - civilDay(r.server, r.at);
-    const everyDay = /^every day\b/i.test(text);
-    const dayNote = shift === 0 || everyDay ? '' : shift < 0 ? ', the day before' : ', the next day';
+    const everyDay = /^every day\b/i.test(text) || text === tr('ui.everyDayAtTime', { time: m[0] });
+    const dayNote = shift === 0 || everyDay ? '' : shift < 0 ? tr('schedules.theDayBefore') : tr('schedules.theNextDay');
     const label = zoneLabel(r.server, r.at);
-    return `${text.slice(0, m.index + m[0].length)} ${label}${text.slice(m.index + m[0].length)} (${viewerTime} your time${dayNote})`;
+    return tr('schedules.textLabelText2ViewerTimeYourTime', { text: text.slice(0, m.index + m[0].length), label, text2: text.slice(m.index + m[0].length), viewerTime, dayNote });
 }
 
 /** Hover text with the exact next run, in the viewer's zone and the server's. */
@@ -118,16 +120,16 @@ export function describeNextRun(nextRun: string | null | undefined, opts: Omit<S
     }).format(new Date(at));
     const mine = fmt(validZone(viewer) ? viewer : undefined);
     const r = resolve({ ...opts, nextRun }, undefined, undefined);
-    return r ? `Next run: ${mine} (${fmt(r.server)} on the server)` : `Next run: ${mine}`;
+    return r ? tr('schedules.nextRunMineServerOnThe', { mine, server: fmt(r.server) }) : tr('schedules.nextRunMine', { mine });
 }
 
 /** Note beside a time field: which clock the time uses. */
 export function describeClockNote(opts: Pick<ScheduleClockOptions, 'serverZone' | 'viewerZone' | 'locale' | 'now'>): string {
-    if (!validZone(opts.serverZone)) return 'Times use the server\u2019s clock.';
+    if (!validZone(opts.serverZone)) return tr('schedules.timesUseTheServersClock');
     const now = (opts.now ?? new Date()).getTime();
     const r = resolve(opts);
     const label = zoneLabel(opts.serverZone, now);
-    if (!r) return `Times use the server\u2019s clock (${label}), the same as yours.`;
+    if (!r) return tr('schedules.timesUseTheServersClockLabel', { label });
     const name = label === opts.serverZone ? label : `${label}, ${opts.serverZone}`;
-    return `Times use the server\u2019s clock (${name}), not your local time.`;
+    return tr('schedules.timesUseTheServersClockName', { name });
 }

@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 import { CHART_PALETTE, type ChartData } from './chartSeries';
 import { ChartLegend } from './ChartLegend';
+import { tr } from '../../../i18n';
 
 const W = 640;
 const H = 360;
@@ -78,7 +79,7 @@ function AxisChart({ data, kind }: AxisChartProps) {
             width="100%"
             preserveAspectRatio="xMidYMid meet"
             role="img"
-            aria-label={`${kind} chart`}
+            aria-label={tr('canvas.kindChart', { kind })}
             data-testid="kusto-chart-svg"
         >
             {/* Y grid + labels */}
@@ -244,9 +245,9 @@ function PieChart({ data }: { data: ChartData }) {
     const r = Math.min(PLOT_W, PLOT_H) / 2 - 8;
     let angle = -Math.PI / 2;
     return (
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="pie chart" data-testid="kusto-chart-svg">
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr('canvas.pieChart')} data-testid="kusto-chart-svg">
             {total <= 0 ? (
-                <text x={cx} y={cy} textAnchor="middle" fontSize={12} fill="#888">No positive values to chart</text>
+                <text x={cx} y={cy} textAnchor="middle" fontSize={12} fill="#888">{tr('canvas.noPositiveValuesToChart')}</text>
             ) : (
                 slices.map((slice, i) => {
                     const frac = slice.value / total;

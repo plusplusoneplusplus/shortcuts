@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { cn } from '../ui';
 import type { RepoSubTab } from '../types/dashboard';
+import { tr } from '../../i18n';
 
 const DEFAULT_PINNED: RepoSubTab[] = ['chats', 'schedules'];
 const CLASSIC_PINNED: RepoSubTab[] = ['activity', 'git'];
@@ -62,7 +63,7 @@ export function MobileTabBar({
         <>
             <nav
                 className="h-10 flex items-stretch border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
-                aria-label="Repo tab navigation"
+                aria-label={tr('layout.repoTabNavigation')}
                 data-testid="mobile-tab-bar"
             >
                 {leadingSlot && (
@@ -117,7 +118,7 @@ export function MobileTabBar({
                 )}
             </nav>
 
-            <BottomSheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+            <BottomSheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title={tr('common.more')}>
                 <div data-testid="mobile-tab-more-sheet">
                     {actions.length > 0 && (
                         <>

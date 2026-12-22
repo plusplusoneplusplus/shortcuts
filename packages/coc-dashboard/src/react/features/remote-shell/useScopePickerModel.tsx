@@ -32,6 +32,8 @@ import { usePinnedScopes } from './usePinnedScopes';
 import { useRecentRemotes } from './useRecentRemotes';
 import { useShellNavigation } from './useShellNavigation';
 import { useWorkspaceRemoval } from './useWorkspaceRemoval';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /**
  * The path a repo row copies to the clipboard.
@@ -266,9 +268,9 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         }
         try {
             await copyToClipboard(path);
-            addToast('Path copied to clipboard', 'success');
+            addToast(tr('layout.pathCopiedToClipboard'), 'success');
         } catch {
-            addToast('Could not copy path', 'error');
+            addToast(tr('layout.couldNotCopyPath'), 'error');
         }
     }, [addToast]);
 
@@ -276,13 +278,13 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         const block = describeRemoveBlock(rowRepo, cloneStatus[String(rowRepo.workspace.id)]);
         const copyPath = resolveRepoCopyPath(rowRepo);
         return [{
-            label: 'Copy path',
+            label: tr('layout.copyPath'),
             icon: '📋',
             disabled: !copyPath,
-            title: copyPath ?? 'This repository has no local path',
+            title: copyPath ?? tr('layout.thisRepositoryHasNoLocalPath'),
             onClick: () => { close(); void copyRepoPath(rowRepo); },
         }, {
-            label: 'Remove from CoC',
+            label: tr('layout.removeFromCoC'),
             icon: 'X',
             disabled: !!block,
             title: block ?? undefined,
@@ -291,11 +293,11 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     }, [cloneStatus, close, copyRepoPath, requestRemove]);
 
     const buildGroupMenuItems = useCallback((groupWs: any): ContextMenuItem[] => [{
-        label: 'Edit project',
+        label: tr('layout.editProject'),
         icon: '✎',
         onClick: () => { close(); setGroupDialog({ groupId: String(groupWs.id), baseUrl: groupWs?.remote?.baseUrl, serverId: groupWs?.remote?.serverId }); },
     }, {
-        label: 'Delete project',
+        label: tr('layout.deleteProject'),
         icon: 'X',
         onClick: () => { close(); setGroupDeleteTarget(groupWs); },
     }], [close]);
@@ -324,8 +326,8 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                     workspace: ws,
                     name: String(ws.name ?? ws.id),
                     sublabel: remote
-                        ? `Project · ${serverName}${offline ? ' (offline)' : ''}`
-                        : `Project · ${serverName}`,
+                        ? offline ? tr('layout.projectServerNameOffline', { serverName }) : tr('layout.projectServerName', { serverName })
+                        : tr('layout.projectServerName', { serverName }),
                     offline,
                     serverLabel: remote?.serverLabel ?? null,
                     isRemote: !!remote,
@@ -370,7 +372,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                 kind: 'virtual',
                 id: MY_WORK_WORKSPACE_ID,
                 icon: '💼',
-                label: 'My Work',
+                label: tr('layout.myWork'),
                 active: appState.selectedRepoId === MY_WORK_WORKSPACE_ID,
                 onSelect: () => { goToMyWork(); close(); setQuery(''); },
             });
@@ -394,28 +396,28 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         {
             key: 'add-folder',
             testId: 'remote-add-folder-option',
-            label: 'Add workspace folder',
+            label: tr('layout.addWorkspaceFolder'),
             icon: 'plus',
             onClick: () => { close(); setAddFolderOpen(true); },
         },
         {
             key: 'add-repo',
             testId: 'remote-add-repo-option',
-            label: 'Add specific repository',
+            label: tr('layout.addSpecificRepository'),
             icon: 'plus',
             onClick: () => { close(); setAddRepoOpen(true); },
         },
         {
             key: 'clone-repo',
             testId: 'remote-clone-repo-option',
-            label: 'Clone repository',
+            label: tr('layout.cloneRepository'),
             icon: 'clone',
             onClick: () => { close(); setCloneOpen(true); },
         },
         {
             key: 'new-group',
             testId: 'remote-new-repo-group-option',
-            label: 'New project…',
+            label: tr('layout.newProject'),
             icon: 'group',
             onClick: () => { close(); setGroupDialog({ groupId: null }); },
         },
@@ -427,9 +429,9 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
             await deleteRepoGroup(String(groupWs.id), groupWs?.remote?.baseUrl);
             setGroupDeleteTarget(null);
             await fetchRepos();
-            addToast(`Deleted project ${groupWs.name ?? groupWs.id}`, 'success');
+            addToast(tr('layout.deletedProjectName', { name: groupWs.name ?? groupWs.id }), 'success');
         } catch {
-            addToast(`Failed to delete project ${groupWs.name ?? groupWs.id}`, 'error');
+            addToast(tr('layout.failedToDeleteProjectName', { name: groupWs.name ?? groupWs.id }), 'error');
         } finally {
             setGroupDeleting(false);
         }
@@ -472,7 +474,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                 <Dialog
                     open={true}
                     onClose={() => !groupDeleting && setGroupDeleteTarget(null)}
-                    title="Delete project?"
+                    title={tr('layout.deleteProject2')}
                     id="repo-group-delete-dialog"
                     footer={
                         <>
@@ -481,7 +483,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                                 disabled={groupDeleting}
                                 className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#f6f8fa] dark:bg-[#2a2a2a] border border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50"
                             >
-                                Cancel
+                                {tr('common.cancel')}
                             </button>
                             <button
                                 data-testid="repo-group-delete-confirm-btn"
@@ -489,16 +491,14 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                                 disabled={groupDeleting}
                                 className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#cf222e] hover:bg-[#a40e26] text-white transition-colors disabled:opacity-50"
                             >
-                                {groupDeleting ? 'Deleting...' : 'Delete'}
+                                {groupDeleting ? tr('layout.deleting') : tr('common.delete')}
                             </button>
                         </>
                     }
                 >
-                    <p className="text-[13px]">
-                        Delete <strong>{groupDeleteTarget.name ?? groupDeleteTarget.id}</strong> from CoC?
-                    </p>
+                    <p className="text-[13px]"><Tr k="layout.deleteNameFromCoC" vars={{ name: groupDeleteTarget.name ?? groupDeleteTarget.id }} tags={{ b: <strong /> }} /></p>
                     <p className="text-[12px] text-[#848484] dark:text-[#777] mt-1">
-                        Member repos are not affected, and the project's data folder (notes, history) stays on disk - only the picker entry is removed.
+                        {tr('layout.memberReposAreNotAffectedAnd')}
                     </p>
                 </Dialog>
             )}

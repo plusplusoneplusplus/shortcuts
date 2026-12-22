@@ -8,6 +8,7 @@ import { useMarkdownPreview } from '../../hooks/ui/useMarkdownPreview';
 import { MonacoFileEditor } from './MonacoFileEditor';
 import { mountNonEditableModel } from './nonEditableMonacoModel';
 import type { LineRange } from './types';
+import { tr } from '../../../i18n';
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
 
@@ -81,7 +82,7 @@ export function MarkdownFileView({ content, range, codeTestId, resolveImage }: {
                     aria-pressed={raw}
                     className="text-xs px-2 py-0.5 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                 >
-                    {raw ? 'Rendered' : 'Raw'}
+                    {raw ? tr('shared.rendered') : tr('shared.raw')}
                 </button>
             </div>
             {/* Raw mode: Monaco owns the scrolling, so the host must not also

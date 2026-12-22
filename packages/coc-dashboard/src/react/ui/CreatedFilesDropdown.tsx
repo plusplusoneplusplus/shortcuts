@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FilePathLink } from './FilePathLink';
 import type { CreatedFileRecord } from '../utils/conversationScan';
+import { tr } from '../../i18n';
 
 interface CreatedFilesDropdownProps {
     files: CreatedFileRecord[];
@@ -16,7 +17,7 @@ export function CreatedFilesDropdown({ files }: CreatedFilesDropdownProps) {
                 className="text-xs text-[#848484] hover:text-[#5b4bdb]"
                 onClick={() => setOpen(o => !o)}
             >
-                +{files.length - 1} files ▾
+                {tr('ui.countFiles', { count: files.length - 1 })}
             </button>
             {open && (
                 <div className="absolute top-full left-0 mt-1 z-50 bg-[#252526]

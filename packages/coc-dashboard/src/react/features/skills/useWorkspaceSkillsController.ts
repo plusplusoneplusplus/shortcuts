@@ -11,6 +11,7 @@ import {
     type SkillRepoSummary,
 } from './skills-ui-model';
 import { deleteSkill as deleteSkillExtension, getRepoSkillFolder, getSkill, getSkillSettings, listSkills, listSkillConflicts, readSkillFile as readSkillExtensionFile, setSkillSettings, type SkillConflict } from './skillExtensions';
+import { tr } from '../../../i18n';
 
 export type WorkspaceSkillsClient = CocClient;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
@@ -128,26 +129,26 @@ export function useWorkspaceSkillsController({
         if (skillsResult.status === 'fulfilled') {
             setSkills(skillsResult.value);
         } else {
-            errors.push(getSpaCocClientErrorMessage(skillsResult.reason, 'Failed to load skills'));
+            errors.push(getSpaCocClientErrorMessage(skillsResult.reason, tr('skills.failedToLoadSkills')));
         }
         if (configResult.status === 'fulfilled') {
             setDisabledSkills(configResult.value.disabledSkills ?? []);
             setExtraSkillFolders(configResult.value.extraSkillFolders ?? []);
         } else {
-            errors.push(getSpaCocClientErrorMessage(configResult.reason, 'Failed to load skill config'));
+            errors.push(getSpaCocClientErrorMessage(configResult.reason, tr('skills.failedToLoadSkillConfig')));
         }
         if (conflictsResult.status === 'fulfilled') {
             setSkillConflicts(conflictsResult.value);
         } else {
             setSkillConflicts([]);
-            errors.push(getSpaCocClientErrorMessage(conflictsResult.reason, 'Failed to load shadowed skills'));
+            errors.push(getSpaCocClientErrorMessage(conflictsResult.reason, tr('skills.failedToLoadShadowedSkills')));
         }
         if (loadLinkedRepoPreferences && preferencesResult) {
             if (preferencesResult.status === 'fulfilled') {
                 const preferences = preferencesResult.value as { linkedRepoIds?: string[] };
                 setLinkedRepoIds(preferences.linkedRepoIds ?? []);
             } else {
-                errors.push(getSpaCocClientErrorMessage(preferencesResult.reason, 'Failed to load linked repos'));
+                errors.push(getSpaCocClientErrorMessage(preferencesResult.reason, tr('skills.failedToLoadLinkedRepos')));
             }
         }
         setSkillsError(errors.length > 0 ? uniqueStrings(errors).join(' · ') : null);
@@ -205,7 +206,7 @@ export function useWorkspaceSkillsController({
             setSkillDetail(skill);
         } catch (error) {
             if (requestGeneration !== detailGeneration.current || requestScope !== scopeGeneration.current) {return;}
-            setDetailError(getSpaCocClientErrorMessage(error, `Failed to load ${name}`));
+            setDetailError(getSpaCocClientErrorMessage(error, tr('skills.failedToLoadName', { name })));
         } finally {
             if (requestGeneration === detailGeneration.current && requestScope === scopeGeneration.current) {
                 setDetailLoading(false);
@@ -218,7 +219,7 @@ export function useWorkspaceSkillsController({
         try {
             await deleteSkillExtension(resolveClientRef.current(workspaceId), workspaceId, name);
             if (requestScope !== scopeGeneration.current) {return;}
-            notifyRef.current?.(`Deleted skill: ${name}`, 'success');
+            notifyRef.current?.(tr('skills.deletedSkillName', { name }), 'success');
             if (expandedSkillRef.current === name) {
                 detailGeneration.current += 1;
                 setExpandedSkill(null);
@@ -228,7 +229,7 @@ export function useWorkspaceSkillsController({
             await refresh();
         } catch (error) {
             if (requestScope === scopeGeneration.current) {
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, `Failed to delete ${name}`), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.failedToDeleteName', { name })), 'error');
             }
         } finally {
             if (requestScope === scopeGeneration.current) {setDeleteConfirm(null);}
@@ -249,7 +250,7 @@ export function useWorkspaceSkillsController({
         } catch (error) {
             if (requestGeneration === toggleGeneration.current && requestScope === scopeGeneration.current) {
                 setDisabledSkills(previous);
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, 'Failed to save skill config'), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.failedToSaveSkillConfig')), 'error');
             }
         } finally {
             if (requestGeneration === toggleGeneration.current && requestScope === scopeGeneration.current) {
@@ -275,7 +276,7 @@ export function useWorkspaceSkillsController({
         } catch (error) {
             if (requestGeneration === configGeneration.current && requestScope === scopeGeneration.current) {
                 setExtraSkillFolders(previous);
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, 'Failed to save skill config'), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.failedToSaveSkillConfig')), 'error');
             }
         }
     }, [refresh, workspaceId]);
@@ -328,7 +329,7 @@ export function useWorkspaceSkillsController({
             if (requestGeneration === linkedGeneration.current && requestScope === scopeGeneration.current) {
                 setExtraSkillFolders(previousFolders);
                 setLinkedRepoIds(previousIds);
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, 'Failed to unlink repo skills'), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.failedToUnlinkRepoSkills')), 'error');
             }
         }
     }, [refresh, repoById, workspaceId]);
@@ -351,7 +352,7 @@ export function useWorkspaceSkillsController({
             const client = resolveClientRef.current(workspaceId);
             const pathInfo = await getRepoSkillFolder(client, repo.id);
             if (requestGeneration !== linkedGeneration.current || requestScope !== scopeGeneration.current) {return false;}
-            if (!pathInfo.accessible) {throw new Error(`Skills folder for ${repo.name ?? repo.id} is not accessible`);}
+            if (!pathInfo.accessible) {throw new Error(tr('skills.skillsFolderForNameIsNot', { name: repo.name ?? repo.id }));}
 
             const previousFolders = extraSkillFoldersRef.current;
             const previousIds = linkedRepoIdsRef.current;
@@ -380,7 +381,7 @@ export function useWorkspaceSkillsController({
             }
         } catch (error) {
             if (requestGeneration === linkedGeneration.current && requestScope === scopeGeneration.current) {
-                notifyRef.current?.(getSpaCocClientErrorMessage(error, 'Failed to link repo skills'), 'error');
+                notifyRef.current?.(getSpaCocClientErrorMessage(error, tr('skills.failedToLinkRepoSkills')), 'error');
             }
         }
         return false;

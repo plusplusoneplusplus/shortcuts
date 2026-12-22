@@ -15,6 +15,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { rpcTargetOf as targetOf, createRpcClient } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 /** An opened artifact or canvas: its artifacts-root file and its text (base64 for images). */
 export type CanvasDoc = File & { content: string };
@@ -91,7 +92,7 @@ export async function saveCanvas(
     request: { content?: string; title?: string; baseRevision?: number },
 ): Promise<CanvasDoc> {
     const paths = [...(request.content !== undefined ? ['content'] : []), ...(request.title !== undefined ? ['name'] : [])];
-    if (!paths.length) {throw new ConnectError('Provide content or title', Code.InvalidArgument);}
+    if (!paths.length) {throw new ConnectError(tr('canvas.provideContentOrTitle'), Code.InvalidArgument);}
     const updated = await recordsRpc(client).updateFile({
         root: artifactsRoot(), path: recordDocumentId(workspaceId, recordId), content: request.content ?? '',
         file: { name: request.title ?? '' }, updateMask: { paths },

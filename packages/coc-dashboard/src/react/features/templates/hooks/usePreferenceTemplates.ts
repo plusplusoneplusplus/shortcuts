@@ -4,6 +4,7 @@ import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPrefe
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { getUserPreferences, patchUserPreferences } from '../../../api/settings';
+import { tr } from '../../../../i18n';
 
 export function usePreferenceTemplates<T extends { id: string }>(
     wsId: string | undefined,
@@ -35,7 +36,7 @@ export function usePreferenceTemplates<T extends { id: string }>(
                 }
             } catch (err) {
                 if (!cancelled && isCurrent()) {
-                    setError(getSpaCocClientErrorMessage(err, 'Failed to load templates'));
+                    setError(getSpaCocClientErrorMessage(err, tr('canvas.failedToLoadTemplates')));
                 }
             } finally {
                 if (!cancelled && isCurrent()) setLoaded(true);
@@ -56,7 +57,7 @@ export function usePreferenceTemplates<T extends { id: string }>(
                 if (wsId) await patchRepoPreferences(client, wsId, patch);
                 else await patchUserPreferences(patch, client);
             } catch (err) {
-                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to save templates'));
+                if (isCurrent()) setError(getSpaCocClientErrorMessage(err, tr('canvas.failedToSaveTemplates')));
             }
         })();
     }, [client, wsId, key, isCurrent]);

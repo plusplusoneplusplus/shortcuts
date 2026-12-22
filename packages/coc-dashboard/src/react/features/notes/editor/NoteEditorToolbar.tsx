@@ -8,6 +8,7 @@ import { useFindReplaceToolbarController } from '@plusplusoneplusplus/tiptap-rea
 import { useEditorTransactionTick } from '@plusplusoneplusplus/tiptap-react/toolbar';
 import { TableToolbarControls } from '@plusplusoneplusplus/tiptap-react/toolbar';
 import { ToolbarHostActions, hasHostActions } from './toolbar/ToolbarHostActions';
+import { tr } from '../../../../i18n';
 
 // Re-exported so the toolbar module stays the entry point for these constants.
 export { HIGHLIGHT_COLORS, TEXT_COLORS, HEADING_LEVELS } from '@plusplusoneplusplus/tiptap-react/toolbar';
@@ -80,7 +81,7 @@ export function NoteEditorToolbar(props: NoteEditorToolbarProps) {
             <div
                 className="flex items-center gap-0.5 px-1.5 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-wrap text-[#1e1e1e] dark:text-[#cccccc]"
                 role="toolbar"
-                aria-label="Formatting toolbar"
+                aria-label={tr('notes.formattingToolbar')}
                 data-testid="note-editor-toolbar"
             >
                 {/* Mode toggle — leftmost, always visible */}

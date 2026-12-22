@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Dialog, Button } from '../../ui';
 import { testRemoteServer, type RemoteServer, type RemoteServerInput } from '../../utils/serverRegistry';
 import { useAdminServer } from '../../admin/adminTarget';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface AddServerDialogProps {
     open: boolean;
@@ -94,8 +96,8 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
     const [submitError, setSubmitError] = useState('');
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const testIdPrefix = mode === 'add' ? 'add' : 'edit';
-    const title = mode === 'add' ? 'Add Server' : 'Edit Server';
-    const submitLabel = mode === 'add' ? 'Add Server' : 'Save Changes';
+    const title = mode === 'add' ? tr('servers.addServer') : tr('servers.editServer');
+    const submitLabel = mode === 'add' ? tr('servers.addServer') : tr('servers.saveChanges');
     const submittingLabel = mode === 'add' ? 'Adding...' : 'Saving...';
 
     useEffect(() => {
@@ -141,20 +143,20 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                 const health = adminServer.isRemote ? await testRemoteServer(input, adminServer) : await testRemoteServer(input);
                 if (health.status !== 'online') {
                     setTestState('fail');
-                    setTestLabel(health.error ?? 'Cannot reach server');
+                    setTestLabel(health.error ?? tr('servers.cannotReachServer'));
                     return;
                 }
                 const desc = [
-                    health.serverName ? `CoC @ ${health.serverName}` : null,
+                    health.serverName ? tr('servers.coCServerName', { serverName: health.serverName }) : null,
                     typeof health.version === 'string' && health.version ? `v${health.version}` : null,
                     (input.kind === 'devtunnel' || input.kind === 'ssh') && health.localPort ? `localhost:${health.localPort}` : null,
                 ].filter(Boolean).join(' · ');
 
                 setTestState('ok');
-                setTestLabel(desc || 'Connected');
+                setTestLabel(desc || tr('common.connected'));
             } catch (error) {
                 setTestState('fail');
-                setTestLabel(error instanceof Error ? error.message : 'Cannot reach server');
+                setTestLabel(error instanceof Error ? error.message : tr('servers.cannotReachServer'));
             }
         }, DEBOUNCE_MS);
 
@@ -177,7 +179,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
             await onSubmit(input);
             onClose();
         } catch (error) {
-            setSubmitError(error instanceof Error ? error.message : 'Unable to save server');
+            setSubmitError(error instanceof Error ? error.message : tr('servers.unableToSaveServer'));
         } finally {
             setSubmitting(false);
         }
@@ -198,7 +200,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                         onClick={onClose}
                         disabled={submitting}
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button
                         variant="primary"
@@ -220,7 +222,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                 )}
 
                 <fieldset className="flex flex-col gap-2">
-                    <legend className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Connection type</legend>
+                    <legend className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('servers.connectionType')}</legend>
                     <div className="flex gap-3 text-sm text-[#1e1e1e] dark:text-[#cccccc]">
                         <label className="inline-flex items-center gap-1.5">
                             <input
@@ -231,7 +233,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 onChange={() => setKind('url')}
                                 data-testid={`${testIdPrefix}-server-kind-url`}
                             />
-                            Direct URL
+                            {tr('servers.directUrl')}
                         </label>
                         <label className="inline-flex items-center gap-1.5">
                             <input
@@ -242,7 +244,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 onChange={() => setKind('devtunnel')}
                                 data-testid={`${testIdPrefix}-server-kind-devtunnel`}
                             />
-                            DevTunnel ID
+                            {tr('servers.devTunnelId')}
                         </label>
                         <label className="inline-flex items-center gap-1.5">
                             <input
@@ -253,15 +255,14 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 onChange={() => setKind('ssh')}
                                 data-testid={`${testIdPrefix}-server-kind-ssh`}
                             />
-                            SSH Tunnel
+                            {tr('servers.sshTunnel')}
                         </label>
                     </div>
                 </fieldset>
 
                 {kind === 'url' ? (
                     <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                            URL <span className="text-[#f14c4c]">*</span>
+                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.url" tags={{ span: <span className="text-[#f14c4c]" /> }} />
                         </label>
                         <input
                             type="url"
@@ -275,8 +276,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                     </div>
                 ) : kind === 'devtunnel' ? (
                     <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                            Tunnel ID <span className="text-[#f14c4c]">*</span>
+                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.tunnelId" tags={{ span: <span className="text-[#f14c4c]" /> }} />
                         </label>
                         <input
                             type="text"
@@ -291,8 +291,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                 ) : (
                     <>
                         <div className="flex flex-col gap-1">
-                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                                Host alias <span className="text-[#f14c4c]">*</span>
+                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.hostAlias" tags={{ span: <span className="text-[#f14c4c]" /> }} />
                             </label>
                             <input
                                 type="text"
@@ -303,13 +302,10 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                                 autoFocus
                             />
-                            <p className="text-xs text-[#848484] dark:text-[#999]">
-                                Alias defined in <code>~/.ssh/config</code> with a <code>LocalForward</code> entry.
-                            </p>
+                            <p className="text-xs text-[#848484] dark:text-[#999]"><Tr k="servers.aliasDefinedInSshConfigWith" tags={{ code: <code /> }} /></p>
                         </div>
                         <div className="flex flex-col gap-1">
-                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                                Local port <span className="text-[#f14c4c]">*</span>
+                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.localPort" tags={{ span: <span className="text-[#f14c4c]" /> }} />
                             </label>
                             <input
                                 type="number"
@@ -328,20 +324,19 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                 {input && (
                     <div className="text-xs" data-testid={`${testIdPrefix}-server-test-indicator`}>
                         {testState === 'testing' && (
-                            <span className="text-[#848484] dark:text-[#999]">○ {kind === 'devtunnel' ? 'Connecting tunnel...' : kind === 'ssh' ? 'Connecting SSH...' : 'Testing...'}</span>
+                            <span className="text-[#848484] dark:text-[#999]">○ {kind === 'devtunnel' ? tr('servers.connectingTunnel') : kind === 'ssh' ? tr('servers.connectingSsh') : tr('servers.testing')}</span>
                         )}
                         {testState === 'ok' && (
                             <span className="text-[#16c060]">🟢 {testLabel}</span>
                         )}
                         {testState === 'fail' && (
-                            <span className="text-[#f14c4c]">🔴 {testLabel || 'Cannot reach server'}</span>
+                            <span className="text-[#f14c4c]">🔴 {testLabel || tr('servers.cannotReachServer')}</span>
                         )}
                     </div>
                 )}
 
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">
-                        Label <span className="text-[#848484] dark:text-[#666] font-normal">(optional)</span>
+                    <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.labelOptional" tags={{ span: <span className="text-[#848484] dark:text-[#666] font-normal" /> }} />
                     </label>
                     <input
                         type="text"
@@ -352,7 +347,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                         className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                     />
                     <p className="text-xs text-[#848484] dark:text-[#999]">
-                        If blank, the endpoint is used as the display name.
+                        {tr('servers.ifBlankTheEndpointIsUsed')}
                     </p>
                 </div>
             </div>

@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { tr } from './i18n';
 
 export const EXECUTABLE_PATHS_GET_CHANNEL = 'coc-desktop:executable-paths-get';
 export const EXECUTABLE_PATHS_SET_CHANNEL = 'coc-desktop:executable-paths-set';
@@ -86,7 +87,7 @@ export function validateExecutableSearchPaths(
     platform: NodeJS.Platform = process.platform,
 ): { paths: string[]; errors: ExecutablePathError[] } {
     if (!Array.isArray(raw)) {
-        return { paths: [], errors: [{ index: null, message: 'Search paths must be a list of folders.' }] };
+        return { paths: [], errors: [{ index: null, message: tr('paths.mustBeList') }] };
     }
     const pathApi = pathApiFor(platform);
     const errors: ExecutablePathError[] = [];
@@ -94,19 +95,19 @@ export function validateExecutableSearchPaths(
     const seen = new Set<string>();
     raw.forEach((entry, index) => {
         if (typeof entry !== 'string') {
-            errors.push({ index, message: 'Search path must be text.' });
+            errors.push({ index, message: tr('paths.mustBeText') });
             return;
         }
         const value = entry.trim();
         if (!value) { return; }
         if (value.length > MAX_EXECUTABLE_PATH_LENGTH) {
-            errors.push({ index, message: `Search path is longer than ${MAX_EXECUTABLE_PATH_LENGTH} characters.` });
+            errors.push({ index, message: tr('paths.tooLong', { max: MAX_EXECUTABLE_PATH_LENGTH }) });
         } else if (/[\0\r\n]/.test(value)) {
-            errors.push({ index, message: 'Search path cannot contain control characters.' });
+            errors.push({ index, message: tr('paths.controlChars') });
         } else if (platform === 'win32' ? value.includes(';') : value.includes(':')) {
-            errors.push({ index, message: `Add one folder per row; do not join folders with "${pathApi.delimiter}".` });
+            errors.push({ index, message: tr('paths.onePerRow', { delimiter: pathApi.delimiter }) });
         } else if (!isHomeRelative(value) && !pathApi.isAbsolute(value)) {
-            errors.push({ index, message: 'Use an absolute folder or start with ~.' });
+            errors.push({ index, message: tr('paths.absolute') });
         } else {
             const key = platform === 'win32' ? value.toLowerCase() : value;
             if (!seen.has(key)) {
@@ -116,7 +117,7 @@ export function validateExecutableSearchPaths(
         }
     });
     if (paths.length > MAX_EXECUTABLE_PATHS) {
-        errors.push({ index: null, message: `Use at most ${MAX_EXECUTABLE_PATHS} search paths.` });
+        errors.push({ index: null, message: tr('paths.tooMany', { max: MAX_EXECUTABLE_PATHS }) });
     }
     return { paths, errors };
 }
@@ -262,14 +263,14 @@ export function saveExecutablePaths(
     if (raw !== null) {
         const { paths, errors } = validateExecutableSearchPaths(raw, options.platform ?? process.platform);
         if (errors.length > 0) {
-            return { ok: false, reason: 'invalid', errors, message: 'Fix the highlighted paths and save again. The saved paths are unchanged.' };
+            return { ok: false, reason: 'invalid', errors, message: tr('paths.fixHighlighted') };
         }
         next = paths;
     }
     try {
         writeExecutableSearchPaths(dataDir, next);
     } catch {
-        return { ok: false, reason: 'storage-failed', message: 'Could not save executable search paths.' };
+        return { ok: false, reason: 'storage-failed', message: tr('paths.saveFailed') };
     }
     return { ok: true, state: getExecutablePathsState(dataDir, server, options) };
 }

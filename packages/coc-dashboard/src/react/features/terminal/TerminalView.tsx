@@ -10,6 +10,7 @@ import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { isTerminalNotFound } from './terminalErrors';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 export interface TerminalViewProps {
     workspaceId: string;
@@ -81,7 +82,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
     const createTerminal = useCallback(() => {
         counterRef.current += 1;
         const id = crypto.randomUUID();
-        const title = `Terminal ${counterRef.current}`;
+        const title = tr('terminal.terminalN', { n: counterRef.current });
         setTerminals(prev => [...prev, { id, connectionMode: 'create', workspaceId, title, status: 'running' }]);
         setActiveId(id);
     }, [workspaceId]);
@@ -120,7 +121,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                         serverSessionId: session.id,
                         connectionMode: 'attach',
                         workspaceId,
-                        title: `Terminal ${session.id.slice(0, 6)}`,
+                        title: tr('terminal.terminalId', { id: session.id.slice(0, 6) }),
                         status: session.status === 'exited' ? 'exited' : 'running',
                     }));
                 const next = [...retainedTabs, ...hydratedTabs];
@@ -140,7 +141,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                 return;
             }
             console.error('Failed to hydrate terminal sessions:', err);
-            setTerminalNotice('Failed to load terminal sessions.');
+            setTerminalNotice(tr('terminal.failedToLoadTerminalSessions'));
             setHydration({ client, workspaceId, failed: true });
         });
 
@@ -240,7 +241,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
             const body = await createRpcClient(ServerService, rpcTargetOf(client)).restartTerminal({ repoId: workspaceId, id: tab.serverSessionId });
             const session = body.terminal;
             if (!session) {
-                throw new Error('Terminal restart response did not include a session.');
+                throw new Error(tr('terminal.terminalRestartResponseDidNotInclude'));
             }
             const nextTabId = `server-${session.id}`;
             setTerminals(prev =>
@@ -253,11 +254,11 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         } catch (err) {
             if (isTerminalNotFound(err)) {
                 markSessionMissing(id);
-                setTerminalNotice('Terminal session no longer exists.');
+                setTerminalNotice(tr('terminal.terminalSessionNoLongerExists'));
                 return;
             }
             console.error('Failed to restart terminal session:', err);
-            setTerminalNotice('Failed to restart terminal.');
+            setTerminalNotice(tr('terminal.failedToRestartTerminal'));
         } finally {
             markRestarting(id, false);
         }
@@ -347,7 +348,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                 type="button"
                                 className="flex items-center gap-1.5 px-2 py-1 max-w-[220px] text-xs rounded text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700"
                                 onClick={() => setMenuOpen(open => !open)}
-                                title="Switch terminal"
+                                title={tr('terminal.switchTerminal')}
                                 aria-haspopup="menu"
                                 aria-expanded={menuOpen}
                                 data-menu-open={menuOpen ? 'true' : 'false'}
@@ -365,7 +366,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                     onDoubleClick={(e) => { e.stopPropagation(); if (activeTab) startRename(activeTab); }}
                                     data-testid={`terminal-tab-title-${activeTab?.id ?? ''}`}
                                 >
-                                    {activeTab?.title ?? 'Terminal'}
+                                    {activeTab?.title ?? tr('terminal.terminal')}
                                 </span>
                                 {terminals.length > 1 ? (
                                     <span className="text-[10px] leading-none px-1 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 shrink-0" data-testid="terminal-count-badge">
@@ -416,7 +417,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                                 className="shrink-0 rounded bg-gray-200 px-1 py-0.5 text-[10px] leading-none text-gray-500 dark:bg-gray-700 dark:text-gray-400"
                                                 data-testid={`terminal-tab-exited-badge-${tab.id}`}
                                             >
-                                                exited
+                                                {tr('terminal.exited')}
                                             </span>
                                         ) : null}
                                         {tab.status === 'exited' ? (
@@ -426,7 +427,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                                     (!tab.serverSessionId || restartingIds.has(tab.id)) && "cursor-not-allowed opacity-40",
                                                 )}
                                                 onClick={(e) => { e.stopPropagation(); void restartTerminal(tab.id); }}
-                                                title={tab.serverSessionId ? 'Restart shell here' : 'Terminal session no longer exists'}
+                                                title={tab.serverSessionId ? tr('terminal.restartShellHere') : tr('terminal.terminalSessionNoLongerExists2')}
                                                 aria-disabled={!tab.serverSessionId || restartingIds.has(tab.id)}
                                                 data-testid={`terminal-tab-restart-${tab.id}`}
                                             >
@@ -436,7 +437,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                         <span
                                             className="opacity-50 hover:opacity-100"
                                             onClick={(e) => { e.stopPropagation(); closeTerminal(tab.id); }}
-                                            title="Close terminal"
+                                            title={tr('terminal.closeTerminal')}
                                             data-testid={`terminal-tab-close-${tab.id}`}
                                         >
                                             ✕
@@ -451,14 +452,14 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                     data-testid="terminal-menu-new"
                                 >
                                     <span className="text-sm leading-none">+</span>
-                                    New terminal
+                                    {tr('terminal.newTerminal')}
                                 </button>
                             </div>
                         ) : null}
                     </div>
                 ) : (
                     <span className="px-1 text-xs text-gray-400 dark:text-gray-500 select-none">
-                        No terminals
+                        {tr('terminal.noTerminals')}
                     </span>
                 )}
 
@@ -468,7 +469,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                 <button
                     className="flex items-center gap-1 px-2 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 rounded shrink-0"
                     onClick={createTerminal}
-                    title="New Terminal"
+                    title={tr('terminal.newTerminal2')}
                     data-testid="terminal-new-btn"
                 >
                     <span>+</span>
@@ -490,8 +491,8 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                 {terminals.length === 0 ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 dark:text-gray-500" data-testid="terminal-empty-state">
                         <span className="text-lg mb-1">⬛</span>
-                        <span className="text-sm font-medium">No terminals open</span>
-                        <span className="text-xs mt-1">Click + to create a terminal</span>
+                        <span className="text-sm font-medium">{tr('terminal.noTerminalsOpen')}</span>
+                        <span className="text-xs mt-1">{tr('terminal.clickToCreateATerminal')}</span>
                     </div>
                 ) : terminals.map(tab => (
                     <div

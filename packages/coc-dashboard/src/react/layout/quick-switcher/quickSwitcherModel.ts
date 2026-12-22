@@ -4,6 +4,7 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { repoHashBase } from '../routePath';
 import { isThreadResolved, panelThreadPageHash, projectHash, summaryStageInput, threadState, usageLimitRetryLine, usageLimitWaiting, withPanelThread, type ThreadResolution, type ThreadState } from '../../features/projects-shell/projectsModel';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
+import { tr } from '../../../i18n';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
 
@@ -103,13 +104,13 @@ export interface QuickSwitcherChatInput {
 }
 
 export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
-    { id: 'repos', label: 'Repos', detail: 'All workspaces' },
-    { id: 'admin', label: 'Settings', detail: 'Dashboard page' },
-    { id: 'skills', label: 'Skills', detail: 'Dashboard page' },
-    { id: 'logs', label: 'Logs', detail: 'Dashboard page' },
-    { id: 'stats', label: 'Stats', detail: 'Dashboard page' },
-    { id: 'servers', label: 'Servers', detail: 'Dashboard page' },
-    { id: 'dreams-admin', label: 'Dreams', detail: 'Dashboard page' },
+    { id: 'repos', label: tr('layout.repos'), detail: tr('layout.allWorkspaces') },
+    { id: 'admin', label: tr('common.settings'), detail: tr('layout.dashboardPage') },
+    { id: 'skills', label: tr('layout.skills'), detail: tr('layout.dashboardPage') },
+    { id: 'logs', label: tr('layout.logs'), detail: tr('layout.dashboardPage') },
+    { id: 'stats', label: tr('layout.stats'), detail: tr('layout.dashboardPage') },
+    { id: 'servers', label: tr('layout.servers'), detail: tr('layout.dashboardPage') },
+    { id: 'dreams-admin', label: 'Dreams', detail: tr('layout.dashboardPage') },
 ];
 
 /** Max items shown for one query. */
@@ -122,7 +123,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const joinDetail = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(' · ');
 const attentionFor = (state: ThreadState, resolved?: boolean): string | undefined =>
-    resolved ? undefined : state === 'needs-you' ? 'Waiting for your answer' : state === 'failed' ? 'Failed' : undefined;
+    resolved ? undefined : state === 'needs-you' ? tr('layout.waitingForYourAnswer') : state === 'failed' ? tr('layout.failed') : undefined;
 
 function toMs(value: string | number | undefined): number | undefined {
     if (value === undefined || value === null || value === '') return undefined;
@@ -150,7 +151,7 @@ export function asProjectChat(
     return {
         ...item,
         label: projectName || item.label,
-        detail: 'Project chat',
+        detail: tr('layout.projectChat'),
         ...(projectsShell ? { hash: repoHashBase(workspaceId) + '/project' } : {}),
     };
 }
@@ -160,7 +161,7 @@ export function buildQuickSwitcherItems(
     chats: readonly QuickSwitcherChatInput[],
     options: QuickSwitcherBuildOptions = {},
 ): QuickSwitcherItem[] {
-    const localMachine = options.localMachine?.trim() || 'This machine';
+    const localMachine = options.localMachine?.trim() || tr('layout.thisMachine');
     const items: QuickSwitcherItem[] = [];
     const seen = new Set<string>();
     const add = (item: QuickSwitcherItem) => {
@@ -175,7 +176,7 @@ export function buildQuickSwitcherItems(
         add({
             key: thread.chatId ? `chat:${thread.chatId}` : `thread:${thread.projectSelectionId}:${thread.threadId}`,
             kind: 'chat',
-            label: thread.title || 'Untitled thread',
+            label: thread.title || tr('layout.untitledThread'),
             detail: joinDetail(thread.projectName, thread.where),
             hash: sandboxThreadHash(thread.projectSelectionId, thread.threadId, options.wide ?? true),
             recency: toMs(thread.activityAt),
@@ -185,11 +186,11 @@ export function buildQuickSwitcherItems(
     for (const ws of workspaces) {
         if (!ws.selectionId) continue;
         if (ws.serverKind === 'local') localNames.set(ws.workspaceId, ws.label);
-        const machine = ws.serverKind === 'local' ? localMachine : (ws.serverLabel || 'Remote server');
+        const machine = ws.serverKind === 'local' ? localMachine : (ws.serverLabel || tr('layout.remoteServer'));
         add({
             key: `workspace:${ws.selectionId}`,
             kind: 'workspace',
-            ...(ws.type === 'group' ? { kindLabel: 'Project' } : {}),
+            ...(ws.type === 'group' ? { kindLabel: tr('layout.project') } : {}),
             label: ws.label || ws.workspaceId,
             detail: joinDetail(machine, ws.serverKind !== 'local' && 'remote', !ws.online && 'offline'),
             hash: repoHashBase(ws.selectionId),
@@ -197,7 +198,7 @@ export function buildQuickSwitcherItems(
     }
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
-        const label = chatDisplayTitle(chat) || 'Untitled chat';
+        const label = chatDisplayTitle(chat) || tr('layout.untitledChat');
         const waiting = chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt) ? chat.usageLimitRetryAt : undefined;
         const activity = toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime);
         const summaryActivity = toMs(chat.activityAt);
@@ -206,7 +207,7 @@ export function buildQuickSwitcherItems(
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
-            detail: joinDetail(waiting && `Waiting · ${usageLimitRetryLine(waiting)}`, localNames.get(chat.workspaceId), localMachine),
+            detail: joinDetail(waiting && tr('layout.waitingWaiting', { waiting: usageLimitRetryLine(waiting) }), localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
             recency: activity,
             attention: attentionFor(threadState(summary), isThreadResolved(summaryStageInput(summary))),
@@ -214,12 +215,12 @@ export function buildQuickSwitcherItems(
         }, chat.workspaceId, options.projectChats, localNames.get(chat.workspaceId), options.projectsShell));
     }
     const pages = options.projectsShell ? [
-        { id: 'repos/global-workspace-00/chats', label: 'New chat', detail: 'Start a global chat' },
-        { id: 'projects', label: 'Projects', detail: 'Browse projects' },
-        { id: 'inbox', label: 'Inbox', detail: 'Threads that need you' },
-        { id: 'artifacts', label: 'Artifacts', detail: 'Browse saved artifacts' },
-        { id: 'scheduled', label: 'Scheduled', detail: 'Manage scheduled tasks' },
-        { id: 'admin', label: 'Settings', detail: 'Open settings' },
+        { id: 'repos/global-workspace-00/chats', label: tr('layout.newChat'), detail: tr('layout.startAGlobalChat') },
+        { id: 'projects', label: tr('layout.projects'), detail: tr('layout.browseProjects') },
+        { id: 'inbox', label: tr('layout.inbox'), detail: tr('layout.threadsThatNeedYou') },
+        { id: 'artifacts', label: tr('layout.artifacts'), detail: tr('layout.browseSavedArtifacts') },
+        { id: 'scheduled', label: tr('layout.scheduled'), detail: tr('layout.manageScheduledTasks') },
+        { id: 'admin', label: tr('common.settings'), detail: tr('layout.openSettings') },
     ] : QUICK_SWITCHER_PAGES;
     for (const page of pages) {
         add({ key: `page:${page.id}`, kind: 'page', label: page.label, detail: page.detail, hash: '#' + page.id });
@@ -309,7 +310,7 @@ export function rankQuickSwitcherItems(
 ): QuickSwitcherResult[] {
     const q = query.trim();
     if (!q) {
-        const attention = items.filter(item => item.attention && (item.attention !== 'Failed' || now - (item.attentionAt ?? item.recency ?? 0) < DAY_MS))
+        const attention = items.filter(item => item.attention && (item.attention !== tr('layout.failed') || now - (item.attentionAt ?? item.recency ?? 0) < DAY_MS))
             .sort((a, b) => (b.recency ?? 0) - (a.recency ?? 0)).slice(0, 6);
         const used = new Set(attention.map(item => item.key));
         const recent = items.filter(item => !used.has(item.key) && (item.lastUsed !== undefined || item.kind === 'chat'))
@@ -318,10 +319,10 @@ export function rankQuickSwitcherItems(
         const actions = items.filter(item => !used.has(item.key) && item.kind === 'page');
         actions.forEach(item => used.add(item.key));
         return [
-            ...attention.map(item => ({ item, section: 'Needs attention' })),
-            ...recent.map(item => ({ item, section: 'Recents' })),
-            ...actions.map(item => ({ item, section: 'Actions' })),
-            ...items.filter(item => !used.has(item.key) && item.kind === 'workspace').map(item => ({ item, section: 'Projects & repos' })),
+            ...attention.map(item => ({ item, section: tr('layout.needsAttention') })),
+            ...recent.map(item => ({ item, section: tr('layout.recents') })),
+            ...actions.map(item => ({ item, section: tr('layout.actions') })),
+            ...items.filter(item => !used.has(item.key) && item.kind === 'workspace').map(item => ({ item, section: tr('layout.projectsRepos') })),
         ].slice(0, limit);
     }
     const hits = new Map<string, QuickSwitcherMessageHit>();

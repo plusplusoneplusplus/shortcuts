@@ -6,9 +6,10 @@ import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
 import { chatReads } from '../../api/chatReads';
+import { tr } from '../../../i18n';
 
 const pageSize = 200;
-const unavailable = () => new Error('Dashboard chat discovery unavailable');
+const unavailable = () => new Error(tr('shared.dashboardChatDiscoveryUnavailable'));
 const isText = (value: unknown): value is string =>
     typeof value === 'string' && value.trim().length > 0 && value.length <= 512;
 

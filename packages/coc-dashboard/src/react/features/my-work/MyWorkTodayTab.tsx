@@ -38,6 +38,7 @@ import { EverythingElseSection } from './EverythingElseSection';
 import { TodayEmptyState, TodayNoMatches, TodaySkeleton } from './TodayPlaceholders';
 import { useTaskKeyboardTriage } from './useTaskKeyboardTriage';
 import { WhatChangedStrip } from './WhatChangedStrip';
+import { tr } from '../../../i18n';
 
 export interface MyWorkTodayTabProps {
     /** Virtual workspace whose notes back the Today view (e.g. `my_work`). */
@@ -169,15 +170,15 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
             {/* One row from `md:` up. Below it the controls drop under the heading and the filter takes the full
                 width, rather than fighting the title for the ~120px a `w-32` box wants. */}
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
-                <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Today</h2>
+                <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">{tr('myWork.today')}</h2>
                 <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
                     {tasks && (
                         <input
                             ref={filterRef}
                             type="text"
                             className="text-xs w-full touch-target md:w-32 border border-gray-300 dark:border-gray-600 rounded px-2 py-0.5 bg-transparent"
-                            placeholder="Filter… (/)"
-                            aria-label="Filter items"
+                            placeholder={tr('myWork.filter')}
+                            aria-label={tr('myWork.filterItems')}
                             value={filter}
                             onChange={e => setFilter(e.target.value)}
                             onKeyDown={e => {
@@ -207,7 +208,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                             aria-busy={busy}
                             data-testid="my-work-today-clear-completed"
                         >
-                            {busy ? 'Clearing…' : 'Clear completed'}
+                            {busy ? tr('myWork.clearing') : tr('myWork.clearCompleted')}
                         </button>
                     )}
                     {tasks && (
@@ -218,7 +219,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                                 onClick={() => openNote('Action Items.md')}
                                 data-testid="my-work-today-open-actions"
                             >
-                                Action Items
+                                {tr('myWork.actionItems')}
                             </button>
                             <button
                                 type="button"
@@ -226,7 +227,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                                 onClick={() => openNote('Follow Ups.md')}
                                 data-testid="my-work-today-open-followups"
                             >
-                                Follow Ups
+                                {tr('myWork.followUps')}
                             </button>
                         </>
                     )}
@@ -251,7 +252,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                         onClick={() => void load()}
                         data-testid="my-work-today-retry"
                     >
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 </div>
             )}
@@ -290,7 +291,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                 <input
                     type="text"
                     className="flex-1 min-w-0 touch-target text-sm border border-gray-300 dark:border-gray-600 rounded px-2 py-1 bg-transparent"
-                    placeholder="Add an action item…"
+                    placeholder={tr('myWork.addAnActionItem')}
                     value={quickAdd}
                     onChange={e => setQuickAdd(e.target.value)}
                     // Focusing the field is what opens the keyboard, so this is
@@ -304,7 +305,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                     disabled={busy || quickAdd.trim().length === 0}
                     data-testid="my-work-today-quickadd-btn"
                 >
-                    Add
+                    {tr('common.add')}
                 </button>
             </form>
         </div>

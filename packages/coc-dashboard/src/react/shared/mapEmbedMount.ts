@@ -4,6 +4,7 @@ import {
     MIN_MAP_EMBED_HEIGHT,
     isEmbeddableMapUrl,
 } from '@plusplusoneplusplus/tiptap-embeds/urls';
+import { tr } from '../../i18n';
 
 function clampHeight(value: number): number {
     if (!Number.isFinite(value)) return DEFAULT_MAP_EMBED_HEIGHT;
@@ -38,8 +39,8 @@ function showInvalidUrl(placeholder: HTMLElement, href: string): void {
     const error = document.createElement('div');
     error.className = 'md-map-embed-error';
     error.textContent = href
-        ? 'Unsupported Google Maps embed URL'
-        : 'Missing Google Maps embed URL';
+        ? tr('shared.unsupportedGoogleMapsEmbedUrl')
+        : tr('shared.missingGoogleMapsEmbedUrl');
     placeholder.appendChild(error);
 }
 
@@ -50,7 +51,7 @@ function mountOne(placeholder: HTMLElement): void {
         return;
     }
 
-    const label = placeholder.dataset.mapLabel?.trim() || 'Google Maps';
+    const label = placeholder.dataset.mapLabel?.trim() || tr('shared.googleMaps');
     const height = getStoredHeight(href);
     let currentHeight = height;
 
@@ -73,7 +74,7 @@ function mountOne(placeholder: HTMLElement): void {
 
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Open in Google Maps';
+    open.textContent = tr('shared.openInGoogleMaps');
     open.addEventListener('click', () => window.open(href, '_blank', 'noopener,noreferrer'));
 
     actions.append(open);
@@ -93,7 +94,7 @@ function mountOne(placeholder: HTMLElement): void {
 
     const resize = document.createElement('div');
     resize.className = 'md-map-embed-resize';
-    resize.title = 'Drag to resize';
+    resize.title = tr('shared.dragToResize');
     resize.addEventListener('mousedown', (event) => {
         event.preventDefault();
         const startY = event.clientY;

@@ -24,6 +24,7 @@ import { isAbsolutePath } from '../../utils/path-resolution';
 import { getDashboardTopology } from '../dashboard-discovery/topology';
 import { WORKSPACE_PREVIEW_PREFIX } from '../file-viewer/workspacePreview';
 import type { OpenUnifiedTabInput } from '../../features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { tr } from '../../../i18n';
 
 /** The project files folder name inside a project's own CoC folder. */
 export const PROJECT_FILES_DIR = 'files';
@@ -113,7 +114,7 @@ export function projectFileGroups(
 }
 
 function serverName(group: ProjectFileGroup): string {
-    return group.serverLabel || group.serverId || 'its server';
+    return group.serverLabel || group.serverId || tr('shared.itsServer');
 }
 
 /**
@@ -133,11 +134,11 @@ export function routeProjectFileLink(
     });
     const pick = (matches: ReturnType<typeof matchesIn>): ProjectFileLinkRoute => {
         if (matches.length > 1) {
-            return { kind: 'error', message: 'More than one server has a project file at this path, so it was not opened.' };
+            return { kind: 'error', message: tr('shared.moreThanOneServerHasA') };
         }
         const [{ group, relativePath }] = matches;
         if (group.offline) {
-            return { kind: 'error', message: `This project file is on ${serverName(group)}, which is offline. Reconnect it and try again.` };
+            return { kind: 'error', message: tr('shared.thisProjectFileIsOnGroup', { group: serverName(group) }) };
         }
         return {
             kind: 'project-file', group, relativePath,
@@ -149,7 +150,7 @@ export function routeProjectFileLink(
     if (attributed && attributed !== scope.localServerIdentity) {
         const matches = matchesIn(groups.filter(group => group.remote && group.serverIdentity === attributed));
         if (matches.length > 0) {return pick(matches);}
-        return { kind: 'error', message: 'This file is on another server and is not in a project files folder there, so it cannot be opened here.' };
+        return { kind: 'error', message: tr('shared.thisFileIsOnAnotherServer') };
     }
     if (attributed) {return null;} // Attributed to this server: normal local resolution.
 

@@ -19,6 +19,7 @@ import {
 } from '@tanstack/react-table';
 import type { ColumnAlignment, ExtractedTableData } from './extractTablesFromHtml';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 // ── Constants ──
 
@@ -453,42 +454,42 @@ export function InteractiveTable({
             <div className="interactive-table-toolbar select-none">
                 <span className="interactive-table-row-count">
                     {filteredRowCount !== rows.length
-                        ? `${filteredRowCount} of ${rows.length} rows`
-                        : `${rows.length} rows`}
+                        ? tr('shared.filteredRowCountOfCountRows', { filteredRowCount, count: rows.length })
+                        : tr('shared.countRows', { count: rows.length })}
                 </span>
                 <div className="interactive-table-actions">
                     {onWrapTextChange && (
                         <button
                             type="button"
                             className="interactive-table-btn"
-                            aria-label="Wrap text"
+                            aria-label={tr('shared.wrapText')}
                             aria-pressed={wrapText}
                             onClick={() => onWrapTextChange(!wrapText)}
-                            title={wrapText ? 'Stop wrapping text (scroll wide columns instead)' : 'Wrap text to fit the pane'}
+                            title={wrapText ? tr('shared.stopWrappingTextScrollWideColumns') : tr('shared.wrapTextToFitThePane')}
                             data-testid="interactive-table-wrap-btn"
                         >
                             <span aria-hidden="true">{'\u21B5'}</span>{' '}
-                            <span className="interactive-table-btn-label">Wrap</span>
+                            <span className="interactive-table-btn-label">{tr('shared.wrap')}</span>
                         </button>
                     )}
                     <button
                         className="interactive-table-btn"
                         onClick={() => setShowFilters(f => !f)}
-                        title={showFilters ? 'Hide filters' : 'Show filters'}
-                        aria-label={showFilters ? 'Hide filters' : 'Show filters'}
+                        title={showFilters ? tr('shared.hideFilters') : tr('shared.showFilters')}
+                        aria-label={showFilters ? tr('shared.hideFilters') : tr('shared.showFilters')}
                     >
-                        {showFilters ? '✕' : '⊞'} <span className="interactive-table-btn-label">Filter</span>
+                        {showFilters ? '✕' : '⊞'} <span className="interactive-table-btn-label">{tr('shared.filter')}</span>
                     </button>
                     <div className="interactive-table-col-picker-wrapper">
                         <button
                             ref={colPickerBtnRef}
                             className="interactive-table-btn"
                             onClick={() => setShowColPicker(v => !v)}
-                            title="Toggle column visibility"
-                            aria-label="Toggle column visibility"
+                            title={tr('shared.toggleColumnVisibility')}
+                            aria-label={tr('shared.toggleColumnVisibility')}
                             aria-expanded={showColPicker}
                         >
-                            ⊞ <span className="interactive-table-btn-label">Columns</span>
+                            ⊞ <span className="interactive-table-btn-label">{tr('shared.columns')}</span>
                         </button>
                         {showColPicker && (
                             <div ref={colPickerRef} className="interactive-table-col-picker select-none" data-testid="col-picker">
@@ -515,34 +516,34 @@ export function InteractiveTable({
                     <button
                         className="interactive-table-btn"
                         onClick={handleCopyMarkdown}
-                        title="Copy as Markdown"
-                        aria-label={copyFeedback === 'md' ? 'Copied as Markdown' : 'Copy as Markdown'}
+                        title={tr('shared.copyAsMarkdown')}
+                        aria-label={copyFeedback === 'md' ? tr('shared.copiedAsMarkdown') : tr('shared.copyAsMarkdown')}
                     >
                         {copyFeedback === 'md' ? '✓' : '⧉'}{' '}
                         <span className="interactive-table-btn-label">
-                            {copyFeedback === 'md' ? 'Copied' : 'Markdown'}
+                            {copyFeedback === 'md' ? tr('common.copied') : 'Markdown'}
                         </span>
                     </button>
                     <button
                         className="interactive-table-btn"
                         onClick={handleCopyCsv}
-                        title="Copy as CSV"
-                        aria-label={copyFeedback === 'csv' ? 'Copied as CSV' : 'Copy as CSV'}
+                        title={tr('shared.copyAsCsv')}
+                        aria-label={copyFeedback === 'csv' ? tr('shared.copiedAsCsv') : tr('shared.copyAsCsv')}
                     >
                         {copyFeedback === 'csv' ? '✓' : '⧉'}{' '}
                         <span className="interactive-table-btn-label">
-                            {copyFeedback === 'csv' ? 'Copied' : 'CSV'}
+                            {copyFeedback === 'csv' ? tr('common.copied') : tr('shared.csv')}
                         </span>
                     </button>
                     <button
                         className="interactive-table-btn"
                         onClick={() => setIsFullscreen(f => !f)}
-                        title={isFullscreen ? 'Exit fullscreen' : 'Expand table'}
-                        aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand table'}
+                        title={isFullscreen ? tr('shared.exitFullscreen') : tr('shared.expandTable')}
+                        aria-label={isFullscreen ? tr('shared.exitFullscreen') : tr('shared.expandTable')}
                     >
                         {isFullscreen ? '⤡' : '⤢'}{' '}
                         <span className="interactive-table-btn-label">
-                            {isFullscreen ? 'Exit' : 'Expand'}
+                            {isFullscreen ? tr('shared.exit') : tr('common.expand')}
                         </span>
                     </button>
                 </div>
@@ -624,7 +625,7 @@ export function InteractiveTable({
                                                 <input
                                                     className="interactive-table-filter-input select-none"
                                                     type="text"
-                                                    placeholder="Filter…"
+                                                    placeholder={tr('shared.filter2')}
                                                     value={(header.column.getFilterValue() as string) ?? ''}
                                                     onChange={e => header.column.setFilterValue(e.target.value)}
                                                     onClick={e => e.stopPropagation()}
@@ -712,7 +713,7 @@ export function InteractiveTable({
                                         <td
                                             key={id}
                                             className="table-cell interactive-table-cell interactive-table-agg-cell text-right"
-                                            title={`Sum: ${formatNumber(agg.sum)}; Average: ${formatNumber(agg.avg)}`}
+                                            title={tr('shared.sumSumAverageAvg', { sum: formatNumber(agg.sum), avg: formatNumber(agg.avg) })}
                                         >
                                             <span className="interactive-table-agg-label">Σ</span>{' '}
                                             {formatNumber(agg.sum)}
@@ -745,8 +746,7 @@ export function InteractiveTable({
                         ‹
                     </button>
                     <span className="interactive-table-page-info">
-                        Page {table.getState().pagination.pageIndex + 1} of{' '}
-                        {table.getPageCount()}
+                        {tr('shared.pagePageIndexOfGetPageCount', { pageIndex: table.getState().pagination.pageIndex + 1, getPageCount: table.getPageCount() })}
                     </span>
                     <button
                         className="interactive-table-page-btn"

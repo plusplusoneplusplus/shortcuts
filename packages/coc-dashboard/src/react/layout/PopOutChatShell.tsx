@@ -22,6 +22,7 @@ import { getHostname } from '../utils/config';
 import { registerCloneBaseUrls } from '../repos/cloneRegistry';
 import { WorkspaceOwnerContext } from '../repos/workspaceOwnerContext';
 import { parseRemoteCloneKey } from '../repos/cloneIdentity';
+import { tr } from '../../i18n';
 
 // ── URL parsing ────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ function PopOutContent({
     useEffect(() => {
         const hostname = getHostname();
         const brand = hostname ? `CoC @ ${hostname}` : 'CoC';
-        document.title = `Chat — ${brand}`;
+        document.title = tr('layout.chatBrand', { brand });
     }, []);
 
     return (
@@ -141,12 +142,12 @@ export function PopOutChatShell() {
     if (!parsed) {
         return (
             <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                Invalid pop-out URL.
+                {tr('layout.invalidPopOutUrl')}
             </div>
         );
     }
     if (parsed.ownerKey && parseRemoteCloneKey(parsed.sourceSelectionId ?? '') && !parsed.cloneBaseUrl) {
-        return <div role="status">The owning server is unavailable.</div>;
+        return <div role="status">{tr('layout.theOwningServerIsUnavailable')}</div>;
     }
 
     return (

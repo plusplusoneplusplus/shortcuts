@@ -1592,5 +1592,19 @@
     "subJobs_one": "{{count}} sub-job",
     "subJobs_other": "{{count}} sub-jobs",
     "askSend": "Ask",
-    "readOnly": "read-only"
+    "readOnly": "read-only",
+    "remoteLower": "remote",
+    "nameCurrent": "{{name}} (current)",
+    "valueTurnsCount_other": "{{value}} turns",
+    "valueTurnsCount_one": "{{value}} turn",
+    "approvedOfTotalReviewersApproved": "{{approved}}/{{total}} reviewers approved",
+    "passingOfTotalChecks": "{{passing}}/{{total}} checks passing",
+    "neverLower": "never",
+    "agentRunning": "running",
+    "agentFailed": "failed",
+    "agentDone": "done",
+    "agentQueued": "queued",
+    "agentLive": "live",
+    "allowToolToRun": "Allow the {{tool}} tool to run?",
+    "allowCommandToRun": "Allow this command to run?"
 }
