@@ -1,6 +1,6 @@
 /**
  * MobileTabBar — replaces the horizontal top tab strip on mobile.
- * Renders in normal document flow (not fixed) with pinned tabs (Plans, Activity, Git)
+ * Renders in normal document flow (not fixed) with pinned tabs
  * + a "···" More button. Tapping More opens a BottomSheet listing the remaining tabs.
  */
 

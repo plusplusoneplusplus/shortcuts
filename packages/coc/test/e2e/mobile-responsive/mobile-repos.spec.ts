@@ -45,7 +45,7 @@ test.describe('Mobile Repos', () => {
         // On mobile, sub-tabs are rendered via MobileTabBar (bottom bar)
         const mobileTabBar = page.locator('[data-testid="mobile-tab-bar"]');
         await expect(mobileTabBar).toBeVisible({ timeout: 10000 });
-        await expect(mobileTabBar.locator('button[data-tab]')).toHaveText(['Workspace', 'Dreams']);
+        await expect(mobileTabBar.locator('button[data-tab]')).toHaveText(['Workspace', '···']);
     });
 
     test('mobile: sub-tabs scroll horizontally', async ({ page, serverUrl }) => {
