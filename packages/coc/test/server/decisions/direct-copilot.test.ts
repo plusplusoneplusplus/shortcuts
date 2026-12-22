@@ -92,7 +92,7 @@ describe('direct Copilot product integration', () => {
     });
     it('titles use Luna through the default HTTP transport without an agent client', async () => {
         complete = (_data, res) => json(res, response('Useful Title'));
-        const title = new TitleGenerationService({ store: {} as any, aiService: service });
+        const title = new TitleGenerationService({ store: {} as any, resolveAiService: () => service });
         expect(await (title as any).generateTitle('title prompt')).toBe('Useful Title');
         const inference = requests.filter(r => r.path === '/responses');
         expect(inference.map(r => r.body.model)).toEqual(['gpt-6-luna']);
@@ -100,7 +100,7 @@ describe('direct Copilot product integration', () => {
     });
     it.each([undefined, 'gpt-6-luna-2099-01-01', 'gpt-5.4-mini', 'gpt-4.1'])('titles reject missing/unlisted/mismatched identity %s', async reportedModel => {
         complete = (_data, res) => json(res, response('Useful Title', { model: reportedModel }));
-        const title = new TitleGenerationService({ store: {} as any, aiService: service });
+        const title = new TitleGenerationService({ store: {} as any, resolveAiService: () => service });
         await expect((title as any).generateTitle('title prompt')).rejects.toThrow('model identity');
     });
     it('missing explicit transform readiness fails the contract without calling generic agent availability', async () => {

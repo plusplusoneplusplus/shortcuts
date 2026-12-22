@@ -97,6 +97,12 @@ export interface ClaudeQueryOptions {
         settingSources?: Array<'user' | 'project' | 'local'>;
         plugins?: Array<{ type: 'local'; path: string }>;
         settings?: Record<string, unknown>;
+        /** Built-in tools to offer; `[]` offers none. Omitted: Claude Code's own set. */
+        tools?: string[];
+        /** Start without CLAUDE.md, skills, plugins, hooks and configured MCP servers; sign-in settings still apply. */
+        safeMode?: boolean;
+        /** `false`: write no session transcript. */
+        persistSession?: boolean;
         /** The CLI's whole environment; omitted: this process's. */
         env?: Record<string, string | undefined>;
     };
@@ -195,11 +201,14 @@ export function buildClaudeCliArgs(options: NonNullable<ClaudeQueryOptions['opti
     if (options.model) args.push(flag('--model', options.model));
     if (options.canUseTool) args.push('--permission-prompt-tool=stdio');
     if (options.resume) args.push(flag('--resume', options.resume));
+    if (options.tools) args.push('--tools', options.tools.join(','));
     if (options.allowedTools?.length) args.push(flag('--allowedTools', options.allowedTools.join(',')));
     if (options.disallowedTools?.length) args.push(flag('--disallowedTools', options.disallowedTools.join(',')));
     if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
         args.push(...flagPair('--mcp-config', JSON.stringify({ mcpServers: options.mcpServers })));
     }
+    if (options.safeMode) args.push('--safe-mode', '--strict-mcp-config');
+    if (options.persistSession === false) args.push('--no-session-persistence');
     if (options.settingSources !== undefined) args.push(flag('--setting-sources', options.settingSources.join(',')));
     if (options.permissionMode) args.push(flag('--permission-mode', options.permissionMode));
     if (options.allowDangerouslySkipPermissions) args.push('--allow-dangerously-skip-permissions');

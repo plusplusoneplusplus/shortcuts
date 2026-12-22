@@ -93,6 +93,9 @@ describe('buildClaudeCliArgs', () => {
 
     it('passes nothing for no options, and keeps an explicit sandbox failIfUnavailable', () => {
         expect(buildClaudeCliArgs({})).toEqual([]);
+        expect(buildClaudeCliArgs({ tools: [], safeMode: true, persistSession: false })).toEqual([
+            '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
+        ]);
         expect(buildClaudeCliArgs({ sandbox: { enabled: true, failIfUnavailable: false } })).toEqual([
             '--settings',
             '{"sandbox":{"enabled":true,"failIfUnavailable":false}}',
