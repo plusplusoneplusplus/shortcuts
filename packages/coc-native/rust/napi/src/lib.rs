@@ -55,6 +55,7 @@ mod mcp_bridge;
 mod mcp_config;
 mod mcp_oauth;
 mod notes_fs;
+mod notes_git;
 mod notes_index;
 mod notes_sync;
 mod process_store;

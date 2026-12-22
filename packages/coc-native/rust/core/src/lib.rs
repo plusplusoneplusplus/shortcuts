@@ -39,6 +39,7 @@ pub mod mcp_bridge;
 pub mod mcp_config;
 pub mod mcp_oauth;
 pub mod notes_fs;
+pub mod notes_git;
 pub mod notes_index;
 pub mod notes_sync;
 pub mod process_tree;

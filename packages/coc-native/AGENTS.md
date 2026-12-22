@@ -80,6 +80,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
 - `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
 
+### Notes git
+
+- `notes_git` is the git repository inside a workspace's managed notes folder (`notesGitRepo` in `src/notes-git.ts`): status, log, file history, diffs, revisions, init and deinit, commits (all or named files), restore, sync with an origin and reset from it, plus the request checks (paths inside the folder, 4–40 hex revisions, 404 for a missing revision, 409 when not initialized; refusals cross as `[notes-git:<code>]`). Git runs on `execGitAsync`'s route: 30 s per command, 120 s for `fetch`/`push`, no deadline for `clone`.
+- coc's `notes-git-ops.ts` keeps the origin preference and pauses the auto-commit timer around sync, reset and deinit; the timer itself stays in coc.
+- `rust/core/tests/fixtures/notes_git/golden.json` pins the TypeScript it replaced, recorded against real repositories with an isolated git config and fixed dates; `tests/notes_git.rs` and `test/notes-git-boundary.test.ts` replay it with the shared `replay-helpers.cjs` rules.
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.

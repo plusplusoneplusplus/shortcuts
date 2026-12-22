@@ -5682,6 +5682,93 @@ export interface NotesFileContent {
   mtimeMs: number
 }
 
+/** Commit everything, or only `paths` as a named checkpoint. */
+export declare function notesGitCommit(notesDir: string, message?: string | undefined | null, paths?: Array<string> | undefined | null): Promise<NotesGitCommitOutcome>
+
+/** What a commit did; `hash` and `message` only when it committed. */
+export interface NotesGitCommitOutcome {
+  committed: boolean
+  hash?: string
+  message?: string
+}
+
+/** Remove the repo's `.git`; the notes stay. */
+export declare function notesGitDeinit(notesDir: string): Promise<void>
+
+/** The working tree's changes, or one commit's. */
+export declare function notesGitDiff(notesDir: string, hash?: string | undefined | null): Promise<Array<NotesGitDiffEntry>>
+
+/** `NotesGitDiffFile`. */
+export interface NotesGitDiffEntry {
+  path: string
+  status: string
+  diff: string
+}
+
+/** Commits that touched one file (`limit` 1–200). */
+export declare function notesGitFileLog(notesDir: string, relPath: string, limit: number): Promise<Array<NotesGitFileVersion>>
+
+/** `NoteFileVersion`. */
+export interface NotesGitFileVersion {
+  hash: string
+  shortHash: string
+  message: string
+  date: string
+  isNamedCheckpoint: boolean
+}
+
+/** Create the folder and initialize the repo (idempotent). */
+export declare function notesGitInit(notesDir: string): Promise<void>
+
+/** One page of history (`limit` 1–100, 0 or NaN: 20); failures are `[]`. */
+export declare function notesGitLog(notesDir: string, limit: number, offset: number): Promise<Array<NotesGitLogItem>>
+
+/** `NotesGitLogEntry`. */
+export interface NotesGitLogItem {
+  hash: string
+  shortHash: string
+  message: string
+  date: string
+  filesChanged: number
+}
+
+/** A file's text at a revision. */
+export declare function notesGitReadRevision(notesDir: string, hash: string, relPath: string): Promise<string>
+
+/** Wipe the notes folder and clone the origin into it; answers the branch. */
+export declare function notesGitResetFromOrigin(notesDir: string, remoteUrl: string, branch?: string | undefined | null): Promise<string>
+
+/** Overwrite a file with its text at a revision; answers its `mtimeMs`. */
+export declare function notesGitRestoreFile(notesDir: string, relPath: string, hash: string): Promise<number>
+
+/** Working-tree status; a missing folder or repo is `initialized: false`. */
+export declare function notesGitStatus(notesDir: string): Promise<NotesGitStatusResult>
+
+/** `NotesGitStatus`. */
+export interface NotesGitStatusResult {
+  initialized: boolean
+  branch: string
+  clean: boolean
+  staged: Array<string>
+  unstaged: Array<string>
+  untracked: Array<string>
+  totalChanges: number
+  hasUpstream: boolean
+  ahead?: number
+  behind?: number
+}
+
+/** Commit, rebase onto `origin/<branch>` and push. */
+export declare function notesGitSync(notesDir: string, remoteUrl: string, branch?: string | undefined | null): Promise<NotesGitSyncOutcome>
+
+/** `NotesGitSyncResult`. */
+export interface NotesGitSyncOutcome {
+  branch: string
+  committed: boolean
+  pulled: boolean
+  pushed: boolean
+}
+
 /** Filesystem policy for one resolved Notes root. */
 export interface NotesIndexBuildOptions {
   /**
