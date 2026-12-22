@@ -454,7 +454,8 @@ function Invoke-PrebuildNative {
     Push-Location $repoRoot
     try {
         Write-Log '=== Prebuilding native addon ===' -Color Cyan
-        npm run ensure:native 2>&1 | ForEach-Object { Write-Host $_ }
+        $env:COC_ENSURE_NATIVE_STRICT = '1'
+        try { npm run ensure:native 2>&1 | ForEach-Object { Write-Host $_ } } finally { Remove-Item Env:COC_ENSURE_NATIVE_STRICT -ErrorAction SilentlyContinue }
         if ($LASTEXITCODE -ne 0) {
             Write-Log "Native prebuild failed with exit code $LASTEXITCODE. The running server was not touched." -Color Red
             return $false

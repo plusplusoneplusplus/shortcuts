@@ -109,7 +109,7 @@ prebuild_native() {
     local status
     pushd "$REPO_ROOT" > /dev/null
     echo -e "\033[36m=== Prebuilding native addon ===\033[0m"
-    npm run ensure:native || {
+    COC_ENSURE_NATIVE_STRICT=1 npm run ensure:native || {
         status=$?
         echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
         popd > /dev/null
