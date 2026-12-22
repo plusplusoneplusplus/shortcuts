@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createRepoGroup, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, repoGroupRootsOverlap, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
 import {
     REPO_GROUP_CONTEXT_TAG,
     resolveRepoGroupChatContext,
@@ -30,9 +30,7 @@ import {
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
 import { projectFilesContextSection } from '../../src/server/workspaces/project-files';
-import { updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import { repoGroupRootsOverlap } from '../../src/server/workspaces/repo-group-access-policy';
 
 describe('repo-group-chat-context', () => {
     let tmpDir: string;

@@ -336,6 +336,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "uuid",
+ "zlib-rs",
 ]
 
 [[package]]

@@ -6667,6 +6667,72 @@ export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: A
 /** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
 export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
 
+export declare function pluginsAddsRisk(beforeJson: string, afterJson: string): boolean
+
+export declare function pluginsBrowse(stateJson: string, marketplace?: string | undefined | null): string
+
+export declare function pluginsCacheDir(root: string, marketplace: string, name: string, version?: string | undefined | null): string
+
+export declare function pluginsClassifySpec(spec: string, cwd: string, home: string): string
+
+export declare function pluginsDataDir(root: string, id: string): string
+
+export declare function pluginsDataKey(id: string): string
+
+export declare function pluginsDropEnablement(enablementJson: string, id: string): string
+
+export declare function pluginsEntryDir(root: string, marketplaceJson: string, name: string, rel: string, cwd: string): string
+
+/** `{ ok: { files, skipped } } | { error }` as JSON text. */
+export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdir: string | undefined | null, cwd: string): Promise<string>
+
+export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
+
+export declare function pluginsIsLocalSpec(spec: string): boolean
+
+export declare function pluginsIsValidName(name: string): boolean
+
+export declare function pluginsNormalizeRepoPath(path: string): string
+
+/** `{ owner, repo }` as JSON text, or null. */
+export declare function pluginsParseGithubRepo(value: string): string | null
+
+/** `{ host, owner, repo, ref?, path? }` as JSON text, or null. */
+export declare function pluginsParseGithubSpec(spec: string): string | null
+
+export declare function pluginsParseMarketplaceSpec(spec: string, cwd: string, home: string): string
+
+/**
+ * A catalog entry's normalized source as JSON text. `source_json` is the
+ * raw `source` value (`null` when absent).
+ */
+export declare function pluginsParseSource(sourceJson: string, pluginRoot: string): string
+
+export declare function pluginsReadManifest(dir: string, fallbackName?: string | undefined | null): Promise<string>
+
+export declare function pluginsReadMarketplace(root: string): Promise<string>
+
+/** The normalized state as JSON text. */
+export declare function pluginsReadState(root: string): Promise<string>
+
+export declare function pluginsRecord(name: string, marketplace: string, sourceJson: string, dir: string, manifestJson: string, entryVersion: string | undefined | null, now: string): string
+
+/** The changed enablement as `{ ok } | { error }` JSON text. */
+export declare function pluginsSetEnabled(enablementJson: string, id: string, scope: string, enabled: boolean | undefined | null, key: string | undefined | null, installed: boolean, allowUninstalled: boolean): string
+
+/** Skill folders of `[{ dir, hasSkills }]` (JSON text). */
+export declare function pluginsSkillDirectories(pluginsJson: string): Promise<string[]>
+
+export declare function pluginsSourceUrl(sourceJson: string, marketplaceJson?: string | undefined | null): string | null
+
+/** `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text. */
+export declare function pluginsStageOutline(treeJson: string, subdir: string | undefined | null, dest: string): Promise<string>
+
+export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string, autoUpdate: boolean, manual: boolean): string
+
+/** `{ ok: null } | { error }` as JSON text. */
+export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
+
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
 
@@ -7344,6 +7410,48 @@ export interface RepoGateUpdateRecord {
   prNumber?: number
   reason?: string
 }
+
+/** True for a project icon or color key (a short lowercase slug). */
+export declare function repoGroupIsAppearanceKey(value: string): boolean
+
+/** True for a saved environment's id (`env_` and hex). */
+export declare function repoGroupIsEnvironmentId(value: string): boolean
+
+/** True for a well-formed group workspace id (`group-<slug>`). */
+export declare function repoGroupIsId(id: string): boolean
+
+/** True for a branch name git accepts and cannot read as an option. */
+export declare function repoGroupIsSafeBranchName(value: string): boolean
+
+/**
+ * A project file path with forward slashes; null when it is not a plain
+ * relative path.
+ */
+export declare function repoGroupNormalizeFilePath(value: string): string | null
+
+/** A model choice (JSON) read tolerantly; null when it picks nothing. */
+export declare function repoGroupParseModelChoice(valueJson: string): string | null
+
+/** One member's sandbox setup (JSON) read tolerantly; null when it sets nothing. */
+export declare function repoGroupParseSandboxSetup(valueJson: string): string | null
+
+/** `text` with the user name and password of every URL replaced by `***`. */
+export declare function repoGroupRedactUrlCredentials(text: string): string
+
+/**
+ * True when two folders are the same or one holds the other, by the path
+ * rules of `platform` (a `process.platform`; default this host's).
+ */
+export declare function repoGroupRootsOverlap(left: string, right: string, platform?: string | undefined | null): boolean
+
+/**
+ * Runs one group operation (`op` names it; see `repo_groups::ops::run`).
+ * `now_iso` is the time a change is stamped with.
+ */
+export declare function repoGroupRun(dataDir: string, opJson: string, nowIso: string): string
+
+/** True when a repo URL carries a password or a personal user name. */
+export declare function repoGroupUrlHasCredentials(url: string): boolean
 
 export interface RepoIdentity {
   normalizedOrigin: string | null

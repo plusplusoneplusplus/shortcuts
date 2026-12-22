@@ -112,6 +112,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc's `notes-git-ops.ts` keeps the origin preference and pauses the auto-commit timer around sync, reset and deinit; the timer itself stays in coc.
 - `rust/core/tests/fixtures/notes_git/golden.json` pins the TypeScript it replaced, recorded against real repositories with an isolated git config and fixed dates; `tests/notes_git.rs` and `test/notes-git-boundary.test.ts` replay it with the shared `replay-helpers.cjs` rules.
 
+### Plugins
+
+- `plugins` holds coc's plugin store logic (`packages/coc/src/server/plugins`): plugin folder and marketplace catalog reads (Claude Code, Copilot CLI, Codex, Agent Plugins 1.0), GitHub tarball extraction (gzip through `zlib-rs`), marketplace and install specs, source links and install paths, and `plugins/state.json` (read tolerantly, written as `JSON.stringify(state, null, 2)` through a temp file) with its installed-plugin records, enablement and update plans. Records and listings keep the TypeScript's key order; failures come back as envelopes `src/plugins.ts` throws as `PluginInputError` or `PluginNotFoundError`.
+- coc's `PluginService` keeps the GitHub REST downloads, the per-process write queue and the folder moves. `rust/core/tests/fixtures/plugins/golden.json` pins the TypeScript it replaced (`tests/plugins.rs`, `test/plugins-boundary.test.ts`).
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
@@ -123,6 +128,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Decisions and parse results cross as JSON text in the old key order; a key the TypeScript set to `undefined` crosses as `{"$undefined":true}` and the wrapper restores it, because record patches are spread over stored records. `adapterContext` never crosses; the wrapper puts the caller's object back on every action. Agent JSON that serde rejects is reported with the host's own `JSON.parse` message through a callback.
 - `rust/core/tests/fixtures/ralph/golden.json` pins the TypeScript it replaced (`tests/ralph.rs`, `test/ralph-boundary.test.ts`). The one known difference: a hint cut inside a surrogate pair drops the half pair instead of keeping a lone surrogate.
 - `ralph::session_store` is the session store (`RalphSessionStore` in `src/ralph-session-store.ts`): `<dataDir>/repos/<workspaceId>/ralph-sessions/<sessionId>/` with `progress.md` (10 MB cap, cut to its last 500 KB), `context.md` and `session.json` (`JSON.stringify(record, null, 2)` through a temp file and a rename). Records stay ordered JSON trees, so unknown fields, key order and odd old files survive a rewrite, and each update follows the JavaScript it replaced (`{ ...rec }`, `+`, truthiness). One operation crosses per call, off the Node thread, holding a per-session lock; `updateSessionRecord` still runs the caller's mutator in JavaScript between a native read and write. It also owns the `session.json` update after an iteration (`recordIterationOutcome`); coc's `record-iteration.ts` keeps the journal mtime check and the HEAD capture. `rust/core/tests/fixtures/ralph_session_store/golden.json` pins the TypeScript it replaced, files on disk included (`tests/ralph_session_store.rs`, `test/ralph-session-store-boundary.test.ts`).
+
+### Repo groups (projects)
+
+- `repo_groups` holds the dashboard's projects (`src/repo-groups.ts`): the `group.json` file under `<dataDir>/repos/<groupId>/`, every change made to it, which project may write to a shared repo, and the saved project order (`project-order.json`). coc's `server/workspaces/repo-group-workspace.ts` re-exports it and turns a refused writer (`RepoGroupConflictError`) into its `APIError`.
+- One synchronous operation crosses per call (`repoGroupRun`) as JSON and does its whole read, change and write. The workspace registry stays in JavaScript: operations that need it take a snapshot, and the wrapper registers or renames the workspace afterwards. `withRepoGroupMutation` serialises changes to one data dir around those steps; `mutateRepoGroup` still runs the caller's change in JavaScript between a native read and write.
+- Reads tolerate junk and drop it. A saved repo URL with credentials is removed from the file on read.
+- `rust/core/tests/fixtures/repo_groups/golden.json` pins the TypeScript it replaced, files on disk included (`tests/repo_groups.rs`, `test/repo-groups-boundary.test.ts`; both take their ops from it). Known differences: times are read as ISO 8601 only, and text cut inside a surrogate pair ends in U+FFFD.
 
 ### Data directory snapshots
 
