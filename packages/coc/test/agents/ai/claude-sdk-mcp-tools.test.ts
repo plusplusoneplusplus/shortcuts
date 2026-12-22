@@ -22,7 +22,7 @@ import {
     COC_LLM_TOOLS_CALL_TIMEOUT_MS,
 } from '../../../src/agents/llm-tools/mcp-config';
 import type { Tool } from '../../../src/agents/types';
-import { captureClaudeToolInventory } from '../../../src/agents/claude-tool-inventory';
+import { claudeToolInventory } from '@plusplusoneplusplus/coc-native';
 
 const mockDynamicImport = vi.mocked(loadClaudeRuntime);
 
@@ -278,13 +278,13 @@ describe('ClaudeSDKService MCP tool wiring', () => {
 
 describe('Claude startup inventory classification', () => {
     it('marks malformed metadata unavailable and never falls back to bridge descriptors', () => {
-        const result = captureClaudeToolInventory({ tools: null }, [{ name: 'ask_user', description: 'desc', inputSchema: {} }]);
+        const result = claudeToolInventory({ tools: null }, [{ name: 'ask_user', description: 'desc', inputSchema: {} }]);
         expect(result.tools).toEqual([]);
         expect(result.categories.every(c => c.status === 'unavailable')).toBe(true);
     });
 
     it('matches actual MCP server labels, including underscores, without treating unknown MCP names as built-ins', () => {
-        const result = captureClaudeToolInventory({
+        const result = claudeToolInventory({
             tools: ['mcp__a__b__lookup', 'mcp__unknown__read', null, 'Read', 'Read'],
             mcp_servers: [{ name: 'a', status: 'connected' }, { name: 'a__b', status: 'connected' }],
         }, []);
@@ -295,14 +295,14 @@ describe('Claude startup inventory classification', () => {
     });
 
     it('does not classify an external reserved-name server as CoC without the active bridge', () => {
-        const result = captureClaudeToolInventory({
+        const result = claudeToolInventory({
             tools: ['mcp__coc_llm_tools__lookup'], mcp_servers: [{ name: 'coc_llm_tools', status: 'connected' }],
         }, []);
         expect(result.tools[0]).toEqual({ name: 'mcp__coc_llm_tools__lookup', source: 'mcp', serverName: 'coc_llm_tools' });
     });
 
     it('reports all confirmed CoC descriptors complete but missing native metadata partial', () => {
-        const result = captureClaudeToolInventory({
+        const result = claudeToolInventory({
             tools: ['mcp__coc_llm_tools__ask_user'], mcp_servers: [{ name: 'coc_llm_tools', status: 'connected' }],
         }, [{ name: 'ask_user', description: 'desc', inputSchema: {} }]);
         expect(result.categories.find(c => c.source === 'coc')?.status).toBe('complete');

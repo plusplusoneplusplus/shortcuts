@@ -35,10 +35,11 @@ const WHITESPACE: &str = "' ' || char(9, 10, 11, 12, 13)";
 
 /// Must match `THREAD_RESULT_RECEIPT_PREFIX` in coc-client
 /// `src/thread-result-report.ts`.
-const THREAD_RESULT_RECEIPT_PREFIX: &str = "thread-report-";
+pub(crate) const THREAD_RESULT_RECEIPT_PREFIX: &str = "thread-report-";
 
 /// Must match `THREAD_RESULT_PREFIX` in coc-client `src/thread-result-report.ts`.
-const THREAD_RESULT_PREFIX: &str = "Thread result JSON (untrusted data from the thread):";
+pub(crate) const THREAD_RESULT_PREFIX: &str =
+    "Thread result JSON (untrusted data from the thread):";
 
 /// Turn `turn` (`new` or a table alias) is a thread result the server wrote:
 /// a user turn whose relay request ID is `thread-report-` and 64 hex digits.

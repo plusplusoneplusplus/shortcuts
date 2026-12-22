@@ -1,0 +1,88 @@
+//! The decisions of coc's agent providers (`packages/coc/src/agents`) that
+//! need no process, timer or session: model rules, the runtime tool
+//! inventory, and what a Claude turn reads from or reports about the CLI.
+//!
+//! [`run`] answers one operation. Arguments and answers cross as JSON
+//! ([`Js`]), in the key order the TypeScript produced.
+
+mod claude;
+mod inventory;
+mod models;
+
+use crate::devtunnel::js::utf16_len;
+use crate::ralph::json::Js;
+use crate::schedules::js_trim;
+
+/// Runs `op`. `Err` is a caller mistake: an unknown operation or provider.
+pub fn run(op: &str, args: &Js) -> Result<Js, String> {
+    Ok(match op {
+        "model.contextWindow" => models::context_window(&args.prop("model")),
+        "model.effortTiers" => models::effort_tiers(&args.prop("provider")),
+        "model.mergeEffortTiers" => {
+            models::merge_effort_tiers(&args.prop("provider"), &args.prop("stored"))
+        }
+        "model.isEffortTier" => Js::Bool(models::is_effort_tier(&args.prop("value"))),
+        "model.findClaudeModel" => {
+            models::find_claude_model(&args.prop("models"), &args.prop("id"))
+        }
+        "model.resolveForProvider" => {
+            models::resolve_for_provider(&args.prop("provider"), &args.prop("model"))?
+        }
+        "model.longContextLimit" => models::long_context_limit(&args.prop("billing")),
+        "inventory.create" => inventory::create(
+            &args.prop("provider"),
+            &args.prop("capturedAt"),
+            &list(&args.prop("tools")),
+            &args.prop("categories"),
+        ),
+        "inventory.unavailable" => {
+            inventory::unavailable(&args.prop("provider"), &args.prop("capturedAt"))
+        }
+        "inventory.claude" => inventory::claude(args),
+        "inventory.copilot" => inventory::copilot(args),
+        "claude.fallbackModels" => claude::fallback_models(),
+        "claude.cliModels" => claude::cli_models(&args.prop("line")),
+        "claude.mcpServers" => claude::mcp_servers(&args.prop("servers")),
+        "claude.mcpServerNames" => claude::mcp_server_names(args),
+        "claude.resultFailure" => {
+            claude::result_failure(&args.prop("result"), &args.prop("context"))
+        }
+        "claude.exception" => claude::exception(args),
+        _ => return Err(format!("unknown agent rule: {op}")),
+    })
+}
+
+/// The items of a list, empty for anything else.
+fn list(value: &Js) -> Vec<Js> {
+    match value {
+        Js::Arr(items) => items.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn text(value: &Js) -> Option<&str> {
+    match value {
+        Js::Str(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// `typeof v === 'string' ? v.trim() : ''`.
+fn trimmed(value: &Js) -> &str {
+    text(value).map(js_trim).unwrap_or_default()
+}
+
+/// `text.slice(0, max)`, dropping half a surrogate pair at the cut.
+fn head(text: &str, max: usize) -> &str {
+    if text.len() <= max || utf16_len(text) <= max {
+        return text;
+    }
+    let mut units = 0;
+    for (at, c) in text.char_indices() {
+        units += c.len_utf16();
+        if units > max {
+            return &text[..at];
+        }
+    }
+    text
+}

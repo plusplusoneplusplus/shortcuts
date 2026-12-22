@@ -13,17 +13,26 @@
 //! in one go ([`run_ready`]), so its read-modify-write stays atomic on the
 //! JavaScript thread.
 
+mod artifacts;
 mod ask_user;
+mod browser;
+mod browser_sites;
 mod chat;
 mod conversations;
 mod cron;
 mod decisions;
 pub mod definitions;
-mod keyed_locks;
+mod diffs;
+pub(crate) mod keyed_locks;
+mod kusto;
 mod project;
+mod project_repos;
 mod projects;
+mod pull_requests;
 mod send;
-mod threads;
+mod system_one;
+pub(crate) mod threads;
+mod web_search;
 
 use std::future::Future;
 use std::pin::{pin, Pin};
@@ -113,7 +122,36 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "send_to_conversation" => send::send_to_conversation(args, ctx, host).await,
         "cancel_thread" => send::cancel_thread(args, ctx, host).await,
         "chats.taskSpec" => Ok(send::task_spec(args)),
-        "workspaces.resolve" => send::resolve_workspace(args, ctx, host).await,
+        "write_artifact" => artifacts::write(args, host).await,
+        "read_artifact" => artifacts::read(args, host).await,
+        "reply_artifact_comment" => artifacts::reply_comment(args, ctx, host).await,
+        "save_artifact_file" => artifacts::save_file(args, host).await,
+        "read_canvas" => artifacts::read_canvas(args, ctx, host).await,
+        "execute_kusto_query" => kusto::execute(args, "query", "kusto.query", host).await,
+        "execute_kusto_command" => kusto::execute(args, "command", "kusto.command", host).await,
+        "kusto_query" => kusto::query_canvas(args, host).await,
+        "tavily_web_search" => web_search::search(args, ctx, host).await,
+        "add_diff_comment" => Ok(diffs::add_comment(args, ctx, host).await),
+        "diffs.file" => diffs::file_diff(args, ctx, host).await,
+        "diffs.parse" => Ok(diffs::parsed(args)),
+        "diffs.locate" => diffs::located(args),
+        "diffs.text" => Ok(diffs::text_of(args)),
+        "browser" => Ok(browser::browser(args, ctx, host).await),
+        "browser.enqueue" => Ok(Js::Num(browser::enqueue(ctx))),
+        "browser.forget" => Ok(browser::forget(ctx)),
+        "browser.snapshot" => Ok(browser::format_snapshot(args)),
+        "browser.delta" => Ok(browser::format_delta(args)),
+        "browserSites.list" => Ok(browser_sites::list(args)),
+        "browserSites.replace" => browser_sites::replace(args),
+        "browserSites.add" => browser_sites::add(args),
+        "system_one" => system_one::system_one(args, ctx, host).await,
+        "create_pull_request" => pull_requests::create(args, ctx, host).await,
+        "pullRequests.watchNote" => Ok(Js::Str(pull_requests::watch_note(
+            &args.prop("scope"),
+            args.prop("autoMerge").truthy(),
+        ))),
+        "add_project_repo" => Ok(project_repos::add(args, ctx, host).await),
+        "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
     }
 }
@@ -132,15 +170,20 @@ fn error_result(message: impl Into<String>) -> Js {
     Js::obj(vec![("error", Js::str(message))])
 }
 
+/// `{ success: false, error }`, how the tools that report `success` fail.
+fn failure(message: impl Into<String>) -> Js {
+    Js::obj(vec![("success", Js::Bool(false)), ("error", Js::str(message))])
+}
+
 /// An array's items, none for anything else.
-fn items(value: &Js) -> &[Js] {
+pub(crate) fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
         _ => &[],
     }
 }
 
-fn is(value: &Js, text: &str) -> bool {
+pub(crate) fn is(value: &Js, text: &str) -> bool {
     matches!(value, Js::Str(s) if s == text)
 }
 
@@ -155,7 +198,7 @@ fn first_set(values: Vec<Js>) -> Js {
 }
 
 /// `a || b`.
-fn or(a: Js, b: Js) -> Js {
+pub(crate) fn or(a: Js, b: Js) -> Js {
     if a.truthy() {
         a
     } else {
@@ -164,12 +207,12 @@ fn or(a: Js, b: Js) -> Js {
 }
 
 /// `value` when it is truthy; undefined, which results leave out, otherwise.
-fn some(value: Js) -> Js {
+pub(crate) fn some(value: Js) -> Js {
     or(value, Js::Undef)
 }
 
 /// `value` when `condition` holds, else undefined.
-fn when(condition: bool, value: Js) -> Js {
+pub(crate) fn when(condition: bool, value: Js) -> Js {
     if condition {
         value
     } else {
@@ -178,18 +221,18 @@ fn when(condition: bool, value: Js) -> Js {
 }
 
 /// A string field trimmed, `""` for anything else.
-fn trimmed(value: &Js) -> &str {
+pub(crate) fn trimmed(value: &Js) -> &str {
     match value {
         Js::Str(text) => crate::schedules::js_trim(text),
         _ => "",
     }
 }
 
-fn now_ms(ctx: &Js) -> f64 {
+pub(crate) fn now_ms(ctx: &Js) -> f64 {
     ctx.get("nowMs").map_or(f64::NAN, Js::to_number)
 }
 
-fn iso(ms: f64) -> Result<String, ToolError> {
+pub(crate) fn iso(ms: f64) -> Result<String, ToolError> {
     crate::schedules::iso_from_ms(ms).map_err(ToolError::new)
 }
 

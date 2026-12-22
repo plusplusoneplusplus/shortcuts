@@ -17,9 +17,8 @@ import type {
 } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createMessagingWatchHandler, registerMessagingService } from '../../src/server/rpc/messaging-service';
-import {
-    chatIdFromStore, storeConversationId, TeamsChatsRuntime, type TeamsChatClient, type TeamsChatsStore,
-} from '../../src/server/messaging/teams-chats-runtime';
+import { TeamsChatsRuntime, type TeamsChatClient, type TeamsChatsStore } from '../../src/server/messaging/teams-chats-runtime';
+import { chatIdFromStore, storeConversationId } from '@plusplusoneplusplus/coc-native';
 
 const ME = 'me-oid';
 

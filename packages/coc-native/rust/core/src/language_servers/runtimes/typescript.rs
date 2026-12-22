@@ -10,7 +10,8 @@ use crate::transcripts::json::Json;
 /// Oldest TypeScript the language server is known to drive correctly.
 pub const MIN_WORKSPACE_TYPESCRIPT_VERSION: &str = "4.8.0";
 
-const SERVER_CLI_SPECIFIER: &str = "typescript-language-server/lib/cli.mjs";
+pub const TYPESCRIPT_MANIFEST_SPECIFIER: &str = "typescript/package.json";
+pub const SERVER_CLI_SPECIFIER: &str = "typescript-language-server/lib/cli.mjs";
 const TSSERVER_FILE: &str = "tsserver.js";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -106,7 +107,7 @@ fn resolve_library(
             return Ok(Library { origin: "workspace", version, tsserver_path: Some(tsserver) });
         }
     }
-    if let Some(manifest) = truthy(host.resolve_bundled("typescript/package.json")?) {
+    if let Some(manifest) = truthy(host.resolve_bundled(TYPESCRIPT_MANIFEST_SPECIFIER)?) {
         let version = read_version(host.read_json(&manifest)?.as_ref());
         let tsserver = path_api.join(&[&path_api.dirname(&manifest), "lib", TSSERVER_FILE]);
         if host.exists(&tsserver)? {

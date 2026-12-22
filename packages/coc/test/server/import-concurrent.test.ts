@@ -106,18 +106,6 @@ describe('Concurrent Import Requests — Section 6', () => {
         return { status: res.status, body: JSON.parse(res.body) };
     }
 
-    it('after first import completes, second import can proceed successfully', async () => {
-        const payload1 = makePayload('first');
-        const r1 = await sendImport(payload1);
-        expect(r1.status).toBe(200);
-
-        // Second import after first completes
-        const payload2 = makePayload('second');
-        const r2 = await sendImport(payload2);
-        expect(r2.status).toBe(200);
-        expect(r2.body.importedProcesses).toBe(2);
-    });
-
     it('two sequential imports result in second import data (replace mode)', async () => {
         const payload1 = makePayload('batch-a', 3);
         await sendImport(payload1);

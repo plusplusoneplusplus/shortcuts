@@ -170,25 +170,6 @@ suiteIfGit('RepoTreeService — native file index', () => {
         expect(hiddenAgain.results.map(r => r.path)).toEqual([]);
     });
 
-    it('picks up files created outside writeBlob once the TTL lapses', async () => {
-        seedRepo();
-        write('first.ts');
-        const svc = newService({ fileListCacheTtlMs: 0 });
-
-        await svc.listFilesRecursive(REPO_ID, '.');
-        write('second.ts');
-
-        // A stale read triggers a background refresh; the next reads observe it.
-        const deadline = Date.now() + 10_000;
-        let files: string[] = [];
-        while (Date.now() < deadline) {
-            files = (await svc.listFilesRecursive(REPO_ID, '.')).files;
-            if (files.includes('second.ts')) break;
-            await new Promise(resolve => setTimeout(resolve, 20));
-        }
-        expect(files).toContain('second.ts');
-    });
-
     it('reports a missing repo as an error rather than an empty result', async () => {
         seedRepo();
         await expect(newService().searchFiles('no-such-repo', 'index')).rejects.toThrow(

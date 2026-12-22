@@ -9,7 +9,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { cleanupSandboxSimulators, simulatorBelongsToSandbox, type SimulatorCommandRunner } from '../../../src/server/sandboxes/sandbox-simulators';
+import { runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
+import { cleanupSandboxSimulators, type SimulatorCommandRunner } from '../../../src/server/sandboxes/sandbox-simulators';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -25,7 +26,9 @@ function simctl(devices: Record<string, { name: string; udid: string; state: str
     return { run, calls };
 }
 
-describe('simulatorBelongsToSandbox', () => {
+const simulatorBelongsToSandbox = (name: string, sandboxId: string) => runSandboxOpSync<boolean>('simulators.belongs', { name, sandboxId });
+
+describe('whose simulator it is', () => {
     it('matches the whole id or a word that is a long enough prefix of it', () => {
         expect(simulatorBelongsToSandbox(`CoC Swipe Style ${ID}`, ID)).toBe(true);
         expect(simulatorBelongsToSandbox('CoC Image Paging sb5ab8ba6', ID)).toBe(true);

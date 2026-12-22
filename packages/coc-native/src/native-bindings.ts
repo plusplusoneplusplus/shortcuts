@@ -763,131 +763,31 @@ export declare class NativeDreamStoreHandle {
   callJson(op: string, argsJson: string): string
 }
 
-/** A running language server. Dropping it kills the process tree. */
-export declare class NativeLanguageServerConnection {
-  /**
-   * Start the server. Events arrive in batches through `onEvents`, held
-   * until `exit`. Throws `<code>
-  <message>` (Node's spawn error code,
-   * possibly empty, and message) when the program can't start.
-   */
-  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
-  get pid(): number
-  /**
-   * Send a request (`params` as JSON text). Returns its id, or 0 when the
-   * connection is closed. `timeoutMs` overrides the default deadline.
-   */
-  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
-  /** Send a notification; false once closed. */
-  notify(method: string, params?: string | undefined | null): boolean
-  /**
-   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
-   * was still pending.
-   */
-  cancel(id: number): boolean
-  /** Answer a server `request` with `result` (JSON text). */
-  respond(requestId: string, result: string): void
-  /** Answer a server `request` with an error. */
-  respondError(requestId: string, code: number, message: string): void
-  /** Pause or resume the deadlines of suspendable requests. */
-  setRequestTimeoutsSuspended(suspended: boolean): void
-  get pendingRequestCount(): number
-  /** Stop delivering messages; the `exit` event still follows. */
-  close(): void
-  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
-  kill(force: boolean): void
-  /** The last 4000 characters of stderr so far. */
-  stderrTail(): string
-}
-
-/** The dynamic registrations of one connection. */
-export declare class NativeLanguageServerRegistrations {
-  constructor()
-  /** `client/registerCapability` (params as JSON text); true when changed. */
-  register(params?: string | undefined | null): boolean
-  /** `client/unregisterCapability`; true when changed. */
-  unregister(params?: string | undefined | null): boolean
-  /** Drops every registration; true when there were any. */
-  reset(): boolean
-  has(method: string): boolean
-  /** The registrations as JSON text, in registration order. */
-  list(): string
-}
-
 /**
- * One session's lifecycle. Every transition that changes what a user sees
- * answers the new state as JSON text, for the wrapper to publish.
+ * Every language server on this machine and the sockets attached to them.
+ * Dropping it kills what still runs; the `dispose` call stops it properly.
  */
-export declare class NativeLanguageServerSessionLifecycle {
-  constructor(options: LanguageServerLifecycleOptions)
-  /** The current state as JSON text. */
-  currentState(): string
-  get status(): string
-  get references(): number
-  /** Ready or indexing. */
-  get liveStatus(): boolean
-  attach(): void
-  /** True when nothing holds the session any more. */
-  release(): boolean
-  restartDue(): boolean
-  idleDue(): boolean
-  resetRestarts(): void
-  /** The registrations changed (JSON text); answers the new state. */
-  setRegistrations(registrations: string): string
-  /** The launch was re-prepared. Silent. */
-  prepared(command: string, runtimeLabel?: string | undefined | null, commandLabel?: string | undefined | null, unavailableDetail?: string | undefined | null, recoveryCommand?: string | undefined | null): void
-  /** A start is attempted at `now` (ISO time); answers the new state. */
-  beginLaunch(now: string): string
-  /** The spawn failed; answers the new state. */
-  spawnFailed(code: string | undefined | null, message: string, stderr: string): string
+export declare class NativeLanguageServerHost {
   /**
-   * `initialize` answered (`result` as JSON text, undefined for
-   * `undefined`); answers the new state.
+   * `resolveBundled` is asked once per package CoC ships for its path.
+   * Events do not keep Node running.
    */
-  handshakeSucceeded(result: string | undefined | null, registrations: string): string
-  /** `initialize` failed; the new state, or undefined when it stands. */
-  handshakeFailed(timeout: boolean, message: string | undefined | null, stderr: string): string | null
-  /** The process exited on its own. */
-  processExited(how: string, stderr: string): LanguageServerExitOutcome
-  /** The process was stopped on purpose; answers the new state. */
-  stopped(detail?: string | undefined | null): string
-  /** A `$/progress` notification (params as JSON text). */
-  progress(params: string | undefined | null, live: boolean, current: boolean): LanguageServerProgressOutcome
+  constructor(options: LanguageServerHostOptions, resolveBundled: (arg: string) => string | null, onEvent: (arg: LanguageServerHostEvent) => void)
+  /** A socket connected to a known workspace. */
+  clientOpen(client: string, workspaceId: string, workspaceRoot: string, editingSessionId: string): void
   /**
-   * A notification is about to go out; the priming document to close
-   * first, if any.
+   * A message arrived on a socket. The limits are the live bounds on
+   * sessions, across workspaces and in one.
    */
-  noteNotification(method: string, uri?: string | undefined | null): string | null
-  wantsPrime(method: string): boolean
-  primed(uri: string): void
-}
-
-/** Every live language-server session on the host. */
-export declare class NativeLanguageServerSessionRegistry {
-  constructor()
-  get size(): number
+  clientText(client: string, text: string, maxSessions: number, maxSessionsPerWorkspace: number): void
+  /** A socket is gone. */
+  clientClosed(client: string): void
   /**
-   * Finds or creates the session for one definition and attaches a
-   * document to it.
+   * Ask the host something; the answer is the `reply` event for `call`:
+   * `states` and `retry` (`workspaceId`, `sessionId`), `configChanged` and
+   * `disposeWorkspace` (`workspaceId`), or `dispose`.
    */
-  acquire(input: LanguageServerAcquireInput): LanguageServerAcquireOutcome
-  /** Detaches one document. */
-  release(handle: number): void
-  serialForKey(key: string): number | null
-  findPublic(workspaceId: string, publicId: string): number | null
-  /** Live sessions of one workspace (or all), most recently used first. */
-  list(workspaceId?: string | undefined | null): Array<LanguageServerSessionRow>
-  /** Closes one session, if still live. */
-  close(serial: number, reason: string): LanguageServerClosedSession | null
-  /** Closes every session of a workspace (or all). */
-  closeWorkspace(workspaceId: string | undefined | null, reason: string): Array<LanguageServerClosedSession>
-  /** One browser editing session ended. */
-  editingSessionEnded(workspaceId: string, editingSessionId: string): LanguageServerEditingSessionEnd
-  /**
-   * A workspace's configuration changed: closes the sessions whose
-   * definition disappeared or changed (`startable` as JSON text).
-   */
-  configChanged(workspaceId: string, startable: string, searchPaths: Array<string>): Array<LanguageServerClosedSession>
+  call(call: number, op: string, workspaceId?: string | undefined | null, sessionId?: string | undefined | null): void
 }
 
 /** One result per config file path, kept until invalidated. */
@@ -1096,6 +996,59 @@ export declare class NativeProcessStoreHandle {
   promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
 }
 
+/** One request's aggregated chat list (see `feed::ChatFeed`). */
+export declare class NativeProjectChatFeed {
+  constructor(workspaceIds: Array<string>, queryJson: string)
+  isSelected(source: number): boolean
+  fail(source: number): void
+  addQueue(source: number, queueJson: string): void
+  addChats(source: number, headsJson: string): string
+  addActive(source: number, chatsJson: string): void
+  /** `hits`: the ids whose messages match, when there is a search. */
+  finish(source: number, hits?: Array<string> | undefined | null): void
+  /**
+   * The page, or `{"error": "stale" | "invalid"}` for a cursor that is not
+   * this list's.
+   */
+  page(): string
+  /** The workspace each chat is listed from; null when it is not listed. */
+  ownersOf(idsJson: string): string
+  /**
+   * Unread finished chats of a source. `heads_json` when they were not
+   * added.
+   */
+  unread(source: number, seenJson: string, headsJson?: string | undefined | null): number
+  counts(unread?: number | undefined | null): string
+}
+
+/** What a project reads and moves in the process database. */
+export declare class NativeProjectChats {
+  constructor(database: NativeDatabaseHandle)
+  /**
+   * `[chat id, snippet]` of each chat of the workspace whose messages hold
+   * every word of `query`.
+   */
+  search(workspaceId: string, query: string): Array<Array<string>>
+  /** `[chat id, folder id, folder name]` of each chat in a shown folder. */
+  folders(workspaceId: string): Array<Array<string>>
+  /** The tasks bound to a pull request of any repo, with how many. */
+  pullRequestCounts(taskIds: Array<string>): Array<TaskPullRequests>
+  /**
+   * Moves idle chats between repos and the projects that own them (see
+   * `chats::ProjectChats::reconcile`); answers the moves made.
+   */
+  reconcile(owners: Array<Array<string>>, registered: Array<string>, padsCollection: string): string
+}
+
+/** What each chat looked like last (see `notifications::Notifier`). */
+export declare class NativeProjectNotifier {
+  constructor()
+  /** Notes a chat's state; answers what changed since the last one. */
+  changed(id: string, status: string, asks: number, openDecisionIds: Array<string>): ProjectChatChange | null
+  /** The same for a thread's chat on another server, named by `key`. */
+  remoteChanged(key: string, status: string, endTime: string, asks: number, openDecisions: number): ProjectChatChange | null
+}
+
 /**
  * Review progress and "Recently opened" records in the `documents` table.
  * Every call is synchronous on the writer connection.
@@ -1179,6 +1132,54 @@ export declare class NativeQueueStoreHandle {
   /** `gate` is JSON; `null` clears it. */
   setRepoGateState(repoId: string, gate?: string | undefined | null): void
   removeQueueRepoState(repoId: string): number
+}
+
+/**
+ * What is known about each remote server's connection (see
+ * `runtime::RemoteServerRuntime`).
+ */
+export declare class NativeRemoteServerRuntime {
+  constructor()
+  /**
+   * A server's runtime, from its record and its connector's state (`null`
+   * when it never connected).
+   */
+  runtime(serverJson: string, stateJson: string): string
+  /** Starts a probe and answers its number; probes before it are revoked. */
+  beginProbe(id: string): number
+  isCurrent(id: string, probe: number): boolean
+  /** Ends the current probe, keeping its health record when there is one. */
+  endProbe(id: string, healthJson?: string | undefined | null): void
+  /** Whether listing should probe this server now. */
+  claimListedProbe(id: string, now: number, freshMs: number): boolean
+  listedProbeDone(id: string): void
+  /** Notes a probe through a Dev Tunnel; true when it should be reconnected. */
+  tunnelProbed(tunnelId: string, healthy: boolean, connected: boolean): boolean
+  /** Forgets a server that was changed or removed. */
+  forget(id: string): void
+}
+
+/** The saved remote servers. */
+export declare class NativeRemoteServerStore {
+  constructor(database: NativeDatabaseHandle)
+  /** Every saved server, oldest first. */
+  list(): string
+  create(inputJson: string, id: string, now: number): string
+  /** The checked fields of a new server, without saving it. */
+  validateCreate(inputJson: string): string
+  update(id: string, patchJson: string, now: number): string
+  /**
+   * Keeps the identity seen through an SSH server's own forward; answers
+   * whether anything was written.
+   */
+  rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /** Removes a server; answers its record, or `null`. */
+  remove(id: string): string | null
+  /**
+   * Fills in missing SSH identities from stored thread results; answers
+   * whether anything was written.
+   */
+  recoverIdentities(now: number): boolean
 }
 
 /**
@@ -1534,6 +1535,76 @@ export declare class NativeTeamsAttempts {
   event(id: string, event: string, reason: string | undefined | null, now: number): void
 }
 
+/** History of the thread a command was written in, then of the chat before it. */
+export declare class NativeTeamsCommandHistory {
+  /** Takes a page of the thread. Returns whether to read an older one. */
+  addThreadPage(items: string, rawCount: number, more: boolean): boolean
+  /** Ends the thread's pages. Returns whether to read the chat's too. */
+  endThread(): boolean
+  /** Takes a page of the chat. Returns whether to read an older one. */
+  addChatPage(items: string, rawCount: number, more: boolean): boolean
+  /** The history as marked reference data, then the request. */
+  prompt(request: string): string
+}
+
+/** Admits the account's own Robot reactions, each addition once. */
+export declare class NativeTeamsReactionAdmission {
+  constructor(tenantId: string, userId: string, startedAt: number)
+  admit(evidence: string, now: number): NativeTeamsReactionDecision
+}
+
+/** History around the message a reaction was added to. */
+export declare class NativeTeamsReactionHistory {
+  constructor(chatId: string, messageId: string)
+  /** Takes a page, newest first. Returns whether to read an older one. */
+  addPage(items: string, rawCount: number, more: boolean): boolean
+  finish(): NativeTeamsReactionContext
+}
+
+/** The Teams answer relay's records. */
+export declare class NativeTeamsReceipts {
+  constructor(dataDir: string)
+  load(workspaceIds: Array<string>, now: number): void
+  get(file: string): NativeTeamsReceipt | null
+  setStatus(file: string, status: string): void
+  /** Saves the task a follow-up runs as. */
+  setTask(file: string, taskId: string): void
+  threadRoots(teamId: string, channelId: string): Array<string>
+  foundRoot(root: NativeTeamsMessageRef): void
+  thread(root: NativeTeamsMessageRef): NativeTeamsThreadChat | null
+  select(root: NativeTeamsMessageRef, workspaceId: string, processId: string | undefined | null, taskId: string | undefined | null, commandId: string | undefined | null, now: number): void
+  hasCommand(root: NativeTeamsMessageRef, messageId: string): boolean
+  recordCommand(root: NativeTeamsMessageRef, messageId: string): void
+  hasMessage(message: NativeTeamsMessageRef, admittedOnly: boolean): boolean
+  taskOf(message: NativeTeamsMessageRef): string | null
+  isOwnReply(root: NativeTeamsMessageRef, messageId: string, text: string): boolean
+  hasSeen(root: NativeTeamsMessageRef, messageId: string, at: number): boolean
+  recordSeen(root: NativeTeamsMessageRef, messageId: string, at: number): void
+  recordSent(root: NativeTeamsMessageRef, messageId: string): void
+  admit(request: NativeTeamsAdmission, now: number): NativeTeamsAdmitted
+  discard(file: string): void
+  acknowledgeTask(taskId: string): void
+  acknowledgeMessage(message: NativeTeamsMessageRef): Array<string>
+  unsettled(): Array<NativeTeamsReceipt>
+  starting(teamId: string, channelId: string, id: string): NativeTeamsReceipt | null
+  asking(processId: string, requestId: string): NativeTeamsReceipt | null
+  taskEnded(task: NativeTeamsEndedTask): void
+  nextDue(cursor: number, taskId: string | undefined | null, now: number): NativeTeamsDueReceipt | null
+  tasksOf(processId: string): Array<string>
+  nextRetry(): number | null
+  startAnswer(file: string, text: string, source?: string | undefined | null): NativeTeamsAnswerStep
+  nextPart(file: string, source?: string | undefined | null): NativeTeamsAnswerStep
+  partSent(file: string, messageId: string, now: number): boolean
+  /** Teams refused the send; returns whether it is tried again. */
+  partRefused(file: string, retryAfterMs: number | undefined | null, now: number): boolean
+  endAnswer(file: string): void
+  fileOf(workspaceId: string, message: NativeTeamsMessageRef): string | null
+  releasing(workspaceId: string, processId: string): boolean
+  unreleased(): Array<NativeTeamsReceipt>
+  release(file: string): NativeTeamsRelease | null
+  setRelease(file: string, state: string): void
+}
+
 /** Every Teams user's selection. */
 export declare class NativeTeamsUserStates {
   constructor(file: string)
@@ -1578,6 +1649,15 @@ export declare class NativeTerminalRegistry {
    */
   destroyAll(now: number): Array<string>
   flush(id: string): void
+}
+
+/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
+export declare class NativeThreadRunReporter {
+  constructor()
+  /** Hands one finished run to the chat that started the thread. */
+  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+  /** Posts the held results that are ready. */
+  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
 }
 
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
@@ -1824,6 +1904,14 @@ export declare class RepoFiles {
   replaceContent(query: string, replacement: string, files: Array<RepoReplaceFile>, options?: RepoReplaceOptions | undefined | null): Promise<RepoReplaceResult>
 }
 
+/** One running sync. Call `next` until it returns a `done` step. */
+export declare class SyncRun {
+  /** The next step, in order. Rejects if the sync ended without finishing. */
+  next(): Promise<SyncRunStep>
+  /** Answer the `resolve` step returned last. */
+  answer(answer: SyncRunAnswer): void
+}
+
 /**
  * A read-only Claude Code or Codex transcript store with a stat-keyed
  * metadata cache. Every method resolves on a libuv worker.
@@ -2065,6 +2153,12 @@ export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[]
   lastUpdated: string | null
 }
+
+/**
+ * Runs one decision (`op` names it; see `agent_rules::run`). Arguments and
+ * answers are JSON text; `null` stands for `undefined`.
+ */
+export declare function agentRule(op: string, argsJson: string): string | null
 
 /** Usage of a set of chats, each priced on its own model. */
 export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): ChatUsageTotals
@@ -3749,6 +3843,12 @@ export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array
  */
 export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
 
+/**
+ * Whether a file is an image, text, or opaque bytes. Without a MIME type the
+ * name decides.
+ */
+export declare function fileCategory(fileName: string, mimeType?: string | undefined | null): 'image' | 'text' | 'binary'
+
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
   path: string
@@ -3774,12 +3874,6 @@ export interface FileMatchRanking {
 
 /** An approval-required list without non-gateable, removed or repeated names. */
 export declare function filterApprovalRequiredLlmToolNames(toolNames: Array<string>): Array<string>
-
-/**
- * The installable ids whose effective definition still runs the preset's
- * own command.
- */
-export declare function filterInstallableLanguageServers(installable: Array<string>, effective: Array<LanguageServerEffectiveCommand>): Array<string>
 
 /** `toolNames` without removed tools. */
 export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Array<string>
@@ -3807,6 +3901,12 @@ export declare function findWhisperBinary(configuredPath?: string | undefined | 
 
 /** `whisper-server` next to the whisper-cli binary, if it is there. */
 export declare function findWhisperServerBinary(cliBinary?: string | undefined | null): string | null
+
+/** The files under a folder. */
+export interface FolderSize {
+  count: number
+  bytes: number
+}
 
 /** `cleanupAllStalePasteFiles`: stale paste files deleted across all workspaces. */
 export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: number | undefined | null): Promise<number>
@@ -4088,6 +4188,8 @@ export declare function formatTeamsQuestion(question: NativeTeamsQuestion): stri
 
 /** A relayed question as bounded Teams HTML posts, the hint in the last one. */
 export declare function formatTeamsQuestionChunks(question: NativeTeamsQuestion): Array<string>
+
+export declare function formatTeamsReactionReport(sourceText: string, kind: string, outcome: string): string
 
 /** A Markdown answer for WhatsApp: tables become labeled lines. */
 export declare function formatWhatsAppAnswer(text: string): string
@@ -4828,6 +4930,12 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+/**
+ * Installs a definition's server into CoC's data folder. Resolves with null,
+ * or the message to show when it failed.
+ */
+export declare function installLanguageServer(dataDir: string, definitionId: string, facts: LanguageServerHostFacts): Promise<string | null>
+
 /** Whether an error message says the agent's JSON-RPC connection was disposed. */
 export declare function isAgentConnectionDisposed(message: string): boolean
 
@@ -4887,6 +4995,8 @@ export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
 
+export declare function isSameTeamsUser(a: string, b: string): boolean
+
 /** Whether `run_tool_script` may call the tool. */
 export declare function isScriptableLlmTool(toolName: string): boolean
 
@@ -4898,6 +5008,12 @@ export declare function isTableRow(line: string): boolean
 export declare function isTableSeparator(line: string): boolean
 
 export declare function isTaskListItem(line: string): TaskListItem
+
+/** Whether CoC reads commands and reactions in this conversation. */
+export declare function isTeamsCommandChat(conversationId: string): boolean
+
+/** Whether the id can name a message in a request path. */
+export declare function isTeamsSourceMessageId(id: string): boolean
 
 export declare function isUnorderedListItem(line: string): boolean
 
@@ -4929,51 +5045,17 @@ export declare function jobNoticesToKeep(created: Array<number>, now: number): A
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
-/** One acquire. */
-export interface LanguageServerAcquireInput {
-  workspaceId: string
-  workspaceRoot: string
-  editingSessionId: string
-  relativePath: string
-  rootPath: string
-  /** The definition as JSON text. */
-  definition: string
-  searchPaths: Array<string>
-  maxSessionsPerWorkspace: number
-  maxSessions: number
-}
-
-/**
- * The answer to an acquire: the sessions closed on the way, then either the
- * attached session or the capacity failure text.
- */
-export interface LanguageServerAcquireOutcome {
-  closed: Array<LanguageServerClosedSession>
-  serial?: number
-  key?: string
-  created: boolean
-  handle?: number
-  capacityDetail?: string
-}
-
 /** Built-in definitions as a JSON array, in preset order. */
 export declare function languageServerBuiltInDefinitions(): string
 
-/** A session the registry dropped. */
-export interface LanguageServerClosedSession {
-  serial: number
-  key: string
-  workspaceId: string
-  editingSessionIds: Array<string>
-  definitionId: string
-  reason: string
-}
+/** `<dataDir>/repos/<workspaceId>/language-servers.json`. */
+export declare function languageServerConfigPath(dataDir: string, workspaceId: string): string
 
-/** The answer to a `workspace/configuration` request, as JSON text. */
-export declare function languageServerConfigurationResponse(settings?: string | undefined | null, params?: string | undefined | null): string
-
-/** The default client capabilities, as JSON text. */
-export declare function languageServerDefaultClientCapabilities(): string
+/**
+ * What settings render for a workspace, as JSON text. `runtimes` is what the
+ * host's `states` call answered.
+ */
+export declare function languageServerConfigResponse(dataDir: string, workspaceId: string, runtimes: string, facts: LanguageServerHostFacts): string
 
 /** The parts of a definition detection reads. */
 export interface LanguageServerDetectionCandidate {
@@ -4992,88 +5074,48 @@ export interface LanguageServerDetectionLimits {
   maxEntries: number
 }
 
-/** The handles and sessions an ended editing session leaves behind. */
-export interface LanguageServerEditingSessionEnd {
-  releases: Array<number>
-  doomed: Array<number>
-}
-
-/** One effective definition's id and command. */
-export interface LanguageServerEffectiveCommand {
-  id: string
-  command?: string
-}
-
 /** One inherited environment variable, in key order. */
 export interface LanguageServerEnvEntry {
   key: string
   value?: string
 }
 
-/**
- * One thing that happened, in wire order:
- *
- * - `notification`: `method`, `params` (JSON text, absent when none).
- * - `request`: `requestId` (JSON text), `method`, `params`; answer with
- *   `respond` or `respondError`.
- * - `result`: `id`, `result` (JSON text, absent when none).
- * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
- *   `code` and `data` (JSON text, when the server sent them).
- * - `report`: `message`, a framing problem for the log.
- * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
- */
-export interface LanguageServerEvent {
-  kind: string
-  id?: number
-  requestId?: string
-  method?: string
-  params?: string
-  result?: string
-  failure?: string
-  message?: string
-  code?: string
-  data?: string
-  how?: string
-}
-
-/**
- * What a process exit leads to: `disabled`, `restart` after `delayMs`, or
- * `failed`; `state` is the new state (JSON text).
- */
-export interface LanguageServerExitOutcome {
-  action: string
-  delayMs?: number
-  state: string
-}
-
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
 
 /**
- * How to start the server. `env` is the whole environment; omitted, the
- * server inherits this process's.
+ * One thing the host tells Node, in order:
+ *
+ * - `send`: `client`, `text`, a message for that socket.
+ * - `warn`: `text`, a problem for the server log.
+ * - `reply`: `call`, and `text` (JSON) or `error`, the answer to a call.
  */
-export interface LanguageServerLaunch {
-  command: string
-  args: Array<string>
-  cwd?: string
-  env?: Record<string, string>
-  /** Deadline for requests that name none; none when `<= 0`. */
-  requestTimeoutMs: number
+export interface LanguageServerHostEvent {
+  kind: string
+  client?: string
+  text?: string
+  call?: number
+  error?: string
 }
 
-/** What a session starts with. */
-export interface LanguageServerLifecycleOptions {
-  definitionId: string
-  displayName: string
-  runtimeLabel?: string
-  rootPath: string
-  command: string
-  commandLabel?: string
-  unavailableDetail?: string
-  recoveryCommand?: string
-  maxRestarts?: number
-  restartBackoffMs?: number
+/** What only Node knows about this machine. */
+export interface LanguageServerHostFacts {
+  /** `process.execPath`. */
+  nodePath: string
+  /** `os.homedir()`. */
+  homeDir: string
+  /** The bundled `coc-symbols-lsp`, when built for this platform. */
+  symbolsBinary?: string
+}
+
+/** Timeouts are milliseconds; omitted ones take the host's defaults. */
+export interface LanguageServerHostOptions {
+  dataDir: string
+  facts: LanguageServerHostFacts
+  startTimeoutMs?: number
+  requestTimeoutMs?: number
+  idleTimeoutMs?: number
+  killGraceMs?: number
 }
 
 /**
@@ -5090,42 +5132,6 @@ export interface LanguageServerPathEntry {
 
 /** Literal (non-wildcard) UTF-16 units in a pattern. */
 export declare function languageServerPatternSpecificity(pattern: string): number
-
-export declare function languageServerPrimeDefaults(): LanguageServerPrimeDefaults
-
-/** The priming search's default bounds. */
-export interface LanguageServerPrimeDefaults {
-  maxDepth: number
-  maxEntries: number
-  maxBytes: number
-}
-
-/** What priming reads from a definition. */
-export interface LanguageServerPrimeDefinition {
-  filePatterns: Array<string>
-  languageIds: Array<string>
-  extensionLanguageIds?: Record<string, string>
-}
-
-export interface LanguageServerPrimeDocument {
-  uri: string
-  languageId?: string
-  text: string
-}
-
-export interface LanguageServerPrimeLimits {
-  maxDepth?: number
-  maxEntries?: number
-  maxBytes?: number
-}
-
-/** What a `$/progress` notification changed. */
-export interface LanguageServerProgressOutcome {
-  /** The request-timeout suspension to apply, when it changed. */
-  suspend?: boolean
-  /** The new state (JSON text), when it changed. */
-  state?: string
-}
 
 /** One existence check of the project-root walk. */
 export interface LanguageServerRootProbe {
@@ -5160,15 +5166,6 @@ export interface LanguageServerSelectionCandidate {
   id: string
   filePatterns: Array<string>
   priority?: number
-}
-
-/** A live session's row. */
-export interface LanguageServerSessionRow {
-  serial: number
-  key: string
-  publicId: string
-  workspaceId: string
-  projectRoot: string
 }
 
 /** Ids of the presets whose server is found on the host. */
@@ -5253,63 +5250,6 @@ export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbo
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
-
-export interface LspBrowserDocument {
-  workspaceId: string
-  relativePath: string
-}
-
-export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
-
-export declare function lspCollectUris(valueJson: string): Array<string>
-
-/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
-export interface LspDocumentResolution {
-  ok: boolean
-  relativePath?: string
-  absolutePath?: string
-  uri?: string
-  reason?: string
-}
-
-export interface LspExternalResource {
-  resourceId: string
-  displayName: string
-}
-
-export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
-
-/**
- * `windows` picks `path.win32` rules (or POSIX when false) instead of this
- * host's.
- */
-export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
-
-export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
-
-export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
-
-export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
-
-export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
-
-/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
-export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
-
-/**
- * The payload with workspace files as browser URIs; a URI left as it was
- * is replaced from `external` when it names one there.
- */
-export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
-
-export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
-
-/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
-export interface LspTranslation {
-  ok: boolean
-  valueJson?: string
-  uri?: string
-}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -6683,6 +6623,29 @@ export interface NativeTaskRootOptions {
   workspaceId: string
 }
 
+/** A request to take on. */
+export interface NativeTeamsAdmission {
+  workspaceId: string
+  teamId: string
+  channelId: string
+  messageId: string
+  rootId: string
+  taskId: string
+  processId: string
+  requestId?: string
+  admissionOnly: boolean
+  pending: boolean
+}
+
+/**
+ * Exactly one field is set: the new receipt's `file`, or the task the
+ * message was taken on as before.
+ */
+export interface NativeTeamsAdmitted {
+  file?: string
+  duplicateOf?: string
+}
+
 /** How an answer's parts are labeled and bounded. */
 export interface NativeTeamsAnswerLabels {
   request: string
@@ -6690,6 +6653,13 @@ export interface NativeTeamsAnswerLabels {
   reservedContext?: string
   legacyAttribution: boolean
   maxBytes: number
+}
+
+/** What to do next with an answer: `source`, `send`, `done` or `stopped`. */
+export interface NativeTeamsAnswerStep {
+  kind: string
+  /** What to send, or why the answer stopped. */
+  text?: string
 }
 
 /** The chat a channel is bound to. */
@@ -6714,6 +6684,44 @@ export interface NativeTeamsChannelLookup {
   chat?: NativeTeamsChannelChat
 }
 
+/** The signed-in account, and the chat a message was read from. */
+export interface NativeTeamsChatReader {
+  tenantId: string
+  userId: string
+  chatId: string
+  chatKind: string
+}
+
+export interface NativeTeamsChatSettings {
+  /** `all`, `mentionsAndReplies` or `off`. */
+  groups: string
+  doNotDisturb: boolean
+  muted: Array<string>
+  storeAccount?: NativeTeamsStoreAccount
+}
+
+/** A receipt that is due, and the position to go on from. */
+export interface NativeTeamsDueReceipt {
+  cursor: number
+  receipt: NativeTeamsReceipt
+}
+
+/** A queue task that ended. */
+export interface NativeTeamsEndedTask {
+  id: string
+  workspaceId?: string
+  processId?: string
+  requestId?: string
+  status: string
+}
+
+/** A message or thread in a channel. */
+export interface NativeTeamsMessageRef {
+  teamId: string
+  channelId: string
+  id: string
+}
+
 /** A relayed question's parts. */
 export interface NativeTeamsQuestion {
   progress?: string
@@ -6721,6 +6729,89 @@ export interface NativeTeamsQuestion {
   options: Array<string>
   draft?: string
   hint: string
+}
+
+/** The context of a reaction request, as the agent reads it. */
+export interface NativeTeamsReactionContext {
+  messageContext: string
+  sourceText: string
+  sourceHtml?: string
+}
+
+/** Exactly one field is set. */
+export interface NativeTeamsReactionDecision {
+  requestId?: string
+  refused?: string
+}
+
+/** How a delegated request ended. */
+export interface NativeTeamsReactionReport {
+  /** `task` or `approval`. */
+  kind: string
+  /** `done` or `rejected`. */
+  outcome: string
+}
+
+/** One receipt: its file, and its fields as JSON text. */
+export interface NativeTeamsReceipt {
+  file: string
+  value: string
+}
+
+/** What giving up a binding takes: `done`, `shared` or `last`. */
+export interface NativeTeamsRelease {
+  kind: string
+  /** The task that started the chat. */
+  origin?: string
+}
+
+/** The message a reply answers. */
+export interface NativeTeamsReplyTarget {
+  quote: boolean
+  messageId: string
+  rootMessageId?: string
+  text: string
+}
+
+/** What is known about a request and its chat. */
+export interface NativeTeamsRequestState {
+  followUp: boolean
+  taskStatus?: string
+  receiptStatus?: string
+  chatStatus?: string
+  turnFound: boolean
+  answered: boolean
+  closed: boolean
+}
+
+/** Either `ignored` is set, or `event_at` and `users` are. */
+export interface NativeTeamsRobotReaction {
+  ignored?: string
+  eventAt: number
+  users: Array<NativeTeamsRobotUser>
+}
+
+export interface NativeTeamsRobotUser {
+  mri: string
+  addedAt: number
+}
+
+export interface NativeTeamsStoreAccount {
+  provider: string
+  userId: string
+}
+
+/** What a thread's replies continue. */
+export interface NativeTeamsThreadChat {
+  /** The chat was selected in the thread, not started by its first message. */
+  selected: boolean
+  workspaceId: string
+  processId?: string
+  taskId?: string
+  /** The thread's own binding was given up. */
+  released: boolean
+  /** Every request to the chat was given up. */
+  chatReleased: boolean
 }
 
 /** One field of a user's state to set; without `value` it is cleared. */
@@ -7305,6 +7396,9 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
 
+/** `null` for a command outside a thread, which needs no history. */
+export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
+
 /**
  * Create a page comment from a request body: `{ comment, key }` or
  * `{ error, status }`.
@@ -7473,6 +7567,9 @@ export declare function parseWslUncPath(p: string): WslUncPath | null
  * active is left as is (outcome `refused`, with the error).
  */
 export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
+
+/** Runs one operation (`op` names it; see `peer_channel::routing::run`). */
+export declare function peerChannelRun(opJson: string): string
 
 export declare function pendingImageRules(): NativePendingImageRules
 
@@ -7654,6 +7751,20 @@ export interface ProcessTreeTermination {
 }
 
 /**
+ * Runs one stateless operation (`op` names it; see
+ * `project_activity::run`). Answers `null` for no value.
+ */
+export declare function projectActivityRun(opJson: string): string
+
+/** What changed in a chat that may notify. */
+export interface ProjectChatChange {
+  /** `ask`, `decision`, `failed` or `finished`. */
+  change: string
+  /** The decision card that opened (local chats). */
+  decisionId?: string
+}
+
+/**
  * Packs a project's own skills and MCP servers for another server's sandbox,
  * or keeps what another server sent (see `repo_groups::extensions::run`).
  * Whole skill folders move, so it runs on the blocking pool.
@@ -7671,6 +7782,12 @@ export declare function projectFilesRun(root: string, opJson: string): string
 
 /** Writes a project file, creating its folders; answers its entry. */
 export declare function projectFilesWrite(root: string, relative: string, data: Buffer): string
+
+/**
+ * Number and total size of the files under `dir` (0 when it is missing),
+ * counted on the blocking pool.
+ */
+export declare function projectFolderSize(dir: string): Promise<FolderSize>
 
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
@@ -8104,6 +8221,9 @@ export declare function readGlobalPreferencesFile(filePath: string): string
  */
 export declare function readJobNoticeLedger(file: string, archivedFile: string, workspaceId: string): string
 
+/** The stored configuration as JSON text: `{ value, status, warnings }`. */
+export declare function readLanguageServerConfig(dataDir: string, workspaceId: string): string
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -8135,6 +8255,14 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  * unreadable `SKILL.md` lists the skill without its fields.
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
+
+export declare function readTeamsChatSettings(file: string): NativeTeamsChatSettings
+
+/** The report an answer ends with. */
+export declare function readTeamsReactionReport(answer: string, requestId: string): NativeTeamsReactionReport | null
+
+/** Reads who has the Robot reaction from `{eventTime, emotions}`. */
+export declare function readTeamsRobotReaction(conversationId: string, messageId: string, event: string): NativeTeamsRobotReaction
 
 /** A workspace's WhatsApp request receipts as JSON text, checked. */
 export declare function readWhatsAppReceipts(file: string, workspaceId: string): string
@@ -8236,6 +8364,12 @@ export declare function relocateAnchorPosition(content: string, anchor: BaseAnch
 
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
+
+/**
+ * Runs one stateless operation (`op` names it; see `remote_servers::run`).
+ * Answers `null` for no value; throws the message a refused request shows.
+ */
+export declare function remoteServersRun(opJson: string): string
 
 /** Check a root path to remove from the configured roots. */
 export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
@@ -8496,23 +8630,11 @@ export declare function resolveDevTunnelDurationMs(setting: string, raw?: string
 /** The task roots that exist as directories, canonical and deduplicated. */
 export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
 
-/**
- * One `workspace/configuration` section of `settings`, as JSON text
- * (`settings` and `section` are JSON text; undefined for absent).
- */
-export declare function resolveLanguageServerConfigurationSection(settings?: string | undefined | null, section?: string | undefined | null): string
-
 /** The directory spelling of a workspace file; throws with the reason. */
 export declare function resolveLanguageServerFileIdentity(root: string, relative: string): string
 
 /** LSP language id from the extension map, else the first language id. */
 export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
-
-/**
- * The first file under `rootPath` the definition claims, read for a
- * `didOpen`, or undefined.
- */
-export declare function resolveLanguageServerPrimeDocument(definition: LanguageServerPrimeDefinition, rootPath: string, limits?: LanguageServerPrimeLimits | undefined | null): LanguageServerPrimeDocument | null
 
 /**
  * Nearest directory from the file up to the workspace root holding a root
@@ -8602,6 +8724,15 @@ export declare function runLlmTool(tool: string, argsJson: string, contextJson: 
 export declare function runLlmToolSync(tool: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
+
+/** Run one sandbox operation; the host function may answer later. */
+export declare function runSandboxOp(op: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one sandbox operation to its end on the calling thread; every host
+ * operation answers at once.
+ */
+export declare function runSandboxOpSync(op: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 /** Required lifecycle helpers. JSON is the host's record transport, not executable code. */
 export declare function runtimeHelper(operation: string, argsJson: string): string
@@ -8806,6 +8937,8 @@ export declare function saveRepoScheduleYamls(dir: string, entriesJson: string):
 /** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
 export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
 
+export declare function saveTeamsChatSettings(file: string, settings: NativeTeamsChatSettings): void
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -8859,6 +8992,9 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  */
 export declare function serializeToolResultWithImages(value: string): string | null
 
+/** Runs one operation (`op` names it; see `server_browser::run`). */
+export declare function serverBrowserRun(opJson: string): string
+
 /** A file of at most 1 MiB. The caller checks that the path is trusted. */
 export declare function serverFileRead(path: string): Promise<string>
 
@@ -8867,6 +9003,9 @@ export declare function serverFolderBrowse(dir: string, showHidden: boolean): Pr
 
 /** `raw` with `~` expanded, resolved; the home folder when blank. */
 export declare function serverFolderResolve(raw: string, home: string): string
+
+/** This installation's identity, made the first time. */
+export declare function serverIdentity(dataDir: string): string
 
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
@@ -9258,6 +9397,49 @@ export interface SyncResolvedText {
   text: string
 }
 
+/** The AI resolver's answer to a `resolve` step. */
+export interface SyncRunAnswer {
+  success: boolean
+  response?: string
+  error?: string
+  /** The call itself failed, with this error (`String(err)`). */
+  thrown?: string
+}
+
+/** What one sync works on. */
+export interface SyncRunOptions {
+  syncRepoDir: string
+  localDir: string
+  lockPath: string
+  gitRemote: string
+  /** This device's name, for the commit message. */
+  hostname: string
+  /** Whether the previous sync's push failed. */
+  pushPending: boolean
+  /** Whether `resolve` steps can be answered. */
+  hasAi: boolean
+}
+
+/** Start a sync on a blocking worker. */
+export declare function syncRunStart(options: SyncRunOptions): Promise<SyncRun>
+
+/** Something the sync tells or asks its caller. */
+export interface SyncRunStep {
+  /**
+   * `log`, `status`, `resolve` (answer it before asking for the next
+   * step) or `done`.
+   */
+  kind: string
+  /** `log`: `info`, `warn` or `error`. */
+  level?: string
+  /** `log`: the line. */
+  message?: string
+  /** `status`: the `SyncStatus` fields that changed, as JSON. */
+  status?: string
+  /** `resolve`: what to send to the AI resolver. */
+  prompt?: string
+}
+
 /** Every regular file under `dir`, `/`-keyed, ignored names skipped. */
 export declare function syncScanTree(dir: string, ignore: Array<string>): Promise<Array<SyncTreeFile>>
 
@@ -9320,6 +9502,12 @@ export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, 
 /** A task comment as a resolve prompt item. */
 export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
+/** How many pull requests a task is bound to. */
+export interface TaskPullRequests {
+  taskId: string
+  count: number
+}
+
 /** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
 export declare function taskRootPathComparisonKey(canonicalPath: string, lowercase: boolean, win32?: boolean | undefined | null): string
 
@@ -9332,8 +9520,29 @@ export interface TaskTypeDef {
 
 export declare function teamsChannelBinding(file: string, identity: NativeTeamsChannelIdentity): NativeTeamsChannelLookup
 
+export declare function teamsChatIdFromStore(conversationId: string): string | null
+
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
+
+/** What a message's visible text asks CoC, or `null`. */
+export declare function teamsOwnCommandPrompt(text: string): string | null
+
+/** Why a message can't be the user's own command, or `null`. */
+export declare function teamsOwnCommandRefusal(reader: NativeTeamsChatReader, message: string): string | null
+
+/**
+ * An answer as bounded Teams HTML replies. Throws `TypeError` for a message
+ * that can't be replied to.
+ */
+export declare function teamsOwnCommandReplyParts(target: NativeTeamsReplyTarget, requestId: string, answer: string): Array<string>
+
+export declare function teamsReactionReportInstructions(requestId: string): string
+
+/** What to tell the thread: `wait`, `answer`, `failed` or `cancelled`. */
+export declare function teamsRequestOutcome(state: NativeTeamsRequestState): string
+
+export declare function teamsStoreConversationId(chatId: string): string
 
 export interface TemplateResult {
   text?: string
@@ -9911,6 +10120,13 @@ export declare function workspaceHasGitDirectory(root: string): boolean
 
 /** `writeFileAtomic`: one file through a temp and a rename. */
 export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
+
+/**
+ * Validates and stores a configuration (`{ definitions?, searchPaths?,
+ * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
+ * `{ ok: false, errors }` with nothing written.
+ */
+export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string): string
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
