@@ -13,9 +13,8 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { AutomationRunStatus, AutomationService, createCocClient, createCocTransport, decodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerAutomationService } from '../../src/server/rpc/automation-service';
-import { DreamStore } from '../../src/server/dreams/dream-store';
+import { DreamStore, type DreamCard } from '@plusplusoneplusplus/coc-native';
 import { createDreamOps } from '../../src/server/dreams/dream-ops';
-import type { DreamCard } from '../../src/server/dreams/types';
 import { sharedTestDatabase } from '../helpers/test-database';
 
 const WS = 'ws-dream-rpc';

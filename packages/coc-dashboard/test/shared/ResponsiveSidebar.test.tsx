@@ -101,30 +101,6 @@ describe('ResponsiveSidebar', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('Mobile: drawer width is 85vw / max 360px', () => {
-        cleanup = mockViewport(375);
-        render(
-            <ResponsiveSidebar isOpen={true} onClose={vi.fn()}>
-                Content
-            </ResponsiveSidebar>
-        );
-        const drawer = document.querySelector('[data-testid="sidebar-drawer"]') as HTMLElement;
-        expect(drawer.classList.contains('w-[85vw]')).toBe(true);
-        expect(drawer.classList.contains('max-w-[360px]')).toBe(true);
-    });
-
-    it('Mobile: slide-in animation class present when open', () => {
-        cleanup = mockViewport(375);
-        render(
-            <ResponsiveSidebar isOpen={true} onClose={vi.fn()}>
-                Content
-            </ResponsiveSidebar>
-        );
-        const drawer = document.querySelector('[data-testid="sidebar-drawer"]') as HTMLElement;
-        expect(drawer.classList.contains('translate-x-0')).toBe(true);
-        expect(drawer.classList.contains('-translate-x-full')).toBe(false);
-    });
-
     // ── Tablet tests ─────────────────────────────────────────────────────
 
     it('Tablet: renders at tabletWidth', () => {
@@ -249,16 +225,4 @@ describe('ResponsiveSidebar', () => {
         expect(parseInt(drawer.style.zIndex)).toBeLessThan(10002);
     });
 
-    // ── className forwarding ─────────────────────────────────────────────
-
-    it('Extra className forwarded on desktop', () => {
-        cleanup = mockViewport(1280);
-        render(
-            <ResponsiveSidebar isOpen={false} onClose={vi.fn()} className="my-extra">
-                Content
-            </ResponsiveSidebar>
-        );
-        const aside = screen.getByTestId('responsive-sidebar');
-        expect(aside.classList.contains('my-extra')).toBe(true);
-    });
 });

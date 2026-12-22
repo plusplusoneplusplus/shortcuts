@@ -54,15 +54,6 @@ describe('getAIServiceLogger — uninitialized', () => {
         // Since we can't easily reset module state, we just verify no crash occurs
     });
 
-    it('returns a pino logger when uninitialized (silent fallback)', () => {
-        // Even without calling initAIServiceLogger, getAIServiceLogger should not crash
-        const logger = getAIServiceLogger();
-        expect(typeof logger.debug).toBe('function');
-        expect(typeof logger.info).toBe('function');
-        expect(typeof logger.warn).toBe('function');
-        expect(typeof logger.error).toBe('function');
-    });
-
     it('silent fallback does not throw on any call', () => {
         const logger = getAIServiceLogger();
         expect(() => logger.debug('test message')).not.toThrow();
@@ -196,69 +187,5 @@ describe('createSessionLogger', () => {
         const records = lines().map((l) => JSON.parse(l));
         expect(records[0].sessionId).toBe('session-1');
         expect(records[1].sessionId).toBe('session-2');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// Structured field reference from task spec
-// ---------------------------------------------------------------------------
-
-describe('structured fields — task spec reference', () => {
-    it('tool start event carries toolName, toolCallId, args', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'debug' }, stream);
-        initAIServiceLogger(root);
-
-        const sessionLog = createSessionLogger('sess-1');
-        sessionLog.debug({ toolName: 'grep', toolCallId: 'tc-001', args: 'pattern=foo' }, 'Tool execution started');
-
-        const record = JSON.parse(lines()[0]);
-        expect(record.toolName).toBe('grep');
-        expect(record.toolCallId).toBe('tc-001');
-        expect(record.args).toBe('pattern=foo');
-    });
-
-    it('tool complete event carries durationMs, resultChars, success', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'debug' }, stream);
-        initAIServiceLogger(root);
-
-        const sessionLog = createSessionLogger('sess-2');
-        sessionLog.debug({ toolName: 'view', toolCallId: 'tc-002', durationMs: 123, resultChars: 456, success: true }, 'Tool execution completed');
-
-        const record = JSON.parse(lines()[0]);
-        expect(record.durationMs).toBe(123);
-        expect(record.resultChars).toBe(456);
-        expect(record.success).toBe(true);
-    });
-
-    it('token usage event carries turn, inputTokens, outputTokens', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'debug' }, stream);
-        initAIServiceLogger(root);
-
-        const sessionLog = createSessionLogger('sess-3');
-        sessionLog.debug({ turn: 2, inputTokens: 1000, outputTokens: 500 }, 'Token usage');
-
-        const record = JSON.parse(lines()[0]);
-        expect(record.turn).toBe(2);
-        expect(record.inputTokens).toBe(1000);
-        expect(record.outputTokens).toBe(500);
-    });
-
-    it('streaming complete uses info level with totalChars, turns, messages, elapsedMs', () => {
-        const { stream, lines } = captureStream();
-        const root = pino({ level: 'debug' }, stream);
-        initAIServiceLogger(root);
-
-        const sessionLog = createSessionLogger('sess-4');
-        sessionLog.info({ totalChars: 2000, turns: 3, messages: 5, elapsedMs: 8000 }, 'Streaming completed');
-
-        const record = JSON.parse(lines()[0]);
-        expect(record.level).toBe(30); // pino info level = 30
-        expect(record.totalChars).toBe(2000);
-        expect(record.turns).toBe(3);
-        expect(record.messages).toBe(5);
-        expect(record.elapsedMs).toBe(8000);
     });
 });

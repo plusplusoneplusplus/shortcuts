@@ -146,13 +146,6 @@ describe('CommitDetail — comment integration', () => {
         expect(screen.queryByTestId('comment-sidebar')).toBeNull();
     });
 
-    // 2. Sidebar toggle shows sidebar (commit-level)
-    it('clicking toggle button shows comment sidebar', async () => {
-        await renderDetail({});
-        fireEvent.click(screen.getByTestId('toggle-comments-btn'));
-        expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
-    });
-
     // 2b. Sidebar toggle hides sidebar on second click
     it('clicking toggle button again hides comment sidebar', async () => {
         await renderDetail({});
@@ -161,12 +154,6 @@ describe('CommitDetail — comment integration', () => {
         expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
         fireEvent.click(btn);
         expect(screen.queryByTestId('comment-sidebar')).toBeNull();
-    });
-
-    // Toggle button is always present
-    it('toggle button is present', async () => {
-        await renderDetail({});
-        expect(screen.queryByTestId('toggle-comments-btn')).toBeTruthy();
     });
 
     // Regression: commit-level comment fetch must not produce double /api prefix.

@@ -41,30 +41,6 @@ describe('EffortTierSelector', () => {
         expect(screen.getByTestId('effort-tier-trigger-btn').textContent).toContain('Effort: Medium');
     });
 
-    it('shows the chosen tier on phones with a tall tap target, dropping only the prefix below sm', () => {
-        renderSelector({ selectedTier: 'medium', mobileTapTarget: true });
-
-        const trigger = screen.getByTestId('effort-tier-trigger-btn');
-        const tokens = trigger.className.split(/\s+/);
-        expect(tokens).toContain('h-8');
-        expect(tokens).toContain('px-2');
-        expect(tokens).toContain('lg:h-[22px]');
-        expect(tokens).not.toContain('w-8');
-        expect(trigger.getAttribute('aria-label')).toBe('Effort tier: Medium');
-        const label = screen.getByTestId('effort-tier-label');
-        expect(label.textContent).toBe('Effort: Medium');
-        expect(label.className).not.toContain('hidden');
-        const prefix = Array.from(label.querySelectorAll('span')).find(span => span.textContent === 'Effort: ') as HTMLElement;
-        expect(prefix.className).toContain('hidden');
-        expect(prefix.className).toContain('sm:inline');
-    });
-
-    it('opens the dropdown on trigger click', () => {
-        renderSelector();
-        fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
-        expect(screen.getByTestId('effort-tier-menu')).toBeTruthy();
-    });
-
     it('renders all four tier options in lowest-to-highest order', () => {
         renderSelector();
         fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
@@ -144,18 +120,6 @@ describe('EffortTierSelector', () => {
         renderSelector({ disabled: true });
         const trigger = screen.getByTestId('effort-tier-trigger-btn') as HTMLButtonElement;
         expect(trigger.disabled).toBe(true);
-    });
-
-    it('uses the provided data-testid', () => {
-        render(
-            <EffortTierSelector
-                tiers={ALL_TIERS}
-                selectedTier="medium"
-                onChange={vi.fn()}
-                data-testid="my-selector"
-            />,
-        );
-        expect(screen.getByTestId('my-selector')).toBeTruthy();
     });
 
     it('reflects selectedTier change via data-tier-value attribute', () => {

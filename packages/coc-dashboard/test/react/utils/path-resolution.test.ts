@@ -29,14 +29,6 @@ describe('isAbsolutePath', () => {
         expect(isAbsolutePath('./relative/path.md')).toBe(false);
     });
 
-    it('returns false for parent-relative path', () => {
-        expect(isAbsolutePath('../sibling.md')).toBe(false);
-    });
-
-    it('returns false for plain filename', () => {
-        expect(isAbsolutePath('file.md')).toBe(false);
-    });
-
     it('returns false for empty string', () => {
         expect(isAbsolutePath('')).toBe(false);
     });

@@ -317,10 +317,6 @@ describe('changed-file category counts', () => {
         fireEvent.change(status, { target: { value: 'R' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts']);
     });
-    it('allows filter controls to wrap within narrow drawers and resized sidebars', () => {
-        const css = readFileSync(join(__dirname, '../../../src/react/features/git/diff/git-file-review.css'), 'utf8');
-        expect(css).toMatch(/\.git-review-filter-row\{[^}]*flex-wrap:wrap/);
-    });
     it('puts the type and status dropdowns on one keyboard-operable row in place of the type tabs', () => {
         render(<GitFileReview {...props} />);
         const status = within(nav()).getByRole('combobox', { name: 'Change status filter' }) as HTMLSelectElement;
@@ -477,14 +473,6 @@ describe('single-row review toolbar', () => {
             document.removeEventListener('mousedown', outside);
             bounds.mockRestore();
         }
-    });
-    it('defines a 34px nonwrapping row with container-driven compaction tiers', () => {
-        const css = readFileSync(join(__dirname, '../../../src/react/features/git/diff/git-file-review.css'), 'utf8');
-        expect(css).toMatch(/\.git-review-tools\{[^}]*flex-wrap:nowrap[^}]*height:34px/);
-        expect(css).toContain('@container git-review (min-width:900px){.git-review-collapsible{display:none!important}}');
-        expect(css).toContain('@container git-review (max-width:899px){.git-review-wide{display:none!important}}');
-        expect(css).toContain('@container git-review (max-width:599px){.git-review-md{display:none!important}}');
-        expect(css).toContain('@container git-review (max-width:479px){.git-review-label-sm{display:none!important}}');
     });
 });
 

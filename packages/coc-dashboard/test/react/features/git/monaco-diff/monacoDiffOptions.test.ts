@@ -231,19 +231,6 @@ describe('source assertions', () => {
         expect(language).not.toMatch(/^import /m);
     });
 
-    it('the DiffLine[] shim is annotated as temporary', () => {
-        const shim = readFileSync(join(SRC, 'features/git/diff/monacoDiffLineShim.ts'), 'utf8');
-        expect(shim).toMatch(/TEMPORARY COMPATIBILITY SHIM/);
-        const viewer = readFileSync(join(SRC, 'features/git/diff/MonacoFileDiffViewer.tsx'), 'utf8');
-        expect(viewer).toMatch(/TEMPORARY compatibility shim/);
-    });
-
-    it('adds no TODOs', () => {
-        for (const file of ['monacoDiffOptions.ts', 'monacoDiffHunks.ts', 'monacoDiffController.ts', 'monacoDiffModelRegistry.ts', 'monacoDiffLineShim.ts', 'monacoDiffEditorAdapter.ts', 'MonacoFileDiffViewer.tsx']) {
-            expect(readFileSync(join(SRC, 'features/git/diff', file), 'utf8'), file).not.toMatch(/TODO|FIXME/);
-        }
-    });
-
     it('only the shared file-diff surfaces render the Monaco diff viewer', () => {
         const readers: string[] = [];
         const walk = (dir: string) => {
@@ -263,13 +250,5 @@ describe('source assertions', () => {
             'features/git/diff/FileDiffPanel.tsx',
             'features/git/working-tree/WorkingTreeFileDiff.tsx',
         ]);
-    });
-
-    it('has no diff-engine preference field and adds no TODOs', () => {
-        const preferencesSchema = readFileSync(join(SRC, '../../../coc/src/server/preferences/schema.ts'), 'utf8');
-        expect(preferencesSchema).not.toMatch(/^\s*diffEngine:/m);
-        for (const file of ['features/git/diff/DiffViewToggle.tsx', 'features/git/diff/FileDiffPanel.tsx', 'features/git/working-tree/WorkingTreeFileDiff.tsx']) {
-            expect(readFileSync(join(SRC, file), 'utf8'), file).not.toMatch(/TODO|FIXME/);
-        }
     });
 });

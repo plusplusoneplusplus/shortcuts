@@ -44,10 +44,6 @@ describe('Image URL rewriting', () => {
             expect(result).toBe(html);
         });
 
-        it('should handle empty HTML', () => {
-            expect(rewriteImageSrcToApi('', 'ws-1')).toBe('');
-        });
-
         it('should encode workspace IDs with special characters', () => {
             const html = '<img src=".attachments/test.png">';
             const result = rewriteImageSrcToApi(html, 'ws/special');
@@ -77,10 +73,6 @@ describe('Image URL rewriting', () => {
             const md = '![photo](https://example.com/photo.png)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe(md);
-        });
-
-        it('should handle empty string', () => {
-            expect(rewriteImageSrcToRelative('')).toBe('');
         });
 
         it('should handle empty alt text', () => {

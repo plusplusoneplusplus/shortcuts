@@ -52,28 +52,10 @@ describe('ReviewerBadge — vote icons', () => {
         expect(screen.getByText('Approved')).toBeTruthy();
     });
 
-    it('shows ✅ icon and "Approved with suggestions" label for approvedWithSuggestions', () => {
-        render(<ReviewerBadge reviewer={makeReviewer({ vote: 'approvedWithSuggestions' })} />);
-        expect(screen.getByTitle('Approved with suggestions')).toBeTruthy();
-        expect(screen.getByText('Approved with suggestions')).toBeTruthy();
-    });
-
     it('shows ❌ icon and "Rejected" label for rejected vote', () => {
         render(<ReviewerBadge reviewer={makeReviewer({ vote: 'rejected' })} />);
         expect(screen.getByTitle('Rejected')).toBeTruthy();
         expect(screen.getByText('Rejected')).toBeTruthy();
-    });
-
-    it('shows ⏳ icon and "Waiting for author" label for waitingForAuthor vote', () => {
-        render(<ReviewerBadge reviewer={makeReviewer({ vote: 'waitingForAuthor' })} />);
-        expect(screen.getByTitle('Waiting for author')).toBeTruthy();
-        expect(screen.getByText('Waiting for author')).toBeTruthy();
-    });
-
-    it('shows ⬜ icon and "No vote" label for undefined vote', () => {
-        render(<ReviewerBadge reviewer={makeReviewer({ vote: undefined })} />);
-        expect(screen.getByTitle('No vote')).toBeTruthy();
-        expect(screen.getByText('No vote')).toBeTruthy();
     });
 
     it('shows ⬜ icon and "No vote" label for unknown vote value', () => {

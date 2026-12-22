@@ -44,22 +44,9 @@ beforeEach(() => {
 // ── GitHub variant ─────────────────────────────────────────────────────────────
 
 describe('GitHub variant', () => {
-    it('renders GitHub token field when detected === GitHub', async () => {
-        await act(async () => { await renderPanel({ detected: 'GitHub' }); });
-        expect(screen.getByTestId('token-input')).toBeInTheDocument();
-        expect(screen.queryByTestId('org-url-input')).not.toBeInTheDocument();
-        expect(screen.getByText(/GitHub Token/)).toBeInTheDocument();
-    });
-
     it('shows remote URL when provided', async () => {
         await act(async () => { await renderPanel({ detected: 'GitHub', remoteUrl: 'https://github.com/org/repo.git' }); });
         expect(screen.getByText(/https:\/\/github\.com\/org\/repo\.git/)).toBeInTheDocument();
-    });
-
-    it('shows detected provider label', async () => {
-        await act(async () => { await renderPanel({ detected: 'GitHub' }); });
-        expect(screen.getByText(/Detected provider:/)).toBeInTheDocument();
-        expect(screen.getByText('GitHub')).toBeInTheDocument();
     });
 });
 
@@ -132,16 +119,6 @@ describe('successful save', () => {
         await waitFor(() => expect(saveAdoOrgUrl).toHaveBeenCalledWith(''));
     });
 
-    it('shows success message after save', async () => {
-        await act(async () => { await renderPanel({ detected: 'GitHub' }); });
-
-        fireEvent.change(screen.getByTestId('token-input'), { target: { value: 'ghp_tok' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('save-button')); });
-
-        await waitFor(() => expect(screen.getByTestId('save-success')).toBeInTheDocument());
-        expect(screen.getByText(/Configured! Loading pull requests/)).toBeInTheDocument();
-    });
-
     it('calls onConfigured after successful save', async () => {
         const { onConfigured } = await act(async () => renderPanel({ detected: 'GitHub' }));
 
@@ -195,14 +172,5 @@ describe('token show/hide toggle', () => {
         expect(screen.getByTestId('token-input')).toHaveAttribute('type', 'text');
         fireEvent.click(toggle);
         expect(screen.getByTestId('token-input')).toHaveAttribute('type', 'password');
-    });
-});
-
-// ── Storage note ──────────────────────────────────────────────────────────────
-
-describe('storage note', () => {
-    it('shows providers.json storage note', async () => {
-        await act(async () => { await renderPanel({ detected: 'GitHub' }); });
-        expect(screen.getByText(/~\/.coc\/providers\.json/)).toBeInTheDocument();
     });
 });

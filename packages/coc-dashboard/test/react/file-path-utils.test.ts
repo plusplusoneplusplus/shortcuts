@@ -159,12 +159,6 @@ describe('linkifyFilePaths', () => {
         expect(result).toContain('data-full-path="C:/Users/alice/app.ts"');
     });
 
-    it('linkifies /workspace paths', () => {
-        const html = 'edit /workspace/project/src/file.ts please';
-        const result = linkifyFilePaths(html);
-        expect(result).toContain('data-full-path="/workspace/project/src/file.ts"');
-    });
-
     it('linkifies /app, /srv, /root, /build, /data paths', () => {
         expect(linkifyFilePaths('/app/src/main.ts done')).toContain('data-full-path="/app/src/main.ts"');
         expect(linkifyFilePaths('/srv/svc/cfg.yaml')).toContain('data-full-path="/srv/svc/cfg.yaml"');

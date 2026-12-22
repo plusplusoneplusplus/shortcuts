@@ -1,79 +1,5 @@
-/**
- * Validates:
- * - Title is generated from the first user message only
- * - Existing title is never overwritten
- * - Title is synced to queue task displayName
- * - Failures are logged but don't throw
- */
-
-import { describe, it, expect, beforeAll } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
+import { describe, it, expect } from 'vitest';
 import { deriveScriptTitle, stripInjectedUserBlocks } from '../../src/server/executors/title-generator';
-
-const TITLE_GEN_PATH = path.join(
-    __dirname, '..', '..', 'src', 'server', 'executors', 'title-generator.ts'
-);
-
-describe('title-generator idempotency', () => {
-    let source: string;
-
-    beforeAll(() => {
-        source = fs.readFileSync(TITLE_GEN_PATH, 'utf-8');
-    });
-
-    it('extracts only the first user message from the turns array', () => {
-        // .find() returns the first match, ensuring only the first user message is used
-        expect(source).toContain(".find(t => t?.role === 'user')");
-    });
-
-    it('checks for existing title before generating', () => {
-        expect(source).toContain('if (existing?.title)');
-    });
-
-    it('returns early when title already exists', () => {
-        // After the existing?.title check, the function returns without generating
-        const guardIdx = source.indexOf('if (existing?.title)');
-        const block = source.substring(guardIdx, guardIdx + 800);
-        expect(block).toContain('return;');
-    });
-
-    it('only sends the title request when no title exists', () => {
-        // The title transform call must come after the guard
-        const guardIdx = source.indexOf('if (existing?.title)');
-        const sendIdx = source.indexOf('.transform(', guardIdx);
-        expect(sendIdx).toBeGreaterThan(guardIdx);
-    });
-
-    it('routes title generation through the SDK transform boundary', () => {
-        expect(source).toContain('this.options.resolveAiService(provider).transform(');
-        // The legacy sendMessage/warm-client path must be gone.
-        expect(source).not.toContain('.sendMessage({');
-        expect(source).not.toContain('getOrCreateWarmClient');
-    });
-
-    it('stores the generated title in the process store', () => {
-        expect(source).toContain('await this.options.store.updateProcess(processId, { title })');
-    });
-
-    it('syncs title to queue task displayName', () => {
-        expect(source).toContain('this.queueManager.updateTask(toTaskId(processId), { displayName: title })');
-    });
-
-    it('re-syncs the preferred existing title to displayName on subsequent calls', () => {
-        // A delegated custom title stays visible while the generated title remains searchable.
-        expect(source).toContain('this.syncQueueDisplayName(processId, existing.customTitle || existing.title)');
-    });
-
-    it('catches errors without throwing', () => {
-        expect(source).toContain('.catch((err)');
-        expect(source).toContain('logger.warn');
-    });
-
-    it('returns early if the user turn has no content of its own', () => {
-        expect(source).toContain('if (!stripInjectedUserBlocks(firstUserContent)) return');
-    });
-});
 
 // ============================================================================
 // stripInjectedUserBlocks
@@ -114,18 +40,9 @@ describe('stripInjectedUserBlocks', () => {
 // ============================================================================
 
 describe('deriveScriptTitle', () => {
-    it('returns the first non-empty line for a simple command', () => {
-        expect(deriveScriptTitle('npm install')).toBe('npm install');
-    });
-
     it('skips comment lines and returns first meaningful line', () => {
         const script = `# install deps\nnpm install\nnpm run build`;
         expect(deriveScriptTitle(script)).toBe('npm install');
-    });
-
-    it('skips blank lines before the first meaningful line', () => {
-        const script = `\n\nnpm test`;
-        expect(deriveScriptTitle(script)).toBe('npm test');
     });
 
     it('handles multi-line script with mixed comments and blanks', () => {

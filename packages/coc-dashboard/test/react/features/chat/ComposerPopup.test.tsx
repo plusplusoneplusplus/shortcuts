@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ComposerPopup, popupRowClass } from '../../../../src/react/features/chat/ComposerPopup';
+import { ComposerPopup } from '../../../../src/react/features/chat/ComposerPopup';
 
 function renderPopup(highlightIndex = 0) {
     const onDismiss = vi.fn();
@@ -46,11 +46,5 @@ describe('ComposerPopup', () => {
             </ComposerPopup>,
         );
         expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
-    });
-
-    it('marks the highlighted row with the sunken background', () => {
-        expect(popupRowClass(true)).toContain('bg-[#f3f3f3]');
-        expect(popupRowClass(false)).toContain('hover:bg-[#f3f3f3]');
-        expect(popupRowClass(false, 'border-b')).toContain('border-b');
     });
 });

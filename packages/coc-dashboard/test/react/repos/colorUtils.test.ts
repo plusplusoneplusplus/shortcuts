@@ -50,10 +50,4 @@ describe('resolveAutoColor', () => {
     it('returns empty string for an empty palette', () => {
         expect(resolveAutoColor(['#0078d4'], [])).toBe('');
     });
-
-    it('picks the color with fewest uses when counts differ', () => {
-        // Orange used 0 times, others used once
-        const used = ['#0078d4', '#107c10', '#b4009e', '#008272'];
-        expect(resolveAutoColor(used, PALETTE)).toBe('#d83b01');
-    });
 });

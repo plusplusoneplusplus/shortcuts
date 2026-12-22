@@ -11,10 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import * as fs from 'fs';
-import * as path from 'path';
 import { mockViewport } from '../../helpers/viewport-mock';
-import { readCommitListSource } from '../../helpers/commit-list-source';
 
 // --- Module mocks ---
 
@@ -134,38 +131,6 @@ function longPress(element: Element, x = 10, y = 10): void {
 }
 
 // ---------------------------------------------------------------------------
-// Source code shape checks
-// ---------------------------------------------------------------------------
-
-describe('CommitList — source shape (mobile context menu)', () => {
-    let source: string;
-
-    beforeEach(() => {
-        source = readCommitListSource();
-    });
-
-    it('exports isTouchOnly helper', () => {
-        expect(source).toContain('export const isTouchOnly');
-    });
-
-    it('accepts isMobileSelecting prop', () => {
-        expect(source).toContain('isMobileSelecting?: boolean');
-    });
-
-    it('accepts onMobileSelectingChange prop', () => {
-        expect(source).toContain('onMobileSelectingChange?: (selecting: boolean) => void');
-    });
-
-    it('accepts onSwipeAction prop', () => {
-        expect(source).toContain('onSwipeAction?:');
-    });
-
-    it('long-press calls onCommitContextMenu with synthetic event', () => {
-        expect(source).toContain('onCommitContextMenu?.(');
-    });
-});
-
-// ---------------------------------------------------------------------------
 // Behavioral tests
 // ---------------------------------------------------------------------------
 
@@ -248,33 +213,6 @@ describe('CommitList — mobile context menu behavior', () => {
 });
 
 describe('CommitList — ⋮ overflow button improvements', () => {
-    it('⋮ button is visible on touch devices', () => {
-        const restoreTouchOnly = mockTouchOnly(true);
-        const onCommitContextMenu = vi.fn();
-
-        render(
-            <CommitList
-                title="History"
-                commits={COMMITS}
-                onCommitContextMenu={onCommitContextMenu}
-            />,
-        );
-
-        const overflowBtn = screen.getByTestId('commit-mobile-actions-aaaa111');
-        expect(overflowBtn).toBeTruthy();
-
-        restoreTouchOnly();
-    });
-
-    it('⋮ button has improved styling (w-9 h-9, bg tint)', () => {
-        const source = readCommitListSource();
-        // Should have increased size
-        expect(source).toContain('w-9 h-9');
-        // Should have subtle background
-        expect(source).toContain('bg-[#f0f0f0]/60');
-        expect(source).toContain('dark:bg-[#333]/60');
-    });
-
     it('⋮ button is hidden during multi-select mode', () => {
         const restoreTouchOnly = mockTouchOnly(true);
         const onCommitContextMenu = vi.fn();

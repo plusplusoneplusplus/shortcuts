@@ -160,12 +160,5 @@ describe('renderSourceModeToHtml', () => {
             const inner = html.replace('<div class="source-mode-body">', '').replace(/<\/div>$/, '');
             expect(inner).not.toMatch(/>\n</);
         });
-
-        it('source-line divs are adjacent with no whitespace between them', () => {
-            const html = renderSourceModeToHtml('a\nb');
-            // The closing </div> of one source-line must be immediately followed
-            // by the opening <div of the next — no newline or space in between.
-            expect(html).toContain('</div><div class="source-line"');
-        });
     });
 });

@@ -43,6 +43,7 @@ Declare a setting once in the [registry](../../.github/skills/coc-knowledge/refe
 
 - Lists, logs and status never expose tokens, environment values, headers or full arguments.
 - Use the account selected for the repo or connection. Missing credentials are an error, not a reason to try another identity.
+- Connected accounts' GitHub tokens live in auth-sdk's token store (`accounts/github-tokens.ts`), which renews them. Ask it for each use, never cache a token or read `accounts-secrets.json`. Tests set `COC_SECRET_STORE=file` so they never touch a real keychain.
 - Serve files only from inside an allowed root, checked after resolving links.
 - Messaging sends are account-pinned. The compliance check blocks when it cannot decide.
 - Browser control needs its setting, an active turn and site approval. Reviewed demos never allow input.

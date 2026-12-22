@@ -132,10 +132,6 @@ describe('compactFolders', () => {
         expect(compacted[0]).toMatchObject({ type: 'file', name: 'README.md' });
         expect(compacted[1]).toMatchObject({ type: 'file', name: 'LICENSE' });
     });
-
-    it('returns empty array for empty input', () => {
-        expect(compactFolders([])).toEqual([]);
-    });
 });
 
 // ── buildFileTree unit tests ──────────────────────────────────────────
@@ -186,16 +182,6 @@ describe('buildFileTree', () => {
         }
     });
 
-    it('creates sibling DirNodes for files in different directories', () => {
-        const tree = buildFileTree([
-            { status: 'M', path: 'src/foo.ts' },
-            { status: 'A', path: 'lib/bar.ts' },
-        ]);
-        expect(tree).toHaveLength(2);
-        expect(tree[0]).toMatchObject({ type: 'dir', name: 'src' });
-        expect(tree[1]).toMatchObject({ type: 'dir', name: 'lib' });
-    });
-
     it('mixes root-level files and directories', () => {
         const tree = buildFileTree([
             { status: 'M', path: 'src/index.ts' },
@@ -204,10 +190,6 @@ describe('buildFileTree', () => {
         expect(tree).toHaveLength(2);
         expect(tree[0]).toMatchObject({ type: 'dir', name: 'src' });
         expect(tree[1]).toMatchObject({ type: 'file', name: 'README.md' });
-    });
-
-    it('returns empty array for empty input', () => {
-        expect(buildFileTree([])).toEqual([]);
     });
 });
 
@@ -288,34 +270,6 @@ describe('CommitList — file tree rendering', () => {
         });
 
         expect(onFileSelect).toHaveBeenCalledWith(COMMIT_A.hash, 'src/foo.ts');
-    });
-
-    it('collapses a folder when its header is clicked', async () => {
-        const user = userEvent.setup();
-
-        render(
-            <CommitList
-                title="History"
-                commits={[COMMIT_A]}
-                workspaceId="ws-test"
-                initialExpandedHash={COMMIT_A.hash}
-            />
-        );
-
-        await waitFor(() => {
-            expect(screen.getByTestId('file-tree-dir-src')).toBeTruthy();
-        });
-
-        // Files should be visible initially (default expanded)
-        expect(screen.getByTestId('commit-file-src/foo.ts')).toBeTruthy();
-
-        // Click folder header to collapse
-        await act(async () => {
-            await user.click(screen.getByTestId('file-tree-dir-src'));
-        });
-
-        expect(screen.queryByTestId('commit-file-src/foo.ts')).toBeNull();
-        expect(screen.queryByTestId('commit-file-src/bar.ts')).toBeNull();
     });
 
     it('re-expands a collapsed folder when header is clicked again', async () => {

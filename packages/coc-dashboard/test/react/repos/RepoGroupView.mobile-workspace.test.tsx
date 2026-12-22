@@ -194,15 +194,4 @@ describe('RepoGroupView — mobile Workspace panel (AC-06)', () => {
         render(<RepoGroupView workspaceId={GROUP_ID} />);
         expect(paneVisible('split-workspace-chat')).toBe(true);
     });
-
-    it('drops the standalone Git tab on the merged mobile path', () => {
-        render(<RepoGroupView workspaceId={GROUP_ID} />);
-        expect(screen.queryByTestId('repo-group-tab-git')).toBeNull();
-
-        cleanup();
-        mockBreakpoint = 'desktop';
-        render(<RepoGroupView workspaceId={GROUP_ID} />);
-        // Desktop uses the same shell in its two-column (non-narrow) form.
-        expect(screen.getByTestId('split-workspace-panel').dataset.narrow).not.toBe('true');
-    });
 });

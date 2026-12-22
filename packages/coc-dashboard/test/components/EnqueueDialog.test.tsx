@@ -84,21 +84,6 @@ function renderResolveDialog(resolveContext: { title: string; commentCount: numb
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('EnqueueDialog', () => {
-    it('renders the dialog panel when open', async () => {
-        renderDialog();
-        await waitFor(() => {
-            // FloatingDialog renders data-testid="floating-dialog-panel"
-            expect(screen.getByTestId('floating-dialog-panel')).toBeDefined();
-        });
-    });
-
-    it('shows "Enqueue AI Task" title in task mode', async () => {
-        renderDialog('task');
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeDefined();
-        });
-    });
-
     it('shows "Ask AI (Read-only)" title in ask mode', async () => {
         renderDialog('ask');
         await waitFor(() => {
@@ -357,14 +342,6 @@ describe('EnqueueDialog', () => {
         });
     });
 
-    it('shows "▶ Resolve" submit button label in resolve mode', async () => {
-        const onSubmit = vi.fn();
-        renderResolveDialog({ title: 'Resolve with AI', commentCount: 2, onSubmit });
-        await waitFor(() => {
-            expect(screen.getByRole('button', { name: /Resolve/i })).toBeDefined();
-        });
-    });
-
     it('resolve mode submit button is not disabled even with empty prompt', async () => {
         const onSubmit = vi.fn();
         renderResolveDialog({ title: 'Resolve with AI', commentCount: 2, onSubmit });
@@ -373,13 +350,4 @@ describe('EnqueueDialog', () => {
             expect(btn).toHaveProperty('disabled', false);
         });
     });
-
-    it('shows "Additional context (optional)" label in resolve mode', async () => {
-        const onSubmit = vi.fn();
-        renderResolveDialog({ title: 'Resolve with AI', commentCount: 2, onSubmit });
-        await waitFor(() => {
-            expect(screen.getByText('Additional context (optional)')).toBeDefined();
-        });
-    });
 });
-

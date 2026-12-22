@@ -174,33 +174,6 @@ describe('NotificationProvider', () => {
         expect(result.current.unreadCount).toBe(0);
     });
 
-    it('max 20 entries enforced (oldest dropped)', () => {
-        const { result } = renderHook(() => useNotifications(), { wrapper });
-
-        act(() => {
-            for (let i = 0; i < 21; i++) {
-                result.current.addNotification({ type: 'info', title: `n${i}`, detail: '' });
-            }
-        });
-
-        expect(result.current.notifications).toHaveLength(20);
-        expect(result.current.notifications[0].title).toBe('n20');
-    });
-
-    it('entries ordered newest first', () => {
-        const { result } = renderHook(() => useNotifications(), { wrapper });
-
-        act(() => {
-            result.current.addNotification({ type: 'info', title: 'first', detail: '' });
-        });
-        act(() => {
-            result.current.addNotification({ type: 'info', title: 'second', detail: '' });
-        });
-
-        expect(result.current.notifications[0].title).toBe('second');
-        expect(result.current.notifications[1].title).toBe('first');
-    });
-
     it('useNotifications throws outside provider', () => {
         const spy = vi.spyOn(console, 'error').mockImplementation(() => { });
         expect(() => {

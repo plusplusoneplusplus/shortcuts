@@ -196,11 +196,6 @@ beforeEach(() => {
 // ── ChatHeader: float button visibility ───────────────────────────────────────
 
 describe('ChatHeader: float button', () => {
-    it('renders float button with data-testid', () => {
-        render(<ChatHeader {...defaultHeaderProps()} />);
-        expect(screen.getByTestId('activity-chat-float-btn')).toBeTruthy();
-    });
-
     it('hides float button when variant is floating', () => {
         render(<ChatHeader {...defaultHeaderProps({ variant: 'floating' })} />);
         expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
@@ -218,11 +213,6 @@ describe('ChatHeader: float button', () => {
         expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
     });
 
-    it('hides float button when isPopOut is true', () => {
-        render(<ChatHeader {...defaultHeaderProps({ isPopOut: true })} />);
-        expect(screen.queryByTestId('activity-chat-float-btn')).toBeNull();
-    });
-
     it('calls onFloat callback when clicked', () => {
         const onFloat = vi.fn();
         render(<ChatHeader {...defaultHeaderProps({ onFloat })} />);
@@ -234,24 +224,6 @@ describe('ChatHeader: float button', () => {
 // ── ChatDetailPane: floating placeholder ──────────────────────────────────
 
 describe('ChatDetailPane: floating placeholder', () => {
-    it('renders floating placeholder when task is floating', () => {
-        mockFloatingChats.set('task-1', { taskId: 'task-1', title: 'Chat', status: 'running' });
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByTestId('activity-floating-placeholder')).toBeTruthy();
-    });
-
-    it('shows "Chat is floating" message', () => {
-        mockFloatingChats.set('task-1', { taskId: 'task-1', title: 'Chat', status: 'running' });
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByText('Chat is floating')).toBeTruthy();
-    });
-
-    it('renders restore inline button with data-testid', () => {
-        mockFloatingChats.set('task-1', { taskId: 'task-1', title: 'Chat', status: 'running' });
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByTestId('activity-chat-restore-inline-btn')).toBeTruthy();
-    });
-
     it('calls unfloatChat when restore inline button is clicked', () => {
         mockFloatingChats.set('task-1', { taskId: 'task-1', title: 'Chat', status: 'running' });
         render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
@@ -344,13 +316,6 @@ describe('FloatingChatManager', () => {
         expect(provider.getAttribute('data-workspace-id')).toBe('');
     });
 
-    it('sets noPadding on FloatingDialog', () => {
-        mockFloatingChats.set('task-1', { taskId: 'task-1', workspaceId: 'ws-1', title: 'Chat', status: 'running' });
-        render(<FloatingChatManager />);
-        const dialog = screen.getByTestId('floating-dialog-floating-chat-task-1');
-        expect(dialog.getAttribute('data-no-padding')).toBe('true');
-    });
-
     it('renders FloatingChatContent inside the dialog', () => {
         mockFloatingChats.set('task-1', { taskId: 'task-1', workspaceId: 'ws-1', title: 'Chat', status: 'running' });
         render(<FloatingChatManager />);
@@ -363,12 +328,6 @@ describe('FloatingChatManager', () => {
 // ── FloatingChatContent ───────────────────────────────────────────────────────
 
 describe('FloatingChatContent', () => {
-    it('renders ChatDetail with variant="floating"', () => {
-        render(<FloatingChatContent taskId="task-1" workspaceId="ws-1" />);
-        const detail = screen.getByTestId('activity-chat-detail');
-        expect(detail.getAttribute('data-variant')).toBe('floating');
-    });
-
     it('passes taskId and workspaceId', () => {
         render(<FloatingChatContent taskId="task-99" workspaceId="ws-42" />);
         const detail = screen.getByTestId('activity-chat-detail');

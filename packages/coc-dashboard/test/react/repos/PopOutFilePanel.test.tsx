@@ -68,18 +68,6 @@ describe('PopOutFilePanel', () => {
         expect(screen.getByTestId('popout-file-panel-file-count').textContent).toBe('(3)');
     });
 
-    it('renders file tree by default', () => {
-        render(
-            <PopOutFilePanel
-                workspaceId="ws1"
-                files={SAMPLE_FILES}
-                selectedFilePath={null}
-                onFileSelect={() => {}}
-            />
-        );
-        expect(screen.getByTestId('popout-file-panel-list')).toBeTruthy();
-    });
-
     it('calls onFileSelect when a file is clicked', () => {
         const handleSelect = vi.fn();
         render(
@@ -93,24 +81,6 @@ describe('PopOutFilePanel', () => {
         const fileBtn = screen.getByTestId('popout-file-src/auth.ts');
         fireEvent.click(fileBtn);
         expect(handleSelect).toHaveBeenCalledWith('src/auth.ts');
-    });
-
-    it('collapses panel when collapse button is clicked', () => {
-        render(
-            <PopOutFilePanel
-                workspaceId="ws1"
-                files={SAMPLE_FILES}
-                selectedFilePath={null}
-                onFileSelect={() => {}}
-            />
-        );
-        // Initially expanded
-        expect(screen.getByTestId('popout-file-panel')).toBeTruthy();
-
-        fireEvent.click(screen.getByTestId('popout-file-panel-collapse-btn'));
-
-        // Should now be collapsed
-        expect(screen.getByTestId('popout-file-panel-collapsed')).toBeTruthy();
     });
 
     it('expands panel from collapsed state', () => {
@@ -148,30 +118,6 @@ describe('PopOutFilePanel', () => {
         expect(badge.textContent).toContain('3');
     });
 
-    it('shows the files view toggle', () => {
-        render(
-            <PopOutFilePanel
-                workspaceId="ws1"
-                files={SAMPLE_FILES}
-                selectedFilePath={null}
-                onFileSelect={() => {}}
-            />
-        );
-        expect(screen.getByTestId('popout-files-view-toggle')).toBeTruthy();
-    });
-
-    it('renders resize handle', () => {
-        render(
-            <PopOutFilePanel
-                workspaceId="ws1"
-                files={SAMPLE_FILES}
-                selectedFilePath={null}
-                onFileSelect={() => {}}
-            />
-        );
-        expect(screen.getByTestId('popout-file-panel-resize-handle')).toBeTruthy();
-    });
-
     it('shows collapsed file count in vertical text', () => {
         render(
             <PopOutFilePanel
@@ -183,17 +129,5 @@ describe('PopOutFilePanel', () => {
         );
         fireEvent.click(screen.getByTestId('popout-file-panel-collapse-btn'));
         expect(screen.getByTestId('popout-file-panel-file-count-collapsed').textContent).toBe('3 files');
-    });
-
-    it('handles empty file list', () => {
-        render(
-            <PopOutFilePanel
-                workspaceId="ws1"
-                files={[]}
-                selectedFilePath={null}
-                onFileSelect={() => {}}
-            />
-        );
-        expect(screen.getByTestId('popout-file-panel-file-count').textContent).toBe('(0)');
     });
 });

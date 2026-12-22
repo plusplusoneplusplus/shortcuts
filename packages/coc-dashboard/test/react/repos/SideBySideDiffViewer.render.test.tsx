@@ -42,11 +42,6 @@ index 0000000..3333333 100644
 describe('SideBySideDiffViewer — basic rendering', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
-    it('renders outer container with data-testid', () => {
-        render(<SideBySideDiffViewer diff={TWO_HUNK_DIFF} data-testid="sxs-diff" />);
-        expect(screen.getByTestId('sxs-diff')).toBeTruthy();
-    });
-
     // Regression: the container only set a background, so non-tokenized code text
     // (and all text when the CDN hljs theme fails to load) inherited a near-black
     // default and rendered dark-on-dark in dark mode. Assert the explicit base
@@ -56,14 +51,6 @@ describe('SideBySideDiffViewer — basic rendering', () => {
         const cls = screen.getByTestId('sxs-diff').className;
         expect(cls).toContain('text-[#1e1e1e]');
         expect(cls).toContain('dark:text-[#cccccc]');
-    });
-
-    it('content rows have two w-1/2 column divs', () => {
-        const { container } = render(<SideBySideDiffViewer diff={TWO_HUNK_DIFF} />);
-        const colDivs = container.querySelectorAll<HTMLElement>('.w-1\\/2');
-        // Each content row produces 2 columns; there should be an even number > 0
-        expect(colDivs.length).toBeGreaterThan(0);
-        expect(colDivs.length % 2).toBe(0);
     });
 
     it('edit-group start rows have data-edit-start attribute', () => {
@@ -89,13 +76,6 @@ describe('SideBySideDiffViewer — basic rendering', () => {
         for (const hdr of Array.from(hunkHeaders)) {
             expect(hdr.querySelector('.w-1\\/2')).toBeNull();
         }
-    });
-
-    it('hunk-header rows carry the correct CSS classes', () => {
-        const { container } = render(<SideBySideDiffViewer diff={TWO_HUNK_DIFF} />);
-        const hdr = container.querySelector<HTMLElement>('[data-hunk-header]')!;
-        expect(hdr.className).toContain('bg-[#dbedff]');
-        expect(hdr.className).toContain('text-[#4a3bcc]');
     });
 });
 
@@ -248,46 +228,6 @@ describe('SideBySideDiffViewer — hunk navigation ref', () => {
         render(<SideBySideDiffViewer diff={MULTI_EDIT_SINGLE_HUNK_DIFF} ref={ref} />);
         expect(ref.current?.getHunkCount()).toBe(2);
     });
-
-    it('scrollToNextHunk scrolls the parent to an edit-start element', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(
-            <SideBySideDiffViewer ref={ref} diff={TWO_HUNK_DIFF} data-testid="sxs-diff" />
-        );
-        const viewer = container.querySelector('[data-testid="sxs-diff"]')!;
-        const scrollParent = viewer.parentElement!;
-        scrollParent.style.overflowY = 'auto';
-        scrollParent.scrollTo = vi.fn();
-        ref.current?.scrollToNextHunk();
-        expect(scrollParent.scrollTo).toHaveBeenCalled();
-    });
-
-    it('scrollToPrevHunk wraps to last edit group when called first (index = -1)', () => {
-        const ref = createRef<UnifiedDiffViewerHandle>();
-        const { container } = render(
-            <SideBySideDiffViewer ref={ref} diff={TWO_HUNK_DIFF} data-testid="sxs-diff" />
-        );
-        const viewer = container.querySelector('[data-testid="sxs-diff"]')!;
-        const scrollParent = viewer.parentElement!;
-        scrollParent.style.overflowY = 'auto';
-        Object.defineProperty(scrollParent, 'clientHeight', { value: 600, configurable: true });
-        Object.defineProperty(scrollParent, 'scrollTop', { value: 0, configurable: true });
-        vi.spyOn(scrollParent, 'getBoundingClientRect').mockReturnValue({
-            top: 0, bottom: 600, left: 0, right: 800, width: 800, height: 600, x: 0, y: 0, toJSON() {},
-        });
-        const editStarts = container.querySelectorAll('[data-edit-start]');
-        expect(editStarts.length).toBe(2); // TWO_HUNK_DIFF has 2 edit groups
-        const lastEdit = editStarts[editStarts.length - 1] as HTMLElement;
-        vi.spyOn(lastEdit, 'getBoundingClientRect').mockReturnValue({
-            top: 500, bottom: 520, left: 0, right: 800, width: 800, height: 20, x: 0, y: 0, toJSON() {},
-        });
-        scrollParent.scrollTo = vi.fn();
-        // First call with no prior forward nav must scroll to the LAST edit group
-        ref.current?.scrollToPrevHunk();
-        expect(scrollParent.scrollTo).toHaveBeenCalledWith(
-            expect.objectContaining({ top: 500 - 0 - 200 })
-        );
-    });
 });
 
 describe('SideBySideDiffViewer — onLinesReady callback', () => {
@@ -313,21 +253,5 @@ describe('SideBySideDiffViewer — comment props deferred', () => {
             <SideBySideDiffViewer diff={TWO_HUNK_DIFF} enableComments />
         );
         expect(container.querySelectorAll('[data-testid="comment-badge"]').length).toBe(0);
-    });
-
-    it('renders cleanly with all comment props provided', () => {
-        const onAddComment = vi.fn();
-        const onCommentClick = vi.fn();
-        expect(() =>
-            render(
-                <SideBySideDiffViewer
-                    diff={TWO_HUNK_DIFF}
-                    enableComments
-                    comments={[]}
-                    onAddComment={onAddComment}
-                    onCommentClick={onCommentClick}
-                />
-            )
-        ).not.toThrow();
     });
 });

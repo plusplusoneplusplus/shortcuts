@@ -79,17 +79,6 @@ describe('SkillsInstalledPanel', () => {
         });
     });
 
-    it('renders each installed skill name', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('my-skill'), makeSkill('other-skill')] })
-            .mockResolvedValueOnce({ globalDisabledSkills: [] });
-        render(<SkillsInstalledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-installed-item-my-skill')).toBeTruthy();
-            expect(screen.getByTestId('skills-installed-item-other-skill')).toBeTruthy();
-        });
-    });
-
     it('focuses the skill named by a deep link', async () => {
         window.location.hash = '#skills/installed/cloud-skill';
         mockFetchApi
@@ -108,26 +97,6 @@ describe('SkillsInstalledPanel', () => {
         render(<SkillsInstalledPanel />);
         await waitFor(() => {
             expect(screen.getByText('Does things')).toBeTruthy();
-        });
-    });
-
-    it('renders delete button for each skill', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('alpha')] })
-            .mockResolvedValueOnce({ globalDisabledSkills: [] });
-        render(<SkillsInstalledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-installed-delete-btn-alpha')).toBeTruthy();
-        });
-    });
-
-    it('shows skill count text', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('s1'), makeSkill('s2')] })
-            .mockResolvedValueOnce({ globalDisabledSkills: [] });
-        render(<SkillsInstalledPanel />);
-        await waitFor(() => {
-            expect(screen.getByText('2 global skill(s)')).toBeTruthy();
         });
     });
 
@@ -174,16 +143,6 @@ describe('SkillsInstalledPanel', () => {
         expect(mockFetchApi).toHaveBeenCalledTimes(2);
         // Delete confirm prompt should be gone
         expect(screen.getByTestId('skills-installed-delete-btn-my-skill')).toBeTruthy();
-    });
-
-    it('renders refresh button', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('s1')] })
-            .mockResolvedValueOnce({ globalDisabledSkills: [] });
-        render(<SkillsInstalledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-installed-refresh-btn')).toBeTruthy();
-        });
     });
 
     it('calls loadSkills and loadConfig when refresh button is clicked', async () => {

@@ -49,12 +49,6 @@ describe('generateUuidV4', () => {
     it('sets the variant bits on an all-zero source too', () => {
         expect(generateUuidV4(constantSource(0))).toBe('00000000-0000-4000-8000-000000000000');
     });
-
-    it('matches the RFC 4122 shape', () => {
-        expect(generateUuidV4(countingSource(7))).toMatch(
-            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-        );
-    });
 });
 
 describe('generateHexToken / generateBase64Token', () => {

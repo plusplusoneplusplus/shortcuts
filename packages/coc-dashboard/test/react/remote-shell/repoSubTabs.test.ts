@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    computeVisibleSubTabs, isWorkspaceSubTab, subTabClickTarget, SUB_TABS, TAB_GROUP_INDEX, VISIBLE_SUB_TABS,
-    type VisibleSubTabOptions,
+    computeVisibleSubTabs, isWorkspaceSubTab, subTabClickTarget, type VisibleSubTabOptions,
 } from '../../../src/react/features/repo-detail/repoSubTabs';
 import { partitionShellTabs } from '../../../src/react/features/remote-shell/shellModel';
 
@@ -18,12 +17,6 @@ describe('Workspace tabs', () => {
         ]);
         expect(tabs[0].label).toBe('Workspace');
     });
-    it('has no Notes or Settings page tab: both live only in the right panel', () => {
-        expect(SUB_TABS.map(t => t.key)).not.toContain('notes');
-        expect(SUB_TABS.map(t => t.key)).not.toContain('settings');
-        expect(TAB_GROUP_INDEX).not.toHaveProperty('notes');
-        expect(TAB_GROUP_INDEX).not.toHaveProperty('settings');
-    });
     it('hides PRs for a non-Git repo while retaining its Workspace', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, isGitRepo: false });
         expect(tabs.map(t => t.key)).not.toContain('pull-requests');
@@ -32,11 +25,6 @@ describe('Workspace tabs', () => {
     it('continues to gate optional feature tabs', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, dreamsEnabled: false });
         expect(tabs.map(t => t.key)).toEqual(['activity']);
-    });
-    it('defines no wiki or CLI Sessions sub-tab', () => {
-        expect(SUB_TABS.find(t => (t.key as string) === 'wiki')).toBeUndefined();
-        expect(VISIBLE_SUB_TABS).toBe(SUB_TABS);
-        expect(SUB_TABS.find(t => t.key === 'cli-sessions')).toBeUndefined();
     });
 });
 

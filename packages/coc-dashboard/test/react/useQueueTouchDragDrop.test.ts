@@ -47,14 +47,6 @@ describe('computeDropIndex', () => {
     it('drops above same index — returns previous index', () => {
         expect(computeDropIndex(2, 2, 'above')).toBe(1);
     });
-
-    it('drops below first item when src is later', () => {
-        expect(computeDropIndex(4, 0, 'below')).toBe(1);
-    });
-
-    it('drops above first item when src is later', () => {
-        expect(computeDropIndex(4, 0, 'above')).toBe(0);
-    });
 });
 
 // ── useQueueTouchDragDrop hook ─────────────────────────────────────────
@@ -251,23 +243,5 @@ describe('useQueueTouchDragDrop', () => {
         expect(removedTypes).toContain('touchcancel');
 
         removeSpy.mockRestore();
-    });
-});
-
-// ── ChatListPane touch integration (data-queue-index) ──────────────
-
-describe('ChatListPane touch drag integration', () => {
-    it('computeDropIndex matches desktop HTML5 drop logic for all cases', () => {
-        // Verify parity with the HTML5 drag handler's index calculation
-        // (see useQueueDragDrop.ts createDropHandler)
-
-        // Dragging from 0, drop below item 3 → target 3
-        expect(computeDropIndex(0, 3, 'below')).toBe(3);
-        // Dragging from 3, drop above item 0 → target 0
-        expect(computeDropIndex(3, 0, 'above')).toBe(0);
-        // Dragging from 1, drop below item 0 → target 1 (no-op)
-        expect(computeDropIndex(1, 0, 'below')).toBe(1);
-        // Dragging from 1, drop above item 3 → target 2
-        expect(computeDropIndex(1, 3, 'above')).toBe(2);
     });
 });

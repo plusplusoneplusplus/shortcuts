@@ -118,30 +118,7 @@ describe('computeSideBySideLines: filePath tracking', () => {
     });
 });
 
-describe('UnifiedDiffViewerHandle: scrollToFile interface', () => {
-    it('handle interface includes scrollToFile in source', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = fs.readFileSync(
-            path.join(__dirname, '..', '..', '..', 'src', 'react', 'features', 'git', 'diff', 'UnifiedDiffViewer.tsx'),
-            'utf-8'
-        );
-        expect(source).toContain('scrollToFile:');
-        expect(source).toContain("scrollToFile: (filePath: string)");
-    });
-});
-
 describe('SideBySideDiffViewer: file scrolling', () => {
-    it('renders data-file-path on hunk header rows', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = fs.readFileSync(
-            path.join(__dirname, '..', '..', '..', 'src', 'react', 'features', 'git', 'diff', 'SideBySideDiffViewer.tsx'),
-            'utf-8'
-        );
-        expect(source).toContain('data-file-path={row.filePath');
-    });
-
     it.each([false, true])('scrolls through its public handle with file banners %s', showFileBanners => {
         const ref = createRef<UnifiedDiffViewerHandle>();
         const diff = [

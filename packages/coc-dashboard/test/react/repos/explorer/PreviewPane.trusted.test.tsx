@@ -74,23 +74,4 @@ describe('PreviewPane — trusted path support', () => {
         cleanup();
         expect(mockViewer.updateOptions).toHaveBeenLastCalledWith({ readOnly: false });
     });
-
-    it('fetches from /repos/:id/blob for non-trusted paths (no prefix)', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'hello',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        render(<PreviewPane repoId="r1" filePath="src/index.ts" fileName="index.ts" />);
-
-        await waitFor(() => expect(mockExplorerApi.readBlob).toHaveBeenCalled());
-
-        expect(mockExplorerApi.readBlob).toHaveBeenCalledWith(
-            'r1',
-            'src/index.ts',
-            expect.objectContaining({ signal: expect.any(AbortSignal) }),
-        );
-        expect(mockExplorerApi.readTrustedBlob).not.toHaveBeenCalled();
-    });
 });

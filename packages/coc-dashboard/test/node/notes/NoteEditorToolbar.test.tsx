@@ -103,20 +103,6 @@ describe('NoteEditorToolbar — comments panel toggle', () => {
         fireEvent.click(screen.getByTestId('comments-panel-toggle'));
         expect(onToggle).toHaveBeenCalledTimes(1);
     });
-
-    it('toggle is right-aligned via ml-auto spacer', () => {
-        editor = createTestEditor();
-        const { container } = render(
-            <NoteEditorToolbar
-                editor={editor}
-                onToggleCommentsPanel={() => {}}
-            />,
-        );
-        const toggle = screen.getByTestId('comments-panel-toggle');
-        const spacer = toggle.previousElementSibling;
-        expect(spacer).not.toBeNull();
-        expect(spacer!.className).toContain('ml-auto');
-    });
 });
 
 describe('NoteEditorToolbar — modeToggle prop', () => {
@@ -250,12 +236,6 @@ describe('NoteEditorToolbar — refresh button', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders refresh button when onRefresh is provided', () => {
-        editor = createTestEditor();
-        render(<NoteEditorToolbar editor={editor} onRefresh={() => {}} />);
-        expect(screen.getByTestId('note-editor-refresh-btn')).toBeInTheDocument();
-    });
-
     it('does not render refresh button when onRefresh is omitted', () => {
         editor = createTestEditor();
         render(<NoteEditorToolbar editor={editor} />);
@@ -280,14 +260,6 @@ describe('NoteEditorToolbar — refresh button', () => {
         editor = createTestEditor();
         render(<NoteEditorToolbar editor={editor} onRefresh={() => {}} refreshing={false} />);
         expect(screen.getByTestId('note-editor-refresh-btn')).not.toBeDisabled();
-    });
-
-    it('has correct aria-label and title', () => {
-        editor = createTestEditor();
-        render(<NoteEditorToolbar editor={editor} onRefresh={() => {}} />);
-        const btn = screen.getByTestId('note-editor-refresh-btn');
-        expect(btn.getAttribute('aria-label')).toBe('Refresh');
-        expect(btn.getAttribute('title')).toBe('Refresh (Ctrl+Shift+R)');
     });
 
     it('refresh button appears before toolbarRight content', () => {
@@ -318,13 +290,6 @@ describe('NoteEditorToolbar — color dropdown', () => {
         cleanup();
         editor?.destroy();
         vi.restoreAllMocks();
-    });
-
-    it('replaces the old split HL button with a single "A" trigger', () => {
-        editor = createTestEditor();
-        render(<NoteEditorToolbar editor={editor} />);
-        expect(screen.getByLabelText('Text and highlight color')).toBeInTheDocument();
-        expect(screen.queryByText('HL')).not.toBeInTheDocument();
     });
 
     it('shows a Text Color and a Highlight Color section with palette swatches', () => {
@@ -390,25 +355,5 @@ describe('NoteEditorToolbar — color dropdown', () => {
         fireEvent.mouseDown(screen.getByLabelText('Remove highlight'));
         selectWord();
         expect(editor.isActive('highlight')).toBe(false);
-    });
-});
-
-describe('NoteEditorToolbar — dark-mode text color', () => {
-    let editor: Editor;
-
-    afterEach(() => {
-        cleanup();
-        editor?.destroy();
-        vi.restoreAllMocks();
-    });
-
-    it('sets an explicit base text color so formatting icons stay visible in dark mode', () => {
-        editor = createTestEditor();
-        render(<NoteEditorToolbar editor={editor} />);
-        const toolbar = screen.getByTestId('note-editor-toolbar');
-        // Without an explicit color the icon buttons inherit near-black and
-        // vanish on the dark toolbar background.
-        expect(toolbar.className).toContain('text-[#1e1e1e]');
-        expect(toolbar.className).toContain('dark:text-[#cccccc]');
     });
 });

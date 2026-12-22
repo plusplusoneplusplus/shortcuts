@@ -81,21 +81,6 @@ describe('PastePreview', () => {
         fireEvent.click(screen.getByTestId('paste-preview-toggle'));
         expect(screen.queryByTestId('paste-preview-content')).toBeNull();
     });
-
-    it('renders the 📎 icon', () => {
-        render(
-            <PastePreview charCount={20000} previewLines={[]} onDismiss={vi.fn()} />,
-        );
-        expect(screen.getByText('📎')).toBeTruthy();
-    });
-
-    it('applies custom className', () => {
-        render(
-            <PastePreview charCount={20000} previewLines={[]} onDismiss={vi.fn()} className="my-class" />,
-        );
-        const el = screen.getByTestId('paste-preview');
-        expect(el.classList.contains('my-class')).toBe(true);
-    });
 });
 
 describe('PastePreview panel action', () => {

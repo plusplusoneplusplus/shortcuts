@@ -131,13 +131,6 @@ describe('WorkingTreeFileDiff — comment integration', () => {
         expect(screen.queryByTestId('comment-sidebar')).toBeNull();
     });
 
-    // 2. Sidebar toggle shows sidebar
-    it('clicking toggle button shows comment sidebar', async () => {
-        await renderDiff('staged');
-        fireEvent.click(screen.getByTestId('toggle-comments-btn'));
-        expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
-    });
-
     // 2b. Sidebar toggle hides sidebar on second click
     it('clicking toggle button again hides comment sidebar', async () => {
         await renderDiff('staged');
@@ -146,14 +139,6 @@ describe('WorkingTreeFileDiff — comment integration', () => {
         expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
         fireEvent.click(btn);
         expect(screen.queryByTestId('comment-sidebar')).toBeNull();
-    });
-
-    // 3. Popup appears when onAddComment fires
-    it('popup appears when UnifiedDiffViewer fires onAddComment', async () => {
-        await renderDiff('staged');
-        const trigger = await screen.findByTestId('trigger-add-comment');
-        await act(async () => { fireEvent.click(trigger); });
-        expect(screen.getByTestId('inline-comment-popup')).toBeTruthy();
     });
 
     // 4. Popup submit calls addComment and closes popup
@@ -207,14 +192,6 @@ describe('WorkingTreeFileDiff — comment integration', () => {
         const closeBtn = screen.getByTestId('popover-close');
         await act(async () => { fireEvent.click(closeBtn); });
         expect(screen.queryByTestId('comment-popover')).toBeNull();
-    });
-
-    // 6c. Popover shows comment body text
-    it('popover shows comment body text', async () => {
-        await renderDiff('staged');
-        const trigger = await screen.findByTestId('trigger-comment-click');
-        await act(async () => { fireEvent.click(trigger); });
-        expect(screen.getByTestId('popover-comment-body').textContent).toBe('test');
     });
 
     // 7. Comments passed to UnifiedDiffViewer

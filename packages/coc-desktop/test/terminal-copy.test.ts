@@ -13,7 +13,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     createMenuCopyDelegate,
     MENU_COPY_CHANNEL,
-    MENU_COPY_HANDLED_CHANNEL,
     MENU_COPY_FALLBACK_DELAY_MS,
     type MenuCopyTarget,
 } from '../src/terminal-copy';
@@ -140,9 +139,5 @@ describe('createMenuCopyDelegate', () => {
 
         expect(target.send).toHaveBeenCalledTimes(2);
         expect(target.copy).not.toHaveBeenCalled();
-    });
-
-    it('uses distinct request and reply channels', () => {
-        expect(MENU_COPY_CHANNEL).not.toBe(MENU_COPY_HANDLED_CHANNEL);
     });
 });

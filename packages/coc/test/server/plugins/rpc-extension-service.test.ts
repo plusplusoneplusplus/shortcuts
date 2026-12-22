@@ -228,6 +228,20 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         await expect(rpc.getExtension({ id: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('shows what a catalog plugin adds without installing it', async () => {
+        await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'acme/market' });
+        const { extension } = await rpc.getExtension({ id: 'plugin:p@team' });
+        expect(extension).toMatchObject({
+            installed: false, supported: true, version: '1.0.0', description: 'Does p', skills: ['s'], hooks: false,
+            homepage: `https://github.com/acme/market/tree/${sha(1)}/p`,
+        });
+        const listed = (await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions;
+        expect(listed.map(x => x.id)).toEqual(['plugin:global@coc']);
+        await rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' });
+        expect((await rpc.getExtension({ id: 'plugin:p@team' })).extension).toMatchObject({ installed: true, skills: ['s'], homepage: extension!.homepage });
+        await expect(rpc.getExtension({ id: 'plugin:nope@team' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('reports an unreadable private repo with the reason', async () => {
         await expect(rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'acme/secret' }))
             .rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: expect.stringMatching(/No connected account can read acme\/secret/) });

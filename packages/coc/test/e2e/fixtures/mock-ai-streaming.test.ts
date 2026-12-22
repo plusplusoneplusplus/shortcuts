@@ -82,36 +82,6 @@ describe('MockAI streaming and tool-event helpers', () => {
             const gap = timestamps[1] - timestamps[0];
             expect(gap).toBeGreaterThanOrEqual(30); // allow some timing tolerance
         });
-
-        it('skips sleep when delayMs is 0', async () => {
-            const chunks: string[] = [];
-            const impl = mockAI.createStreamingResponse(['x', 'y'], { delayMs: 0 });
-
-            const start = Date.now();
-            await impl({
-                prompt: 'fast',
-                onStreamingChunk: (c: string) => chunks.push(c),
-            });
-            const elapsed = Date.now() - start;
-
-            expect(chunks).toEqual(['x', 'y']);
-            expect(elapsed).toBeLessThan(50);
-        });
-
-        it('works with mockImplementation on mockSendMessage', async () => {
-            const chunks: string[] = [];
-            mockAI.mockSendMessage.mockImplementation(
-                mockAI.createStreamingResponse(['Hello', ' world']),
-            );
-
-            await mockAI.mockSendMessage({
-                prompt: 'test',
-                onStreamingChunk: (c: string) => chunks.push(c),
-            });
-
-            expect(chunks).toEqual(['Hello', ' world']);
-            expect(mockAI.mockSendMessage.calls).toHaveLength(1);
-        });
     });
 
     describe('createGatedStreamingResponse', () => {

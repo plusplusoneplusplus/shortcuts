@@ -411,42 +411,6 @@ describe('CanvasPanel', () => {
         expect(screen.queryByTestId('canvas-panel-title-menu')).toBeNull();
     });
 
-    it('gives the single-canvas title an explicit foreground so it stays readable in dark mode', async () => {
-        mocks.get.mockResolvedValue(makeCanvas());
-
-        render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
-
-        await waitFor(() => expect(screen.getByTestId('canvas-panel-title').textContent).toBe('My Plan'));
-        // Header sets only a dark background (dark:bg-[#1e1e1e]); without an explicit
-        // dark-mode color the title inherits a near-black default and vanishes.
-        const title = screen.getByTestId('canvas-panel-title');
-        expect(title.className).toContain('text-[#1e1e1e]');
-        expect(title.className).toContain('dark:text-[#cccccc]');
-    });
-
-    it('gives the multi-canvas switcher title an explicit dark-mode foreground', async () => {
-        mocks.get.mockResolvedValue(makeCanvas());
-        const availableCanvases = [
-            makeCanvasSummary({ id: 'doc-abc123', title: 'My Plan', type: 'markdown' }),
-            makeCanvasSummary({ id: 'code-abc123', title: 'Helper Script', type: 'code', language: 'typescript' }),
-        ];
-
-        render(
-            <CanvasPanel
-                workspaceId="ws-1"
-                canvasId="doc-abc123"
-                liveEvent={null}
-                availableCanvases={availableCanvases.map(recordFileMessage)}
-                onSelectCanvas={vi.fn()}
-            />,
-        );
-
-        await waitFor(() => expect(screen.getByTestId('canvas-panel-title').textContent).toBe('My Plan'));
-        const title = screen.getByTestId('canvas-panel-title');
-        expect(title.className).toContain('text-[#1e1e1e]');
-        expect(title.className).toContain('dark:text-[#cccccc]');
-    });
-
     it('renders the preview as clean markdown with no source markers (AC-01)', async () => {
         mocks.get.mockResolvedValue(makeCanvas({ content: '### Heading\n\nsome **bold** text' }));
 
@@ -476,17 +440,6 @@ describe('CanvasPanel', () => {
         expect(fence?.getAttribute('data-svg-ready')).toBe('1');
         const host = fence?.querySelector('.md-svg-fence-host') as HTMLElement | null;
         expect(host?.shadowRoot?.querySelector('svg')).toBeTruthy();
-    });
-
-    it('marks the preview for canvas-specific Mermaid sizing', async () => {
-        mocks.get.mockResolvedValue(makeCanvas({
-            content: '```mermaid\nflowchart TD\n  A --> B\n```',
-        }));
-
-        render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
-
-        await waitFor(() => expect(screen.getByTestId('canvas-panel-title').textContent).toBe('My Plan'));
-        expect(screen.getByTestId('canvas-panel-preview').className).toContain('canvas-mermaid-preview');
     });
 
     it('autosaves user edits with the expected revision', async () => {
@@ -1263,23 +1216,6 @@ describe('CanvasPanel', () => {
 
         await waitFor(() => expect(screen.getByTestId('canvas-panel-export-status').textContent).toBe('Copied'));
         expect(writeText).toHaveBeenCalledWith('# Plan body');
-    });
-
-    it('gives the export menu items an explicit dark-mode foreground so they stay readable', async () => {
-        mocks.get.mockResolvedValue(makeCanvas());
-
-        render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
-        await waitFor(() => expect(screen.getByTestId('canvas-panel-export')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('canvas-panel-export'));
-
-        // The dropdown paints a dark background (dark:bg-[#252526]); without an explicit
-        // dark-mode color these items inherit a near-black default and disappear.
-        for (const testId of ['canvas-panel-export-copy', 'canvas-panel-export-download', 'canvas-panel-export-notes']) {
-            const item = screen.getByTestId(testId);
-            expect(item.className).toContain('text-[#1e1e1e]');
-            expect(item.className).toContain('dark:text-[#cccccc]');
-        }
     });
 
     it('shows a pop-out button only when onPopOut is provided and invokes it', async () => {

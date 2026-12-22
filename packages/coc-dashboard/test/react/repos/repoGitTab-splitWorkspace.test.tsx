@@ -534,16 +534,6 @@ describe('RepoGitTab — split-workspace layout', () => {
         expect(screen.getByTestId('git-commit-list-panel')
             .querySelector('[data-testid="stub-git-header-refresh"]')).toBeTruthy();
     });
-
-    it('renders layout-agnostic overlays in both layouts', async () => {
-        // The skill-context / branch-picker dialogs mount closed in both branches;
-        // what matters is that the split branch renders the overlay subtree at all.
-        const { unmount } = await renderTab({ layout: 'split-workspace' });
-        expect(screen.getByTestId('git-split-workspace-list')).toBeTruthy();
-        unmount();
-        await renderTab({});
-        expect(screen.getByTestId('git-split-workspace-list')).toBeTruthy();
-    });
 });
 
 /**

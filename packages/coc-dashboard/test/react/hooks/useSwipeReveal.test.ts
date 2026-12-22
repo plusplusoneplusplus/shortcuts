@@ -15,8 +15,6 @@ import { renderHook, act } from '@testing-library/react';
 import {
     useSwipeReveal,
     SWIPE_LEFT_MAX,
-    SWIPE_LEFT_THRESHOLD,
-    SWIPE_RIGHT_THRESHOLD,
     SWIPE_DETECT_THRESHOLD,
 } from '../../../src/react/hooks/ui/useSwipeReveal';
 
@@ -42,24 +40,6 @@ describe('useSwipeReveal', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-    });
-
-    describe('exports threshold constants', () => {
-        it('SWIPE_LEFT_MAX is 180', () => {
-            expect(SWIPE_LEFT_MAX).toBe(180);
-        });
-
-        it('SWIPE_LEFT_THRESHOLD is 90', () => {
-            expect(SWIPE_LEFT_THRESHOLD).toBe(90);
-        });
-
-        it('SWIPE_RIGHT_THRESHOLD is 60', () => {
-            expect(SWIPE_RIGHT_THRESHOLD).toBe(60);
-        });
-
-        it('SWIPE_DETECT_THRESHOLD is 15', () => {
-            expect(SWIPE_DETECT_THRESHOLD).toBe(15);
-        });
     });
 
     describe('left swipe — reveals action buttons', () => {

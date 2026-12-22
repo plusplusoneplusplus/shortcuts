@@ -45,6 +45,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
@@ -101,6 +102,8 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
+import { PeerChannel } from './peers/peer-channel';
+import { startPeerLinks } from './peers/peer-links';
 import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -295,6 +298,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
+    // Typed events to and from other CoC servers (rust: peer_channel).
+    const peerChannel = new PeerChannel(serverIdentity, dataDir);
 
     // Resolve the default WSL distro before anything normalizes a path into a
     // workspace identity. The lookup spawns `wsl.exe`, so it has to happen once,
@@ -878,6 +883,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Eagerly register all known workspaces with the schedule manager so repo
     // schedules start timers immediately — not lazily on first HTTP request.
     const allWorkspaces = await store.getWorkspaces();
+    // Tokens saved by an older version sit in a file; move them to the system's
+    // secret store where there is one. Those it refuses keep working from the file.
+    void (async () => getAccountsService(dataDir).store.tokens.moveToOsStore())().catch(error =>
+        getServerLogger().warn({ error }, 'Could not move GitHub tokens to the system secret store'));
     // fetch/pull/push run by CoC send the connected account for the repo.
     const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
     // Agents' own git commands ask `coc git-credential` for the same account.
@@ -1030,6 +1039,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
+        peers: peerChannel,
         store,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1140,6 +1150,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const remoteChangeRelay = new RemoteChangeRelay({ servers: () => remoteServerRuntime.list(), feed: changeFeed, scheduler: backgroundScheduler });
     remoteChangeRelay.start();
     server.on('close', () => remoteChangeRelay.stop());
+    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
+    server.on('close', () => { stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);

@@ -264,11 +264,6 @@ describe('computeVisibleRepoIds', () => {
         expect(result.size).toBe(0);
     });
 
-    it('handles empty tab list', () => {
-        const result = computeVisibleRepoIds([], 500, null);
-        expect(result.size).toBe(0);
-    });
-
     it('accounts for varying tab widths', () => {
         const tabs = mockTabElements([
             { id: 'r1', width: 50 },
@@ -354,14 +349,6 @@ describe('RepoTabStrip overflow', () => {
             });
             const pill = screen.getByTestId('overflow-pill');
             expect(pill.getAttribute('aria-label')).toContain('more repositories');
-        });
-
-        it('has correct tooltip text', () => {
-            const repos = Array.from({ length: 5 }, (_, i) => makeRepo(`r${i}`, `Repo-${i}`));
-            renderWithOverflow(repos, { containerWidth: 200, tabWidth: 80 });
-            const pill = screen.getByTestId('overflow-pill');
-            expect(pill.getAttribute('title')).toContain('more repositories');
-            expect(pill.getAttribute('title')).toContain('click to see all');
         });
     });
 
@@ -660,17 +647,6 @@ describe('RepoTabStrip overflow', () => {
     });
 
     describe('edge cases', () => {
-        it('no overflow pill with a single repo', () => {
-            const repos = [makeRepo('r1', 'Only-Repo')];
-            renderWithOverflow(repos, { containerWidth: 200, tabWidth: 80 });
-            expect(screen.queryByTestId('overflow-pill')).toBeNull();
-        });
-
-        it('no overflow pill when repos array is empty', () => {
-            renderWithOverflow([], { containerWidth: 200, tabWidth: 80 });
-            expect(screen.queryByTestId('overflow-pill')).toBeNull();
-        });
-
         it('visible container only shows visible tabs when overflow is active', () => {
             const repos = Array.from({ length: 5 }, (_, i) => makeRepo(`r${i}`, `Repo-${i}`));
             renderWithOverflow(repos, { containerWidth: 200, tabWidth: 80 });

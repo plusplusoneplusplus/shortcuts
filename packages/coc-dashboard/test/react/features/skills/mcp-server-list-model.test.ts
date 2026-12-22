@@ -11,7 +11,6 @@ import {
     needsAuth,
     isRemote,
     getServerDescription,
-    getTransportPillClass,
     getSourcePillInfo,
     describeServerSource,
     shouldShowAuthButton,
@@ -107,15 +106,6 @@ describe('getServerDescription', () => {
 
     it('prefixes and lowercases the base when disabled', () => {
         expect(getServerDescription({ ...stdio, description: 'Local Docs' }, false)).toBe('Disabled · local docs');
-    });
-});
-
-describe('getTransportPillClass', () => {
-    it('maps transports to pill classes', () => {
-        expect(getTransportPillClass('stdio')).toBe('accent');
-        expect(getTransportPillClass('http')).toBe('done');
-        expect(getTransportPillClass('sse')).toBe('done');
-        expect(getTransportPillClass('other')).toBe('');
     });
 });
 

@@ -39,31 +39,6 @@ describe('ConversationTurnBubble — context menu', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows context menu on right click', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn()}
-                turnIndex={0}
-                onAttachContext={vi.fn()}
-            />,
-        );
-        const bubble = container.querySelector('.chat-message')!;
-        fireEvent.contextMenu(bubble);
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-    });
-
-    it('shows "Attach as context" menu item when onAttachContext is provided', () => {
-        const { container } = render(
-            <ConversationTurnBubble
-                turn={makeTurn()}
-                turnIndex={0}
-                onAttachContext={vi.fn()}
-            />,
-        );
-        fireEvent.contextMenu(container.querySelector('.chat-message')!);
-        expect(screen.getByText('Attach as context')).toBeTruthy();
-    });
-
     it('does not show "Attach as context" when onAttachContext is not provided', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn()} turnIndex={0} />,

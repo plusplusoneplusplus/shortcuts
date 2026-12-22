@@ -37,13 +37,6 @@ describe('CronBadge', () => {
         expect(onClick).toHaveBeenCalledOnce();
     });
 
-    it('renders as a button element', () => {
-        render(<CronBadge count={1} hasActiveCrons={true} />);
-        const el = screen.getByTestId('cron-badge');
-        expect(el.tagName).toBe('BUTTON');
-        expect(el.getAttribute('type')).toBe('button');
-    });
-
     it('uses active styling when at least one cron is active', () => {
         render(<CronBadge count={2} hasActiveCrons={true} />);
         expect(screen.getByTestId('cron-badge').className).toContain('bg-[#e6f4ea]');

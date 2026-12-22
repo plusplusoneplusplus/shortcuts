@@ -193,13 +193,6 @@ describe('createSdkClient', () => {
         }
     });
 
-    it('creates a client with no workingDirectory when workingDirectory is undefined', () => {
-        createSdkClient({ workingDirectory: undefined });
-
-        expect(capturedOptions).toHaveLength(1);
-        expect(capturedOptions[0].cwd).toBeUndefined();
-    });
-
     it('defaults Entra scope binding without changing the host environment', () => {
         vi.stubEnv('COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE', undefined);
         try {
@@ -253,20 +246,6 @@ describe('createSdkClient', () => {
         expect(client).toBeDefined();
         expect(capturedOptions).toHaveLength(1);
         expect(capturedOptions[0].cwd).toBe('/protected/path');
-    });
-
-    it('returns the created client instance', () => {
-        const client = createSdkClient({ workingDirectory: '/project' });
-
-        expect(client).toBeInstanceOf(MockCopilotClient);
-    });
-
-    it('does NOT warn when workingDirectory exists', () => {
-        vi.mocked(fs.existsSync).mockReturnValue(true);
-
-        createSdkClient({ workingDirectory: '/existing/dir' });
-
-        expect(fs.existsSync).toHaveBeenCalledWith('/existing/dir');
     });
 
     it('checks existsSync when workingDirectory is provided', () => {

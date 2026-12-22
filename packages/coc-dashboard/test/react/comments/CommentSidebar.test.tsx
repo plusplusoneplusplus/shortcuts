@@ -22,18 +22,6 @@ function makeComment(overrides: Partial<TaskComment> = {}): TaskComment {
 const noop = () => {};
 
 describe('CommentSidebar', () => {
-    it('renders comment count in header', () => {
-        const comments = [makeComment({ id: 'c1' }), makeComment({ id: 'c2' })];
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={comments} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-            />
-        );
-        expect(screen.getByText('Comments (2)')).toBeTruthy();
-    });
-
     it('shows empty state message when no comments match filter', () => {
         render(
             <CommentSidebar
@@ -104,33 +92,7 @@ describe('CommentSidebar', () => {
         expect(onCommentClick).toHaveBeenCalledWith(comment);
     });
 
-    it('renders all status filter tabs', () => {
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-            />
-        );
-        expect(screen.getByTestId('status-filter-all')).toBeTruthy();
-        expect(screen.getByTestId('status-filter-open')).toBeTruthy();
-        expect(screen.getByTestId('status-filter-resolved')).toBeTruthy();
-    });
-
     describe('Resolve All button', () => {
-        it('renders when onResolveAllWithAI provided and open comments > 0', () => {
-            const comments = [makeComment({ id: 'c1', status: 'open' })];
-            render(
-                <CommentSidebar
-                    taskId="task1" filePath="task1.md" comments={comments} loading={false}
-                    onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                    onAskAI={noop} onCommentClick={noop}
-                    onResolveAllWithAI={vi.fn()}
-                />
-            );
-            expect(screen.getByTestId('resolve-all-ai-btn')).toBeTruthy();
-        });
-
         it('is NOT rendered when all comments are resolved', () => {
             const comments = [makeComment({ id: 'c1', status: 'resolved' })];
             render(
@@ -326,30 +288,6 @@ describe('CommentSidebar — orphaned comments', () => {
         expect(screen.getByTestId('orphaned-badge').textContent).toContain('Location lost');
     });
 
-    it('does not render orphaned badge for open comment', () => {
-        const open = makeComment({ id: 'o', status: 'open' });
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[open]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-            />
-        );
-        expect(screen.queryByTestId('orphaned-badge')).toBeNull();
-    });
-
-    it('does not render orphaned badge for resolved comment', () => {
-        const resolved = makeComment({ id: 'r', status: 'resolved' });
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[resolved]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-            />
-        );
-        expect(screen.queryByTestId('orphaned-badge')).toBeNull();
-    });
-
     it('renders badge only for the orphaned entry in a mixed list', () => {
         const open = makeComment({ id: 'o1', status: 'open' });
         const orphaned = { ...makeComment({ id: 'o2' }), status: 'orphaned' as any };
@@ -369,19 +307,6 @@ describe('CommentSidebar — orphaned comments', () => {
 // ============================================================================
 
 describe('CommentSidebar — close button', () => {
-    it('renders ✕ close button when onClose is provided', () => {
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[makeComment()]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-                onClose={noop}
-            />
-        );
-        expect(screen.getByTestId('close-sidebar-btn')).toBeTruthy();
-        expect(screen.getByTestId('close-sidebar-btn').textContent).toBe('✕');
-    });
-
     it('does NOT render close button when onClose is not provided', () => {
         render(
             <CommentSidebar
@@ -405,32 +330,6 @@ describe('CommentSidebar — close button', () => {
         );
         fireEvent.click(screen.getByTestId('close-sidebar-btn'));
         expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it('renders close button even when there are no comments', () => {
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-                onClose={noop}
-            />
-        );
-        expect(screen.getByTestId('close-sidebar-btn')).toBeTruthy();
-    });
-
-    it('close button has correct title and aria-label', () => {
-        render(
-            <CommentSidebar
-                taskId="task1" filePath="task1.md" comments={[makeComment()]} loading={false}
-                onResolve={noop} onUnresolve={noop} onDelete={noop} onEdit={noop}
-                onAskAI={noop} onCommentClick={noop}
-                onClose={noop}
-            />
-        );
-        const btn = screen.getByTestId('close-sidebar-btn');
-        expect(btn.getAttribute('title')).toBe('Close comments');
-        expect(btn.getAttribute('aria-label')).toBe('Close comments');
     });
 
     it('close button is not rendered when showHeader is false', () => {

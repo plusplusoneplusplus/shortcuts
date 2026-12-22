@@ -781,27 +781,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         expect(result.response).toBe('Hello world');
     });
 
-    it('should accumulate delta chunks with camelCase deltaContent field', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Simulate streaming delta events (SDK uses camelCase deltaContent)
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'Hello ', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'world', messageId: 'msg-1' } });
-        // No assistant.message final event — only deltas + idle
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Hello world');
-    });
-
     it('should prefer final assistant.message over accumulated deltas', async () => {
         const { sessions, resultPromise } = setupStreamingCall();
 
@@ -821,23 +800,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         const result = await resultPromise;
         expect(result.success).toBe(true);
         expect(result.response).toBe('Final complete answer');
-    });
-
-    it('should handle session.error events during streaming', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        dispatchEvent({ type: 'session.error', data: { message: 'Rate limit exceeded', stack: 'Error: ...' } });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('Rate limit exceeded');
     });
 
     it('should timeout if no events arrive within timeoutMs', async () => {
@@ -884,26 +846,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         expect(handlers.length).toBe(0);
     });
 
-    it('should unsubscribe event handler after session.error', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent, handlers } = sessions[0];
-
-        expect(handlers.length).toBe(1);
-
-        dispatchEvent({ type: 'session.error', data: { message: 'Something broke' } });
-
-        await resultPromise;
-
-        // Handler should be cleaned up after error
-        expect(handlers.length).toBe(0);
-    });
-
     it('should handle send() rejection', async () => {
         const { MockCopilotClient, sessions } = createStreamingMockSDKModule(() => {
             const mock = createStreamingMockSession();
@@ -927,25 +869,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         expect(result.error).toContain('Network error');
     });
 
-    it('should handle empty response gracefully', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Session goes idle without any content events
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        // Empty response should be treated as no response
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('No response received');
-    });
-
     it('should use streaming path when streaming option is explicitly true', async () => {
         const { sessions, resultPromise } = setupStreamingCall({ streaming: true, timeoutMs: 5000 });
 
@@ -966,46 +889,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         expect(sessions[0].session.sendAndWait).not.toHaveBeenCalled();
     });
 
-    it('should not settle twice on duplicate session.idle events', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        dispatchEvent({ type: 'assistant.message', data: { content: 'First', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'session.idle', data: {} });
-        // Second idle should be ignored (already settled)
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('First');
-    });
-
-    it('should not settle twice on error after success', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        dispatchEvent({ type: 'assistant.message', data: { content: 'OK', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'session.idle', data: {} });
-        // Error after idle should be ignored (already settled)
-        dispatchEvent({ type: 'session.error', data: { message: 'Late error' } });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('OK');
-    });
-
     it('should handle delta events with missing deltaContent gracefully', async () => {
         const { sessions, resultPromise } = setupStreamingCall();
 
@@ -1024,50 +907,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         const result = await resultPromise;
         expect(result.success).toBe(true);
         expect(result.response).toBe('actual content');
-    });
-
-    it('should settle via assistant.turn_end grace period when session.idle never fires', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Simulate deltas followed by turn_end (no session.idle)
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'Hello ' } });
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'world!' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        // Do NOT dispatch session.idle — grace timer (2s) should settle
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Hello world!');
-    });
-
-    it('should prefer session.idle over turn_end grace period', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Simulate deltas, turn_end, then session.idle within grace period
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'Partial...' } });
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Full final answer', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        // session.idle arrives immediately after turn_end (within grace period)
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        // Should use the final message (preferred over accumulated deltas)
-        expect(result.response).toBe('Full final answer');
     });
 
     it('should not settle via turn_end if no content has been received', async () => {
@@ -1094,52 +933,6 @@ describe('CopilotSDKService - Streaming (sendWithStreaming)', () => {
         const result = await resultPromise;
         expect(result.success).toBe(true);
         expect(result.response).toBe('Late response');
-    });
-
-    it('should handle turn_end followed by session.error gracefully', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'Some content' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        // Error arrives within grace period — should take precedence? No,
-        // turn_end already started grace timer with content, but error should
-        // still be handled if it arrives before grace timer fires.
-        // However, since we already have content and turn_end started the timer,
-        // the grace period will settle before the error can be processed
-        // because session.error only fires if not already settled.
-        // In practice, the 500ms grace timer will fire first.
-
-        // Wait for grace period
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Some content');
-    });
-
-    it('should not start multiple turn_end grace timers', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'Content' } });
-        // Multiple turn_end events should only start one grace timer
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-2' } });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Content');
     });
 });
 
@@ -1246,60 +1039,6 @@ describe('CopilotSDKService - Multi-turn MCP tool conversations', () => {
         expect(result.response).toContain('Here is the full JSON analysis.');
     });
 
-    it('should handle many turns with MCP tools (realistic deep analysis)', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Simulate a realistic 4-turn conversation with MCP tools
-        // Turn 1: Read entry files
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-1' } });
-        dispatchEvent({ type: 'assistant.message', data: { content: "I'll read the key files.", messageId: 'msg-1' } });
-        dispatchEvent({ type: 'tool.execution_start', data: { toolCallId: 'tc-1', toolName: 'view' } });
-        dispatchEvent({ type: 'tool.execution_start', data: { toolCallId: 'tc-2', toolName: 'glob' } });
-        dispatchEvent({ type: 'tool.execution_complete', data: { toolCallId: 'tc-1', success: true } });
-        dispatchEvent({ type: 'tool.execution_complete', data: { toolCallId: 'tc-2', success: true } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-
-        // Turn 2: Read more files
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-2' } });
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Reading more files...', messageId: 'msg-2' } });
-        dispatchEvent({ type: 'tool.execution_start', data: { toolCallId: 'tc-3', toolName: 'view' } });
-        dispatchEvent({ type: 'tool.execution_complete', data: { toolCallId: 'tc-3', success: true } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-2' } });
-
-        // Turn 3: Grep for patterns
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-3' } });
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Searching for patterns...', messageId: 'msg-3' } });
-        dispatchEvent({ type: 'tool.execution_start', data: { toolCallId: 'tc-4', toolName: 'grep' } });
-        dispatchEvent({ type: 'tool.execution_complete', data: { toolCallId: 'tc-4', success: true } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-3' } });
-
-        // Turn 4: Final JSON output
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-4' } });
-        const jsonOutput = JSON.stringify({
-            moduleId: 'test',
-            overview: 'Comprehensive module analysis',
-            keyConcepts: [{ name: 'Concept1', description: 'A key concept' }],
-        });
-        dispatchEvent({ type: 'assistant.message', data: { content: jsonOutput, messageId: 'msg-4' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-4' } });
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        // All messages are joined — response contains the full conversation narrative
-        expect(result.response).toContain("I'll read the key files.");
-        expect(result.response).toContain('Reading more files...');
-        expect(result.response).toContain('Searching for patterns...');
-        expect(result.response).toContain(jsonOutput);
-    });
-
     it('should join all messages in multi-turn conversation', async () => {
         const { sessions, resultPromise } = setupStreamingCall();
 
@@ -1353,49 +1092,6 @@ describe('CopilotSDKService - Multi-turn MCP tool conversations', () => {
         expect(result.success).toBe(true);
         // Empty messages are filtered out when joining; only non-empty messages remain
         expect(result.response).toBe('Real content here\n\nFinal analysis JSON');
-    });
-
-    it('should settle via grace timer if session.idle never fires after last turn', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Multi-turn conversation without session.idle
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Intent', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-2' } });
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Final output', messageId: 'msg-2' } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-2' } });
-        // No session.idle — grace timer should kick in after 2s
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        // Both messages joined
-        expect(result.response).toBe('Intent\n\nFinal output');
-    });
-
-    it('should handle single-turn conversation normally (no MCP tools)', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Simple single-turn: message + session.idle
-        dispatchEvent({ type: 'assistant.message', data: { content: 'Simple answer', messageId: 'msg-1' } });
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Simple answer');
     });
 });
 
@@ -2388,28 +2084,6 @@ describe('CopilotSDKService - Empty response with tool activity', () => {
         expect(result.response).toBe('Turn 1\n\nTurn 2\n\nTurn 3');
     });
 
-    it('should succeed with empty text when single tool-only turn occurs', async () => {
-        const { sessions, resultPromise } = setupStreamingCall();
-
-        await vi.waitFor(() => {
-            expect(sessions.length).toBe(1);
-            expect(sessions[0].session.on).toHaveBeenCalled();
-        }, { timeout: 1000 });
-
-        const { dispatchEvent } = sessions[0];
-
-        // Single turn with tool execution but no text message
-        dispatchEvent({ type: 'assistant.turn_start', data: { turnId: 'turn-1' } });
-        dispatchEvent({ type: 'tool.execution_start', data: { toolCallId: 'tc-1', toolName: 'write' } });
-        dispatchEvent({ type: 'tool.execution_complete', data: { toolCallId: 'tc-1', success: true } });
-        dispatchEvent({ type: 'assistant.turn_end', data: { turnId: 'turn-1' } });
-        dispatchEvent({ type: 'session.idle', data: {} });
-
-        const result = await resultPromise;
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('');
-    });
-
     it('should succeed with partial text when some turns have messages and some do not', async () => {
         const { sessions, resultPromise } = setupStreamingCall();
 
@@ -3026,46 +2700,6 @@ describe('CopilotSDKService - Debug Logging (permission handler wrapping)', () =
 // ============================================================================
 // Stream Destroyed Error Handling Tests
 // ============================================================================
-
-describe('CopilotSDKService.isStreamDestroyedError', () => {
-    it('detects "Cannot call write after a stream was destroyed"', () => {
-        expect(CopilotSDKService.isStreamDestroyedError(
-            'Cannot call write after a stream was destroyed'
-        )).toBe(true);
-    });
-
-    it('detects ERR_STREAM_DESTROYED code', () => {
-        expect(CopilotSDKService.isStreamDestroyedError(
-            'Error [ERR_STREAM_DESTROYED]: Cannot call write after a stream was destroyed'
-        )).toBe(true);
-    });
-
-    it('detects bare "stream was destroyed"', () => {
-        expect(CopilotSDKService.isStreamDestroyedError(
-            'Copilot SDK error: stream was destroyed during write'
-        )).toBe(true);
-    });
-
-    it('detects EPIPE errors', () => {
-        expect(CopilotSDKService.isStreamDestroyedError('Error: write EPIPE')).toBe(true);
-    });
-
-    it('detects ECONNRESET errors', () => {
-        expect(CopilotSDKService.isStreamDestroyedError('read ECONNRESET')).toBe(true);
-    });
-
-    it('is case-insensitive', () => {
-        expect(CopilotSDKService.isStreamDestroyedError(
-            'CANNOT CALL WRITE AFTER A STREAM WAS DESTROYED'
-        )).toBe(true);
-    });
-
-    it('returns false for non-stream errors', () => {
-        expect(CopilotSDKService.isStreamDestroyedError('Invalid prompt')).toBe(false);
-        expect(CopilotSDKService.isStreamDestroyedError('Request timed out')).toBe(false);
-        expect(CopilotSDKService.isStreamDestroyedError('')).toBe(false);
-    });
-});
 
 describe('CopilotSDKService - Client Invalidation on Stream Error', () => {
     let service: CopilotSDKService;

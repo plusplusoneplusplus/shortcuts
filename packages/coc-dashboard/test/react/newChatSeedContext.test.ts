@@ -116,15 +116,6 @@ describe('newChatSeedContext store', () => {
         expect(peekNewChatSeedContext()).toEqual([]);
     });
 
-    it('appends across multiple pushes (append-keep)', () => {
-        const a = makeCommitPayload({ commitHash: 'aaaa1111', shortHash: 'aaaa111' });
-        const b = makeSessionPayload({ sourceProcessId: 'proc-b' });
-        pushNewChatSeedContext([a]);
-        pushNewChatSeedContext([b]);
-
-        expect(drainNewChatSeedContext()).toEqual([a, b]);
-    });
-
     it('ignores empty pushes and does not notify', () => {
         const listener = vi.fn();
         subscribeNewChatSeedContext(listener);

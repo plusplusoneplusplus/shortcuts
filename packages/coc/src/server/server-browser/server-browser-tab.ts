@@ -253,10 +253,15 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
         return await this.cdp('Page.getNavigationHistory') as { currentIndex: number; entries: { id: number; url: string; title: string }[] };
     }
 
-    private throwIfBlocked(): void {
+    /** The refusal of the last page that was blocked, once. */
+    takeBlocked(): string | undefined {
         const url = this.blockedUrl;
-        if (!url) return;
         this.blockedUrl = undefined;
-        throw new Error(this.policy.refusal(url));
+        return url && this.policy.refusal(url);
+    }
+
+    private throwIfBlocked(): void {
+        const refusal = this.takeBlocked();
+        if (refusal) throw new Error(refusal);
     }
 }

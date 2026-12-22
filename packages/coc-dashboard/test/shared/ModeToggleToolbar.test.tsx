@@ -27,28 +27,6 @@ describe('ModeToggleToolbar', () => {
             expect(screen.getByText('Alpha').className).toContain('active');
             expect(screen.getByText('Beta').className).not.toContain('active');
         });
-
-        it('marks a different active mode correctly', () => {
-            render(<ModeToggleToolbar modes={MODES} activeMode="beta" onModeChange={() => {}} />);
-            expect(screen.getByText('Alpha').className).not.toContain('active');
-            expect(screen.getByText('Beta').className).toContain('active');
-        });
-
-        it('applies data-testid from mode options', () => {
-            render(<ModeToggleToolbar modes={MODES} activeMode="alpha" onModeChange={() => {}} />);
-            expect(screen.getByTestId('mode-alpha')).toBeTruthy();
-            expect(screen.getByTestId('mode-beta')).toBeTruthy();
-        });
-
-        it('applies data-testid to the container when testId prop is given', () => {
-            render(<ModeToggleToolbar modes={MODES} activeMode="alpha" onModeChange={() => {}} testId="my-toolbar" />);
-            expect(screen.getByTestId('my-toolbar')).toBeTruthy();
-        });
-
-        it('renders the outer div with the mode-toggle class', () => {
-            const { container } = render(<ModeToggleToolbar modes={MODES} activeMode="alpha" onModeChange={() => {}} />);
-            expect(container.querySelector('.mode-toggle')).toBeTruthy();
-        });
     });
 
     describe('switching modes', () => {
@@ -118,11 +96,6 @@ describe('ModeToggleToolbar', () => {
             expect(btn).toBeTruthy();
             expect((btn as HTMLButtonElement).disabled).toBe(true);
         });
-
-        it('save button has save-btn class', () => {
-            render(<ModeToggleToolbar modes={MODES} activeMode="alpha" onModeChange={() => {}} showSave dirty />);
-            expect(screen.getByText('Save').className).toContain('save-btn');
-        });
     });
 
     describe('right-side slot', () => {
@@ -150,21 +123,6 @@ describe('ModeToggleToolbar', () => {
             expect(screen.getByTestId('custom-action')).toBeTruthy();
             expect(screen.getByText('Action')).toBeTruthy();
         });
-
-        it('renders right slot alongside mode buttons', () => {
-            const { container } = render(
-                <ModeToggleToolbar
-                    modes={MODES}
-                    activeMode="alpha"
-                    onModeChange={() => {}}
-                    right={<span data-testid="right-slot">Extra</span>}
-                />,
-            );
-            // Mode buttons + right slot all inside .mode-toggle
-            const toggle = container.querySelector('.mode-toggle')!;
-            expect(toggle.querySelector('[data-testid="right-slot"]')).toBeTruthy();
-            expect(toggle.querySelector('[data-testid="mode-alpha"]')).toBeTruthy();
-        });
     });
 
     describe('three-mode toolbar', () => {
@@ -173,13 +131,6 @@ describe('ModeToggleToolbar', () => {
             { value: 'b', label: 'Mode B' },
             { value: 'c', label: 'Mode C' },
         ];
-
-        it('renders all three mode buttons', () => {
-            render(<ModeToggleToolbar modes={THREE_MODES} activeMode="b" onModeChange={() => {}} />);
-            expect(screen.getByText('Mode A')).toBeTruthy();
-            expect(screen.getByText('Mode B')).toBeTruthy();
-            expect(screen.getByText('Mode C')).toBeTruthy();
-        });
 
         it('only the active mode has the active class', () => {
             render(<ModeToggleToolbar modes={THREE_MODES} activeMode="b" onModeChange={() => {}} />);

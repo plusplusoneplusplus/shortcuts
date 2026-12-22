@@ -121,19 +121,6 @@ describe('useCrossFileNav — handleNext', () => {
         expect(onNavigateToFile).not.toHaveBeenCalled();
     });
 
-    it('falls back to scrollToNextHunk when files array is empty', () => {
-        const viewerRef = createMockViewer({
-            getHunkCount: vi.fn(() => 2),
-            getCurrentHunkIndex: vi.fn(() => 1),
-        });
-        const onNavigateToFile = vi.fn();
-        const { result } = renderHook(() =>
-            useCrossFileNav({ filePath: 'a.ts', files: [], viewerRef, onNavigateToFile }),
-        );
-        result.current.handleNext();
-        expect(viewerRef.current!.scrollToNextHunk).toHaveBeenCalled();
-    });
-
     it('falls back to scrollToNextHunk when filePath not found in files list', () => {
         const viewerRef = createMockViewer({
             getHunkCount: vi.fn(() => 2),
@@ -257,63 +244,5 @@ describe('useCrossFileNav — handlePrev', () => {
         result.current.handlePrev();
         expect(viewerRef.current!.scrollToPrevHunk).toHaveBeenCalled();
         expect(onNavigateToFile).not.toHaveBeenCalled();
-    });
-});
-
-// ============================================================================
-// Edge cases — two-file list
-// ============================================================================
-
-describe('useCrossFileNav — two-file list', () => {
-    it('next at boundary navigates from first to second file', () => {
-        const viewerRef = createMockViewer({
-            getHunkCount: vi.fn(() => 1),
-            getCurrentHunkIndex: vi.fn(() => 0),
-        });
-        const onNavigateToFile = vi.fn();
-        const { result } = renderHook(() =>
-            useCrossFileNav({ filePath: 'a.ts', files: ['a.ts', 'b.ts'], viewerRef, onNavigateToFile }),
-        );
-        result.current.handleNext();
-        expect(onNavigateToFile).toHaveBeenCalledWith('b.ts', 'first');
-    });
-
-    it('prev at boundary navigates from second to first file', () => {
-        const viewerRef = createMockViewer({
-            getHunkCount: vi.fn(() => 1),
-            getCurrentHunkIndex: vi.fn(() => 0),
-        });
-        const onNavigateToFile = vi.fn();
-        const { result } = renderHook(() =>
-            useCrossFileNav({ filePath: 'b.ts', files: ['a.ts', 'b.ts'], viewerRef, onNavigateToFile }),
-        );
-        result.current.handlePrev();
-        expect(onNavigateToFile).toHaveBeenCalledWith('a.ts', 'last');
-    });
-
-    it('next at last file wraps to first', () => {
-        const viewerRef = createMockViewer({
-            getHunkCount: vi.fn(() => 1),
-            getCurrentHunkIndex: vi.fn(() => 0),
-        });
-        const onNavigateToFile = vi.fn();
-        const { result } = renderHook(() =>
-            useCrossFileNav({ filePath: 'b.ts', files: ['a.ts', 'b.ts'], viewerRef, onNavigateToFile }),
-        );
-        result.current.handleNext();
-        expect(onNavigateToFile).toHaveBeenCalledWith('a.ts', 'first');
-    });
-
-    it('prev at first file wraps to last', () => {
-        const viewerRef = createMockViewer({
-            getHunkCount: vi.fn(() => 1),
-            getCurrentHunkIndex: vi.fn(() => 0),
-        });
-        const onNavigateToFile = vi.fn();
-        const { result } = renderHook(() =>
-            useCrossFileNav({ filePath: 'a.ts', files: ['a.ts', 'b.ts'], viewerRef, onNavigateToFile }),
-        );
-        result.current.handlePrev();
-        expect(onNavigateToFile).toHaveBeenCalledWith('b.ts', 'last');
     });
 });

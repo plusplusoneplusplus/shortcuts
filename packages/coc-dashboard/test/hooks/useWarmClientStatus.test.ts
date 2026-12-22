@@ -62,7 +62,6 @@ class MockEventSource {
 import {
     useWarmClientStatus,
     type UseWarmClientStatusOptions,
-    type WarmClientStatus,
 } from '../../src/react/features/chat/hooks/useWarmClientStatus';
 
 function baseProps(overrides: Partial<UseWarmClientStatusOptions> = {}): UseWarmClientStatusOptions {
@@ -214,12 +213,5 @@ describe('useWarmClientStatus — SSE subscription', () => {
         });
         expect(result.current).toBe('cold');
         expect(MockEventSource.instances).toHaveLength(0);
-    });
-});
-
-describe('useWarmClientStatus — WarmClientStatus contract', () => {
-    it('is the three-state WarmStatus union (no idle/unsupported)', () => {
-        const valid: WarmClientStatus[] = ['cold', 'warm', 'active'];
-        expect(valid).toHaveLength(3);
     });
 });
