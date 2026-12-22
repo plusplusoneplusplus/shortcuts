@@ -3,7 +3,7 @@ import type { OwnerScriptRunner } from './owner-script-runner';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MCPServerConfig, Tool, ToolEvent } from '../../agents';
-import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
+import { CONFIG_FILE_NAME, resolveConfig } from '../../config';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
