@@ -1,6 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { AttachmentSchema, type Attachment } from '../gen/coc/v1/common_pb';
-import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
+import { limitPartToolOutput, limitToolOutputs, listedMessage } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -630,11 +630,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.pinnedOnly) {
                 const pinned = store.data.messages.filter(m => m.chatId === req.chatId && m.pinned)
                     .sort((a, b) => Number((b.pinnedAt?.seconds ?? 0n) - (a.pinnedAt?.seconds ?? 0n)));
-                return { messages: pinned.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: '' };
+                return { messages: pinned.map(m => withAttachmentRefs(listedMessage(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: '' };
             }
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
+            return { messages: items.reverse().map(m => withAttachmentRefs(listedMessage(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },
         getAttachment: (req) => {
             store.chat(req.chatId);
