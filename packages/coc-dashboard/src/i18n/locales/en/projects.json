@@ -715,5 +715,14 @@
     "countRepos_one": "{{count}} repo",
     "countRepos_other": "{{count}} repos",
     "remote": "Remote",
-    "readOnly": "read-only"
+    "readOnly": "read-only",
+    "scheduleFailed": "failed",
+    "scheduleActive": "active",
+    "schedulePaused": "paused",
+    "scheduleStopped": "stopped",
+    "scheduleRunning": "running",
+    "runFailedTime": "failed {{time}}",
+    "runMissedTime": "missed {{time}}",
+    "runRunningTime": "running {{time}}",
+    "runRanTime": "ran {{time}}"
 }

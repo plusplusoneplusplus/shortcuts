@@ -447,7 +447,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                         <p role="status" className="ar-teams-hint" data-testid="teams-notification-status">
                             {tr('admin.channelBridgeTrouterValue', { value: !status ? tr('admin.statusUnavailable') : status.enableTrouter
                                 ? status.notificationStatus?.state ?? tr('admin.statusUnavailable') : tr('admin.disabled') })}
-                            {status?.enableTrouter && ' · 60-second fallback reads'}
+                            {status?.enableTrouter && ` · ${tr('admin.fallbackReads')}`}
                         </p>
                         {status?.enableTrouter && status.notificationStatus?.error
                             && <p role="alert" className="ar-teams-warning">{status.notificationStatus.error.message}</p>}
@@ -466,7 +466,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                 {children}
             </section>
         <SettingsCard title={tr('admin.microsoftTeamsSetup')} description={tr('admin.signInChooseAChannelThen')}
-            badge="Global" data-testid="teams-connection-card">
+            badge={tr('admin.badgeGlobal')} data-testid="teams-connection-card">
             <div className="ar-teams">
                 <section className="ar-teams-section" aria-label={tr('admin.accountAndSignIn')}>
                     <h4><Tr k="admin.n1AccountSignIn" tags={{ span: <span className="ar-teams-step" aria-hidden="true" /> }} /></h4>
@@ -503,8 +503,8 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                     <p className="ar-teams-hint">{tr('admin.aMissingTeamOrChannelIs')}</p>
                     <div className="ar-teams-fields">
                         {([
-                            ['Team', teamName, setTeamName],
-                            ['Channel', channelName, setChannelName],
+                            [tr('admin.teamField'), teamName, setTeamName],
+                            [tr('admin.channelField'), channelName, setChannelName],
                             [tr('admin.botName'), botName, setBotName],
                         ] as const).map(([label, value, setter]) => (
                             <label key={label} className="ar-teams-field">{label}
@@ -590,7 +590,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                     <section className="ar-teams-history" aria-label={tr('admin.connectionAttempts')}>
                         {historyLoading && !history && <p role="status">{tr('admin.loadingConnectionHistory')}</p>}
                         {historyError && <p role="alert" className="ar-teams-error">
-                            {tr('admin.couldNotLoadConnectionHistoryHistoryError', { historyError })}{history && ' · Previous results are stale.'}
+                            {tr('admin.couldNotLoadConnectionHistoryHistoryError', { historyError })}{history && ` · ${tr('admin.previousResultsAreStale')}`}
                         </p>}
                         <details className="ar-teams-history-disclosure">
                             <summary>{tr('admin.connectionAttempts')}{' '}{history && <span className="ar-badge">{history.total}</span>}</summary>

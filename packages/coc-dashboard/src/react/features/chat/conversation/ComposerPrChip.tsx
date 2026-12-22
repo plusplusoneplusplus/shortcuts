@@ -195,7 +195,7 @@ function ReviewersBadge({ item }: { item: PrStatusCardItem }) {
                 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200'
                 : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]';
     const titleParts = [
-        `${summary.approvedCount}/${summary.total} reviewers approved`,
+        tr('chat.approvedOfTotalReviewersApproved', { approved: summary.approvedCount, total: summary.total }),
         summary.waitingCount > 0 ? tr('chat.waitingCountWaiting', { waitingCount: summary.waitingCount }) : '',
         summary.blockedCount > 0 ? tr('chat.blockedCountBlocked', { blockedCount: summary.blockedCount }) : '',
     ].filter(Boolean);
@@ -273,7 +273,7 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
         s.warning > 0 ? tr('chat.warningWarning', { warning: s.warning }) : '',
         s.pending > 0 ? tr('chat.pendingPending', { pending: s.pending }) : '',
     ].filter(Boolean).join(' · ');
-    const title = `${s.passing}/${s.total} checks passing${detail ? ` — ${detail}` : ''}`;
+    const title = `${tr('chat.passingOfTotalChecks', { passing: s.passing, total: s.total })}${detail ? ` — ${detail}` : ''}`;
 
     const baseClass = cn(
         'composer-pr-badge shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium',

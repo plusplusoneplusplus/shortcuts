@@ -55,18 +55,18 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
     const components = installed?.components ?? found;
     const groups = components ? componentGroups(components) : [];
     const update = installed ? updateLabel(installed) : null;
-    const facts = [plugin.author ? `By ${plugin.author}` : '', installed ? versionLabel(installed) : plugin.version ? versionLabel(plugin) : '', plugin.marketplace, plugin.category?.toLowerCase() ?? ''].filter(Boolean);
+    const facts = [plugin.author ? tr('admin.byAuthor', { author: plugin.author }) : '', installed ? versionLabel(installed) : plugin.version ? versionLabel(plugin) : '', plugin.marketplace, plugin.category?.toLowerCase() ?? ''].filter(Boolean);
 
     return (
         <Dialog open onClose={onClose} title={title} trapFocus className="max-w-[600px]" footer={
             <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="plugin-details-actions">
                 {installed && <>
                     <Button variant="ghost" size="md" className="mr-auto text-[#b42318] dark:text-[#f08080]" disabled={busy} onClick={() => onRemove(installed)} data-testid="plugin-remove">{tr('admin.remove')}</Button>
-                    {update && <Button loading={busy} onClick={() => { void act(() => api.update(id), `Updated ${title}`); }} data-testid="plugin-details-update">{update}</Button>}
+                    {update && <Button loading={busy} onClick={() => { void act(() => api.update(id), tr('admin.updatedName', { name: title })); }} data-testid="plugin-details-update">{update}</Button>}
                 </>}
                 {readable && <>
                     <Button variant="secondary" disabled={busy} onClick={onClose}>{tr('common.cancel')}</Button>
-                    <Button loading={busy} onClick={() => { void act(() => api.install(id), `Installed ${title}`); }} data-testid="plugin-details-install">{busy ? tr('admin.installing') : tr('admin.install')}</Button>
+                    <Button loading={busy} onClick={() => { void act(() => api.install(id), tr('admin.installedName', { name: title })); }} data-testid="plugin-details-install">{busy ? tr('admin.installing') : tr('admin.install')}</Button>
                 </>}
                 {!installed && !readable && <span className={cn('text-[13px]', MUTED)}>{tr('admin.coCInstallsPluginsFromGitHubOnly')}</span>}
             </div>
@@ -79,7 +79,7 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
                         {plugin.homepage && <a className="text-[13px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]" href={plugin.homepage} target="_blank" rel="noopener noreferrer" data-testid="plugin-homepage">{tr('admin.viewSourceOrWebsite')}</a>}
                     </div>
                     {installed && <Switch checked={on} label={tr('admin.titleOnForAllChats', { title })} data-testid="plugin-details-toggle"
-                        onChange={next => { void run(() => api.setEnabled(id, 'global', next ? null : false), `${title} turned ${next ? 'on' : 'off'}`); }} />}
+                        onChange={next => { void run(() => api.setEnabled(id, 'global', next ? null : false), tr(next ? 'admin.nameTurnedOn' : 'admin.nameTurnedOff', { name: title })); }} />}
                 </div>
                 {plugin.description && <p className="mb-0 mt-3 whitespace-pre-line text-sm">{plugin.description}</p>}
                 {(installed || readable) && (

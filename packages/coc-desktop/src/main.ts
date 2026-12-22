@@ -34,7 +34,7 @@ import { isBrowserEmbedder } from './browser-webview-guard';
 import { isNewAppWindowOpen, shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from './lifecycle';
 import { resolveIconPath, TRAY_ICON_FALLBACK_DATA_URL } from './app-icon';
 import { APP_NAME, buildAboutPanelOptions, readDesktopVersion } from './app-identity';
-import { detectElevation, elevationStatusLabel, type ElevationState } from './elevation';
+import { detectElevation, type ElevationState } from './elevation';
 import {
     checkForUpdate,
     getSkippedVersion,
@@ -58,6 +58,7 @@ import { launchWindowsUpdate } from './update-install-win';
 import { buildAppMenuTemplate, buildTrayMenuTemplate, DebugMenuHandlers } from './app-menu';
 import { attachFindBar, registerFindBarIpc } from './find-bar-host';
 import { registerNativeThemeIpc } from './native-theme';
+import { setupDesktopLanguage } from './desktop-language';
 import {
     MENU_COPY_HANDLED_CHANNEL,
     type MenuCopyDelegate,
@@ -80,6 +81,7 @@ import { createPopOutWindow, registerPopOutIpc } from './popout-window-host';
 import { confirmBrowserDemoQuit, disposeBrowserViews, registerBrowserViewIpc, registerBrowserEmbedder } from './browser-view-host';
 import { disposeExtensionCanvasIpc, registerExtensionCanvasIpc } from './extension-canvas-ipc';
 import { readMcpServerEnabled, writeMcpServerEnabled } from './mcp-server-menu';
+import { tr } from './i18n';
 
 // Brand the app identity before anything builds the menu / dock / About panel.
 // In dev (electron launched against this package) this fixes the menu-bar name,
@@ -284,10 +286,10 @@ function openAppWindow(url: string, servedUrl: string, opener: BrowserWindow): v
 function confirmDiscardPdfAnnotations(pdfWindow: BrowserWindow): boolean {
     return dialog.showMessageBoxSync(pdfWindow, {
         type: 'warning',
-        title: 'Unsaved PDF annotations',
-        message: 'This PDF has unsaved annotations.',
-        detail: 'Discard the changes and close this window?',
-        buttons: ['Discard changes and close', 'Keep open'],
+        title: tr('app.unsavedPdf'),
+        message: tr('app.unsavedPdfMessage'),
+        detail: tr('app.unsavedPdfDetail'),
+        buttons: [tr('app.discardAndClose'), tr('app.keepOpen')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -343,7 +345,7 @@ async function showServedSpa(url: string): Promise<void> {
             if (!shouldSurfaceLoadFailure(errorCode, isMainFrame)) {
                 return;
             }
-            showSplashError(`Could not load the CoC UI (${errorDescription}).`);
+            showSplashError(tr('app.couldNotLoadUi', { error: errorDescription }));
         },
     );
 
@@ -380,7 +382,7 @@ function runAgentPreflight(): void {
                 title: guidance.title,
                 message: guidance.summary,
                 detail: guidance.detail,
-                buttons: ['OK', 'Open install docs'],
+                buttons: [tr('app.ok'), tr('preflight.openDocs')],
                 defaultId: 0,
                 cancelId: 0,
                 noLink: true,
@@ -532,11 +534,11 @@ async function runUpdateCheck(auto: boolean): Promise<void> {
                 const upToDate = result.reason === 'up-to-date';
                 void dialog.showMessageBox({
                     type: upToDate ? 'info' : 'warning',
-                    title: upToDate ? 'You’re up to date' : 'Update Check Failed',
+                    title: upToDate ? tr('update.upToDate') : tr('update.checkFailed'),
                     message: upToDate
-                        ? `CoC ${app.getVersion()} is the latest version.`
-                        : 'Could not check for updates. Please try again later.',
-                    buttons: ['OK'],
+                        ? tr('update.latest', { version: app.getVersion() })
+                        : tr('update.checkFailedMessage'),
+                    buttons: [tr('app.ok')],
                     noLink: true,
                 });
             }
@@ -608,9 +610,16 @@ function createTray(): void {
     }
     tray = new Tray(icon);
     tray.setToolTip('CoC');
-    // "Check for Updates…" lives in the application menu now (see
-    // setupApplicationMenu); the tray keeps only show/hide/quit.
-    const menu = Menu.buildFromTemplate(
+    updateTrayMenu();
+    // A left-click on the tray toggles the window into view.
+    tray.on('click', () => focusMainWindow());
+}
+
+/**
+ * "Check for Updates…" lives in the application menu (see setupApplicationMenu); the tray keeps only show/hide/quit.
+ */
+function updateTrayMenu(): void {
+    tray?.setContextMenu(Menu.buildFromTemplate(
         buildTrayMenuTemplate({
             onShow: () => focusMainWindow(),
             onHide: () => {
@@ -620,10 +629,7 @@ function createTray(): void {
             },
             onQuit: () => app.quit(),
         }),
-    );
-    tray.setContextMenu(menu);
-    // A left-click on the tray toggles the window into view.
-    tray.on('click', () => focusMainWindow());
+    ));
 }
 
 /**
@@ -866,12 +872,10 @@ function submitIssueReport(title: string, description: string): void {
     if (result.overflow) {
         void dialog.showMessageBox({
             type: 'info',
-            title: 'Report an Issue',
-            message: 'Your description was too long to prefill.',
-            detail:
-                'The full report was copied to the clipboard. Paste it (Ctrl+V / Cmd+V) into ' +
-                "GitHub's issue body before submitting.",
-            buttons: ['OK'],
+            title: tr('report.title'),
+            message: tr('report.tooLong'),
+            detail: tr('report.tooLongDetail'),
+            buttons: [tr('app.ok')],
         });
     }
 }
@@ -897,7 +901,7 @@ function openReportIssueModal(): void {
         fullscreenable: false,
         show: false,
         backgroundColor: '#0d1117',
-        title: 'Report an Issue',
+        title: tr('report.title'),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -1068,13 +1072,8 @@ function setupScreenshotShortcut(): void {
     });
 }
 
-async function bootstrap(): Promise<void> {
-    // Fix 2: capture main-process + forked-server output to disk before anything
-    // else runs, so a terminal-less packaged launch is still diagnosable.
-    installDesktopFileLogging();
-
-    // Brand the native "About CoC" panel: CoC name, version, copyright and icon
-    // instead of the default Electron atom + Electron version.
+/** CoC name, version, copyright and icon instead of Electron's own atom and version. */
+function setupAboutPanel(): void {
     app.setAboutPanelOptions(
         buildAboutPanelOptions({
             version: readDesktopVersion(__dirname),
@@ -1084,10 +1083,23 @@ async function bootstrap(): Promise<void> {
             elevation: getElevation(),
         }),
     );
+}
+
+async function bootstrap(): Promise<void> {
+    // Fix 2: capture main-process + forked-server output to disk before anything
+    // else runs, so a terminal-less packaged launch is still diagnosable.
+    installDesktopFileLogging();
+
+    setupDesktopLanguage(defaultDataDir(), () => {
+        setupAboutPanel();
+        setupApplicationMenu();
+        updateTrayMenu();
+    });
+    setupAboutPanel();
 
     // Record the privilege level in the log too — elevation changes what the
     // forked server and agent CLIs can touch on disk, so it matters for triage.
-    process.stdout.write(`[coc-desktop] ${elevationStatusLabel(process.platform, getElevation())}\n`);
+    process.stdout.write(`[coc-desktop] elevation: ${getElevation()}\n`);
 
     // AC-01: install the native application menu (with "Check for Updates…")
     // before any window paints, so the menu bar is correct from first show.
@@ -1195,7 +1207,7 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[coc-desktop] failed to start CoC server: ${message}\n`);
-        showSplashError(`Failed to start the CoC server: ${message}`);
+        showSplashError(tr('app.failedToStartServer', { error: message }));
     }
 }
 

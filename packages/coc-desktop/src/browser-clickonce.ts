@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { tr } from './i18n';
 
 export interface BrowserApplicationRequest {
     kind: 'navigation' | 'new-window' | 'download';
@@ -26,18 +27,10 @@ export function isClickOnceRequest(request: BrowserApplicationRequest): boolean 
 
 export type ClickOnceResult = 'accepted' | 'cancelled' | 'stale' | 'disabled';
 
-const ACTIVATION_ERRORS = {
-    invalid: 'Invalid ClickOnce activation URL.',
-    unsupported: 'ClickOnce activation requires Windows x64.',
-    unavailable: 'ClickOnce activation helper is unavailable.',
-    failed: 'Windows rejected ClickOnce activation.',
-    missing: 'Windows ClickOnce support is not installed.',
-    unknown: 'ClickOnce activation failed; the outcome is unknown. Do not retry automatically.',
-    timeout: 'ClickOnce activation timed out; the outcome is unknown. Do not retry automatically.',
-} as const;
+type ActivationError = 'invalid' | 'unsupported' | 'unavailable' | 'failed' | 'missing' | 'unknown' | 'timeout';
 
 export class ClickOnceError extends Error {
-    constructor(reason: keyof typeof ACTIVATION_ERRORS) { super(ACTIVATION_ERRORS[reason]); }
+    constructor(reason: ActivationError) { super(tr(`clickOnce.${reason}`)); }
 }
 
 export interface ClickOncePolicy {
@@ -67,7 +60,7 @@ export function activateClickOnce(url: string, binary: () => string, platform = 
         catch { reject(new ClickOnceError('unavailable')); return; }
         let output = '';
         let settled = false;
-        const finish = (error?: keyof typeof ACTIVATION_ERRORS, result: 'accepted' | 'cancelled' = 'accepted') => {
+        const finish = (error?: ActivationError, result: 'accepted' | 'cancelled' = 'accepted') => {
             if (settled) { return; }
             settled = true;
             clearTimeout(timer);

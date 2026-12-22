@@ -135,7 +135,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
                     <Button variant="danger" data-testid="plugin-remove-confirm" onClick={async () => {
                         const target = removing;
                         setRemoving(null);
-                        if (await run(() => api.remove(target.id), `Removed ${pluginTitle(target)}`)) { closeDialog(); void refreshCatalog(); }
+                        if (await run(() => api.remove(target.id), tr('admin.removedName', { name: pluginTitle(target) }))) { closeDialog(); void refreshCatalog(); }
                     }}>{tr('common.remove')}</Button>
                 </>}>
                     {tr('admin.chatsStopUsingItAndIts')}
@@ -156,7 +156,7 @@ function InstallSourceDialog({ api, run, onInstalled, onClose }: { api: PluginsA
                 const value = source.trim();
                 if (!value || busy) return;
                 setBusy(true);
-                const ok = await run(() => api.install(value), `Installed ${value}`);
+                const ok = await run(() => api.install(value), tr('admin.installedName', { name: value }));
                 setBusy(false);
                 if (ok) onInstalled();
             }}>

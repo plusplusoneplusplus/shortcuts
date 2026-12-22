@@ -14,6 +14,8 @@
  *   - AC-04: the three-sink finish (clipboard + chat-attach + save-file).
  */
 
+import { tr } from './i18n';
+
 /**
  * AC-01: the default system-wide accelerator that starts the capture flow. A
  * single constant (no rebind UI yet — out of scope). `Shift+2` deliberately
@@ -210,10 +212,8 @@ export function resolveScreenCaptureAccess(
     }
     return {
         allowed: false,
-        message: 'CoC needs Screen Recording permission to capture your screen.',
-        detail:
-            'Grant CoC access under System Settings → Privacy & Security → Screen Recording, ' +
-            'then press the capture shortcut again.',
+        message: tr('screenshot.needsPermission'),
+        detail: tr('screenshot.grantAccess'),
         openSettings: true,
     };
 }
@@ -376,7 +376,7 @@ export function buildOverlayHtml(): string {
   <div id="screenshot-overlay-mask"></div>
   <div id="screenshot-overlay-selection"></div>
   <div id="screenshot-overlay-dimensions"></div>
-  <div id="screenshot-overlay-hint">Drag to select a region &middot; Esc to cancel</div>
+  <div id="screenshot-overlay-hint">${tr('screenshot.dragHint')}</div>
   <script>${buildOverlayPageScript()}</script>
 </body>
 </html>`;
@@ -942,20 +942,20 @@ export function buildAnnotationHtml(): string {
 </head>
 <body>
   <div id="annotate-toolbar">
-    <button id="annotate-tool-pen" class="tool active" title="Pen" aria-label="Pen">${ICON_PEN}</button>
-    <button id="annotate-tool-line" class="tool" title="Line" aria-label="Line">${ICON_LINE}</button>
-    <button id="annotate-tool-rect" class="tool" title="Rect" aria-label="Rect">${ICON_RECT}</button>
-    <button id="annotate-tool-arrow" class="tool" title="Arrow" aria-label="Arrow">${ICON_ARROW}</button>
+    <button id="annotate-tool-pen" class="tool active" title="${tr('screenshot.pen')}" aria-label="${tr('screenshot.pen')}">${ICON_PEN}</button>
+    <button id="annotate-tool-line" class="tool" title="${tr('screenshot.line')}" aria-label="${tr('screenshot.line')}">${ICON_LINE}</button>
+    <button id="annotate-tool-rect" class="tool" title="${tr('screenshot.rect')}" aria-label="${tr('screenshot.rect')}">${ICON_RECT}</button>
+    <button id="annotate-tool-arrow" class="tool" title="${tr('screenshot.arrow')}" aria-label="${tr('screenshot.arrow')}">${ICON_ARROW}</button>
     <span class="divider"></span>
     <span class="hint" aria-hidden="true">${ICON_COLOR}</span>
-    <input id="annotate-color" type="color" value="#ff3b30" title="Colour" aria-label="Colour">
+    <input id="annotate-color" type="color" value="#ff3b30" title="${tr('screenshot.color')}" aria-label="${tr('screenshot.color')}">
     <span class="hint" aria-hidden="true">${ICON_WIDTH}</span>
-    <input id="annotate-width" type="range" min="1" max="24" value="4" title="Stroke width" aria-label="Stroke width">
-    <button id="annotate-undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">${ICON_UNDO}</button>
+    <input id="annotate-width" type="range" min="1" max="24" value="4" title="${tr('screenshot.strokeWidth')}" aria-label="${tr('screenshot.strokeWidth')}">
+    <button id="annotate-undo" title="${tr('screenshot.undoKey')}" aria-label="${tr('screenshot.undo')}">${ICON_UNDO}</button>
     <span class="divider"></span>
-    <button id="annotate-save" title="Save as PNG…" aria-label="Save as PNG">${ICON_SAVE}</button>
-    <button id="annotate-cancel" title="Cancel (Esc)">Cancel</button>
-    <button id="annotate-done">Done</button>
+    <button id="annotate-save" title="${tr('screenshot.savePngMore')}" aria-label="${tr('screenshot.savePng')}">${ICON_SAVE}</button>
+    <button id="annotate-cancel" title="${tr('screenshot.cancelKey')}">${tr('app.cancel')}</button>
+    <button id="annotate-done">${tr('screenshot.done')}</button>
   </div>
   <div id="annotate-stage">
     <canvas id="annotate-canvas" width="1" height="1"></canvas>

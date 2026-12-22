@@ -251,5 +251,6 @@
     "queuedQueued": "{{queued}} 个排队中",
     "theRemoteServer": "远程服务器",
     "countTotal": "（共 {{count}} 个）",
-    "chatsWillKeepRunning_other": "{{parts}}的对话将继续运行"
+    "chatsWillKeepRunning_other": "{{parts}}的对话将继续运行",
+    "remoteLower": "远程"
 }
