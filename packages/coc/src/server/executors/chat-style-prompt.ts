@@ -1,4 +1,5 @@
 import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-native';
 import { hasCompactionSince } from './conversation-context-invalidation';
@@ -159,6 +160,18 @@ export function shouldInjectChatStyle(
     const throughIndex = turns.findIndex(turn => turn.turnIndex === context.throughTurnIndex);
     if (throughIndex < index) return true;
     return hasCompactionSince(turns, throughIndex, context.injectedAt, process?.metadata?.compaction);
+}
+
+/**
+ * Records the applied style without failing a chat that already has its reply.
+ * An unrecorded style only repeats its block on the next message.
+ */
+export async function recordChatStyle(...args: Parameters<typeof persistChatStyleOnUserTurn>): Promise<void> {
+    try {
+        await persistChatStyleOnUserTurn(...args);
+    } catch (err) {
+        getLogger().warn(LogCategory.AI, `[ChatStyle] Failed to record the style for ${args[1]}: ${err instanceof Error ? err.message : String(err)}`);
+    }
 }
 
 /** The executor records only the style it applies to the exact accepted user turn. */

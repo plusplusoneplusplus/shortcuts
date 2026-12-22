@@ -5,7 +5,6 @@ import * as path from 'path';
 import type { Tool, ToolEvent } from '../../../src/agents';
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 import type { LlmToolApprovalRecord } from '../../../src/server/executors/llm-tool-approval-gate';
 
 const WS = 'ws-script';
@@ -30,8 +29,7 @@ describe('run_tool_script in buildChatToolBundle', () => {
             processId: 'proc-1',
             followUpSuggestions: { enabled: true, count: 3 },
             askUser: { enabled: true, deps: { emitQuestions: vi.fn(async () => {}), computeTurnIndex: () => 1, isInteractive: () => false } },
-            toolScriptingEnabled: true,
-            canvasToolsEnabled: false,
+            includeCanvasTools: false,
             kustoToolsEnabled: false,
             systemOneToolEnabled: false,
             ...overrides,
@@ -42,21 +40,9 @@ describe('run_tool_script in buildChatToolBundle', () => {
     const scriptTool = (bundle: { tools: Tool<any>[] }) => bundle.tools.find(t => t.name === 'run_tool_script');
     const invocation = { sessionId: 's', toolCallId: 'script-call', toolName: 'run_tool_script', arguments: {} };
 
-    it('is offered unless the admin flag is off', () => {
+    it('is offered with and without a data directory', () => {
         expect(names(build())).toContain('run_tool_script');
-        expect(names(build({ toolScriptingEnabled: false }))).not.toContain('run_tool_script');
-    });
-
-    it('reads the admin flag from config on every build, defaulting on', () => {
-        const configPath = path.join(tmpDir, CONFIG_FILE_NAME);
-        expect(names(build({ toolScriptingEnabled: undefined }))).toContain('run_tool_script');
-        expect(names(build({ toolScriptingEnabled: undefined, dataDir: undefined }))).toContain('run_tool_script');
-        fs.writeFileSync(configPath, 'features:\n  toolScripting: false\n');
-        expect(names(build({ toolScriptingEnabled: undefined }))).not.toContain('run_tool_script');
-        fs.writeFileSync(configPath, 'features:\n  toolScripting: true\n');
-        expect(names(build({ toolScriptingEnabled: undefined }))).toContain('run_tool_script');
-        fs.writeFileSync(configPath, 'features:\n  toolScripting: false\n');
-        expect(names(build({ toolScriptingEnabled: undefined }))).not.toContain('run_tool_script');
+        expect(names(build({ dataDir: undefined }))).toContain('run_tool_script');
     });
 
     it('is hidden when disabled per repo or excluded by context', () => {

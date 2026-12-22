@@ -2,7 +2,7 @@ import '../../language-servers/fileIdentityMock';
 // @vitest-environment jsdom
 /**
  * AC-03 (keyboard): Ctrl+Tab / Ctrl+Shift+Tab MRU cycling and scoped Ctrl/Cmd+W
- * in ExplorerPanel, behind `features.explorerEditorTabs`.
+ * in ExplorerPanel.
  *
  * Two properties matter here beyond "the key does the thing":
  *  - a held Ctrl walks *further* down the MRU on every Tab instead of
@@ -36,7 +36,6 @@ import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explor
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -93,12 +92,10 @@ beforeEach(() => {
     treeSpy.mockResolvedValue({ entries: ROOT_ENTRIES });
     searchSpy.mockReset();
     searchSpy.mockResolvedValue({ results: [] });
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — Ctrl+Tab MRU cycling', () => {
@@ -352,30 +349,6 @@ describe('ExplorerPanel — scoped Ctrl/Cmd+W', () => {
         const event = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true, cancelable: true });
         document.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(false);
-        expect(openTabIds()).toEqual([]);
-    });
-});
-
-describe('ExplorerPanel — tab keys with the flag off', () => {
-    beforeEach(() => {
-        applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
-    });
-
-    it('ignores Ctrl+W and Ctrl+Tab entirely', async () => {
-        render(<ExplorerPanel workspaceId="ws-keys" mode="editor" />);
-        await waitFor(() => expect(screen.getByTestId('tree-node-a.ts')).toBeInTheDocument());
-        fireEvent.click(screen.getByTestId('tree-node-a.ts'));
-        await waitFor(() => expect(screen.getByTestId('mock-preview-a.ts')).toBeInTheDocument());
-        screen.getByTestId('explorer-view-tree').focus();
-
-        const closeEvent = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true, cancelable: true });
-        document.dispatchEvent(closeEvent);
-        const cycleEvent = new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, bubbles: true, cancelable: true });
-        document.dispatchEvent(cycleEvent);
-
-        expect(closeEvent.defaultPrevented).toBe(false);
-        expect(cycleEvent.defaultPrevented).toBe(false);
-        expect(screen.getByTestId('mock-preview-a.ts')).toBeInTheDocument();
         expect(openTabIds()).toEqual([]);
     });
 });

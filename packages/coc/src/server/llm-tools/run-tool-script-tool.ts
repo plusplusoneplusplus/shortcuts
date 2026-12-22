@@ -8,8 +8,6 @@
  * enabled for this repo and mode, and gated tools still ask the user. The
  * engine (worker, budget, depth, abort) lives in coc's agent
  * `runToolScript`; this file only adapts it to a CoC tool.
- *
- * Gated by the `features.toolScripting` admin flag at the addon level.
  */
 
 import {

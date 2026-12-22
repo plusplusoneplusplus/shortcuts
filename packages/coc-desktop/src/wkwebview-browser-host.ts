@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { BrowserHostError, type BrowserEngineHost, type BrowserEventSink, type BrowserHostedView, type BrowserSiteFacts, type BrowserViewRequest } from './browser-host-contract';
 import type { BrowserImportCookie } from './browser-cookie-import';
+import { wkSiteCookies, type WkSiteCookies } from './browser-sign-in-share';
 import { downloadSource, type BrowserDownloadStore } from './browser-downloads';
 import { loadBrowserFavicon } from './browser-favicon';
 import { validateBrowserUrl, type BrowserAvailability, type BrowserSiteCertificate, type BrowserViewState } from './browser-view-policy';
@@ -232,6 +233,7 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
             },
             // Every view shares the profile's data store, so a tab import is a profile import.
             importCookies: cookies => this.importCookies(cookies),
+            siteCookies: async site => wkSiteCookies(await this.process.request('site-cookies', { url: `https://${site}/` }) as WkSiteCookies),
             // WebKit fails invalid certificates without offering to proceed (no challenge handler).
             siteFacts: async url => {
                 const facts: BrowserSiteFacts = { rejectsInvalidCertificates: true, certificateError: false };

@@ -159,11 +159,13 @@ describe('browser tab descriptors', () => {
         });
     });
 
-    it('stays visible across chat switches', () => {
+    it('shows only with the chat that opened it, or everywhere when opened with no chat', () => {
         const state = openTab(EMPTY_UNIFIED_PANEL, browserOpenInput(context, 'https://example.com/'));
         expect(visibleTabs(state, 'chat-1')).toHaveLength(1);
-        expect(visibleTabs(state, 'chat-2')).toHaveLength(1);
-        expect(visibleTabs(state, null)).toHaveLength(1);
+        expect(visibleTabs(state, 'chat-2')).toHaveLength(0);
+        const global = openTab(EMPTY_UNIFIED_PANEL, browserOpenInput({ ...context, chatId: null }, 'https://example.com/'));
+        expect(visibleTabs(global, 'chat-2')).toHaveLength(1);
+        expect(visibleTabs(global, null)).toHaveLength(1);
     });
 
     it('is never persisted, and neither is its selection', () => {

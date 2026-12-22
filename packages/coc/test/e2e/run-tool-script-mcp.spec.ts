@@ -1,5 +1,5 @@
 /**
- * run_tool_script MCP access (features.toolScriptingMcp): the mock AI calls the
+ * run_tool_script MCP access: the mock AI calls the
  * real run_tool_script handler, whose script reaches a fake stdio MCP server
  * through tools.mcp_list_tools / tools.mcp_call. The nested MCP calls must
  * render as child cards under the run_tool_script card.
@@ -42,7 +42,7 @@ test.describe('run_tool_script MCP calls', () => {
         serverUrl, dataDir, mockAI, page,
     }) => {
         fs.writeFileSync(path.join(dataDir, 'config.yaml'),
-            E2E_SERVER_CONFIG_YAML.replace('features:\n', 'features:\n  toolScripting: true\n  toolScriptingMcp: true\n'));
+            E2E_SERVER_CONFIG_YAML);
 
         const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-script-mcp-'));
         try {

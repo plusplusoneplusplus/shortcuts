@@ -74,8 +74,8 @@ afterEach(() => {
 });
 
 describe('canvasEventTabInput', () => {
-    it('opens Copilot extension events through the usual tab path independently of canvas.enabled', () => {
-        Object.assign(window, { __DASHBOARD_CONFIG__: { canvasEnabled: false, canvasExtensionsEnabled: true } });
+    it('opens Copilot extension events through the usual tab path', () => {
+        Object.assign(window, { __DASHBOARD_CONFIG__: { canvasExtensionsEnabled: true } });
         try {
             const tabId = routeUnifiedCanvasUpdate(args({ event: { ...event(), canvasType: 'copilot-extension' } }));
             expect(tabId).toBeTruthy();

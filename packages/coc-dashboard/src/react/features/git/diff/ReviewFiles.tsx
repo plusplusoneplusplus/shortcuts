@@ -10,7 +10,6 @@ import type { GitFileContextDragPayload } from '../../chat/sessionContextDrag';
 import { buildFileTree, type FileTreeNode } from './reviewFileTree';
 import { ContextMenu, type ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { ReviewContentSearchPanel, type ReviewContentSearchPanelProps } from './ReviewContentSearchPanel';
-import { useDiffContentSearchEnabled } from '../../../hooks/feature-flags/useDiffContentSearchEnabled';
 import { useReviewContentSearchShortcut } from './useReviewContentSearchShortcut';
 import './git-file-review.css';
 
@@ -69,8 +68,7 @@ function statusOptions(suffix: '' | ':unviewed') {
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
     identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu }: ReviewFilesProps) {
-    const contentSearchEnabled = useDiffContentSearchEnabled();
-    const canSearch = contentSearchEnabled && !!contentSearch;
+    const canSearch = !!contentSearch;
     const [navigatorMode, setNavigatorMode] = useState<'files' | 'search'>('files');
     const searching = canSearch && navigatorMode === 'search';
     const contentSearchRef = useRef<HTMLInputElement>(null);

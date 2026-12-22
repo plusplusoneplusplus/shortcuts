@@ -17,7 +17,6 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import { PrFilesPanel } from '../../../../src/react/features/pull-requests/PrFilesPanel';
 import { parseDiffFileList } from '../../../../src/react/features/git/diff';
 import type { DiffSource } from '../../../../src/react/features/git/diff/diffSource';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import { ReviewContentSearchController } from '../../../../src/react/features/git/diff/reviewContentSearchController';
 
 const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
@@ -89,7 +88,7 @@ beforeEach(() => {
     });
     putReviewProgressMock.mockResolvedValue(undefined);
 });
-afterEach(() => { cleanup(); act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: false })); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 function fileRows() {
     return Array.from(screen.getByRole('complementary', { name: 'Changed files' }).querySelectorAll<HTMLElement>('[data-file-path]'));
@@ -104,9 +103,7 @@ describe('PrFilesPanel — desktop adopts the shared FileDiffPanel', () => {
         }));
         const source = { ...makeSource(), fetchFileContent: load };
         render(<PrFilesPanel files={parsedFiles} diffText={diffText} workspaceId="ws-1" diffSource={source} isMobile={isMobile} />);
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
         expect(load).not.toHaveBeenCalled();
-        act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: true }));
         fireEvent.change(screen.getByLabelText('Search changed files by name or path'), { target: { value: 'absent' } });
         fireEvent.click(screen.getByRole('button', { name: 'Search review contents' }));
         fireEvent.change(screen.getByTestId('review-content-search-input'), { target: { value: 'target' } });
@@ -128,7 +125,6 @@ describe('PrFilesPanel — desktop adopts the shared FileDiffPanel', () => {
     });
 
     it.each(['head', 'base', 'endpoint', 'refresh'] as const)('revokes loaded content when the PR %s changes', async change => {
-        act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: true }));
         const load = vi.fn(async () => ({
             path: 'one.ts', fileName: 'one.ts', language: 'typescript', binary: false, tooLarge: false,
             base: { exists: true, ref: 'base', content: 'target' }, head: { exists: true, ref: 'head', content: 'target' },

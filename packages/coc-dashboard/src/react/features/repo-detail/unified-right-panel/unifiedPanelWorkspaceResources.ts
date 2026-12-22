@@ -61,7 +61,7 @@ export function panelNotesInput(owner: PanelWorkspaceResourceOwner, notePath?: s
 
 /** The panel workspace's `coc://settings` web tab. */
 export function panelSettingsInput(owner: PanelWorkspaceResourceOwner): OpenUnifiedTabInput {
-    return browserOpenInput({ ownerWorkspaceId: owner.workspaceId, ownerRoutingRef: owner.routingRef, chatId: owner.chatId }, 'coc://settings');
+    return browserOpenInput({ ownerWorkspaceId: owner.workspaceId, ownerRoutingRef: owner.routingRef, chatId: owner.chatId, browserChatId: null }, 'coc://settings');
 }
 
 /** The panel workspace's `coc://git` page, optionally deep-linked to a member and/or view. */

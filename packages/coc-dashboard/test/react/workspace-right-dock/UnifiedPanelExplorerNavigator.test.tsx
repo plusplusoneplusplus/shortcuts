@@ -61,7 +61,6 @@ import { clearUnifiedTreeState, writeUnifiedTreeState } from '../../../src/react
 import { unifiedTabId } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { clearExplorerTreeCache } from '../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../src/react/features/repo-detail/explorer/explorerStateStore';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { TreeEntry } from '../../../src/react/features/repo-detail/explorer/types';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 
@@ -141,7 +140,6 @@ afterEach(() => {
     cleanup();
     clearUnifiedPanelState();
     clearUnifiedTreeState();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('unified panel — the tree column as a navigator', () => {
@@ -211,7 +209,6 @@ describe('unified panel — the tree column as a navigator', () => {
     });
 
     it('mounts no editor of its own, so the panel shows one tab strip even with Explorer tabs on', async () => {
-        applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
         await renderWithExplorer();
 
         expect(screen.queryByTestId('explorer-preview-pane')).not.toBeInTheDocument();

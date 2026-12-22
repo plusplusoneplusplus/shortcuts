@@ -6,8 +6,8 @@ import { describe, it, expect } from 'vitest';
 import { parseSlashCommands, getSlashCommandContext, isMetaCommand, META_COMMANDS, getActiveMetaCommands, getFileMentionContext } from '../../src/react/features/chat/slash-command-parser';
 
 const AVAILABLE_SKILLS = ['impl', 'go-deep', 'draft', 'pipeline-generator', 'review'];
-const ALL_FEATURES = { cronEnabled: true, canvasEnabled: true };
-const NO_FEATURES = { cronEnabled: false, canvasEnabled: false };
+const ALL_FEATURES = { cronEnabled: true };
+const NO_FEATURES = { cronEnabled: false };
 
 // ============================================================================
 // parseSlashCommands
@@ -393,11 +393,10 @@ describe('getActiveMetaCommands', () => {
         expect(getActiveMetaCommands(ALL_FEATURES)).toContain('model');
     });
 
-    it('gates /artifact and /canvas on the canvas feature', async () => {
+    it('always offers /artifact and /canvas', async () => {
         const { getActiveMetaCommands, parseSlashCommands } = await import('../../src/react/features/chat/slash-command-parser');
         expect(getActiveMetaCommands(ALL_FEATURES)).toEqual(expect.arrayContaining(['artifact', 'canvas']));
-        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('artifact');
-        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('canvas');
+        expect(getActiveMetaCommands(NO_FEATURES)).toEqual(expect.arrayContaining(['artifact', 'canvas']));
         const parsed = parseSlashCommands('/artifact write a plan', [], getActiveMetaCommands(ALL_FEATURES));
         expect(parsed).toMatchObject({ metaCommands: ['artifact'], prompt: 'write a plan' });
     });
@@ -440,15 +439,6 @@ describe('parseSlashCommands — /canvas meta-command', () => {
         expect(result.prompt).toBe('write a rollout plan');
     });
 
-    it('leaves /canvas as ordinary prompt text when canvas is disabled', () => {
-        const result = parseSlashCommands(
-            '/canvas write a rollout plan',
-            [],
-            getActiveMetaCommands({ cronEnabled: true, canvasEnabled: false }),
-        );
-        expect(result.metaCommands).not.toContain('canvas');
-        expect(result.prompt).toBe('/canvas write a rollout plan');
-    });
 });
 
 // ============================================================================

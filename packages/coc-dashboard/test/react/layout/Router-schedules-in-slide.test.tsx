@@ -1,14 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * AC-04 routing — schedules-in-Scheduled-slide flag changes how
- * `#repos/{id}/schedules/...` deep-links route.
- *
- * Flag OFF (default): schedule routes select the standalone `schedules`
- * sub-tab, exactly as today. Flag ON: schedule routes keep the chat surface
- * mounted (SET_REPO_SUB_TAB → chats/activity) so RepoChatTab can host the
- * schedule detail/editor in its main pane; the selected schedule id is still
- * dispatched. The `/schedules/new` create route carries no selected id.
+ * `#repos/{id}/schedules/...` deep-links keep the chat surface mounted (SET_REPO_SUB_TAB → chats/activity) so
+ * RepoChatTab can host the schedule detail/editor in its main pane; the selected schedule id is still dispatched. The
+ * `/schedules/new` create route carries no selected id.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -17,12 +12,6 @@ import { Router } from '../../../src/react/layout/Router';
 import type { DashboardTab } from '../../../src/react/types/dashboard';
 
 
-const { flag } = vi.hoisted(() => ({ flag: { enabled: false } }));
-
-vi.mock('../../../src/react/utils/config', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return { ...actual, isSchedulesInScheduledSlideEnabled: () => flag.enabled };
-});
 
 const mockDispatch = vi.fn();
 const mockQueueDispatch = vi.fn();
@@ -85,7 +74,6 @@ beforeEach(() => {
     };
     mockDispatch.mockReset();
     mockQueueDispatch.mockReset();
-    flag.enabled = false;
     window.location.hash = '';
 });
 
@@ -98,18 +86,7 @@ function dispatched() {
     return mockDispatch.mock.calls.map(([action]) => action);
 }
 
-describe('Router — schedules deep-links, flag OFF (default)', () => {
-    it('selects the standalone schedules sub-tab and the schedule id', () => {
-        window.location.hash = '#repos/feature-repo/schedules/sched-1';
-        render(<Router />);
-        const actions = dispatched();
-        expect(actions).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'schedules' });
-        expect(actions).toContainEqual({ type: 'SET_SELECTED_SCHEDULE', id: 'sched-1' });
-    });
-});
-
-describe('Router — schedules deep-links, flag ON', () => {
-    beforeEach(() => { flag.enabled = true; });
+describe('Router — schedules deep-links', () => {
 
     it('keeps the chat surface mounted (no schedules sub-tab) and still selects the schedule', () => {
         window.location.hash = '#repos/feature-repo/schedules/sched-1';

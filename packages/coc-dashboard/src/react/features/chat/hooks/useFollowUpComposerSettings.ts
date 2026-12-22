@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocClient } from '../../../api/coc-client';
 import { chatRpc } from '../../../api/chatRpc';
-import { useChatProviderSwitchingEnabled } from '../../../hooks/feature-flags/useChatProviderSwitchingEnabled';
-import { useChatStyleSelectorEnabled } from '../../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { useAgentProviders } from '../../../hooks/useAgentProviders';
 import { useModels, type ModelInfo } from '../../../hooks/useModels';
 import { useProviderEffortTiers, type EffortTierKey } from '../../../hooks/useProviderEffortTiers';
@@ -26,8 +24,6 @@ export interface FollowUpComposerSettingsOptions {
     workspaceId?: string;
     /** The server that owns the chat; undefined for this page's own. */
     owningServerBaseUrl?: string;
-    /** The server whose Style setting applies. */
-    styleServerBaseUrl?: string;
     /** False until the messages are in: the provider lists wait for them. */
     providerDetailsReady: boolean;
     conversationProvider: ChatProvider;
@@ -37,7 +33,7 @@ export interface FollowUpComposerSettingsOptions {
 }
 
 export function useFollowUpComposerSettings({
-    client, taskId, processId, workspaceId, owningServerBaseUrl, styleServerBaseUrl, providerDetailsReady,
+    client, taskId, processId, workspaceId, owningServerBaseUrl, providerDetailsReady,
     conversationProvider, sessionModel, processDetails, setProcessDetails,
 }: FollowUpComposerSettingsOptions) {
     const [effortOverride, setEffortOverride] = useState<EffortLevel | null>(null);
@@ -100,14 +96,6 @@ export function useFollowUpComposerSettings({
         setEffortOverride(restored?.effort ?? null);
         if (restored?.tier) setSelectedFollowUpEffortTier(restored.tier);
     }, [composerProvider, conversationProvider, effortOverride, modelCommand.modelOverride, modelCommand.setModelOverride, selectedFollowUpEffortTier]);
-
-    // Resolve the Style flag from the server that owns this process, so a remote
-    // conversation follows its own server's setting, not the local one's.
-    const chatStyleSelectorEnabled = useChatStyleSelectorEnabled(styleServerBaseUrl);
-    const chatProviderSwitchingEnabled = useChatProviderSwitchingEnabled(owningServerBaseUrl);
-    useEffect(() => {
-        if (!chatProviderSwitchingEnabled) setPendingProvider(null);
-    }, [chatProviderSwitchingEnabled]);
 
     useEffect(() => {
         setPendingProvider(null);
@@ -292,12 +280,11 @@ export function useFollowUpComposerSettings({
     return {
         pendingProvider,
         setPendingProvider,
-        chatProviderSwitchingEnabled,
         activeProviderModels,
         /** What a follow-up is sent with, after tiers and overrides. */
         modelOverride: effectiveFollowUpModelOverride,
         effort: effectiveFollowUpEffort,
-        chatStyle: chatStyleSelectorEnabled ? followUpChatStyle : undefined,
+        chatStyle: followUpChatStyle,
         /** The settings' part of FollowUpInputArea's props. */
         composerProps: {
             modelCommand,
@@ -318,8 +305,8 @@ export function useFollowUpComposerSettings({
             customModelEffort: activeFollowUpCustom,
             onCustomModelEffortChange: handleFollowUpCustomModelEffortChange,
             customModels: pickableModels,
-            chatStyle: chatStyleSelectorEnabled ? followUpChatStyle : undefined,
-            onChatStyleChange: chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined,
+            chatStyle: followUpChatStyle,
+            onChatStyleChange: handleFollowUpChatStyleChange,
         },
     };
 }

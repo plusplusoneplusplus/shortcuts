@@ -3,6 +3,7 @@ import type { BrowserImportCookie } from './browser-cookie-import';
 import type { HtmlPageBounds } from './html-page-policy';
 import type { BrowserApplicationRequest } from './browser-clickonce';
 import type { BrowserAnnotationView, BrowserCdpEventListener, BrowserControl } from '@plusplusoneplusplus/coc/browser-control';
+import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 export type { BrowserCdpEventListener } from '@plusplusoneplusplus/coc/browser-control';
 
 /** Main-process-only events required by the bounded frame registry. */
@@ -88,6 +89,8 @@ export interface BrowserHostedView {
     readonly partition?: string;
     adopt?(guestId: number): void | Promise<void>;
     importCookies?(cookies: BrowserImportCookie[]): Promise<void>;
+    /** Engines without CDP: a site's cookies with their values, only after the user agreed to share them. */
+    siteCookies?(site: string): Promise<BrowserStreamCookie[]>;
     /** URL views only. Counts cookies for `committedUrl` when given; never returns names or values. */
     siteFacts?(committedUrl?: string): Promise<BrowserSiteFacts>;
     snapshot(): BrowserViewState;

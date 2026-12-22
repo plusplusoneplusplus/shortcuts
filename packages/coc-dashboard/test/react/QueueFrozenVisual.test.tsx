@@ -65,7 +65,6 @@ vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
 vi.mock('../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isChatFoldersEnabled: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,

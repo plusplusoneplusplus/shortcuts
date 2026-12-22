@@ -40,7 +40,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => flags.enabled,
-    isDiffContentSearchEnabled: () => false,
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => {

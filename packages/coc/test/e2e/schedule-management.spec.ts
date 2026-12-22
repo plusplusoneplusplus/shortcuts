@@ -12,7 +12,7 @@
 
 import { type Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, updateServerSettings, patchUserSettings } from './fixtures/seed';
+import { seedProcess, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { request, seedSchedule } from './fixtures/schedule-seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
@@ -20,28 +20,24 @@ import { gotoWorkspace } from './fixtures/remote-shell';
 // Helpers
 // ────────────────────────────────────────────────────────────────────────────
 
-async function disableSchedulesInScheduledSlide(serverUrl: string): Promise<void> {
-    const res = await updateServerSettings(serverUrl, { 'features.schedulesInScheduledSlide': false });
-    if (res.status !== 200) {
-        throw new Error(`Failed to disable schedules-in-slide feature: ${res.status} ${res.body}`);
-    }
-}
-
-/** Navigate to the Schedules sub-tab of the sole workspace in the sidebar. */
+/** Open the chat list's Scheduled slide, where schedules live. */
 async function navigateToSchedules(page: Page, serverUrl: string, workspaceId: string): Promise<void> {
-    await disableSchedulesInScheduledSlide(serverUrl);
     // Pre-dismiss the welcome modal AND concept tour so neither blocks pointer events.
     await patchUserSettings(serverUrl, {
         hasSeenWelcome: true,
         onboardingProgress: { hasCompletedTour: true, dismissed: true },
     });
-    await gotoWorkspace(page, serverUrl, workspaceId, 'schedules');
-    await expect(page.locator('button[data-subtab="schedules"]')).toHaveAttribute('data-active', 'true');
+    // The chat list shows its scope tabs once it has a chat.
+    await seedProcess(serverUrl, `${workspaceId}-chat`, { workspaceId, status: 'completed', type: 'chat' });
+    await gotoWorkspace(page, serverUrl, workspaceId);
+    await page.getByTestId('activity-scope-tab-loops').click();
+    await expect(page.getByTestId('scheduled-slide-schedules-loading')).toHaveCount(0);
+    await expect(page.getByTestId('scheduled-slide-schedules')).toBeVisible();
 }
 
 /** Click a schedule item in the list and wait for the detail panel to appear. */
 async function clickScheduleItem(page: Page, name: string): Promise<void> {
-    await page.locator(`.repo-schedule-item:has-text("${name}")`).first().click();
+    await page.locator(`[data-testid="scheduled-slide-schedule-row"]:has-text("${name}")`).first().click();
     await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible({ timeout: 8_000 });
 }
 
@@ -358,12 +354,12 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
 
         // Schedule item should disappear from the list
         await expect(
-            page.locator('.repo-schedule-item:has-text("Delete UI Test")'),
+            page.locator('[data-testid="scheduled-slide-schedule-row"]:has-text("Delete UI Test")'),
         ).toHaveCount(0, { timeout: 8_000 });
 
         // Empty-state element visible in the user-schedules section
         await expect(
-            page.locator('[data-testid="user-schedules-dropzone"]'),
+            page.locator('[data-testid="scheduled-slide-schedules-empty"]'),
         ).toBeVisible({ timeout: 5_000 });
     });
 
@@ -385,7 +381,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
 
         // Schedule should still be in the list
         await expect(
-            page.locator('.repo-schedule-item:has-text("Dismiss Delete Test")'),
+            page.locator('[data-testid="scheduled-slide-schedule-row"]:has-text("Dismiss Delete Test")'),
         ).toHaveCount(1, { timeout: 5_000 });
     });
 

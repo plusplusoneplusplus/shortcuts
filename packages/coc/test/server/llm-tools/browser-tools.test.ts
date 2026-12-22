@@ -86,16 +86,6 @@ describe('compact browser tool', () => {
         expect(inventory.textResultForLlm).toContain('origin "opaque"');
         expect(inventory.textResultForLlm).not.toContain('e2 button');
     });
-    it('rechecks frame policy before publishing or updating the snapshot baseline', async () => {
-        let enabled = true;
-        const execute = vi.fn<BrowserControlRuntime['execute']>(async () => {
-            enabled = false;
-            return frameResult();
-        });
-        const runtime = { getEnabled: () => true, getFramesEnabled: () => enabled, execute };
-        const tool = createBrowserTool({ workspaceId: 'w', processId: 'p', runtime, stateStore: new BrowserToolStateStore(dataDir) });
-        expect((await tool.handler({ action: 'snapshot' }) as ToolResultObject).error).toBe('Browser frame policy changed during command');
-    });
     it('reserves closing markers and explicit incompleteness within the snapshot cap', () => {
         const result = frameResult();
         result.elements = Array.from({ length: 100 }, (_, index) => ({ ...element(`e${index + 1}`, 'x'.repeat(300)), frame: 'f-child' }));

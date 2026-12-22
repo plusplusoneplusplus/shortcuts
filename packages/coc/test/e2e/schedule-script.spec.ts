@@ -11,20 +11,13 @@
 
 import { type Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, updateServerSettings, patchUserSettings } from './fixtures/seed';
+import { seedProcess, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { request, seedSchedule } from './fixtures/schedule-seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ────────────────────────────────────────────────────────────────────────────
-
-async function disableSchedulesInScheduledSlide(serverUrl: string): Promise<void> {
-    const res = await updateServerSettings(serverUrl, { 'features.schedulesInScheduledSlide': false });
-    if (res.status !== 200) {
-        throw new Error(`Failed to disable schedules-in-slide feature: ${res.status} ${res.body}`);
-    }
-}
 
 /** Poll GET /api/queue/:id until status matches or timeout. */
 async function waitForTaskStatus(
@@ -51,16 +44,19 @@ async function waitForTaskStatus(
     );
 }
 
-/** Navigate to the Schedules sub-tab of the first workspace in the sidebar. */
+/** Open the chat list's Scheduled slide, where schedules live. */
 async function navigateToSchedules(page: Page, serverUrl: string, workspaceId: string): Promise<void> {
-    await disableSchedulesInScheduledSlide(serverUrl);
     // Pre-dismiss the welcome modal AND concept tour so neither blocks pointer events.
     await patchUserSettings(serverUrl, {
         hasSeenWelcome: true,
         onboardingProgress: { hasCompletedTour: true, dismissed: true },
     });
-    await gotoWorkspace(page, serverUrl, workspaceId, 'schedules');
-    await expect(page.locator('button[data-subtab="schedules"]')).toHaveAttribute('data-active', 'true');
+    // The chat list shows its scope tabs once it has a chat.
+    await seedProcess(serverUrl, `${workspaceId}-chat`, { workspaceId, status: 'completed', type: 'chat' });
+    await gotoWorkspace(page, serverUrl, workspaceId);
+    await page.getByTestId('activity-scope-tab-loops').click();
+    await expect(page.getByTestId('scheduled-slide-schedules-loading')).toHaveCount(0);
+    await expect(page.getByTestId('scheduled-slide-schedules')).toBeVisible();
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -74,10 +70,10 @@ test.describe('Schedule Script', () => {
         await navigateToSchedules(page, serverUrl, 'ws-sched-ui');
 
         // Wait for the schedules tab to finish loading (empty state means loading=false)
-        await expect(page.locator('[data-testid="user-schedules-dropzone"]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('[data-testid="scheduled-slide-schedules-empty"]')).toBeVisible({ timeout: 10_000 });
 
         // Open the create form (exact match avoids "+ New Chat") and switch it to Script.
-        await page.locator('#repo-detail-content').getByRole('button', { name: '+ New', exact: true }).click();
+        await page.getByTestId('scheduled-slide-new-schedule-btn').click();
         await page.click('[data-testid="schedule-kind-script"]');
 
         // Fill name and command
@@ -91,7 +87,7 @@ test.describe('Schedule Script', () => {
         await expect(page.getByTestId('schedule-name').filter({ hasText: 'Echo Test' })).toBeVisible({ timeout: 10_000 });
         // Type label pills carry a stable data-testid in the list rows
         await expect(
-            page.locator('.repo-schedule-item:has-text("Echo Test") [data-testid="type-label-script"]'),
+            page.locator('[data-testid="scheduled-slide-schedule-row"]:has-text("Echo Test") [data-testid="scheduled-slide-type-script"]'),
         ).toBeVisible();
     });
 
@@ -105,11 +101,8 @@ test.describe('Schedule Script', () => {
 
         await navigateToSchedules(page, serverUrl, 'ws-sched-run');
 
-        // Confirm the schedule card is visible
-        await expect(page.getByTestId('schedule-name').filter({ hasText: 'Run Test' })).toBeVisible({ timeout: 10_000 });
-
         // Click the schedule item to expand and reveal actions
-        await page.locator('.repo-schedule-item:has-text("Run Test")').first().click();
+        await page.locator('[data-testid="scheduled-slide-schedule-row"]:has-text("Run Test")').first().click();
         await expect(page.getByRole('button', { name: 'Run schedule now' })).toBeVisible({ timeout: 5_000 });
 
         // Trigger a manual run — handleRunNow() auto-refreshes history for expanded cards
@@ -240,23 +233,23 @@ test.describe('Schedule Script', () => {
         expect(inner.stderr).toContain('err-output');
     });
 
-    test('UI: create prompt-type schedule shows Prompt label pill', async ({ page, serverUrl }) => {
+    test('UI: create prompt-type schedule shows its mode pill', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-sched-prompt', 'sched-prompt', '/ws/sched-prompt');
 
         await navigateToSchedules(page, serverUrl, 'ws-sched-prompt');
-        await expect(page.locator('[data-testid="user-schedules-dropzone"]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('[data-testid="scheduled-slide-schedules-empty"]')).toBeVisible({ timeout: 10_000 });
 
         // Open the create form; Prompt is the default kind.
-        await page.locator('#repo-detail-content').getByRole('button', { name: '+ New', exact: true }).click();
+        await page.getByTestId('scheduled-slide-new-schedule-btn').click();
         await page.fill('[data-testid="prompt-name-input"]', 'My Prompt Schedule');
         await page.fill('[data-testid="prompt-instructions-input"]', 'Analyze the project status');
 
         // Submit
         await page.getByRole('button', { name: 'Create' }).click();
 
-        // Prompt label pill should appear in the list
+        // The mode pill (prompt schedules only) should appear in the list
         await expect(
-            page.locator('.repo-schedule-item:has-text("My Prompt Schedule") [data-testid="type-label-prompt"]'),
+            page.locator('[data-testid="scheduled-slide-schedule-row"]:has-text("My Prompt Schedule") [data-testid="scheduled-slide-mode"]'),
         ).toBeVisible({ timeout: 10_000 });
     });
 });

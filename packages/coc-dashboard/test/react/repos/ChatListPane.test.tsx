@@ -166,7 +166,6 @@ vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
 vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isChatFoldersEnabled: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
@@ -2169,7 +2168,7 @@ describe('ChatListPane', () => {
         }
 
         function renderGrouped(extra: Partial<any> = {}) {
-            mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false, historyGrouping: true } as any;
+            mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false } as any;
             return renderPane({ history: makeGroupedHistory(), ...extra });
         }
 

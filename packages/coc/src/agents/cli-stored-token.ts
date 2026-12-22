@@ -20,6 +20,51 @@ class CliCredentialConfigError extends Error {
     }
 }
 
+class CliAuthProbeStopError extends Error {
+    constructor() {
+        super('Copilot authentication probe could not be stopped.');
+    }
+}
+
+class CliAuthProbeTimeoutError extends Error {}
+
+interface SafeProbeErrorFields {
+    type: string;
+    code?: string;
+    reason?: string;
+    exitCode?: number;
+}
+
+function safeProbeError(error: unknown): SafeProbeErrorFields & { cause?: SafeProbeErrorFields } {
+    const fields = (value: unknown): SafeProbeErrorFields => {
+        const type = value instanceof CliAuthProbeTimeoutError ? 'timeout'
+            : value instanceof TypeError ? 'TypeError'
+                : value instanceof Error ? 'Error' : typeof value;
+        const code = value !== null && typeof value === 'object' && 'code' in value ? value.code : undefined;
+        const message = value instanceof Error ? value.message : '';
+        const exit = /^CLI server exited with code (\d{1,3})(?:\n|$)/.exec(message);
+        const reason = exit ? 'runtime-exited'
+            : message.startsWith('CLI server exited with signal ') ? 'runtime-signaled'
+                : message.startsWith('Failed to start CLI server:') ? 'runtime-start-failed'
+                    : message.startsWith('Copilot CLI runtime not found:') ? 'runtime-not-found'
+                        : message.startsWith('Copilot CLI speaks protocol ') ? 'protocol-mismatch'
+                            : message.startsWith('Copilot CLI connection closed') || message.startsWith('Copilot CLI is not running (') ? 'connection-closed'
+                                : undefined;
+        return {
+            type,
+            ...(typeof code === 'string' && Object.prototype.hasOwnProperty.call(os.constants.errno, code) ? { code } : {}),
+            ...(reason ? { reason } : {}),
+            ...(exit && Number(exit[1]) <= 255 ? { exitCode: Number(exit[1]) } : {}),
+        };
+    };
+    try {
+        const cause = error !== null && typeof error === 'object' && 'cause' in error ? error.cause : undefined;
+        return { ...fields(error), ...(cause === undefined ? {} : { cause: fields(cause) }) };
+    } catch {
+        return { type: 'unknown' };
+    }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -102,34 +147,55 @@ export async function resolveCliStoredToken(
     const configPath = path.join(env.COPILOT_HOME ? path.resolve(home, env.COPILOT_HOME) : path.join(home, '.copilot'), 'config.json');
     if (!fs.existsSync(configPath)) return undefined;
 
-    const client = await createClient();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let expired = false;
-    try {
-        return await Promise.race([
-            (async () => {
-                await client.start();
-                if (expired) throw new Error('Authentication discovery timed out');
-                const { authInfo } = await client.rpc.account.getCurrentAuth();
-                if (expired) throw new Error('Authentication discovery timed out');
-                if (authInfo && authInfo.type !== 'gh-cli') return undefined;
-                const token = readCliStoredToken(env, home);
-                if (token) getSDKLogger().info('Copilot keyring credentials unavailable; using selected CLI account config credential.');
-                return token;
-            })(),
-            new Promise<never>((_, reject) => {
-                timer = setTimeout(() => {
-                    expired = true;
-                    reject(new Error('Authentication discovery timed out'));
-                }, 10_000);
-            }),
-        ]);
-    } catch (error) {
-        if (error instanceof CliCredentialConfigError) throw error;
-        throw new Error('Copilot runtime authentication discovery failed.');
-    } finally {
-        clearTimeout(timer);
-        try { await client.stop(); }
-        catch { throw new Error('Copilot authentication probe could not be stopped.'); }
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        let client: CliAuthProbe | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let expired = false;
+        let phase: 'create' | 'start' | 'getCurrentAuth' = 'create';
+        let authInfo: { type: string } | null | undefined;
+        try {
+            client = await createClient();
+            const probe = client;
+            authInfo = await Promise.race([
+                (async () => {
+                    phase = 'start';
+                    await probe.start();
+                    if (expired) throw new CliAuthProbeTimeoutError();
+                    phase = 'getCurrentAuth';
+                    const result = await probe.rpc.account.getCurrentAuth();
+                    if (expired) throw new CliAuthProbeTimeoutError();
+                    return result.authInfo;
+                })(),
+                new Promise<never>((_, reject) => {
+                    timer = setTimeout(() => {
+                        expired = true;
+                        reject(new CliAuthProbeTimeoutError());
+                    }, 10_000);
+                }),
+            ]);
+        } catch (error) {
+            if (error instanceof CliCredentialConfigError) throw error;
+            getSDKLogger().warn({ attempt, phase, error: safeProbeError(error) }, 'Copilot authentication probe failed (error details redacted).');
+            if (attempt === 2) {
+                if (!client) throw error;
+                throw new Error('Copilot runtime authentication discovery failed.');
+            }
+            continue;
+        } finally {
+            clearTimeout(timer);
+            if (client) {
+                try { await client.stop(); }
+                catch (error) {
+                    getSDKLogger().warn({ attempt, phase: 'stop', error: safeProbeError(error) }, 'Copilot authentication probe failed (error details redacted).');
+                    throw new CliAuthProbeStopError();
+                }
+            }
+        }
+
+        if (authInfo && authInfo.type !== 'gh-cli') return undefined;
+        const token = readCliStoredToken(env, home);
+        if (token) getSDKLogger().info('Copilot keyring credentials unavailable; using selected CLI account config credential.');
+        return token;
     }
+    throw new Error('Copilot runtime authentication discovery failed.');
 }

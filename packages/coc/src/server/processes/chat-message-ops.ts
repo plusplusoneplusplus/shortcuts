@@ -167,22 +167,6 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             });
         }
 
-        if (fields.isProviderSwitch && ctx.getLiveFeatureFlags?.().chatProviderSwitchingEnabled !== true) {
-            recordProviderSwitchServerTelemetry({
-                action: 'failed',
-                sourceProvider: sessionProvider,
-                targetProvider: fields.requestedProvider!,
-                workspaceId: proc.metadata?.workspaceId as string | undefined,
-                processId: id,
-                failureReason: 'feature-disabled',
-            });
-            throw new APIError(
-                400,
-                'Switching providers in an existing conversation is not enabled on this server.',
-                'PROVIDER_SWITCHING_DISABLED',
-            );
-        }
-
         const stoppedChatResumeUnavailable = getStoppedChatResumeUnavailableMessage(proc);
         if (stoppedChatResumeUnavailable && !fields.isProviderSwitch) {
             throw new APIError(
@@ -271,8 +255,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         // accepted user turn with the exact block sent to the model.
         const followUpPreviousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         const followUpMode = await resolveFollowUpMode(store, id, fields.mode);
-        const styleGateOpen = ctx.getLiveFeatureFlags?.().chatStyleSelectorEnabled === true
-            && followUpMode !== 'ralph';
+        const styleGateOpen = followUpMode !== 'ralph';
         const recordedStyle = recordedChatStyle(proc.metadata as Record<string, unknown> | undefined);
         // The recorded style is updated on every in-scope turn, including
         // the turns that inject nothing, so switching to Default is a real

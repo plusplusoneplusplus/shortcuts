@@ -156,11 +156,7 @@ describe('mode directive disclosure on follow-up turns', () => {
 
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, mockBridge, undefined, undefined, undefined, false, () => ({
-            excalidrawEnabled: false,
-            canvasEnabled: false,
             kustoEnabled: false,
-            chatStyleSelectorEnabled: false,
-            chatProviderSwitchingEnabled: false,
         }));
 
         const handler = createRequestHandler({ routes, spaHtml: generateDashboardHtml(), store });

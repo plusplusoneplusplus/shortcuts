@@ -40,7 +40,6 @@ import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explor
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { clearExplorerSearchBuffers } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -69,12 +68,10 @@ beforeEach(() => {
         if (options.path === 'lib') return Promise.resolve({ entries: LIB_ENTRIES });
         return Promise.resolve({ entries: ROOT_ENTRIES });
     });
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — per-tab loading and error state in the strip', () => {

@@ -3,10 +3,10 @@
  *
  * This spec is the headless stand-in for the manual demos the goal spec
  * attaches to AC-04, AC-05 and AC-06 (each "Definition of Done 4"). Those
- * demos are all "enable the flag, reload, click through it and see it stick",
+ * demos are all "load, click through it and see it stick",
  * which is exactly what a real browser plus a real server can assert without a
  * human. The jsdom suites already cover the arithmetic and the per-mode
- * rendering; what only a live run can show is that the flag, the REST layer,
+ * rendering; what only a live run can show is that the REST layer,
  * the optimistic update and the reload path agree with each other.
  *
  * DOM contract (kept in sync with ChatFolderSection.tsx):
@@ -26,7 +26,6 @@ import { seedWorkspace } from './fixtures/seed';
 import { nowRelativeIso, seedPlainChatAt } from './fixtures/chat-groups-seed';
 import {
     createChatFolder,
-    enableChatFolders,
     fileChatInFolder,
     folderMembers,
     folderNode,
@@ -79,7 +78,6 @@ test.describe('Chat folders — tree, CRUD and filing', () => {
         await seedTodayChat(serverUrl, ws.wsId, 'tree-filed-a', 'filed chat one');
         await seedTodayChat(serverUrl, ws.wsId, 'tree-filed-b', 'filed chat two');
         await seedTodayChat(serverUrl, ws.wsId, 'tree-loose', 'unfiled chat');
-        await enableChatFolders(serverUrl);
         const folderId = await createChatFolder(serverUrl, ws.wsId, 'Auth rewrite');
         const emptyId = await createChatFolder(serverUrl, ws.wsId, 'Release 1.9');
         for (const id of ['tree-filed-a', 'tree-filed-b']) {
@@ -127,7 +125,6 @@ test.describe('Chat folders — tree, CRUD and filing', () => {
 
         await seedTodayChat(serverUrl, ws.wsId, 'crud-chat-a', 'chat to file');
         await seedTodayChat(serverUrl, ws.wsId, 'crud-loose', 'untouched chat');
-        await enableChatFolders(serverUrl);
 
         await gotoActivity(page, serverUrl, ws.wsId);
 
@@ -196,7 +193,6 @@ test.describe('Chat folders — tree, CRUD and filing', () => {
 
         await seedTodayChat(serverUrl, ws.wsId, 'move-chat', 'chat to move');
         await seedTodayChat(serverUrl, ws.wsId, 'move-other', 'other chat');
-        await enableChatFolders(serverUrl);
         const folderId = await createChatFolder(serverUrl, ws.wsId, 'Perf: chat list', 'green');
 
         await gotoActivity(page, serverUrl, ws.wsId);

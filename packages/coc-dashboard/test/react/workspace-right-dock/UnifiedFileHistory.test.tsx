@@ -1,6 +1,6 @@
 import '../language-servers/fileIdentityMock';
 /**
- * Right-panel file history (`features.fileHistory`): the toolbar's History
+ * Right-panel file history: the toolbar's History
  * toggle replaces the file view with the owner's newest-first commit list for
  * that file, a commit opens that file's diff in place, and the file view stays
  * mounted underneath the whole time so its unsaved buffer survives.
@@ -95,7 +95,6 @@ import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unifi
 import { UnifiedFileHistory } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedFileHistory';
 import { clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { clearUnifiedTreeState, writeUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { recordsClient } from '../../helpers/canvas-rpc';
 
@@ -145,23 +144,14 @@ beforeEach(() => {
         },
         ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     });
-    applyRuntimeConfigPatch({ fileHistoryEnabled: true });
 });
 afterEach(() => {
     cleanup();
     clearUnifiedPanelState();
     clearUnifiedTreeState();
-    applyRuntimeConfigPatch({ fileHistoryEnabled: false });
 });
 
 describe('file history in the right panel', () => {
-    it('offers no History control while the feature is off', async () => {
-        applyRuntimeConfigPatch({ fileHistoryEnabled: false });
-        await openFile('app');
-        expect(screen.getByTestId('unified-panel-toolbar')).toBeTruthy();
-        expect(screen.queryByTestId('file-history-toggle')).toBeNull();
-    });
-
     it('offers no History control for a trusted path outside the repository', async () => {
         await openFile('trusted');
         expect(screen.getByTestId('unified-panel-toolbar')).toBeTruthy();

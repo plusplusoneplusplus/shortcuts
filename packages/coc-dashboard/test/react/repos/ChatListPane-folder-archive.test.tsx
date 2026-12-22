@@ -20,7 +20,6 @@ vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
     setChatsFolder,
 }));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
 function makeFolder(id: string, name: string, sortIndex: number): any {
     return {
@@ -264,7 +263,6 @@ describe('ChatListPane — archive interaction with folders (AC-09)', () => {
         mockPinnedIds = new Set<string>();
         mockArchivedIds = new Set<string>();
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     /** Two chats filed in Auth rewrite, plus one unfiled row to keep the header alive. */
@@ -420,9 +418,4 @@ describe('ChatListPane — archive interaction with folders (AC-09)', () => {
         expect(mockArchivedIds.has('proc-a')).toBe(true);
     });
 
-    it('renders nothing folder-related with the flag off', async () => {
-        applyRuntimeConfigPatch({ chatFoldersEnabled: false });
-        await renderPane(filedFixture());
-        expect(document.querySelector('[data-section="folders"]')).toBeNull();
-    });
 });

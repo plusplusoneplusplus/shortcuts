@@ -36,10 +36,9 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/PreviewPane', () =>
 
 import { ExplorerPanel } from '../../../../src/react/features/repo-detail/explorer/ExplorerPanel';
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
-import { clearExplorerContentResults } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
+import { clearExplorerContentResults, explorerTabsStorageKey } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { SEARCH_DEBOUNCE_MS } from '../../../../src/react/features/repo-detail/explorer/ContentSearchPanel';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 
 const WS = 'ws-explorer';
 
@@ -74,8 +73,6 @@ async function renderPanel() {
 }
 
 beforeEach(() => {
-    // These cover the single-pane Explorer; editor tabs are on by default.
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
     localStorage.clear();
     location.hash = '';
     clearExplorerTreeCache();
@@ -248,8 +245,9 @@ describe('ExplorerPanel — Search view', () => {
         fireEvent.click(screen.getByTestId('content-search-match'));
         await advance(0);
 
-        const stored = JSON.parse(localStorage.getItem(`split-workspace:${WS}:explorer-preview`)!);
-        expect(stored).toEqual({ path: 'src/app.ts', name: 'app.ts', line: 17 });
+        const stored = JSON.parse(localStorage.getItem(explorerTabsStorageKey(WS))!);
+        expect(stored.tabs).toHaveLength(1);
+        expect(stored.tabs[0]).toMatchObject({ path: 'src/app.ts', name: 'app.ts', line: 17 });
     });
 
     it('opens a file at a line even when the tree click path opened it without one', async () => {
@@ -265,7 +263,9 @@ describe('ExplorerPanel — Search view', () => {
         fireEvent.click(screen.getByTestId('content-search-match'));
         await advance(0);
 
-        expect(screen.getByTestId('preview-stub').getAttribute('data-line')).toBe('17');
+        const shown = screen.getAllByTestId('preview-stub').at(-1)!;
+        expect(shown).toBeVisible();
+        expect(shown.getAttribute('data-line')).toBe('17');
     });
 
     it('swaps the Files header toolbar for the Search view\'s own strip', async () => {

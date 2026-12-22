@@ -39,7 +39,7 @@ describe('browser mode composer', () => {
         mocks.localGetConfig.mockReset().mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
     });
     it.each([false, true])('recognizes /browser only under its gate: %s', browserEnabled => {
-        const flags = { cronEnabled: false, canvasEnabled: false, browserEnabled };
+        const flags = { cronEnabled: false, browserEnabled };
         const parsed = parseSlashCommands('/BrOwSeR open a page /browser', [], getActiveMetaCommands(flags));
         expect(parsed.metaCommands).toEqual(browserEnabled ? ['browser'] : []);
         expect(parsed.prompt).toBe(browserEnabled ? 'open a page' : '/BrOwSeR open a page /browser');

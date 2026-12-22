@@ -244,14 +244,6 @@ describe('TopBar — My Work icon button', () => {
         expect(btn!.className).not.toContain('hidden');
     });
 
-    it('my-work-toggle has touch-target class', () => {
-        mockMyWorkEnabled = true;
-        viewportCleanup = mockViewport(1024);
-        render(<TopBar />);
-        const btn = document.getElementById('my-work-toggle')!;
-        expect(btn.className).toContain('touch-target');
-    });
-
     it('my-work-toggle is not active when My Work workspace is not selected', () => {
         mockMyWorkEnabled = true;
         viewportCleanup = mockViewport(1024);
@@ -298,10 +290,9 @@ describe('TopBar compact header row', () => {
     });
 
     it('icon buttons are a uniform h-7 w-7 without the md: up-size', () => {
-        mockMyWorkEnabled = true;
         viewportCleanup = mockViewport(1024);
         render(<TopBar />);
-        for (const id of ['hamburger-btn', 'my-work-toggle']) {
+        for (const id of ['hamburger-btn']) {
             const btn = document.getElementById(id)!;
             expect(btn.className, `${id} should be h-7 w-7`).toContain('h-7 w-7');
             expect(btn.className, `${id} should drop md:h-8`).not.toContain('md:h-8');

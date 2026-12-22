@@ -92,10 +92,6 @@ describe('Fix 1: repo-scoped keys on workspace-dependent tab components', () => 
         expect(REPO_DETAIL_SOURCE).toContain('key={`${ws.id}-split-chat`}');
     });
 
-    it('RepoSchedulesTab has key={ws.id}', () => {
-        expect(REPO_DETAIL_SOURCE).toContain('<RepoSchedulesTab key={ws.id}');
-    });
-
     it('RepoSettingsTab remounts with its clone-qualified settings owner', () => {
         expect(REPO_DETAIL_SOURCE).toContain('<WorkspaceSettingsProvider ownerKey={sourceSelectionId}');
         expect(WORKSPACE_SETTINGS_HOST_SOURCE).toContain('<SettingsOwner key={props.ownerKey}');

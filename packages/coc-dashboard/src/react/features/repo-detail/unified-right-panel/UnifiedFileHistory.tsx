@@ -1,5 +1,5 @@
 /**
- * UnifiedFileHistory — the read-only Git history of one right-panel file tab (`features.fileHistory`).
+ * UnifiedFileHistory — the read-only Git history of one right-panel file tab.
  *
  * It replaces the file view while open; the panel keeps the file's `PreviewPane` mounted underneath, so unsaved edits
  * survive. Picking a commit shows that file's diff in the same place through the Git tab's `FileDiffPanel`, with the
