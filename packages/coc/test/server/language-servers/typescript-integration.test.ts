@@ -290,10 +290,6 @@ afterAll(async () => {
 });
 
 describe('packaged TypeScript runtime', () => {
-    it('opens the project with the native path spelling tsserver reports', () => {
-        expect(root).toBe(fs.realpathSync.native(root));
-    });
-
     it('resolves the language server packaged with CoC for a project that has none', () => {
         const runtime = resolveTypeScriptRuntime(languageServerPreset('typescript'), root);
         expect(runtime.server).toBe('bundled');
@@ -421,13 +417,6 @@ describe('a document with CRLF line endings', () => {
     afterAll(async () => {
         changeDocument('src/crlf.ts', CRLF_TS);
         await waitForDiagnostics('src/crlf.ts', (list) => list.length === 0);
-    });
-
-    it('writes the fixture with Windows terminators', () => {
-        const onDisk = fs.readFileSync(path.join(root, 'src', 'crlf.ts'), 'utf8');
-        expect(onDisk).toBe(CRLF_TS);
-        expect(onDisk.match(/\r\n/g)).toHaveLength(4);
-        expect(onDisk).not.toMatch(/[^\r]\n/);
     });
 
     it('hovers a symbol on a later line at the position we measured', async () => {

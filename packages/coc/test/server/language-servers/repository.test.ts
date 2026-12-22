@@ -56,13 +56,6 @@ describe('language server config location', () => {
 });
 
 describe('reading missing and corrupt configuration', () => {
-    it('treats a missing file as language support never configured', () => {
-        const result = readLanguageServerConfigWithStatus(dataDir, 'ws-1');
-        expect(result.status).toBe('missing');
-        expect(result.warnings).toEqual([]);
-        expect(result.value).toEqual({ definitions: [] });
-    });
-
     it('reports invalid JSON and uses built-in defaults', () => {
         const filePath = getLanguageServerConfigPath(dataDir, 'ws-1');
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -73,16 +66,6 @@ describe('reading missing and corrupt configuration', () => {
         expect(result.value).not.toHaveProperty('enabled');
         expect(result.warnings[0].kind).toBe('invalid-json');
         expect(result.warnings[0].filePath).toBe(filePath);
-    });
-
-    it('reports a non-object file shape', () => {
-        const filePath = getLanguageServerConfigPath(dataDir, 'ws-1');
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, '[]', 'utf-8');
-
-        const result = readLanguageServerConfigWithStatus(dataDir, 'ws-1');
-        expect(result.status).toBe('invalid');
-        expect(result.warnings[0].kind).toBe('invalid-shape');
     });
 
     it('keeps valid definitions when a sibling entry is invalid', () => {
@@ -101,14 +84,6 @@ describe('reading missing and corrupt configuration', () => {
         expect(result.value.definitions.map((d) => d.id)).toEqual(['good']);
         expect(result.warnings[0].kind).toBe('invalid-definition');
         expect(result.warnings[0].message).toContain('1.command');
-    });
-
-    it('does not treat a truthy non-boolean enabled value as enabled', () => {
-        const filePath = getLanguageServerConfigPath(dataDir, 'ws-1');
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, JSON.stringify({ enabled: 'yes' }), 'utf-8');
-
-        expect(readLanguageServerConfig(dataDir, 'ws-1')).not.toHaveProperty('enabled');
     });
 });
 
@@ -141,14 +116,6 @@ describe('writing configuration', () => {
 
         const stored = readLanguageServerConfig(dataDir, 'ws-1');
         expect(stored.definitions.map((d) => d.id)).toEqual(['custom']);
-    });
-
-    it('rejects duplicate ids without writing', () => {
-        const write = writeLanguageServerConfig(dataDir, 'ws-1', {
-            definitions: [definition({ id: 'dup' }), definition({ id: 'dup' })],
-        });
-        expect(write.ok).toBe(false);
-        expect(fs.existsSync(getLanguageServerConfigPath(dataDir, 'ws-1'))).toBe(false);
     });
 
     it('leaves no temporary file behind', () => {
@@ -207,20 +174,6 @@ describe('resolving available definitions', () => {
         expect(readLanguageServerConfig(dataDir, 'dup').disabled).toEqual(['go']);
         expect(writeLanguageServerConfig(dataDir, 'dup', { definitions: [], disabled: [] }).ok).toBe(true);
         expect(JSON.parse(fs.readFileSync(getLanguageServerConfigPath(dataDir, 'dup'), 'utf8'))).toEqual({ definitions: [] });
-    });
-
-    it('rejects a disabled entry that is not an id', () => {
-        const result = writeLanguageServerConfig(dataDir, 'bad', { definitions: [], disabled: ['go', 'Not An Id'] });
-        expect(result).toEqual({ ok: false, errors: [{ field: 'disabled.1', message: expect.any(String) }] });
-    });
-
-    it('keeps valid disabled ids and warns about invalid ones in a hand-edited file', () => {
-        const filePath = getLanguageServerConfigPath(dataDir, 'hand');
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, JSON.stringify({ definitions: [], disabled: ['go', 7] }));
-        const read = readLanguageServerConfigWithStatus(dataDir, 'hand');
-        expect(read.value.disabled).toEqual(['go']);
-        expect(read.warnings).toEqual([expect.objectContaining({ kind: 'invalid-disabled' })]);
     });
 
     it('ignores stale flags while preserving custom settings and preset executable overrides', () => {

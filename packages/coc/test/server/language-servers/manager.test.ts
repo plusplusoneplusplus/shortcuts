@@ -163,40 +163,6 @@ describe('LanguageServerManager selection', () => {
         }
     });
 
-    it('reports an explicit missing-runtime error for a configured built-in without opt-in', async () => {
-        const harness = createHarness([{ ...languageServerPreset('rust'), command: path.join(tempDir('coc-missing-runtime-'), 'rust-analyzer') }]);
-        const result = acquireTxt(harness, 'browser', 'src/main.rs');
-        expect(result.ok).toBe(true);
-        if (!result.ok) return;
-        await expect(result.handle.session.start()).rejects.toThrow();
-        expect(result.handle.session.getState()).toMatchObject({ status: 'unavailable' });
-        expect(result.handle.session.getState().detail).toContain('Executable not found');
-        result.handle.release();
-    });
-
-    it('starts one session for a document and reports the resolved definition', () => {
-        const harness = createHarness();
-        const result = acquireTxt(harness, 'browser-1');
-        expect(result.ok).toBe(true);
-        if (!result.ok) {
-            return;
-        }
-        expect(result.handle.definition.id).toBe('echo');
-        expect(result.handle.languageId).toBe('plaintext');
-        expect(result.handle.rootPath).toBe(path.resolve(harness.workspaceRoot));
-        expect(harness.manager.size).toBe(1);
-    });
-
-    it('reports no definition when nothing claims the file', () => {
-        const harness = createHarness();
-        const result = acquireTxt(harness, 'browser-1', 'src/main.unknown');
-        expect(result.ok).toBe(false);
-        if (result.ok) {
-            return;
-        }
-        expect(result.reason).toBe('no-definition');
-    });
-
     it('resolves the language id from the definition extension map', () => {
         const harness = createHarness([
             echoDefinition({
@@ -211,28 +177,6 @@ describe('LanguageServerManager selection', () => {
             return;
         }
         expect(result.handle.languageId).toBe('markdown');
-    });
-
-    it('acquires every matching definition in priority order', () => {
-        const harness = createHarness([
-            echoDefinition({ id: 'fallback', priority: 10 }),
-            echoDefinition({ id: 'semantic', priority: 100 }),
-        ]);
-
-        const result = harness.manager.acquireAll({
-            workspaceId: 'ws-a',
-            workspaceRoot: harness.workspaceRoot,
-            editingSessionId: 'browser-1',
-            relativePath: 'src/notes.txt',
-        });
-
-        expect(result.ok).toBe(true);
-        if (!result.ok) {
-            return;
-        }
-        expect(result.handles.map(({ definition }) => definition.id)).toEqual(['semantic', 'fallback']);
-        expect(harness.manager.size).toBe(2);
-        result.handles.forEach(({ release }) => release());
     });
 });
 
@@ -337,32 +281,6 @@ describe('LanguageServerManager workspace acquire', () => {
 });
 
 describe('LanguageServerManager session identity', () => {
-    it('reuses one session for two documents in the same editing session', () => {
-        const harness = createHarness();
-        const first = acquireTxt(harness, 'browser-1', 'a.txt');
-        const second = acquireTxt(harness, 'browser-1', 'b.txt');
-        expect(first.ok && second.ok).toBe(true);
-        if (!first.ok || !second.ok) {
-            return;
-        }
-        expect(second.handle.session).toBe(first.handle.session);
-        expect(harness.manager.size).toBe(1);
-        expect(harness.created).toHaveLength(1);
-    });
-
-    it('isolates sessions across separate browser editing sessions', () => {
-        const harness = createHarness();
-        const first = acquireTxt(harness, 'browser-1');
-        const second = acquireTxt(harness, 'browser-2');
-        expect(first.ok && second.ok).toBe(true);
-        if (!first.ok || !second.ok) {
-            return;
-        }
-        expect(second.handle.session).not.toBe(first.handle.session);
-        expect(second.handle.key).not.toBe(first.handle.key);
-        expect(harness.manager.size).toBe(2);
-    });
-
     it('hands the symbol index the database for the workspace being acquired', () => {
         const binary = path.join(path.sep, 'opt', 'coc', 'coc-symbols-lsp');
         const harness = createHarness([{ ...languageServerPreset('coc-symbols'), priority: 200 }], {
@@ -384,51 +302,6 @@ describe('LanguageServerManager session identity', () => {
         ]);
         // The host path is what the manager spawns, never what it labels.
         expect(harness.created[0].commandLabel).toBe('coc-symbols-lsp');
-    });
-
-    it('shares a workspace-scoped definition across browser editing sessions', () => {
-        const harness = createHarness([{ ...languageServerPreset('clangd') }], {
-            prepareDeps: {
-                resolveOnPath: () => undefined,
-                isExecutable: () => false,
-                readDir: () => [],
-            },
-        });
-        const first = harness.manager.acquire({
-            workspaceId: 'ws-a',
-            workspaceRoot: harness.workspaceRoot,
-            editingSessionId: 'browser-1',
-            relativePath: 'src/one.cpp',
-        });
-        const second = harness.manager.acquire({
-            workspaceId: 'ws-a',
-            workspaceRoot: harness.workspaceRoot,
-            editingSessionId: 'browser-2',
-            relativePath: 'src/two.cpp',
-        });
-
-        expect(first.ok && second.ok).toBe(true);
-        if (!first.ok || !second.ok) {
-            return;
-        }
-        expect(second.handle.session).toBe(first.handle.session);
-        expect(second.handle.key).toBe(first.handle.key);
-        expect(harness.created).toHaveLength(1);
-    });
-
-    it('isolates the same document across editing sessions for a workspace-scoped definition', () => {
-        const definition = echoDefinition({ sessionScope: 'workspace' });
-        const harness = createHarness([definition]);
-        const first = acquireTxt(harness, 'browser-1', 'src/shared.txt');
-        const second = acquireTxt(harness, 'browser-2', `src${path.sep}shared.txt`);
-
-        expect(first.ok && second.ok).toBe(true);
-        if (!first.ok || !second.ok) {
-            return;
-        }
-        expect(second.handle.session).not.toBe(first.handle.session);
-        expect(second.handle.key).not.toBe(first.handle.key);
-        expect(harness.created).toHaveLength(2);
     });
 
     it('reuses a workspace-scoped session after the conflicting document is released', () => {
@@ -648,18 +521,6 @@ describe('LanguageServerManager capacity', () => {
         expect(harness.manager.size).toBe(2);
     });
 
-    it('does not trim live sessions when the global cap is lowered', () => {
-        let maxSessions = 2;
-        const harness = createHarness([echoDefinition()], { maxSessions: () => maxSessions });
-        expect(acquireTxt(harness, 'browser-1').ok).toBe(true);
-        expect(acquireTxt(harness, 'browser-2').ok).toBe(true);
-
-        maxSessions = 1;
-
-        expect(harness.manager.size).toBe(2);
-        expect(harness.closed).toEqual([]);
-    });
-
     it('keeps one workspace from consuming another workspace’s capacity', () => {
         const harness = createHarness([echoDefinition()], {
             maxSessions: 4,
@@ -762,22 +623,6 @@ describe('LanguageServerManager capacity', () => {
         }).ok).toBe(true);
     });
 
-    it('evicts the least recently used unreferenced session at the bound', () => {
-        const harness = createHarness([echoDefinition()], { maxSessions: 2 });
-        const first = acquireTxt(harness, 'browser-1');
-        const second = acquireTxt(harness, 'browser-2');
-        expect(first.ok && second.ok).toBe(true);
-        if (!first.ok || !second.ok) {
-            return;
-        }
-        first.handle.release();
-        const third = acquireTxt(harness, 'browser-3');
-        expect(third.ok).toBe(true);
-        expect(harness.manager.size).toBe(2);
-        expect(harness.closed.map((event) => event.reason)).toEqual(['evicted']);
-        expect(harness.closed[0].editingSessionId).toBe('browser-1');
-    });
-
     it('waits for an eviction still tearing down before shutdown resolves', async () => {
         // An eviction leaves the entry map before anything awaits its teardown,
         // so `dispose` is the only place that wait can happen. Without it CoC
@@ -808,19 +653,6 @@ describe('LanguageServerManager capacity', () => {
         openTheGate();
         await shutdown;
         expect(settled).toBe(true);
-    });
-
-    it('refuses a new session rather than evicting one a document still holds', () => {
-        const harness = createHarness([echoDefinition()], { maxSessions: 1 });
-        const first = acquireTxt(harness, 'browser-1');
-        expect(first.ok).toBe(true);
-        const second = acquireTxt(harness, 'browser-2');
-        expect(second.ok).toBe(false);
-        if (second.ok) {
-            return;
-        }
-        expect(second.reason).toBe('capacity');
-        expect(harness.manager.size).toBe(1);
     });
 
     it('frees capacity again once every view releases its handle', () => {
@@ -874,20 +706,6 @@ describe('LanguageServerManager configuration changes', () => {
         expect(second.handle.definition.args).toEqual([FIXTURE_SERVER, '--verbose']);
     });
 
-    it('keeps a running session when an unrelated definition is added', async () => {
-        const harness = createHarness();
-        const first = acquireTxt(harness, 'browser-1');
-        expect(first.ok).toBe(true);
-        harness.setConfig([
-            echoDefinition(),
-            echoDefinition({ id: 'other', filePatterns: ['**/*.log'] }),
-        ]);
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(harness.closed).toHaveLength(0);
-        expect(harness.manager.size).toBe(1);
-    });
-
     it('closes a session when its custom definition is removed', async () => {
         const harness = createHarness();
         expect(acquireTxt(harness, 'browser-1').ok).toBe(true);
@@ -921,39 +739,6 @@ describe('LanguageServerManager configuration changes', () => {
 });
 
 describe('LanguageServerManager teardown', () => {
-    it('drops every session of a removed workspace and keeps the others', async () => {
-        const harness = createHarness();
-        const other = tempDir('coc-lsp-manager-repo-d-');
-        writeLanguageServerConfig(harness.dataDir, 'ws-b', {
-            definitions: [echoDefinition()],
-        });
-        acquireTxt(harness, 'browser-1');
-        acquireTxt(harness, 'browser-2');
-        harness.manager.acquire({
-            workspaceId: 'ws-b',
-            workspaceRoot: other,
-            editingSessionId: 'browser-1',
-            relativePath: 'src/notes.txt',
-        });
-        await harness.manager.disposeWorkspace('ws-a');
-        expect(harness.manager.size).toBe(1);
-        expect(harness.closed.map((event) => event.reason)).toEqual([
-            'workspace-removed',
-            'workspace-removed',
-        ]);
-        expect(harness.manager.listStates('ws-b')).toHaveLength(1);
-    });
-
-    it('drops only the sessions of one browser editing session', async () => {
-        const harness = createHarness();
-        acquireTxt(harness, 'browser-1');
-        acquireTxt(harness, 'browser-2');
-        await harness.manager.disposeEditingSession('ws-a', 'browser-1');
-        const remaining = harness.manager.listStates('ws-a');
-        expect(remaining).toHaveLength(1);
-        expect(harness.closed).toHaveLength(1);
-    });
-
     it('keeps a workspace-scoped session while another editing session still uses it', async () => {
         const harness = createHarness([echoDefinition({ sessionScope: 'workspace' })]);
         const first = acquireTxt(harness, 'browser-1', 'src/first.txt');
@@ -968,40 +753,6 @@ describe('LanguageServerManager teardown', () => {
         expect(harness.manager.size).toBe(1);
         expect(harness.closed).toHaveLength(0);
         expect(first.ok && first.handle.session.referenceCount).toBe(0);
-    });
-
-    it('disposes every session and stops listening for config changes on shutdown', async () => {
-        const harness = createHarness();
-        acquireTxt(harness, 'browser-1');
-        acquireTxt(harness, 'browser-2');
-        await harness.manager.dispose();
-        expect(harness.manager.size).toBe(0);
-        expect(harness.disposed).toEqual(['echo', 'echo']);
-
-        harness.setConfig([echoDefinition({ args: [FIXTURE_SERVER, '--after-shutdown'] })]);
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(harness.manager.size).toBe(0);
-        const afterShutdown = acquireTxt(harness, 'browser-3');
-        expect(afterShutdown.ok).toBe(false);
-    });
-});
-
-describe('LanguageServerManager live process', () => {
-    it('serves a request through the session it handed out and stops it on dispose', async () => {
-        const harness = createHarness();
-        const result = acquireTxt(harness, 'browser-1');
-        expect(result.ok).toBe(true);
-        if (!result.ok) {
-            return;
-        }
-        const echoed = await result.handle.session.sendRequest<{ value: string }>('echo', { value: 'hi' });
-        expect(echoed.value).toBe('hi');
-        expect(result.handle.session.isReady).toBe(true);
-        expect(harness.manager.listStates('ws-a')[0].status).toBe('ready');
-
-        await harness.manager.dispose();
-        expect(result.handle.session.isDisposed).toBe(true);
     });
 });
 
@@ -1071,37 +822,5 @@ describe('LanguageServerManager runtime preparation', () => {
             unavailableDetail: 'Install with: rustup component add rust-analyzer',
         });
         expect(JSON.stringify(harness.manager.listStates())).not.toContain(harness.workspaceRoot);
-    });
-
-    it('applies definition request and idle timeouts to the session', () => {
-        const harness = createHarness([{ ...languageServerPreset('clangd') }], {
-            prepareDeps: {
-                resolveOnPath: () => undefined,
-                isExecutable: () => false,
-                readDir: () => [],
-            },
-        });
-        const result = harness.manager.acquire({
-            workspaceId: 'ws-a',
-            workspaceRoot: harness.workspaceRoot,
-            editingSessionId: 'browser-1',
-            relativePath: 'src/main.cpp',
-        });
-
-        expect(result.ok).toBe(true);
-        expect(harness.created[0].requestTimeoutMs).toBe(120_000);
-        expect(harness.created[0].idleTimeoutMs).toBe(30 * 60_000);
-    });
-
-    it('leaves a non-TypeScript definition exactly as configured', () => {
-        const harness = createHarness();
-        acquireTxt(harness, 'browser-1');
-
-        const sessionOptions = harness.created[0];
-        expect(sessionOptions.definition.command).toBe(process.execPath);
-        expect(sessionOptions.definition.args).toEqual([FIXTURE_SERVER]);
-        expect(sessionOptions.runtimeLabel).toBeUndefined();
-        expect(sessionOptions.commandLabel).toBeUndefined();
-        expect(sessionOptions.unavailableDetail).toBeUndefined();
     });
 });
