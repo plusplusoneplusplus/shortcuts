@@ -20,6 +20,7 @@
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
+export * from './agent-rules';
 export * from './agent-turn';
 export * from './api-core';
 export * from './base';

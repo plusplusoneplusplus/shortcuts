@@ -16,6 +16,7 @@
 mod acp;
 mod acp_freehand;
 mod ado;
+mod agent_rules;
 mod agent_turn;
 mod api_core;
 mod base;

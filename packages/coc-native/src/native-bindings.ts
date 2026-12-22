@@ -2189,6 +2189,12 @@ export interface AgentProvidersQuotaResponse {
   lastUpdated: string | null
 }
 
+/**
+ * Runs one decision (`op` names it; see `agent_rules::run`). Arguments and
+ * answers are JSON text; `null` stands for `undefined`.
+ */
+export declare function agentRule(op: string, argsJson: string): string | null
+
 /** Usage of a set of chats, each priced on its own model. */
 export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): ChatUsageTotals
 
