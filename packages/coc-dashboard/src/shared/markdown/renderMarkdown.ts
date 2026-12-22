@@ -19,6 +19,7 @@
  */
 import type { Token, Tokens } from 'marked';
 import { linkifyFilePaths } from '../../react/shared/file-path-utils';
+import { tr } from '../../i18n';
 import { createMarkdown, escapeAttr } from './markdownCore';
 import type { ResolveImageSrc } from './safeHtml';
 
@@ -48,7 +49,7 @@ function countNewlines(text: string): number {
 
 function renderTableBlock(token: Tokens.Table, html: string): string {
     const table = html.replace(/^<table>/, '<table class="md-table">');
-    const copy = `<button class="md-table-copy-btn" title="Copy as Markdown" data-table-markdown="${escapeAttr(token.raw.trimEnd())}">⧉ Copy</button>`;
+    const copy = `<button class="md-table-copy-btn" title="${tr('shared.copyAsMarkdown')}" data-table-markdown="${escapeAttr(token.raw.trimEnd())}">${tr('shared.copyTable')}</button>`;
     return `<div class="md-table-container">${table.trimEnd()}${copy}</div>\n`;
 }
 

@@ -4,6 +4,7 @@ import { useRequestScope } from '../../../hooks/useRequestScope';
 import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 export type { ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 import { getReviewChatTargetStorageId } from '../commits/commitChatPlacement';
+import { tr } from '../../../../i18n';
 
 export interface UsePrChatBindingOptions {
     workspaceId: string;
@@ -72,13 +73,13 @@ export function usePrChatBinding(opts: UsePrChatBindingOptions): UsePrChatBindin
         setError(null);
         try {
             const newTaskId = await enqueueReviewChat(client, workspaceId, prompt, { prId, repoId, prTitle }, options);
-            if (!newTaskId) throw new Error('Failed to create PR chat task');
+            if (!newTaskId) throw new Error(tr('git.failedToCreatePrChatTask'));
 
             storeBinding({ workspaceId, repoId, prId }, newTaskId);
             if (isCurrent()) setTaskId(newTaskId);
             return newTaskId;
         } catch (err) {
-            if (isCurrent()) setError(err instanceof Error ? err.message : 'Failed to create PR chat');
+            if (isCurrent()) setError(err instanceof Error ? err.message : tr('git.failedToCreatePrChat'));
             return null;
         } finally {
             if (isCurrent()) setLoading(false);

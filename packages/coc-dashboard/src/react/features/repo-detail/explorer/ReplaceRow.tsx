@@ -13,6 +13,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../../ui/cn';
 import type { ContentSearchReplaceState } from './types';
+import { tr } from '../../../../i18n';
 
 export interface ReplaceRowProps {
     /** The query row — rendered on the top line, beside the chevron. */
@@ -53,8 +54,8 @@ export function ReplaceRow({
             <button
                 type="button"
                 onClick={onToggleExpanded}
-                title={expanded ? 'Hide Replace' : 'Toggle Replace'}
-                aria-label="Toggle Replace"
+                title={expanded ? tr('repoDetail.hideReplace') : tr('repoDetail.toggleReplace')}
+                aria-label={tr('repoDetail.toggleReplace')}
                 aria-expanded={expanded}
                 className={cn(
                     'absolute left-2.5 top-[13px] lg:top-[9px] z-10 leading-none text-[10px]',
@@ -74,8 +75,8 @@ export function ReplaceRow({
                                 type="text"
                                 value={replace.replacement}
                                 onChange={e => onChange({ ...replace, replacement: e.target.value })}
-                                placeholder="Replace"
-                                aria-label="Replace"
+                                placeholder={tr('repoDetail.replace')}
+                                aria-label={tr('repoDetail.replace')}
                                 disabled={disabled}
                                 className={FIELD_CLASS}
                                 data-testid={`${testIdPrefix}-replace-input`}
@@ -83,8 +84,8 @@ export function ReplaceRow({
                             <button
                                 type="button"
                                 onClick={() => onChange({ ...replace, preserveCase: !replace.preserveCase })}
-                                title="Preserve Case"
-                                aria-label="Preserve Case"
+                                title={tr('repoDetail.preserveCase')}
+                                aria-label={tr('repoDetail.preserveCase')}
                                 aria-pressed={replace.preserveCase}
                                 disabled={disabled}
                                 className={cn(
@@ -96,7 +97,7 @@ export function ReplaceRow({
                                 )}
                                 data-testid={`${testIdPrefix}-preserve-case`}
                             >
-                                AB
+                                {tr('repoDetail.ab2')}
                             </button>
                         </div>
                         {disabledReason && (

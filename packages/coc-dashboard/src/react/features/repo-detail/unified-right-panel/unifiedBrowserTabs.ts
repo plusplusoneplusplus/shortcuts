@@ -23,20 +23,21 @@ import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type Unifi
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { artifactIdOfAddress, artifactPageResourceId, canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
+import { tr } from '../../../../i18n';
 
 export type BrowserUrlResult =
     | { ok: true; url: string }
     | { ok: false; reason: string };
 
 /** The label a tab shows before its page reports a title. */
-export const BLANK_BROWSER_LABEL = 'New Tab';
+export const BLANK_BROWSER_LABEL = tr('repoDetail.newTab');
 
-const NOT_A_URL = 'Not a URL. Enter a web address such as example.com.';
+const NOT_A_URL = tr('repoDetail.notAUrlEnterAWeb');
 const MAX_BROWSER_URL_LENGTH = 8192;
 
 function loadableUrl(url: URL): BrowserUrlResult {
     return url.href.length > MAX_BROWSER_URL_LENGTH
-        ? { ok: false, reason: 'That URL is too long (maximum 8192 characters).' }
+        ? { ok: false, reason: tr('repoDetail.thatUrlIsTooLongMaximum') }
         : { ok: true, url: url.href };
 }
 
@@ -78,22 +79,22 @@ function isPlausibleHost(hostname: string): boolean {
  */
 export function normalizeBrowserUrl(input: string): BrowserUrlResult {
     const text = input.trim();
-    if (text === '') return { ok: false, reason: 'Enter a URL.' };
-    if (text.length > MAX_BROWSER_URL_LENGTH) return { ok: false, reason: 'That URL is too long (maximum 8192 characters).' };
+    if (text === '') return { ok: false, reason: tr('repoDetail.enterAUrl2') };
+    if (text.length > MAX_BROWSER_URL_LENGTH) return { ok: false, reason: tr('repoDetail.thatUrlIsTooLongMaximum') };
     const scheme = SCHEME.exec(text);
     const hasScheme = scheme !== null && !HOST_PORT.test(text);
     if (hasScheme) {
         const protocol = scheme[1].toLowerCase();
         if (protocol !== 'http' && protocol !== 'https') {
-            return { ok: false, reason: `${protocol}: URLs are not supported. Use http or https.` };
+            return { ok: false, reason: tr('repoDetail.protocolURLsAreNotSupportedUse', { protocol }) };
         }
         let url: URL;
         try {
             url = new URL(text);
         } catch {
-            return { ok: false, reason: 'That URL is malformed.' };
+            return { ok: false, reason: tr('repoDetail.thatUrlIsMalformed') };
         }
-        if (url.hostname === '') return { ok: false, reason: 'That URL has no host.' };
+        if (url.hostname === '') return { ok: false, reason: tr('repoDetail.thatUrlHasNoHost') };
         return loadableUrl(url);
     }
     if (/\s/.test(text)) return { ok: false, reason: NOT_A_URL };
@@ -251,7 +252,7 @@ export function canvasPageInput(
             ? { kind: 'artifact', artifactId: canvas.id }
             : { kind: 'canvas', canvasId: canvas.id })),
         resourceId: artifact ? artifactPageResourceId(chatId, canvas.id) : canvasPageResourceId(chatId, canvas.id),
-        label: title !== '' ? title : artifact ? 'Untitled artifact' : 'Untitled canvas',
+        label: title !== '' ? title : artifact ? tr('repoDetail.untitledArtifact') : tr('repoDetail.untitledCanvas'),
     };
 }
 
@@ -264,7 +265,7 @@ export function notesPageInput(context: BrowserOpenContext, notePath?: string): 
     return {
         ...browserOpenInput({ ...context, browserChatId: null }, formatCocAddress(path ? { kind: 'notes', notePath: path } : { kind: 'notes' })),
         resourceId: 'coc-notes',
-        label: 'Notes',
+        label: tr('repoDetail.notes'),
     };
 }
 
@@ -276,7 +277,7 @@ export function gitPageInput(context: BrowserOpenContext, address?: { gitMemberI
     return {
         ...browserOpenInput({ ...context, browserChatId: null }, formatCocAddress({ kind: 'git', ...address })),
         resourceId: 'coc-git',
-        label: 'Git',
+        label: tr('repoDetail.git'),
     };
 }
 

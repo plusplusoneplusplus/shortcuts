@@ -11,6 +11,7 @@ import type { GitCommitItem } from './commits/commitListTypes';
 import { changeStageOf, gitService } from './gitService';
 import type { FileChange } from './diff/FileTree';
 import type { WorkingTreeChange } from './working-tree/WorkingTree';
+import { tr } from '../../../i18n';
 
 /** A timestamp as an ISO string; empty when unset. */
 export const isoOf = (t: Timestamp | undefined): string => (t ? timestampDate(t).toISOString() : '');
@@ -98,7 +99,7 @@ export function diffPatchOf(r: DiffResponse): { diff: string; truncated: boolean
 /** One commit (no files) as a commit row; rejects when the commit is unknown. */
 export async function readCommitItem(client: Pick<CocClient, 'options'>, repoId: string, sha: string): Promise<GitCommitItem> {
     const r = await gitService(client).getCommit({ repoId, sha, skipFiles: true });
-    if (!r.commit) {throw new Error(`Commit ${sha} not found`);}
+    if (!r.commit) {throw new Error(tr('git.commitShaNotFound', { sha }));}
     return commitItemOf(r.commit);
 }
 
@@ -124,7 +125,7 @@ export function worktreeOf(repoId: string, w: Worktree): WorktreeMetadata {
 /** Remove a CoC-created worktree's checkout (the branch stays); rejects when git or a running task refuses. */
 export async function cleanupWorktree(client: Pick<CocClient, 'options'>, repoId: string, worktreeId: string): Promise<CleanupWorktreeResponse> {
     const r = await gitService(client).run({ repoId, op: { case: 'removeWorktree', value: worktreeId } });
-    if (!r.success || !r.worktree) {throw new Error(r.message || 'Failed to clean up worktree');}
+    if (!r.success || !r.worktree) {throw new Error(r.message || tr('git.failedToCleanUpWorktree'));}
     return { worktree: worktreeOf(repoId, r.worktree), alreadyCleaned: r.alreadyRemoved };
 }
 

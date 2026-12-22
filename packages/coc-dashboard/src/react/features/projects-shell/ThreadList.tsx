@@ -21,6 +21,7 @@ import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/co
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { locale, tr } from '../../../i18n';
 
 export interface ThreadItem {
     id: string;
@@ -145,41 +146,41 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 }
 
 /** The group a set-aside thread sits in until its reminder is due. */
-export const REMINDER_GROUP = 'Reminder set';
+export const REMINDER_GROUP = tr('projects.reminderSet');
 
 /** The group pinned threads sit in, above every other group. */
-export const PINNED_GROUP = 'Pinned';
+export const PINNED_GROUP = tr('projects.pinned2');
 
 /** The overview's stages, top to bottom. Reminder set and Resolved start collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
-    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
-    { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
-    { label: 'Waiting', matches: i => !i.resolved && i.state === 'limited' },
-    { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
-    { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
+    { label: tr('projects.readyForReview'), matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
+    { label: tr('projects.failed'), matches: i => !i.resolved && i.state === 'failed' },
+    { label: tr('projects.waiting'), matches: i => !i.resolved && i.state === 'limited' },
+    { label: tr('projects.waitingOnYou'), matches: i => !i.resolved && i.state === 'needs-you' },
+    { label: tr('projects.working'), matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     // Reply finished, but processes it started still run: not active work.
-    { label: 'Finished · still running', matches: i => i.state === 'residual' && !isStalledByOfflineHost(i) },
-    { label: 'Offline', matches: isStalledByOfflineHost },
-    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
+    { label: tr('projects.finishedStillRunning'), matches: i => i.state === 'residual' && !isStalledByOfflineHost(i) },
+    { label: tr('projects.offline3'), matches: isStalledByOfflineHost },
+    { label: tr('projects.idle'), matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     // Stop interrupts a chat; it does not resolve it.
-    { label: 'Stopped', matches: i => !i.resolved && i.state === 'cancelled' },
+    { label: tr('projects.stopped'), matches: i => !i.resolved && i.state === 'cancelled' },
     { label: REMINDER_GROUP, collapsed: true, matches: i => !!i.remindAt },
-    { label: 'Resolved', collapsed: true, matches: i => !!i.resolved },
+    { label: tr('projects.resolved'), collapsed: true, matches: i => !!i.resolved },
 ];
 
-export const DATE_GROUPS = ['Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older'] as const;
+export const DATE_GROUPS = [tr('projects.today'), tr('projects.yesterday'), tr('projects.previous7Days'), tr('projects.previous30Days'), tr('projects.older')] as const;
 
 /** Which date group a time falls in, by local calendar day. */
 export function dateGroup(iso: string | undefined, now = Date.now()): typeof DATE_GROUPS[number] {
     const t = Date.parse(iso ?? '');
-    if (!Number.isFinite(t)) return 'Older';
+    if (!Number.isFinite(t)) return tr('projects.older');
     const day = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
     const days = Math.round((day(now) - day(t)) / 86_400_000);
-    if (days <= 0) return 'Today';
-    if (days === 1) return 'Yesterday';
-    if (days < 7) return 'Previous 7 days';
-    if (days < 30) return 'Previous 30 days';
-    return 'Older';
+    if (days <= 0) return tr('projects.today');
+    if (days === 1) return tr('projects.yesterday');
+    if (days < 7) return tr('projects.previous7Days');
+    if (days < 30) return tr('projects.previous30Days');
+    return tr('projects.older');
 }
 
 export interface ThreadGroup { label: string; collapsed: boolean; items: ThreadItem[] }
@@ -245,9 +246,9 @@ export interface ThreadActions {
 
 /** The "Remind me" choices on a row's ⋯ menu, in days. */
 export const REMINDER_CHOICES: ReadonlyArray<{ id: string; label: string; days: number }> = [
-    { id: 'remind-1', label: 'Remind me tomorrow', days: 1 },
-    { id: 'remind-3', label: 'Remind me in 3 days', days: 3 },
-    { id: 'remind-7', label: 'Remind me next week', days: 7 },
+    { id: 'remind-1', label: tr('projects.remindMeTomorrow'), days: 1 },
+    { id: 'remind-3', label: tr('projects.remindMeIn3Days'), days: 3 },
+    { id: 'remind-7', label: tr('projects.remindMeNextWeek'), days: 7 },
 ];
 
 /** "Fri", or "Dec 22" when it is more than a week out: when a reminder comes due. */
@@ -256,8 +257,8 @@ export function reminderLabel(iso: string, now = Date.now()): string {
     if (!Number.isFinite(t)) return '';
     const d = new Date(t);
     return t - now < 6 * 86_400_000
-        ? d.toLocaleDateString(undefined, { weekday: 'short' })
-        : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        ? d.toLocaleDateString(locale, { weekday: 'short' })
+        : d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
 /** Sandbox threads live on another server: only Pin, Resolve / Reopen and reminders apply to them. */
@@ -274,23 +275,23 @@ export function canResolve(item: ThreadItem): boolean {
 export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, 'onOpen'>): RowMenuItem[] {
     const local = isLocalChat(item);
     const items: RowMenuItem[] = [];
-    if (local && actions.onPopOut) items.push({ id: 'popout', label: 'Open in new window', key: 'o' });
-    if (local && actions.onRename) items.push({ id: 'rename', label: 'Rename', key: 'r', separatorBefore: items.length > 0 });
-    if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
-    if (actions.onPin) items.push({ id: 'pin', label: item.pinnedAt ? 'Unpin' : 'Pin', key: 'p' });
-    if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? 'Reopen' : 'Resolve', key: 'e' });
+    if (local && actions.onPopOut) items.push({ id: 'popout', label: tr('projects.openInNewWindow'), key: 'o' });
+    if (local && actions.onRename) items.push({ id: 'rename', label: tr('common.rename'), key: 'r', separatorBefore: items.length > 0 });
+    if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? tr('projects.markAsRead') : tr('projects.markAsUnread'), key: 'u' });
+    if (actions.onPin) items.push({ id: 'pin', label: item.pinnedAt ? tr('projects.unpin') : tr('projects.pin'), key: 'p' });
+    if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? tr('projects.reopen') : tr('projects.resolve'), key: 'e' });
     if (actions.onRemind && !item.resolved) {
-        if (item.remindAt) items.push({ id: 'remind-0', label: 'Cancel reminder', separatorBefore: true });
+        if (item.remindAt) items.push({ id: 'remind-0', label: tr('projects.cancelReminder'), separatorBefore: true });
         else REMINDER_CHOICES.forEach((c, i) => items.push({ id: c.id, label: c.label, ...(i === 0 ? { separatorBefore: true } : {}) }));
     }
-    if (local && actions.onArchive) items.push({ id: 'archive', label: 'Archive', key: 'a', separatorBefore: true });
+    if (local && actions.onArchive) items.push({ id: 'archive', label: tr('common.archive'), key: 'a', separatorBefore: true });
     return items;
 }
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
-const GROUP_BY_LABELS: Record<ThreadGroupBy, string> = { status: 'Status', date: 'Date', none: 'None' };
-const SORT_BY_LABELS: Record<ThreadSortBy, string> = { updated: 'Date updated', created: 'Date created' };
+const GROUP_BY_LABELS: Record<ThreadGroupBy, string> = { status: tr('projects.status'), date: tr('projects.date'), none: tr('common.none') };
+const SORT_BY_LABELS: Record<ThreadSortBy, string> = { updated: tr('projects.dateUpdated'), created: tr('projects.dateCreated') };
 
 function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChange: (view: ThreadViewOptions) => void }) {
     const [open, setOpen] = useState(false);
@@ -305,23 +306,23 @@ function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChan
     const isDefault = view.groupBy === DEFAULT_THREAD_VIEW.groupBy && view.sortBy === DEFAULT_THREAD_VIEW.sortBy;
     return (
         <div ref={ref} className="relative flex-none">
-            <button type="button" onClick={() => setOpen(o => !o)} aria-label="View options" aria-haspopup="menu" aria-expanded={open} title="View options"
+            <button type="button" onClick={() => setOpen(o => !o)} aria-label={tr('projects.viewOptions')} aria-haspopup="menu" aria-expanded={open} title={tr('projects.viewOptions')}
                 data-testid="projects-thread-view-btn"
                 className={cn('flex h-[30px] w-[30px] items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]', (open || !isDefault) && 'bg-[#ececec] dark:bg-[#2a2d2e]')}>
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" /></svg>
             </button>
             {open && (
-                <div role="menu" aria-label="View options" data-testid="projects-thread-view-menu"
+                <div role="menu" aria-label={tr('projects.viewOptions')} data-testid="projects-thread-view-menu"
                     className="absolute right-0 top-9 z-[1002] w-[200px] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">Group by</div>
+                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">{tr('projects.groupBy')}</div>
                     {(Object.keys(GROUP_BY_LABELS) as ThreadGroupBy[]).map(g => option(view.groupBy === g, GROUP_BY_LABELS[g], () => onChange({ ...view, groupBy: g }), `projects-thread-group-${g}`))}
                     <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
-                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">Sort by</div>
+                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] text-[#8a8a8a]">{tr('projects.sortBy')}</div>
                     {(Object.keys(SORT_BY_LABELS) as ThreadSortBy[]).map(s => option(view.sortBy === s, SORT_BY_LABELS[s], () => onChange({ ...view, sortBy: s }), `projects-thread-sort-${s}`))}
                     <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
                     <button type="button" role="menuitem" disabled={isDefault} onClick={() => onChange(DEFAULT_THREAD_VIEW)} data-testid="projects-thread-view-reset"
                         className="w-full rounded-md px-2.5 py-1 text-left text-[12.5px] hover:bg-[#e8e8e8] disabled:text-[#a0a0a0] disabled:hover:bg-transparent dark:hover:bg-[#37373d]">
-                        Reset to defaults
+                        {tr('projects.resetToDefaults')}
                     </button>
                 </div>
             )}
@@ -332,7 +333,7 @@ function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChan
 /** The small filled pin a pinned thread's row shows beside its time. */
 export function PinGlyph({ size = 11, className }: { size?: number; className?: string }) {
     return (
-        <svg role="img" aria-label="Pinned" data-testid="projects-thread-pinned" width={size} height={size} viewBox="0 0 16 16"
+        <svg role="img" aria-label={tr('projects.pinned2')} data-testid="projects-thread-pinned" width={size} height={size} viewBox="0 0 16 16"
             className={cn('flex-none', className)} fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
             <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
         </svg>
@@ -348,11 +349,11 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     const submit = () => {
         const next = value.trim();
         if (!next || next === title) { onDone(); return; }
-        onSubmit(next).then(onDone, err => setError(err instanceof Error ? err.message : 'Could not rename.'));
+        onSubmit(next).then(onDone, err => setError(err instanceof Error ? err.message : tr('projects.couldNotRename')));
     };
     return (
         <span className="flex min-w-0 flex-1 flex-col">
-            <input ref={ref} value={value} onChange={e => setValue(e.target.value)} aria-label="Thread title" data-testid="projects-thread-rename-input" maxLength={80}
+            <input ref={ref} value={value} onChange={e => setValue(e.target.value)} aria-label={tr('projects.threadTitle')} data-testid="projects-thread-rename-input" maxLength={80}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') submit(); if (e.key === 'Escape') onDone(); }} onBlur={submit}
                 className="w-full rounded-md border border-[#5b4bdb] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
             {error && <span role="alert" className="text-[11.5px] text-[#dc2626]">{error}</span>}
@@ -402,7 +403,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     return (
         <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="flex flex-none items-center gap-1 p-2">
-                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
+                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchThreads')} aria-label={tr('projects.searchThreads')}
                     data-testid="projects-panel-search"
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 {headerAction}
@@ -410,14 +411,14 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
                 {groups.length === 0 && (
-                    <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? 'No threads match.' : 'No threads yet.'}</div>
+                    <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? tr('projects.noThreadsMatch') : tr('projects.noThreadsYet')}</div>
                 )}
                 {groups.map(group => (
                     <div key={group.label || 'all'} data-testid="projects-panel-group">
                         {group.label && (
                             <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed(group.label)}
                                 className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                <span>{group.label} · {group.items.length}{moreResolved && group.label === 'Resolved' ? '+' : ''}</span>
+                                <span>{group.label} · {group.items.length}{moreResolved && group.label === tr('projects.resolved') ? '+' : ''}</span>
                                 <span aria-hidden="true" className="text-[10px]">{isCollapsed(group.label) ? '›' : '⌄'}</span>
                             </button>
                         )}
@@ -440,11 +441,11 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                     <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && '[@media(hover:hover)_and_(pointer:fine)]:group-hover/thread:invisible')}>
-                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
+                                                    {item.unread && <span role="img" aria-label={tr('projects.unread')} data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                                                     {item.pinnedAt && <PinGlyph />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {item.remindAt
-                                                        ? <span data-testid="projects-thread-reminder">Reminder {reminderLabel(item.remindAt)}</span>
+                                                        ? <span data-testid="projects-thread-reminder">{tr('projects.reminderRemindAt', { remindAt: reminderLabel(item.remindAt) })}</span>
                                                         : timeAgo(item.activityAt)}
                                                 </span>
                                             </button>
@@ -463,7 +464,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                         {!(group.label && isCollapsed(group.label)) && group.items.length > GROUP_PAGE_SIZE && (
                             <button type="button" onClick={() => showAll(group.label, !expanded.has(group.label))} data-testid="projects-thread-show-more"
                                 className="mx-auto block rounded-md px-2 py-1 text-[12.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
-                                {expanded.has(group.label) ? 'Show less' : 'Show more'}
+                                {expanded.has(group.label) ? tr('common.showLess') : tr('common.showMore')}
                             </button>
                         )}
                     </div>
@@ -532,22 +533,22 @@ function ThreadArtifactTiles({ artifacts, onOpen }: { artifacts: ThreadArtifact[
     const shown = artifacts.length > ROW_TILES ? artifacts.slice(0, ROW_TILES) : artifacts;
     const rest = artifacts.length - shown.length;
     return (
-        <div role="list" aria-label="Artifacts" data-testid="projects-thread-artifacts" className="flex min-w-0 items-start gap-1.5">
+        <div role="list" aria-label={tr('projects.artifacts')} data-testid="projects-thread-artifacts" className="flex min-w-0 items-start gap-1.5">
             {shown.map(a => (
                 <div role="listitem" key={a.id} className="w-[84px] min-w-0">
-                    <button type="button" onClick={() => onOpen(a)} title={a.title || 'Untitled'} data-testid={`projects-thread-artifact-tile-${a.id}`}
+                    <button type="button" onClick={() => onOpen(a)} title={a.title || tr('projects.untitled')} data-testid={`projects-thread-artifact-tile-${a.id}`}
                         className="group block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[#8b7cf6]">
                         <span className="block rounded-md group-hover:ring-2 group-hover:ring-[#ede9fe] dark:group-hover:ring-[#3b3360]">
                             <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={84} height={54} fallback={artifactIcon(a.kind)} />
                         </span>
-                        <span className="mt-0.5 block truncate text-[10.5px] text-[#616161] dark:text-[#a0a0a0]">{a.title || 'Untitled'}</span>
+                        <span className="mt-0.5 block truncate text-[10.5px] text-[#616161] dark:text-[#a0a0a0]">{a.title || tr('projects.untitled')}</span>
                     </button>
                 </div>
             ))}
             {rest > 0 && (
                 <HoverCard openOnClick testId="projects-thread-artifacts-trigger" className="inline-flex"
                     card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpen(artifact); }} />}>
-                    <button type="button" aria-haspopup="true" aria-label={`${artifacts.length} artifacts`} data-testid="projects-thread-artifacts-more"
+                    <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-artifacts-more"
                         className="flex h-[54px] w-[54px] items-center justify-center rounded-md border border-[#e0e0e0] bg-[#fafafa] text-[12px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
                         +{rest}
                     </button>
@@ -562,15 +563,15 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
     return (
         <div className="-mx-2 -my-1 w-[260px] max-w-full" data-testid="projects-thread-artifacts-card">
             <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-medium text-[#8a8a8a]">
-                {artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`}
+                {artifacts.length === 1 ? tr('projects.n1Artifact') : tr('projects.countArtifacts', { count: artifacts.length })}
             </div>
-            <ul role="list" aria-label="Artifacts" className="max-h-[260px] overflow-y-auto overscroll-contain" data-testid="projects-thread-artifacts-list">
+            <ul role="list" aria-label={tr('projects.artifacts')} className="max-h-[260px] overflow-y-auto overscroll-contain" data-testid="projects-thread-artifacts-list">
                 {artifacts.map(a => (
                     <li key={a.id}>
                         <button type="button" onClick={() => onOpen(a)} data-testid={`projects-thread-artifact-${a.id}`}
                             className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-[#1e1e1e] outline-none hover:bg-[#f0efec] focus-visible:bg-[#f0efec] dark:text-[#e0e0e0] dark:hover:bg-[#363633] dark:focus-visible:bg-[#363633]">
                             <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={56} height={36} fallback={artifactIcon(a.kind)} />
-                            <span className="min-w-0 flex-1 truncate">{a.title || 'Untitled'}</span>
+                            <span className="min-w-0 flex-1 truncate">{a.title || tr('projects.untitled')}</span>
                         </button>
                     </li>
                 ))}
@@ -616,19 +617,19 @@ export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; o
     const shown = fit === null ? artifacts : artifacts.slice(0, fit);
     const rest = artifacts.length - shown.length;
     return (
-        <div ref={barRef} role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
+        <div ref={barRef} role="list" aria-label={tr('projects.outputs')} data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
             {shown.map(a => (
                 <span role="listitem" key={a.id} className="min-w-0 shrink-0">
-                    <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
+                    <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || tr('projects.untitled')}
                         className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
-                        {artifactIcon(a.kind)}<span className="truncate">{a.title || 'Untitled'}</span>
+                        {artifactIcon(a.kind)}<span className="truncate">{a.title || tr('projects.untitled')}</span>
                     </button>
                 </span>
             ))}
             {rest > 0 && (
                 <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
                     card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
-                    <button type="button" aria-haspopup="true" aria-label={`${artifacts.length} artifacts`} data-testid="projects-thread-outputs-more"
+                    <button type="button" aria-haspopup="true" aria-label={tr('projects.countArtifacts', { count: artifacts.length })} data-testid="projects-thread-outputs-more"
                         className="inline-flex items-center rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
                         +{rest}
                     </button>

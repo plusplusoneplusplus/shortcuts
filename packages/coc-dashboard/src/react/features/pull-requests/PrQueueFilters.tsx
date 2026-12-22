@@ -6,6 +6,7 @@ import {
     type QueueFilter,
     type QueueFilterCounts,
 } from './pr-derived-data';
+import { tr } from '../../../i18n';
 
 interface PrQueueFiltersProps {
     active: QueueFilter;
@@ -18,7 +19,7 @@ export function PrQueueFilters({ active, counts, onChange }: PrQueueFiltersProps
     return (
         <div
             role="toolbar"
-            aria-label="Queue filters"
+            aria-label={tr('pullRequests.queueFilters')}
             className="flex flex-wrap gap-1 border-b border-gray-200 px-2.5 py-1.5 dark:border-gray-700"
             data-testid="pr-queue-filters"
         >

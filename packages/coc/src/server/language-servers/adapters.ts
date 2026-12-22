@@ -3,8 +3,10 @@
  *
  * A definition describes what to start; an adapter fills in what only that
  * language knows — how to select its project root and which runtime exists on
- * this host. The manager calls this registry and stays language-neutral: no
- * shared session, transport, or editor code branches on a language.
+ * this host. Those decisions run natively in coc-native
+ * (`language-server-runtimes.ts`); this layer adds what only the host process
+ * has: CoC's own packaged servers, the effective environment and the document
+ * the TypeScript session opens to load a project.
  *
  * An adapter runs only for a built-in preset that still points at its own
  * command. Repointing a preset at another executable in workspace settings is
@@ -12,23 +14,13 @@
  */
 
 import {
-    languageServerPreset,
-    resolveServerRoot,
+    prepareLanguageServerRuntime,
+    resolveLanguageServerDefinitionRoot,
     type LanguageServerDefinition,
+    type LanguageServerRuntimeDeps,
 } from '@plusplusoneplusplus/coc-native';
-import { applyClangdRuntime, resolveClangdRuntime, resolveClangdServerRoot } from './clangd-adapter';
-import type { ClangdRuntimeDeps } from './clangd-adapter';
+import { createRequire } from 'module';
 import { resolvePrimeDocument } from './prime-document';
-import { applyPythonRuntime, resolvePythonRuntime, resolvePythonServerRoot } from './python-adapter';
-import type { PythonRuntimeDeps } from './python-adapter';
-import { applyRustRuntime, resolveRustRuntime, resolveRustServerRoot } from './rust-adapter';
-import type { RustRuntimeDeps } from './rust-adapter';
-import { applySymbolsRuntime, resolveSymbolsRuntime } from './symbols-adapter';
-import type { SymbolsRuntimeDeps } from './symbols-adapter';
-import { applyToolchainRuntime, claimsToolchain, resolveToolchainRuntime } from './toolchain-adapter';
-import type { ToolchainRuntimeDeps } from './toolchain-adapter';
-import { applyTypeScriptRuntime, resolveTypeScriptRuntime } from './typescript-adapter';
-import type { TypeScriptRuntimeDeps } from './typescript-adapter';
 import type { LanguageServerPrimeDocument } from './types';
 
 export interface PreparedDefinition {
@@ -54,13 +46,23 @@ export interface PreparedDefinition {
     primeDocument?: () => LanguageServerPrimeDocument | undefined;
 }
 
-export type PrepareDefinitionDeps =
-    & TypeScriptRuntimeDeps
-    & RustRuntimeDeps
-    & PythonRuntimeDeps
-    & ClangdRuntimeDeps
-    & SymbolsRuntimeDeps
-    & ToolchainRuntimeDeps;
+export type PrepareDefinitionDeps = LanguageServerRuntimeDeps;
+
+// `__filename` rather than `import.meta.url`: this package compiles to CommonJS.
+const bundledRequire = createRequire(__filename);
+
+/** The servers CoC packages (`typescript-language-server`, Pyright) resolve from CoC itself. */
+function resolveBundled(specifier: string): string | undefined {
+    try {
+        return bundledRequire.resolve(specifier);
+    } catch {
+        return undefined;
+    }
+}
+
+function withHostDefaults(deps: PrepareDefinitionDeps): PrepareDefinitionDeps {
+    return deps.resolveBundled ? deps : { ...deps, resolveBundled };
+}
 
 export function resolveDefinitionRoot(
     definition: LanguageServerDefinition,
@@ -68,16 +70,7 @@ export function resolveDefinitionRoot(
     relativePath: string,
     deps: PrepareDefinitionDeps = {},
 ): string {
-    if (definition.id === 'rust' && definition.builtIn === true) {
-        return resolveRustServerRoot(definition, workspaceRoot, relativePath, deps);
-    }
-    if (claimsPython(definition)) {
-        return resolvePythonServerRoot(definition, workspaceRoot, relativePath, deps);
-    }
-    if (claimsClangd(definition)) {
-        return resolveClangdServerRoot(definition, workspaceRoot, relativePath, deps);
-    }
-    return resolveServerRoot(definition, workspaceRoot, relativePath, deps.exists);
+    return resolveLanguageServerDefinitionRoot(definition, workspaceRoot, relativePath, withHostDefaults(deps));
 }
 
 /**
@@ -91,7 +84,7 @@ export function prepareDefinitionForRoot(
     rootPath: string,
     deps: PrepareDefinitionDeps = {},
 ): PreparedDefinition {
-    const prepared = prepareRuntime(definition, rootPath, deps);
+    const prepared = prepareRuntime(definition, rootPath, withHostDefaults(deps));
     return deps.env ? { ...prepared, env: deps.env } : prepared;
 }
 
@@ -100,102 +93,33 @@ function prepareRuntime(
     rootPath: string,
     deps: PrepareDefinitionDeps,
 ): PreparedDefinition {
-    if (claimsTypeScript(definition)) {
-        const runtime = resolveTypeScriptRuntime(definition, rootPath, deps);
-        return {
-            definition: applyTypeScriptRuntime(definition, runtime),
-            runtimeLabel: runtime.label,
-            commandLabel: languageServerPreset('typescript').command,
-            notes: runtime.notes,
-            // `tsserver` answers `workspace/symbol` only from the project of
-            // the first open file, so Go To All finds nothing until one is
-            // open. The session opens this one when nothing else is.
-            primeDocument: () => resolvePrimeDocument(definition, rootPath),
-        };
+    const runtime = prepareLanguageServerRuntime(definition, rootPath, deps);
+    if (!runtime) {
+        return { definition };
     }
-    if (claimsRust(definition)) {
-        const runtime = resolveRustRuntime(definition, rootPath, deps);
-        return {
-            definition: applyRustRuntime(definition, runtime),
-            runtimeLabel: runtime.label,
-            commandLabel: languageServerPreset('rust').command,
-            notes: runtime.notes,
-            recoveryCommand: runtime.recoveryCommand,
-        };
+    const prepared: LanguageServerDefinition = { ...definition, command: runtime.command, args: runtime.args };
+    if (runtime.initializationOptions !== undefined) {
+        prepared.initializationOptions = runtime.initializationOptions;
     }
-    if (claimsPython(definition)) {
-        const runtime = resolvePythonRuntime(definition, rootPath, deps);
-        return {
-            definition: applyPythonRuntime(definition, runtime, rootPath, deps),
-            runtimeLabel: runtime.label,
-            commandLabel: languageServerPreset('python').command,
-        };
+    if (runtime.settings !== undefined) {
+        prepared.settings = runtime.settings;
     }
-    if (claimsSymbols(definition)) {
-        const runtime = resolveSymbolsRuntime(definition, deps);
-        return {
-            definition: applySymbolsRuntime(definition, runtime),
-            runtimeLabel: runtime.label,
-            commandLabel: languageServerPreset('coc-symbols').command,
-            notes: runtime.notes,
-            recoveryCommand: runtime.recoveryCommand,
-        };
+    const { runtimeLabel, commandLabel, notes, recoveryCommand } = runtime;
+    switch (runtime.adapter) {
+        case 'typescript':
+            return {
+                definition: prepared,
+                runtimeLabel,
+                commandLabel,
+                notes,
+                // `tsserver` answers `workspace/symbol` only from the project of
+                // the first open file, so Go To All finds nothing until one is
+                // open. The session opens this one when nothing else is.
+                primeDocument: () => resolvePrimeDocument(definition, rootPath),
+            };
+        case 'python':
+            return { definition: prepared, runtimeLabel, commandLabel };
+        default:
+            return { definition: prepared, runtimeLabel, commandLabel, notes, recoveryCommand };
     }
-    if (claimsClangd(definition)) {
-        const runtime = resolveClangdRuntime(definition, deps);
-        return {
-            definition: applyClangdRuntime(definition, runtime),
-            runtimeLabel: runtime.label,
-            commandLabel: languageServerPreset('clangd').command,
-            notes: runtime.notes,
-            recoveryCommand: runtime.recoveryCommand,
-        };
-    }
-    if (claimsToolchain(definition)) {
-        const runtime = resolveToolchainRuntime(definition, deps);
-        return {
-            definition: applyToolchainRuntime(definition, runtime),
-            runtimeLabel: runtime.label,
-            commandLabel: definition.command,
-            notes: runtime.notes,
-            recoveryCommand: runtime.recoveryCommand,
-        };
-    }
-    return { definition };
-}
-
-function claimsTypeScript(definition: LanguageServerDefinition): boolean {
-    return (
-        definition.id === 'typescript' &&
-        definition.builtIn === true &&
-        definition.command === languageServerPreset('typescript').command
-    );
-}
-
-function claimsRust(definition: LanguageServerDefinition): boolean {
-    return definition.id === 'rust' && definition.builtIn === true && definition.command === languageServerPreset('rust').command;
-}
-
-function claimsPython(definition: LanguageServerDefinition): boolean {
-    return (
-        definition.id === 'python' &&
-        definition.builtIn === true &&
-        definition.command === languageServerPreset('python').command
-    );
-}
-
-function claimsSymbols(definition: LanguageServerDefinition): boolean {
-    return (
-        definition.id === 'coc-symbols' &&
-        definition.builtIn === true &&
-        definition.command === languageServerPreset('coc-symbols').command
-    );
-}
-
-function claimsClangd(definition: LanguageServerDefinition): boolean {
-    return (
-        definition.id === 'clangd' &&
-        definition.builtIn === true &&
-        definition.command === languageServerPreset('clangd').command
-    );
 }

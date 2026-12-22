@@ -3,6 +3,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { ExtensionService, type McpAuthRequest } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 import type { McpOAuthPromptData } from './useChatSSE';
+import { tr } from '../../../../i18n';
 
 /** One chat's sign-in requests over ExtensionService, guarded to the chat that raised them. */
 export interface McpOAuthPromptAuth {
@@ -40,9 +41,9 @@ export function useChatMcpOAuthPrompts(
         if (current.current === scope) render(n => n + 1);
     }, [scope]);
     const owner = useCallback((id: string, cancelling = false) => {
-        if (!available || !workspaceId || !processId) throw new Error('Chat owner is unavailable');
+        if (!available || !workspaceId || !processId) throw new Error(tr('chat.chatOwnerIsUnavailable'));
         if (!cancelling && (current.current !== scope || scope.retired.has(id))) {
-            throw new Error('Authentication request is no longer active');
+            throw new Error(tr('chat.authenticationRequestIsNoLongerActive'));
         }
         return { rpc: createRpcClient(ExtensionService, rpcTargetOf(client)), guard: { id, repoId: workspaceId, chatId: processId } };
     }, [client, available, workspaceId, processId, scope]);

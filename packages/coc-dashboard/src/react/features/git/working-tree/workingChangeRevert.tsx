@@ -13,6 +13,7 @@ import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
 import { repoRelative, type WorkingTreeChange } from './WorkingTree';
 import { changeStageOf, gitService } from '../gitService';
+import { tr } from '../../../../i18n';
 
 export interface WorkingChangeRevertPlan {
     /** Menu label, ending in an ellipsis because a confirmation follows. */
@@ -49,14 +50,14 @@ export function planWorkingChangeRevert(change: WorkingTreeChange, changes: Work
     const others = related.filter(row => row !== change && !(row.filePath === change.filePath && row.stage === change.stage));
     const rel = (p: string) => repoRelative(p, change.repositoryRoot);
     const file = rel(change.filePath);
-    const fallbackLabel = change.stage === 'untracked' ? 'Delete untracked file…' : 'Discard changes…';
+    const fallbackLabel = change.stage === 'untracked' ? tr('git.deleteUntrackedFile') : tr('git.discardChanges2');
 
     if (!kind || related.some(row => row.status === 'U')) {
         return { label: fallbackLabel, unavailable: change.status === 'U' || related.some(row => row.status === 'U')
-            ? 'Resolve the merge conflict first.' : `This ${change.status} change cannot be reverted here.` };
+            ? tr('git.resolveTheMergeConflictFirst') : tr('git.thisStatusChangeCannotBeReverted', { status: change.status }) };
     }
     if (kind === 'restore-from-head' && others.some(row => row.stage === 'untracked')) {
-        return { label: fallbackLabel, unavailable: 'An untracked file at this path would be overwritten. Move or delete it first.' };
+        return { label: fallbackLabel, unavailable: tr('git.anUntrackedFileAtThisPath') };
     }
     const expected = related.map(row => ({
         filePath: row.filePath, stage: row.stage, status: row.status,
@@ -64,56 +65,56 @@ export function planWorkingChangeRevert(change: WorkingTreeChange, changes: Work
     }));
     const hasStaged = others.some(row => row.stage === 'staged');
     const hasUnstaged = others.some(row => row.stage === 'unstaged');
-    const keepsOthers = 'Other files are not changed.';
-    const permanent = 'This cannot be undone.';
+    const keepsOthers = tr('git.otherFilesAreNotChanged');
+    const permanent = tr('git.thisCannotBeUndone');
     const plan = (label: string, heading: string, confirmLabel: string, lines: string[]): WorkingChangeRevertResult =>
         ({ plan: { label, heading, confirmLabel, lines, expected } });
 
     if (kind === 'delete-untracked') {
-        return plan('Delete untracked file…', 'Delete untracked file?', 'Delete file', [
-            `${file} will be deleted from disk.`,
-            'Git does not track this file, so it cannot be restored.',
+        return plan(tr('git.deleteUntrackedFile'), tr('git.deleteUntrackedFile2'), tr('git.deleteFile'), [
+            tr('git.fileWillBeDeletedFromDisk', { file }),
+            tr('git.gitDoesNotTrackThisFile'),
             keepsOthers,
         ]);
     }
     if (kind === 'discard-unstaged') {
-        const source = hasStaged ? 'its staged version' : 'its last committed version';
+        const source = hasStaged ? tr('git.itsStagedVersion') : tr('git.itsLastCommittedVersion');
         if (change.status === 'D') {
-            return plan('Restore deleted file…', 'Restore deleted file?', 'Restore file', [
-                `${file} will be restored from ${source}.`,
-                ...(hasStaged ? ['Staged changes to this file are kept.'] : []),
+            return plan(tr('git.restoreDeletedFile'), tr('git.restoreDeletedFile2'), tr('git.restoreFile'), [
+                tr('git.fileWillBeRestoredFromSource', { file, source }),
+                ...(hasStaged ? [tr('git.stagedChangesToThisFileAre')] : []),
                 keepsOthers,
             ]);
         }
-        return plan('Discard unstaged changes…', 'Discard unstaged changes?', 'Discard changes', [
-            `Unstaged changes to ${file} will be lost. The file goes back to ${source}.`,
-            ...(hasStaged ? ['Staged changes to this file are kept.'] : []),
+        return plan(tr('git.discardUnstagedChanges'), tr('git.discardUnstagedChanges2'), tr('git.discardChanges'), [
+            tr('git.unstagedChangesToFileWillBe', { file, source }),
+            ...(hasStaged ? [tr('git.stagedChangesToThisFileAre')] : []),
             keepsOthers, permanent,
         ]);
     }
-    const alsoUnstaged = hasUnstaged ? ['Unstaged changes to this file will also be lost.'] : [];
+    const alsoUnstaged = hasUnstaged ? [tr('git.unstagedChangesToThisFileWill')] : [];
     if (change.status === 'A' || change.status === 'C') {
-        return plan('Delete new file…', 'Delete new file?', 'Delete file', [
-            `${file} will be removed from Git and deleted from disk.`,
-            'It is not in the last commit, so all of its content will be lost.',
+        return plan(tr('git.deleteNewFile'), tr('git.deleteNewFile2'), tr('git.deleteFile'), [
+            tr('git.fileWillBeRemovedFromGit', { file }),
+            tr('git.itIsNotInTheLast'),
             keepsOthers, permanent,
         ]);
     }
     if (change.status === 'D') {
-        return plan('Restore deleted file…', 'Restore deleted file?', 'Restore file', [
-            `${file} will be restored from the last commit, which undoes the staged deletion.`,
+        return plan(tr('git.restoreDeletedFile'), tr('git.restoreDeletedFile2'), tr('git.restoreFile'), [
+            tr('git.fileWillBeRestoredFromThe', { file }),
             keepsOthers,
         ]);
     }
     if (change.status === 'R' && original) {
-        return plan('Undo rename…', 'Undo rename?', 'Undo rename', [
-            `${file} will be deleted and ${rel(original)} restored from the last commit.`,
-            `Staged changes to ${file} will be lost.`, ...alsoUnstaged,
+        return plan(tr('git.undoRename'), tr('git.undoRename2'), tr('git.undoRename3'), [
+            tr('git.fileWillBeDeletedAndOriginal', { file, original: rel(original) }),
+            tr('git.stagedChangesToFileWillBe', { file }), ...alsoUnstaged,
             keepsOthers, permanent,
         ]);
     }
-    return plan('Revert to last commit…', 'Revert to last commit?', 'Revert file', [
-        `${file} goes back to its last committed version. Its staged changes will be lost.`, ...alsoUnstaged,
+    return plan(tr('git.revertToLastCommit'), tr('git.revertToLastCommit2'), tr('git.revertFile'), [
+        tr('git.fileGoesBackToItsLast', { file }), ...alsoUnstaged,
         keepsOthers, permanent,
     ]);
 }
@@ -141,7 +142,7 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
         const reason = 'unavailable' in result ? result.unavailable : blockedReason;
         const label = 'plan' in result ? result.plan.label : result.label;
         return {
-            label, icon: change.stage === 'untracked' || label.startsWith('Delete') ? '🗑️' : '↩️', destructive: true,
+            label, icon: change.stage === 'untracked' || label === tr('git.deleteNewFile') ? '🗑️' : '↩️', destructive: true,
             disabled: !!reason, title: reason ?? label.replace('…', ''),
             onClick: () => {
                 if (reason || !('plan' in result)) return;
@@ -169,11 +170,11 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
                     },
                 },
             });
-            if (!result.success) throw new Error(result.message || 'Revert failed');
+            if (!result.success) throw new Error(result.message || tr('git.revertFailed'));
             setTarget(null);
             onReverted();
         } catch (err: any) {
-            setError(err?.message || 'Revert failed');
+            setError(err?.message || tr('git.revertFailed'));
         } finally {
             setPending(false);
         }
@@ -182,9 +183,9 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
     const dialog = <Dialog id="working-change-revert-dialog" open={!!target} onClose={close} trapFocus
         title={target?.plan.heading} disableClose={pending}
         footer={<>
-            <Button variant="secondary" data-testid="working-change-revert-cancel" onClick={close} disabled={pending}>Cancel</Button>
+            <Button variant="secondary" data-testid="working-change-revert-cancel" onClick={close} disabled={pending}>{tr('common.cancel')}</Button>
             <Button variant="danger" data-testid="working-change-revert-confirm" onClick={() => void confirm()} disabled={pending}>
-                {pending ? 'Working…' : target?.plan.confirmLabel}
+                {pending ? tr('git.working') : target?.plan.confirmLabel}
             </Button>
         </>}>
         {target && <div className="space-y-2" data-testid="working-change-revert-message">

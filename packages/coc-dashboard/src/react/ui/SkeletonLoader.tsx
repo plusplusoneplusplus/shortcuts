@@ -10,6 +10,7 @@
  */
 
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 interface SkeletonLineProps {
     className?: string;
@@ -51,7 +52,7 @@ interface SkeletonListProps {
 
 export function SkeletonList({ count = 5, className }: SkeletonListProps) {
     return (
-        <div className={cn('flex flex-col gap-3 px-4 py-3', className)} aria-busy="true" aria-label="Loading…">
+        <div className={cn('flex flex-col gap-3 px-4 py-3', className)} aria-busy="true" aria-label={tr('common.loading')}>
             {Array.from({ length: count }).map((_, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
                     <SkeletonLine className={i % 3 === 2 ? 'w-2/3' : 'w-full'} />

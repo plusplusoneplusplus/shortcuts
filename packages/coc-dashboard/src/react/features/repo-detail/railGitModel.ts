@@ -7,6 +7,7 @@
  */
 import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoGit } from '../../repos/repoGitRead';
+import { tr } from '../../../i18n';
 
 export type RailGitTone = 'clean' | 'changed' | 'conflict' | 'muted';
 
@@ -86,21 +87,21 @@ export function repoChangesTile({ tree }: RepoRailGitInput): RailGitTile {
     const data = tree.data;
     if (!data) {
         return tree.loading
-            ? { text: '…', tone: 'muted', label: 'Working changes: reading Git status' }
-            : { text: '?', tone: 'muted', label: 'Working changes: Git status unavailable' };
+            ? { text: '…', tone: 'muted', label: tr('repoDetail.workingChangesReadingGitStatus') }
+            : { text: '?', tone: 'muted', label: tr('repoDetail.workingChangesGitStatusUnavailable') };
     }
-    const lastKnown = tree.failed ? 'Last known: ' : '';
+    const lastKnown = tree.failed ? `${tr('repoDetail.lastKnown')} ` : '';
     if (data.conflicts.length > 0) {
         return {
             text: '!' + capped(data.conflicts.length),
             tone: 'conflict',
-            label: `Working changes: ${lastKnown}${plural(data.conflicts.length, 'conflicted file')}${data.operation !== 'none' ? `, ${data.operation} in progress` : ''}`,
+            label: tr('repoDetail.workingChangesLastKnownCountConflictedFiles', { count: data.conflicts.length, lastKnown, value: data.operation !== 'none' ? tr('repoDetail.operationInProgress', { operation: data.operation }) : '' }),
         };
     }
     if (data.paths > 0) {
-        return { text: '~' + capped(data.paths), tone: 'changed', label: `Working changes: ${lastKnown}${plural(data.paths, 'changed path')}` };
+        return { text: '~' + capped(data.paths), tone: 'changed', label: tr('repoDetail.workingChangesLastKnownCountChangedPaths', { count: data.paths, lastKnown }) };
     }
-    return { text: '✓', tone: 'clean', label: `Working changes: ${lastKnown}working tree clean` };
+    return { text: '✓', tone: 'clean', label: tr('repoDetail.workingChangesLastKnownWorkingTreeClean', { lastKnown }) };
 }
 
 /** Upstream comparison for one repo's git-info; undefined fields stay unknown. */
@@ -118,23 +119,23 @@ export function syncState(info: RepoGit | null | undefined):
 export function repoSyncTile({ info }: RepoRailGitInput): RailGitTile {
     if (!info.data) {
         return info.loading
-            ? { text: '↕…', tone: 'muted', label: 'Sync status: reading Git status' }
-            : { text: '↕?', tone: 'muted', label: 'Sync status: unavailable' };
+            ? { text: '↕…', tone: 'muted', label: tr('repoDetail.syncStatusReadingGitStatus') }
+            : { text: '↕?', tone: 'muted', label: tr('repoDetail.syncStatusUnavailable') };
     }
-    const lastKnown = info.failed ? 'Last known: ' : '';
+    const lastKnown = info.failed ? `${tr('repoDetail.lastKnown')} ` : '';
     const sync = syncState(info.data);
     switch (sync.kind) {
         case 'unknown':
-            return { text: '↕?', tone: 'muted', label: 'Sync status: upstream comparison unavailable' };
+            return { text: '↕?', tone: 'muted', label: tr('repoDetail.syncStatusUpstreamComparisonUnavailable') };
         case 'detached':
-            return { text: '↕—', tone: 'muted', label: 'Sync status: detached HEAD, no upstream comparison' };
+            return { text: '↕—', tone: 'muted', label: tr('repoDetail.syncStatusDetachedHeadNoUpstream') };
         case 'no-upstream':
-            return { text: '↕—', tone: 'muted', label: 'Sync status: no upstream configured' };
+            return { text: '↕—', tone: 'muted', label: tr('repoDetail.syncStatusNoUpstreamConfigured') };
         case 'compared':
             return {
                 text: `↑${capped(sync.ahead)}↓${capped(sync.behind)}`,
                 tone: sync.ahead || sync.behind ? 'changed' : 'clean',
-                label: `Sync status: ${lastKnown}${sync.ahead} ahead, ${sync.behind} behind ${sync.upstream}`,
+                label: tr('repoDetail.syncStatusLastKnownAheadAheadBehind', { lastKnown, ahead: sync.ahead, behind: sync.behind, upstream: sync.upstream }),
             };
     }
 }
@@ -143,13 +144,13 @@ export function repoBranchTile({ info }: RepoRailGitInput): RailGitTile {
     const data = info.data;
     if (!data) {
         return info.loading
-            ? { text: 'Git…', tone: 'muted', label: 'Branch: reading Git status' }
-            : { text: 'Git ?', tone: 'muted', label: 'Branch: unavailable' };
+            ? { text: tr('repoDetail.git2'), tone: 'muted', label: tr('repoDetail.branchReadingGitStatus') }
+            : { text: tr('repoDetail.git3'), tone: 'muted', label: tr('repoDetail.branchUnavailable') };
     }
-    if (!data.isGitRepo) return { text: 'Git ?', tone: 'muted', label: 'Branch: Git status unavailable' };
-    if (data.detached) return { text: 'Detached HEAD', tone: 'muted', label: 'Branch: detached HEAD' };
-    if (!data.branch) return { text: 'Git ?', tone: 'muted', label: 'Branch: unknown' };
-    return { text: data.branch, tone: 'muted', label: `Branch: ${info.failed ? 'last known ' : ''}${data.branch}` };
+    if (!data.isGitRepo) return { text: tr('repoDetail.git3'), tone: 'muted', label: tr('repoDetail.branchGitStatusUnavailable') };
+    if (data.detached) return { text: tr('repoDetail.detachedHead'), tone: 'muted', label: tr('repoDetail.branchDetachedHead') };
+    if (!data.branch) return { text: tr('repoDetail.git3'), tone: 'muted', label: tr('repoDetail.branchUnknown') };
+    return { text: data.branch, tone: 'muted', label: info.failed ? tr('repoDetail.branchLastKnownBranch', { branch: data.branch }) : tr('repoDetail.branchBranch', { branch: data.branch }) };
 }
 
 function liveMembers(members: readonly GroupRailGitMember[] | undefined): GroupRailGitMember[] {
@@ -163,26 +164,26 @@ function knownMembers(input: GroupRailGitInput): GroupRailGitMember[] {
 
 function groupPending(input: GroupRailGitInput): RailGitTile | null {
     if (input.members === undefined || (!input.read.data && input.read.loading)) {
-        return { text: '…', tone: 'muted', label: 'reading member repositories' };
+        return { text: '…', tone: 'muted', label: tr('repoDetail.readingMemberRepositories') };
     }
-    if (!input.read.data) return { text: '?', tone: 'muted', label: 'member Git status unavailable' };
-    if (liveMembers(input.members).length === 0) return { text: '—', tone: 'muted', label: 'no live member repositories' };
+    if (!input.read.data) return { text: '?', tone: 'muted', label: tr('repoDetail.memberGitStatusUnavailable') };
+    if (liveMembers(input.members).length === 0) return { text: '—', tone: 'muted', label: tr('repoDetail.noLiveMemberRepositories') };
     return null;
 }
 
 function unknownSuffix(input: GroupRailGitInput, known: number): string {
     const unknown = liveMembers(input.members).length - known;
-    return unknown > 0 ? `, ${unknown} unknown` : '';
+    return unknown > 0 ? tr('repoDetail.unknownUnknown', { unknown }) : '';
 }
 
 export function groupChangesTile(input: GroupRailGitInput): RailGitTile {
     const pending = groupPending(input);
-    if (pending) return { ...pending, label: `Repository changes: ${pending.label}` };
+    if (pending) return { ...pending, label: tr('repoDetail.repositoryChangesLabel', { label: pending.label }) };
     const known = knownMembers(input);
-    if (known.length === 0) return { text: '?', tone: 'muted', label: 'Repository changes: member Git status unavailable' };
+    if (known.length === 0) return { text: '?', tone: 'muted', label: tr('repoDetail.repositoryChangesMemberGitStatusUnavailable') };
     const dirty = known.filter(member => member.info!.dirty).length;
-    const lastKnown = input.read.failed ? 'Last known: ' : '';
-    const label = `Repository changes: ${lastKnown}${dirty} of ${plural(liveMembers(input.members).length, 'repository', 'repositories')} changed${unknownSuffix(input, known.length)}`;
+    const lastKnown = input.read.failed ? `${tr('repoDetail.lastKnown')} ` : '';
+    const label = tr('repoDetail.repositoryChangesLastKnownDirtyOfCount', { count: liveMembers(input.members).length, lastKnown, dirty, input: unknownSuffix(input, known.length) });
     if (dirty > 0) return { text: 'R' + capped(dirty), tone: 'changed', label };
     return known.length === liveMembers(input.members).length
         ? { text: '✓', tone: 'clean', label }
@@ -191,37 +192,37 @@ export function groupChangesTile(input: GroupRailGitInput): RailGitTile {
 
 export function groupSyncTile(input: GroupRailGitInput): RailGitTile {
     const pending = groupPending(input);
-    if (pending) return { text: '↕' + pending.text, tone: 'muted', label: `Repository sync: ${pending.label}` };
+    if (pending) return { text: '↕' + pending.text, tone: 'muted', label: tr('repoDetail.repositorySyncLabel', { label: pending.label }) };
     const compared = liveMembers(input.members).map(member => syncState(member.info)).filter(sync => sync.kind === 'compared');
     const diverged = compared.filter(sync => sync.kind === 'compared' && (sync.ahead > 0 || sync.behind > 0)).length;
     const uncompared = liveMembers(input.members).length - compared.length;
-    const label = `Repository sync: ${input.read.failed ? 'Last known: ' : ''}${diverged} of ${plural(compared.length, 'compared repository', 'compared repositories')} ahead or behind upstream${uncompared > 0 ? `, ${uncompared} without an upstream comparison` : ''}`;
+    const label = tr('repoDetail.repositorySyncValueDivergedOfCount', { count: compared.length, value: input.read.failed ? `${tr('repoDetail.lastKnown')} ` : '', diverged, value2: uncompared > 0 ? tr('repoDetail.uncomparedWithoutAnUpstreamComparison', { uncompared }) : '' });
     if (compared.length === 0) return { text: '↕?', tone: 'muted', label };
     return { text: '↕' + capped(diverged), tone: diverged > 0 ? 'changed' : uncompared > 0 ? 'muted' : 'clean', label };
 }
 
 export function groupBranchTile(input: GroupRailGitInput): RailGitTile {
-    if (input.members === undefined) return { text: 'Repos…', tone: 'muted', label: 'Member repositories: loading' };
+    if (input.members === undefined) return { text: tr('repoDetail.repos'), tone: 'muted', label: tr('repoDetail.memberRepositoriesLoading') };
     const count = liveMembers(input.members).length;
     return {
-        text: plural(count, 'repo'),
+        text: tr('repoDetail.countRepos', { count }),
         tone: 'muted',
-        label: `${plural(count, 'member repository', 'member repositories')}; each has its own branch`,
+        label: tr('repoDetail.countMemberRepositoriesEachHasIts', { count }),
     };
 }
 
 /** Preview line for one group member — always that member's own branch/state. */
 export function describeGroupMember(member: GroupRailGitMember): { branch: string; changes: string; sync: string } {
-    if (member.stale) return { branch: 'Unavailable', changes: 'Member repository is missing or unreadable', sync: '' };
+    if (member.stale) return { branch: tr('repoDetail.unavailable'), changes: tr('repoDetail.memberRepositoryIsMissingOrUnreadable'), sync: '' };
     const info = member.info;
-    if (info === undefined) return { branch: 'Reading…', changes: '', sync: '' };
-    if (!info || !info.isGitRepo) return { branch: 'Unavailable', changes: 'Git status unavailable', sync: '' };
+    if (info === undefined) return { branch: tr('repoDetail.reading'), changes: '', sync: '' };
+    if (!info || !info.isGitRepo) return { branch: tr('repoDetail.unavailable'), changes: tr('repoDetail.gitStatusUnavailable'), sync: '' };
     const sync = syncState(info);
     return {
-        branch: info.detached ? 'Detached HEAD' : info.branch || 'Unknown branch',
-        changes: info.dirty ? 'Uncommitted changes' : 'Working tree clean',
+        branch: info.detached ? tr('repoDetail.detachedHead') : info.branch || tr('repoDetail.unknownBranch'),
+        changes: info.dirty ? tr('repoDetail.uncommittedChanges') : tr('repoDetail.workingTreeClean'),
         sync: sync.kind === 'compared'
-            ? `↑${sync.ahead} ↓${sync.behind} vs ${sync.upstream}`
-            : sync.kind === 'no-upstream' ? 'No upstream' : sync.kind === 'detached' ? 'No upstream comparison' : 'Sync unknown',
+            ? tr('repoDetail.aheadBehindVsUpstream', { ahead: sync.ahead, behind: sync.behind, upstream: sync.upstream })
+            : sync.kind === 'no-upstream' ? tr('repoDetail.noUpstream') : sync.kind === 'detached' ? tr('repoDetail.noUpstreamComparison') : tr('repoDetail.syncUnknown'),
     };
 }

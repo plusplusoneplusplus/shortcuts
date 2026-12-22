@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import type { RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
+import { tr } from '../../../i18n';
 
 export interface RestartResumeBannerProps {
     state: RestartResumeState;
@@ -32,17 +33,16 @@ export function RestartResumeBanner({ state, onResumeNow, onCancel }: RestartRes
         >
             <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1">
-                    <strong>The server restarted during this turn.</strong>{' '}
-                    Resuming automatically.
-                    {state.attempt > 1 && <span className="text-[#57606a] dark:text-[#9da5b4]"> Attempt {state.attempt}.</span>}
+                    <strong>{tr('chat.theServerRestartedDuringThisTurn')}</strong>{' '}{tr('chat.resumingAutomatically')}
+                    {state.attempt > 1 && <span className="text-[#57606a] dark:text-[#9da5b4]">{' '}{tr('chat.attemptAttempt', { attempt: state.attempt })}</span>}
                 </span>
                 <Button size="sm" variant="secondary" loading={busy === 'resume'} disabled={busy !== null}
                     onClick={() => run('resume', onResumeNow)} data-testid="restart-resume-now">
-                    Resume now
+                    {tr('chat.resumeNow')}
                 </Button>
                 <Button size="sm" variant="ghost" loading={busy === 'cancel'} disabled={busy !== null}
                     onClick={() => run('cancel', onCancel)} data-testid="restart-resume-cancel">
-                    Cancel
+                    {tr('common.cancel')}
                 </Button>
             </div>
             {error && <div className="mt-1 text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</div>}

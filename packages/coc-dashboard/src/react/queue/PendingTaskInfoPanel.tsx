@@ -5,6 +5,7 @@ import { useQueue } from '../contexts/QueueContext';
 import { QueuedTaskProvider, useQueueDetailsOwner } from './QueuedTaskProvider';
 import { ProviderBadge, getTaskProviderBadgeProvider } from '../features/chat/ProviderBadge';
 import { readResolvedPrompt } from '../queue/queueRpc';
+import { tr } from '../../i18n';
 
 export interface PendingTaskInfoPanelProps {
     task: any;
@@ -41,12 +42,12 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
     if (!task) {
         return (
             <div className="flex items-center gap-2 text-[#848484] text-sm">
-                <Spinner size="sm" /> Loading task info...
+                <Spinner size="sm" />{' '}{tr('tasks.loadingTaskInfo')}
             </div>
         );
     }
 
-    const name = task.displayName || task.type || 'Pending Task';
+    const name = task.displayName || task.type || tr('tasks.pendingTask');
     const priorityIcons: Record<string, string> = { high: '🔥', normal: '➖', low: '🔽' };
     const priorityLabel = task.priority || 'normal';
     const created = task.createdAt ? new Date(task.createdAt).toLocaleString() : '';
@@ -69,16 +70,16 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
 
             {/* Metadata grid */}
             <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm">
-                <MetaRow label="Task ID" value={task.id} />
-                <MetaRow label="Type" value={task.type || 'unknown'} />
-                <MetaRow label="Priority" value={`${priorityIcons[priorityLabel] || ''} ${priorityLabel}`} />
-                {queuePosition > 0 && <MetaRow label="Queue Position" value={`${queuePosition} of ${queueTotal}`} />}
-                {created && <MetaRow label="Created" value={created} />}
-                {model && <MetaRow label="Model" value={model} />}
-                {effortTier && <MetaRow label="Effort Tier" value={effortTier} />}
+                <MetaRow label={tr('tasks.taskId')} value={task.id} />
+                <MetaRow label={tr('tasks.type')} value={task.type || 'unknown'} />
+                <MetaRow label={tr('tasks.priority')} value={`${priorityIcons[priorityLabel] || ''} ${priorityLabel}`} />
+                {queuePosition > 0 && <MetaRow label={tr('tasks.queuePosition')} value={tr('tasks.queuePositionOfQueueTotal', { queuePosition, queueTotal })} />}
+                {created && <MetaRow label={tr('tasks.created')} value={created} />}
+                {model && <MetaRow label={tr('common.model')} value={model} />}
+                {effortTier && <MetaRow label={tr('tasks.effortTier')} value={effortTier} />}
                 {(providerBadgeProvider || (task.status === 'queued' && task.type === 'chat')) && (
                     <>
-                        <span className="text-[#848484]">Provider</span>
+                        <span className="text-[#848484]">{tr('tasks.provider')}</span>
                         <span>{task.status === 'queued' && task.type === 'chat' && !task.payload?.processId && !task.payload?.resumedFrom
                             ? <QueuedTaskProvider task={task} workspaceId={workspaceId ?? task.repoId}
                                 sourceSelectionId={sourceSelectionId} sourceBaseUrl={sourceBaseUrl}
@@ -86,10 +87,10 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
                             : providerBadgeProvider && <ProviderBadge provider={providerBadgeProvider} />}</span>
                     </>
                 )}
-                {workingDir && <FilePathValue label="Working Directory" value={workingDir} />}
-                {planFilePath && <FilePathValue label="Plan File" value={planFilePath} />}
-                {filePath && <FilePathValue label="File" value={filePath} />}
-                {repoId && <MetaRow label="Repo ID" value={repoId} breakAll />}
+                {workingDir && <FilePathValue label={tr('tasks.workingDirectory')} value={workingDir} />}
+                {planFilePath && <FilePathValue label={tr('tasks.planFile')} value={planFilePath} />}
+                {filePath && <FilePathValue label={tr('tasks.file')} value={filePath} />}
+                {repoId && <MetaRow label={tr('tasks.repoId')} value={repoId} breakAll />}
             </div>
 
             {/* Prompt / Payload */}
@@ -98,10 +99,10 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
             {/* Resolved Prompt (async-loaded) */}
             {resolvedPrompt && (resolvedPrompt.resolvedPrompt || resolvedPrompt.planFileContent || resolvedPrompt.promptFileContent) && (
                 <details className="mt-4" data-testid="pending-task-resolved-prompt">
-                    <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Full Prompt (Resolved)</summary>
+                    <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.fullPromptResolved')}</summary>
                     {resolvedPrompt.planFileContent && (
                         <div className="mt-2">
-                            <span className="text-xs text-[#848484] font-semibold">Plan File Content</span>
+                            <span className="text-xs text-[#848484] font-semibold">{tr('tasks.planFileContent')}</span>
                             <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-1">
                                 {resolvedPrompt.planFileContent}
                             </pre>
@@ -109,7 +110,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
                     )}
                     {resolvedPrompt.promptFileContent && (
                         <div className="mt-2">
-                            <span className="text-xs text-[#848484] font-semibold">Prompt File Content</span>
+                            <span className="text-xs text-[#848484] font-semibold">{tr('tasks.promptFileContent')}</span>
                             <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-1">
                                 {resolvedPrompt.promptFileContent}
                             </pre>
@@ -125,8 +126,8 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
 
             {/* Action buttons */}
             <div className="flex gap-2 pt-2">
-                <Button variant="danger" size="sm" onClick={onCancel}>Cancel Task</Button>
-                <Button variant="secondary" size="sm" onClick={onMoveToTop}>Move to Top</Button>
+                <Button variant="danger" size="sm" onClick={onCancel}>{tr('tasks.cancelTask')}</Button>
+                <Button variant="secondary" size="sm" onClick={onMoveToTop}>{tr('tasks.moveToTop')}</Button>
             </div>
         </div>
     );

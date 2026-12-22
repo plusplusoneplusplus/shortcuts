@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { tr } from '../../../../i18n';
 
 export type { WsStatus } from '../../../hooks/useWebSocket';
 type WsStatus = 'connecting' | 'open' | 'closed';
@@ -150,7 +151,7 @@ export function useTerminalWebSocket({
             setStatus('open');
             if (params.mode === 'attach') {
                 if (!params.sessionId) {
-                    throw new Error('Cannot attach terminal WebSocket without a server session id');
+                    throw new Error(tr('terminal.cannotAttachTerminalWebSocketWithoutA'));
                 }
                 ws.send(JSON.stringify({
                     type: 'terminal-attach',
@@ -202,7 +203,7 @@ export function useTerminalWebSocket({
                     onMessageRef.current({
                         type: 'terminal-notice',
                         sessionId: null,
-                        message: 'Previous terminal session is gone — started a new shell.',
+                        message: tr('terminal.previousTerminalSessionIsGoneStarted'),
                     });
                     if (ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({

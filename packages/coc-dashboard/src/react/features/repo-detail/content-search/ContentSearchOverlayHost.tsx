@@ -26,6 +26,7 @@ import type { ContentSearchOpenOutcome } from './contentSearchOpen';
 import { explorerApi } from '../explorer/explorerApi';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { routingRefForPanelOwner } from '../unified-right-panel/unifiedPanelOwnerRouting';
+import { tr } from '../../../../i18n';
 
 export interface ContentSearchOverlayHostProps {
     /** Selected repo or repo-group workspace. Decides whether we claim the key. */
@@ -111,11 +112,11 @@ export function ContentSearchOverlayHost(props: ContentSearchOverlayHostProps) {
             const outcome = onOpenMatch
                 ? await onOpenMatch(match, controller.signal).catch(() => ({
                     opened: false as const,
-                    error: 'Could not open this result. Check the repository connection and try again.',
+                    error: tr('repoDetail.couldNotOpenThisResultCheck'),
                 }))
                 : {
                     opened: false as const,
-                    error: 'The file panel is unavailable in this view.',
+                    error: tr('repoDetail.theFilePanelIsUnavailableIn'),
                 };
             if (openAbortRef.current === controller) openAbortRef.current = null;
             openPendingRef.current = false;
@@ -138,7 +139,7 @@ export function ContentSearchOverlayHost(props: ContentSearchOverlayHostProps) {
     const loadPreview = useCallback(async (match: ContentSearchOverlayMatch, signal: AbortSignal) => {
         const ownerRoute = routingRefForPanelOwner(match.routingRef, match.workspaceId);
         if (resolveCloneRoute(ownerRoute).kind === 'unresolved-remote') {
-            return Promise.reject(new Error('The repository owner is offline.'));
+            return Promise.reject(new Error(tr('repoDetail.theRepositoryOwnerIsOffline')));
         }
         return explorerApi.readBlob(match.workspaceId, match.path, { signal }, ownerRoute);
     }, []);

@@ -4,6 +4,7 @@ import type { BrowserFavoritesResult, BrowserMostVisitedResult, BrowserOperation
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { useAnchoredPanelPosition } from '../../../shared/useAnchoredPanelPosition';
 import { NativeViewIcon, nativeViewIconButton, nativeViewToolbarButton } from './NativeViewTab';
+import { tr } from '../../../../i18n';
 
 const item = `w-full truncate text-left ${nativeViewToolbarButton}`;
 const heading = 'px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#616161] dark:text-[#9d9d9d]';
@@ -38,7 +39,7 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
         const load = () => {
             const revision = ++request;
             void favorites.list().then(reply => { if (revision === request) setSaved(reply); })
-                .catch(() => { if (revision === request) setSaved({ ok: false, reason: 'query-failed', message: 'Could not load favorites.' }); });
+                .catch(() => { if (revision === request) setSaved({ ok: false, reason: 'query-failed', message: tr('repoDetail.couldNotLoadFavorites') }); });
         };
         load();
         const off = favorites.onChanged(load);
@@ -52,7 +53,7 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
         const load = () => {
             const revision = ++request;
             void history.mostVisited!().then(reply => { if (revision === request) setVisited(reply); })
-                .catch(() => { if (revision === request) setVisited({ ok: false, reason: 'query-failed', message: 'Could not load most-visited sites.' }); });
+                .catch(() => { if (revision === request) setVisited({ ok: false, reason: 'query-failed', message: tr('repoDetail.couldNotLoadMostVisitedSites') }); });
         };
         load();
         const off = history.onChanged(load);
@@ -84,9 +85,9 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
         setOperationError(null);
         try {
             const reply = await operation();
-            if (mounted.current && !reply.ok) setOperationError(reply.message ?? `Could not change favorites: ${reply.reason}`);
+            if (mounted.current && !reply.ok) setOperationError(reply.message ?? tr('repoDetail.couldNotChangeFavoritesReason', { reason: reply.reason }));
         } catch {
-            if (mounted.current) setOperationError('Could not change favorites. Try again.');
+            if (mounted.current) setOperationError(tr('repoDetail.couldNotChangeFavoritesTryAgain'));
         } finally {
             busy.current = false;
             if (mounted.current) setPending(false);
@@ -104,8 +105,8 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
             ref={triggerRef}
             type="button"
             className={nativeViewIconButton}
-            aria-label="Favorites"
-            title="Favorites"
+            aria-label={tr('repoDetail.favorites')}
+            title={tr('repoDetail.favorites')}
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? id : undefined}
@@ -129,7 +130,7 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
                 ref={panelRef}
                 id={id}
                 role="menu"
-                aria-label="Favorites"
+                aria-label={tr('repoDetail.favorites')}
                 tabIndex={-1}
                 data-native-view-overlay
                 data-testid="browser-favorites-menu"
@@ -158,32 +159,32 @@ export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, c
                 <button type="button" role="menuitem" className={item} data-testid="browser-favorites-save"
                     disabled={!currentPage || isSaved || pending || !saved?.ok}
                     onClick={() => currentPage && void mutate(() => favorites.add(currentPage.url, currentPage.title))}>
-                    {isSaved ? 'Current page saved' : 'Save current page'}
+                    {isSaved ? tr('repoDetail.currentPageSaved') : tr('repoDetail.saveCurrentPage')}
                 </button>
                 {operationError && <div role="alert" className={failure}>{operationError}</div>}
-                <div role="group" aria-label="Favorites list" className="border-t border-[#e5e5e5] dark:border-[#333]">
-                    <div role="presentation" className={heading}>Favorites</div>
-                    {!saved ? <div role="presentation" className={muted}>Loading…</div>
-                        : !saved.ok ? <div role="alert" className={failure}>{saved.message ?? `Could not load favorites: ${saved.reason}`}</div>
+                <div role="group" aria-label={tr('repoDetail.favoritesList')} className="border-t border-[#e5e5e5] dark:border-[#333]">
+                    <div role="presentation" className={heading}>{tr('repoDetail.favorites')}</div>
+                    {!saved ? <div role="presentation" className={muted}>{tr('common.loading')}</div>
+                        : !saved.ok ? <div role="alert" className={failure}>{saved.message ?? tr('repoDetail.couldNotLoadFavoritesReason', { reason: saved.reason })}</div>
                         : <>
-                            {saved.storageError && <div role="alert" className={failure}>Favorites storage error: {saved.storageError}</div>}
-                            {list.length === 0 && <div role="presentation" className={muted}>No favorites yet.</div>}
+                            {saved.storageError && <div role="alert" className={failure}>{tr('repoDetail.favoritesStorageErrorStorageError', { storageError: saved.storageError })}</div>}
+                            {list.length === 0 && <div role="presentation" className={muted}>{tr('repoDetail.noFavoritesYet')}</div>}
                             {list.map(entry => <div key={entry.url} role="none" className="flex min-w-0 items-center">
                                 <button type="button" role="menuitem" className={`min-w-0 flex-1 ${item}`} title={entry.url}
                                     onClick={() => openEntry(entry.url)}>{entry.title || entry.url}</button>
                                 <button type="button" role="menuitem" className={`flex-shrink-0 ${nativeViewToolbarButton}`}
-                                    aria-label={`Remove ${entry.title || entry.url} from favorites`} title="Remove from favorites" disabled={pending}
+                                    aria-label={tr('repoDetail.removeTitleFromFavorites', { title: entry.title || entry.url })} title={tr('repoDetail.removeFromFavorites')} disabled={pending}
                                     onClick={() => void mutate(() => favorites.remove(entry.url))}>×</button>
                             </div>)}
                         </>}
                 </div>
-                {hasMostVisited && <div role="group" aria-label="Most visited" className="border-t border-[#e5e5e5] dark:border-[#333]">
-                    <div role="presentation" className={heading}>Most visited</div>
-                    {!visited ? <div role="presentation" className={muted}>Loading…</div>
-                        : !visited.ok ? <div role="alert" className={failure}>{visited.message ?? `Could not load most-visited sites: ${visited.reason}`}</div>
+                {hasMostVisited && <div role="group" aria-label={tr('repoDetail.mostVisited')} className="border-t border-[#e5e5e5] dark:border-[#333]">
+                    <div role="presentation" className={heading}>{tr('repoDetail.mostVisited')}</div>
+                    {!visited ? <div role="presentation" className={muted}>{tr('common.loading')}</div>
+                        : !visited.ok ? <div role="alert" className={failure}>{visited.message ?? tr('repoDetail.couldNotLoadMostVisitedSites2', { reason: visited.reason })}</div>
                         : <>
-                            {visited.storageError && <div role="alert" className={failure}>History storage error: {visited.storageError}</div>}
-                            {visited.sites.length === 0 && <div role="presentation" className={muted}>No browsing history yet.</div>}
+                            {visited.storageError && <div role="alert" className={failure}>{tr('repoDetail.historyStorageErrorStorageError', { storageError: visited.storageError })}</div>}
+                            {visited.sites.length === 0 && <div role="presentation" className={muted}>{tr('repoDetail.noBrowsingHistoryYet')}</div>}
                             {visited.sites.map(site => <button key={site.domain} type="button" role="menuitem" className={item}
                                 title={`${site.title || site.url}\n${site.url}`} onClick={() => openEntry(site.url)}>{site.domain}</button>)}
                         </>}

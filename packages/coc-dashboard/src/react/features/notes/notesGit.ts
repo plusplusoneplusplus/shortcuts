@@ -14,6 +14,7 @@ import type { CocClient } from '../../api/coc-client';
 import type { NoteFileContentAtRevisionResponse, NoteFileLogResponse, NotesGitAutoCommitStatus, NotesGitCommitResponse, NotesGitDiff, NotesGitLogResponse, NotesGitStatus, NotesGitSyncResponse, RestoreNoteVersionResponse, SaveNoteCheckpointResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetOf as targetOf } from '../../api/rpc';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../api/settings';
+import { tr } from '../../../i18n';
 
 /** Auto-commit interval when none is given: 30 minutes. */
 export const DEFAULT_AUTO_COMMIT_INTERVAL_MS = 1_800_000;
@@ -58,7 +59,7 @@ export function notesGit(client: CocClient) {
                 intervalMs: Number(a.intervalMs),
                 lastCommittedAt: a.lastCommittedAt ? timestampDate(a.lastCommittedAt).toISOString() : null,
                 lastError: a.error || null,
-                ...(a.gitInitialized ? {} : { warning: 'Notes git repository is not initialized. Auto-commit will fail until git init is run.' }),
+                ...(a.gitInitialized ? {} : { warning: tr('notes.notesGitRepositoryIsNotInitialized') }),
             };
         },
         async enableAutoCommit(ws: string, intervalMs = DEFAULT_AUTO_COMMIT_INTERVAL_MS): Promise<{ enabled: boolean; intervalMs: number }> {
@@ -139,8 +140,8 @@ export function notesGit(client: CocClient) {
         /** A named checkpoint is a commit of just this note, titled `[v] <name>`. */
         async saveCheckpoint(ws: string, notePath: string, name: string): Promise<SaveNoteCheckpointResponse> {
             const trimmed = name.trim();
-            if (!trimmed) {throw new Error('Checkpoint name is required');}
-            if (trimmed.length > MAX_CHECKPOINT_NAME) {throw new Error(`Checkpoint name must be at most ${MAX_CHECKPOINT_NAME} characters`);}
+            if (!trimmed) {throw new Error(tr('notes.checkpointNameIsRequired'));}
+            if (trimmed.length > MAX_CHECKPOINT_NAME) {throw new Error(tr('notes.checkpointNameMustBeAtMost', { MAX_CHECKPOINT_NAME }));}
             const r = await run(ws, { case: 'commit', value: { message: `[v] ${trimmed}`, paths: [notePath] } });
             return { hash: r.sha, message: r.message };
         },

@@ -7,6 +7,7 @@
 import { useCallback, useRef } from 'react';
 import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';
 import { resolveMoveTargets } from '../chat-folder-assignment';
+import { tr } from '../../../../i18n';
 
 export interface UseChatFolderAssignmentOptions {
     /** The workspace the rows belong to; routes the write at its clone's server. */
@@ -48,7 +49,7 @@ export function useChatFolderAssignment(
             for (const entry of previous) {
                 onProcessFoldersChanged?.([entry.id], entry.folderId);
             }
-            onError?.(folderId === null ? 'Could not remove from folder' : 'Could not move to folder');
+            onError?.(folderId === null ? tr('chat.couldNotRemoveFromFolder') : tr('chat.couldNotMoveToFolder'));
         }
     }, [workspaceId, onProcessFoldersChanged, onError]);
 

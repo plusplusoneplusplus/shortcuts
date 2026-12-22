@@ -1,3 +1,5 @@
+import { tr } from '../../../../i18n';
+
 export const CHAT_IMAGE_COMPRESSION_MAX_DIMENSION = 1600;
 export const CHAT_IMAGE_COMPRESSION_MIN_SIZE = 64 * 1024;
 export const CHAT_IMAGE_COMPRESSION_QUALITY = 0.82;
@@ -122,7 +124,7 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Failed to load chat image for compression'));
+        image.onerror = () => reject(new Error(tr('chat.failedToLoadChatImageFor')));
         image.src = dataUrl;
     });
 }

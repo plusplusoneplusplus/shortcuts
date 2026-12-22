@@ -9,6 +9,7 @@ import ReactDOM from 'react-dom';
 import { clampToViewport } from '../../../tasks/comments/viewportUtils';
 import { VoiceDictationButton } from '../voice/VoiceDictationButton';
 import { useDictationDraft } from '../voice/useDictationDraft';
+import { tr } from '../../../../i18n';
 
 export interface QuickReplyPopoverProps {
     /** Viewport rect of the selection. */
@@ -77,7 +78,7 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
         <div
             ref={rootRef}
             role="dialog"
-            aria-label="Reply to selection"
+            aria-label={tr('chat.replyToSelection')}
             data-testid="quick-reply-popover"
             // Keep this pointer-down from counting as an outside click.
             onMouseDown={e => e.stopPropagation()}
@@ -113,8 +114,8 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                             onCancel();
                         }
                     }}
-                    placeholder="Write a reply"
-                    aria-label="Write a reply"
+                    placeholder={tr('chat.writeAReply')}
+                    aria-label={tr('chat.writeAReply')}
                     data-testid="quick-reply-input"
                     className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] leading-5 py-0.5 text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#9a9a9a] dark:placeholder:text-[#6b6b6b]"
                 />
@@ -136,8 +137,8 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     onClick={send}
                     disabled={!value.trim()}
                     className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2e] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
-                    title="Send reply (Enter)"
-                    aria-label="Send reply"
+                    title={tr('chat.sendReplyEnter')}
+                    aria-label={tr('chat.sendReply')}
                 >
                     ↵
                 </button>

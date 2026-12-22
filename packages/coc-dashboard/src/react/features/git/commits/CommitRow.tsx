@@ -12,6 +12,7 @@ import type { CommitRowViewModel } from './commitRowViewModel';
 import { CommitRowBadges } from './CommitRowBadges';
 import { CommitIdentity } from './CommitIdentity';
 import type { useLongPress } from '../../../hooks/ui/useLongPress';
+import { tr } from '../../../../i18n';
 
 /** Wrapper component that adds swipe-to-reveal gesture to a commit row. */
 export function SwipeableCommitRow({ commitHash, shortHash, activeRowId, onReveal, onClose, onSwipeRight, onSwipeDetected, onSwipeAction, disabled, children }: {
@@ -54,7 +55,7 @@ export function SwipeableCommitRow({ commitHash, shortHash, activeRowId, onRevea
                         onClick={() => onSwipeAction?.('review', commitHash)}
                         data-testid={`commit-swipe-review-${shortHash}`}
                     >
-                        Review
+                        {tr('git.review')}
                     </button>
                     <button
                         type="button"
@@ -63,7 +64,7 @@ export function SwipeableCommitRow({ commitHash, shortHash, activeRowId, onRevea
                         onClick={() => onSwipeAction?.('ask-ai', commitHash)}
                         data-testid={`commit-swipe-ask-ai-${shortHash}`}
                     >
-                        Ask AI
+                        {tr('git.askAi')}
                     </button>
                     <button
                         type="button"
@@ -146,7 +147,7 @@ export function CommitRow({
                 data-session-context-kind={isContextDragSource ? 'commit' : undefined}
                 data-fixup-type={fixupEntry?.type}
                 data-fixup-target={fixupEntry?.targetHash}
-                title={sessionContextPayload ? `${sessionContextPayload.label} - drag to attach as commit context` : undefined}
+                title={sessionContextPayload ? tr('git.labelDragToAttachAsCommit', { label: sessionContextPayload.label }) : undefined}
             >
                 {/* Graph column: dot + connector line down to the next commit */}
                 <span className="flex flex-col items-center self-stretch pt-1 leading-none">
@@ -168,7 +169,7 @@ export function CommitRow({
                     {canDrag && (
                         <span
                             className="text-[10px] flex-shrink-0 cursor-grab text-[#848484] hover:text-[#333] dark:hover:text-[#ccc]"
-                            title="Drag to reorder"
+                            title={tr('git.dragToReorder')}
                             aria-hidden="true"
                             draggable={canDrag}
                             onDragStart={(e) => handleReorderDragStart(e, index)}
@@ -190,7 +191,7 @@ export function CommitRow({
                         <span
                             className="text-[10px] font-bold px-1.5 py-0 rounded-full leading-[18px] flex-shrink-0"
                             style={{ backgroundColor: groupColor, color: '#fff' }}
-                            title={`${fixupEntry.type} for ${fixupEntry.targetHash.substring(0, 7)} — ${fixupEntry.displaySubject}`}
+                            title={tr('git.typeForValueDisplaySubject', { type: fixupEntry.type, value: fixupEntry.targetHash.substring(0, 7), displaySubject: fixupEntry.displaySubject })}
                             data-testid={`fixup-pill-${commit.shortHash}`}
                         >
                             {fixupEntry.pillLabel}
@@ -217,7 +218,7 @@ export function CommitRow({
                 <button
                     type="button"
                     className="absolute right-2 top-1.5 w-9 h-9 rounded text-sm text-[#616161] dark:text-[#ccc] bg-[#f0f0f0]/60 dark:bg-[#333]/60 hover:bg-[#e8e8e8] dark:hover:bg-[#333] touch-manipulation flex items-center justify-center"
-                    aria-label={`Open actions for commit ${commit.shortHash}`}
+                    aria-label={tr('git.openActionsForCommitShortHash', { shortHash: commit.shortHash })}
                     onTouchStart={handleCommitOverflowTouchStart}
                     onTouchEnd={(e) => handleCommitOverflowTouchEnd(e, commit.hash)}
                     data-testid={`commit-mobile-actions-${commit.shortHash}`}

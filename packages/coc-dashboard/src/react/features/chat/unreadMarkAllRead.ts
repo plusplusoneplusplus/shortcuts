@@ -8,6 +8,7 @@ import { getTaskCompletedAtIso } from './hooks/useUnseenChat';
 import { isChatTask, taskMatchesFilter } from './task-type-filter';
 import type { RailPinnedTab } from './rail-pinned-jobs';
 import { listRepoChatHistory } from './repoChatRows';
+import { tr } from '../../../i18n';
 
 export function unreadRailTaskVisible(task: any, tab: RailPinnedTab, excluded: Set<string>, archived?: ReadonlySet<string>): boolean {
     return !task.archived && !archived?.has(task.id) && taskMatchesFilter(task, excluded)
@@ -33,9 +34,9 @@ export async function markNativeUnreadRead({ client, workspaceId, tab, excluded,
         const page = await listRepoChatHistory(client, workspaceId, { limit: 100, offset, unseen: true }, signal);
         signal.throwIfAborted();
         if (!Array.isArray(page.history) || (page.offset !== undefined && page.offset !== offset)
-            || (page.hasMore && !page.history.length)) throw new Error('Could not read the full conversation list.');
+            || (page.hasMore && !page.history.length)) throw new Error(tr('chat.couldNotReadTheFullConversation'));
         for (const task of page.history) {
-            if (task.workspaceId && task.workspaceId !== workspaceId) throw new Error('Unexpected conversation owner.');
+            if (task.workspaceId && task.workspaceId !== workspaceId) throw new Error(tr('chat.unexpectedConversationOwner'));
             const seenAt = getTaskCompletedAtIso(task);
             if (seenAt && task.seenAt !== seenAt && unreadRailTaskVisible(task, tab, excluded, archived)) entries.set(task.id, { processId: task.id, seenAt });
         }
@@ -51,7 +52,7 @@ export async function markNativeTaskRead({ client, workspaceId, task, signal }: 
     client: CocClient; workspaceId: string; task: any; signal: AbortSignal;
 }): Promise<void> {
     const seenAt = getTaskCompletedAtIso(task);
-    if (!seenAt) throw new Error('This conversation has not finished yet.');
+    if (!seenAt) throw new Error(tr('chat.thisConversationHasNotFinishedYet'));
     await patchSeenState(workspaceId, [{ processId: task.id, seenAt }], { baseUrl: client.options?.baseUrl || undefined }, { signal, client });
 }
 
@@ -60,7 +61,7 @@ export async function markGroupUnreadRead({ groupId, baseUrl, serverKey, members
     groupId: string; baseUrl?: string; serverKey: string; membershipKey: string;
     signal: AbortSignal;
 }): Promise<void> {
-    if (serverKey !== 'local' && !baseUrl) throw new Error('The owning server is unavailable.');
+    if (serverKey !== 'local' && !baseUrl) throw new Error(tr('chat.theOwningServerIsUnavailable'));
     const byOwner = new Map<string, Map<string, SeenStateEntry>>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
@@ -69,37 +70,37 @@ export async function markGroupUnreadRead({ groupId, baseUrl, serverKey, members
         signal.throwIfAborted();
         const page = await getRepoGroupChats(groupId, { limit: 200, cursor }, baseUrl, signal);
         signal.throwIfAborted();
-        if (page.groupId !== groupId || page.membershipKey !== membershipKey) throw new Error('Project membership changed. Try again.');
+        if (page.groupId !== groupId || page.membershipKey !== membershipKey) throw new Error(tr('chat.projectMembershipChangedTryAgain'));
         if (page.counts.partial || page.counts.unread === undefined || page.sources.some(source => !source.available || source.stale)) {
-            throw new Error('Some repositories are unavailable. Unread conversations were not changed.');
+            throw new Error(tr('chat.someRepositoriesAreUnavailableUnreadConversations'));
         }
         unreadCount = page.counts.unread;
         for (const row of buildRepoGroupChatFeedModel(page, serverKey).history.filter(isUnseenGroupChat)) {
-            if (!page.sources.some(source => source.workspaceId === row.ownerWorkspaceId)) throw new Error('Unexpected conversation owner.');
+            if (!page.sources.some(source => source.workspaceId === row.ownerWorkspaceId)) throw new Error(tr('chat.unexpectedConversationOwner'));
             const entries = byOwner.get(row.ownerWorkspaceId) ?? new Map<string, SeenStateEntry>();
             entries.set(row.canonicalId, { processId: row.canonicalId, seenAt: getTaskCompletedAtIso(row.item)! });
             byOwner.set(row.ownerWorkspaceId, entries);
         }
         if (!page.hasMore) break;
-        if (!page.nextCursor || cursors.has(page.nextCursor)) throw new Error('Could not read the full conversation list.');
+        if (!page.nextCursor || cursors.has(page.nextCursor)) throw new Error(tr('chat.couldNotReadTheFullConversation'));
         cursor = page.nextCursor;
         cursors.add(cursor);
     } while (true);
-    if ([...byOwner.values()].reduce((sum, entries) => sum + entries.size, 0) < unreadCount) throw new Error('The unread list is incomplete. Try again.');
+    if ([...byOwner.values()].reduce((sum, entries) => sum + entries.size, 0) < unreadCount) throw new Error(tr('chat.theUnreadListIsIncompleteTry'));
     signal.throwIfAborted();
     const results = await Promise.allSettled([...byOwner].map(async ([owner, entries]) => {
         signal.throwIfAborted();
         await patchSeenState(owner, [...entries.values()], { baseUrl }, { signal });
     }));
-    if (results.some(result => result.status === 'rejected')) throw new Error('Could not mark all conversations read. Some repositories failed; unread conversations remain.');
+    if (results.some(result => result.status === 'rejected')) throw new Error(tr('chat.couldNotMarkAllConversationsRead'));
 }
 
 /** Marks one group row read in its own member workspace on the group's owning server. */
 export async function markGroupRowRead({ row, baseUrl, serverKey, signal }: {
     row: { ownerWorkspaceId: string; canonicalId: string; item: any }; baseUrl?: string; serverKey: string; signal: AbortSignal;
 }): Promise<void> {
-    if (serverKey !== 'local' && !baseUrl) throw new Error('The owning server is unavailable.');
+    if (serverKey !== 'local' && !baseUrl) throw new Error(tr('chat.theOwningServerIsUnavailable'));
     const seenAt = getTaskCompletedAtIso(row.item);
-    if (!seenAt) throw new Error('This conversation has not finished yet.');
+    if (!seenAt) throw new Error(tr('chat.thisConversationHasNotFinishedYet'));
     await patchSeenState(row.ownerWorkspaceId, [{ processId: row.canonicalId, seenAt }], { baseUrl }, { signal });
 }

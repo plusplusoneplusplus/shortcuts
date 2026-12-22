@@ -8,11 +8,12 @@ import { FeatureTip } from '../../welcome/FeatureTip';
 import { SkillsInstalledPanel } from './SkillsInstalledPanel';
 import { SkillsBundledPanel } from './SkillsBundledPanel';
 import { SkillsConfigPanel } from './SkillsConfigPanel';
+import { tr } from '../../../i18n';
 
 const SUB_TABS: { id: SkillsSubTab; label: string }[] = [
-    { id: 'installed', label: 'Installed' },
-    { id: 'gallery', label: 'Gallery' },
-    { id: 'config', label: 'Config' },
+    { id: 'installed', label: tr('skills.installed2') },
+    { id: 'gallery', label: tr('skills.gallery') },
+    { id: 'config', label: tr('skills.config') },
 ];
 
 export function SkillsView({ embedded = false }: { embedded?: boolean }) {

@@ -6,6 +6,7 @@
  */
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { addedDay, isDone } from './myWorkItems';
+import { language, tr } from '../../../i18n';
 
 /** Items younger than this stay unlabelled — a badge on everything is noise. */
 export const AGE_BADGE_MIN_DAYS = 2;
@@ -51,11 +52,6 @@ export function daysUntilDue(due: string | undefined, now: Date): number | null 
     return Math.round((target - today) / 86400000);
 }
 
-const MONTH_NAMES = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
 /** Urgency of a due date, for the chip's colour. */
 export type DueTone = 'overdue' | 'today' | 'soon' | 'later';
 
@@ -74,11 +70,11 @@ export interface DueLabel {
 export function formatDue(due: string | undefined, now: Date): DueLabel | null {
     const days = daysUntilDue(due, now);
     if (days === null) return null;
-    if (days < 0) return { text: days === -1 ? 'Yesterday' : `${-days}d late`, tone: 'overdue' };
-    if (days === 0) return { text: 'Today', tone: 'today' };
-    if (days === 1) return { text: 'Tomorrow', tone: 'soon' };
+    if (days < 0) return { text: days === -1 ? tr('myWork.yesterday') : tr('myWork.daysDLate', { days: -days }), tone: 'overdue' };
+    if (days === 0) return { text: tr('myWork.today'), tone: 'today' };
+    if (days === 1) return { text: tr('myWork.tomorrow'), tone: 'soon' };
     const [y, m, d] = due!.split('-').map(Number);
-    return { text: `${MONTH_NAMES[m - 1]} ${d}`, tone: days <= 7 ? 'soon' : 'later' };
+    return { text: new Date(y, m - 1, d).toLocaleDateString(language, { month: 'short', day: 'numeric' }), tone: days <= 7 ? 'soon' : 'later' };
 }
 
 /**
@@ -188,10 +184,10 @@ export function personGroupStats(group: PersonGroup, now: Date): PersonGroupStat
 export function formatPersonSummary(group: PersonGroup, now: Date): string {
     const { count, oldestDays } = personGroupStats(group, now);
     const segments = [
-        group.person || 'Unassigned',
-        `${count} item${count === 1 ? '' : 's'}`,
+        group.person || tr('myWork.unassigned'),
+        tr('myWork.countItems', { count }),
     ];
-    if (oldestDays !== null) segments.push(`oldest ${oldestDays}d`);
+    if (oldestDays !== null) segments.push(tr('myWork.oldestDaysD', { days: oldestDays }));
     return segments.join(' · ');
 }
 
@@ -217,8 +213,7 @@ export function buildNudgeDraft(group: PersonGroup, now: Date): string {
         `I am waiting on ${person} for the following ${group.items.length === 1 ? 'item' : `${group.items.length} items`}:`,
         ...lines,
         '',
-        'Ask for a status update on each, keep it to a few sentences, and reference the ' +
-        'linked source where one is given. Return just the message.',
+        'Ask for a status update on each, keep it to a few sentences, and reference the linked source where one is given. Return just the message.',
     ].join('\n');
 }
 
@@ -277,8 +272,8 @@ export interface SnoozeOption {
  */
 export function snoozeOptions(now: Date): SnoozeOption[] {
     return [
-        { key: 'tomorrow', label: 'Tomorrow', due: isoDaysFromNow(now, 1) },
-        { key: 'next-week', label: 'Next week', due: isoDaysFromNow(now, 7) },
+        { key: 'tomorrow', label: tr('myWork.tomorrow'), due: isoDaysFromNow(now, 1) },
+        { key: 'next-week', label: tr('myWork.nextWeek'), due: isoDaysFromNow(now, 7) },
     ];
 }
 
@@ -335,8 +330,8 @@ export function triageSummary(
  */
 export function formatTriageSummary(summary: TriageSummary): string[] {
     const segments: string[] = [];
-    if (summary.overdue > 0) segments.push(`${summary.overdue} overdue`);
-    if (summary.dueToday > 0) segments.push(`${summary.dueToday} due today`);
-    if (summary.waitingLong > 0) segments.push(`${summary.waitingLong} waiting >${WAITING_LONG_DAYS}d`);
+    if (summary.overdue > 0) segments.push(tr('myWork.countOverdue', { count: summary.overdue }));
+    if (summary.dueToday > 0) segments.push(tr('myWork.dueTodayDueToday', { dueToday: summary.dueToday }));
+    if (summary.waitingLong > 0) segments.push(tr('myWork.waitingLongWaitingWaitingLongDaysD', { waitingLong: summary.waitingLong, WAITING_LONG_DAYS }));
     return segments;
 }

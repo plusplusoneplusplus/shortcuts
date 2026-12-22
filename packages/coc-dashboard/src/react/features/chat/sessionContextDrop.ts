@@ -40,6 +40,7 @@ import { createGitFileContextPayload, gitFileContextDuplicateError, gitFileConte
 import { gitCommitContextKey, gitCommitContextScopeError } from './gitCommitContext';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { getSourceCanvasDisplayPath } from './source-canvas/resolve';
+import { tr } from '../../../i18n';
 
 export const MAX_ATTACHED_CONTEXT_ITEMS = 3;
 export const MAX_SESSION_CONTEXT_ATTACHMENTS = MAX_ATTACHED_CONTEXT_ITEMS;
@@ -666,26 +667,26 @@ function getItemLogicalKey(item: AttachedLogicalContextItem): string {
 
 function duplicateErrorForPayload(payload: SessionContextAttachmentDragPayload): string {
     if (payload.kind === GIT_FILE_CONTEXT_DRAG_KIND) return gitFileContextDuplicateError(payload);
-    if (payload.kind === RALPH_SESSION_CONTEXT_DRAG_KIND) return 'This Ralph session is already attached to the message.';
-    if (payload.kind === WORK_ITEM_CONTEXT_DRAG_KIND) return 'This work item is already attached to the message.';
-    if (payload.kind === GIT_COMMIT_CONTEXT_DRAG_KIND) return 'This commit is already attached to the message.';
-    if (payload.kind === GIT_RANGE_CONTEXT_DRAG_KIND) return 'This range is already attached to the message.';
-    if (payload.kind === PULL_REQUEST_CONTEXT_DRAG_KIND) return 'This pull request is already attached to the message.';
-    if (payload.kind === DIFF_SELECTION_CONTEXT_DRAG_KIND) return 'This diff selection is already attached to the message.';
-    if (payload.kind === FILE_SELECTION_CONTEXT_KIND) return 'This file selection is already attached to the message.';
-    return 'This session is already attached to the message.';
+    if (payload.kind === RALPH_SESSION_CONTEXT_DRAG_KIND) return tr('chat.thisRalphSessionIsAlreadyAttached');
+    if (payload.kind === WORK_ITEM_CONTEXT_DRAG_KIND) return tr('chat.thisWorkItemIsAlreadyAttached');
+    if (payload.kind === GIT_COMMIT_CONTEXT_DRAG_KIND) return tr('chat.thisCommitIsAlreadyAttachedTo');
+    if (payload.kind === GIT_RANGE_CONTEXT_DRAG_KIND) return tr('chat.thisRangeIsAlreadyAttachedTo');
+    if (payload.kind === PULL_REQUEST_CONTEXT_DRAG_KIND) return tr('chat.thisPullRequestIsAlreadyAttached');
+    if (payload.kind === DIFF_SELECTION_CONTEXT_DRAG_KIND) return tr('chat.thisDiffSelectionIsAlreadyAttached');
+    if (payload.kind === FILE_SELECTION_CONTEXT_KIND) return tr('chat.thisFileSelectionIsAlreadyAttached');
+    return tr('chat.thisSessionIsAlreadyAttachedTo');
 }
 
 function duplicateErrorForItem(item: AttachedLogicalContextItem): string {
     if (item.kind === 'git-file') return gitFileContextDuplicateError(item);
-    if (item.kind === 'ralph-session') return 'This Ralph session is already attached to the message.';
-    if (item.kind === 'work-item') return 'This work item is already attached to the message.';
-    if (item.kind === 'commit') return 'This commit is already attached to the message.';
-    if (item.kind === 'range') return 'This range is already attached to the message.';
-    if (item.kind === 'pull-request') return 'This pull request is already attached to the message.';
-    if (item.kind === 'diff-selection') return 'This diff selection is already attached to the message.';
-    if (item.kind === 'file-selection') return 'This file selection is already attached to the message.';
-    return 'This session is already attached to the message.';
+    if (item.kind === 'ralph-session') return tr('chat.thisRalphSessionIsAlreadyAttached');
+    if (item.kind === 'work-item') return tr('chat.thisWorkItemIsAlreadyAttached');
+    if (item.kind === 'commit') return tr('chat.thisCommitIsAlreadyAttachedTo');
+    if (item.kind === 'range') return tr('chat.thisRangeIsAlreadyAttachedTo');
+    if (item.kind === 'pull-request') return tr('chat.thisPullRequestIsAlreadyAttached');
+    if (item.kind === 'diff-selection') return tr('chat.thisDiffSelectionIsAlreadyAttached');
+    if (item.kind === 'file-selection') return tr('chat.thisFileSelectionIsAlreadyAttached');
+    return tr('chat.thisSessionIsAlreadyAttachedTo');
 }
 
 function isDuplicatePayload(existingItems: AttachedLogicalContextItem[], payload: SessionContextAttachmentDragPayload): boolean {
@@ -712,13 +713,13 @@ export function validateSessionContextDrop(options: {
     canRetrieveConversations: boolean | null;
 }): SessionContextDropValidation {
     if (options.featureEnabled === false) {
-        return { ok: false, error: 'Session context attachments are disabled.' };
+        return { ok: false, error: tr('chat.sessionContextAttachmentsAreDisabled') };
     }
     if (!options.payload) {
-        return { ok: false, error: 'Drop a supported CoC context item from this workspace to attach it as context.' };
+        return { ok: false, error: tr('chat.dropASupportedCoCContextItem') };
     }
     if (!options.activeWorkspaceId) {
-        return { ok: false, error: 'Open a workspace before attaching context.' };
+        return { ok: false, error: tr('chat.openAWorkspaceBeforeAttachingContext') };
     }
     if (options.payload.kind === GIT_FILE_CONTEXT_DRAG_KIND) {
         const error = gitFileContextScopeError(options.payload, options.activeRoutingRef === undefined ? options.activeWorkspaceId : options.activeRoutingRef);
@@ -732,14 +733,14 @@ export function validateSessionContextDrop(options: {
     if (options.payload.kind !== GIT_FILE_CONTEXT_DRAG_KIND
         && options.payload.kind !== GIT_COMMIT_CONTEXT_DRAG_KIND
         && !carriesOwnSnippet(options.payload) && options.payload.sourceWorkspaceId !== options.activeWorkspaceId) {
-        return { ok: false, error: 'Only context from the active workspace can be attached.' };
+        return { ok: false, error: tr('chat.onlyContextFromTheActiveWorkspace') };
     }
     if (payloadIncludesProcess(options.payload, options.currentProcessId)) {
         return {
             ok: false,
             error: options.payload.kind === RALPH_SESSION_CONTEXT_DRAG_KIND
-                ? 'A follow-up cannot attach a Ralph session that includes the current chat.'
-                : 'A follow-up cannot attach its own current session as context.',
+                ? tr('chat.aFollowUpCannotAttachA')
+                : tr('chat.aFollowUpCannotAttachIts'),
         };
     }
 
@@ -748,14 +749,14 @@ export function validateSessionContextDrop(options: {
         return { ok: false, error: duplicateErrorForPayload(options.payload) };
     }
     if (contextItems.length >= MAX_ATTACHED_CONTEXT_ITEMS) {
-        return { ok: false, error: `You can attach up to ${MAX_ATTACHED_CONTEXT_ITEMS} context items.` };
+        return { ok: false, error: tr('chat.youCanAttachUpToMax', { MAX_ATTACHED_CONTEXT_ITEMS }) };
     }
     const requiresConversationRetrieval = options.payload.kind === SESSION_CONTEXT_DRAG_KIND || options.payload.kind === RALPH_SESSION_CONTEXT_DRAG_KIND;
     if (requiresConversationRetrieval && options.canRetrieveConversations === null) {
-        return { ok: false, error: 'Checking conversation retrieval capability. Try again shortly.' };
+        return { ok: false, error: tr('chat.checkingConversationRetrievalCapabilityTryAgain') };
     }
     if (requiresConversationRetrieval && options.canRetrieveConversations !== true) {
-        return { ok: false, error: 'Conversation retrieval is not available for this chat.' };
+        return { ok: false, error: tr('chat.conversationRetrievalIsNotAvailableFor') };
     }
 
     return { ok: true, payload: options.payload };
@@ -773,10 +774,10 @@ export function validateSessionContextAttachmentsForSend(options: {
     if (contextItems.length === 0) return null;
 
     if (options.featureEnabled === false) {
-        return 'Session context attachments are disabled.';
+        return tr('chat.sessionContextAttachmentsAreDisabled');
     }
     if (!options.activeWorkspaceId) {
-        return 'Open a workspace before attaching context.';
+        return tr('chat.openAWorkspaceBeforeAttachingContext');
     }
     for (const item of contextItems) {
         if (item.kind !== 'commit' && item.kind !== 'git-file') continue;
@@ -785,7 +786,7 @@ export function validateSessionContextAttachmentsForSend(options: {
         if (error) return error;
     }
     if (contextItems.some(item => item.kind !== 'git-file' && item.kind !== 'commit' && item.kind !== 'diff-selection' && item.kind !== 'file-selection' && item.sourceWorkspaceId !== options.activeWorkspaceId)) {
-        return 'Only context from the active workspace can be attached.';
+        return tr('chat.onlyContextFromTheActiveWorkspace');
     }
     const selfAttachedItem = getSessionContextItems(options.items).find(item =>
         item.kind === 'session'
@@ -794,11 +795,11 @@ export function validateSessionContextAttachmentsForSend(options: {
     );
     if (selfAttachedItem) {
         return selfAttachedItem.kind === 'ralph-session'
-            ? 'A follow-up cannot attach a Ralph session that includes the current chat.'
-            : 'A follow-up cannot attach its own current session as context.';
+            ? tr('chat.aFollowUpCannotAttachA')
+            : tr('chat.aFollowUpCannotAttachIts');
     }
     if (contextItems.length > MAX_ATTACHED_CONTEXT_ITEMS) {
-        return `You can attach up to ${MAX_ATTACHED_CONTEXT_ITEMS} context items.`;
+        return tr('chat.youCanAttachUpToMax', { MAX_ATTACHED_CONTEXT_ITEMS });
     }
 
     const seenItems = new Map<string, AttachedLogicalContextItem>();
@@ -812,10 +813,10 @@ export function validateSessionContextAttachmentsForSend(options: {
     }
 
     if (isConversationRetrievalRequired(contextItems) && options.canRetrieveConversations == null) {
-        return 'Checking conversation retrieval capability. Try again shortly.';
+        return tr('chat.checkingConversationRetrievalCapabilityTryAgain');
     }
     if (isConversationRetrievalRequired(contextItems) && options.canRetrieveConversations !== true) {
-        return 'Conversation retrieval is not available for this chat.';
+        return tr('chat.conversationRetrievalIsNotAvailableFor');
     }
 
     return null;

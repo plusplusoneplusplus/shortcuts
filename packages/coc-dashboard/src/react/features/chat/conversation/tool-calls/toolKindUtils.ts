@@ -1,6 +1,7 @@
 /** Tool-kind classification + metric extraction helpers used by the "whisper-row" compact rendering variant. */
 
 import { normalizeToolName } from './toolNormalization';
+import { tr } from '../../../../../i18n';
 
 export type ToolKindClass =
     | 'read'
@@ -32,37 +33,37 @@ export function getToolKindInfo(toolName: string): ToolKindInfo {
         case 'read':
         // Copilot's bulk file read — same family as a single read.
         case 'read_batch':
-            return { label: 'Read', cls: 'read' };
+            return { label: tr('chat.read'), cls: 'read' };
         case 'grep':
-            return { label: 'Grep', cls: 'grep' };
+            return { label: tr('chat.grep'), cls: 'grep' };
         case 'glob':
-            return { label: 'Glob', cls: 'glob' };
+            return { label: tr('chat.glob'), cls: 'glob' };
         case 'edit':
-            return { label: 'Edit', cls: 'edit' };
+            return { label: tr('common.edit'), cls: 'edit' };
         case 'apply_patch':
-            return { label: 'Patch', cls: 'edit' };
+            return { label: tr('chat.patch'), cls: 'edit' };
         case 'create':
-            return { label: 'Write', cls: 'write' };
+            return { label: tr('chat.write'), cls: 'write' };
         case 'bash':
-            return { label: 'Bash', cls: 'shell' };
+            return { label: tr('chat.bash'), cls: 'shell' };
         case 'shell':
-            return { label: 'Shell', cls: 'shell' };
+            return { label: tr('chat.shell'), cls: 'shell' };
         case 'powershell':
-            return { label: 'PS', cls: 'shell' };
+            return { label: tr('chat.ps'), cls: 'shell' };
         case 'sql':
-            return { label: 'SQL', cls: 'sql' };
+            return { label: tr('chat.sql'), cls: 'sql' };
         case 'task':
-            return { label: 'Agent', cls: 'agent' };
+            return { label: tr('chat.agent2'), cls: 'agent' };
         case 'read_agent':
-            return { label: 'Poll', cls: 'agent' };
+            return { label: tr('chat.poll'), cls: 'agent' };
         case 'task_complete':
-            return { label: 'Done', cls: 'task' };
+            return { label: tr('common.done'), cls: 'task' };
         case 'skill':
-            return { label: 'Skill', cls: 'other' };
+            return { label: tr('chat.skill'), cls: 'other' };
         case 'ask_user':
             return { label: 'Ask', cls: 'other' };
         case 'browser':
-            return { label: 'Browser', cls: 'read' };
+            return { label: tr('chat.browser'), cls: 'read' };
         default: {
             const trimmed = canonicalName.length > 8 ? canonicalName.slice(0, 8) : canonicalName;
             return { label: trimmed, cls: 'other' };
@@ -116,7 +117,7 @@ export function getToolMetric(
     error: string | undefined,
 ): { kind: 'plain' | 'diff'; text?: string; insertions?: number; deletions?: number } | null {
     if (error) {
-        return { kind: 'plain', text: 'error' };
+        return { kind: 'plain', text: tr('chat.error') };
     }
     const canonicalName = normalizeToolName(toolName);
     const trimmed = (result ?? '').trim();
@@ -125,17 +126,17 @@ export function getToolMetric(
         case 'read': {
             if (!trimmed) return null;
             const n = countLines(trimmed);
-            return n > 0 ? { kind: 'plain', text: `${formatCount(n)} line${n !== 1 ? 's' : ''}` } : null;
+            return n > 0 ? { kind: 'plain', text: tr('chat.nLines', { count: n, n: formatCount(n) }) } : null;
         }
         case 'grep': {
             if (!trimmed) return null;
             const n = countLines(trimmed);
-            return n > 0 ? { kind: 'plain', text: `${formatCount(n)} hit${n !== 1 ? 's' : ''}` } : null;
+            return n > 0 ? { kind: 'plain', text: tr('chat.nHits', { count: n, n: formatCount(n) }) } : null;
         }
         case 'glob': {
             if (!trimmed) return null;
             const n = countLines(trimmed);
-            return n > 0 ? { kind: 'plain', text: `${formatCount(n)} file${n !== 1 ? 's' : ''}` } : null;
+            return n > 0 ? { kind: 'plain', text: tr('chat.nFiles', { count: n, n: formatCount(n) }) } : null;
         }
         case 'edit': {
             if (!args) return null;
@@ -165,7 +166,7 @@ export function getToolMetric(
         case 'powershell': {
             if (!trimmed) return null;
             const n = countLines(trimmed);
-            return n > 0 ? { kind: 'plain', text: `${formatCount(n)} line${n !== 1 ? 's' : ''}` } : null;
+            return n > 0 ? { kind: 'plain', text: tr('chat.nLines', { count: n, n: formatCount(n) }) } : null;
         }
         default:
             return null;
@@ -178,7 +179,7 @@ export function getSemanticShellMetric(
     result: string | undefined,
     error: string | undefined,
 ): { kind: 'plain'; text: string } | null {
-    if (error) return { kind: 'plain', text: 'error' };
+    if (error) return { kind: 'plain', text: tr('chat.error') };
     const trimmed = (result ?? '').trim();
     if (!trimmed) return null;
     const n = countLines(trimmed);

@@ -10,6 +10,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { cn } from '../../ui/cn';
 import type { BackgroundTasksState } from './hooks/useChatSSE';
+import { tr } from '../../../i18n';
 
 export interface BackgroundTasksIndicatorProps {
     backgroundTasks: BackgroundTasksState;
@@ -73,12 +74,12 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
             >
                 <span className={cn('shrink-0', !idle && 'animate-pulse')}>{idle ? '✓' : '⏳'}</span>
                 <span className={cn('font-medium', idle ? 'text-[#4a3bcc] dark:text-[#b4abff]' : 'text-[#848484] dark:text-[#a0a0a0]')}>
-                    {idle ? 'Reply finished · still running' : 'Background tasks running'}
+                    {idle ? tr('chat.replyFinishedStillRunning') : tr('chat.backgroundTasksRunning')}
                 </span>
                 <span className="text-[#848484] shrink-0">
-                    {backgroundAgents.length > 0 && `🤖 ${backgroundAgents.length} agent${backgroundAgents.length > 1 ? 's' : ''}`}
+                    {backgroundAgents.length > 0 && tr('chat.countAgents2', { count: backgroundAgents.length })}
                     {backgroundAgents.length > 0 && backgroundShells.length > 0 && '  ·  '}
-                    {backgroundShells.length > 0 && `💻 ${backgroundShells.length} shell${backgroundShells.length > 1 ? 's' : ''}`}
+                    {backgroundShells.length > 0 && tr('chat.countShells', { count: backgroundShells.length })}
                 </span>
                 {canExpand && (
                     <span className="text-[#848484] ml-auto shrink-0">
@@ -97,7 +98,7 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                             'disabled:cursor-default disabled:opacity-60',
                         )}
                     >
-                        {stopping ? 'Stopping…' : 'Stop tasks'}
+                        {stopping ? tr('chat.stopping') : tr('chat.stopTasks')}
                     </button>
                 )}
             </div>
@@ -121,12 +122,12 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
                     ))}
                     {shouldCollapse && allItems.length > 3 && (
                         <div className="text-[#848484] italic">
-                            + {allItems.length - 3} more…
+                            {tr('chat.countMore', { count: allItems.length - 3 })}
                         </div>
                     )}
                     {idle && (
                         <div className="pt-0.5 text-[#848484]">
-                            Messages you send now go to the agent right away.
+                            {tr('chat.messagesYouSendNowGoTo')}
                         </div>
                     )}
                 </div>

@@ -1,5 +1,6 @@
 import { Dialog, Button } from '../../../ui';
 import type { TreeEntry } from './types';
+import { tr } from '../../../../i18n';
 
 export interface ExplorerDeleteDialogProps {
     entry: TreeEntry;
@@ -19,7 +20,7 @@ export function ExplorerDeleteDialog({
         <Dialog
             open
             trapFocus
-            title={blocked ? 'Cannot delete unsaved files' : 'Permanently delete?'}
+            title={blocked ? tr('repoDetail.cannotDeleteUnsavedFiles') : tr('repoDetail.permanentlyDelete')}
             id="explorer-delete-dialog"
             disableClose={pending}
             onClose={() => { if (!pending) onCancel(); }}
@@ -31,30 +32,30 @@ export function ExplorerDeleteDialog({
                         disabled={pending}
                         onClick={onCancel}
                         className="rounded border border-[#c8c8c8] px-3 py-2 text-sm disabled:opacity-50 dark:border-[#555]"
-                    >Cancel</button>
+                    >{tr('common.cancel')}</button>
                     <Button variant="danger" onClick={onConfirm} disabled={blocked || pending} loading={pending}>
-                        {pending ? 'Deleting...' : 'Delete permanently'}
+                        {pending ? tr('repoDetail.deleting') : tr('repoDetail.deletePermanently')}
                     </Button>
                 </div>
             }
         >
             <div className="flex flex-col gap-3">
-                <p className="text-xs text-[#848484] break-all">Workspace: {workspaceId}</p>
+                <p className="text-xs text-[#848484] break-all">{tr('repoDetail.workspaceWorkspaceId', { workspaceId })}</p>
                 <p className="font-mono text-sm break-all" data-testid="explorer-delete-path">{entry.path}</p>
-                <p>This deletion is permanent and cannot be undone.</p>
-                {entry.type === 'dir' && <p>Deleting this folder removes all its contents.</p>}
+                <p>{tr('repoDetail.thisDeletionIsPermanentAndCannot')}</p>
+                {entry.type === 'dir' && <p>{tr('repoDetail.deletingThisFolderRemovesAllIts')}</p>}
                 <p className="text-xs text-[#848484]">
-                    Unsaved-edit protection applies to this window only. Save or discard changes in other windows first.
+                    {tr('repoDetail.unsavedEditProtectionAppliesToThis')}
                 </p>
                 {blocked && (
                     <div role="alert">
-                        <p>Save or discard changes and wait for saves to finish before deleting:</p>
+                        <p>{tr('repoDetail.saveOrDiscardChangesAndWait')}</p>
                         <ul className="max-h-40 overflow-auto">
                             {blockedPaths.map(path => <li key={path} className="break-all font-mono text-xs">{path}</li>)}
                         </ul>
                     </div>
                 )}
-                {pending && <p role="status">Deleting the selected entry...</p>}
+                {pending && <p role="status">{tr('repoDetail.deletingTheSelectedEntry')}</p>}
                 {error && <p role="alert" className="text-[#d32f2f] dark:text-[#f48771] break-words">{error}</p>}
             </div>
         </Dialog>

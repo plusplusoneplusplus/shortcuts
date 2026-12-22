@@ -3,6 +3,7 @@ import { attachSelectionToChat } from '../../features/chat/activeChatAttach';
 import { createFileSelectionContextPayload, type FileSelectionContextPayload } from '../../features/chat/sessionContextDrag';
 import { SELECTION_ACTION_BUTTON_CLASS, SelectionActionsGroup } from '../SelectionActionsGroup';
 import { markdownPreviewSelectionLines } from './markdownSelectionContext';
+import { tr } from '../../../i18n';
 
 export interface MarkdownSelectionAttachPillProps {
     /** The rendered preview; the pill is positioned against it, so render both in one positioned wrapper. */
@@ -90,7 +91,7 @@ export function MarkdownSelectionAttachPill({ containerRef, content, workspaceId
                 dismissedRef.current = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
                 setPosition(null);
                 attachSelectionToChat(destinationId, payload);
-            }}>Attach as context</button>
+            }}>{tr('shared.attachAsContext')}</button>
         </SelectionActionsGroup>
     );
 }

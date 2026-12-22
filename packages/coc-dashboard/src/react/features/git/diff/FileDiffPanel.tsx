@@ -49,6 +49,7 @@ import { DiffCommentThread } from './DiffCommentThread';
 import { useDiffPanelComments, useRevealDiffComment } from './useDiffPanelComments';
 import { ClassicDiffViewer, DiffCommentOverlays, DiffCommentSidebar, DiffTruncationBanner, FullContextUnavailableBanner, SearchOutsidePatchNotice } from './DiffPanelParts';
 import { useInitialDiffHunk } from './useInitialDiffHunk';
+import { tr } from '../../../../i18n';
 
 export type ReviewContentSearchTarget = ReviewContentMatch & { filePath: string };
 
@@ -93,7 +94,7 @@ export interface FileDiffPanelProps {
 /** A spot in one file of this review: a jump target or a back origin. */
 type DefinitionLocation = DiffEditorPosition & { path: string };
 const DEFINITION_BACK_LIMIT = 50;
-const CURRENT_CODE_FALLBACK_MESSAGE = 'Opened the current code: the definition could not be located in this review\'s version.';
+const CURRENT_CODE_FALLBACK_MESSAGE = tr('git.openedTheCurrentCodeTheDefinition');
 
 type EditorContentState =
     | { key: string; status: 'loading' }
@@ -111,7 +112,7 @@ export function FileDiffPanel({
     initialHunkTarget,
     contentSearchTarget,
     onBack,
-    backLabel = 'All files',
+    backLabel = tr('git.allFiles'),
     backTestId = 'file-diff-back-btn',
     showSourceLabel = true,
     showChatToggle = true,
@@ -164,7 +165,7 @@ export function FileDiffPanel({
             .then(content => {
                 if (!content || typeof content.binary !== 'boolean' || typeof content.tooLarge !== 'boolean'
                     || typeof content.base?.content !== 'string' || typeof content.head?.content !== 'string') {
-                    throw new Error('Invalid file diff content response');
+                    throw new Error(tr('git.invalidFileDiffContentResponse'));
                 }
                 if (!cancelled) setEditorContent({
                     key: editorContentKey, status: 'loaded', content, workspaceId, filePath,
@@ -316,7 +317,7 @@ export function FileDiffPanel({
             workspaceId,
             mode: 'resolve',
             resolveContext: {
-                title: 'Fix with AI',
+                title: tr('git.fixWithAi'),
                 commentCount: 1,
                 onSubmit: (ctx: string, sk: string[]) => {
                     void fixWithAI(id, ctx || undefined, sk.length > 0 ? sk : undefined);
@@ -515,16 +516,16 @@ export function FileDiffPanel({
                             type="button"
                             onClick={goBackFromDefinition}
                             className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
-                            title="Back to where go to definition started (Alt+←)"
+                            title={tr('git.backToWhereGoToDefinition')}
                             data-testid="diff-definition-back-chip"
                         >
-                            ← Back to {source.shortRef ?? source.label} · {reviewFileParts(backFromDefinition.path).name}
+                            {tr('git.backToShortRefName', { shortRef: source.shortRef ?? source.label, name: reviewFileParts(backFromDefinition.path).name })}
                         </button>
                     )}
                     <DiffFilePicker key={`${fileListKey}\u0000${filePath}`} filePath={filePath} files={allFiles}
                         onSelect={onNavigateToFile ? path => onNavigateToFile(path, 'first') : undefined}
                         className="flex min-w-0" onClick={handlePathClick} data-testid="file-diff-path">
-                        <span className="flex min-w-0 items-baseline gap-2 text-xs font-mono" title={panelHost ? `${filePath}\nCtrl+click to open file` : filePath}>
+                        <span className="flex min-w-0 items-baseline gap-2 text-xs font-mono" title={panelHost ? tr('git.filePathCtrlClickToOpenFile', { filePath }) : filePath}>
                             <strong className="truncate font-medium">{reviewFileParts(filePath).name}</strong>
                             <span className="truncate text-[10px] text-[#848484]">{reviewFileParts(filePath).directory}</span>
                         </span>
@@ -553,7 +554,7 @@ export function FileDiffPanel({
                     {!markdownRendered && classicActive && source.supportsFullContext && (
                         <button
                             onClick={() => setFullContextMode(m => !m)}
-                            title={fullContextMode ? 'Switch to hunk-only diff' : 'Show full-file context'}
+                            title={fullContextMode ? tr('git.switchToHunkOnlyDiff') : tr('git.showFullFileContext')}
                             className={
                                 fullContextMode
                                     ? 'inline-flex h-6 items-center gap-1 rounded border border-[#5b4bdb] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#4a3bcc] hover:bg-[#cce0ff] dark:border-[#8577f5] dark:bg-[#2b2752] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
@@ -562,7 +563,7 @@ export function FileDiffPanel({
                             data-testid="full-context-toggle-btn"
                             aria-pressed={fullContextMode}
                         >
-                            {fullContextMode ? '⊟ Full context' : '⊞ Full context'}
+                            {fullContextMode ? tr('git.fullContext') : tr('git.fullContext2')}
                         </button>
                     )}
                     {showSourceLabel && source.label && (
@@ -573,7 +574,7 @@ export function FileDiffPanel({
                     {onToggleReviewed && (
                         <button
                             onClick={onToggleReviewed}
-                            title={isReviewed ? 'Unmark reviewed' : 'Mark reviewed'}
+                            title={isReviewed ? tr('git.unmarkReviewed') : tr('git.markReviewed')}
                             className={
                                 isReviewed
                                     ? 'inline-flex h-6 items-center gap-1 rounded border border-green-500 bg-green-50 px-2 text-[11px] font-medium text-green-700 hover:bg-green-100 dark:border-green-500 dark:bg-green-900/30 dark:text-green-200 dark:hover:bg-green-900/50'
@@ -582,12 +583,12 @@ export function FileDiffPanel({
                             data-testid="mark-reviewed-btn"
                             aria-pressed={!!isReviewed}
                         >
-                            {isReviewed ? '✓ Reviewed' : 'Mark reviewed'}
+                            {isReviewed ? tr('git.reviewed') : tr('git.markReviewed')}
                         </button>
                     )}
                     <button
                         onClick={() => setSidebarOpen(o => !o)}
-                        title="Toggle comments"
+                        title={tr('git.toggleComments')}
                         className="text-xs px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                         data-testid="toggle-comments-btn"
                     >
@@ -596,7 +597,7 @@ export function FileDiffPanel({
                     {showChat && showChatToggle && (
                         <button
                             onClick={toggleChat}
-                            title="Toggle AI chat"
+                            title={tr('git.toggleAiChat')}
                             className="text-xs px-2 py-0.5 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                             aria-pressed={chatOpen}
                             data-testid="toggle-chat-btn"
@@ -675,11 +676,11 @@ export function FileDiffPanel({
                         <MarkdownRenderedDiff base={markdownContent.base.content} head={markdownContent.head.content} />
                     ) : showEditor ? null : editorLoading ? (
                         <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="file-diff-editor-loading">
-                            <Spinner size="sm" /> Loading file content...
+                            <Spinner size="sm" />{' '}{tr('git.loadingFileContent')}
                         </div>
                     ) : loading ? (
                         <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="file-diff-loading">
-                            <Spinner size="sm" /> Loading diff...
+                            <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                         </div>
                     ) : error ? (
                         <div className="flex items-center gap-2" data-testid="file-diff-error">
@@ -690,7 +691,7 @@ export function FileDiffPanel({
                                 onClick={retry}
                                 data-testid="file-diff-retry-btn"
                             >
-                                Retry
+                                {tr('common.retry')}
                             </Button>
                         </div>
                     ) : diff ? (
@@ -718,7 +719,7 @@ export function FileDiffPanel({
                         </>
                     ) : (
                         <div className="text-xs text-[#848484]" data-testid="file-diff-empty">
-                            (empty diff)
+                            {tr('git.emptyDiff')}
                         </div>
                     )}
                 </div>

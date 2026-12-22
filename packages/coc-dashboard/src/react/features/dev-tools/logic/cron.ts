@@ -6,6 +6,8 @@
  * "Now" is always an injected `nowMs`, never a bare `Date.now()`, so the next-run list is deterministic under test.
  */
 
+import { language, tr } from '../../../../i18n';
+
 export type CronResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export interface CronSchedule {
@@ -37,12 +39,12 @@ const DAY_ALIASES: Record<string, number> = Object.fromEntries(
 );
 
 const FIELDS: readonly FieldSpec[] = [
-    { name: 'minute', min: 0, max: 59 },
-    { name: 'hour', min: 0, max: 23 },
-    { name: 'day of month', min: 1, max: 31 },
-    { name: 'month', min: 1, max: 12, names: MONTH_ALIASES },
+    { name: tr('devTools.cronMinute'), min: 0, max: 59 },
+    { name: tr('devTools.cronHour'), min: 0, max: 23 },
+    { name: tr('devTools.cronDayOfMonth'), min: 1, max: 31 },
+    { name: tr('devTools.cronMonth'), min: 1, max: 12, names: MONTH_ALIASES },
     // 7 is accepted as an alias for Sunday and normalised to 0 below.
-    { name: 'day of week', min: 0, max: 7, names: DAY_ALIASES },
+    { name: tr('devTools.cronDayOfWeek'), min: 0, max: 7, names: DAY_ALIASES },
 ];
 
 function parseValue(token: string, spec: FieldSpec): number | null {
@@ -56,7 +58,7 @@ function parseValue(token: string, spec: FieldSpec): number | null {
 /** Expand one cron field (`*`, `a`, `a-b`, `a-b/n`, star-slash-n, or a comma list) into sorted values. */
 function parseField(raw: string, spec: FieldSpec): CronResult<{ values: number[]; restricted: boolean }> {
     const field = raw.trim();
-    if (!field) return { ok: false, error: `Empty ${spec.name} field` };
+    if (!field) return { ok: false, error: tr('devTools.emptyNameField', { name: spec.name }) };
 
     const values = new Set<number>();
     let restricted = false;
@@ -64,12 +66,12 @@ function parseField(raw: string, spec: FieldSpec): CronResult<{ values: number[]
     for (const part of field.split(',')) {
         const [rangeText, stepText, ...extra] = part.split('/');
         if (extra.length > 0 || stepText === '') {
-            return { ok: false, error: `"${part}" is not a valid ${spec.name} step` };
+            return { ok: false, error: tr('devTools.partIsNotAValidName', { part, name: spec.name }) };
         }
         let step = 1;
         if (stepText !== undefined) {
             if (!/^\d+$/.test(stepText) || Number(stepText) === 0) {
-                return { ok: false, error: `"${part}" is not a valid ${spec.name} step` };
+                return { ok: false, error: tr('devTools.partIsNotAValidName', { part, name: spec.name }) };
             }
             step = Number(stepText);
         }
@@ -83,17 +85,17 @@ function parseField(raw: string, spec: FieldSpec): CronResult<{ values: number[]
         } else {
             restricted = true;
             const bounds = rangeText!.split('-');
-            if (bounds.length > 2) return { ok: false, error: `"${part}" is not a valid ${spec.name}` };
+            if (bounds.length > 2) return { ok: false, error: tr('devTools.partIsNotAValidName2', { part, name: spec.name }) };
             const low = parseValue(bounds[0]!, spec);
-            if (low === null) return { ok: false, error: `"${bounds[0]}" is not a valid ${spec.name}` };
+            if (low === null) return { ok: false, error: tr('devTools.boundsIsNotAValidName', { bounds: bounds[0], name: spec.name }) };
             if (bounds.length === 1) {
                 start = low;
                 // `5/15` means "from 5, every 15" — an open-ended range.
                 end = stepText === undefined ? low : spec.max;
             } else {
                 const high = parseValue(bounds[1]!, spec);
-                if (high === null) return { ok: false, error: `"${bounds[1]}" is not a valid ${spec.name}` };
-                if (high < low) return { ok: false, error: `"${part}" is a descending ${spec.name} range` };
+                if (high === null) return { ok: false, error: tr('devTools.boundsIsNotAValidName', { bounds: bounds[1], name: spec.name }) };
+                if (high < low) return { ok: false, error: tr('devTools.partIsADescendingNameRange', { part, name: spec.name }) };
                 start = low;
                 end = high;
             }
@@ -111,7 +113,7 @@ export function parseCron(expression: string): CronResult<CronSchedule> {
     if (fields.length !== 5) {
         return {
             ok: false,
-            error: `Expected 5 fields (minute hour day-of-month month day-of-week), got ${fields.length}`,
+            error: tr('devTools.expected5FieldsMinuteHourDay', { count: fields.length }),
         };
     }
 
@@ -145,8 +147,8 @@ const pad = (value: number) => String(value).padStart(2, '0');
 
 function joinList(items: string[]): string {
     if (items.length <= 1) return items[0] ?? '';
-    if (items.length === 2) return `${items[0]} and ${items[1]}`;
-    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+    if (items.length === 2) return tr('devTools.listOfTwo', { first: items[0], last: items[1] });
+    return tr('devTools.listOfTwo', { first: items.slice(0, -1).join(tr('devTools.listSeparator')), last: items[items.length - 1] });
 }
 
 /** True when `values` is exactly `min..max` with a fixed gap bigger than one. */
@@ -164,10 +166,18 @@ function isEvery(values: number[], min: number, max: number): boolean {
     return values.length === max - min + 1;
 }
 
+/** Month names from January, or weekday names from Sunday, in the page's language. */
+function namesOf(part: 'month' | 'weekday'): string[] {
+    const format = new Intl.DateTimeFormat(language, { [part]: 'long', timeZone: 'UTC' });
+    // 1 January 2023 was a Sunday.
+    return Array.from({ length: part === 'month' ? 12 : 7 }, (_, i) =>
+        format.format(part === 'month' ? Date.UTC(2023, i, 1) : Date.UTC(2023, 0, 1 + i)));
+}
+
 function describeNames(values: number[], names: readonly string[], offset: number): string {
     const contiguous = values.every((value, index) => index === 0 || value === values[index - 1]! + 1);
     if (contiguous && values.length > 2) {
-        return `${names[values[0]! - offset]} through ${names[values[values.length - 1]! - offset]}`;
+        return tr('devTools.firstThroughLast', { first: names[values[0]! - offset], last: names[values[values.length - 1]! - offset] });
     }
     return joinList(values.map(value => names[value - offset]!));
 }
@@ -181,35 +191,35 @@ export function describeSchedule(schedule: CronSchedule): string {
     const parts: string[] = [];
 
     if (everyMinute && everyHour) {
-        parts.push('Every minute');
+        parts.push(tr('devTools.everyMinute'));
     } else if (everyHour) {
         const step = asStep(minutes, 0, 59);
         if (step) {
-            parts.push(`Every ${step} minutes`);
+            parts.push(tr('devTools.everyStepMinutes', { step }));
         } else if (minutes.length === 1) {
-            parts.push(`At minute ${minutes[0]} of every hour`);
+            parts.push(tr('devTools.atMinuteMinutesOfEveryHour', { minutes: minutes[0] }));
         } else {
-            parts.push(`At minutes ${joinList(minutes.map(String))} of every hour`);
+            parts.push(tr('devTools.atMinutesStringOfEveryHour', { String: joinList(minutes.map(String)) }));
         }
     } else if (everyMinute) {
-        parts.push(`Every minute past hour ${joinList(hours.map(String))}`);
+        parts.push(tr('devTools.everyMinutePastHourString', { String: joinList(hours.map(String)) }));
     } else if (minutes.length === 1 && hours.length === 1) {
-        parts.push(`At ${pad(hours[0]!)}:${pad(minutes[0]!)}`);
+        parts.push(tr('devTools.atHoursMinutes', { hours: pad(hours[0]!), minutes: pad(minutes[0]!) }));
     } else {
-        parts.push(`At minute ${joinList(minutes.map(String))} past hour ${joinList(hours.map(String))}`);
+        parts.push(tr('devTools.atMinuteStringPastHourString2', { String: joinList(minutes.map(String)), String2: joinList(hours.map(String)) }));
     }
 
     if (!isEvery(daysOfMonth, 1, 31)) {
-        parts.push(`on day-of-month ${joinList(daysOfMonth.map(String))}`);
+        parts.push(tr('devTools.onDayOfMonthDays', { days: joinList(daysOfMonth.map(String)) }));
     }
     if (!isEvery(months, 1, 12)) {
-        parts.push(`in ${describeNames(months, MONTH_NAMES, 1)}`);
+        parts.push(tr('devTools.inMonths', { months: describeNames(months, namesOf('month'), 1) }));
     }
     if (!isEvery(daysOfWeek, 0, 6)) {
-        parts.push(`on ${describeNames(daysOfWeek, DAY_NAMES, 0)}`);
+        parts.push(tr('devTools.onDays', { days: describeNames(daysOfWeek, namesOf('weekday'), 0) }));
     }
 
-    return `${parts.join(', ')} (local time)`;
+    return tr('devTools.partsLocalTime', { parts: parts.join(tr('devTools.listSeparator')) });
 }
 
 /** Parse and describe in one step. */

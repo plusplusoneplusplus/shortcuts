@@ -12,6 +12,7 @@
 import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserOpenInput } from './unifiedBrowserTabs';
 import { openTab, unifiedTabId, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 /** The chat an Automation tab reads: its owning workspace and process. */
 export interface ChatAutomationOwner {
@@ -26,9 +27,9 @@ export interface ChatAutomationOwner {
 export type ChatAutomationGroup = 'schedules' | 'pr-watches' | 'finished';
 
 export const CHAT_AUTOMATION_GROUP_LABELS: Readonly<Record<ChatAutomationGroup, string>> = {
-    schedules: 'Schedules',
-    'pr-watches': 'PR watches',
-    finished: 'Finished',
+    schedules: tr('repoDetail.schedules'),
+    'pr-watches': tr('repoDetail.prWatches'),
+    finished: tr('repoDetail.finished'),
 };
 
 const GROUP_ORDER: readonly ChatAutomationGroup[] = ['schedules', 'pr-watches', 'finished'];
@@ -135,17 +136,17 @@ export function summarizeChatAutomation(groups: readonly { items: readonly ChatA
 
 /** The strip label: "Automation", with the count of rows that can still run. */
 export function chatAutomationTabLabel(summary: ChatAutomationSummary | null): string {
-    return summary && summary.live > 0 ? `Automation · ${summary.live}` : 'Automation';
+    return summary && summary.live > 0 ? tr('repoDetail.automationLive', { live: summary.live }) : tr('repoDetail.automation');
 }
 
 /** Interval text for a cron, e.g. "every 30m". */
 export function formatCronInterval(ms: number): string {
-    if (ms < 60_000) return `every ${Math.round(ms / 1000)}s`;
-    if (ms < 3_600_000) return `every ${Math.round(ms / 60_000)}m`;
+    if (ms < 60_000) return tr('repoDetail.everyMsS', { ms: Math.round(ms / 1000) });
+    if (ms < 3_600_000) return tr('repoDetail.everyMsM', { ms: Math.round(ms / 60_000) });
     const hours = ms / 3_600_000;
-    if (hours < 24) return `every ${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
+    if (hours < 24) return tr('repoDetail.everyHoursH', { hours: Number.isInteger(hours) ? hours : hours.toFixed(1) });
     const days = hours / 24;
-    return `every ${Number.isInteger(days) ? days : days.toFixed(1)}d`;
+    return tr('repoDetail.everyDaysD', { days: Number.isInteger(days) ? days : days.toFixed(1) });
 }
 
 // ── The layered tab ──
@@ -154,7 +155,7 @@ export function formatCronInterval(ms: number): string {
 const AUTOMATION_RESOURCE_PREFIX = 'coc-automation:';
 
 /** The tab a chat's Automation page shows in. Never stored. */
-export function chatAutomationTabInput(owner: ChatAutomationOwner, chatId: string, label = 'Automation'): OpenUnifiedTabInput {
+export function chatAutomationTabInput(owner: ChatAutomationOwner, chatId: string, label = tr('repoDetail.automation')): OpenUnifiedTabInput {
     return {
         ...browserOpenInput({
             ownerWorkspaceId: owner.ownerWorkspaceId,

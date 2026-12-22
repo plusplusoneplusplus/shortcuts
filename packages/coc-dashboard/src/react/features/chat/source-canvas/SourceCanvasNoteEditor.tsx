@@ -19,6 +19,7 @@ import {
     type WorkspaceLike,
 } from '../../../shared/markdown-review/resolveMarkdownReviewTarget';
 import type { SourceCanvasFileRef } from './types';
+import { tr } from '../../../../i18n';
 
 export interface SourceCanvasNoteEditorProps {
     fileRef: SourceCanvasFileRef;
@@ -49,9 +50,9 @@ export function SourceCanvasNoteEditor({ fileRef }: SourceCanvasNoteEditorProps)
         return (
             <div className="p-4 text-xs" data-testid="source-canvas-note-error">
                 <div className="font-medium text-[#cc4444] dark:text-[#f48771]">
-                    {`Couldn't open ${fileRef.displayPath || fileRef.fullPath}`}
+                    {tr('chat.couldntOpenDisplayPath', { displayPath: fileRef.displayPath || fileRef.fullPath })}
                 </div>
-                <div className="mt-1 text-[#848484]">No matching workspace found.</div>
+                <div className="mt-1 text-[#848484]">{tr('chat.noMatchingWorkspaceFound')}</div>
             </div>
         );
     }

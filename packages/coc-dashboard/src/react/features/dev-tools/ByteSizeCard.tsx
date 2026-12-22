@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { CopyButton } from './CopyButton';
 import { convertByteSize, type ByteSizeRow } from './logic/byteSize';
 import { cardBodyClass, errorClass, inputClass, mutedClass, readoutClass } from './styles';
+import { tr } from '../../../i18n';
 
 function UnitColumn({ title, rows, family }: { title: string; rows: ByteSizeRow[]; family: string }) {
     return (
@@ -41,15 +42,15 @@ export function ByteSizeCard() {
                     value={text}
                     onChange={e => setText(e.target.value)}
                     spellCheck={false}
-                    placeholder="e.g. 1536, 1.5 MiB, 2GB"
-                    aria-label="Size"
+                    placeholder={tr('devTools.eG153615MiB')}
+                    aria-label={tr('devTools.size')}
                     data-testid="bytes-input"
                     className={`${inputClass} flex-1 min-w-[180px] font-mono`}
                 />
                 {result.ok && (
                     <CopyButton
                         text={String(result.value.bytes)}
-                        label="Copy byte count"
+                        label={tr('devTools.copyByteCount')}
                         testId="bytes-copy"
                     />
                 )}
@@ -62,12 +63,11 @@ export function ByteSizeCard() {
             ) : (
                 <>
                     <p className={mutedClass} data-testid="bytes-summary">
-                        {result.value.bytes} bytes · {result.value.humanDecimal} ·{' '}
-                        {result.value.humanBinary}
+                        {tr('devTools.bytesBytesHumanDecimalHumanBinary', { bytes: result.value.bytes, humanDecimal: result.value.humanDecimal, humanBinary: result.value.humanBinary })}
                     </p>
                     <div className="flex flex-wrap gap-4">
-                        <UnitColumn title="Decimal (×1000)" rows={result.value.decimal} family="decimal" />
-                        <UnitColumn title="Binary (×1024)" rows={result.value.binary} family="binary" />
+                        <UnitColumn title={tr('devTools.decimal1000')} rows={result.value.decimal} family="decimal" />
+                        <UnitColumn title={tr('devTools.binary1024')} rows={result.value.binary} family="binary" />
                     </div>
                 </>
             )}

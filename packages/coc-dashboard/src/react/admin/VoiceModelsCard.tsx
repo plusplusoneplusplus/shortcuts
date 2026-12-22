@@ -15,6 +15,8 @@ import { AdminRow } from './adminControls';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
 import { startLiveRead } from '../api/liveRead';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 const POLL_MS = 1000;
 
@@ -59,9 +61,9 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             await updateServerConfig({ 'voice.model': model }, adminServer.client);
             if (!mounted.current) return;
             setData(prev => (prev ? { ...prev, model } : prev));
-            addToast(`Voice dictation now uses ${model}`, 'success');
+            addToast(tr('admin.voiceDictationNowUsesModel', { model }), 'success');
         } catch (err) {
-            addToast(getSpaCocClientErrorMessage(err, 'Could not select the model'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('admin.couldNotSelectTheModel')), 'error');
         } finally {
             if (mounted.current) setBusy(null);
         }
@@ -75,7 +77,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             if (!requested.current.has(m.id) || m.download) continue;
             if (m.error) {
                 requested.current.delete(m.id);
-                addToast(`Download of ${m.id} failed: ${m.error}`, 'error');
+                addToast(tr('admin.downloadOfIdFailedError', { id: m.id, error: m.error }), 'error');
             }
         }
         const auto = pickAutoSelect(next, requested.current);
@@ -88,7 +90,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             const next = (await rpc().getServer({ readMask: { paths: ['voice'] } })).server?.voice;
             if (mounted.current) apply(next);
         } catch (err) {
-            if (mounted.current) setError(`Could not load voice models: ${(err as Error).message}`);
+            if (mounted.current) setError(tr('admin.couldNotLoadVoiceModelsMessage', { message: (err as Error).message }));
         }
     }, [rpc, apply]);
 
@@ -106,7 +108,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         if (installing) { sawInstallRunning.current = true; return; }
         if (!sawInstallRunning.current || !data?.install) return;
         sawInstallRunning.current = false;
-        if (data.install.status === 'done') addToast('whisper.cpp installed', 'success');
+        if (data.install.status === 'done') addToast(tr('admin.whisperCppInstalled'), 'success');
     }, [installing, data?.install, addToast]);
 
     const install = async () => {
@@ -117,7 +119,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         } catch (err) {
             // An install already running: show its progress.
             if (err instanceof ConnectError && err.code === Code.AlreadyExists) { await load(); return; }
-            if (mounted.current) setError(`Could not start the install: ${(err as Error).message}`);
+            if (mounted.current) setError(tr('admin.couldNotStartTheInstallMessage', { message: (err as Error).message }));
         } finally {
             if (mounted.current) setBusy(null);
         }
@@ -135,7 +137,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             if (mounted.current) apply(next);
         } catch (err) {
             requested.current.delete(model);
-            if (mounted.current) setError(`Could not start the download: ${(err as Error).message}`);
+            if (mounted.current) setError(tr('admin.couldNotStartTheDownloadMessage', { message: (err as Error).message }));
         } finally {
             if (mounted.current) setBusy(null);
         }
@@ -147,7 +149,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             const next = (await rpc().deleteVoiceModel({ model })).voice;
             if (mounted.current) apply(next);
         } catch (err) {
-            if (mounted.current) setError(`Could not delete ${model}: ${(err as Error).message}`);
+            if (mounted.current) setError(tr('admin.couldNotDeleteModelMessage', { model, message: (err as Error).message }));
         } finally {
             if (mounted.current) setBusy(null);
         }
@@ -155,21 +157,21 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
 
     return (
         <SettingsCard
-            title="Speech models"
-            description="whisper.cpp models run on this machine. Click Download, and the first model you download is used automatically. Bigger models are more accurate but slower."
+            title={tr('admin.speechModels')}
+            description={tr('admin.whisperCppModelsRunOnThis')}
             badge="Global"
             data-testid="voice-models"
         >
             {data?.engine === 'foundry-local' && (
                 <div className="ar-section">
                     <p className="ar-muted" data-testid="voice-models-foundry-note">
-                        The engine is Foundry Local, so these models are not used. Switch the engine to whisper.cpp to use them.
+                        {tr('admin.theEngineIsFoundryLocalSo')}
                     </p>
                 </div>
             )}
             {data?.problem && data && (
                 <div className="ar-section" data-testid="voice-models-binary-missing">
-                    <p style={{ color: 'var(--ar-danger)' }}>whisper.cpp is not installed on this machine, so dictation can't run yet.</p>
+                    <p style={{ color: 'var(--ar-danger)' }}>{tr('admin.whisperCppIsNotInstalledOn')}</p>
                     {data.installer && data.installer !== 'none' && (
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '6px 0' }}>
                             <button
@@ -179,7 +181,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                 onClick={() => { void install(); }}
                                 data-testid="voice-install"
                             >
-                                {installing ? 'Installing...' : data.install?.status === 'failed' ? 'Retry install' : 'Install whisper.cpp'}
+                                {installing ? tr('admin.installing2') : data.install?.status === 'failed' ? tr('admin.retryInstall') : tr('admin.installWhisperCpp')}
                             </button>
                             {installing && data.install && (
                                 <span className="ar-muted" role="status" data-testid="voice-install-status">
@@ -193,12 +195,12 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                         </div>
                     )}
                     {data.install?.status === 'failed' && data.install.error && (
-                        <p style={{ color: 'var(--ar-danger)' }} data-testid="voice-install-error">Install failed: {data.install.error}</p>
+                        <p style={{ color: 'var(--ar-danger)' }} data-testid="voice-install-error">{tr('admin.installFailedError', { error: data.install.error })}</p>
                     )}
                     <p className="ar-muted">
-                        {data.installer === 'zip' && <>Install downloads the official whisper.cpp build for Windows into the CoC data folder. </>}
-                        {data.installer === 'brew' && <>Install runs <code className="ar-mono">brew install whisper-cpp</code>. It needs Homebrew; to install Homebrew, run <code className="ar-mono">{data.homebrewInstallCommand}</code> in Terminal. </>}
-                        {(data.installer || 'none') === 'none' && <>Install whisper.cpp with your package manager (for example <code className="ar-mono">brew install whisper-cpp</code>), or set voice.whisperPath in the CoC config. </>}
+                        {data.installer === 'zip' && <>{tr('admin.installDownloadsTheOfficialWhisperCpp')}{' '}</>}
+                        {data.installer === 'brew' && <><Tr k="admin.installRunsBrewInstallWhisperCpp" vars={{ homebrewInstallCommand: data.homebrewInstallCommand }} tags={{ code: <code className="ar-mono" /> }} />{' '}</>}
+                        {(data.installer || 'none') === 'none' && <><Tr k="admin.installWhisperCppWithYourPackage" tags={{ code: <code className="ar-mono" /> }} />{' '}</>}
                     </p>
                     <button
                         type="button"
@@ -207,16 +209,16 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                         onClick={() => { void load(); }}
                         data-testid="voice-models-check-again"
                     >
-                        Check again
+                        {tr('admin.checkAgain')}
                     </button>
                 </div>
             )}
             {data?.binary && (
                 <div className="ar-section">
-                    <p className="ar-muted" data-testid="voice-models-binary">whisper.cpp found at <code className="ar-mono">{data.binary}</code>.</p>
+                    <p className="ar-muted" data-testid="voice-models-binary"><Tr k="admin.whisperCppFoundAtBinary" vars={{ binary: data.binary }} tags={{ code: <code className="ar-mono" /> }} /></p>
                 </div>
             )}
-            {data === null && !error && <p role="status" className="ar-muted">Loading speech models...</p>}
+            {data === null && !error && <p role="status" className="ar-muted">{tr('admin.loadingSpeechModels')}</p>}
             {data?.models.map(m => {
                 const inUse = data.model === m.id;
                 const pct = m.download ? downloadPercent(m.download, m.sizeMb) : undefined;
@@ -226,18 +228,18 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                         key={m.id}
                         name={<>
                             {m.id}
-                            {m.recommended && <span className="ar-badge" style={{ marginLeft: 8 }}>recommended</span>}
-                            {inUse && <span className="ar-badge" style={{ marginLeft: 8 }} data-testid={`voice-model-in-use-${m.id}`}>in use</span>}
+                            {m.recommended && <span className="ar-badge" style={{ marginLeft: 8 }}>{tr('admin.recommended')}</span>}
+                            {inUse && <span className="ar-badge" style={{ marginLeft: 8 }} data-testid={`voice-model-in-use-${m.id}`}>{tr('admin.inUse')}</span>}
                         </>}
                         hint={<>
-                            {size} · {m.englishOnly ? 'English only' : 'multilingual'} · {m.note}
+                            {size} · {m.englishOnly ? tr('admin.englishOnly') : tr('admin.multilingual')} · {m.note}
                             {m.download && (
                                 <span style={{ display: 'block', marginTop: 6 }}>
                                     <progress
                                         max={100}
                                         value={pct}
                                         style={{ width: '100%', maxWidth: 320 }}
-                                        aria-label={`Downloading ${m.id}`}
+                                        aria-label={tr('admin.downloadingId', { id: m.id })}
                                         data-testid={`voice-model-progress-${m.id}`}
                                     />
                                     <span className="ar-muted" style={{ marginLeft: 8 }}>
@@ -245,7 +247,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                     </span>
                                 </span>
                             )}
-                            {m.error && !m.download && <span style={{ display: 'block', color: 'var(--ar-danger)' }}>Last download failed: {m.error}</span>}
+                            {m.error && !m.download && <span style={{ display: 'block', color: 'var(--ar-danger)' }}>{tr('admin.lastDownloadFailedError', { error: m.error })}</span>}
                         </>}
                         keywords="voice dictation whisper speech model download"
                         data-testid={`voice-model-${m.id}`}
@@ -259,11 +261,11 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                     onClick={() => { void download(m.id); }}
                                     data-testid={`voice-model-download-${m.id}`}
                                 >
-                                    Download
+                                    {tr('common.download')}
                                 </button>
                             )}
                             {m.download && (
-                                <button type="button" className="ar-btn ar-btn-sm" disabled>Downloading...</button>
+                                <button type="button" className="ar-btn ar-btn-sm" disabled>{tr('admin.downloading')}</button>
                             )}
                             {m.downloaded && !inUse && (
                                 <button
@@ -273,7 +275,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                     onClick={() => { void select(m.id); }}
                                     data-testid={`voice-model-use-${m.id}`}
                                 >
-                                    Use
+                                    {tr('admin.use')}
                                 </button>
                             )}
                             {m.downloaded && !inUse && (
@@ -281,11 +283,11 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                                     type="button"
                                     className="ar-btn ar-btn-danger-outline ar-btn-sm"
                                     disabled={busy !== null}
-                                    aria-label={`Delete ${m.id}`}
+                                    aria-label={tr('admin.deleteId', { id: m.id })}
                                     onClick={() => { void remove(m.id); }}
                                     data-testid={`voice-model-delete-${m.id}`}
                                 >
-                                    Delete
+                                    {tr('common.delete')}
                                 </button>
                             )}
                         </div>

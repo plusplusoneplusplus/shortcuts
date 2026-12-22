@@ -17,6 +17,7 @@ import {
 import { PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
 import { fetchFilePreview } from './file-viewer/fetchFilePreview';
 import { base64Of } from '../features/chat/source-canvas/previewResponse';
+import { tr } from '../../i18n';
 
 type PreviewResponseData = FilePreview;
 
@@ -101,7 +102,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
             setPreview(data);
             setError(null);
         } catch (err) {
-            const msg = getSpaCocClientErrorMessage(err, 'Failed to load preview');
+            const msg = getSpaCocClientErrorMessage(err, tr('shared.failedToLoadPreview'));
             cacheRef.current.set(cacheKey, { data: null, error: msg, timestamp: Date.now() });
             setError(msg);
             setPreview(null);
@@ -174,7 +175,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                 <div className="file-preview-image-container">
                     {imgError ? (
                         <div className="file-preview-image-error" data-testid="image-error">
-                            ⚠️ Unable to preview image
+                            {tr('shared.unableToPreviewImage')}
                         </div>
                     ) : (
                         <img
@@ -201,7 +202,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                         📄 {data.name}
                         <br />
                         <span className="text-[10px] text-[#848484]">
-                            Image too large to preview ({formatFileSize(Number(data.size))})
+                            {tr('shared.imageTooLargeToPreviewSize', { size: formatFileSize(Number(data.size)) })}
                         </span>
                     </div>
                 </div>
@@ -284,11 +285,11 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                 >
                     {loading && (
                         <div className="flex items-center gap-2 p-3 text-xs text-[#848484]">
-                            <Spinner size="sm" /> Loading…
+                            <Spinner size="sm" />{' '}{tr('common.loading')}
                         </div>
                     )}
                     {error && !loading && (
-                        <div className="p-3 text-xs text-[#848484]">Preview unavailable</div>
+                        <div className="p-3 text-xs text-[#848484]">{tr('shared.previewUnavailable')}</div>
                     )}
                     {preview && !loading && isImageResponse && renderContent()}
                     {preview && !loading && !isImageResponse && (
@@ -296,7 +297,7 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
                             <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                                 <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">{filePreview!.name}</span>
                                 <span className="text-[10px] text-[#848484]">
-                                    {filePreview!.lines.length} lines{filePreview!.truncated ? ` (${filePreview!.totalLines} total)` : ''}
+                                    {tr('shared.countLinesValue', { count: filePreview!.lines.length, value: filePreview!.truncated ? ` ${tr('shared.totalLinesTotal', { totalLines: filePreview!.totalLines })}` : '' })}
                                 </span>
                             </div>
                             {renderContent()}

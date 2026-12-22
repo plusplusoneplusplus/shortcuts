@@ -7,13 +7,14 @@
  */
 import type { CiTone } from './PrHoverCard';
 import type { CheckStatusSummary } from '../../features/pull-requests/PrChecksSummary';
+import { tr } from '../../../i18n';
 
 /** One line of CI state, or null when the PR has no checks. Failures win, then running. */
 export function ciLabel(checks: CheckStatusSummary | null): { text: string; tone: CiTone } | null {
     if (!checks || checks.total === 0) {return null;}
-    if (checks.failing > 0) {return { text: checks.failing === 1 ? '1 check failing' : `${checks.failing} checks failing`, tone: 'fail' };}
-    if (checks.pending > 0) {return { text: 'Checks running', tone: 'running' };}
-    if (checks.passing > 0) {return { text: 'Checks passing', tone: 'pass' };}
+    if (checks.failing > 0) {return { text: checks.failing === 1 ? tr('shared.n1CheckFailing') : tr('shared.failingChecksFailing', { failing: checks.failing }), tone: 'fail' };}
+    if (checks.pending > 0) {return { text: tr('shared.checksRunning'), tone: 'running' };}
+    if (checks.passing > 0) {return { text: tr('shared.checksPassing'), tone: 'pass' };}
     return null;
 }
 
@@ -65,20 +66,20 @@ export function reviewLine(reviewers: readonly PrReviewerLike[] | null | undefin
     const votes = latestVotes(reviewers);
     const rejected = votes.filter(r => r.vote === 'rejected');
     if (rejected.length > 0) {
-        return { text: rejected.length === 1 ? `Changes requested by ${nameOf(rejected[0])}` : `${rejected.length} reviewers requested changes`, tone: 'fail' };
+        return { text: rejected.length === 1 ? tr('shared.changesRequestedByRejected', { rejected: nameOf(rejected[0]) }) : tr('shared.countReviewersRequestedChanges', { count: rejected.length }), tone: 'fail' };
     }
-    if (votes.some(r => r.vote === 'waiting-for-author')) {return { text: 'Waiting for author', tone: 'running' };}
+    if (votes.some(r => r.vote === 'waiting-for-author')) {return { text: tr('shared.waitingForAuthor'), tone: 'running' };}
     const approved = votes.filter(r => r.vote === 'approved' || r.vote === 'approved-with-suggestions');
     const requiredPending = votes.filter(r => r.isRequired && !approved.includes(r));
     if (requiredPending.length > 0) {
         return {
-            text: requiredPending.length === 1 ? `Waiting on required reviewer ${nameOf(requiredPending[0])}` : `Waiting on ${requiredPending.length} required reviewers`,
+            text: requiredPending.length === 1 ? tr('shared.waitingOnRequiredReviewerRequiredPending', { requiredPending: nameOf(requiredPending[0]) }) : tr('shared.waitingOnCountRequiredReviewers', { count: requiredPending.length }),
             tone: 'running',
         };
     }
-    if (approved.length === 1) {return { text: `Approved by ${nameOf(approved[0])}`, tone: 'pass' };}
-    if (approved.length > 1) {return { text: `Approved by ${approved.length} reviewers`, tone: 'pass' };}
-    return votes.length > 0 ? { text: 'Review pending', tone: 'neutral' } : { text: 'No reviews yet', tone: 'neutral' };
+    if (approved.length === 1) {return { text: tr('shared.approvedByApproved', { approved: nameOf(approved[0]) }), tone: 'pass' };}
+    if (approved.length > 1) {return { text: tr('shared.approvedByCountReviewers', { count: approved.length }), tone: 'pass' };}
+    return votes.length > 0 ? { text: tr('shared.reviewPending'), tone: 'neutral' } : { text: tr('shared.noReviewsYet'), tone: 'neutral' };
 }
 
 /** The parts of a PR detail the merge line reads. */
@@ -101,16 +102,16 @@ export function prMergeInfo(detail: unknown, provider?: 'github' | 'azure-devops
 export function mergeLine(info: PrMergeInfo | null | undefined): PrStatusLine | null {
     if (!info) {return null;}
     const auto = info.autoMerge === 'armed' || info.autoMerge === 'queued' || info.autoMerge === 'blocked'
-        ? `${info.provider === 'azure-devops' ? 'Auto-complete' : 'Auto-merge'} on`
+        ? info.provider === 'azure-devops' ? tr('shared.autoCompleteOn') : tr('shared.autoMergeOn')
         : null;
     const withAuto = (text: string) => (auto ? `${text} · ${auto}` : text);
     switch (info.mergeability) {
-        case 'conflicting': return { text: withAuto('Merge conflicts'), tone: 'fail' };
+        case 'conflicting': return { text: withAuto(tr('shared.mergeConflicts')), tone: 'fail' };
         case 'blocked': return {
-            text: withAuto(info.provider === 'azure-devops' ? 'Blocked by branch policies' : 'Blocked by branch rules'),
+            text: withAuto(info.provider === 'azure-devops' ? tr('shared.blockedByBranchPolicies') : tr('shared.blockedByBranchRules')),
             tone: 'running',
         };
-        case 'mergeable': return { text: withAuto('No conflicts'), tone: 'pass' };
+        case 'mergeable': return { text: withAuto(tr('shared.noConflicts')), tone: 'pass' };
         default: return auto ? { text: auto, tone: 'neutral' } : null;
     }
 }

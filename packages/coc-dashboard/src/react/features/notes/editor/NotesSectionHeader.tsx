@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Spinner } from '../../../ui/Spinner';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 /** One entry in a section header's overflow (⋯) menu. */
 export interface NotesSectionHeaderAction {
@@ -104,7 +105,7 @@ export function NotesSectionHeader({
                 <span
                     className="flex-shrink-0 text-[#8c959f] dark:text-[#777]"
                     data-testid={`${testId}-busy`}
-                    title="Refreshing…"
+                    title={tr('notes.refreshing')}
                 >
                     <Spinner size="sm" />
                 </span>
@@ -113,8 +114,8 @@ export function NotesSectionHeader({
                 <span
                     className="flex-shrink-0 text-[11px]"
                     data-testid={`${testId}-protected`}
-                    title={protectedReason ?? 'Protected root'}
-                    aria-label="Protected root"
+                    title={protectedReason ?? tr('notes.protectedRoot')}
+                    aria-label={tr('notes.protectedRoot')}
                 >
                     🔒
                 </span>
@@ -127,8 +128,8 @@ export function NotesSectionHeader({
                         onClick={() => setMenuOpen(prev => !prev)}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
-                        aria-label={`${label} section options`}
-                        title="Section options"
+                        aria-label={tr('notes.labelSectionOptions', { label })}
+                        title={tr('notes.sectionOptions')}
                         data-testid={`${testId}-menu-btn`}
                     >
                         <span aria-hidden="true" className="leading-none">⋯</span>

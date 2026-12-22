@@ -4,6 +4,7 @@ import type { PageComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { CommentCard } from '../../tasks/comments/CommentCard';
 import { cn } from '../../ui';
 import { pageCommentPage, type PageComments } from './page-comments';
+import { tr } from '../../../i18n';
 
 export interface PageCommentsRailProps {
     store: PageComments;
@@ -17,14 +18,14 @@ export interface PageCommentsRailProps {
 }
 
 function targetLabel({ selection }: PageComment): string {
-    if (selection.kind === 'area' || !selection.element) return 'Area';
+    if (selection.kind === 'area' || !selection.element) return tr('shared.area');
     const { tag, text } = selection.element;
     return text.trim() ? `${tag} · ${text.trim().replace(/\s+/g, ' ')}` : tag;
 }
 
 function Badge({ comment, gone }: { comment: PageComment; gone: boolean }) {
     const fixed = comment.status === 'fixed', resolved = comment.status === 'resolved';
-    const note = gone ? 'Element is gone' : fixed ? 'Fixed' : comment.status === 'sent' ? 'Sent' : null;
+    const note = gone ? tr('shared.elementIsGone') : fixed ? tr('shared.fixed') : comment.status === 'sent' ? tr('shared.sent') : null;
     return <>
         <span className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white',
             gone || resolved ? 'bg-[#8a8a8a]' : fixed ? 'bg-[#1a7f4b]' : 'bg-[#5b4bdb]')}>{comment.number}</span>
@@ -37,11 +38,11 @@ function Badge({ comment, gone }: { comment: PageComment; gone: boolean }) {
 function Screenshot({ comment, load }: { comment: PageComment; load: PageComments['loadImage'] }) {
     const [image, setImage] = useState<string | null>(null);
     const [failed, setFailed] = useState(false);
-    if (image) return <img src={image} alt={`Screenshot of comment ${comment.number}`} className="max-w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c]" />;
+    if (image) return <img src={image} alt={tr('shared.screenshotOfCommentNumber', { number: comment.number })} className="max-w-full rounded border border-[#e0e0e0] dark:border-[#3c3c3c]" />;
     return (
         <button type="button" className="self-start px-1 text-[11px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
             onClick={() => { void load(comment.id).then(url => { if (url) setImage(url); else setFailed(true); }, () => setFailed(true)); }}>
-            {failed ? 'Screenshot unavailable. Retry' : 'Show screenshot'}
+            {failed ? tr('shared.screenshotUnavailableRetry') : tr('shared.showScreenshot')}
         </button>
     );
 }
@@ -84,16 +85,16 @@ export function PageCommentsRail({ store, page, gone, activeId, onSelect, onClos
 
     return (
         <aside className="flex min-h-0 w-72 max-w-[55%] shrink-0 flex-col border-l border-[#e0e0e0] bg-[#f5f5f5] dark:border-[#474749] dark:bg-[#252526]"
-            aria-label="Page comments" data-testid="page-comments-rail">
+            aria-label={tr('shared.pageComments')} data-testid="page-comments-rail">
             <div className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                <span className="flex-1 truncate">Comments</span>
+                <span className="flex-1 truncate">{tr('shared.comments')}</span>
                 {open.length > 0 && (
                     <button type="button" disabled={sending} onClick={() => { void store.send(); }}
                         className="rounded bg-[#5b4bdb] px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-[#4a3bcc] disabled:opacity-40 dark:bg-[#8577f5]">
-                        {sending ? 'Sending…' : `Send ${open.length} to AI`}
+                        {sending ? tr('shared.sending') : tr('shared.sendCountToAi', { count: open.length })}
                     </button>
                 )}
-                <button type="button" aria-label="Hide comments" title="Hide comments" onClick={onClose}
+                <button type="button" aria-label={tr('shared.hideComments')} title={tr('shared.hideComments')} onClick={onClose}
                     className="inline-flex h-6 w-6 items-center justify-center rounded text-[#616161] hover:bg-black/[0.06] dark:text-[#cccccc] dark:hover:bg-white/[0.08]">×</button>
             </div>
             {store.error && <div role="alert" className="px-3 pb-2 text-[11px] text-[#a1260d] dark:text-[#f48771]">{store.error}</div>}
@@ -107,7 +108,7 @@ export function PageCommentsRail({ store, page, gone, activeId, onSelect, onClos
                 {resolved.length > 0 && <>
                     <button type="button" aria-expanded={showResolved} onClick={() => setShowResolved(value => !value)}
                         className="self-start px-1 py-1 text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">
-                        {showResolved ? '▾' : '▸'} Resolved ({resolved.length})
+                        {showResolved ? tr('shared.resolvedCount', { count: resolved.length }) : tr('shared.resolvedCount2', { count: resolved.length })}
                     </button>
                     {showResolved && resolved.map(card)}
                 </>}

@@ -2,7 +2,7 @@ import { languageServerPreset, type LanguageServerDefinition } from '@pluspluson
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot, resolveDefinitionRoot } from '../../../src/server/language-servers/adapters';
-import { clangdInstallCommand, resolveClangdRuntime } from '../../../src/server/language-servers/clangd-adapter';
+import { clangdInstallCommand, resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
     return { ...languageServerPreset('clangd'), ...overrides };

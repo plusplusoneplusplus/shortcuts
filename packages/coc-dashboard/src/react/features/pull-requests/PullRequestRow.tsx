@@ -11,6 +11,7 @@ import type { QueueDotState } from './pr-derived-data';
 import { deriveQueueRisk, formatTimestamp } from './pr-utils';
 import type { PullRequest, QueueRiskBadge } from './pr-utils';
 import { type PullRequestContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';
+import { tr } from '../../../i18n';
 
 interface PullRequestRowProps {
     pr: PullRequest;
@@ -31,9 +32,9 @@ interface PullRequestRowProps {
 }
 
 const RISK_LABEL: Record<QueueRiskBadge, string> = {
-    low: 'Low',
-    med: 'Med',
-    high: 'High',
+    low: tr('pullRequests.low'),
+    med: tr('pullRequests.med'),
+    high: tr('pullRequests.high'),
     unknown: 'N/A',
 };
 
@@ -61,7 +62,7 @@ export function PullRequestRow({
     const fileCount = pr.diffStats?.changedFiles;
     const filesLabel = fileCount == null
         ? 'n/a files'
-        : `${fileCount} file${fileCount === 1 ? '' : 's'}`;
+        : tr('pullRequests.countFiles', { count: fileCount });
 
     if (compact) {
         return (
@@ -116,7 +117,7 @@ export function PullRequestRow({
             data-session-context-source={sessionContextPayload ? 'true' : undefined}
             data-session-context-kind={sessionContextPayload ? 'pull-request' : undefined}
             data-pr-status={pr.status}
-            title={sessionContextPayload ? `${sessionContextPayload.label} - drag to attach as pull request context` : undefined}
+            title={sessionContextPayload ? tr('pullRequests.labelDragToAttachAsPull', { label: sessionContextPayload.label }) : undefined}
         >
             {batchMode && (
                 <input
@@ -163,7 +164,7 @@ export function PullRequestRow({
                             data-testid="pr-created-at"
                             title={formatTimestamp(pr.createdAt)}
                         >
-                            opened {formatRelativeTime(pr.createdAt)}
+                            {tr('pullRequests.openedCreatedAt', { createdAt: formatRelativeTime(pr.createdAt) })}
                         </span>
                     )}
                 </div>

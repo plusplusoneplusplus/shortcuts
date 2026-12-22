@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
 import type { NoteDialog } from './useNotesContextMenu';
+import { tr } from '../../../../i18n';
+import { Tr } from '../../../../i18n/Tr';
 
 const INVALID_NAME_CHARS = /[/\\:*?<>|"]/g;
 
@@ -56,9 +58,9 @@ export function NotesDialogs({
         const { paths, skipped } = dialog.bulk;
         return (
             <DeleteDialog
-                nodeName={`${paths.length} selected item${paths.length === 1 ? '' : 's'}`}
+                nodeName={tr('notes.countSelectedItems', { count: paths.length })}
                 note={skipped.length > 0
-                    ? `Protected folders are skipped: ${skipped.join(', ')}.`
+                    ? tr('notes.protectedFoldersAreSkippedSkipped', { skipped: skipped.join(', ') })
                     : undefined}
                 submitting={dialog.submitting}
                 onClose={onClose}
@@ -77,11 +79,11 @@ export function NotesDialogs({
     if (action === 'rename') {
         return (
             <InputDialog
-                title="Rename"
-                label="New name"
+                title={tr('common.rename')}
+                label={tr('notes.newName')}
                 initialValue={node.name}
-                placeholder="Enter new name"
-                confirmLabel="Rename"
+                placeholder={tr('notes.enterNewName')}
+                confirmLabel={tr('common.rename')}
                 submitting={dialog.submitting}
                 onClose={onClose}
                 onConfirm={async (newName: string) => {
@@ -101,19 +103,19 @@ export function NotesDialogs({
 
     const createType = action === 'create-page' ? 'page' : action === 'create-section' ? 'section' : 'notebook';
     const titleMap: Record<string, string> = {
-        'create-page': 'Create Page',
-        'create-section': 'Create Section',
-        'create-notebook': 'Create Notebook',
+        'create-page': tr('notes.createPage'),
+        'create-section': tr('notes.createSection'),
+        'create-notebook': tr('notes.createNotebook'),
     };
-    const title = titleMap[action] ?? 'Create';
+    const title = titleMap[action] ?? tr('notes.create');
 
     return (
         <InputDialog
             title={title}
-            label="Name"
+            label={tr('common.name')}
             initialValue=""
-            placeholder={`Enter ${createType} name`}
-            confirmLabel="Create"
+            placeholder={tr('notes.enterCreateTypeName', { createType })}
+            confirmLabel={tr('common.create')}
             submitting={dialog.submitting}
             onClose={onClose}
             onConfirm={async (name: string) => {
@@ -185,7 +187,7 @@ function InputDialog({
             title={title}
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
                     <Button
                         variant="primary"
                         loading={submitting}
@@ -212,7 +214,7 @@ function InputDialog({
                 />
                 {hasInvalidChars && (
                     <span className="text-xs text-red-500 dark:text-red-400" data-testid="notes-dialog-error">
-                        Name contains invalid characters: {invalidChars.map(c => `"${c}"`).join(', ')}
+                        {tr('notes.nameContainsInvalidCharactersValue', { value: invalidChars.map(c => `"${c}"`).join(', ') })}
                     </span>
                 )}
             </div>
@@ -235,23 +237,21 @@ function DeleteDialog({ nodeName, note, submitting, onClose, onConfirm }: Delete
         <Dialog
             open
             onClose={onClose}
-            title="Delete"
+            title={tr('common.delete')}
             footer={
                 <>
-                    <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={onClose}>{tr('common.cancel')}</Button>
                     <Button
                         variant="danger"
                         loading={submitting}
                         onClick={onConfirm}
                         data-testid="notes-dialog-confirm"
                     >
-                        Delete
+                        {tr('common.delete')}
                     </Button>
                 </>
             }
-        >
-            Are you sure you want to delete <strong>{nodeName}</strong>? This cannot be undone.
-            {note && <p className="mt-2" data-testid="notes-dialog-note">{note}</p>}
+        ><Tr k="notes.areYouSureYouWantTo" vars={{ nodeName }} tags={{ b: <strong /> }} />{note && <p className="mt-2" data-testid="notes-dialog-note">{note}</p>}
         </Dialog>
     );
 }
@@ -306,11 +306,11 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
         <Dialog
             open={open}
             onClose={onClose}
-            title="Add Comment"
+            title={tr('notes.addComment2')}
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose} data-testid="add-comment-dialog-cancel">
-                        Cancel
+                        {tr('common.cancel')}
                     </Button>
                     <Button
                         variant="primary"
@@ -318,7 +318,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                         onClick={handleConfirm}
                         data-testid="add-comment-dialog-confirm"
                     >
-                        Add
+                        {tr('common.add')}
                     </Button>
                 </>
             }
@@ -337,7 +337,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                     ref={textareaRef}
                     className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] resize-none"
                     rows={4}
-                    placeholder="Add a comment…"
+                    placeholder={tr('notes.addAComment')}
                     value={text}
                     onChange={e => setText(e.target.value)}
                     onKeyDown={handleKeyDown}

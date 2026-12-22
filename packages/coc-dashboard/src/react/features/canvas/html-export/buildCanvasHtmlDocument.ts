@@ -29,6 +29,7 @@ import type {
     BuildCanvasHtmlDocumentResult,
     CanvasHtmlExportType,
 } from './types';
+import { tr } from '../../../../i18n';
 
 /**
  * Neutralize the only sequences that can terminate a raw-text `<script>` element, so an embedded source that
@@ -94,7 +95,7 @@ function rewriteImages(
             attrs.push(`src="${escapeHtml(resolved)}"`);
         } else {
             warnings.push(
-                `Unresolved image reference "${src || localPath || '(none)'}" — replaced with placeholder.`,
+                tr('canvas.unresolvedImageReferenceSrcReplacedWith', { src: src || localPath || tr('canvas.none') }),
             );
             attrs.push(`src="${escapeHtml(BROKEN_IMAGE_PLACEHOLDER)}"`);
             attrs.push('class="canvas-export__broken-image"');
@@ -124,7 +125,7 @@ function renderCodeBody(
         } catch {
             inner = escapeHtml(source);
             cls = `hljs language-${escapeHtml(lang)}`;
-            warnings.push(`Failed to highlight code as "${lang}"; embedded as plain text.`);
+            warnings.push(tr('canvas.failedToHighlightCodeAsLang', { lang }));
         }
     } else {
         inner = escapeHtml(source);
@@ -143,7 +144,7 @@ export function buildCanvasHtmlDocument(
     const warnings: string[] = [];
     const { type, sourceText, language } = input;
     const assets = input.assets ?? new Map<string, string>();
-    const displayTitle = input.title && input.title.trim() ? input.title : 'Untitled canvas';
+    const displayTitle = input.title && input.title.trim() ? input.title : tr('canvas.untitledCanvas');
 
     let body: string;
     if (type === 'code') {

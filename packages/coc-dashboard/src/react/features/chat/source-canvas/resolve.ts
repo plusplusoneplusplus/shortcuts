@@ -26,6 +26,7 @@ import {
 import { parseFilePathRef } from '../../../shared/file-path-utils';
 import { isSandboxWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import type { SourceCanvasFileRef } from './types';
+import { tr } from '../../../../i18n';
 
 export interface SourceCanvasWorkspace {
     id: string;
@@ -208,7 +209,7 @@ export function resolveSourceCanvasTarget(
     const wsId = reroutedWorkspace?.id ?? fileRef.wsId ?? workspace?.id;
 
     if (!wsId) {
-        return { error: 'No workspace available', attemptedPath: path };
+        return { error: tr('chat.noWorkspaceAvailable'), attemptedPath: path };
     }
 
     // 3. Anchor ordinary workspace-relative refs at the chosen workspace root. Repo-group refs deliberately stay
@@ -224,7 +225,7 @@ export function resolveSourceCanvasTarget(
             return { wsId, path };
         }
         if (!root) {
-            return { error: 'No workspace root available', attemptedPath: path };
+            return { error: tr('chat.noWorkspaceRootAvailable'), attemptedPath: path };
         }
         path = resolveRelativePath(root, path);
     }

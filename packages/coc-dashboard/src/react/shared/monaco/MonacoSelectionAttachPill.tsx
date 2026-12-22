@@ -3,6 +3,7 @@ import type { editor as MonacoEditor, Selection } from 'monaco-editor';
 import { attachSelectionToChat } from '../../features/chat/activeChatAttach';
 import type { SessionContextAttachmentDragPayload } from '../../features/chat/sessionContextDrag';
 import { SELECTION_ACTION_BUTTON_CLASS, SelectionActionsGroup } from '../SelectionActionsGroup';
+import { tr } from '../../../i18n';
 
 export interface MonacoSelectionAttachPillProps {
     editor: MonacoEditor.ICodeEditor | null;
@@ -118,7 +119,7 @@ export function MonacoSelectionAttachPill({ editor, workspaceId, destinationId =
                 const rect = event.currentTarget.getBoundingClientRect();
                 dismissRef.current();
                 onComment(selection, model, { top: rect.bottom + 4, left: rect.left });
-            }}>Comment</button>}
+            }}>{tr('shared.comment2')}</button>}
             {enabled && <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={() => {
                 const selection = editor?.getSelection();
                 const model = editor?.getModel();
@@ -127,7 +128,7 @@ export function MonacoSelectionAttachPill({ editor, workspaceId, destinationId =
                 if (!payload) return;
                 dismissRef.current();
                 attachSelectionToChat(destinationId, payload);
-            }}>Attach as context</button>}
+            }}>{tr('shared.attachAsContext')}</button>}
         </SelectionActionsGroup>
     );
 }

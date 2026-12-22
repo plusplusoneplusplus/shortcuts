@@ -3,6 +3,8 @@
  * that starts a new day or follows a long pause.
  */
 
+import { locale, tr } from '../../../../i18n';
+
 /** A pause at least this long between turns starts a new dated section. */
 export const DATE_DIVIDER_GAP_MS = 60 * 60 * 1000;
 
@@ -12,15 +14,15 @@ function sameDay(a: Date, b: Date): boolean {
 
 /** "Today at 9:07 AM", "Yesterday at …", "Dec 10 at …", or "Dec 10, 2025 at …". */
 export function dateDividerLabel(date: Date, now: Date = new Date()): string {
-    const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    if (sameDay(date, now)) return `Today at ${time}`;
+    const time = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+    if (sameDay(date, now)) return tr('chat.todayAtTime', { time });
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
-    if (sameDay(date, yesterday)) return `Yesterday at ${time}`;
-    const day = date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear()
+    if (sameDay(date, yesterday)) return tr('chat.yesterdayAtTime', { time });
+    const day = date.toLocaleDateString(locale, date.getFullYear() === now.getFullYear()
         ? { month: 'short', day: 'numeric' }
         : { month: 'short', day: 'numeric', year: 'numeric' });
-    return `${day} at ${time}`;
+    return tr('chat.dayAtTime', { day, time });
 }
 
 function parse(timestamp: string | undefined): Date | null {
@@ -67,5 +69,5 @@ export function WavyDivider({ label, title, tone = 'date', testId }: { label: st
 }
 
 export function DateDivider({ date }: { date: Date }) {
-    return <WavyDivider label={dateDividerLabel(date)} title={date.toLocaleString()} testId="date-divider" />;
+    return <WavyDivider label={dateDividerLabel(date)} title={date.toLocaleString(locale)} testId="date-divider" />;
 }

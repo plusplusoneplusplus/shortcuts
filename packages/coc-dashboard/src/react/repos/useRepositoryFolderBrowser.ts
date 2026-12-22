@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browseWorkspaceFolders, getRepositoryApiErrorMessage } from './repositoryService';
 import { describeServerFailure, type ServerSelection } from './useServerSelection';
 import type { BrowseWorkspaceFoldersResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
 
 export type BrowserResponse = BrowseWorkspaceFoldersResponse;
 export type BrowserEntry = NonNullable<BrowserResponse['entries']>[number];
@@ -105,7 +106,7 @@ export function useRepositoryFolderBrowser(options: Options) {
             if (!current()) return;
             const browserError = describeServerFailure(
                 latest.current.formatError?.(error)
-                    ?? getRepositoryApiErrorMessage(error, 'Unable to browse this path'),
+                    ?? getRepositoryApiErrorMessage(error, tr('repos.unableToBrowseThisPath')),
                 target,
             );
             setState(prev => ({ ...prev, browserEntries: [], browserParent: null, browseRoots: [], browserError }));

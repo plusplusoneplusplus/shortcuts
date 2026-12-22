@@ -32,6 +32,7 @@ import { CompactState } from '@plusplusoneplusplus/coc-api';
 import { chatRpc } from '../../../api/chatRpc';
 import { promoteToRalph } from '../../../api/ralphStart';
 import { chatMessages } from '../../../api/chatMessages';
+import { tr } from '../../../../i18n';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -325,7 +326,7 @@ export function useSendMessage({
     const compactConversation = useCallback(async (pid: string, customInstructions: string | undefined) => {
         if (activeCompactionOwner.current !== compactingRef || compactingRef.current) return;
         if (!compactClient && !scopedOwner && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') {
-            notifyCompact?.('The owning server is unavailable. Reconnect it before compacting this conversation.', 'error');
+            notifyCompact?.(tr('chat.theOwningServerIsUnavailableReconnect2'), 'error');
             return;
         }
         // Mark in-progress BEFORE the (blocking) POST so the chat renders the synthetic compaction bubble and
@@ -339,14 +340,14 @@ export function useSendMessage({
             });
             if (activeCompactionOwner.current !== compactingRef) return;
             if (result.state === CompactState.QUEUED || result.state === CompactState.RUNNING) {
-                notifyCompact?.(result.state === CompactState.QUEUED ? 'Compaction queued.' : 'Compaction already running.', 'success');
+                notifyCompact?.(result.state === CompactState.QUEUED ? tr('chat.compactionQueued2') : tr('chat.compactionAlreadyRunning'), 'success');
                 await refreshConversation(pid);
                 return;
             }
             const removed = result.messagesRemoved;
             const freed = Number(result.tokensRemoved);
             notifyCompact?.(
-                `Context compacted — removed ${removed} message${removed === 1 ? '' : 's'}, freed ~${freed} tokens`,
+                tr('chat.contextCompactedRemovedCountMessagesFreed', { count: removed, freed }),
                 'success',
             );
             // Pull in the server-appended display-only result turn so it shows without a reload. Best-effort: a
@@ -357,7 +358,7 @@ export function useSendMessage({
                 // ignore — the turn is persisted and will appear on next load
             }
         } catch (err: any) {
-            if (activeCompactionOwner.current === compactingRef) notifyCompact?.(getSpaCocClientErrorMessage(err, 'Failed to compact the conversation.'), 'error');
+            if (activeCompactionOwner.current === compactingRef) notifyCompact?.(getSpaCocClientErrorMessage(err, tr('chat.failedToCompactTheConversation')), 'error');
         } finally {
             // Clear the in-progress state on both paths. On success the refresh above has already landed the
             // persisted result turn, so there is no gap where neither the bubble nor the result turn is visible.
@@ -382,7 +383,7 @@ export function useSendMessage({
         const annotationSnapshot = options.browserAnnotationSnapshot
             ?? (includeComposerContext ? getBrowserAnnotationChips(browserAnnotationOwner) : []);
         if (annotationSnapshot.some(chip => !browserAnnotationOwner || !sameChatOwner(chip.owner, browserAnnotationOwner))) {
-            rejectSend('The annotation belongs to another chat.');
+            rejectSend(tr('chat.theAnnotationBelongsToAnotherChat'));
             return;
         }
         const requestedProvider = options.providerOverride ?? providerOverride;
@@ -405,7 +406,7 @@ export function useSendMessage({
         // server queues them.
         if (!processId || inputDisabled || (sending && !isActiveGeneration)
             || (compactingRef.current && slashCommands.parseAndExtract(userText).metaCommands?.includes('compact'))) {
-            if (options.throwOnError) throw new Error('Sending is unavailable in the open chat.');
+            if (options.throwOnError) throw new Error(tr('chat.sendingIsUnavailableInTheOpen'));
             return;
         }
         const contextPrefix = formatAttachedContext(contextItems);
@@ -419,13 +420,13 @@ export function useSendMessage({
         const acknowledgeAnnotations = () => {
             void acknowledgeBrowserAnnotationChips(annotationSnapshot).catch(error => {
                 if (activeSendScope.current === sendScope) {
-                    setError(getSpaCocClientErrorMessage(error, 'Message sent, but could not remove annotation pins.'));
+                    setError(getSpaCocClientErrorMessage(error, tr('chat.messageSentButCouldNotRemove')));
                 }
             });
         };
         if (!processId || inputDisabled) return;
         if (!scopedOwner && !hydratedMessageClient && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') {
-            rejectSend('The owning server is unavailable. Reconnect it before sending this message.');
+            rejectSend(tr('chat.theOwningServerIsUnavailableReconnect3'));
             return;
         }
         const owner = messageOwnerWorkspaceId ?? workspaceId;
@@ -471,7 +472,7 @@ export function useSendMessage({
             } catch (err) {
                 // No such chat or command support on the server: send the text as a message.
                 if (!(err instanceof ConnectError && (err.code === Code.NotFound || err.code === Code.Unimplemented))) {
-                    setError(recordErrorMessage(err, 'The extension command failed.'));
+                    setError(recordErrorMessage(err, tr('chat.theExtensionCommandFailed')));
                     return;
                 }
             } finally {
@@ -523,9 +524,9 @@ export function useSendMessage({
             } catch (err: any) {
                 if (err instanceof CocApiError && err.status === 410) {
                     setSessionExpired(true);
-                    setError('Session expired.');
+                    setError(tr('chat.sessionExpired'));
                 } else {
-                    setError(getSpaCocClientErrorMessage(err, 'Failed to promote chat to Ralph.'));
+                    setError(getSpaCocClientErrorMessage(err, tr('chat.failedToPromoteChatToRalph')));
                 }
                 lastFailedMessageRef.current = userText;
                 if (userText) setFollowUpInput(userText);
@@ -554,13 +555,13 @@ export function useSendMessage({
                 };
             }
         } catch (error) {
-            rejectSend(getSpaCocClientErrorMessage(error, 'Could not attach browser annotation screenshots.'));
+            rejectSend(getSpaCocClientErrorMessage(error, tr('chat.couldNotAttachBrowserAnnotationScreenshots')));
             return;
         }
 
         const identity = JSON.stringify([rawContent, messageRequest.images, messageRequest.attachments]);
         if (sendScope.pending.has(identity)) {
-            if (options.throwOnError) throw new Error('This message is still awaiting confirmation.');
+            if (options.throwOnError) throw new Error(tr('chat.thisMessageIsStillAwaitingConfirmation'));
             return;
         }
         const composerAttachments = includeComposerContext ? getComposerAttachments?.() : undefined;
@@ -651,7 +652,7 @@ export function useSendMessage({
                 if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId && response?.delivery === 'queued') {
                     dropOptimisticTurn();
-                    notify?.("Couldn't steer — queued for after this turn.", 'info');
+                    notify?.(tr('chat.couldntSteerQueuedForAfterThis'), 'info');
                 } else if (optimisticId && response?.delivery === 'steered') {
                     setTurnsAndRef(prev => reconcileSteering(prev, {
                         ...response,
@@ -663,7 +664,7 @@ export function useSendMessage({
             } catch (error) {
                 if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId) dropOptimisticTurn();
-                setError(getSpaCocClientErrorMessage(error, 'Failed to send follow-up message.'));
+                setError(getSpaCocClientErrorMessage(error, tr('chat.failedToSendFollowUpMessage')));
                 lastFailedMessageRef.current = rawContent;
                 if (options.throwOnError) throw error;
                 return;
@@ -707,9 +708,9 @@ export function useSendMessage({
             if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
             if (err instanceof CocApiError && err.status === 410) {
                 setSessionExpired(true);
-                setError('Session expired.');
+                setError(tr('chat.sessionExpired'));
             } else {
-                setError(getSpaCocClientErrorMessage(err, 'Failed to send follow-up message.'));
+                setError(getSpaCocClientErrorMessage(err, tr('chat.failedToSendFollowUpMessage')));
             }
             lastFailedMessageRef.current = rawContent;
             removeStreamingPlaceholder();

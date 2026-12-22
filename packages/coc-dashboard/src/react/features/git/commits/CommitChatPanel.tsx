@@ -6,6 +6,7 @@ import { ChatPreferencesProvider } from '../../../contexts/ChatPreferencesContex
 import { InitialChatComposer } from '../../chat/NewChatArea';
 import type { InitialChatComposerSubmission } from '../../chat/NewChatArea';
 import { getReviewChatTargetStorageId } from './commitChatPlacement';
+import { tr } from '../../../../i18n';
 
 /** Rebinds this commit to an existing conversation. Resolves false on failure. */
 export type BindExistingChatFn = (processIdOrTaskId: string) => Promise<boolean>;
@@ -57,20 +58,20 @@ export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDes
             {!hideEmptyHeader && !taskId && (
                 <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">💬 Commit Chat</span>
+                        <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('git.commitChat')}</span>
                         <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#e8e8e8] dark:bg-[#333] text-blue-600 dark:text-blue-400">
                             {commitHash.slice(0, 7)}
                         </span>
                     </div>
                     <button onClick={onClose} className="text-xs px-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white"
-                            data-testid="commit-chat-close-btn" title="Close">✕</button>
+                            data-testid="commit-chat-close-btn" title={tr('common.close')}>✕</button>
                 </div>
             )}
 
             {/* Loading state */}
             {loading && (
                 <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-[#848484]">Loading...</div>
+                    <div className="text-sm text-[#848484]">{tr('common.loadingDots')}</div>
                 </div>
             )}
 
@@ -98,12 +99,12 @@ export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDes
                         newChatSeedDestinationId={newChatSeedDestinationId}
                         workspaceId={workspaceId}
                         onSubmit={handleComposerSubmit}
-                        heroTitle="Chat about this commit"
+                        heroTitle={tr('git.chatAboutThisCommit')}
                         heroDescription={`${commitLabel}${commitMessage ? ` · ${commitMessage}` : ''}`}
-                        placeholder="Ask about this commit, or type / for commands..."
+                        placeholder={tr('git.askAboutThisCommitOrType')}
                         testIdPrefix="commit-chat"
                         draftKey={draftKey}
-                        sourceLabel="Commit chat composer"
+                        sourceLabel={tr('git.commitChatComposer')}
                         enableRalphDirectGoal={false}
                         settingsLayout="compact"
                     />
@@ -119,7 +120,7 @@ export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDes
                         workspaceId={workspaceId}
                         variant="floating"
                         standalone
-                        title={`Commit Chat · ${commitLabel}`}
+                        title={tr('git.commitChatCommitLabel', { commitLabel })}
                         hideModeSelector
                         onBack={onClose}
                         onStartFreshSameContext={startFreshChat}

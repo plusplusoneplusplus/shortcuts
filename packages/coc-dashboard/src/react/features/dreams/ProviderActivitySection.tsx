@@ -1,6 +1,7 @@
 /** ProviderActivitySection — the "Dreams provider activity" queue + history card. */
 import { formatProviderActivityTimeout, type AgentProviderWorkActivity } from '../../shared/providerActivity';
 import { PROVIDER_LABELS, ProviderAvatar } from '../../shared/providerVisuals';
+import { tr } from '../../../i18n';
 
 export interface ProviderActivitySectionProps {
     activity: AgentProviderWorkActivity[];
@@ -14,11 +15,11 @@ export function ProviderActivitySection({ activity, error, onRefresh }: Provider
             <div className="aip-auto-head">
                 <div>
                     <div className="aip-provider-line">
-                        <span className="aip-provider-main" id="provider-dream-activity-title">Dreams provider activity</span>
-                        <span className="aip-provider-source">queue + history</span>
+                        <span className="aip-provider-main" id="provider-dream-activity-title">{tr('dreams.dreamsProviderActivity')}</span>
+                        <span className="aip-provider-source">{tr('dreams.queueHistory')}</span>
                     </div>
                     <div className="aip-provider-meta">
-                        Active and recent Dream jobs are attributed to the provider, model, and timeout selected for each run.
+                        {tr('dreams.activeAndRecentDreamJobsAre')}
                     </div>
                 </div>
                 {onRefresh && (
@@ -28,7 +29,7 @@ export function ProviderActivitySection({ activity, error, onRefresh }: Provider
                         onClick={onRefresh}
                         data-testid="provider-dream-activity-refresh"
                     >
-                        Refresh
+                        {tr('common.refresh')}
                     </button>
                 )}
             </div>
@@ -36,13 +37,13 @@ export function ProviderActivitySection({ activity, error, onRefresh }: Provider
                 <div className="aip-error-banner" data-testid="provider-dream-activity-error">⚠ {error}</div>
             ) : activity.length === 0 ? (
                 <div className="aip-auto-disabled" data-testid="provider-dream-activity-empty">
-                    No active or recent Dreams work.
+                    {tr('dreams.noActiveOrRecentDreamsWork')}
                 </div>
             ) : (
                 <div className="aip-auto-rules">
                     {activity.map(item => {
                         const providerLabel = PROVIDER_LABELS[item.provider] ?? item.provider;
-                        const trigger = item.trigger === 'idle' ? 'Idle' : item.trigger === 'manual' ? 'Manual' : 'Dreams';
+                        const trigger = item.trigger === 'idle' ? tr('dreams.idle') : item.trigger === 'manual' ? tr('dreams.manual') : 'Dreams';
                         const status = item.status ? item.status.replace(/-/g, ' ') : 'unknown';
                         return (
                             <div className="aip-auto-rule" key={item.id} data-testid={`provider-dream-activity-${item.id}`}>
@@ -54,7 +55,7 @@ export function ProviderActivitySection({ activity, error, onRefresh }: Provider
                                             <span className="ar-badge ar-badge-accent">{providerLabel}</span>
                                         </div>
                                         <div className="aip-provider-meta">
-                                            {trigger} · {status} · {item.model ?? 'provider default'} · {formatProviderActivityTimeout(item.timeoutMs)}
+                                            {trigger} · {status} · {item.model ?? tr('dreams.providerDefault2')} · {formatProviderActivityTimeout(item.timeoutMs)}
                                         </div>
                                         {item.error && <div className="aip-install-error">✕ {item.error}</div>}
                                     </div>

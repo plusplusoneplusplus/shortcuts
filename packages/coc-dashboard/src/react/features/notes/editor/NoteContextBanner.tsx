@@ -10,6 +10,7 @@
  */
 
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 // ── Types ──
 
@@ -51,7 +52,7 @@ export function NoteContextBanner({
     const displayTitle = chatNoteTitle
         || chatNotePath?.split('/').pop()?.replace(/\.md$/, '')
         || chatNotePath
-        || 'another note';
+        || tr('notes.anotherNote');
 
     const actionClass =
         'shrink-0 rounded px-1.5 py-px text-[10px] font-medium text-[#9a6700] underline '
@@ -69,9 +70,9 @@ export function NoteContextBanner({
                 <span
                     className="min-w-0 flex-1 truncate text-[10px] text-[#9a6700] dark:text-[#d29922] italic"
                     data-testid="note-anchor-hint"
-                    title={`This chat is about ${displayTitle}.`}
+                    title={tr('notes.thisChatIsAboutDisplayTitle', { displayTitle })}
                 >
-                    <span aria-hidden="true">📎</span> This chat is about{' '}
+                    <span aria-hidden="true">📎</span>{' '}{tr('notes.thisChatIsAbout')}{' '}
                     <span className="font-medium not-italic">{displayTitle}</span>
                 </span>
                 {onContinueHere && (
@@ -80,9 +81,9 @@ export function NoteContextBanner({
                         onClick={onContinueHere}
                         className={actionClass}
                         data-testid="note-context-continue-here"
-                        title="Move this chat onto the note you're viewing, keeping the conversation"
+                        title={tr('notes.moveThisChatOntoTheNote')}
                     >
-                        Continue here
+                        {tr('notes.continueHere')}
                     </button>
                 )}
                 {onUseSectionScope && (
@@ -91,9 +92,9 @@ export function NoteContextBanner({
                         onClick={onUseSectionScope}
                         className={actionClass}
                         data-testid="note-context-use-section-scope"
-                        title="Move this chat here and keep one chat for every note in this folder"
+                        title={tr('notes.moveThisChatHereAndKeep')}
                     >
-                        Use section scope
+                        {tr('notes.useSectionScope')}
                     </button>
                 )}
             </div>

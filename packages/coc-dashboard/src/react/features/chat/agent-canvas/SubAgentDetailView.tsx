@@ -10,6 +10,7 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import { AcIcons, roleIcon } from './icons';
 import { formatRunDuration } from './format';
 import type { AgentRunNode, AgentRunStatus } from './types';
+import { tr } from '../../../../i18n';
 
 interface SubAgentDetailViewProps {
     /** The selected sub-agent. */
@@ -39,10 +40,10 @@ function statusDot(status: AgentRunStatus): string {
 }
 
 const STATUS_LABEL: Record<AgentRunStatus, string> = {
-    running: 'Running',
-    done: 'Done',
-    failed: 'Failed',
-    queued: 'Queued',
+    running: tr('chat.running2'),
+    done: tr('common.done'),
+    failed: tr('chat.failed2'),
+    queued: tr('chat.queued2'),
 };
 
 function durationText(node: AgentRunNode, now: number): string | null {
@@ -98,14 +99,14 @@ export function SubAgentDetailView({
                                     )}
                                 >
                                     <Icon size={13} />
-                                    <span className="max-w-[220px] truncate">{n.isRoot ? 'Orchestrator' : n.name}</span>
+                                    <span className="max-w-[220px] truncate">{n.isRoot ? tr('chat.orchestrator2') : n.name}</span>
                                 </button>
                             </span>
                         );
                     })}
                     <span className="ml-2 inline-flex items-center gap-1 text-[10px] text-[#9d9d9d]">
                         <span className={cn('h-1.5 w-1.5 rounded-full', statusDot(node.status))} />
-                        read-only
+                        {tr('chat.readOnly')}
                     </span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#6b6b6b] dark:text-[#9d9d9d]">
@@ -122,11 +123,11 @@ export function SubAgentDetailView({
                             <AcIcons.Clock size={12} />{dur}
                         </span>
                     )}
-                    {node.model && <span data-testid="sub-agent-model" className="max-w-[220px] truncate font-mono">Model {node.model}</span>}
-                    {node.mode && <span data-testid="sub-agent-mode" className="font-mono">Mode {node.mode}</span>}
+                    {node.model && <span data-testid="sub-agent-model" className="max-w-[220px] truncate font-mono">{tr('chat.modelModel', { model: node.model })}</span>}
+                    {node.mode && <span data-testid="sub-agent-mode" className="font-mono">{tr('chat.modeMode', { mode: node.mode })}</span>}
                     {spawned > 0 && (
                         <span data-testid="sub-agent-spawned" className="inline-flex items-center gap-1 font-mono">
-                            <AcIcons.Spawn size={12} />{spawned} spawned
+                            <AcIcons.Spawn size={12} />{tr('chat.spawnedSpawned', { spawned })}
                         </span>
                     )}
                 </div>

@@ -11,12 +11,13 @@ import { copyToClipboard } from '../../../utils/format';
 import { BottomSheet } from '../../../ui/BottomSheet';
 import type { ChatPadSaveResult } from './useChatPad';
 import type { ChatPadViewMode } from './chat-pad-view-state';
+import { tr } from '../../../../i18n';
 
 export const PAD_MAX_KEY_LENGTH = 64;
 export const PAD_MAX_VALUE_LENGTH = 2000;
 export const PAD_FLASH_MS = 3000;
 const COPIED_MS = 1500;
-const CONFLICT_MESSAGE = 'The pad changed while you were editing. It was reloaded and your text is kept; save again.';
+const CONFLICT_MESSAGE = tr('chat.thePadChangedWhileYouWere');
 
 type Field = 'key' | 'value';
 /** `rowId: null` is a new row added with "+ Add". */
@@ -105,7 +106,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
         const index = draft.rowId ? current.findIndex(r => r.id === draft.rowId) : -1;
         if (!key) {
             if (draft.rowId === null) { setDraft(null); return; }
-            setNotice('A key cannot be empty.');
+            setNotice(tr('chat.aKeyCannotBeEmpty'));
             return;
         }
         if (index >= 0) {
@@ -167,7 +168,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
     };
 
     const copy = (rowId: string, value: string) => {
-        copyToClipboard(value).then(() => setCopiedId(rowId)).catch(() => setNotice('Could not copy to the clipboard.'));
+        copyToClipboard(value).then(() => setCopiedId(rowId)).catch(() => setNotice(tr('chat.couldNotCopyToTheClipboard')));
     };
 
     const editing = draft !== null || noteDraft !== null;
@@ -179,7 +180,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
             type="button"
             className={`chat-pad-pill${pulse ? ' chat-pad-pulse' : ''}`}
             data-testid="chat-pad-pill"
-            title="Show chat pad"
+            title={tr('chat.showChatPad')}
             style={{ right }}
             onClick={onOpen}
         >
@@ -192,7 +193,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
     const renderEditor = (field: Field, value: string, autoFocus: boolean) => {
         const common = {
             'data-testid': `chat-pad-edit-${field}`,
-            'aria-label': field === 'key' ? 'Pad key' : 'Pad value',
+            'aria-label': field === 'key' ? tr('chat.padKey') : tr('chat.padValue'),
             autoFocus,
             value,
             maxLength: field === 'key' ? PAD_MAX_KEY_LENGTH : PAD_MAX_VALUE_LENGTH,
@@ -200,21 +201,21 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
             onKeyDown: (e: KeyboardEvent<HTMLElement>) => onEditorKeyDown(e, () => { void commitRow(); }),
         };
         return field === 'key'
-            ? <input {...common} className="chat-pad-input chat-pad-key-input" placeholder="Key" />
-            : <textarea {...common} rows={1} className="chat-pad-input chat-pad-value-input" placeholder="Value" />;
+            ? <input {...common} className="chat-pad-input chat-pad-key-input" placeholder={tr('chat.key')} />
+            : <textarea {...common} rows={1} className="chat-pad-input chat-pad-value-input" placeholder={tr('chat.value')} />;
     };
 
     const panel = (
         <section
             className={`chat-pad-card${mobile ? ' chat-pad-sheet' : ''}`}
             data-testid="chat-pad-card"
-            aria-label="Chat pad"
+            aria-label={tr('chat.chatPad')}
             style={mobile ? undefined : { maxHeight: '50%', right }}
         >
             <header className="chat-pad-header">
-                <span className="chat-pad-title">📌 Pad</span>
-                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-collapse" title="Collapse" aria-label="Collapse pad" onClick={() => { if (mobile) setSheetOpen(false); else onModeChange('collapsed'); }}>─</button>
-                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-close" title="Close" aria-label="Close pad" onClick={() => { cancelEdits(); setSheetOpen(false); onModeChange('hidden'); }}>✕</button>
+                <span className="chat-pad-title">{tr('chat.pad')}</span>
+                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-collapse" title={tr('common.collapse')} aria-label={tr('chat.collapsePad')} onClick={() => { if (mobile) setSheetOpen(false); else onModeChange('collapsed'); }}>─</button>
+                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-close" title={tr('common.close')} aria-label={tr('chat.closePad')} onClick={() => { cancelEdits(); setSheetOpen(false); onModeChange('hidden'); }}>✕</button>
             </header>
             <div className="chat-pad-body" data-testid="chat-pad-body">
                 {pad.rows.map(row => {
@@ -236,12 +237,12 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                                 : <div className="chat-pad-value" data-testid="chat-pad-value">{row.value}</div>}
                             <div className="chat-pad-row-actions">
                                 {!rowDraft && (
-                                    <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-edit" title="Edit row" aria-label={`Edit ${row.key}`} onClick={() => startEdit(row.id)}>✎</button>
+                                    <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-edit" title={tr('chat.editRow')} aria-label={tr('chat.editKey', { key: row.key })} onClick={() => startEdit(row.id)}>✎</button>
                                 )}
-                                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-copy" title="Copy value" aria-label={`Copy ${row.key}`} onClick={() => copy(row.id, row.value)}>
-                                    {copiedId === row.id ? 'Copied' : '⧉'}
+                                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-copy" title={tr('chat.copyValue')} aria-label={tr('chat.copyKey', { key: row.key })} onClick={() => copy(row.id, row.value)}>
+                                    {copiedId === row.id ? tr('common.copied') : '⧉'}
                                 </button>
-                                <button type="button" className="chat-pad-icon-btn chat-pad-delete" data-testid="chat-pad-delete" title="Delete row" aria-label={`Delete ${row.key}`} onClick={() => deleteRow(row.id)}>🗑</button>
+                                <button type="button" className="chat-pad-icon-btn chat-pad-delete" data-testid="chat-pad-delete" title={tr('chat.deleteRow')} aria-label={tr('chat.deleteKey', { key: row.key })} onClick={() => deleteRow(row.id)}>🗑</button>
                             </div>
                         </div>
                     );
@@ -256,7 +257,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                     <textarea
                         className="chat-pad-input chat-pad-note-input"
                         data-testid="chat-pad-note-input"
-                        aria-label="Pad note"
+                        aria-label={tr('chat.padNote')}
                         autoFocus
                         rows={2}
                         maxLength={PAD_MAX_VALUE_LENGTH}
@@ -268,7 +269,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                 ) : pad.note ? (
                     <div className="chat-pad-note-row">
                         <div className="chat-pad-note" data-testid="chat-pad-note">{pad.note}</div>
-                        <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-note-edit" title="Edit note" aria-label="Edit note" onClick={startNoteEdit}>✎</button>
+                        <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-note-edit" title={tr('chat.editNote')} aria-label={tr('chat.editNote')} onClick={startNoteEdit}>✎</button>
                     </div>
                 ) : (
                     <button
@@ -277,7 +278,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                         data-testid="chat-pad-note-add"
                         onClick={startNoteEdit}
                     >
-                        Add a note…
+                        {tr('chat.addANote')}
                     </button>
                 )}
             </div>
@@ -289,7 +290,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                     data-testid="chat-pad-add"
                     onClick={() => { cancelRef.current = false; setNotice(null); setDraft({ rowId: null, key: '', value: '' }); }}
                 >
-                    + Add
+                    {tr('chat.add')}
                 </button>
             </footer>
         </section>

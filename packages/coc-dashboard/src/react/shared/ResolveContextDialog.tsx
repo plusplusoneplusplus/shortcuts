@@ -7,6 +7,7 @@ import { useSlashCommands } from '../features/chat/hooks/useSlashCommands';
 import { SlashCommandMenu, type SkillItem } from '../features/chat/SlashCommandMenu';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { listSkills } from '../features/skills/skillExtensions';
+import { tr } from '../../i18n';
 
 const SESSION_KEY = 'coc:skipResolveDialog';
 
@@ -24,7 +25,7 @@ export function ResolveContextDialog({
     onClose,
     onSubmit,
     commentCount,
-    title = 'Resolve with AI',
+    title = tr('shared.resolveWithAi'),
     wsId,
 }: ResolveContextDialogProps) {
     const [text, setText] = useState('');
@@ -99,7 +100,7 @@ export function ResolveContextDialog({
                     data-testid="resolve-dialog-skip-checkbox"
                     className="accent-blue-500"
                 />
-                Don&apos;t ask again for this session
+                {tr('shared.dontAskAgainForThisSession')}
             </label>
             <div className="flex gap-2">
                 <button
@@ -107,14 +108,14 @@ export function ResolveContextDialog({
                     className="px-3 py-1.5 text-xs rounded border border-[#d1d5db] dark:border-[#555] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     data-testid="resolve-dialog-cancel"
                 >
-                    Cancel
+                    {tr('common.cancel')}
                 </button>
                 <button
                     onClick={handleSubmit}
                     className="px-3 py-1.5 text-xs rounded bg-blue-600 text-white hover:bg-blue-700 font-medium"
                     data-testid="resolve-dialog-submit"
                 >
-                    ▶ Resolve with AI
+                    {tr('shared.resolveWithAi2')}
                 </button>
             </div>
         </div>
@@ -131,14 +132,14 @@ export function ResolveContextDialog({
             <div className="flex flex-col gap-3 p-4 min-w-[340px]">
                 <div className="relative">
                     <label className="text-xs text-[#848484] mb-1 block">
-                        Additional context (optional)
+                        {tr('shared.additionalContextOptional')}
                     </label>
                     <RichTextInput
                         ref={inputRef}
                         value={text}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder="Type / for skills..."
+                        placeholder={tr('shared.typeForSkills')}
                         data-testid="resolve-dialog-input"
                     />
                     <SlashCommandMenu
@@ -151,7 +152,7 @@ export function ResolveContextDialog({
                     />
                 </div>
                 <div className="text-xs text-[#848484]" data-testid="resolve-dialog-info">
-                    ℹ️ Resolving {commentCount} open comment{commentCount !== 1 ? 's' : ''}
+                    {tr('shared.resolvingCountOpenComments', { count: commentCount })}
                 </div>
             </div>
         </Dialog>

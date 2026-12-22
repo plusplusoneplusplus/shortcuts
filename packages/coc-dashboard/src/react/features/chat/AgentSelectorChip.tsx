@@ -7,6 +7,7 @@ import { cn } from '../../ui/cn';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider } from '../../utils/providerSelection';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 export type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider };
 
 export interface AgentSelectorChipProps {
@@ -74,7 +75,7 @@ function AutoIcon() {
 }
 
 const PROVIDER_LABELS: Record<string, string> = {
-    auto: 'Auto', copilot: 'Copilot', codex: 'Codex', claude: 'Claude', freehand: 'Freehand',
+    auto: tr('chat.auto'), copilot: 'Copilot', codex: 'Codex', claude: 'Claude', freehand: 'Freehand',
 };
 
 /** Display name of a provider: the caller's label when listed, else a built-in name. */
@@ -113,10 +114,10 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
 
     const selectedLabel = providerLabel(selected, providers);
     const title = loading
-        ? 'Loading agent providers'
+        ? tr('chat.loadingAgentProviders')
         : disabled
             ? `Agent: ${selectedLabel}${disabledReason ? ` (${disabledReason})` : ''}`
-            : `Agent: ${selectedLabel} (click to switch)`;
+            : tr('chat.agentSelectedLabelClickToSwitch', { selectedLabel });
     const hover = useHoverTip(triggerRef, open);
     const trimmedModel = model?.trim();
 
@@ -184,7 +185,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                         'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
                     )}
                     role="listbox"
-                    aria-label="Select agent provider"
+                    aria-label={tr('chat.selectAgentProvider')}
                     data-testid="agent-selector-menu"
                     onBlur={e => {
                         if (!e.currentTarget.contains(e.relatedTarget as Node) && e.relatedTarget !== triggerRef.current) setOpen(false);
@@ -238,7 +239,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                                 }}
                                 title={isDisabled
                                     ? (provider.reason
-                                        ?? (!provider.enabled ? `${provider.label} is disabled by admin` : `${provider.label} is unavailable`))
+                                        ?? (!provider.enabled ? tr('chat.labelIsDisabledByAdmin', { label: provider.label }) : tr('chat.labelIsUnavailable', { label: provider.label })))
                                     : undefined}
                                 className={cn(
                                     'w-full flex items-start gap-1.5 px-2 py-1.5 text-left text-[12px]',
@@ -272,10 +273,10 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
             )}
             <HoverTip
                 hover={hover}
-                heading={loading ? 'Loading agent providers' : selectedLabel}
+                heading={loading ? tr('chat.loadingAgentProviders') : selectedLabel}
                 lines={loading ? [] : [
-                    selected === 'auto' ? 'Provider and model picked when the chat is scheduled' : trimmedModel && `Model: ${trimmedModel}`,
-                    disabled ? (disabledReason ? `Locked: ${disabledReason}` : 'Locked') : 'Click to switch provider',
+                    selected === 'auto' ? tr('chat.providerAndModelPickedWhenThe') : trimmedModel && `Model: ${trimmedModel}`,
+                    disabled ? (disabledReason ? `Locked: ${disabledReason}` : tr('chat.locked')) : tr('chat.clickToSwitchProvider'),
                 ]}
                 data-testid="agent-selector-hover-tip"
             />

@@ -8,8 +8,9 @@
 
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ExplorerCloseTabsDialog } from '../../repo-detail/explorer/ExplorerCloseTabsDialog';
+import { tr } from '../../../../i18n';
 
-const SAVE_FAILED = 'Could not save the file. Your changes are still in the editor.';
+const SAVE_FAILED = tr('git.couldNotSaveTheFileYour');
 
 export interface DirtyDetailGuard {
     onDirtyChange: (isDirty: boolean) => void;

@@ -7,6 +7,7 @@ import { ProviderEffortTiersSection } from '../features/models/ProviderEffortTie
 import { PROVIDER_IDS } from './autoRoutingConfig';
 import { readModelsProvider } from './openConfiguration';
 import type { AdminProviderSettings } from './useAdminProviderSettings';
+import { tr } from '../../i18n';
 
 export function ModelsPage({ providers }: { providers: Pick<AdminProviderSettings, 'settings' | 'availability'> }) {
     const { settings, availability } = providers;
@@ -19,7 +20,7 @@ export function ModelsPage({ providers }: { providers: Pick<AdminProviderSetting
             <ProviderModelsSection
                 provider={provider}
                 available={provider === 'copilot' || (enabled && (availability[provider]?.available ?? false))}
-                unavailableMessage={enabled ? availability[provider]?.error : `Turn on ${PROVIDER_LABELS[provider]} in AI providers to see its models.`}
+                unavailableMessage={enabled ? availability[provider]?.error : tr('admin.turnOnProviderLabelsInAi', { provider: PROVIDER_LABELS[provider] })}
                 allProviders={[...PROVIDER_IDS]}
                 onProviderChange={setProvider}
             />

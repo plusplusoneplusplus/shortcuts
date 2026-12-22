@@ -13,6 +13,7 @@ import {
 } from '../../../shared/markdown-review/resolveMarkdownReviewTarget';
 import type { SourceCanvasFileRef } from './types';
 import { popOutOpened } from '../../../utils/popOutWindow';
+import { tr } from '../../../../i18n';
 
 function PopOutIcon() {
     return (
@@ -65,7 +66,7 @@ export function SourceCanvasNotePopOutButton({ fileRef, onClose, className }: So
         const windowName = `coc-md-popout-${mdPopOutKey(target.wsId, target.filePath).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
         const popup = window.open(url, windowName, 'width=900,height=700');
         if (!popOutOpened(popup)) {
-            addToast('Pop-out blocked. Allow popups for this site and try again.', 'error');
+            addToast(tr('chat.popOutBlockedAllowPopupsFor'), 'error');
         } else {
             markPoppedOut(mdPopOutKey(target.wsId, target.filePath));
             onClose();
@@ -79,8 +80,8 @@ export function SourceCanvasNotePopOutButton({ fileRef, onClose, className }: So
             onClick={handlePopOut}
             disabled={!target}
             className={className}
-            aria-label="Open in new window"
-            title="Open in new window"
+            aria-label={tr('chat.openInNewWindow')}
+            title={tr('chat.openInNewWindow')}
         >
             <PopOutIcon />
         </button>

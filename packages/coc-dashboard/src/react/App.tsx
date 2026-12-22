@@ -58,6 +58,7 @@ import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
 import { isAdminShellHash } from './admin/adminDialogRoute';
 import { repoClient } from './repos/projectRepos';
+import { tr } from '../i18n';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
 // stays out of the initial bundle even though the host is always mounted.
@@ -221,9 +222,9 @@ function AppInner() {
         const prev = prevWsStatusRef.current;
         prevWsStatusRef.current = wsStatus;
         if (prev === 'open' && (wsStatus === 'closed' || wsStatus === 'reconnecting')) {
-            addToast('Connection lost — reconnecting…', 'error');
+            addToast(tr('layout.connectionLostReconnecting'), 'error');
         } else if (wsStatus === 'open' && hasConnectedRef.current && prev !== 'open') {
-            addToast('Reconnected', 'success');
+            addToast(tr('layout.reconnected'), 'success');
         }
         if (wsStatus === 'open') {
             hasConnectedRef.current = true;

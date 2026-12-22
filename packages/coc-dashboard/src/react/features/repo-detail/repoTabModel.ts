@@ -8,6 +8,7 @@
 import type { DragEvent as ReactDragEvent } from 'react';
 import type { RepoData, RepoGroup } from '../../repos/repoGrouping';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
+import { tr } from '../../../i18n';
 
 export type RepoQueueStatus = 'idle' | 'running' | 'queued' | 'paused';
 
@@ -20,13 +21,13 @@ export interface RepoQueueStatusInfo {
 export function getRepoQueueStatusInfo(status: RepoQueueStatus): RepoQueueStatusInfo {
     switch (status) {
         case 'running':
-            return { status, label: 'running jobs', icon: 'play' };
+            return { status, label: tr('repoDetail.runningJobs2'), icon: 'play' };
         case 'queued':
-            return { status, label: 'queued jobs', icon: 'pending' };
+            return { status, label: tr('repoDetail.queuedJobs2'), icon: 'pending' };
         case 'paused':
-            return { status, label: 'queue paused', icon: 'pause' };
+            return { status, label: tr('repoDetail.queuePaused'), icon: 'pause' };
         default:
-            return { status: 'idle', label: 'idle', icon: null };
+            return { status: 'idle', label: tr('repoDetail.idle'), icon: null };
     }
 }
 

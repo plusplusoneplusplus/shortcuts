@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { notesApi } from '../notesApi';
 import { subscribeNotesChanged } from '../notesChanges';
 import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../../i18n';
 
 export interface UseNotesGitReturn {
     status: NotesGitStatus | null;
@@ -60,7 +61,7 @@ export function useNotesGit(workspaceId: string, isDefaultRoot = true): UseNotes
             setLog(l);
             setError(null);
         } else {
-            setError('Failed to fetch notes git status');
+            setError(tr('notes.failedToFetchNotesGitStatus'));
         }
     }, [fetchStatus, fetchLog]);
 
@@ -87,7 +88,7 @@ export function useNotesGit(workspaceId: string, isDefaultRoot = true): UseNotes
             if (cancelledRef.current) return;
 
             if (!s) {
-                setError('Failed to fetch notes git status');
+                setError(tr('notes.failedToFetchNotesGitStatus'));
                 setLoading(false);
                 return;
             }
@@ -133,7 +134,7 @@ export function useNotesGit(workspaceId: string, isDefaultRoot = true): UseNotes
             await notesApi.initializeGit(workspaceId);
             await refresh();
         } catch (err: any) {
-            setError(err?.message ?? 'Failed to initialize notes git');
+            setError(err?.message ?? tr('notes.failedToInitializeNotesGit'));
         } finally {
             setLoading(false);
         }
@@ -144,7 +145,7 @@ export function useNotesGit(workspaceId: string, isDefaultRoot = true): UseNotes
             await notesApi.commitGit(workspaceId, message);
             await refresh();
         } catch (err: any) {
-            setError(err?.message ?? 'Failed to commit');
+            setError(err?.message ?? tr('notes.failedToCommit'));
         }
     }, [workspaceId, refresh]);
 

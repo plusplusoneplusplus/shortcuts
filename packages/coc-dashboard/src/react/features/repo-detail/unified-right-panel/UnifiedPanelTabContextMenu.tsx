@@ -11,9 +11,10 @@ import { UnifiedPanelGitOpenSubmenu } from './UnifiedPanelGitOpenSubmenu';
 import type { UnifiedPanelGitOpenSource } from './panelGitCommit';
 import { UnifiedPanelGitSwitchSubmenu, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 const VIEWPORT_MARGIN = 4;
-export const CLOSE_OTHER_LABEL = 'Close Other';
+export const CLOSE_OTHER_LABEL = tr('repoDetail.closeOther');
 const MENU_CLASS = 'fixed z-50 min-w-[190px] rounded border border-[#e0e0e0] bg-white py-1 text-xs text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]';
 const ENABLED_ITEM_CLASS = 'cursor-pointer hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
 const DISABLED_ITEM_CLASS = 'cursor-default text-[#a0a0a0] dark:text-[#666]';
@@ -272,7 +273,7 @@ export function UnifiedPanelTabContextMenu({
         <div
             ref={menuRef}
             role="menu"
-            aria-label="Tab actions"
+            aria-label={tr('repoDetail.tabActions')}
             data-testid="unified-panel-tab-menu"
             style={{ top: position.y, left: position.x }}
             onKeyDown={event => { handleMenuKey(event, topLevelItems()); }}

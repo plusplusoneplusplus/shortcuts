@@ -23,6 +23,7 @@ import { workspacePreviewClient } from '../../../shared/file-viewer/workspacePre
 import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
 import { SOURCE_CANVAS_LOADING as LOADING } from './types';
 import type { SourceCanvasContentState, SourceCanvasFileRef } from './types';
+import { tr } from '../../../../i18n';
 
 // Re-exported so the panel/dock/index import sites stay put; the shape itself
 // lives with the folder's other public vocabulary.
@@ -65,7 +66,7 @@ export function useSourceCanvasContent(
     const [attribution, setAttribution] = useState<Attribution | null>(null);
 
     const read = useCallback(async (signal: AbortSignal): Promise<FileBlob> => {
-        if (!target || key === null) throw new Error('Failed to load file');
+        if (!target || key === null) throw new Error(tr('chat.failedToLoadFile'));
         // Clone-routed, so a remote workspace's preview comes from its own server.
         const client = routingRef
             ? workspacePreviewClient(target.wsId, routingRef)
@@ -73,7 +74,7 @@ export function useSourceCanvasContent(
         const r = await fetchFilePreview(client, target.wsId, target.path, { lines: 0 })
             // Transport-specific message mapping stays next to the transport.
             .catch((err: unknown) => {
-                throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load file'));
+                throw new Error(getSpaCocClientErrorMessage(err, tr('chat.failedToLoadFile')));
             });
         // A superseded read must not rewrite attribution — the repo chip is keyed
         // off `resolvedWorkspaceId`, so a stale write mislabels the open file.
@@ -95,7 +96,7 @@ export function useSourceCanvasContent(
             return { ...LOADING, status: 'error', resolvedPath: resolved.attemptedPath, error: resolved.error };
         }
         if (status === 'error') {
-            return { ...LOADING, status: 'error', resolvedPath: resolved.path, error: error || 'Failed to load file' };
+            return { ...LOADING, status: 'error', resolvedPath: resolved.path, error: error || tr('chat.failedToLoadFile') };
         }
         if (status === 'loading' || !blob) return { ...LOADING, resolvedPath: resolved.path };
         const owned = attribution?.key === key ? attribution : null;

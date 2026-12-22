@@ -6,6 +6,7 @@ import type { CatalogEntryView, MarketplaceView, PluginsApi } from './pluginsApi
 import { catalogCategories, filterCatalog, pluginTitle } from './pluginsModel';
 import { SuggestedMarketplaces } from './MarketplacesDialog';
 import { ErrorNote, FIELD, LINE, MUTED, PluginIcon, type Run } from './PluginParts';
+import { tr } from '../../../i18n';
 
 const PAGE = 60;
 
@@ -32,10 +33,10 @@ export function PluginBrowse({ api, run, marketplaces, entries, error, onRetry, 
     if (marketplaces.length === 0) {
         return (
             <div className="mx-auto max-w-[640px] py-6" data-testid="plugins-browse-start">
-                <h2 className="m-0 text-base font-semibold">Add a marketplace to start</h2>
-                <p className={cn('mb-4 mt-1 text-[13px]', MUTED)}>A marketplace is a GitHub repo that lists plugins.</p>
+                <h2 className="m-0 text-base font-semibold">{tr('admin.addAMarketplaceToStart')}</h2>
+                <p className={cn('mb-4 mt-1 text-[13px]', MUTED)}>{tr('admin.aMarketplaceIsAGitHubRepo')}</p>
                 <SuggestedMarketplaces api={api} marketplaces={marketplaces} run={run} />
-                <Button variant="ghost" size="sm" className="mt-3" onClick={onManage} data-testid="plugins-browse-add-marketplace">Add another marketplace…</Button>
+                <Button variant="ghost" size="sm" className="mt-3" onClick={onManage} data-testid="plugins-browse-add-marketplace">{tr('admin.addAnotherMarketplace')}</Button>
             </div>
         );
     }
@@ -44,25 +45,25 @@ export function PluginBrowse({ api, run, marketplaces, entries, error, onRetry, 
         <div data-testid="plugins-browse">
             <div className="mb-3 flex flex-wrap items-center gap-2">
                 <input type="search" className={cn(FIELD, 'min-w-[200px] flex-1')} value={query} onChange={e => filter(() => setQuery(e.target.value))}
-                    placeholder="Search plugins" aria-label="Search plugins" data-testid="plugins-search" />
-                <select className={cn(FIELD, 'max-w-[220px]')} value={marketplace} aria-label="Marketplace" data-testid="plugins-marketplace-filter"
+                    placeholder={tr('admin.searchPlugins')} aria-label={tr('admin.searchPlugins')} data-testid="plugins-search" />
+                <select className={cn(FIELD, 'max-w-[220px]')} value={marketplace} aria-label={tr('admin.marketplace')} data-testid="plugins-marketplace-filter"
                     onChange={e => filter(() => { setMarketplace(e.target.value); setCategory(''); })}>
-                    <option value="">All marketplaces</option>
+                    <option value="">{tr('admin.allMarketplaces')}</option>
                     {marketplaces.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
                 </select>
                 {categories.length > 0 && (
-                    <select className={cn(FIELD, 'max-w-[180px]')} value={category} aria-label="Category" data-testid="plugins-category-filter"
+                    <select className={cn(FIELD, 'max-w-[180px]')} value={category} aria-label={tr('admin.category')} data-testid="plugins-category-filter"
                         onChange={e => filter(() => setCategory(e.target.value))}>
-                        <option value="">All categories</option>
+                        <option value="">{tr('admin.allCategories')}</option>
                         {categories.map(c => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
                     </select>
                 )}
             </div>
             {error !== null && <ErrorNote message={error} onRetry={onRetry} />}
-            {error === null && entries === null && <p className={cn('text-[13px]', MUTED)}>Loading plugins…</p>}
+            {error === null && entries === null && <p className={cn('text-[13px]', MUTED)}>{tr('admin.loadingPlugins')}</p>}
             {entries !== null && (
                 <p className={cn('mb-2 mt-0 text-xs', MUTED)} role="status" data-testid="plugins-browse-count">
-                    {shown.length === 0 ? 'No plugins match.' : `${shown.length} plugin${shown.length === 1 ? '' : 's'}`}
+                    {shown.length === 0 ? tr('admin.noPluginsMatch') : tr('admin.countPlugins', { count: shown.length })}
                 </p>
             )}
             <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3 p-0">
@@ -70,7 +71,7 @@ export function PluginBrowse({ api, run, marketplaces, entries, error, onRetry, 
             </ul>
             {shown.length > limit && (
                 <div className="mt-4 text-center">
-                    <Button variant="secondary" size="sm" onClick={() => setLimit(n => n + PAGE)} data-testid="plugins-show-more">Show more</Button>
+                    <Button variant="secondary" size="sm" onClick={() => setLimit(n => n + PAGE)} data-testid="plugins-show-more">{tr('common.showMore')}</Button>
                 </div>
             )}
         </div>
@@ -92,10 +93,10 @@ function PluginCard({ entry, onOpen }: { entry: CatalogEntryView; onOpen: () => 
                     <div className={cn('truncate text-xs', MUTED)}>{entry.author ?? entry.marketplace}</div>
                 </div>
                 {entry.installed
-                    ? <span className="text-xs text-[#1a7f37] dark:text-[#7ee2a0]" data-testid="catalog-installed">✓ Installed</span>
+                    ? <span className="text-xs text-[#1a7f37] dark:text-[#7ee2a0]" data-testid="catalog-installed">{tr('admin.installed')}</span>
                     : !entry.supported
-                        ? <span className={cn('text-xs', MUTED)} title="CoC installs plugins from GitHub only." data-testid="catalog-unsupported">Not supported</span>
-                        : <Button variant="secondary" size="sm" className="relative" aria-label={`Install ${title}`} onClick={onOpen} data-testid="catalog-install">Install</Button>}
+                        ? <span className={cn('text-xs', MUTED)} title={tr('admin.coCInstallsPluginsFromGitHubOnly')} data-testid="catalog-unsupported">{tr('admin.notSupported')}</span>
+                        : <Button variant="secondary" size="sm" className="relative" aria-label={tr('admin.installTitle', { title })} onClick={onOpen} data-testid="catalog-install">{tr('admin.install')}</Button>}
             </div>
             {entry.description && <p className={cn('mb-2 mt-2 line-clamp-2 text-[13px]', MUTED)}>{entry.description}</p>}
             <div className={cn('mt-auto flex gap-1.5 truncate text-xs', MUTED)}>

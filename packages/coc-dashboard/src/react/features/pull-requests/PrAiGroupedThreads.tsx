@@ -2,6 +2,7 @@
 
 import { cn } from '../../ui';
 import type { ThreadGroupSummary } from './pr-derived-data';
+import { tr } from '../../../i18n';
 
 interface PrAiGroupedThreadsProps {
     groups: ThreadGroupSummary[];
@@ -31,13 +32,13 @@ export function PrAiGroupedThreads({ groups, totalThreads }: PrAiGroupedThreadsP
         <aside data-testid="pr-ai-thread-groups">
             <header className="mb-2 flex items-baseline justify-between gap-1.5">
                 <h2 className="m-0 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
-                    Grouped threads
+                    {tr('pullRequests.groupedThreads')}
                 </h2>
                 <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                    <span data-testid="pr-ai-thread-total">{totalThreads} total</span>
+                    <span data-testid="pr-ai-thread-total">{tr('pullRequests.totalThreadsTotal', { totalThreads })}</span>
                     {blockingCount > 0 && (
                         <span className="text-orange-600 dark:text-orange-400">
-                            {blockingCount} blocking
+                            {tr('pullRequests.blockingCountBlocking', { blockingCount })}
                         </span>
                     )}
                 </div>

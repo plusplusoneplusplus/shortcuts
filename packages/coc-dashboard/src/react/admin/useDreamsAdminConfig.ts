@@ -12,6 +12,7 @@ import { loadDreamProviderActivity, type AgentProviderWorkActivity } from '../sh
 import type { DreamsConfigForm } from '../features/dreams/DreamsView';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 const EMPTY_DREAMS: DreamsConfigForm = { enabled: false, provider: '', model: '', timeoutMinutes: '60', intervalMinutes: '5' };
 
@@ -53,12 +54,12 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
     const handleSaveDreams = useCallback(async () => {
         const intervalMinutes = Number(dreamsForm.intervalMinutes);
         if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1) {
-            addToast('Dreams idle check interval must be a positive whole number of minutes', 'error');
+            addToast(tr('admin.dreamsIdleCheckIntervalMustBe'), 'error');
             return;
         }
         const timeoutMinutes = Number(dreamsForm.timeoutMinutes);
         if (!Number.isInteger(timeoutMinutes) || timeoutMinutes < 1) {
-            addToast('Dreams run timeout must be a positive whole number of minutes', 'error');
+            addToast(tr('admin.dreamsRunTimeoutMustBeA'), 'error');
             return;
         }
         setDreamsSaving(true);
@@ -72,12 +73,12 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
             if (changed('intervalMinutes')) patch['dreams.idleCheckIntervalMs'] = intervalMinutes * 60_000;
             if (changed('timeoutMinutes')) patch['dreams.timeoutMs'] = timeoutMinutes * 60_000;
             await updateServerConfig(patch, adminServer.client);
-            addToast('Settings saved', 'success');
+            addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) applyRuntimeConfigPatch({ dreamsEnabled: dreamsForm.enabled });
             setDreamsSnapshot({ ...dreamsForm });
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('common.saveFailed')), 'error');
         } finally {
             setDreamsSaving(false);
         }
@@ -92,7 +93,7 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
         try {
             setDreamProviderActivity(await loadDreamProviderActivity(5, adminServer.client));
         } catch (err: unknown) {
-            setDreamProviderActivityError(getSpaCocClientErrorMessage(err, 'Failed to fetch Dreams provider activity'));
+            setDreamProviderActivityError(getSpaCocClientErrorMessage(err, tr('admin.failedToFetchDreamsProviderActivity')));
         }
     }, [adminServer]);
 

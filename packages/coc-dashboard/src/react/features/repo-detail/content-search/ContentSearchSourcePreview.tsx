@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ExplorerBlobResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { splitMatchText } from '../explorer/contentSearchMatchText';
 import type { ContentSearchOverlayMatch } from './ContentSearchOverlay';
+import { tr } from '../../../../i18n';
 
 type PreviewState =
     | { status: 'loading' }
@@ -18,7 +19,7 @@ export function sourcePreviewLines(
     blob: ExplorerBlobResponse,
 ): PreviewState {
     if (blob.encoding !== 'utf-8' || blob.content.includes('\0')) {
-        return { status: 'error', message: 'Source preview is unavailable for binary files.' };
+        return { status: 'error', message: tr('repoDetail.sourcePreviewIsUnavailableForBinary') };
     }
     const lines = blob.content.split(/\r\n|\n|\r/);
     const line = lines[match.line - 1];
@@ -29,7 +30,7 @@ export function sourcePreviewLines(
         || match.endColumn > line.length
         || (match.preview.length === 0 ? line.length !== 0 : !line.startsWith(match.preview))
     ) {
-        return { status: 'error', message: 'This file changed since the search. Run the search again.' };
+        return { status: 'error', message: tr('repoDetail.thisFileChangedSinceTheSearch') };
     }
     return { status: 'ready', lines };
 }
@@ -58,10 +59,10 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
                         state: {
                             status: 'error',
                             message: status === 404
-                                ? 'This file is no longer available. Run the search again.'
-                                : error instanceof Error && error.message.startsWith('The repository owner is offline.')
-                                    ? 'The repository owner is offline. Reconnect it and try again.'
-                                    : 'Could not load source. Check the repository connection and try again.',
+                                ? tr('repoDetail.thisFileIsNoLongerAvailable')
+                                : error instanceof Error && error.message.startsWith(tr('repoDetail.theRepositoryOwnerIsOffline'))
+                                    ? tr('repoDetail.theRepositoryOwnerIsOfflineReconnect')
+                                    : tr('repoDetail.couldNotLoadSourceCheckThe'),
                         },
                     });
                 }
@@ -70,7 +71,7 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
     }, [load, match]);
 
     if (match === null) {
-        return <p className="p-4 text-sm text-[#616161] dark:text-[#a0a0a0]">Select a match to preview its source.</p>;
+        return <p className="p-4 text-sm text-[#616161] dark:text-[#a0a0a0]">{tr('repoDetail.selectAMatchToPreviewIts')}</p>;
     }
     const preview = result?.match === match ? result.state : { status: 'loading' as const };
     const displayed = preview.status === 'ready' ? preview.lines : [];
@@ -81,7 +82,7 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
         <>
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
                 <span className="min-w-0 break-all" title={match.path}>
-                    {match.repoLabel || match.workspaceId} / {match.path} · Line {match.line}
+                    {tr('repoDetail.repoLabelPathLineLine', { repoLabel: match.repoLabel || match.workspaceId, path: match.path, line: match.line })}
                 </span>
                 <button
                     type="button"
@@ -89,14 +90,14 @@ export function ContentSearchSourcePreview({ match, load, onOpen }: ContentSearc
                     className="shrink-0 px-2 py-1 rounded border border-[#c8c8c8] dark:border-[#555555] text-[#4a3bcc] dark:text-[#a69cf8]"
                     onClick={() => onOpen(match)}
                 >
-                    Open file
+                    {tr('repoDetail.openFile')}
                 </button>
             </div>
             <div role="status" aria-live="polite" className="sr-only">
-                {preview.status === 'loading' ? 'Loading source preview'
-                    : preview.status === 'error' ? preview.message : 'Source preview ready'}
+                {preview.status === 'loading' ? tr('repoDetail.loadingSourcePreview')
+                    : preview.status === 'error' ? preview.message : tr('repoDetail.sourcePreviewReady')}
             </div>
-            {preview.status === 'loading' && <p className="p-4 text-sm">Loading source preview…</p>}
+            {preview.status === 'loading' && <p className="p-4 text-sm">{tr('repoDetail.loadingSourcePreview2')}</p>}
             {preview.status === 'error' && (
                 <p role="alert" className="p-4 text-sm text-[#a1260d] dark:text-[#f48771]">
                     {preview.message}
