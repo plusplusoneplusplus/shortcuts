@@ -138,6 +138,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Reads tolerate junk and drop it. A saved repo URL with credentials is removed from the file on read.
 - `rust/core/tests/fixtures/repo_groups/golden.json` pins the TypeScript it replaced, files on disk included (`tests/repo_groups.rs`, `test/repo-groups-boundary.test.ts`; both take their ops from it). Known differences: times are read as ISO 8601 only, and text cut inside a surrogate pair ends in U+FFFD.
 
+### Workspace folders
+
+- `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
+- Operations cross as JSON and answer a value or `{kind, message, code?, status?}`, which `src/workspace-answer.ts` turns back into the error callers check. Project files are synchronous; My Work, the picker, reads and discovery run on the blocking pool.
+- A My Work task id hashes the raw line text, so any edit changes it. `## Synced Aug 12` headings carry no year: the wrapper passes the local day.
+- `rust/core/tests/fixtures/workspaces/golden.json` pins the TypeScript it replaced (`tests/workspaces.rs`, `test/workspaces-boundary.test.ts`).
+
 ### Data directory snapshots
 
 - `storage_snapshot` owns the file side of coc's admin export, import and wipe (`packages/coc/src/server/storage/snapshot`): the data-dir layout (`<dataDir>/repos/<repoId>/<file>`, `<dataDir>/blobs/<taskId>.images.json`, the preserved `config.yaml` and `skills`), export payload validation, the queue and image blob domains (collect, replace and merge restore, written with `JSON.stringify(v, null, 2)` through `<file>.tmp` and a rename), and the wipe's file and directory deletions with Node's error texts. coc keeps the domain registry, the process-store and SQLite parts, preferences, schedules and canvas.

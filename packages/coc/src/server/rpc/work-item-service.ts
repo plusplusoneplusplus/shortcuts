@@ -9,9 +9,9 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { WorkItemSchema, WorkItemService, WorkItemStatus, WorkItemType, type WorkItem } from '@plusplusoneplusplus/coc-api';
 import { toConnectError } from './api-error';
-import type { MyWorkOps } from '../workspaces/my-work-ops';
-import type { Task as MyWorkTask } from '../workspaces/my-work-tasks';
-import { MY_WORK_WORKSPACE_ID } from '../workspaces/my-work-workspace';
+import type { MyWorkOps } from '@plusplusoneplusplus/coc-native';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-native';
+import { MY_WORK_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { checkUpdateMask, pageSize, slicePage } from './paging';
 
 export interface WorkItemServiceDeps {

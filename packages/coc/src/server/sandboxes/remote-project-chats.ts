@@ -36,7 +36,7 @@ import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, Rem
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
-import { resolveProjectFilePath } from '../workspaces/project-files';
+import { resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
 import { listProjectContext } from '../workspaces/project-context';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
