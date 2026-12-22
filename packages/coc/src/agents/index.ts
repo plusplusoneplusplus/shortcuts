@@ -1,5 +1,5 @@
-export type { RuntimeToolInventory, ToolInventoryDescriptor, ToolInventoryCategory, ToolInventorySource } from './tool-inventory';
-export { createRuntimeToolInventory, unavailableToolInventory } from './tool-inventory';
+export type { RuntimeToolInventory, ToolInventoryDescriptor, ToolInventoryCategory, ToolInventorySource } from '@plusplusoneplusplus/coc-native';
+export { createRuntimeToolInventory, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
 
 export {
     MCPServerConfigBase,
@@ -41,8 +41,8 @@ export {
 export { CopilotCliClient } from './copilot-cli/client';
 export { createSdkClient } from './sdk-client-factory';
 export type { CopilotCliSession, CopilotSessionConfig } from './copilot-cli/client';
-export type { CopilotContextTier } from './model-context-tier';
-export { getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
+export type { CopilotContextTier } from '@plusplusoneplusplus/coc-native';
+export { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-native';
 
 export type {
     PermissionRequest,
@@ -66,24 +66,7 @@ export type {
 
 export { defineTool, approveAll } from './types';
 
-export {
-    AIModel,
-    VALID_MODELS,
-    DEFAULT_MODEL_ID,
-    ModelDefinition,
-    MODEL_REGISTRY,
-    getModelLabel,
-    getModelDescription,
-    getModelDefinition,
-    getAllModels,
-    getActiveModels,
-    isValidModelId,
-    getModelCount,
-    getModelsByTier,
-    getModelContextWindow,
-    IModelListClient,
-    fetchModelsFromClient,
-} from './model-registry';
+export { getModelContextWindow } from '@plusplusoneplusplus/coc-native';
 
 export {
     CopilotSDKService,
@@ -140,12 +123,10 @@ export {
 
 export {
     resolveModelForProvider,
-} from './provider-model-resolver';
+} from '@plusplusoneplusplus/coc-native';
 
-export type {
-    ProviderModelResolution,
-    SupportedProvider,
-} from './provider-model-resolver';
+export type { ProviderModelResolution } from '@plusplusoneplusplus/coc-native';
+export type { SupportedProvider } from '@plusplusoneplusplus/forge';
 
 export {
     CodexSDKService,
@@ -255,7 +236,7 @@ export {
 export {
     findClaudeCatalogModel,
     ClaudeCatalogModelLike,
-} from './claude-model-catalog';
+} from '@plusplusoneplusplus/coc-native';
 
 export {
     MCPConfigFile,
@@ -299,19 +280,15 @@ export {
     getDefaultEffortTiers,
     mergeEffortTiersWithDefaults,
     isEffortTierKey,
-} from './effort-tier-defaults';
+} from '@plusplusoneplusplus/coc-native';
 
 export type {
-    EffortTierKey as EffortTierDefaultKey,
-    EffortTierDefaultEntry,
     EffortTierDefaultsMap,
-    DefaultedProvider,
-    EffortTierSource,
-    MergedEffortTierEntry,
+    EffortTierKey as EffortTierDefaultKey,
     MergedEffortTiersMap,
     StoredEffortTierEntry,
     StoredEffortTiersMap,
-} from './effort-tier-defaults';
+} from '@plusplusoneplusplus/coc-native';
 
 export {
     CocToolRuntime,

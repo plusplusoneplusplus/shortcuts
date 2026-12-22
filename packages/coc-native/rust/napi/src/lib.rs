@@ -16,6 +16,7 @@
 mod acp;
 mod acp_freehand;
 mod ado;
+mod agent_rules;
 mod agent_turn;
 mod api_core;
 mod base;
@@ -112,6 +113,7 @@ mod storage_snapshot;
 mod task;
 mod task_group_store;
 mod teams_receipts;
+mod teams_requests;
 mod terminal_sessions;
 mod transcripts;
 mod trigger_fetch;

@@ -20,6 +20,7 @@
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
+export * from './agent-rules';
 export * from './agent-turn';
 export * from './api-core';
 export * from './base';
@@ -153,6 +154,7 @@ export * from './teams-ic3-policy';
 export * from './teams-mcp-policy';
 export * from './teams-notification-scheduler';
 export * from './teams-relay';
+export * from './teams-requests';
 export * from './teams-trouter-rules';
 export * from './teams/auth';
 export * from './teams/azure-cli-credential';
