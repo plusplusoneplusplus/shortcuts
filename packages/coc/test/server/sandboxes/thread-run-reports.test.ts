@@ -411,6 +411,57 @@ describe('batched thread run reports', () => {
             expect(orchestratorTasks()).toHaveLength(1);
         });
 
+        it('batches merges from local and remote threads in one report pass', async () => {
+            const localPr = 'https://github.com/acme/app/pull/13';
+            const localMerge = merged();
+            localMerge.key = `pr:${localPr}@merged`;
+            localMerge.summary = `Pull request app#13 merged: ${localPr}`;
+            localMerge.serverIdentity = 'local-identity';
+            localMerge.link = {
+                ...localMerge.link, id: 'rc-local', serverId: 'local', processId: 'queue_local_thread', title: 'Local thread',
+                pullRequests: [{ name: 'app', url: localPr, state: 'merged' }],
+            };
+
+            expect(await report(localMerge)).toMatchObject({ state: 'wait' });
+            expect(await report(merged())).toMatchObject({ state: 'wait' });
+            await report.endPass(new Set());
+
+            const tasks = orchestratorTasks();
+            expect(tasks).toHaveLength(1);
+            const results = threadResultEntries(parseThreadResultPayload(tasks[0].payload.prompt as string));
+            expect(results.map(item => [item.title, item.outcome, item.thread.serverIdentity, item.pullRequests?.[0]?.state]))
+                .toEqual([
+                    ['Local thread', 'running', 'local-identity', 'merged'],
+                    ['Fix login', 'running', 'remote-identity', 'merged'],
+                ]);
+        });
+
+        it('keeps a busy-chat merge through a restart and delivers it once', async () => {
+            await store.updateProcess(ORCHESTRATOR, { status: 'running' });
+            startTask();
+            const busyTask = orchestratorTasks()[0];
+            const event = merged();
+            expect(await report(event)).toMatchObject({ state: 'wait' });
+
+            const restarted = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+                recoverPendingMessages: vi.fn(async () => {}), batching: () => settings, activeTask, now: () => clock });
+            expect(await restarted(event)).toMatchObject({ state: 'wait' });
+            await restarted.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(1);
+
+            queue.markCompleted(busyTask.id);
+            await store.updateProcess(ORCHESTRATOR, { status: 'completed' });
+            await restarted.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(2);
+            expect(queue.getTask(threadRunReceipt(event))).toBeDefined();
+            expect(await restarted(event)).toEqual({ state: 'reported' });
+
+            const afterRestart = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+                batching: () => settings, activeTask, now: () => clock });
+            expect(await afterRestart(event)).toEqual({ state: 'reported' });
+            expect(orchestratorTasks()).toHaveLength(2);
+        });
+
         it('drops a held PR event when the thread\'s run result arrives, which lists the PR itself', async () => {
             await report(opened());
             await report(run());

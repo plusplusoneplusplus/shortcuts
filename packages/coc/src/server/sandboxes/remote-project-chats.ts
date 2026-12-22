@@ -107,7 +107,7 @@ interface StoredLink extends RemoteProjectChat {
     reportKey?: string;
     /** End time of the thread's latest run seen while its reported question set was open. */
     reportedAskEnd?: string;
-    /** Failed delivery attempts for the run being reported. */
+    /** Failed delivery attempts for the run or PR event being reported. */
     reportRetry?: { key: string; attempts: number };
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
     reportReadRetry?: { key: string; attempts: number };
@@ -980,6 +980,7 @@ export class RemoteProjectChats {
         const changes = pullRequestEvents(pullRequests, link.reportPullRequests ?? []);
         if (changes.length === 0) return;
         const changed = new Set(changes.map(change => change.pr.url));
+        const key = `pr:${changes.map(change => `${change.pr.url}@${change.pr.state ?? 'open'}`).sort().join(',')}`;
         let outcome: ThreadRunReportOutcome;
         try {
             outcome = await this.options.reportRun!({
@@ -991,7 +992,7 @@ export class RemoteProjectChats {
                     // The PRs this event is about come first (the dashboard row shows the first).
                     pullRequests: [...pullRequests.filter(pr => changed.has(pr.url)), ...pullRequests.filter(pr => !changed.has(pr.url))],
                 },
-                key: `pr:${changes.map(change => `${change.pr.url}@${change.pr.state ?? 'open'}`).sort().join(',')}`,
+                key,
                 initial: false,
                 outcome: 'running',
                 summary: changes.map(change => pullRequestEventLine(change)).join('\n'),
@@ -999,13 +1000,24 @@ export class RemoteProjectChats {
                 ...(link.reportPullRequests?.length ? { knownPullRequests: link.reportPullRequests.map(({ url, state }) => ({ url, ...(state ? { state } : {}) })) } : {}),
             });
         } catch (error) {
-            outcome = { state: 'failed', reason: error instanceof Error ? error.message : String(error) };
+            outcome = { state: 'retry', reason: error instanceof Error ? error.message : String(error) };
         }
         if (outcome.state === 'wait') return 'pending';
+        if (outcome.state === 'retry') {
+            const current = this.links.get(link.projectId, link.id);
+            if (!current || !isWatched(current)) return;
+            const attempts = (current.reportRetry?.key === key ? current.reportRetry?.attempts ?? 0 : 0) + 1;
+            this.links.put(link.projectId, link.id, { ...current, reportRetry: { key, attempts } });
+            if (attempts === 1 || attempts % 10 === 0) {
+                console.error(`[remote-project-chats] Could not report a pull request event of thread ${link.id} (attempt ${attempts}): ${outcome.reason}`);
+            }
+            return 'pending';
+        }
         // Reported, or given up on (the next run result still lists the PRs): not offered again.
         const current = this.links.get(link.projectId, link.id);
         if (!current || !isWatched(current)) return;
-        this.links.put(link.projectId, link.id, { ...current, reportPullRequests: pullRequests });
+        const { reportRetry: _retry, ...rest } = current;
+        this.links.put(link.projectId, link.id, { ...rest, reportPullRequests: pullRequests });
         if (outcome.state !== 'reported') {
             console.error(`[remote-project-chats] Could not report a pull request event of thread ${link.id}: ${outcome.reason}`);
         }

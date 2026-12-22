@@ -1267,6 +1267,33 @@ describe('remote project chats', () => {
                 });
             });
 
+            it('retries a PR event after a transient delivery error and acknowledges it only after delivery', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                reportRun.mockRejectedValueOnce(new Error('temporary queue failure'));
+
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({
+                    outcome: 'running', key: `pr:${PR}@merged`, summary: expect.stringContaining('merged'),
+                });
+                const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+                expect(links.get(groupId, created.id)).toMatchObject({
+                    reportPullRequests: [{ url: PR, state: 'open' }],
+                    reportRetry: { key: `pr:${PR}@merged`, attempts: 1 },
+                });
+
+                reporting = createReporting();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(3);
+                expect(reportRun.mock.calls[2][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(3);
+            });
+
             it('tells the parent chat a PR merged when its thread resolves on that merge, then stops watching', async () => {
                 const { created, sandbox } = await runningThread();
                 prState = 'open';
