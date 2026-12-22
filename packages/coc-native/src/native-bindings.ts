@@ -294,6 +294,31 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** One running canvas extension. Dropping it kills the process. */
+export declare class NativeCanvasExtensionHost {
+  /** Starts the extension. Events do not keep Node running. */
+  constructor(options: CanvasExtensionHostStart, onEvent: (arg: CanvasExtensionHostEvent) => void)
+  /** Whether the extension still takes requests. */
+  get running(): boolean
+  /**
+   * Ask the extension for `op` (`open`, `invoke`, `close`, `callTool`,
+   * `runCommand` or `dispose`) with JSON `params`. The outcome is the
+   * `reply` event for `id`.
+   */
+  request(id: number, op: string, params: string): void
+  /** Give up on a `callTool` or `runCommand` request. */
+  cancel(id: number): void
+  /** Answer a `call` with JSON text, or with the `error` it failed with. */
+  answer(id: number, result?: string | undefined | null, error?: string | undefined | null): void
+  /**
+   * One process output event of the owning conversation, as JSON text,
+   * with the conversation snapshot the event needs.
+   */
+  output(event: string, snapshot?: string | undefined | null): void
+  /** Revoke outstanding scripts and tool requests at once. */
+  cancelScripts(): void
+}
+
 /** The canvas and artifact record store over one data directory. */
 export declare class NativeCanvasStore {
   constructor(dataDir: string)
@@ -401,6 +426,27 @@ export declare class NativeClaudeForkStore {
   planRewind(sessionId: string, eventId: string): Promise<ClaudeRewindPlan>
   /** Store a fork under a new session id and return that id. */
   record(fork: ClaudePendingFork): Promise<string>
+}
+
+/**
+ * When a query's run ends: a `result` with the session idle
+ * (`coc_native_core::claude::run`). The caller runs the one timer.
+ */
+export declare class NativeClaudeRun {
+  /** `bidirectional`: the CLI may call back (permission prompts, hooks). */
+  constructor(bidirectional: boolean)
+  get ended(): boolean
+  /** A user message was written; the caller clears the timer. */
+  input(): void
+  /** The timer fired. */
+  expire(): void
+  /** One message line the CLI wrote. */
+  message(line: string): ClaudeRunStep
+  /**
+   * The error the query ends with when the CLI exits for `reason`;
+   * `null` for a clean exit.
+   */
+  exitError(reason: string): string | null
 }
 
 /** One Claude turn (one prompt plus the steers sent into it). */
@@ -1701,6 +1747,15 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
+export declare class NativeThreadRunReporter {
+  constructor()
+  /** Hands one finished run to the chat that started the thread. */
+  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+  /** Posts the held results that are ready. */
+  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -2542,6 +2597,48 @@ export declare function canvasExtCheckInstance(canvasType: string, content: stri
 /** One extensions directory's folders (`discoverDirectory`), on a worker. */
 export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
 
+/**
+ * One thing the host tells Node, in order:
+ *
+ * - `log`: `text`, a line for the server log.
+ * - `joined`: `text`, JSON `{ declarations, tools, commands }`.
+ * - `startFailed`: `error`; the process is gone.
+ * - `call`: `id`, `method` and `text` (JSON params); answer with `answer`.
+ * - `abort`: `id`, and `error`, the reason when there is one.
+ * - `reply`: `id`, and `text` (JSON) or `error` (JSON `{ message, code?,
+ *   data? }`), the outcome of a request.
+ */
+export interface CanvasExtensionHostEvent {
+  kind: string
+  id?: number
+  method?: string
+  text?: string
+  error?: string
+}
+
+export interface CanvasExtensionHostStart {
+  /**
+   * The Node executable, its arguments and the whole environment
+   * (`[name, value]` pairs).
+   */
+  command: string
+  args: Array<string>
+  env: Array<Array<string>>
+  cwd: string
+  workspaceId: string
+  processId: string
+  dataDir: string
+  extensionKey: string
+  extensionPath: string
+  generatedId?: string
+  /** The installed Copilot SDK's protocol version. */
+  protocolVersion: number
+  /** Replaces every request deadline. */
+  timeoutMs?: number
+  /** The `call` methods this caller answers. */
+  callbacks: Array<string>
+}
+
 /** A conversation that owns extension state. */
 export interface CanvasExtensionOwnerRef {
   workspaceId: string
@@ -2560,6 +2657,12 @@ export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId
 /** `generatedPackageRoot`. */
 export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
 
+/**
+ * Whether a canvas script may call this tool: registered, scriptable,
+ * read-only, not `run_tool_script`.
+ */
+export declare function canvasExtIsScriptTool(name: string): boolean
+
 /** `listGeneratedPackages` as a JSON array. */
 export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
 
@@ -2574,6 +2677,12 @@ export declare function canvasExtReadSource(source: string | undefined | null, r
 
 /** `removeManagedPath`. */
 export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/**
+ * The problem with an extension's declared script tools (JSON text), or
+ * null when they are valid.
+ */
+export declare function canvasExtScriptToolsError(tools: string): string | null
 
 /** `sessionWorkspacePath(dataDir, owner)`. */
 export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
@@ -2896,6 +3005,14 @@ export interface ClaudeResumeOptions {
 export interface ClaudeRewindPlan {
   fork: ClaudePendingFork
   eventsRemoved: number
+}
+
+/** What a message means for the query's caller. */
+export interface ClaudeRunStep {
+  /** Whether the caller gets the message. */
+  deliver: boolean
+  /** Start (over) or clear the busy-session timer; omitted: leave it. */
+  ceiling?: 'arm' | 'clear'
 }
 
 /** The turn options a Claude session's settings come from. */
@@ -3883,6 +4000,12 @@ export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array
  * excerpt. Never rejects: a failing run is skipped and named in `debug`.
  */
 export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
+
+/**
+ * Whether a file is an image, text, or opaque bytes. Without a MIME type the
+ * name decides.
+ */
+export declare function fileCategory(fileName: string, mimeType?: string | undefined | null): 'image' | 'text' | 'binary'
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -8838,6 +8961,15 @@ export declare function runLlmTool(tool: string, argsJson: string, contextJson: 
 export declare function runLlmToolSync(tool: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
+
+/** Run one sandbox operation; the host function may answer later. */
+export declare function runSandboxOp(op: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one sandbox operation to its end on the calling thread; every host
+ * operation answers at once.
+ */
+export declare function runSandboxOpSync(op: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 /** Required lifecycle helpers. JSON is the host's record transport, not executable code. */
 export declare function runtimeHelper(operation: string, argsJson: string): string

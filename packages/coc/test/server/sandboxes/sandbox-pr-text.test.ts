@@ -3,14 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import {
-    PR_TEXT_DIFF_MAX_CHARS,
-    buildSandboxPrTextPrompt,
-    fallbackSandboxPrTitle,
-    parseSandboxPrText,
-    readSandboxPrContext,
-    writeSandboxPrText,
-} from '../../../src/server/sandboxes/sandbox-pr-text';
+import { writeSandboxPrText } from '../../../src/server/sandboxes/sandbox-pr-text';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' });
@@ -37,44 +30,20 @@ function makeRepo() {
 const run = (args: string[], cwd: string) => Promise.resolve(git(cwd, ...args));
 
 describe('sandbox PR text', () => {
-    it('reads the commits, files and diff of the branch', async () => {
+    // The prompt, its limits and how the answer is read: coc-native's sandboxes goldens.
+    it('sends the commits, files, diff and request of the branch', async () => {
         const { repo, dir } = makeRepo();
         try {
-            const context = await readSandboxPrContext(run, repo as never, '  Make login faster  ');
-            expect(context.commits).toEqual([
-                { subject: 'Add login timing test', body: '' },
-                { subject: 'Speed up login checks', body: 'Cache the token lookup.' },
-            ]);
-            expect(context.files).toEqual(['M\ta.txt', 'A\tb.txt']);
-            expect(context.diff).toContain('+two');
-            expect(context.request).toBe('Make login faster');
+            const invoke = vi.fn(async (_prompt: string) => ({ success: true as const, response: 'Title' }));
+            await writeSandboxPrText(run, repo as never, { sandboxTitle: 'Thread', request: '  Make login faster  ', invoke });
+            const prompt = invoke.mock.calls[0][0];
+            expect(prompt).toContain('- Add login timing test\n- Speed up login checks\n  Cache the token lookup.\n');
+            expect(prompt).toContain('- M a.txt\n- A b.txt');
+            expect(prompt).toContain('+two');
+            expect(prompt).toContain('<request>\nMake login faster\n</request>');
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
-    });
-
-    it('builds a prompt with the request, commits, files and a capped diff', () => {
-        const prompt = buildSandboxPrTextPrompt({
-            repoName: 'app', commits: [{ subject: 'Fix it', body: '' }], files: ['M\ta.txt'], diff: 'x'.repeat(PR_TEXT_DIFF_MAX_CHARS + 10), request: 'Make login faster',
-        });
-        expect(prompt).toContain('"app"');
-        expect(prompt).toContain('<request>\nMake login faster\n</request>');
-        expect(prompt).toContain('- Fix it');
-        expect(prompt).toContain('- M a.txt');
-        expect(prompt).toContain('[diff truncated');
-    });
-
-    it('parses the title line and description, cleaning prefixes, quotes and fences', () => {
-        expect(parseSandboxPrText('Title: "Speed up login."\n\nCaches the token.\n\n- One')).toEqual({ title: 'Speed up login', body: 'Caches the token.\n\n- One' });
-        expect(parseSandboxPrText('```\n# Speed up login\n\nBody\n```')).toEqual({ title: 'Speed up login', body: 'Body' });
-        expect(parseSandboxPrText('Only a title')).toEqual({ title: 'Only a title' });
-        expect(parseSandboxPrText('   ')).toBeNull();
-        expect(parseSandboxPrText('x'.repeat(150))!.title.length).toBe(100);
-    });
-
-    it('falls back to the newest commit subject, then the sandbox title', () => {
-        expect(fallbackSandboxPrTitle({ commits: [{ subject: 'Newest', body: '' }, { subject: 'Old', body: '' }] }, 'Thread')).toBe('Newest');
-        expect(fallbackSandboxPrTitle({ commits: [] }, 'Thread')).toBe('Thread');
     });
 
     it('asks AI and falls back when it fails', async () => {
