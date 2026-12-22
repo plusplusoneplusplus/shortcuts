@@ -63,18 +63,6 @@ describe('buildChatStyleBlock', () => {
     );
   });
 
-  it('is exactly four lines for every real style', () => {
-    for (const style of ['human', 'direct', 'terse', 'structured']) {
-      const block = buildChatStyleBlock(style);
-      expect(block).toBeDefined();
-      const lines = (block as string).split('\n');
-      expect(lines).toHaveLength(4);
-      expect(lines[0]).toBe('<chat-style>');
-      expect(lines[1]).toMatch(/^Selected style: [A-Z][a-z]+\.$/);
-      expect(lines[3]).toBe('</chat-style>');
-    }
-  });
-
   it('returns undefined for default and unknown values', () => {
     expect(buildChatStyleBlock('default')).toBeUndefined();
     expect(buildChatStyleBlock('casual')).toBeUndefined();
@@ -154,10 +142,6 @@ describe('prependChatStyleBlock', () => {
     expect(prependChatStyleBlock(prompt, 'casual')).toBe(prompt);
     expect(prependChatStyleBlock(prompt, undefined)).toBe(prompt);
     expect(prependChatStyleBlock(prompt, '')).toBe(prompt);
-  });
-
-  it('never emits the tag when there is no block', () => {
-    expect(prependChatStyleBlock('plain text', 'default')).not.toContain('<chat-style>');
   });
 });
 

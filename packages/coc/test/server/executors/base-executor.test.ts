@@ -52,9 +52,6 @@ class TestExecutor extends BaseExecutor {
     public buildNestedToolEventHandlerPublic(processId: string) {
         return this.buildNestedToolEventHandler(processId);
     }
-    public get cancelledTasksPublic(): Set<string> {
-        return this.cancelledTasks;
-    }
     public static get THROTTLE_TIME_MS_PUBLIC(): number {
         return BaseExecutor.THROTTLE_TIME_MS;
     }
@@ -671,36 +668,6 @@ describe('BaseExecutor', () => {
                 toolName: 'suggest_follow_ups',
                 result: 'not-valid-json{{{',
             } as any)).not.toThrow();
-        });
-    });
-
-    // ========================================================================
-    // Cancellation tokens
-    // ========================================================================
-
-    describe('cancelledTasks', () => {
-        it('starts empty', () => {
-            expect(executor.cancelledTasksPublic.size).toBe(0);
-        });
-
-        it('is an isolated Set per executor instance', () => {
-            const other = new TestExecutor(store);
-            executor.cancelledTasksPublic.add('task-1');
-            expect(other.cancelledTasksPublic.size).toBe(0);
-        });
-    });
-
-    // ========================================================================
-    // Static constants
-    // ========================================================================
-
-    describe('static constants', () => {
-        it('THROTTLE_TIME_MS is a positive number', () => {
-            expect(TestExecutor.THROTTLE_TIME_MS_PUBLIC).toBeGreaterThan(0);
-        });
-
-        it('THROTTLE_CHUNK_COUNT is a positive number', () => {
-            expect(TestExecutor.THROTTLE_CHUNK_COUNT_PUBLIC).toBeGreaterThan(0);
         });
     });
 

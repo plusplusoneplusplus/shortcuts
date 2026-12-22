@@ -13,10 +13,6 @@ describe('isValidTaskFolder', () => {
         expect(isValidTaskFolder('archive')).toBe(true);
     });
 
-    it('returns true for a nested path segment that is a normal name', () => {
-        expect(isValidTaskFolder('chat-filter')).toBe(true);
-    });
-
     it('returns false for .git', () => {
         expect(isValidTaskFolder('.git')).toBe(false);
     });

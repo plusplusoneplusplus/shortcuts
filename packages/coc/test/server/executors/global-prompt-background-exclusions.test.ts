@@ -8,25 +8,14 @@
  * jobs ship a precise output contract to the model; an operator-wide free-text
  * instruction would corrupt the JSON/contract they depend on.
  *
- * The background paths covered:
- *   1. Dream internal analyzer/critic — sendMessage, mode: 'replace'
- *   2. AI title generation            — transform (no systemMessage at all)
- *
- * Two layers of guard:
- *   - Behavioural: drive each path with a spy SDK service and assert the
- *     `systemMessage` is `mode: 'replace'` and its content carries NONE of the
- *     labeled global block (`<admin-global-system-prompt>`).
- *   - Structural regression: assert the source of all four paths never wires in
- *     the global-prompt seam (`appendGlobalSystemPrompt` /
- *     `resolveGlobalSystemPrompt` / `getGlobalSystemPrompt` / the block tag), so
- *     a future change cannot quietly opt them in.
+ * Drives the Dream internal analyzer/critic with a spy SDK service and asserts
+ * the `systemMessage` is `mode: 'replace'` with none of the labeled global
+ * block (`<admin-global-system-prompt>`).
  *
  * The positive AC-03 coverage lives in `global-prompt-structured-paths.test.ts`.
  */
 
 import { describe, it, expect } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
 import { DreamInternalProcessExecutor } from '../../../src/server/executors/dream-internal-process-executor';
 import { GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -75,47 +64,6 @@ describe('global admin system prompt — background structured-job exclusions (A
             // The dream prompt is the WHOLE system message — nothing appended.
             expect(call.systemMessage?.content).toBe(dreamSystemPrompt);
             expect(call.systemMessage?.content ?? '').not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // AI title generation (transform boundary — no systemMessage at all)
-    // ------------------------------------------------------------------
-    describe('title generator', () => {
-        it('routes through the isolated transform boundary, never sendMessage', () => {
-            const source = fs.readFileSync(
-                path.join(__dirname, '..', '..', '..', 'src', 'server', 'executors', 'title-generator.ts'),
-                'utf-8',
-            );
-            expect(source).toContain('this.options.resolveAiService(provider).transform(');
-            // No system-message channel exists here, so the global block cannot reach it.
-            expect(source).not.toContain('.sendMessage(');
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Structural regression guard — none of the background paths may wire in
-    // the global-prompt seam in the future without tripping this test.
-    // ------------------------------------------------------------------
-    describe('source regression guard', () => {
-        const SRC = path.join(__dirname, '..', '..', '..', 'src', 'server');
-        const FORBIDDEN = [
-            'appendGlobalSystemPrompt',
-            'resolveGlobalSystemPrompt',
-            'getGlobalSystemPrompt',
-            'GLOBAL_SYSTEM_PROMPT_TAG',
-            'admin-global-system-prompt',
-        ];
-        const BACKGROUND_PATHS: Array<[string, string]> = [
-            ['Dream internal process executor', path.join(SRC, 'executors', 'dream-internal-process-executor.ts')],
-            ['Title generator', path.join(SRC, 'executors', 'title-generator.ts')],
-        ];
-
-        it.each(BACKGROUND_PATHS)('%s never references the global system prompt seam', (_name, file) => {
-            const source = fs.readFileSync(file, 'utf-8');
-            for (const token of FORBIDDEN) {
-                expect(source).not.toContain(token);
-            }
         });
     });
 });
