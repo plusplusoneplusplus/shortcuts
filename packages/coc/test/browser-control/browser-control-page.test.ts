@@ -133,9 +133,37 @@ describe('engine-neutral trusted CDP actions', () => {
             expect(send.mock.calls.some(([method]) => method.startsWith('Input.'))).toBe(false);
         }
         expect(send.mock.calls[0][1]).toMatchObject({
-            expression: expect.stringContaining("!active.matches('iframe,frame')"), contextId: 2,
+            expression: expect.stringContaining("!active?.matches('iframe,frame')"), contextId: 2,
         });
         expect(send.mock.calls[0][1]?.expression).not.toContain('.focus(');
+        page.dispose();
+    });
+
+    it('presses keys on the main page of an unfocused window, but not when a child frame would get them', async () => {
+        let listener!: BrowserCdpListener;
+        let childActive = false;
+        const send = vi.fn(async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
+            if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'root', loaderId: 'document' } } };
+            if (method === 'Runtime.enable') listener('Runtime.executionContextCreated', {
+                context: { id: 1, auxData: { frameId: 'root', isDefault: true } },
+            });
+            if (method === 'Runtime.evaluate' && String(params?.expression).includes('activeElement')) {
+                const page = { hasFocus: () => false, activeElement: { matches: () => childActive } };
+                return { result: { value: new Function('document', `return ${params!.expression}`)(page) } };
+            }
+            return method === 'Runtime.evaluate' ? { result: { value: true } } : {};
+        });
+        const page = new BrowserControlPage(createCdpBrowserControl({ cdp: send, onCdpEvent: callback => { listener = callback; return () => {}; } }), 'win32');
+        await page.configureFrames(true);
+        const root = page.frameMetadata().frames![0].id;
+        const keys = () => send.mock.calls.filter(([method]) => method === 'Input.dispatchKeyEvent').length;
+        await page.press('Escape');
+        expect(keys()).toBe(2);
+        await page.press('Escape', root);
+        expect(keys()).toBe(4);
+        childActive = true;
+        await expect(page.press('Escape', root)).rejects.toThrow('Browser frame focus unavailable');
+        expect(keys()).toBe(4);
         page.dispose();
     });
 
