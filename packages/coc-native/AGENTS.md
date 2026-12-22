@@ -101,12 +101,14 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `runLlmToolSync` runs a call to its end on the JavaScript thread, so a read-modify-write over synchronous stores stays atomic; `runLlmTool` may wait. A host error keeps its identity: unless the handler turns it into a result, the wrapper rethrows the original object.
 - `ask_user` answers a plan (post a card, close questions, or nobody can answer) and the `askUser.*` operations decide everything about answers; coc keeps the in-memory map of held questions, the event stream and the process store.
 - `rust/core/tests/fixtures/llm_tools/golden.json` records results and host calls of the TypeScript it replaced (`tests/llm_tools.rs`, `test/llm-tools-boundary.test.ts`).
+- `sandboxes` runs what coc does around a sandbox by operation name (`src/sandboxes.ts`: `runSandboxOp`, `runSandboxOpSync`): the pull requests on its record, their AI text, plugin snapshots, forwarded uploads, saved paths, simulator cleanup and thread run reports (`run_reports::Reporter` holds results between passes). Host operations work as in `llm_tools`; `src/native-host.ts` is the shared TypeScript side. `rust/core/tests/fixtures/sandboxes/golden.json` records the TypeScript it replaced.
 
 ### Notes sync
 
 - `notes_sync` holds the notes sync engine's decisions (`packages/coc/src/server/sync`): the mirror and union-merge planners, the reconcile and last-resolution markers in the mirror's `.git` (read collapses anything untrustworthy to `null`; write is `JSON.stringify(v, null, 2)` + newline through a temp file), the reconcile predicates, the tree reads, the merge write-back, the commit messages, the textual conflict merge, the AI prompt and answer checks, and every git command the mirror runs (`runSyncGit`, one operation per crossing, on `execGitAsync`'s route with 120 s and 10 MiB per command).
-- coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
-- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
+- `notes_sync::run` runs a whole sync in order (lock, mirror check, baseline, copy out, commit, pull, conflicts, push, copy back, or the first union merge) on a blocking worker. `runNotesSync` reads its steps: log lines, status changes, and prompts for the AI resolver. `files` does the mirror copy's I/O and `lock` the process lock.
+- coc keeps the timer and its backoff, the status object, the logger and the AI call.
+- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the planners and texts (the git cases replay a scripted runner); `sync_run/golden.json` holds whole syncs over real repositories (`tests/sync_run.rs`).
 
 ### Dreams
 
@@ -170,6 +172,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - After an uncertain admission (timeout, lost answer, server error) the message must tell the agent not to start the job again; only a client error proves nothing was admitted.
 - Writes to the store bypass coc's `DocumentCollection`, so the caller runs `noteDocumentsWritten()` after each one.
 - `rust/core/tests/fixtures/remote_servers/golden.json` pins the TypeScript it replaced (`tests/remote_servers.rs`, `test/remote-servers-boundary.test.ts`).
+
+### Server browser and thread messages
+
+- `server_browser` (`src/server-browser.ts`) finds the Chrome or Chromium to start, words why one stopped, and turns a viewer's input into its DevTools call. coc's `server/server-browser/` keeps the process, its pipes, the tabs and the viewers. Never suggest running Chromium without its sandbox.
+- `peer_channel/routing.rs` (`dialablePeers`, `routeThreadMessage` in `src/peer-channel.ts`) decides which servers get a link and where a thread's message from another server may go. It is an access rule: post only into a project whose thread the sender hosts, or into a sandbox chat hosted for the sender, and refuse the rest.
+- `rust/core/tests/fixtures/server_browser/golden.json` pins the TypeScript they replaced (`tests/server_browser.rs`, `test/server-browser-boundary.test.ts`).
 
 ### Workspace folders
 

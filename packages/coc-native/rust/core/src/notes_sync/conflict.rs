@@ -2,8 +2,8 @@
 //! the checks an AI answer must pass.
 //!
 //! Replaces the pure parts of `packages/coc/src/server/sync/sync-conflict.ts`.
-//! The AI call itself, the per-file fallback order (AI, then simple, then
-//! `--theirs`) and the logging stay in TypeScript, around these functions.
+//! The per-file fallback order (AI, then simple, then `--theirs`) is in
+//! [`super::run`]; the AI call itself stays in TypeScript.
 
 use crate::transcripts::turns::js_trim;
 

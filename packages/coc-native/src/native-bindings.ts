@@ -1676,6 +1676,15 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
+export declare class NativeThreadRunReporter {
+  constructor()
+  /** Hands one finished run to the chat that started the thread. */
+  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+  /** Posts the held results that are ready. */
+  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -1918,6 +1927,14 @@ export declare class RepoFiles {
    * a request that failed part way through.
    */
   replaceContent(query: string, replacement: string, files: Array<RepoReplaceFile>, options?: RepoReplaceOptions | undefined | null): Promise<RepoReplaceResult>
+}
+
+/** One running sync. Call `next` until it returns a `done` step. */
+export declare class SyncRun {
+  /** The next step, in order. Rejects if the sync ended without finishing. */
+  next(): Promise<SyncRunStep>
+  /** Answer the `resolve` step returned last. */
+  answer(answer: SyncRunAnswer): void
 }
 
 /**
@@ -3904,6 +3921,12 @@ export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array
  * excerpt. Never rejects: a failing run is skipped and named in `debug`.
  */
 export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
+
+/**
+ * Whether a file is an image, text, or opaque bytes. Without a MIME type the
+ * name decides.
+ */
+export declare function fileCategory(fileName: string, mimeType?: string | undefined | null): 'image' | 'text' | 'binary'
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -7624,6 +7647,9 @@ export declare function parseWslUncPath(p: string): WslUncPath | null
  */
 export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
+/** Runs one operation (`op` names it; see `peer_channel::routing::run`). */
+export declare function peerChannelRun(opJson: string): string
+
 export declare function pendingImageRules(): NativePendingImageRules
 
 export interface PendingMcpOAuth {
@@ -8778,6 +8804,15 @@ export declare function runLlmToolSync(tool: string, argsJson: string, contextJs
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
 
+/** Run one sandbox operation; the host function may answer later. */
+export declare function runSandboxOp(op: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one sandbox operation to its end on the calling thread; every host
+ * operation answers at once.
+ */
+export declare function runSandboxOpSync(op: string, argsJson: string, contextJson: string, host: (request: string) => string): string
+
 /** Required lifecycle helpers. JSON is the host's record transport, not executable code. */
 export declare function runtimeHelper(operation: string, argsJson: string): string
 
@@ -9035,6 +9070,9 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  * an inline image; `null` otherwise (and for unparseable JSON).
  */
 export declare function serializeToolResultWithImages(value: string): string | null
+
+/** Runs one operation (`op` names it; see `server_browser::run`). */
+export declare function serverBrowserRun(opJson: string): string
 
 /** A file of at most 1 MiB. The caller checks that the path is trusted. */
 export declare function serverFileRead(path: string): Promise<string>
@@ -9436,6 +9474,49 @@ export interface SyncResolvedFile {
 export interface SyncResolvedText {
   path: string
   text: string
+}
+
+/** The AI resolver's answer to a `resolve` step. */
+export interface SyncRunAnswer {
+  success: boolean
+  response?: string
+  error?: string
+  /** The call itself failed, with this error (`String(err)`). */
+  thrown?: string
+}
+
+/** What one sync works on. */
+export interface SyncRunOptions {
+  syncRepoDir: string
+  localDir: string
+  lockPath: string
+  gitRemote: string
+  /** This device's name, for the commit message. */
+  hostname: string
+  /** Whether the previous sync's push failed. */
+  pushPending: boolean
+  /** Whether `resolve` steps can be answered. */
+  hasAi: boolean
+}
+
+/** Start a sync on a blocking worker. */
+export declare function syncRunStart(options: SyncRunOptions): Promise<SyncRun>
+
+/** Something the sync tells or asks its caller. */
+export interface SyncRunStep {
+  /**
+   * `log`, `status`, `resolve` (answer it before asking for the next
+   * step) or `done`.
+   */
+  kind: string
+  /** `log`: `info`, `warn` or `error`. */
+  level?: string
+  /** `log`: the line. */
+  message?: string
+  /** `status`: the `SyncStatus` fields that changed, as JSON. */
+  status?: string
+  /** `resolve`: what to send to the AI resolver. */
+  prompt?: string
 }
 
 /** Every regular file under `dir`, `/`-keyed, ignored names skipped. */

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { BROWSER_STREAM_OFF, type BrowserPinsReport, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { BrowserStreamServer } from '../../../src/server/server-browser/browser-stream-server';
-import { findChromium } from '../../../src/server/server-browser/chromium-executable';
+import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
 import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-browser-runtime';
 import type { ServerBrowserTab } from '../../../src/server/server-browser/server-browser-tab';

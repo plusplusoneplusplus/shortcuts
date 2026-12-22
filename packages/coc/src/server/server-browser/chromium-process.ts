@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+import { chromiumExitMessage } from '@plusplusoneplusplus/coc-native';
 
 /** The first start on a busy Windows machine can take over 30 seconds. */
 const START_TIMEOUT_MS = 60_000;
@@ -11,7 +12,6 @@ const COMMAND_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 2000;
 /** How long what a dead Chromium printed may still arrive. Helper processes can hold its output open for much longer. */
 const LAST_OUTPUT_MS = 1000;
-const APPARMOR_HELP = 'https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md';
 
 export type CdpMessageListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
@@ -65,10 +65,8 @@ export class ChromiumProcess {
         // Writing to a dying process reports through `exit`; an unhandled stream error would take the server down.
         for (const stream of child.stdio) stream?.on('error', () => {});
         child.once('error', error => { this.exit(new Error(`Could not start Chromium: ${error.message}`)); this.clean(); });
-        const ended = (code: number | null, signal: NodeJS.Signals | null) => this.exit(new Error(this.sandboxBlocked
-            ? `The system on this server blocks the sandbox of ${options.executable}, so the browser cannot start. Ubuntu 23.10 and later do this to browsers without an AppArmor profile. `
-                + `Install Google Chrome, which has one, or add a profile for this browser: ${APPARMOR_HELP}`
-            : `Chromium stopped (${signal ?? `exit code ${code}`})${this.stderr.trim() ? `: ${this.stderr.trim()}` : ''}`));
+        const ended = (code: number | null, signal: NodeJS.Signals | null) => this.exit(new Error(chromiumExitMessage(
+            { executable: options.executable, sandboxBlocked: this.sandboxBlocked, stderr: this.stderr, code, signal })));
         child.once('close', ended);
         child.once('exit', (code, signal) => {
             setTimeout(ended, LAST_OUTPUT_MS, code, signal).unref();
