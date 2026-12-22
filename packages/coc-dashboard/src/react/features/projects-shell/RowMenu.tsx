@@ -38,7 +38,7 @@ export interface RowMenuButtonProps {
     trigger?: { content: React.ReactNode; className: string; label: string };
 }
 
-export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, revealClassName = 'group-hover:opacity-100', trigger }: RowMenuButtonProps) {
+export function RowMenuButton({ items, onSelect, name, placement = 'row', buttonTestId, menuTestId, itemTestIdPrefix, revealClassName = 'group-hover:opacity-100 group-hover:pointer-events-auto', trigger }: RowMenuButtonProps) {
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -96,9 +96,9 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
         <>
             <button ref={buttonRef} type="button" onClick={toggle} aria-label={trigger?.label ?? `More actions for ${name}`} aria-haspopup="menu" aria-expanded={open}
                 title={trigger ? trigger.label : 'More'} data-testid={buttonTestId}
-                className={trigger ? cn(trigger.className, open && 'bg-[#dcdcdc] dark:bg-[#3a3a3a]') : cn('flex items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
-                    placement === 'header' ? 'h-7 w-7 flex-none' : cn('absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:opacity-100', revealClassName),
-                    open ? 'bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : placement === 'row' && 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
+                className={trigger ? cn(trigger.className, open && 'bg-[#dcdcdc] dark:bg-[#3a3a3a]') : cn('pointer-events-auto flex items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                    placement === 'header' ? 'h-7 w-7 flex-none' : cn('absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9', revealClassName),
+                    open ? 'pointer-events-auto bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : placement === 'row' && '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0')}>
                 {trigger ? trigger.content : <svg aria-hidden="true" width={placement === 'header' ? 16 : 14} height={placement === 'header' ? 16 : 14} viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>}
             </button>
             {open && (

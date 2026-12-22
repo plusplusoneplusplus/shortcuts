@@ -43,6 +43,7 @@ for (const width of [1440, 375]) {
             await expect(environment).toBeVisible();
             await expect(page.getByTestId('projects-pinned-file').getByRole('button', { name: 'work-queue.md' })).toBeFocused();
             const popupReady = page.waitForEvent('popup');
+            await environment.getByTestId('projects-file-row').hover();
             await environment.getByTestId('projects-file-menu').click();
             await page.getByTestId('projects-file-menu-open-browser').click();
             const popup = await popupReady;

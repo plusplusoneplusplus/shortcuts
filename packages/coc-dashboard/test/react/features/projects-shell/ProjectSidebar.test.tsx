@@ -57,6 +57,19 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
     });
 
+    it('hides sidebar pins on touch and makes hidden desktop pins non-interactive', () => {
+        renderSidebar();
+        const pin = screen.getAllByTestId('projects-pin-toggle')[0];
+        expect(pin).toHaveClass('[@media(pointer:coarse)]:hidden', 'pointer-events-none', 'opacity-0', 'group-hover:pointer-events-auto', 'focus-visible:pointer-events-auto');
+        expect(screen.getAllByTestId('projects-project-row')[0]).not.toHaveClass('[@media(pointer:coarse)]:pr-12');
+        expect(screen.getAllByTestId('projects-recent-row')[0]).not.toHaveClass('[@media(pointer:coarse)]:pr-12');
+    });
+
+    it('reserves touch space for project row menus', () => {
+        renderSidebar({ onProjectAction: vi.fn() });
+        expect(screen.getAllByTestId('projects-project-row')[0]).toHaveClass('[@media(hover:none)]:pr-12', '[@media(pointer:coarse)]:pr-12');
+    });
+
     it('shows a connection dot on remote server headings only', () => {
         renderSidebar();
         const sectionEls = screen.getAllByTestId('projects-section');
