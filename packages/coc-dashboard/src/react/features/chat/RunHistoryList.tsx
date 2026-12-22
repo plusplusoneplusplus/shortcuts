@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
+import { getCocClientFor } from '../../api/cocClient';
 import { formatRelativeTime } from '../../utils/format';
 import type { RunRecord } from '../schedules/scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { startLiveRead } from '../../api/liveRead';
+import { chatHash } from '../projects-shell/projectsModel';
 
 export const HISTORY_PAGE_SIZE = 20;
 
@@ -29,13 +31,16 @@ interface RunHistoryListProps {
     runs: RunRecord[];
     scheduleId: string;
     wsId: string;
+    baseUrl?: string;
+    selectionId?: string;
     onRunNow: (scheduleId: string) => void;
     isRunning: boolean;
 }
 
-export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, isRunning }: RunHistoryListProps) {
+export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, selectionId, onRunNow, isRunning }: RunHistoryListProps) {
     // Schedule run history loads from the selected clone's server.
-    const cloneClient = useCocClient(wsId);
+    const workspaceClient = useCocClient(wsId);
+    const cloneClient = baseUrl ? getCocClientFor(baseUrl) : workspaceClient;
     const [showOutputId, setShowOutputId] = useState<string | null>(null);
     const [history, setHistory] = useState<RunRecord[]>(initialRuns);
     const [historyPage, setHistoryPage] = useState(1);
@@ -102,7 +107,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                         const hasOutput = !!(run.stdout || run.stderr);
                         return (
                             <div key={run.id} className="text-[11px] text-[#616161] dark:text-[#999] border-b border-[#eaeef2] dark:border-[#3c3c3c] last:border-b-0" data-testid={`run-row-${run.id}`}>
-                                <div className="flex items-start gap-3 px-4 py-2">
+                                <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2">
                                     {/* Status icon */}
                                     <span className="flex-shrink-0 text-center w-3 mt-[3px]" aria-label={`Run status: ${run.status}`}>
                                         {run.status === 'completed' || run.status === 'success'
@@ -114,7 +119,10 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                                     : <span className="inline-block w-2 h-2 rounded-full bg-[#9a6700] dark:bg-amber-300" />}
                                     </span>
                                     <span className="min-w-0 flex-1 leading-tight" title={run.startedAt}>
-                                        <span className="block text-[12px] text-[#1f2328] dark:text-[#cccccc]">{formatRelativeTime(run.startedAt)} · <span className="text-[#656d76] dark:text-[#848484]" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span></span>
+                                        <span className="block text-[12px] text-[#1f2328] dark:text-[#cccccc]">
+                                            {formatRelativeTime(run.startedAt)} · <span className="text-[#656d76] dark:text-[#848484]" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span>
+                                            <span className="ml-2 text-[#656d76] dark:text-[#848484]" data-testid={`run-status-${run.id}`}>{run.status}</span>
+                                        </span>
                                         <span className="block mt-0.5 truncate" title={run.summary}>
                                             <span
                                                 className="inline-block text-[10px] px-1.5 py-px mr-1.5 rounded-full bg-[#eaeef2] dark:bg-[#2a2a2a] text-[#1f2328] dark:text-[#cccccc] leading-4"
@@ -153,20 +161,18 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                             </button>
                                         ) : null}
                                     </span>
-                                    {/* Activity link */}
+                                    {/* Chat link */}
                                     <span className="flex justify-center flex-shrink-0 mt-[1px] w-4">
                                         {run.processId ? (
-                                            <button
+                                            <a
                                                 className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:text-[#4a3bcc] leading-none"
-                                                title="Go to activity"
-                                                aria-label="Go to activity"
-                                                data-testid={`activity-link-${run.id}`}
-                                                onClick={() => {
-                                                    location.hash = '#repos/' + encodeURIComponent(wsId) + '/activity/' + encodeURIComponent(run.processId!);
-                                                }}
+                                                title="Open run chat"
+                                                aria-label="Open run chat"
+                                                data-testid={`run-chat-link-${run.id}`}
+                                                href={chatHash(selectionId ?? wsId, run.processId)}
                                             >
                                                 ↗
-                                            </button>
+                                            </a>
                                         ) : null}
                                     </span>
                                 </div>

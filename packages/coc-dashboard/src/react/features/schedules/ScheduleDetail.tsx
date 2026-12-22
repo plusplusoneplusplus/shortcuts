@@ -11,6 +11,8 @@ import { useState, useCallback, useMemo } from 'react';
 export interface ScheduleDetailProps {
     schedule: Schedule;
     workspaceId: string;
+    baseUrl?: string;
+    selectionId?: string;
     history: RunRecord[];
     editingId: string | null;
     onRunNow: (scheduleId: string) => void;
@@ -128,8 +130,10 @@ function HeaderIcon({ schedule }: { schedule: Schedule }) {
     return <PromptIcon className={className} />;
 }
 
-export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
-    const targetBasename = schedule.target.split(/[/\\]/).pop() ?? schedule.target;
+export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
+    const targetBasename = schedule.targetType === 'script' || schedule.params?.pipeline
+        ? schedule.target.split(/[/\\]/).pop() ?? schedule.target
+        : schedule.target;
     const paramEntries = Object.entries(schedule.params ?? {});
     const [showCommitReminder, setShowCommitReminder] = useState(false);
 
@@ -151,6 +155,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
             {editingId === schedule.id ? (
                 <ScheduleForm
                     workspaceId={workspaceId}
+                    baseUrl={baseUrl}
                     mode="edit"
                     scheduleId={schedule.id}
                     initialValues={scheduleFormValues(schedule)}
@@ -308,7 +313,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
 
                     {/* ── Body cards ─────────────────────────────────────── */}
                     <div className="px-5 py-5 flex flex-col gap-4 bg-[#f6f8fa] dark:bg-[#181818]">
-                        <ScheduleTriggersCard schedule={schedule} workspaceId={workspaceId} onChanged={onSaved} />
+                        <ScheduleTriggersCard schedule={schedule} workspaceId={workspaceId} baseUrl={baseUrl} onChanged={onSaved} />
 
                         {/* Configuration card */}
                         <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden">
@@ -320,7 +325,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Target</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
                                         <span
-                                            className="font-medium block"
+                                            className="font-medium block whitespace-pre-wrap break-words"
                                             title={schedule.target}
                                             data-testid="target-basename"
                                         >
@@ -393,6 +398,8 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                 runs={history}
                                 scheduleId={schedule.id}
                                 wsId={workspaceId}
+                                baseUrl={baseUrl}
+                                selectionId={selectionId}
                                 onRunNow={onRunNow}
                                 isRunning={schedule.isRunning}
                             />

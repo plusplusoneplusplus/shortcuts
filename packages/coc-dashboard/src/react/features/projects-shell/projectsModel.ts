@@ -447,7 +447,7 @@ export type ShellRoute =
     | { kind: 'projects' }
     /** `open`: the artifact shown beside the list (`#artifacts/<workspaceId>/<artifactId>`). */
     | { kind: 'artifacts'; open?: ArtifactRef }
-    | { kind: 'scheduled' }
+    | { kind: 'scheduled'; open?: { selectionId: string; scheduleId: string } }
     | { kind: 'search' }
     | { kind: 'messages'; chatId: string | null }
     | { kind: 'project'; selectionId: string }
@@ -472,7 +472,11 @@ export function parseShellRoute(hash: string): ShellRoute {
             ? { kind: 'artifacts', open: { selectionId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
             : { kind: 'artifacts' };
     }
-    if (segments[0] === 'scheduled') {return { kind: 'scheduled' };}
+    if (segments[0] === 'scheduled') {
+        return segments[1] && segments[2]
+            ? { kind: 'scheduled', open: { selectionId: decodeSegment(segments[1]), scheduleId: decodeSegment(segments[2]) } }
+            : { kind: 'scheduled' };
+    }
     if (segments[0] === 'search') {return { kind: 'search' };}
     if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decodeSegment(segments[1]) : null };}
     if (segments[0] !== 'repos' || !segments[1]) {return { kind: 'home' };}
@@ -638,6 +642,10 @@ export function artifactHash(selectionId: string, artifactId: string): string {
     return `${ARTIFACTS_HASH}/${encodeSegment(selectionId)}/${encodeSegment(artifactId)}`;
 }
 export const SCHEDULED_HASH = '#scheduled';
+/** One schedule open on the Scheduled page, so Back returns to the list and reloads reopen it. */
+export function scheduleHash(selectionId: string, scheduleId: string): string {
+    return `${SCHEDULED_HASH}/${encodeSegment(selectionId)}/${encodeSegment(scheduleId)}`;
+}
 export const SEARCH_HASH = '#search';
 export const MESSAGES_HASH = '#messages';
 /** One Teams chat in the Messages view. */
