@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRalphSubmitResult } from '../../../../src/server/ralph/portable';
+import { parseRalphSubmitResult } from '@plusplusoneplusplus/coc-native';
 
 function wrapSubmit(json: string): string {
     return `All done.\n\nRALPH_SUBMIT_RESULT\n\`\`\`json\n${json}\n\`\`\``;

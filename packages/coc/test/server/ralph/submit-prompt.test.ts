@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRalphSubmitPrompt, type BuildRalphSubmitPromptInput } from '../../../../src/server/ralph/portable';
+import { buildRalphSubmitPrompt, type BuildRalphSubmitPromptInput } from '@plusplusoneplusplus/coc-native';
 
 const BASE_INPUT: BuildRalphSubmitPromptInput = {
     originalGoal: 'Add a submit-pr button to the Ralph pane.',

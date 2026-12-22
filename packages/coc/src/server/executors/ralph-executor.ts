@@ -37,7 +37,7 @@ import { ChatBaseExecutor } from './chat-base-executor';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { getRalphTaskKind } from '../ralph/task-kind';
-import { buildRalphIterationPrompt } from '../ralph/portable';
+import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
 import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
 
 // ============================================================================

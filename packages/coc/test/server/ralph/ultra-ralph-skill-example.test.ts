@@ -7,15 +7,15 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { extractSkillSection } from '@plusplusoneplusplus/coc-native';
-import { parseRalphNeedsInput } from '../../../../src/server/ralph/portable';
+import { parseNeedsInputRequest } from './helpers/native-ralph-probes';
 
-const SKILL_FILE = path.resolve(__dirname, '../../../../../forge/resources/bundled-skills/ultra-ralph/SKILL.md');
+const SKILL_FILE = path.resolve(__dirname, '../../../../forge/resources/bundled-skills/ultra-ralph/SKILL.md');
 
 describe('ultra-ralph bundled skill needs-input example', () => {
     it('is accepted by the runtime parser', () => {
         const execution = extractSkillSection(fs.readFileSync(SKILL_FILE, 'utf8'), 'execution');
         const example = execution.match(/RALPH_NEEDS_INPUT\r?\n```json\r?\n[\s\S]*?\r?\n```/);
         expect(example).toBeTruthy();
-        expect(parseRalphNeedsInput(example![0]).status).toBe('ok');
+        expect(parseNeedsInputRequest(example![0])).toBeDefined();
     });
 });

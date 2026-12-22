@@ -2,11 +2,11 @@ import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-
 import { describe, expect, it } from 'vitest';
 import {
     buildRalphIterationPrompt,
-    formatHumanAnswersBlock,
     formatHumanInputSection,
     parseProgressSections,
-} from '../../../../src/server/ralph/portable';
-import type { RalphHumanInput } from '../../../../src/server/ralph/portable';
+    type RalphHumanInput,
+} from '@plusplusoneplusplus/coc-native';
+import { formatHumanAnswersBlock } from './helpers/native-ralph-probes';
 
 const input: RalphHumanInput = {
     iteration: 3,
