@@ -28,6 +28,8 @@ import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService, type MessagingServiceDeps } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
+import { registerPeerService } from './peer-service';
+import type { PeerChannel } from '../peers/peer-channel';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
 import { createRemoteServerMethods } from './remote-server-service';
@@ -63,6 +65,8 @@ export interface RpcServerContext {
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
     /** Change signals for the watch streams and the `changes` target; without it they re-list on a timer. */
     changes?: ChangeFeed;
+    /** The server-to-server event channel; absent leaves PeerService unimplemented. */
+    peers?: PeerChannel;
     /** Repo file watching for the `files` Watch target; absent leaves it unimplemented. */
     files?: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>;
     deps: RpcRouteDeps;
@@ -144,6 +148,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
+
+    if (ctx.peers) registerPeerService(router, ctx.peers);
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 

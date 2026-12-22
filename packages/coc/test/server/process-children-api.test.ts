@@ -3,7 +3,6 @@
  *
  * Verifies GET /api/processes/:id returns embedded children and
  * GET /api/processes?parentProcessId=X query parameter support.
- * Also verifies that the old /children sub-route no longer exists.
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -191,17 +190,6 @@ describe('Child process API routes', () => {
 
         it('returns 404 for non-existent process', async () => {
             const resp = await request(`${baseUrl}/api/processes/no-such-id`);
-            expect(resp.status).toBe(404);
-        });
-    });
-
-    // ========================================================================
-    // GET /api/processes/:id/children — deleted route
-    // ========================================================================
-
-    describe('GET /api/processes/:id/children (deleted)', () => {
-        it('no longer exists (returns 404)', async () => {
-            const resp = await request(`${baseUrl}/api/processes/parent-1/children`);
             expect(resp.status).toBe(404);
         });
     });

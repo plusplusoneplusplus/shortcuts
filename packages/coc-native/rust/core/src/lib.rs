@@ -42,6 +42,7 @@ pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;
 pub mod notes_sync;
+pub mod peer_channel;
 pub mod process_tree;
 pub mod providers;
 pub mod pty;

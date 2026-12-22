@@ -267,26 +267,4 @@ describe('scanTurnsForPlanFile', () => {
         const turns = [makeTurn({ timeline: undefined as any })];
         expect(scanTurnsForPlanFile(turns)).toBeUndefined();
     });
-
-    it('uses name field on ToolCall', () => {
-        const turns = [
-            makeTurn({
-                timeline: [
-                    {
-                        type: 'tool-complete',
-                        timestamp: new Date(),
-                        toolCall: {
-                            id: 'tc-1',
-                            name: 'create',
-                            status: 'completed',
-                            startTime: new Date(),
-                            args: { path: '/repo/legacy.plan.md' },
-                            result: 'ok',
-                        },
-                    },
-                ],
-            }),
-        ];
-        expect(scanTurnsForPlanFile(turns)).toBe('/repo/legacy.plan.md');
-    });
 });

@@ -62,7 +62,7 @@ import { ServerBrowser } from './server-browser/server-browser';
 import { BrowserStreamServer } from './server-browser/browser-stream-server';
 import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
-import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
@@ -102,7 +102,9 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
-import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
+import { PeerChannel } from './peers/peer-channel';
+import { startPeerLinks } from './peers/peer-links';
+import { startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
@@ -296,6 +298,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
+    // Typed events to and from other CoC servers (rust: peer_channel).
+    const peerChannel = new PeerChannel(serverIdentity, dataDir);
 
     // Resolve the default WSL distro before anything normalizes a path into a
     // workspace identity. The lookup spawns `wsl.exe`, so it has to happen once,
@@ -926,7 +930,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
@@ -1035,6 +1039,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
+        peers: peerChannel,
         store,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1141,10 +1146,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // A chat in one of this server's sandboxes is a project sandbox thread.
         if (workspaceId && isSandboxWorkspaceId(workspaceId) && message.type.startsWith('process-')) changeFeed.notify('sandboxes');
     });
-    // Remote servers' chat changes reach dashboards as `sandboxes` signals.
-    const remoteChangeRelay = new RemoteChangeRelay({ servers: () => remoteServerRuntime.list(), feed: changeFeed, scheduler: backgroundScheduler });
-    remoteChangeRelay.start();
-    server.on('close', () => remoteChangeRelay.stop());
+    // Changes to chats in sandboxes hosted for other servers are pushed to
+    // those servers; theirs reach this server's dashboards and thread reports
+    // the same way (see routes: registerSandboxChanges).
+    const stopSandboxSignals = startSandboxChangeSignals({
+        feed: changeFeed,
+        channel: peerChannel,
+        hostedFor: workspaceId => {
+            if (!isSandboxWorkspaceId(workspaceId)) return undefined;
+            const record = readSandboxRecordByWorkspace(store, workspaceId);
+            return record && !record.local ? record.origin?.server : undefined;
+        },
+    });
+    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
+    server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);

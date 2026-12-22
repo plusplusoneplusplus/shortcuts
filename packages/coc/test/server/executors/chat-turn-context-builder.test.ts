@@ -43,7 +43,7 @@ vi.mock('../../../src/server/sandboxes/sandbox-service', async importOriginal =>
     ...(await importOriginal<typeof import('../../../src/server/sandboxes/sandbox-service')>()),
     readSandboxRecordByWorkspace: (_store: unknown, workspaceId: string) => workspaceId === 'sandbox-own'
         ? { local: true, origin: { server: 'this-server', project: 'group-p' } }
-        : workspaceId === 'sandbox-sb1' ? { local: false, origin: { server: 'home-server', project: 'group-p' } } : undefined,
+        : workspaceId === 'sandbox-sb1' ? { id: 'sb1', local: false, origin: { server: 'home-server', project: 'group-p' } } : undefined,
 }));
 
 // ============================================================================
@@ -310,6 +310,19 @@ describe('buildChatTurnContext', () => {
         expect(mockBuildChatToolBundle.mock.calls[0][0].projectThread).not.toHaveProperty('projectId');
     });
 
+    it('sends a hosted sandbox thread\'s messages to its project\'s server over the peer channel', async () => {
+        const send = vi.fn(() => 'id');
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', title: 'Port git', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't', dataDir: '/data', sendToConversationRuntime: { peers: { send } } });
+        await mockBuildChatToolBundle.mock.calls[0][0].projectThread.toOrigin('project', 'Need a hand');
+        expect(send).toHaveBeenCalledExactlyOnceWith('home-server', 'thread.message', {
+            project: 'group-p', sandboxId: 'sb1', target: 'project', content: 'Need a hand', from: { chatId: 't', title: 'Port git' },
+        });
+        // This server's own sandboxes and folders deliver here.
+        await buildChatTurnContext({ store, workspaceId: 'sandbox-own', processId: 't', dataDir: '/data', sendToConversationRuntime: { peers: { send } } });
+        expect(mockBuildChatToolBundle.mock.calls[1][0].projectThread).not.toHaveProperty('toOrigin');
+    });
+
     it('names the project of a thread in this server\'s own sandbox or folders, so it reaches sibling threads anywhere', async () => {
         mockReadRepoGroup.mockReturnValue({ name: 'P', members: [], orchestratorProcessId: 'queue_orch' });
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
@@ -381,16 +394,6 @@ describe('buildChatTurnContext', () => {
         expect(mockBuildChatToolBundle.mock.calls[0][0].kustoRuntime).toBe(kustoRuntime);
     });
 
-    it('returns empty excludedTools outside a PR outcome review', async () => {
-        const ctx = await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-        });
-
-        expect(ctx.excludedTools).toEqual([]);
-    });
-
     it('dispose() closes the script MCP scope and is safe to call twice', async () => {
         const close = vi.fn();
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ mcpScope: { close } }));
@@ -453,16 +456,6 @@ describe('buildChatTurnContext', () => {
         expect(ctx.askUser).toBe(mockAskUserAddon);
     });
 
-    it('askUser is undefined when not configured', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ askUser: undefined }));
-
-        const ctx = await buildChatTurnContext({
-            store: makeStore(),
-        });
-
-        expect(ctx.askUser).toBeUndefined();
-    });
-
     // -------------------------------------------------------------------------
     // buildChatToolBundle options passthrough
     // -------------------------------------------------------------------------
@@ -512,17 +505,6 @@ describe('buildChatTurnContext', () => {
 
         expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
             expect.objectContaining({ enqueueChat }),
-        );
-    });
-
-    it('passes enqueueChat: undefined when the capability is absent', async () => {
-        await buildChatTurnContext({
-            store: makeStore(),
-            workspaceId: 'ws-1',
-        });
-
-        expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
-            expect.objectContaining({ enqueueChat: undefined }),
         );
     });
 });

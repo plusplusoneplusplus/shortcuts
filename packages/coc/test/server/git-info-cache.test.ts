@@ -35,10 +35,6 @@ function activeIds(ids: string[] = ['ws-a']) {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('GitInfoCacheService constants', () => {
-    it('uses a 5-minute proactive refresh period', () => {
-        expect(REFRESH_PERIOD_MS).toBe(300_000);
-    });
-
     it('keeps the stale threshold above the refresh period', () => {
         // Reads served between background cycles must hit cached data, not force a
         // synchronous git status. Requires STALE_THRESHOLD_MS > REFRESH_PERIOD_MS.

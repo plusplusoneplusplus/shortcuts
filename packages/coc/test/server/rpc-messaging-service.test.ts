@@ -89,7 +89,11 @@ class FakeClient {
         this.check();
         return { items: [msg(chatId, '1', `8:orgid:${ME}`, 'mine'), msg(chatId, '2', '8:orgid:alex', 'yours', { modifiedAt: '2026-12-13T07:05:00Z' })], rawCount: 2 };
     }
-    async send(chatId: string, content: unknown, root?: string) { this.check(); this.sent.push([chatId, content, root]); return '99'; }
+    extras: unknown[] = [];
+    async send(chatId: string, content: unknown, root?: string, _signal?: AbortSignal, extras?: unknown) {
+        this.check(); this.sent.push([chatId, content, root]); this.extras.push(extras); return '99';
+    }
+    async downloadImage(attachmentId: string) { this.calls.push(`image ${attachmentId}`); return Buffer.from([0xff, 0xd8, 0xff, 0xe0]); }
     async edit() { this.calls.push('edit'); }
     async delete() { this.calls.push('delete'); }
     async react() { this.calls.push('react'); }
@@ -198,7 +202,7 @@ describe('Connect RPC: MessagingService', () => {
         expect(messages.map(m => [m.id, m.fromMe, m.editedAt !== undefined])).toEqual([['1', true, false], ['2', false, true]]);
         const sent = await client().sendChatMessage({ conversationId: '19:x@thread.v2', text: '<b>hi</b>', html: true, threadRootId: '5' });
         expect(sent.messageId).toBe('99');
-        expect(clients[0].sent).toEqual([['19:x@thread.v2', { text: '<b>hi</b>', html: true }, '5']]);
+        expect(clients[0].sent).toEqual([['19:x@thread.v2', { text: '<b>hi</b>', html: true, mentions: [] }, '5']]);
         await client().editChatMessage({ conversationId: 'c', messageId: '1', text: 'x' });
         await client().deleteChatMessage({ conversationId: 'c', messageId: '1' });
         await client().setReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
@@ -206,6 +210,34 @@ describe('Connect RPC: MessagingService', () => {
         await client().updateConversation({ conversationId: 'c', readMessageId: '2', updateMask: { paths: ['read_message_id'] } });
         expect(clients[0].calls).toEqual(['edit', 'delete', 'react', 'typing', 'markRead c 2']);
         await expect(client().sendChatMessage({ conversationId: 'c', text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('sends mentions, a quote and images, and reads inline images', async () => {
+        await start();
+        await client().getMessagingStatus({});
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+        await client().sendChatMessage({
+            conversationId: 'c', text: '', mentions: [{ userId: 'alex', displayName: 'Alex' }],
+            quote: { messageId: '7', senderId: 'alex', senderName: 'Alex', preview: 'the plan' },
+            images: [{ data: png, filename: 'chart.png', mimeType: 'image/png' }],
+        });
+        expect(clients[0].sent[0]).toEqual(['c', { text: '', html: false, mentions: [{ userId: 'alex', displayName: 'Alex' }] }, undefined]);
+        expect(clients[0].extras[0]).toEqual({
+            quote: { messageId: '7', authorId: 'alex', authorName: 'Alex', preview: 'the plan' },
+            images: [{ data: Buffer.from(png), filename: 'chart.png', mimeType: 'image/png' }],
+        });
+        await expect(client().sendChatMessage({ conversationId: 'c', text: 'x', threadRootId: '5', quote: { messageId: '7' } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().sendChatMessage({
+            conversationId: 'c', text: 'x', images: Array.from({ length: 11 }, () => ({ data: png, mimeType: 'image/png' })),
+        })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().sendChatMessage({ conversationId: 'c', text: 'x', mentions: [{ userId: 'alex' }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const image = await client().getChatImage({ conversationId: 'c', attachmentId: 'ams/x/y' });
+        expect(image.mimeType).toBe('image/jpeg');
+        expect([...image.data]).toEqual([0xff, 0xd8, 0xff, 0xe0]);
+        expect(clients[0].calls).toContain('image ams/x/y');
+        expect(clients[0].sent).toHaveLength(1);
     });
 
     it('maps Teams errors, says when a write may have been delivered, and reports signed out', async () => {

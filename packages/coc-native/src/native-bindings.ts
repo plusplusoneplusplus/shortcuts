@@ -781,6 +781,42 @@ export declare class NativeMcpConfigCache {
   clear(): void
 }
 
+/** This server's end of the event channel. */
+export declare class NativePeerChannel {
+  /**
+   * Open the channel's store at `path` (`null` keeps it in memory) and
+   * start it. `onEvent` gets every received event; `onGivenUp` gets
+   * events this server stopped trying to deliver.
+   */
+  constructor(path: string | undefined | null, identity: string, onEvent: (arg: NativePeerInbound) => void, onGivenUp: (arg: Array<NativeDeadPeerEvent>) => void)
+  /**
+   * Answer received event `token`: handled with an optional `result`, or
+   * failed with `error` (it is sent again later).
+   */
+  complete(token: number, result?: string | undefined | null, error?: string | undefined | null): void
+  /** Queue an event for `peer`; returns its id. */
+  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null): string
+  /**
+   * Send one event straight to a dialed peer and resolve with its
+   * handler's result (`null` when it gave none).
+   */
+  request(peer: string, eventType: string, payloadJson: string, timeoutMs: number): Promise<string | null>
+  /** The peers this server can dial. */
+  setPeers(peers: Array<NativePeer>): void
+  /** Events queued for `peer` after `afterSeq`, oldest first. */
+  pending(peer: string, afterSeq: number, limit: number): Array<NativePeerEvent>
+  ack(peer: string, upToSeq: number): void
+  /** Whether `sender`'s event `id` was handled here, with its result. */
+  seen(sender: string, id: string): NativeSeenPeerEvent | null
+  markSeen(sender: string, id: string, result?: string | undefined | null): void
+  /** Events given up on, newest first. */
+  dead(limit: number): Array<NativeDeadPeerEvent>
+  /** Give up on expired events now. */
+  expire(): Array<NativeDeadPeerEvent>
+  status(): Array<NativePeerLink>
+  close(): void
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -5063,6 +5099,14 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
+export interface NativeDeadPeerEvent {
+  peer: string
+  id: string
+  type: string
+  createdAt: string
+  reason: string
+}
+
 /**
  * What the server knows when a follow-up message arrives for a chat; see
  * `FollowUpFacts` in coc-api-core for each field.
@@ -5165,6 +5209,36 @@ export interface NativePageWindow {
   end: number
   /** The token of the next page; empty on the last page. */
   nextPageToken: string
+}
+
+export interface NativePeer {
+  identity: string
+  url: string
+}
+
+export interface NativePeerEvent {
+  id: string
+  type: string
+  payloadJson: string
+  from: string
+  createdAt: string
+  seq: number
+}
+
+/** A received event for JS to handle; answer with `complete(token, ...)`. */
+export interface NativePeerInbound {
+  token: number
+  /** The peer it came from (the link's identity). */
+  sender: string
+  event: NativePeerEvent
+}
+
+export interface NativePeerLink {
+  peer: string
+  url: string
+  connected: boolean
+  supported: boolean
+  lastError?: string
 }
 
 export interface NativePendingAskUserCount {
@@ -5540,6 +5614,10 @@ export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
   seenAt?: string
+}
+
+export interface NativeSeenPeerEvent {
+  result?: string
 }
 
 export interface NativeSqliteReadStats {

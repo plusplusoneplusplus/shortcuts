@@ -2,10 +2,10 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
+    ChatAttachmentSchema, ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
     MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema,
     WatchMessagesResponseSchema,
-    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
+    type ChatAttachment, type ChatMention, type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
@@ -65,7 +65,31 @@ function teamsMessage(deps: MessagingServiceDeps, m: TeamsIc3Message): ChatMessa
         html: m.untrustedHtml ?? '',
         truncated: m.textTruncated || m.htmlTruncated,
         mentionUserIds: m.mentionedUserIds ?? [],
+        replyToId: m.quotedMessageId ?? '',
+        attachments: m.attachments.map(a => attachment(a.attachmentId, a.kind, a.name, a.url)),
     });
+}
+
+function attachment(id: string | undefined, kind: string, name: string | undefined, link: string | undefined): ChatAttachment {
+    return create(ChatAttachmentSchema, { id: id ?? '', kind, name: name ?? '', link: link ?? '' });
+}
+
+/** Inline images a send may carry, and the largest one. */
+const MAX_IMAGES = 10;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function mentionsOf(mentions: ChatMention[]): { userId: string; displayName: string }[] {
+    return mentions.map(m => ({ userId: required(m.userId, 'mentions.user_id'), displayName: required(m.displayName, 'mentions.display_name') }));
+}
+
+/** The image type the bytes start with, or '' when none Teams shows inline. */
+export function imageType(data: Uint8Array): string {
+    const starts = (...bytes: number[]) => bytes.every((b, i) => data[i] === b);
+    if (starts(0x89, 0x50, 0x4e, 0x47)) {return 'image/png';}
+    if (starts(0xff, 0xd8, 0xff)) {return 'image/jpeg';}
+    if (starts(0x47, 0x49, 0x46, 0x38)) {return 'image/gif';}
+    if (starts(0x52, 0x49, 0x46, 0x46) && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50) {return 'image/webp';}
+    return '';
 }
 
 function teamsWatchEvent(
@@ -233,6 +257,8 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         deleted: m.deleted,
         text: m.text,
         html: m.html ?? '',
+        replyToId: m.replyTo ?? '',
+        attachments: m.attachments.map(a => attachment(a.id, a.kind, a.name, a.link)),
     });
     const storedConversation = (c: StoredConversation, chatId: string): Conversation => create(ConversationSchema, {
         id: chatId,
@@ -310,15 +336,36 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         }),
         sendChatMessage: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
-            const text = required(req.text, 'text');
-            const messageId = await deps.call(client => client.send(chatId, { text, html: req.html }, req.threadRootId || undefined));
+            if (req.images.length > MAX_IMAGES) {throw new ConnectError(`at most ${MAX_IMAGES} images`, Code.InvalidArgument);}
+            const images = req.images.map(image => {
+                if (image.data.length === 0 || image.data.length > MAX_IMAGE_BYTES) {
+                    throw new ConnectError('each image must be 1 byte to 10 MB', Code.InvalidArgument);
+                }
+                return { data: Buffer.from(image.data), filename: image.filename || 'image', mimeType: image.mimeType };
+            });
+            const text = images.length > 0 ? req.text : required(req.text, 'text');
+            if (req.quote && req.threadRootId) {throw new ConnectError('quote is for chats, not threads', Code.InvalidArgument);}
+            const quote = req.quote ? {
+                messageId: required(req.quote.messageId, 'quote.message_id'),
+                authorId: req.quote.senderId || undefined,
+                authorName: req.quote.senderName,
+                preview: req.quote.preview,
+            } : undefined;
+            const messageId = await deps.call(client => client.send(chatId, { text, html: req.html, mentions: mentionsOf(req.mentions) },
+                req.threadRootId || undefined, undefined, { quote, images }));
             return { messageId };
+        }),
+        getChatImage: req => run(async () => {
+            required(req.conversationId, 'conversation_id');
+            const attachmentId = required(req.attachmentId, 'attachment_id');
+            const data = await deps.call(client => client.downloadImage(attachmentId));
+            return { data: new Uint8Array(data), mimeType: imageType(data) };
         }),
         editChatMessage: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
             const messageId = required(req.messageId, 'message_id');
             const text = required(req.text, 'text');
-            await deps.call(client => client.edit(chatId, messageId, { text, html: req.html }));
+            await deps.call(client => client.edit(chatId, messageId, { text, html: req.html, mentions: mentionsOf(req.mentions) }));
             return {};
         }),
         deleteChatMessage: req => run(async () => {

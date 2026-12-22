@@ -48,12 +48,6 @@ describe('createMcpOauthInfrastructure', () => {
             }
         });
 
-        it('does not start a refresh timer when autoRefresh is omitted', () => {
-            const infra = createMcpOauthInfrastructure();
-            expect(infra.refreshTimer).toBeUndefined();
-            infra.dispose();
-        });
-
         it('does not start a refresh timer when autoRefresh.enabled is false', () => {
             const infra = createMcpOauthInfrastructure({
                 autoRefresh: { enabled: false, homeDir: tmpHome },

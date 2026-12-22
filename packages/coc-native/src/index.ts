@@ -684,6 +684,8 @@ export type {
     NativeRepoGate,
     NativeRepoGateUpdate,
 } from './queue-state';
+export { loadNativePeerChannel, openNativePeerChannel } from './peer-channel';
+export type { NativeDeadPeerEvent, NativePeer, NativePeerChannelAddon, NativePeerEvent, NativePeerInbound, NativePeerLink } from './peer-channel';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueItemObject, NativeQueueRepoStateObject, NativeQueueStoreAddon } from './queue-store';
 export { CHAT_FOLDER_GROUP_TYPE, loadNativeTaskGroupStore, SqliteTaskGroupStore } from './task-group-store';
