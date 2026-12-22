@@ -6580,6 +6580,72 @@ export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: A
 /** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
 export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
 
+export declare function pluginsAddsRisk(beforeJson: string, afterJson: string): boolean
+
+export declare function pluginsBrowse(stateJson: string, marketplace?: string | undefined | null): string
+
+export declare function pluginsCacheDir(root: string, marketplace: string, name: string, version?: string | undefined | null): string
+
+export declare function pluginsClassifySpec(spec: string, cwd: string, home: string): string
+
+export declare function pluginsDataDir(root: string, id: string): string
+
+export declare function pluginsDataKey(id: string): string
+
+export declare function pluginsDropEnablement(enablementJson: string, id: string): string
+
+export declare function pluginsEntryDir(root: string, marketplaceJson: string, name: string, rel: string, cwd: string): string
+
+/** `{ ok: { files, skipped } } | { error }` as JSON text. */
+export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdir: string | undefined | null, cwd: string): Promise<string>
+
+export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
+
+export declare function pluginsIsLocalSpec(spec: string): boolean
+
+export declare function pluginsIsValidName(name: string): boolean
+
+export declare function pluginsNormalizeRepoPath(path: string): string
+
+/** `{ owner, repo }` as JSON text, or null. */
+export declare function pluginsParseGithubRepo(value: string): string | null
+
+/** `{ host, owner, repo, ref?, path? }` as JSON text, or null. */
+export declare function pluginsParseGithubSpec(spec: string): string | null
+
+export declare function pluginsParseMarketplaceSpec(spec: string, cwd: string, home: string): string
+
+/**
+ * A catalog entry's normalized source as JSON text. `source_json` is the
+ * raw `source` value (`null` when absent).
+ */
+export declare function pluginsParseSource(sourceJson: string, pluginRoot: string): string
+
+export declare function pluginsReadManifest(dir: string, fallbackName?: string | undefined | null): Promise<string>
+
+export declare function pluginsReadMarketplace(root: string): Promise<string>
+
+/** The normalized state as JSON text. */
+export declare function pluginsReadState(root: string): Promise<string>
+
+export declare function pluginsRecord(name: string, marketplace: string, sourceJson: string, dir: string, manifestJson: string, entryVersion: string | undefined | null, now: string): string
+
+/** The changed enablement as `{ ok } | { error }` JSON text. */
+export declare function pluginsSetEnabled(enablementJson: string, id: string, scope: string, enabled: boolean | undefined | null, key: string | undefined | null, installed: boolean, allowUninstalled: boolean): string
+
+/** Skill folders of `[{ dir, hasSkills }]` (JSON text). */
+export declare function pluginsSkillDirectories(pluginsJson: string): Promise<string[]>
+
+export declare function pluginsSourceUrl(sourceJson: string, marketplaceJson?: string | undefined | null): string | null
+
+/** `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text. */
+export declare function pluginsStageOutline(treeJson: string, subdir: string | undefined | null, dest: string): Promise<string>
+
+export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string, autoUpdate: boolean, manual: boolean): string
+
+/** `{ ok: null } | { error }` as JSON text. */
+export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
+
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
 
