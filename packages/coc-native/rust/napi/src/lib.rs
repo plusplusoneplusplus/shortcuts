@@ -98,6 +98,7 @@ mod sandbox_quota;
 mod sandbox_repo_url;
 mod schedule_store;
 mod schedules;
+mod server_git;
 mod shared_chat;
 mod shared_editor;
 mod shared_git;

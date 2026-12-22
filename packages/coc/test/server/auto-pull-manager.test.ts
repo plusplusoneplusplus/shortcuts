@@ -15,11 +15,11 @@ import {
     type AutoPullTimerApi,
     type AutoPullWorkspace,
 } from '../../src/server/git/auto-pull-manager';
-import {
-    writeAutoPullState,
-    OVERDUE_FIRST_TICK_DELAY_MS,
-    OVERDUE_STAGGER_STEP_MS,
-} from '../../src/server/git/auto-pull-state';
+import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
+
+/** The boot scheduling constants the native first-tick math uses. */
+const OVERDUE_FIRST_TICK_DELAY_MS = 5_000;
+const OVERDUE_STAGGER_STEP_MS = 3_000;
 
 const MINUTE_MS = 60_000;
 

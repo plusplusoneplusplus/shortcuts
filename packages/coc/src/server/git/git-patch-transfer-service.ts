@@ -10,6 +10,7 @@
 
 import { type BranchStatus, type GitPatchApplyResult, type GitPatchExportResult, type GitPatchMultiExportResult, type GitRepositoryStatus, type RepoState } from '@plusplusoneplusplus/coc-native';
 import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
+import { buildPatchTransferMetadata, toGitOpCommitMetadata, type GitOpCommitMetadata, type GitOpMetadata } from '@plusplusoneplusplus/coc-native';
 import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
 import type {
     ProcessStore,
@@ -18,7 +19,6 @@ import type {
 import type { RepoIdentity } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
-import { buildPatchTransferMetadata, toGitOpCommitMetadata } from './git-patch-transfer-metadata';
 import { conflictResponseFor, requireHashList } from './git-request-validators';
 
 /** The `BranchService` surface this service needs. Narrow so tests can pass a fake. */
@@ -72,7 +72,7 @@ export class GitPatchTransferService {
         const result = await this.deps.branchService.exportCommitPatches(ws.rootPath, hashes);
         if (!result.success) throw notFound('Commit');
 
-        const sourceCommits = result.commits.map(toGitOpCommitMetadata);
+        const sourceCommits = result.commits.map(commit => toGitOpCommitMetadata<GitOpCommitMetadata>(commit));
         const identity = await this.resolveRepoIdentityFor(ws);
         return {
             sourceWorkspace,
@@ -112,7 +112,7 @@ export class GitPatchTransferService {
                 workspaceId: ws.id,
                 op: 'cherry-pick-transfer',
                 startedAt,
-                metadata: buildPatchTransferMetadata(
+                metadata: buildPatchTransferMetadata<GitOpMetadata>(
                     body,
                     ws,
                     branchStatus.name,
