@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BrowserHostError } from '../src/browser-host-contract';
 import type { BrowserControlEvent } from '@plusplusoneplusplus/coc/browser-control';
 import { BrowserFrameRegistry } from '@plusplusoneplusplus/coc/browser-control';
-import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
+import { NativeBrowserControl } from '../src/native-browser-control';
 
 interface FakeFrame { parent: string | null; owner: number | null; token: string; url: string; name?: string; worlds: Map<string, string>; owned: Set<number> }
 
@@ -84,14 +84,14 @@ function fakeHelper() {
     };
 }
 
-function deliver(control: WkWebViewBrowserControl, events: [string, Record<string, unknown>][]): void {
+function deliver(control: NativeBrowserControl, events: [string, Record<string, unknown>][]): void {
     for (const [event, message] of events) control.frameEvent(event as 'frame-navigated', message);
 }
 
-describe('WkWebViewBrowserControl', () => {
+describe('NativeBrowserControl', () => {
     it('maps input to the helper input op without CDP-only fields', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         await control.mouse({ type: 'down', x: 5, y: 6, button: 'left', clickCount: 1 });
         await control.mouse({ type: 'wheel', x: 1, y: 2, deltaY: 40 });
         await control.key({ type: 'down', key: 'a', code: 'KeyA', keyCode: 65, modifiers: 4, commands: ['selectAll'] });
@@ -110,7 +110,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('evaluates in the page world and reports page exceptions as exceptions', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         await expect(control.evaluate('1 + 1')).resolves.toEqual({ value: 'value' });
         expect(helper.calls.at(-1)).toEqual(['evaluate', { expression: '1 + 1', world: 'page' }]);
         helper.setValue(() => { throw new BrowserHostError('evaluation-failed' as never, 'Error: boom'); });
@@ -123,7 +123,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('hands user source, its post-processing and the context check to the helper apart, so page CSP never sees eval', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         await control.evaluate('value => value', { source: 'document.title', awaitPromise: true });
         expect(helper.calls.at(-1)).toEqual(['evaluate', { expression: 'document.title', world: 'page', then: 'value => value' }]);
         await control.enableContextEvents();
@@ -139,7 +139,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reports the main frame tree and the default context, and retires contexts on navigation', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const events: BrowserControlEvent[] = [];
         control.onEvent(event => events.push(event));
         await control.enableFrameEvents();
@@ -169,7 +169,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reports same-document URL changes', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const events: BrowserControlEvent[] = [];
         control.onEvent(event => events.push(event));
         await control.enableFrameEvents();
@@ -182,7 +182,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('binds isolated worlds to one document and fails them after navigation', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const context = await control.createIsolatedWorld('main', 'coc-browser-annotation');
         helper.setValue((_expression, world) => world);
         await expect(control.evaluate('1', { context })).resolves.toEqual({ value: 'coc-browser-annotation' });
@@ -194,7 +194,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('measures the viewport in its own world and captures viewport-relative screenshots', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         await expect(control.layoutMetrics()).resolves.toEqual({ clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 300 });
         expect(helper.calls.at(-1)?.[1]).toMatchObject({ world: 'coc-control' });
         await expect(control.screenshot({ format: 'jpeg', quality: 75, clip: { x: 10, y: 320, width: 100, height: 50, scale: 0.5 } })).resolves.toBe('aW1n');
@@ -202,7 +202,7 @@ describe('WkWebViewBrowserControl', () => {
     });
 
     it('has no main-frame owner, other targets or document-start scripts', async () => {
-        const control = new WkWebViewBrowserControl(fakeHelper().request);
+        const control = new NativeBrowserControl(fakeHelper().request);
         await expect(control.callOnFrameOwner('main', {}, 'function(){}', [])).resolves.toBeUndefined();
         await expect(control.callOnFrameOwner('child', {}, 'function(){}', [])).rejects.toThrow('No frame');
         await expect(control.frameTree('child')).rejects.toThrow('No target');
@@ -212,7 +212,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reports child frames from helper events with per-document default contexts', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const events: BrowserControlEvent[] = [];
         control.onEvent(event => events.push(event));
         await control.enableFrameEvents();
@@ -263,12 +263,13 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reconciles child frames with the helper snapshot', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         // Frames the control never heard about, and one it heard about that is gone.
         helper.child('main/1', 'main', 1, 'https://child.test/');
         deliver(control, [['frame-navigated', { frameId: 'main/9', parentFrameId: 'main', owner: 9, token: 'f'.repeat(32), url: 'https://gone.test/', origin: 'https://gone.test' }]]);
         // Malformed events are ignored.
         deliver(control, [['frame-navigated', { frameId: 'main/2', parentFrameId: 'main', owner: 2, token: 'not-a-token', url: 'https://x.test/', origin: 'https://x.test' }]]);
+        await control.enableFrameEvents();
         const tree = await control.frameTree();
         expect(tree.children?.map(child => child.frame.id)).toEqual(['main/1']);
         await expect(control.createIsolatedWorld('main/9', 'coc-browser-annotation')).rejects.toThrow('No frame');
@@ -276,7 +277,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('calls functions on a child frame owner in the parent document', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         deliver(control, helper.navigate('https://example.test/'));
         deliver(control, helper.child('main/1', 'main', 1, 'https://child.test/'));
         deliver(control, helper.child('main/1/2', 'main/1', 2, 'https://leaf.test/'));
@@ -309,7 +310,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('binds child isolated worlds to the frame document main knows', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         deliver(control, helper.child('main/1', 'main', 1, 'https://child.test/'));
         // The frame committed a new document the control has not heard of.
         helper.child('main/1', 'main', 1, 'https://child.test/next');
@@ -324,7 +325,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reports crashes and closure as a detached transport and rejects later calls', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const events: BrowserControlEvent[] = [];
         control.onEvent(event => events.push(event));
         control.stateChanged({ loading: false, errorCode: 'runtime-crashed' });
@@ -338,7 +339,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('drives the shared frame registry across child frames', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const registry = new BrowserFrameRegistry(control, vi.fn());
         deliver(control, helper.child('main/1', 'main', 1, 'https://child.test/', 'named-child'));
         helper.setValue((expression, _world, frame) => expression.includes('readyState') ? true : `title@${frame}`);
@@ -365,7 +366,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('reports a top-level navigation before the new document\'s child frames', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const registry = new BrowserFrameRegistry(control, vi.fn());
         deliver(control, helper.navigate('https://example.test/'));
         deliver(control, helper.child('main/1', 'main', 1, 'https://child.test/a'));
@@ -387,7 +388,7 @@ describe('WkWebViewBrowserControl', () => {
 
     it('drives the shared frame registry on the main frame', async () => {
         const helper = fakeHelper();
-        const control = new WkWebViewBrowserControl(helper.request);
+        const control = new NativeBrowserControl(helper.request);
         const invalidate = vi.fn();
         const registry = new BrowserFrameRegistry(control, invalidate);
         helper.setValue(expression => expression.includes('readyState') ? true : 'title');

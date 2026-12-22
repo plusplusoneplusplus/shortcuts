@@ -13,6 +13,7 @@ One browser serves the user, the AI and page previews.
 | Part | Rule |
 |------|------|
 | Engines | Electron by default; WebView2 is optional on Windows x64, WKWebView on macOS |
+| Native engines | One host, `native-browser-host.ts`, drives both through the `skiff` helper; put what differs per system in `native-browser-engine.ts`. Commands and events: `PROTOCOL.md` in `coc-native/sdks/skiff` |
 | Pages | Run in sandboxed guests with no access to CoC. Main validates the owner, source and path of every request |
 | Debugger access | Stays in the main process, never in the dashboard |
 | Profiles, history, favorites, downloads, zoom | Installation-wide, stored under the desktop data directory |

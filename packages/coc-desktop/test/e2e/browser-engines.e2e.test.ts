@@ -171,7 +171,7 @@ describe.skipIf(skip).each(engines)('%s live desktop browser contract', engine =
         expect(steps.get('navigation')?.failure.error).toBeTruthy();
         expect(steps.get('navigation')?.failure.url).toMatch(/:1\/failed$/);
         expect(steps.get('navigation')?.retried).toMatchObject({ title: 'Home', loading: false });
-        expect(steps.get('permissions')?.report.permission).toBe('denied');
+        expect(steps.get('permissions')?.permission).toBe(engine === 'webview2' ? 'asked' : 'denied');
         expect(steps.get('permissions')?.refused.ok).toBe(false);
         expect(steps.get('popup')?.report.popupMessage).toBe('authenticated');
         expect(steps.get('popup')?.popup.cookie).toContain('fixture=remembered');

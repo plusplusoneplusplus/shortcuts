@@ -1,16 +1,15 @@
 import { shell } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WebView2BrowserHost } from '../src/webview2-browser-host';
-import { BROWSER_FRAME_CDP_EVENTS, BrowserHostError, type BrowserEventSink, type BrowserHostedView } from '../src/browser-host-contract';
+import { NATIVE_FIRST_DRAW_MS, NATIVE_HAS_DRAWN, NativeBrowserHost } from '../src/native-browser-host';
+import { BrowserHostError, type BrowserEventSink, type BrowserHostedView } from '../src/browser-host-contract';
 import { BrowserHostManager } from '../src/browser-host-manager';
 import { BrowserHistoryStore } from '../src/browser-history';
-import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD, BrowserControlPage, buildBrowserAnnotationExpression, type BrowserAnnotationCommand } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { BrowserDownloadStore } from '../src/browser-downloads';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { captureWebView2Annotation } from '../src/webview2-annotation-capture';
-import type { BrowserAnnotationEvent } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../src/webview2-annotation-capture', () => ({ captureWebView2Annotation: vi.fn() }));
 
@@ -18,12 +17,13 @@ const mocks = vi.hoisted(() => ({
     request: vi.fn().mockResolvedValue(undefined),
     running: true,
     rejectView: vi.fn(),
-    rejectSession: vi.fn(),
     dispose: vi.fn().mockResolvedValue(undefined),
     onFailure: vi.fn<(error: BrowserHostError) => void>(),
     window: {
         isDestroyed: () => false,
         isFullScreen: () => false,
+        isVisible: () => true,
+        isMinimized: () => false,
         getNativeWindowHandle: () => Buffer.alloc(8),
         getContentBounds: () => mocks.contentBounds,
         setFullScreen: vi.fn(),
@@ -45,17 +45,16 @@ vi.mock('electron', () => ({
     shell: { openExternal: vi.fn() },
 }));
 
-vi.mock('../src/webview2-process', async importOriginal => ({
-    ...await importOriginal<typeof import('../src/webview2-process')>(),
-    WebView2Process: class {
-        constructor(_binary: () => string, _profile: string, onEvent: (message: Record<string, unknown>) => void, onFailure: (error: BrowserHostError) => void) {
+vi.mock('../src/native-browser-process', async importOriginal => ({
+    ...await importOriginal<typeof import('../src/native-browser-process')>(),
+    NativeHelperProcess: class {
+        constructor(_name: string, _binary: () => string, _profile: string, onEvent: (message: Record<string, unknown>) => void, onFailure: (error: BrowserHostError) => void) {
             mocks.onEvent.mockImplementation(onEvent);
             mocks.onFailure.mockImplementation(onFailure);
         }
         get running() { return mocks.running; }
         request = mocks.request;
         rejectView = mocks.rejectView;
-        rejectSession = mocks.rejectSession;
         dispose = mocks.dispose;
     },
 }));
@@ -72,7 +71,7 @@ describe('WebView2 document-bound annotation capture', () => {
         });
     });
     async function opened() {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://fixture.test/' }, sink);
         await view.setBounds(bounds);
         const state = { url: 'https://fixture.test/', title: 'Fixture', canGoBack: false, canGoForward: false, loading: false };
@@ -82,101 +81,10 @@ describe('WebView2 document-bound annotation capture', () => {
     const rect = { x: 10, y: 20, width: 30, height: 40 };
     const viewport = { width: 800, height: 600, devicePixelRatio: 2 };
 
-    // Exercise production tab and host routing with synthetic helper replies.
-    async function annotationContract() {
-        const h = await opened();
-        const consumer = { events: vi.fn(), ended: vi.fn() };
-        const tab = new BrowserAnnotationTab(h.view, consumer, 60_000);
-        const selection = { type: 'selection' as const, kind: 'area' as const, immediate: false,
-            captureId: '1', rect, page: { url: h.state.url, title: 'Fixture', viewport } };
-        const pending: BrowserAnnotationEvent[] = [selection];
-        const commands: BrowserAnnotationCommand[] = [];
-        const preview = vi.fn(async () => 'native preview');
-        mocks.request.mockImplementation(async (op, payload) => {
-            expect(payload.viewId).toBe('7:tab:1');
-            if (op === 'capture-annotation') return preview();
-            if (op !== 'cdp') return;
-            if (payload.method === 'Page.getFrameTree') return {
-                frameTree: { frame: { id: 'main', url: h.state.url, mimeType: 'text/html' } },
-            };
-            if (payload.method === 'Page.createIsolatedWorld') {
-                expect(payload.params).toEqual({ frameId: 'main', worldName: BROWSER_ANNOTATION_WORLD });
-                return { executionContextId: 42 };
-            }
-            if (payload.method !== 'Runtime.evaluate') return {};
-            expect(payload.params).toMatchObject({ contextId: 42, returnByValue: true, awaitPromise: true });
-            const expression = payload.params.expression as string;
-            const action = expression.match(/"action":"([^"]+)"/)![1];
-            const session = expression.match(/"session":"([^"]+)"/)![1];
-            const command = { action, session,
-                ...(action === 'start' ? { captureRequired: true } : {}),
-                ...(action === 'remove' ? { id: '1' } : {}),
-                ...(action === 'capture' || action === 'captured' ? { selection } : {}),
-                ...(action === 'capture' ? { hidden: expression.includes('"hidden":true') } : {}),
-            } as BrowserAnnotationCommand;
-            expect(expression).toBe(buildBrowserAnnotationExpression(command));
-            commands.push(command);
-            const events = action === 'drain' ? pending.splice(0)
-                : action === 'remove' ? [{ type: 'delete', id: '1' }] : [];
-            return { result: { value: { active: action !== 'stop', events,
-                ...(['capture', 'captured'].includes(action) ? { capture: true } : {}) } } };
-        });
-        return { ...h, tab, consumer, selection, commands, preview };
-    }
-
-    it('runs the shared injection, selection/capture, pin removal and teardown through the native adapter', async () => {
-        const h = await annotationContract();
-        try {
-            expect(await h.tab.start()).toBe(true);
-            await h.tab.poll();
-            expect(h.consumer.events).toHaveBeenCalledExactlyOnceWith([{ ...h.selection,
-                image: { dataUrl: 'data:image/png;base64,cG5n', width: 30, height: 40 } }]);
-            expect(captureWebView2Annotation).toHaveBeenCalledWith(expect.any(Function), rect, viewport);
-            expect(h.preview).toHaveBeenCalledOnce();
-            await h.tab.remove('1');
-            expect(h.consumer.events).toHaveBeenLastCalledWith([{ type: 'delete', id: '1' }]);
-            await h.tab.stop();
-            await h.view.waitForCdpEvents!();
-            expect(h.commands.map(command => command.action)).toEqual([
-                'start', 'drain', 'capture', 'capture', 'captured', 'remove', 'stop',
-            ]);
-            expect(new Set(h.commands.map(command => command.session)).size).toBe(1);
-            expect(h.consumer.ended).toHaveBeenCalledExactlyOnceWith('stop', undefined);
-            expect(mocks.request.mock.calls.filter(([op, payload]) => op === 'cdp-subscribe' && !payload.enabled))
-                .toHaveLength(BROWSER_FRAME_CDP_EVENTS.length);
-        } finally { await h.tab.stop(); await h.host.dispose(); }
-    });
-
-    it('revokes delivery on native navigation while capture is pending and cleans the original world', async () => {
-        const h = await annotationContract();
-        let release!: (value: string) => void;
-        h.preview.mockImplementation(() => new Promise(resolve => { release = resolve; }));
-        try {
-            await h.tab.start();
-            const poll = h.tab.poll();
-            await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-            // Another native view's events cannot end this annotation session.
-            mocks.onEvent({ event: 'cdp-event', viewId: '8:other:2', method: 'Page.frameNavigated', params: { frame: { id: 'other' } } });
-            expect(h.consumer.ended).not.toHaveBeenCalled();
-            mocks.onEvent({ event: 'cdp-event', viewId: '7:tab:1', method: 'Page.navigatedWithinDocument', params: { frameId: 'main' } });
-            expect(h.consumer.ended).toHaveBeenCalledExactlyOnceWith('navigation', undefined);
-            release('late native preview');
-            await poll;
-            await h.tab.stop();
-            await h.view.waitForCdpEvents!();
-            expect(h.consumer.events).not.toHaveBeenCalled();
-            expect(h.commands.map(command => command.action)).toEqual(['start', 'drain', 'capture', 'capture', 'stop']);
-            const count = mocks.request.mock.calls.length;
-            mocks.onEvent({ event: 'cdp-event', viewId: '7:tab:1', method: 'Runtime.executionContextsCleared', params: {} });
-            await h.tab.poll();
-            expect(mocks.request).toHaveBeenCalledTimes(count);
-        } finally { release?.('cleanup'); await h.tab.stop(); await h.host.dispose(); }
-    });
-
     it('binds CapturePreview to the exact native root and uses the shared crop', async () => {
         const h = await opened();
-        mocks.request.mockResolvedValueOnce('native preview');
-        expect(await h.view.captureAnnotation!(rect, viewport)).toMatchObject({ width: 30, height: 40 });
+        mocks.request.mockResolvedValueOnce({ value: 2 }).mockResolvedValueOnce('native preview');
+        expect(await h.view.captureAnnotation!(rect, { ...viewport, devicePixelRatio: 1 })).toMatchObject({ width: 30, height: 40 });
         expect(mocks.request).toHaveBeenLastCalledWith('capture-annotation', { viewId: '7:tab:1' });
         expect(captureWebView2Annotation).toHaveBeenCalledWith(expect.any(Function), rect, viewport);
         await h.host.dispose();
@@ -197,9 +105,10 @@ describe('WebView2 document-bound annotation capture', () => {
     it.each(['navigation', 'same-document URL', 'zoom', 'hidden', 'closed', 'crashed'])('rejects late %s captures', async reason => {
         const h = await opened();
         let release!: (result: unknown) => void;
-        mocks.request.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        mocks.request.mockResolvedValueOnce({ value: 2 }).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         const capture = h.view.captureAnnotation!(rect, viewport);
         const rejected = expect(capture).rejects.toThrow();
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
         if (reason === 'navigation') mocks.onEvent({ event: 'document-starting', viewId: '7:tab:1' });
         if (reason === 'same-document URL') mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { ...h.state, url: 'https://fixture.test/#next' } });
         if (reason === 'zoom') await h.view.setPageZoom!(125);
@@ -227,7 +136,7 @@ describe('WebView2 ClickOnce transport', () => {
     beforeEach(() => { vi.clearAllMocks(); mocks.request.mockReset().mockResolvedValue(undefined); });
     it('passes opt-in explicitly and binds launch requests to a live exact native source', async () => {
         const application = vi.fn();
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://fixture.test/', clickOnceEnabled: true }, { ...sink, application });
         expect(mocks.request).toHaveBeenCalledWith('open', expect.objectContaining({ clickOnceEnabled: true }));
         const url = 'https://fixture.test/app.application?value=synthetic%2Fvalue';
@@ -255,7 +164,7 @@ describe('WebView2 ClickOnce transport', () => {
     });
     it('rejects disabled, foreign, malformed and non-deployment requests', async () => {
         const application = vi.fn();
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         await host.create({ ownerId: 7, viewId: 'off', sessionKey: 'workspace', url: 'https://fixture.test/' }, { ...sink, application });
         await host.create({ ownerId: 8, viewId: 'on', sessionKey: 'other', url: 'https://fixture.test/', clickOnceEnabled: true }, { ...sink, application });
         for (const message of [
@@ -272,7 +181,7 @@ describe('WebView2 ClickOnce transport', () => {
     });
 });
 
-describe('WebView2 private frame event transport', () => {
+describe('WebView2 explicit focus', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.request.mockReset().mockResolvedValue(undefined);
@@ -281,20 +190,10 @@ describe('WebView2 private frame event transport', () => {
     });
 
     async function opened() {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const root = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://fixture.test/' }, sink);
-        const event = (method: string, params: Record<string, unknown>, sessionId?: string, viewId = '7:tab:1') =>
-            mocks.onEvent({ event: 'cdp-event', viewId, method, params, ...(sessionId ? { sessionId } : {}) });
-        return { host, root, event };
+        return { host, root };
     }
-
-    it('leaves the disabled path unsubscribed and sends only legacy root commands', async () => {
-        const h = await opened();
-        await h.root.cdp!('Runtime.evaluate', { expression: '42' });
-        expect(mocks.request.mock.calls.map(([op]) => op)).toEqual(['open', 'cdp']);
-        expect(mocks.request).toHaveBeenLastCalledWith('cdp', { viewId: '7:tab:1', method: 'Runtime.evaluate', params: { expression: '42' } });
-        await h.host.dispose();
-    });
 
     it('activates the owner before transferring focus to the embedded WebView', async () => {
         const h = await opened();
@@ -325,137 +224,6 @@ describe('WebView2 private frame event transport', () => {
         }
     });
 
-    it('awaits allowlisted native subscriptions before enabling domains and disposes only at the last subscriber', async () => {
-        const h = await opened();
-        let release!: () => void;
-        mocks.request.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
-        const first = vi.fn();
-        const second = vi.fn();
-        const off = h.root.onCdpEvent!(first);
-        const offSecond = h.root.onCdpEvent!(second);
-        const enable = h.root.cdp!('Runtime.enable');
-        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-        expect(mocks.request.mock.calls.filter(([op]) => op === 'cdp')).toHaveLength(0);
-        release();
-        await h.root.waitForCdpEvents!();
-        await enable;
-        expect(mocks.request.mock.calls.filter(([op, payload]) => op === 'cdp-subscribe' && payload.enabled)
-            .map(([, payload]) => payload.method)).toEqual(BROWSER_FRAME_CDP_EVENTS);
-        expect(mocks.request).toHaveBeenLastCalledWith('cdp', { viewId: '7:tab:1', method: 'Runtime.enable', params: {} });
-        h.event('Page.frameAttached', { frameId: 'child' });
-        expect(first).toHaveBeenCalledWith('Page.frameAttached', { frameId: 'child' }, undefined);
-        expect(second).toHaveBeenCalledOnce();
-        off();
-        off();
-        await h.root.waitForCdpEvents!();
-        expect(mocks.request.mock.calls.filter(([op, payload]) => op === 'cdp-subscribe' && !payload.enabled)).toHaveLength(0);
-        offSecond();
-        await h.root.waitForCdpEvents!();
-        expect(mocks.request.mock.calls.filter(([op, payload]) => op === 'cdp-subscribe' && !payload.enabled)).toHaveLength(BROWSER_FRAME_CDP_EVENTS.length);
-        h.event('Page.frameAttached', {});
-        expect(second).toHaveBeenCalledOnce();
-        await h.host.dispose();
-    });
-
-    it('binds nested iframe sessions to their exact native view and invalidates detached descendants', async () => {
-        const h = await opened();
-        const other = await h.host.create({ ownerId: 8, viewId: 'other', sessionKey: 'other', url: 'https://fixture.test/' }, sink);
-        const listener = vi.fn();
-        h.root.onCdpEvent!(listener);
-        other.onCdpEvent!(vi.fn());
-        await Promise.all([h.root.waitForCdpEvents!(), other.waitForCdpEvents!()]);
-        h.event('Target.attachedToTarget', { sessionId: 'child', targetInfo: { type: 'iframe' } });
-        h.event('Target.attachedToTarget', { sessionId: 'nested', targetInfo: { type: 'iframe' } }, 'child');
-        h.event('Runtime.executionContextCreated', { context: { id: 42 } }, 'nested');
-        expect(listener).toHaveBeenLastCalledWith('Runtime.executionContextCreated', { context: { id: 42 } }, 'nested');
-        await h.root.cdp!('Runtime.evaluate', { expression: '42' }, 'nested');
-        expect(mocks.request).toHaveBeenLastCalledWith('cdp', { viewId: '7:tab:1', method: 'Runtime.evaluate', params: { expression: '42' }, sessionId: 'nested' });
-        await expect(other.cdp!('Runtime.enable', {}, 'nested')).rejects.toThrow('does not belong');
-        h.event('Target.detachedFromTarget', { sessionId: 'child' });
-        expect(mocks.rejectSession.mock.calls).toEqual([['7:tab:1', 'child'], ['7:tab:1', 'nested']]);
-        await expect(h.root.cdp!('Runtime.enable', {}, 'nested')).rejects.toThrow('does not belong');
-        h.event('Runtime.executionContextsCleared', {}, 'nested');
-        expect(listener).toHaveBeenCalledTimes(4);
-        await h.host.dispose();
-    });
-
-    it('rejects unsupported installed runtime explicitly and rolls back partial subscriptions', async () => {
-        const h = await opened();
-        const error = new BrowserHostError('native-unavailable', 'unsupported-runtime: frame control requires session-qualified CDP; selected engine unchanged.');
-        mocks.request.mockImplementation(async (op, payload) => {
-            if (op === 'cdp-subscribe' && payload.enabled && payload.method === BROWSER_FRAME_CDP_EVENTS[2]) throw error;
-        });
-        const off = h.root.onCdpEvent!(vi.fn());
-        await expect(h.root.waitForCdpEvents!()).rejects.toBe(error);
-        await expect(h.root.cdp!('Runtime.enable')).rejects.toBe(error);
-        expect(mocks.request.mock.calls.filter(([op, payload]) => op === 'cdp-subscribe' && !payload.enabled)).toHaveLength(BROWSER_FRAME_CDP_EVENTS.length);
-        expect(h.root.snapshot().engine).toBe('webview2');
-        off();
-        await h.root.waitForCdpEvents!();
-        await h.root.cdp!('Runtime.enable');
-        await h.host.dispose();
-    });
-
-    it('completes native unsubscription before a rapid replacement subscriber becomes ready', async () => {
-        const h = await opened();
-        const listener = vi.fn();
-        const off = h.root.onCdpEvent!(listener);
-        await h.root.waitForCdpEvents!();
-        mocks.request.mockClear();
-        off();
-        const replacementOff = h.root.onCdpEvent!(listener);
-        await h.root.waitForCdpEvents!();
-        const subscriptions = mocks.request.mock.calls.filter(([op]) => op === 'cdp-subscribe');
-        expect(subscriptions.map(([, payload]) => payload.enabled)).toEqual([
-            ...BROWSER_FRAME_CDP_EVENTS.map(() => false), ...BROWSER_FRAME_CDP_EVENTS.map(() => true),
-        ]);
-        off();
-        h.event('Page.frameAttached', {});
-        expect(listener).toHaveBeenCalledOnce();
-        replacementOff();
-        await h.root.waitForCdpEvents!();
-        await h.host.dispose();
-    });
-
-    it('fails closed on oversized or invalid event data and preserves the native failure reason', async () => {
-        const h = await opened();
-        const listener = vi.fn();
-        h.root.onCdpEvent!(listener);
-        await h.root.waitForCdpEvents!();
-        h.event('Page.frameNavigated', { value: '\u754c'.repeat(300_001) });
-        expect(listener).toHaveBeenCalledExactlyOnceWith('Inspector.detached', { reason: expect.stringContaining('transport limit') });
-        await expect(h.root.cdp!('Page.enable')).rejects.toThrow('transport limit');
-        expect(mocks.rejectView).toHaveBeenCalledWith('7:tab:1', expect.objectContaining({ reason: 'invalid' }));
-        await h.host.dispose();
-    });
-
-    it.each(['close', 'crash', 'helper-crash'])('cleans event listeners and refuses late session messages after %s', async outcome => {
-        const h = await opened();
-        const listener = vi.fn();
-        h.root.onCdpEvent!(listener);
-        await h.root.waitForCdpEvents!();
-        if (outcome === 'close') await h.root.close();
-        else if (outcome === 'helper-crash') mocks.onFailure(new BrowserHostError('runtime-crashed', 'Synthetic helper crash'));
-        else mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { url: 'https://fixture.test/', title: '', loading: false, canGoBack: false, canGoForward: false, errorCode: 'runtime-crashed' } });
-        h.event('Target.attachedToTarget', { sessionId: 'late', targetInfo: { type: 'iframe' } });
-        expect(listener).not.toHaveBeenCalled();
-        await expect(h.root.cdp!('Runtime.enable', {}, 'late')).rejects.toThrow(/closed|crashed|crash/i);
-        await h.host.dispose();
-    });
-
-    it('does not install remaining subscriptions when closure races native admission', async () => {
-        const h = await opened();
-        let release!: () => void;
-        mocks.request.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
-        h.root.onCdpEvent!(vi.fn());
-        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-        await h.root.close();
-        release();
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(mocks.request.mock.calls.filter(([op]) => op === 'cdp-subscribe')).toHaveLength(1);
-        await h.host.dispose();
-    });
 });
 
 describe('WebView2 owner-scoped native popups', () => {
@@ -474,7 +242,7 @@ describe('WebView2 owner-scoped native popups', () => {
             controlPopoutClosed: vi.fn(id => popups.delete(id)), controlFocused: vi.fn(),
             controlStopRequested: vi.fn(),
         };
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const root = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://fixture.test/' }, sink);
         const event = (suffix: number, url = 'https://fixture.test/popup') =>
             mocks.onEvent({ event: 'popup-opened', viewId: `7:tab:1:popup:${suffix}`, rootId: '7:tab:1', url });
@@ -483,23 +251,22 @@ describe('WebView2 owner-scoped native popups', () => {
         return { host, root, sink, popups, id, popup, event };
     }
 
-    it.each(['jpeg', 'png'] as const)('forwards shared %s screenshot CDP options unchanged for roots and popups', async format => {
+    it.each(['jpeg', 'png'] as const)('asks the helper for the same %s screenshot for roots and popups', async format => {
         const h = await opened();
         for (const [view, viewId] of [[h.root, '7:tab:1'], [h.popup, '7:tab:1:popup:1']] as const) {
-            mocks.request.mockResolvedValueOnce({ cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } })
-                .mockResolvedValueOnce({ result: { value: { valueJson: '1', valueTruncated: false } } })
-                // No comment pins to hide.
-                .mockResolvedValueOnce({ result: { value: false } })
-                .mockResolvedValueOnce({ data: 'fixture==' });
+            mocks.request.mockReset().mockImplementation(async (op, { expression }: { expression?: string }) => {
+                if (op === 'pixel-ratio') return { value: 1 };
+                if (op === 'screenshot') return { data: 'fixture==' };
+                if (expression?.includes('visualViewport')) return { value: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } };
+                // The page's own state, then no comment pins to hide.
+                return { value: expression?.includes('valueJson') ? { valueJson: '1', valueTruncated: false } : false };
+            });
             const page = new BrowserControlPage(view.control!);
             expect(await page.screenshot(undefined, format)).toEqual({
                 data: 'fixture==', mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
             });
-            expect(mocks.request).toHaveBeenLastCalledWith('cdp', {
-                viewId, method: 'Page.captureScreenshot', params: {
-                    format, ...(format === 'jpeg' ? { quality: 75 } : {}), captureBeyondViewport: true,
-                    clip: { x: 0, y: 0, width: 800, height: 600, scale: 1 },
-                },
+            expect(mocks.request).toHaveBeenLastCalledWith('screenshot', {
+                viewId, format, rect: { x: 0, y: 0, width: 800, height: 600 }, scale: 1, ...(format === 'jpeg' ? { quality: 75 } : {}),
             });
         }
         await h.host.dispose();
@@ -531,9 +298,9 @@ describe('WebView2 owner-scoped native popups', () => {
         expect(h.popup.snapshot()).toMatchObject({ viewId: h.id, url: 'https://fixture.test/redirect', title: 'Popup', engine: 'webview2' });
         expect(h.root.snapshot()).toMatchObject({ title: '', url: 'https://fixture.test/' });
         expect(h.sink.state).not.toHaveBeenCalled();
-        mocks.request.mockResolvedValueOnce({ result: { value: 42 } });
-        await expect(h.popup.cdp!('Runtime.evaluate', { expression: '42' })).resolves.toEqual({ result: { value: 42 } });
-        expect(mocks.request).toHaveBeenLastCalledWith('cdp', { viewId: '7:tab:1:popup:1', method: 'Runtime.evaluate', params: { expression: '42' } });
+        mocks.request.mockResolvedValueOnce({ value: 42 });
+        await expect(h.popup.control!.evaluate('42')).resolves.toEqual({ value: 42 });
+        expect(mocks.request).toHaveBeenLastCalledWith('evaluate', { viewId: '7:tab:1:popup:1', expression: '42', world: 'page' });
         await h.popup.focus();
         expect(mocks.request).toHaveBeenLastCalledWith('focus', { viewId: '7:tab:1:popup:1' });
         await h.popup.navigate('https://fixture.test/next');
@@ -580,8 +347,8 @@ describe('WebView2 owner-scoped native popups', () => {
         } else mocks.onEvent({ event: 'popup-closed', viewId: '7:tab:1:popup:1', rootId: '7:tab:1' });
         expect(h.sink.controlPopoutClosed).toHaveBeenCalledExactlyOnceWith(h.id);
         expect(mocks.rejectView).toHaveBeenCalledWith('7:tab:1:popup:1');
-        await expect(h.popup.cdp!('Runtime.evaluate')).rejects.toThrow('closed');
-        await expect(h.root.cdp!('Runtime.evaluate')).resolves.toBeUndefined();
+        await expect(h.popup.control!.evaluate('1')).rejects.toThrow('closed');
+        await expect(h.root.control!.evaluate('1')).resolves.toEqual({ value: null });
         expect(h.popups.size).toBe(1);
         mocks.onEvent({ event: 'popup-closed', viewId: '7:tab:1:popup:1' });
         mocks.onEvent({ event: 'control-focused', viewId: '7:tab:1:popup:1' });
@@ -596,7 +363,7 @@ describe('WebView2 owner-scoped native popups', () => {
         await h.popup.close();
         expect(mocks.request).toHaveBeenLastCalledWith('close', { viewId: '7:tab:1:popup:1' });
         expect(h.popups.size).toBe(1);
-        await expect(h.root.cdp!('Runtime.evaluate')).resolves.toBeUndefined();
+        await expect(h.root.control!.evaluate('1')).resolves.toEqual({ value: null });
         await h.host.dispose();
     });
 
@@ -615,7 +382,7 @@ describe('WebView2 owner-scoped native popups', () => {
         } else await h.host.dispose();
         expect(h.popups.size).toBe(0);
         expect(h.sink.controlPopoutClosed).toHaveBeenCalledTimes(2);
-        await expect(h.popup.cdp!('Runtime.evaluate')).rejects.toThrow('closed');
+        await expect(h.popup.control!.evaluate('1')).rejects.toThrow('closed');
         if (outcome === 'root-crash' || outcome === 'helper-crash') {
             h.event(3);
             expect(h.popups.size).toBe(0);
@@ -629,7 +396,7 @@ describe('WebView2 owner-scoped native popups', () => {
     });
 
     it('makes actual WebView2 popup handles discoverable and controllable only in the owning manager workspace', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const manager = new BrowserHostManager({
             history: { recordVisit: async () => true, updateTitle: async () => true, flush: async () => {}, clearEngine: async () => true },
             hosts: { webview2: host, electron: { ...host, engine: 'electron', availability: async () => ({ engine: 'electron', available: true }), create: vi.fn(), clearData: vi.fn(), dispose: vi.fn() } },
@@ -651,8 +418,8 @@ describe('WebView2 owner-scoped native popups', () => {
         expect(popup.id).toMatch(/^t7:browser-popout-/);
         expect((await run(8, 'other', { action: 'tabs' })).tabs).toEqual([]);
         await expect(run(8, 'other', { action: 'select', tab: popup.id })).rejects.toThrow('not found');
-        mocks.request.mockImplementation(async (op, payload) => op === 'cdp' ? {
-            result: { value: { title: 'Popup', url: 'https://fixture.test/popup', elements: [], nextRef: 1 } },
+        mocks.request.mockImplementation(async op => op === 'evaluate' ? {
+            value: { title: 'Popup', url: 'https://fixture.test/popup', elements: [], nextRef: 1 },
         } : undefined);
         expect((await run(7, 'workspace', { action: 'select', tab: popup.id })).tab).toBe(popup.id);
         expect(mocks.request).toHaveBeenCalledWith('focus', { viewId: '7:tab:1:popup:1' });
@@ -666,7 +433,7 @@ describe('WebView2 owner-scoped native popups', () => {
 
 describe('WebView2 controlled document readiness', () => {
     it('keeps open pending after native acknowledgement until the redirected document completes', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         vi.spyOn(host, 'availability').mockResolvedValue({ engine: 'webview2', available: true });
         const manager = new BrowserHostManager({
             history: { recordVisit: async () => true, updateTitle: async () => true, flush: async () => {}, clearEngine: async () => true },
@@ -701,9 +468,9 @@ describe('WebView2 controlled document readiness', () => {
                 // blank document must remain loading throughout that interval.
                 state(true, 'about:blank');
             }
-            if (op === 'cdp') return { result: { value: {
+            if (op === 'evaluate') return { value: {
                 title: 'Workflow fixture', url: 'https://fixture.test/destination', elements: [], nextRef: 1,
-            } } };
+            } };
         });
         try {
             const opened = manager.executeControl(7, {
@@ -711,14 +478,14 @@ describe('WebView2 controlled document readiness', () => {
                 command: { action: 'open', url: 'https://fixture.test/start' },
             });
             await polling;
-            expect(mocks.request.mock.calls.some(([op]) => op === 'cdp')).toBe(false);
+            expect(mocks.request.mock.calls.some(([op]) => op === 'evaluate')).toBe(false);
             const redirectPolling = new Promise<void>(resolve => { pollObserved = resolve; });
             state(true, 'https://fixture.test/destination'); // Redirect is still loading.
             await redirectPolling;
-            expect(mocks.request.mock.calls.some(([op]) => op === 'cdp')).toBe(false);
+            expect(mocks.request.mock.calls.some(([op]) => op === 'evaluate')).toBe(false);
             state(false, 'https://fixture.test/destination', 'Workflow fixture');
             await expect(opened).resolves.toMatchObject({ title: 'Workflow fixture', url: 'https://fixture.test/destination' });
-            expect(mocks.request.mock.calls.filter(([op]) => op === 'cdp')).toHaveLength(1);
+            expect(mocks.request.mock.calls.filter(([op]) => op === 'evaluate')).toHaveLength(1);
             expect(mocks.request.mock.calls.some(([op]) => op === 'navigate')).toBe(false);
         } finally {
             await manager.dispose();
@@ -727,26 +494,8 @@ describe('WebView2 controlled document readiness', () => {
 });
 
 describe('WebView2 native focus handoff', () => {
-    it('exposes CDP results only for the live owner-qualified native tab', async () => {
-        const host = new WebView2BrowserHost('profile');
-        const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
-        mocks.request.mockResolvedValueOnce({ result: { value: 42 } });
-        await expect(view.cdp!('Runtime.evaluate', { expression: '6 * 7' })).resolves.toEqual({ result: { value: 42 } });
-        expect(mocks.request).toHaveBeenLastCalledWith('cdp', { viewId: '7:tab:1', method: 'Runtime.evaluate', params: { expression: '6 * 7' } });
-        mocks.request.mockRejectedValueOnce(new Error('Protocol error'));
-        await expect(view.cdp!('Bad.command')).rejects.toThrow('Protocol error');
-        mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: {
-            url: 'https://example.test', title: '', canGoBack: false, canGoForward: false, loading: false,
-            errorCode: 'runtime-crashed', error: 'Page crashed',
-        } });
-        await expect(view.cdp!('Runtime.evaluate')).rejects.toThrow('Page crashed');
-        await view.close();
-        expect(mocks.rejectView).toHaveBeenCalledWith('7:tab:1');
-        await expect(view.cdp!('Runtime.evaluate')).rejects.toThrow('Browser tab is closed');
-    });
-
     it('initializes, changes and restores page zoom through native controller commands', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test', pageZoomPercent: 150 }, sink);
         expect(mocks.request).toHaveBeenCalledWith('open', expect.objectContaining({ pageZoomPercent: 150 }));
         await view.setBounds(null);
@@ -780,7 +529,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('includes the live content origin in physical screen pixels, independent of viewport bounds', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         mocks.dipToScreenPoint.mockImplementation(({ x, y }) => ({ x: x * 1.5, y: y * 1.5 }));
         await view.setBounds(bounds);
@@ -797,7 +546,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('refreshes the origin when the owner moves or resizes and preserves it in fullscreen', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         await view.setBounds(bounds);
         mocks.contentBounds = { x: 50, y: 80, width: 800, height: 600 };
@@ -820,36 +569,8 @@ describe('WebView2 native focus handoff', () => {
         });
     });
 
-    it('keeps a hidden background-controlled view rendering off-screen at its last size, without focus', async () => {
-        const host = new WebView2BrowserHost('profile');
-        const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
-        const fresh = await host.create({ ownerId: 7, viewId: 'fresh', sessionKey: 'workspace', url: 'https://example.test' }, sink);
-        await view.setBounds(bounds);
-        await view.setBounds(null);
-        mocks.request.mockClear();
-        await view.setBackgroundControl!(true);
-        expect(mocks.request).toHaveBeenCalledExactlyOnceWith('bounds', {
-            viewId: '7:tab:1', bounds: { x: -(bounds.width + 64), y: 0, width: bounds.width, height: bounds.height, contentOrigin: { x: 100, y: 200 } },
-        });
-        // Idempotent, and a real placement still wins while background control is on.
-        await view.setBackgroundControl!(true);
-        await view.setBounds(bounds);
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: { ...bounds, contentOrigin: { x: 100, y: 200 } } });
-        await view.setBounds(null);
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', expect.objectContaining({ bounds: expect.objectContaining({ x: -(bounds.width + 64) }) }));
-        await view.setBackgroundControl!(false);
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: null });
-        // A view never placed on screen gets an ordinary desktop viewport.
-        await fresh.setBackgroundControl!(true);
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', {
-            viewId: '7:fresh:2', bounds: { x: -1344, y: 0, width: 1280, height: 800, contentOrigin: { x: 100, y: 200 } },
-        });
-        expect(mocks.request).not.toHaveBeenCalledWith('focus', expect.anything());
-        expect(mocks.window.focus).not.toHaveBeenCalled();
-    });
-
     it('forwards close only for the matching live visible native view', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'remote-workspace', url: 'https://example.test' }, sink);
         mocks.onEvent({ event: 'close-requested', viewId: '7:tab:1' });
         expect(sink.closeRequested).not.toHaveBeenCalled();
@@ -865,7 +586,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('returns focus and forwards add-menu only for a live visible source view', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'remote-workspace', url: 'https://example.test' }, sink);
         mocks.onEvent({ event: 'open-menu-requested', viewId: '7:tab:1' });
         expect(sink.openMenuRequested).not.toHaveBeenCalled();
@@ -882,7 +603,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('hands native focus back before forwarding an address request, rejecting hidden and foreign views', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'remote-workspace', url: 'https://example.test' }, sink);
         mocks.onEvent({ event: 'focus-address-requested', viewId: '7:tab:1' });
         expect(sink.focusAddressRequested).not.toHaveBeenCalled();
@@ -899,7 +620,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('returns focus and forwards reopen-closed only for a live visible source view', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'remote-workspace', url: 'https://example.test' }, sink);
         mocks.onEvent({ event: 'reopen-closed-requested', viewId: '7:tab:1' });
         expect(sink.reopenClosedRequested).not.toHaveBeenCalled();
@@ -918,7 +639,7 @@ describe('WebView2 native focus handoff', () => {
 
     it('forwards Ctrl+1–9 and Ctrl holds only for an opted-in, visible source view', async () => {
         const tabShortcut = vi.fn();
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, { ...sink, tabShortcut });
         await view.setBounds(bounds);
         // Not opted in: a stray helper event is dropped.
@@ -957,13 +678,13 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('does not start a helper when no browser view is present', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         await host.focusOwner(1);
         expect(mocks.request).not.toHaveBeenCalled();
     });
 
     it('returns focus only for visible views belonging to the requesting window', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 1, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         await view.setBounds(bounds);
         mocks.request.mockClear();
@@ -978,7 +699,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('ignores closed views and stopped helpers', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 1, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         await view.setBounds(bounds);
         mocks.running = false;
@@ -993,7 +714,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('surfaces native focus handoff failures', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 1, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         await view.setBounds(bounds);
         mocks.request.mockRejectedValueOnce(new Error('Native focus failed'));
@@ -1001,7 +722,7 @@ describe('WebView2 native focus handoff', () => {
     });
 
     it('also releases native keyboard focus when the browser tabs back into the host', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 1, viewId: 'tab', sessionKey: 'workspace', url: 'https://example.test' }, sink);
         await view.setBounds(bounds);
         mocks.request.mockClear();
@@ -1013,7 +734,7 @@ describe('WebView2 native focus handoff', () => {
 
 it.each([false, true])('preserves quoted session values and auth-cookie parts through WebView2 (with page: %s)', async withPage => {
     mocks.request.mockClear();
-    const host = new WebView2BrowserHost('profile');
+    const host = new NativeBrowserHost('webview2', 'profile');
     const sink: BrowserEventSink = { state: vi.fn(), newTab: vi.fn(), download: vi.fn(), closeRequested: vi.fn(), openMenuRequested: vi.fn() };
     const target = withPage ? await host.create({ ownerId: 7, viewId: 'import', sessionKey: 'workspace', url: 'https://login.example.com' }, sink) : host;
     const { parseBrowserCookies } = await import('../src/browser-cookie-import');
@@ -1024,15 +745,14 @@ it.each([false, true])('preserves quoted session values and auth-cookie parts th
     ]));
     mocks.request.mockClear();
     await target.importCookies!(cookies);
-    expect(mocks.request).toHaveBeenCalledExactlyOnceWith(withPage ? 'import-cookies' : 'import-profile-cookies',
-        { ...(withPage ? { viewId: '7:import:1' } : {}), cookies });
+    expect(mocks.request).toHaveBeenCalledExactlyOnceWith('import-profile-cookies', { cookies });
 });
 
 it.each([false, true])('sends pair and JSON expiry in Unix seconds to WebView2, retaining JSON sessions (with page: %s)', async withPage => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_123);
     try {
         const { parseBrowserCookies } = await import('../src/browser-cookie-import');
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const target = withPage ? await host.create({ ownerId: 7, viewId: 'import', sessionKey: 'workspace', url: 'https://login.example.com' }, sink) : host;
         mocks.request.mockClear();
         const pairs = parseBrowserCookies('original.example.com', 'fixture_pair=token');
@@ -1045,9 +765,7 @@ it.each([false, true])('sends pair and JSON expiry in Unix seconds to WebView2, 
         expect(pairs[0].expirationDate).toBe(1_802_592_000.123);
         expect(json[0].expirationDate).toBe(1_800_003_600.5);
         expect(json[1]).not.toHaveProperty('expirationDate');
-        const op = withPage ? 'import-cookies' : 'import-profile-cookies';
-        const routing = withPage ? { viewId: '7:import:1' } : {};
-        expect(mocks.request.mock.calls).toEqual([[op, { ...routing, cookies: pairs }], [op, { ...routing, cookies: json }]]);
+        expect(mocks.request.mock.calls).toEqual([['import-profile-cookies', { cookies: pairs }], ['import-profile-cookies', { cookies: json }]]);
     } finally { clock.mockRestore(); }
 });
 
@@ -1056,7 +774,7 @@ describe('WebView2 explicit history events', () => {
     const state = { url: 'https://tab.test/', title: 'Tab', canGoBack: false, canGoForward: false, loading: false };
     it('qualifies committed document events by native source, excluding same-URL popups and missing source metadata', async () => {
         const documentCommitted = vi.fn(), documentTitleUpdated = vi.fn();
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url },
             { ...historySink, documentCommitted, documentTitleUpdated });
         for (const event of ['visited', 'title-updated']) {
@@ -1073,7 +791,7 @@ describe('WebView2 explicit history events', () => {
     });
     it('invalidates the committed copy identity at the start of a new native navigation', async () => {
         const navigationStarted = vi.fn();
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, { ...historySink, navigationStarted });
         mocks.onEvent({ event: 'state', viewId: '7:tab:1', state });
         mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { ...state, loading: true } });
@@ -1093,7 +811,7 @@ describe('WebView2 explicit history events', () => {
     });
 
     it('records explicit final URLs while state replay, snapshots and placement do not record', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, historySink);
         mocks.onEvent({ event: 'state', viewId: '7:tab:1', state });
         view.snapshot();
@@ -1112,7 +830,7 @@ describe('WebView2 explicit history events', () => {
     });
 
     it('keeps popup documents independent from tab navigation state', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, historySink);
         mocks.onEvent({ event: 'state', viewId: '7:tab:1', state });
         mocks.onEvent({ event: 'visited', viewId: '7:tab:1', url: 'https://auth.test/login', title: 'Sign in' });
@@ -1124,7 +842,7 @@ describe('WebView2 explicit history events', () => {
     });
 
     it('rejects malformed/non-HTTP events and callbacks for foreign or closed views', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, historySink);
         for (const event of ['visited', 'title-updated']) {
             for (const fields of [
@@ -1147,7 +865,7 @@ describe('WebView2 explicit history events', () => {
     });
 
     it('routes events to their exact owner and rejects callbacks after same-tab recreation', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const other: BrowserEventSink = { ...historySink, visited: vi.fn(), titleUpdated: vi.fn() };
         const first = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace-a', url: state.url }, historySink);
         const second = await host.create({ ownerId: 8, viewId: 'tab', sessionKey: 'workspace-b', url: state.url }, other);
@@ -1176,7 +894,7 @@ describe('WebView2 explicit history events', () => {
             titleUpdated: (url, title) => { pending.push(history.updateTitle('webview2', url, title)); },
         };
         try {
-            const host = new WebView2BrowserHost('profile');
+            const host = new NativeBrowserHost('webview2', 'profile');
             const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, persistentSink);
             const url = 'https://user:secret@final.test/Path?q=Case#Part';
             for (let visit = 0; visit < 2; visit++) { mocks.onEvent({ event: 'visited', viewId: '7:tab:1', url, title: 'Final' }); }
@@ -1203,17 +921,50 @@ describe('WebView2 agent navigation approval gate', () => {
         vi.clearAllMocks();
         mocks.request.mockReset().mockResolvedValue(undefined);
         mocks.running = true;
+        gates = 0;
     });
 
     async function opened(navigationGate?: (url: string, popoutViewId?: string) => boolean | Promise<boolean>) {
         const popups = new Map<string, BrowserHostedView>();
         const gateSink: BrowserEventSink = { ...sink, navigationGate: vi.fn(navigationGate ?? (() => true)),
             controlPopoutOpened: vi.fn((id, popup) => popups.set(id, popup)), controlPopoutClosed: vi.fn(id => popups.delete(id)) };
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const root = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://start.test/', navigationGate: true }, gateSink);
         return { host, root, sink: gateSink, popups };
     }
-    const navigates = () => mocks.request.mock.calls.filter(call => call[0] === 'navigate');
+    let gates = 0;
+    const gate = () => ++gates;
+    const released = () => mocks.request.mock.calls.filter(([op, payload]) => op === 'navigation-decision' && payload.allow);
+    const refused = () => mocks.request.mock.calls.filter(([op, payload]) => op === 'navigation-decision' && !payload.allow).map(([, payload]) => payload.gateId);
+
+    it('waits for a new page to draw, because Chromium drops clicks until then', async () => {
+        const h = await opened();
+        const load = () => { for (const loading of [true, false]) mocks.onEvent({ event: 'state', viewId: '7:tab:1',
+            state: { url: 'https://tab.test/', title: '', loading, canGoBack: false, canGoForward: false } }); };
+        const asked = () => mocks.request.mock.calls.filter(([op, payload]) => op === 'evaluate' && payload?.expression === NATIVE_HAS_DRAWN).length;
+        const wait = async () => {
+            const start = performance.now();
+            await h.root.waitForControlReady!(new AbortController().signal);
+            return performance.now() - start;
+        };
+        let drawn = true;
+        mocks.request.mockImplementation(async op => op === 'evaluate' ? { value: drawn } : undefined);
+        try {
+            load();
+            expect(await wait()).toBeLessThan(NATIVE_FIRST_DRAW_MS - 100);
+            expect(asked()).toBe(1);
+            // Only frames, or in the background: it never reports a drawing, and takes clicks after the engine's limit.
+            drawn = false;
+            load();
+            expect(await wait()).toBeGreaterThanOrEqual(NATIVE_FIRST_DRAW_MS - 5);
+            // A page that has been there for a while is not asked again.
+            const before = asked();
+            expect(await wait()).toBeLessThan(100);
+            expect(asked()).toBe(before);
+        } finally {
+            await h.host.dispose();
+        }
+    });
 
     it('keeps control pending across a cancelled load until approval and the redirected document settle', async () => {
         let decide!: (allow: boolean) => void;
@@ -1224,17 +975,17 @@ describe('WebView2 agent navigation approval gate', () => {
         });
         const controller = new AbortController();
         try {
-            mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://other.test/login' });
+            mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://other.test/login' });
             state(false, 'about:blank');
             let ready = false;
             const waiting = Promise.resolve(h.root.waitForControlReady?.(controller.signal)).then(() => { ready = true; });
             await new Promise(resolve => setTimeout(resolve, 40));
             expect(ready).toBe(false);
             mocks.request.mockImplementation(async op => {
-                if (op === 'navigate') state(true, 'https://other.test/login');
+                if (op === 'navigation-decision') state(true, 'https://other.test/login');
             });
             decide(true);
-            await vi.waitFor(() => expect(navigates()).toHaveLength(1));
+            await vi.waitFor(() => expect(released()).toHaveLength(1));
             await new Promise(resolve => setTimeout(resolve, 40));
             expect(ready).toBe(false);
             state(false, 'https://other.test/destination');
@@ -1274,7 +1025,7 @@ describe('WebView2 agent navigation approval gate', () => {
         const controller = new AbortController();
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
-            mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://other.test/login' });
+            mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://other.test/login' });
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: {
                 url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false,
             } });
@@ -1296,20 +1047,20 @@ describe('WebView2 agent navigation approval gate', () => {
         }
     });
 
-    it('re-issues a natively cancelled navigation only after the sink allows it', async () => {
+    it('releases a held navigation only after the sink allows it', async () => {
         let decide!: (allow: boolean) => void;
         const h = await opened(() => new Promise<boolean>(resolve => { decide = resolve; }));
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://other.test/login' });
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://other.test/login' });
         expect(h.sink.navigationGate).toHaveBeenCalledExactlyOnceWith('https://other.test/login');
         await Promise.resolve();
-        expect(navigates()).toEqual([]);
+        expect(released()).toEqual([]);
         decide(true);
-        await vi.waitFor(() => expect(navigates()).toEqual([['navigate', { viewId: '7:tab:1', url: 'https://other.test/login', approved: true }]]));
-        // Deny leaves the previous page: nothing is re-issued.
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://blocked.test/' });
+        await vi.waitFor(() => expect(released()).toEqual([['navigation-decision', { viewId: '7:tab:1', gateId: 1, allow: true }]]));
+        // Deny leaves the previous page.
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://blocked.test/' });
         decide(false);
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(navigates()).toHaveLength(1);
+        await vi.waitFor(() => expect(refused()).toEqual([2]));
+        expect(released()).toHaveLength(1);
         await h.host.dispose();
     });
 
@@ -1318,7 +1069,7 @@ describe('WebView2 agent navigation approval gate', () => {
         const h = await opened(() => new Promise<boolean>(resolve => { decide = resolve; }));
         const controller = new AbortController();
         try {
-            mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://other.test/login' });
+            mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://other.test/login' });
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: {
                 url: 'https://start.test/', title: '', loading: false, canGoBack: false, canGoForward: false,
             } });
@@ -1327,8 +1078,7 @@ describe('WebView2 agent navigation approval gate', () => {
             decide(true);
             await h.root.waitForControlReady!(controller.signal);
             await new Promise(resolve => setTimeout(resolve, 0));
-            expect(navigates()).toEqual(action === 'navigate'
-                ? [['navigate', { viewId: '7:tab:1', url: 'https://typed.test/' }]] : []);
+            expect(released()).toEqual([]);
         } finally {
             controller.abort();
             await h.host.dispose();
@@ -1339,31 +1089,33 @@ describe('WebView2 agent navigation approval gate', () => {
         const h = await opened();
         mocks.onEvent({ event: 'popup-opened', viewId: '7:tab:1:popup:1', rootId: '7:tab:1', url: 'https://start.test/popup' });
         const [id] = [...h.popups][0];
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1:popup:1', url: 'https://sso.test/' });
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1:popup:1', url: 'https://sso.test/' });
         expect(h.sink.navigationGate).toHaveBeenCalledExactlyOnceWith('https://sso.test/', id);
-        await vi.waitFor(() => expect(navigates()).toEqual([['navigate', { viewId: '7:tab:1:popup:1', url: 'https://sso.test/', approved: true }]]));
+        await vi.waitFor(() => expect(released()).toEqual([['navigation-decision', { viewId: '7:tab:1:popup:1', gateId: 1, allow: true }]]));
         await h.host.dispose();
     });
 
     it('drops late approvals after a newer navigation, a newer gate, closure, or invalid events', async () => {
         const decisions: Array<(allow: boolean) => void> = [];
         const h = await opened(() => new Promise<boolean>(resolve => { decisions.push(resolve); }));
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://first.test/' });
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://first.test/' });
         await h.root.navigate('https://typed.test/');
         decisions[0](true);
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://older.test/' });
-        mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', url: 'https://newer.test/' });
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://older.test/' });
+        mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', url: 'https://newer.test/' });
         decisions[1](true);
         for (const message of [{ url: 'file:///C:/x.html' }, { url: 42 }, { viewId: 'foreign', url: 'https://x.test/' }]) {
-            mocks.onEvent({ event: 'navigation-gate', viewId: '7:tab:1', ...message });
+            mocks.onEvent({ event: 'navigation-gate', gateId: gate(), viewId: '7:tab:1', ...message });
         }
         expect(decisions).toHaveLength(3);
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(navigates()).toEqual([['navigate', { viewId: '7:tab:1', url: 'https://typed.test/' }]]);
+        expect(released()).toEqual([]);
+        // The replaced one and the two addresses that cannot be opened.
+        expect(refused()).toEqual([2, 4, 5]);
         await h.root.close();
         decisions[2](true);
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(navigates()).toHaveLength(1);
+        expect(released()).toEqual([]);
         await h.host.dispose();
     });
 });
@@ -1371,42 +1123,24 @@ describe('WebView2 agent navigation approval gate', () => {
 describe('WebView2 site information facts', () => {
     beforeEach(() => { vi.clearAllMocks(); mocks.request.mockReset().mockResolvedValue(undefined); });
 
-    it('recognizes only the native helper certificate statuses', async () => {
-        const { isWebView2CertificateError } = await import('../src/webview2-browser-host');
-        expect([1, 2, 3, 4, 5].every(status => isWebView2CertificateError(`Navigation failed (${status})`))).toBe(true);
-        for (const error of [undefined, '', 'Navigation failed (0)', 'Navigation failed (6)', 'Navigation failed (12)', 'Certificate (2)', 'Navigation failed (2) extra']) {
-            expect(isWebView2CertificateError(error)).toBe(false);
-        }
-    });
-
-    it('counts cookies through the view CDP transport, never claims certificate verification, and hides failures', async () => {
-        const host = new WebView2BrowserHost('profile');
+    it('reports the helper certificate without calling the site strict, counts cookies only, and hides failures', async () => {
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'site', sessionKey: 'workspace', url: 'https://fixture.test/' }, sink);
-        mocks.request.mockReset().mockImplementation(async (op: string) => op === 'cdp'
-            ? { cookies: [{ name: 'sid', value: 'secret' }, { name: 'pref', value: 'x' }] } : undefined);
-        const facts = await view.siteFacts!('https://fixture.test/page');
-        expect(facts).toEqual({ rejectsInvalidCertificates: false, certificateError: false, cookieCount: 2 });
-        expect(JSON.stringify(facts)).not.toContain('secret');
-        expect(mocks.request).toHaveBeenCalledExactlyOnceWith('cdp', { viewId: '7:site:1', method: 'Network.getCookies', params: { urls: ['https://fixture.test/page'] } });
-        mocks.request.mockClear();
-        expect(await view.siteFacts!()).toEqual({ rejectsInvalidCertificates: false, certificateError: false });
-        expect(mocks.request).not.toHaveBeenCalled();
-        const failed = { url: 'https://fixture.test/', title: '', loading: false, canGoBack: false, canGoForward: false, errorCode: 'navigation-failed' };
-        mocks.onEvent({ event: 'state', viewId: '7:site:1', state: { ...failed, error: 'Navigation failed (2)' } });
-        expect((await view.siteFacts!()).certificateError).toBe(true);
-        mocks.onEvent({ event: 'state', viewId: '7:site:1', state: { ...failed, error: 'Navigation failed (9)' } });
-        expect((await view.siteFacts!()).certificateError).toBe(false);
-        mocks.request.mockRejectedValueOnce(new Error('secret=value'));
-        const hidden = await view.siteFacts!('https://fixture.test/');
-        expect(hidden.cookieCount).toBeUndefined();
-        expect(JSON.stringify(hidden)).not.toContain('secret');
+        const certificate = { subject: 'fixture.test', issuer: 'Fixture CA', validStart: 1, validExpiry: 2 };
+        mocks.request.mockReset().mockImplementation(async (op: string) => op === 'cookie-count' ? { count: 2 } : { certificateError: false, certificate });
+        expect(await view.siteFacts!('https://fixture.test/page')).toEqual({ rejectsInvalidCertificates: false, certificateError: false, certificate, cookieCount: 2 });
+        mocks.request.mockReset().mockResolvedValue({ certificateError: true });
+        expect(await view.siteFacts!()).toEqual({ rejectsInvalidCertificates: false, certificateError: true });
+        mocks.request.mockReset().mockRejectedValue(new Error('secret=value'));
+        expect(await view.siteFacts!('https://fixture.test/')).toEqual({ rejectsInvalidCertificates: false, certificateError: false });
+        await host.dispose();
     });
 });
 
 describe('WebView2 managed native download routing', () => {
     beforeEach(() => { vi.clearAllMocks(); mocks.request.mockReset().mockResolvedValue(undefined); });
     it('reports native admission limits and setup failures without failing other browser views', async () => {
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const download = vi.fn(), state = vi.fn();
         try {
             await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'w', url: 'https://fixture.test/' }, { ...sink, download, state });
@@ -1426,7 +1160,7 @@ describe('WebView2 managed native download routing', () => {
             const store = new BrowserDownloadStore(dir);
             const choose = vi.fn(async () => file), approval = { current: () => true, dispose: vi.fn() };
             const downloadApproval = vi.fn(() => approval);
-            const host = new WebView2BrowserHost('profile', store, choose, ownerId => ownerId === 7);
+            const host = new NativeBrowserHost('webview2', 'profile', store, choose, ownerId => ownerId === 7);
             try {
                 const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'w', url: 'https://fixture.test/' }, { ...sink, downloadApproval });
                 const downloadId = '00000000-0000-0000-0000-000000000001';
@@ -1451,7 +1185,7 @@ describe('WebView2 managed native download routing', () => {
         const store = new BrowserDownloadStore(dir);
         let finish!: (file: string) => void;
         const choose = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
-        const host = new WebView2BrowserHost('profile', store, choose, id => id === 7);
+        const host = new NativeBrowserHost('webview2', 'profile', store, choose, id => id === 7);
         try {
             const downloadApproval = () => ({ current: () => true, dispose() {} });
             await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'w', url: 'https://fixture.test/' }, { ...sink, downloadApproval });
@@ -1475,7 +1209,7 @@ describe('WebView2 managed native download routing', () => {
 });
 
 it('rejects an outdated native helper without replaying authenticated/non-idempotent download URLs', async () => {
-    const host = new WebView2BrowserHost('profile');
+    const host = new NativeBrowserHost('webview2', 'profile');
     const download = vi.fn();
     const view = await host.create({ ownerId: 7, viewId: 'fallback-download', sessionKey: 'workspace', url: 'https://files.test/source' }, { ...sink, download });
     const nativeId = mocks.request.mock.calls.filter(call => call[0] === 'open').at(-1)![1].viewId;
@@ -1494,7 +1228,7 @@ describe('WebView2 site icons', () => {
     beforeEach(() => { vi.clearAllMocks(); mocks.request.mockReset().mockResolvedValue(undefined); });
     it('forwards the native icon with root state, drops it when the helper clears it, and ignores popups', async () => {
         const icon = 'data:image/png;base64,iVBORw0KGgo=';
-        const host = new WebView2BrowserHost('profile');
+        const host = new NativeBrowserHost('webview2', 'profile');
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: 'https://fixture.test/' }, sink);
         const state = { url: 'https://fixture.test/', title: 'Fixture', loading: false, canGoBack: false, canGoForward: false };
         mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { ...state, favicon: icon } });

@@ -13,8 +13,7 @@ import { BrowserFavoritesStore } from './browser-favorites';
 import { ElectronBrowserHost } from './electron-browser-host';
 import { ElectronFilePreviewHost } from './file-preview-host';
 import { installBrowserWebviewGuard, isBrowserAppUrl, isBrowserEmbedder, registerBrowserEmbedder as registerEmbedder } from './browser-webview-guard';
-import { WebView2BrowserHost } from './webview2-browser-host';
-import { WkWebViewBrowserHost } from './wkwebview-browser-host';
+import { NativeBrowserHost } from './native-browser-host';
 import { toHtmlPageViewBounds } from './html-page-policy';
 import { BROWSER_CONTROL_TAKEOVER_CHANNEL, BROWSER_CONTROL_COMMAND_CHANNEL, BROWSER_CONTROL_CANCEL_CHANNEL, BROWSER_CONTROL_RELEASE_FRAMES_CHANNEL, BROWSER_CONTROL_REMOVE_CURSORS_CHANNEL, BROWSER_CONTROL_SCOPE_CHANNEL, BROWSER_CONTROL_RETAIN_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, BROWSER_CONTROL_FINISH_CHANNEL, BROWSER_CONTROL_VISIBLE_CHANNEL, BROWSER_CONTROL_NAVIGATION_DECISION_CHANNEL, validateBrowserCommandRequest, validateBrowserControlPlacement } from './browser-control-command';
 import {
@@ -149,8 +148,8 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         if (result.canceled || !downloadOwnerCurrent(ownerId) || owners.get(ownerId) !== window) return;
         return result.filePath;
     };
-    const webview2 = new WebView2BrowserHost(browserProfilePath(dataDir, 'webview2'), downloads, chooseDownload, downloadOwnerCurrent);
-    const wkwebview = new WkWebViewBrowserHost(browserProfilePath(dataDir, 'wkwebview'), downloads, chooseDownload, downloadOwnerCurrent);
+    const webview2 = new NativeBrowserHost('webview2', browserProfilePath(dataDir, 'webview2'), downloads, chooseDownload, downloadOwnerCurrent);
+    const wkwebview = new NativeBrowserHost('wkwebview', browserProfilePath(dataDir, 'wkwebview'), downloads, chooseDownload, downloadOwnerCurrent);
     const history = new BrowserHistoryStore(dataDir, Date.now, () => broadcastInvalidation(BROWSER_HISTORY_CHANGED_CHANNEL));
     const favoriteStore = favorites = new BrowserFavoritesStore(dataDir, Date.now, () => broadcastInvalidation(BROWSER_FAVORITES_CHANGED_CHANNEL));
     historyMaintenance = setInterval(() => {
@@ -474,7 +473,7 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
         const window = historyWindow(event);
         if (!window) { return { ok: false, reason: 'no-window' }; }
         if (!isBrowserEngine(engine)) { return { ok: false, reason: 'bad-engine' }; }
-        const label = engine === 'electron' ? 'Electron' : 'WebView2';
+        const label = { electron: 'Electron', webview2: 'WebView2', wkwebview: 'WebKit' }[engine];
         const { response } = await dialog.showMessageBox(window, {
             type: 'warning', title: `Clear ${label} browser data`,
             message: `Close all ${label} browser tabs and clear sign-ins?`,
