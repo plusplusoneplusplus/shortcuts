@@ -19,7 +19,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { computeWorkspaceId, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { computeWorkspaceId } from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { execGitAsync, sandboxParseRepoUrl as parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-native';
 import { gitAuthHeader, gitHeaderEnv } from '../accounts/git-credentials';
 import { ProjectFilePathError, resolveProjectFilePath } from './project-files';

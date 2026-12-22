@@ -10,13 +10,13 @@
  * session's group record.
  */
 
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     CHAT_FOLDER_GROUP_TYPE,
-    type ProcessStore,
     type TaskGroupChildLink,
     type TaskGroupRecord,
     type TaskGroupSummaryRecord,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-native';
 import { type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CHAT_FOLDER_COLOR, normalizeChatFolderColor, normalizeChatFolderName } from '@plusplusoneplusplus/coc-native';
 

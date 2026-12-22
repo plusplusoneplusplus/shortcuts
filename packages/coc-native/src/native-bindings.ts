@@ -869,14 +869,23 @@ export declare class NativeQueueExecutorStateHandle {
 /** The queue store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeQueueStoreHandle {
   constructor(database: NativeDatabaseHandle)
-  /** Insert or replace a task or pause-marker row. */
-  upsertQueueTask(row: Record<string, number | string | Buffer | null>): void
+  /** Insert or replace a task, from `JSON.stringify` of a `QueuedTask`. */
+  upsertQueueTaskJson(taskJson: string, queuePosition?: number | undefined | null): void
+  /**
+   * Insert or replace a task or pause marker, from `JSON.stringify` of a
+   * `QueueItem`; `repoId` stands in for a marker without one.
+   */
+  upsertQueueItemJson(itemJson: string, repoId: string, queuePosition?: number | undefined | null): void
   removeQueueTask(id: string): number
-  /** Rows in queue order; `tasksOnly` leaves out pause markers. */
-  getQueueTaskRows(repoId: string | undefined | null, statuses: Array<string> | undefined | null, tasksOnly: boolean): Array<Record<string, number | string | Buffer | null>>
+  /** `QueuedTask[]` as JSON, in queue order (no pause markers). */
+  getQueueTasksJson(repoId?: string | undefined | null, statuses?: Array<string> | undefined | null): string
+  /** `QueueItem[]` (tasks and pause markers) as JSON, in queue order. */
+  getQueueItemsJson(repoId?: string | undefined | null, statuses?: Array<string> | undefined | null): string
   clearQueueTasks(repoId?: string | undefined | null): number
-  getQueueRepoStateRow(repoId: string): Record<string, number | string | Buffer | null> | null
-  getAllQueueRepoStateRows(): Array<Record<string, number | string | Buffer | null>>
+  /** A repo's `QueueRepoState` as JSON, or `null` when it has none. */
+  getQueueRepoStateJson(repoId: string): string | null
+  /** Every repo's state as JSON `[repoId, QueueRepoState]` pairs. */
+  getAllQueueRepoStatesJson(): string
   /** `pauseReason` is JSON. */
   setQueueRepoState(repoId: string, isPaused: boolean, pauseReason?: string | undefined | null): void
   setQueueControlState(repoId: string, state: NativeQueueControlState): void
@@ -933,18 +942,38 @@ export declare class NativeStatementHandle {
 export declare class NativeTaskGroupStoreHandle {
   constructor(database: NativeDatabaseHandle)
   /**
-   * Insert a group or update it, keeping `created_at` and, where the new
-   * value is `null`, its title, origin process and extra.
+   * Insert a group or update it from `JSON.stringify` of a record, keeping
+   * `created_at` and, where the new value is absent, its title, origin
+   * process and extra. Returns the stored summary as JSON.
    */
-  upsertGroup(row: Record<string, number | string | Buffer | null>): void
-  getGroup(workspaceId: string, groupId: string): NativeTaskGroupRows | null
-  getMemberRows(workspaceId: string, groupId: string): Array<Record<string, number | string | Buffer | null>>
-  findGroupAnywhere(groupId: string, groupType?: string | undefined | null): Record<string, number | string | Buffer | null> | null
-  listGroups(workspaceId: string, filter?: NativeTaskGroupFilter | undefined | null): NativeTaskGroupList
+  upsertGroupJson(recordJson: string): string | null
+  /**
+   * Merge `JSON.stringify` of a partial update over a stored group;
+   * returns the updated summary as JSON, or `null` when it does not exist.
+   */
+  updateGroupJson(workspaceId: string, groupId: string, updatesJson: string): string | null
+  /** A group with its children as JSON, or `null`. */
+  getGroupJson(workspaceId: string, groupId: string): string | null
+  /** A group's child links as a JSON array. */
+  getChildrenJson(workspaceId: string, groupId: string): string
+  /**
+   * The oldest group with this id in any workspace, optionally of one
+   * type, as a JSON record without children.
+   */
+  findGroupAnywhereJson(groupId: string, groupType?: string | undefined | null): string | null
+  /**
+   * A workspace's matching groups with children, most recently updated
+   * first, as a JSON array.
+   */
+  listGroupsJson(workspaceId: string, filter?: NativeTaskGroupFilter | undefined | null): string
   /** Record or refresh a child link (one transaction). */
   linkChild(workspaceId: string, groupId: string, link: NativeTaskGroupChildLink): void
   unlinkChild(workspaceId: string, groupId: string, processId: string): number
-  findMembership(workspaceId: string, processId: string, groupType?: string | undefined | null): Record<string, number | string | Buffer | null> | null
+  /**
+   * `{ groupId, link }` as JSON for the group a process most recently
+   * joined, optionally of one type, or `null`.
+   */
+  findMembershipJson(workspaceId: string, processId: string, groupType?: string | undefined | null): string | null
   /** Oldest link first, so the last entry for a process is its latest. */
   listMemberships(workspaceId: string, groupType?: string | undefined | null): Array<NativeTaskGroupMembership>
   removeGroup(workspaceId: string, groupId: string): boolean
@@ -2467,6 +2496,12 @@ export declare function computeConversationCostEstimate(turns: Array<CostTurnInp
 export declare function computeDevTunnelBackoffMs(index: number, random: number): number
 
 export declare function computeRemoteHash(raw: string): string
+
+/**
+ * `ws-v2-<hash>` for a repository root on the machine named `rawHostname`
+ * (this platform's path rules).
+ */
+export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
 
 /**
  * The next page token after a store page that started at `offset`, returned
@@ -4709,7 +4744,8 @@ export interface NativeTaskGroupChildLink {
   processId?: string
   itemKey?: string
   memberIndex?: number
-  linkedAt: string
+  /** Defaults to now. */
+  linkedAt?: string
 }
 
 export interface NativeTaskGroupFilter {
@@ -4718,24 +4754,9 @@ export interface NativeTaskGroupFilter {
   includeHidden?: boolean
 }
 
-/**
- * A workspace's matching group rows, most recently updated first, and all
- * its member rows (empty when no group matched).
- */
-export interface NativeTaskGroupList {
-  groups: Array<Record<string, number | string | Buffer | null>>
-  members: Array<Record<string, number | string | Buffer | null>>
-}
-
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
-}
-
-/** A group row and its member rows (by `member_index`, then `id`). */
-export interface NativeTaskGroupRows {
-  group: Record<string, number | string | Buffer | null>
-  members: Array<Record<string, number | string | Buffer | null>>
 }
 
 /** What a feed-driven Watch stream does next. */

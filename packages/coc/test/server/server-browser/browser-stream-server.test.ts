@@ -14,8 +14,8 @@ function installedChromium(): string | undefined {
 }
 
 const store = { getProcess: async (id: string) => (id === 'p' || id === 'q' ? { id, metadata: { workspaceId: 'ws' } } : undefined) as never };
-/** As long as the server itself allows; the first start on a busy Windows machine takes over 10 seconds. */
-const CHROMIUM_START_MS = 30_000;
+/** The minute the server itself allows Chromium, whose first start on a busy Windows machine can take over 30 seconds, and time to load the page. */
+const CHROMIUM_START_MS = 80_000;
 const eventually = <T>(check: () => T, timeout = 10_000) => vi.waitFor(check, { timeout, interval: 20 });
 
 /** Width and height of a JPEG. */
@@ -65,6 +65,16 @@ class Viewer {
     }
     send(message: BrowserStreamClientMessage): void { this.socket.send(JSON.stringify(message)); }
     close(): void { this.socket.close(); }
+}
+
+/** How many frames a 400 by 300 page watched at scale 2 has sent once its last one is sharp and a second old. */
+async function stillFrames(viewer: Viewer): Promise<number> {
+    let count = -1;
+    while (count !== viewer.frames.length || jpegSize(viewer.frames.at(-1)!.jpeg)[0] !== 800) {
+        count = viewer.frames.length;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    return count;
 }
 
 describe('BrowserStreamServer', () => {
@@ -151,8 +161,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.tabs![0].title).toBe('Typed x'));
 
             // A focused, untouched page sends nothing more.
-            await new Promise(resolve => setTimeout(resolve, 700));
-            const still = viewer.frames.length;
+            const still = await stillFrames(viewer);
             await new Promise(resolve => setTimeout(resolve, 1200));
             expect(viewer.frames.length).toBe(still);
 
@@ -167,7 +176,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.errors.join()).toContain('opens only pages'));
             viewer.send({ type: 'close', tab: 'view-1' });
             await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
-        }, 60_000);
+        }, 120_000);
 
         it('takes a comment picture while a sharp frame is taken', async () => {
             const viewer = new Viewer(url);
@@ -183,7 +192,7 @@ describe('BrowserStreamServer', () => {
                 ]);
                 expect(await targetColors(page, image.dataUrl)).toEqual(Array(3).fill('0,200,0,255'));
             }
-        }, 60_000);
+        }, 120_000);
 
         it('lets the user comment on the page, and shows saved comments as pins', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
@@ -191,7 +200,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.comments).toBe(true));
             viewer.send({ type: 'open', tab: 'v', url: `${base}/tall` });
             await eventually(() => expect(viewer.tabs).toMatchObject([{ title: 'Tall', loading: false }]), CHROMIUM_START_MS);
-            viewer.send({ type: 'watch', seq: 1, tab: 'v', width: 400, height: 300, scale: 1 });
+            viewer.send({ type: 'watch', seq: 1, tab: 'v', width: 400, height: 300, scale: 2 });
             await eventually(() => expect(viewer.frames.length).toBeGreaterThan(0));
             const click = (x: number, y: number) => {
                 for (const event of ['move', 'down', 'up'] as const) {
@@ -226,8 +235,7 @@ describe('BrowserStreamServer', () => {
             expect(viewer.tabs![0].title).toBe('Tall');
 
             // Redrawing the same pins sends no new pictures.
-            await new Promise(resolve => setTimeout(resolve, 700));
-            const still = viewer.frames.length;
+            const still = await stillFrames(viewer);
             for (let i = 0; i < 4; i++) {
                 viewer.send({ type: 'pins', tab: 'v', command: { pins: pins.pins } });
                 await new Promise(resolve => setTimeout(resolve, 250));
@@ -246,7 +254,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0, y: top }, image: { width: 80 } }));
             viewer.close();
             await eventually(() => expect(browser.currentTabs('["ws","p"]')[0].commenting).toBe(false));
-        }, 60_000);
+        }, 120_000);
 
         it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
@@ -269,6 +277,6 @@ describe('BrowserStreamServer', () => {
             expect(other.tabs).toEqual([]);
             await browser.closeChat('["ws","p"]');
             await eventually(() => expect(again.tabs).toEqual([]));
-        }, 60_000);
+        }, 120_000);
     });
 });

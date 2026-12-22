@@ -1,6 +1,7 @@
 /**
  * The queue and task-group stores, and the process store's later
- * capabilities, at the addon boundary: calls join an enclosing
+ * capabilities, at the addon boundary (their domain mapping is replayed
+ * against forge's pre-port golden in queue-domain-boundary.test.ts): calls join an enclosing
  * `NativeDatabase.transaction`, and a binary that predates a store is refused
  * on its own terms. forge's store suites cover behavior end to end.
  */
@@ -14,7 +15,7 @@ import { NativeAddonLoadError, nativeAddonStatus, resetNativeAddonCache } from '
 import { initializeProcessDatabase, loadNativeProcessStore, NativeProcessStore } from '../src/process-store';
 import { loadNativeQueueStore, NativeQueueStore } from '../src/queue-store';
 import { NativeDatabase } from '../src/sqlite';
-import { loadNativeTaskGroupStore, NativeTaskGroupStore } from '../src/task-group-store';
+import { loadNativeTaskGroupStore, SqliteTaskGroupStore } from '../src/task-group-store';
 
 const dirs: string[] = [];
 const savedPath = process.env.COC_NATIVE_PATH;
@@ -43,21 +44,21 @@ describe('store calls inside a NativeDatabase transaction', () => {
         const db = openDatabase();
         try {
             const queue = new NativeQueueStore(db);
-            const groups = new NativeTaskGroupStore(db);
+            const groups = new SqliteTaskGroupStore(db);
             const processes = new NativeProcessStore(db);
             expect(() => db.transaction(() => {
-                queue.upsertQueueTask({ id: 't', repo_id: 'r', type: 'chat', created_at: 1, payload: '{}', config: '{}' });
+                queue.upsertQueueTask({ id: 't', repoId: 'r', type: 'chat', priority: 'normal', status: 'queued', createdAt: 1, payload: {}, config: {} });
                 groups.upsertGroup({
-                    workspace_id: 'ws', group_id: 'g', type: 'ralph', status: 'running', hidden: false,
-                    created_at: 'now', updated_at: 'now',
+                    workspaceId: 'ws', groupId: 'g', type: 'ralph', status: 'running', hidden: false,
+                    createdAt: 'now', updatedAt: 'now',
                 });
                 groups.linkChild('ws', 'g', { role: 'iteration', processId: 'p', linkedAt: 'now' });
                 processes.registerWorkspace({ id: 'ws', name: 'ws', root_path: '/ws', virtual: false });
-                expect(queue.getQueueTaskRows(undefined, undefined, true)).toHaveLength(1);
-                expect(groups.getGroup('ws', 'g')?.members).toHaveLength(1);
+                expect(queue.getQueueTasks()).toHaveLength(1);
+                expect(groups.getGroup('ws', 'g')?.children).toHaveLength(1);
                 throw new Error('abort');
             })()).toThrow('abort');
-            expect(queue.getQueueTaskRows('r', [], false)).toEqual([]);
+            expect(queue.getQueueItems('r', [])).toEqual([]);
             expect(groups.getGroup('ws', 'g')).toBeUndefined();
             expect(processes.getWorkspaceRows()).toEqual([]);
         } finally {

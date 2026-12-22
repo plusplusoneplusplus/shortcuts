@@ -70,3 +70,4 @@ pub mod transcripts;
 pub mod usage_cost;
 pub mod warm_scopes;
 pub mod watch;
+pub mod workspace_id;
