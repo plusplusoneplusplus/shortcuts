@@ -1810,18 +1810,6 @@
       "key": "claude.baseUrl",
       "default": "",
       "runtime": "live",
-      "ui": {
-        "control": {
-          "placeholder": "Default (Anthropic)",
-          "type": "text"
-        },
-        "group": "aiModes",
-        "hint": "Send Claude requests through a proxy such as CoC Proxy. Leave empty to use Claude directly.",
-        "label": "Claude proxy URL",
-        "order": 42.5,
-        "tab": "ai",
-        "testId": "input-claude-base-url"
-      },
       "value": {
         "kind": "custom"
       },

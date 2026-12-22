@@ -86,7 +86,7 @@ describe('buildAdminNavGroups', () => {
     it('lists every page as one row under a plain-language group', () => {
         expect(shape(true)).toEqual({
             General: ['Appearance', 'Chat', 'Voice'],
-            AI: ['AI providers', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
+            AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
             Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
             System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],

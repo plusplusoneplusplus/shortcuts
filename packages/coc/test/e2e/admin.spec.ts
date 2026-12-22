@@ -65,7 +65,7 @@ test.describe('Admin Panel (008)', () => {
 
         expect(byLabel).toEqual({
             General: ['Appearance', 'Chat', 'Voice'],
-            AI: ['AI providers', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
+            AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
             Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
             System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
@@ -93,7 +93,7 @@ test.describe('Admin Panel (008)', () => {
 
         expect(byLabel).toEqual({
             General: ['settings:appearance', 'settings:chat', 'admin:voice'],
-            AI: ['admin:agents', 'settings:ai', 'admin:prompts', 'tool:skills', 'admin:plugins', 'tool:dreams-admin'],
+            AI: ['admin:agents', 'admin:models', 'settings:ai', 'admin:prompts', 'tool:skills', 'admin:plugins', 'tool:dreams-admin'],
             Workspace: ['settings:features', 'admin:browser', 'admin:sandboxes'],
             Connections: ['settings:providers', 'tool:servers', 'admin:phones', 'settings:integrations', 'admin:messaging', 'admin:whatsapp'],
             System: ['tool:stats', 'admin:server', 'tool:logs', 'admin:data'],

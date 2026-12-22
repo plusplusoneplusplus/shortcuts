@@ -115,3 +115,8 @@ export function updateServerConfig(update: AdminConfigUpdate, owner?: SettingsOw
         return { ...toConfigResponse(res), restartRequired: res.restartRequired };
     });
 }
+
+/** Asks the server to reach a Claude proxy, saved or not. Throws with a message to show when it can't. */
+export function checkClaudeProxy(baseUrl: string, owner?: SettingsOwner): Promise<void> {
+    return call(async () => { await settings(owner).checkClaudeProxy({ baseUrl }); });
+}
