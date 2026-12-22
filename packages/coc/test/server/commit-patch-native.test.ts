@@ -16,7 +16,8 @@ const roots: string[] = [];
 const servers: http.Server[] = [];
 afterEach(async () => {
     await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); })));
-    roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true }));
+    // Windows can hold a just-exited textconv helper's handles for a moment.
+    roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
     gitCache.clear();
 });
 function git(root: string, ...args: string[]) {
