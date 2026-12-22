@@ -9,7 +9,7 @@ use coc_native_core::language_servers::{
     best_matching_pattern, built_in_definitions_json, detect_workspace_languages, file_extension,
     language_server_path_entry, matches_pattern, merge_with_built_ins_json,
     normalize_relative_path, pattern_specificity, resolve_language_id, select_for_file,
-    select_for_workspace, server_root_probes, validate_definition_json, validate_definitions_json,
+    select_for_workspace, validate_definition_json, validate_definitions_json,
     validate_search_paths_json, DetectionCandidate, SelectionCandidate,
     DETECTION_EXCLUDED_DIRECTORIES, DETECTION_MAX_DEPTH, DETECTION_MAX_ENTRIES, MAX_SEARCH_PATHS,
     MAX_SEARCH_PATH_LENGTH, TOOLCHAIN_PRESET_IDS,
@@ -118,7 +118,7 @@ fn resolves_language_ids() {
 #[cfg(unix)]
 #[test]
 fn walks_to_the_nearest_server_root() {
-    use coc_native_core::language_servers::resolve_server_root;
+    use coc_native_core::language_servers::{resolve_server_root, server_root_probes};
     let g = golden();
     let cwd = s(&g["serverRootCwd"]);
     for row in rows(&g, "serverRoot") {
