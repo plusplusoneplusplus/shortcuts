@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { createTrigger, validateCreateTriggerBody, type CreateTriggerContext } from '../../../src/server/triggers/create-trigger-service';
+import { NativeDatabase, validateCreateTriggerBody } from '@plusplusoneplusplus/coc-native';
+import { createTrigger, type CreateTriggerContext } from '../../../src/server/triggers/create-trigger-service';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
