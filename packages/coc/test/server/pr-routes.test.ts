@@ -1705,7 +1705,7 @@ describe('PR patch freshness and workspace isolation', () => {
     it.each([
         ['same-origin clones', REMOTE_URL],
         ['distinct repositories', 'https://github.com/org/other.git'],
-        ['distinct hosts', 'https://enterprise.example/org/repo.git'],
+        ['distinct hosts', 'https://dev.azure.com/org/project/_git/repo'],
     ])('routes concurrent and later requests through their selected transport for %s', async (_name, remote) => {
         const cloneId = 'repo-other';
         const origin = resolveCanonicalOriginId({ workspaceId: cloneId, remoteUrl: remote });

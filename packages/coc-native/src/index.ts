@@ -121,6 +121,7 @@ export * from './remote-repo-refs';
 export * from './remote-servers';
 export * from './repo-files';
 export * from './repo-groups';
+export * from './repo-rules';
 export * from './repos';
 export * from './sandbox-cache';
 export * from './sandbox-lifecycle';

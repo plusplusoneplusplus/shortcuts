@@ -8655,6 +8655,12 @@ export interface RepoReplaceOptions {
 }
 
 /**
+ * Runs one pull request or repo file rule (`op` names it; see
+ * `repos::rules::run`). Values cross as JSON text.
+ */
+export declare function repoRuleRun(opJson: string): string
+
+/**
  * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
  * the override status as JSON text (`null` for none).
  */

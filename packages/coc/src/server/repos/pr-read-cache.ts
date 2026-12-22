@@ -6,25 +6,19 @@
  *   A chat composer, the PR panel and a second chat on the same PR open at
  *   once; without this each one paid its own provider round trips.
  * - Stale-while-revalidate: an expired entry younger than
- *   {@link PR_STALE_SERVE_MS} past its expiry is answered at once and refreshed
+ *   an hour past its expiry is answered at once and refreshed
  *   in the background, so reopening a chat never waits on the provider.
  *   Callers that need fresh data (the composer's smart poll, manual refresh)
  *   pass `force` and always wait for the provider.
  */
 
-export interface PrReadCacheEntry {
+import { prCacheRead, type PrReadCacheFacts, type PrReadLifetime } from '@plusplusoneplusplus/coc-native';
+
+export interface PrReadCacheEntry extends PrReadCacheFacts {
     data: unknown;
-    expiresAt: number;
     /** Lifetime this entry was stored with, when it is not the default. */
     ttlMs?: number;
-    /** False: never answer from this entry once expired (it is about a moving target). */
-    serveStale?: false;
-    /** What the entry was read for (e.g. the head commit); a reader with another tag ignores it. */
-    tag?: string;
 }
-
-/** How long past expiry an entry may still be served while it refreshes. */
-export const PR_STALE_SERVE_MS = 60 * 60 * 1000;
 
 const inflight = new Map<string, Promise<unknown>>();
 
@@ -51,7 +45,7 @@ export interface ReadThroughOptions<T> {
     label: string;
     ttlMs: number;
     /** Lifetime chosen from the loaded result; `ttlMs` is the default. `serveStale: false` makes readers wait for the provider once it expires. */
-    lifetime?: (data: T) => { ttlMs: number; serveStale?: boolean };
+    lifetime?: (data: T) => PrReadLifetime;
     /** Only an entry stored with this tag is used; any other is dropped. */
     tag?: string;
     /** Skip the cache and wait for the provider. */
@@ -61,8 +55,8 @@ export interface ReadThroughOptions<T> {
 }
 
 /**
- * Answer from the cache when fresh, or stale within {@link PR_STALE_SERVE_MS}
- * (refreshing in the background); otherwise wait for one shared provider read.
+ * Answer from the cache when fresh, or recently expired (refreshing in the
+ * background); otherwise wait for one shared provider read.
  * A failed read keeps the last known entry for another lifetime instead of
  * retrying on every call; a forced read still throws.
  */
@@ -71,31 +65,28 @@ export async function readThroughPrCache<T>(options: ReadThroughOptions<T>): Pro
     const now = options.now ?? Date.now;
     const refresh = () => coalescePrRead(`${label}|${key}`, async () => {
         const data = await load();
-        const life = options.lifetime?.(data) ?? { ttlMs };
+        const life: PrReadLifetime = options.lifetime?.(data) ?? { ttlMs };
         cache.set(key, { data, expiresAt: now() + life.ttlMs, ...(life.ttlMs !== ttlMs ? { ttlMs: life.ttlMs } : {}),
             ...(life.serveStale === false ? { serveStale: false as const } : {}), ...(tag !== undefined ? { tag } : {}) });
         console.debug(`[${label}] set key=${key}`);
         return data;
     });
 
-    let cached = force ? undefined : cache.get(key);
-    if (cached && tag !== undefined && cached.tag !== tag) cached = undefined;
+    const entry = force ? undefined : cache.get(key);
+    const use = prCacheRead(entry, now(), { tag, force });
+    const cached = use === 'miss' ? undefined : entry;
     const keepOnFailure = (entry: PrReadCacheEntry, err: unknown) => {
         console.debug(`[${label}] refresh failed key=${key}, keeping last result: ${err instanceof Error ? err.message : String(err)}`);
         cache.set(key, { ...entry, expiresAt: now() + (entry.ttlMs ?? ttlMs) });
     };
-    if (cached) {
-        const at = now();
-        if (cached.expiresAt > at) {
-            console.debug(`[${label}] hit key=${key}`);
-            return cached.data as T;
-        }
-        if (at - cached.expiresAt < PR_STALE_SERVE_MS && cached.serveStale !== false) {
-            console.debug(`[${label}] stale key=${key}, refreshing in background`);
-            const entry = cached;
-            refresh().catch(err => keepOnFailure(entry, err));
-            return cached.data as T;
-        }
+    if (cached && use === 'hit') {
+        console.debug(`[${label}] hit key=${key}`);
+        return cached.data as T;
+    }
+    if (cached && use === 'stale') {
+        console.debug(`[${label}] stale key=${key}, refreshing in background`);
+        refresh().catch(err => keepOnFailure(cached, err));
+        return cached.data as T;
     }
     console.debug(`[${label}] ${force ? 'bypass' : 'miss'} key=${key}`);
     try {
