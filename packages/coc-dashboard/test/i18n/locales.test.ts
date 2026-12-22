@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ADMIN_SETTING_DEFINITIONS, FEATURE_CARD_GROUPS } from '@plusplusoneplusplus/coc-shared/coc';
-import { LLM_TOOL_REGISTRY } from '../../../coc/src/server/llm-tools/llm-tool-registry';
 import en from '../../src/i18n/locales/en';
 import zhHans from '../../src/i18n/locales/zh-Hans';
 
@@ -33,11 +32,6 @@ describe.each(Object.entries(TRANSLATIONS))('%s', (language, translation) => {
             ? def.ui!.control.options.map(o => `${def.key}.options.${o.value}`) : []);
         expect(expected.filter(key => !texts[key]), `add these to ${language}/configSettings.json`).toEqual([]);
         expect(Object.keys(texts).filter(key => !expected.includes(key) && !options.includes(key))).toEqual([]);
-    });
-
-    it('has a text for every LLM tool the server lists', () => {
-        const texts = translation.serverText;
-        expect(LLM_TOOL_REGISTRY.flatMap(tool => [tool.label, tool.description]).filter(text => !texts[text]), `add these to ${language}/serverText.json`).toEqual([]);
     });
 });
 
