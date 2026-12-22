@@ -373,7 +373,7 @@ function NotReady({ state, error }: { state: MessagingState; error: string }) {
 
 function NotReadyText({ state, error }: { state: MessagingState; error: string }) {
     const text = state === MessagingState.NOT_CONFIGURED
-        ? 'Teams chats are not set up on this server. Set the Teams IC3 region in Settings > Teams.'
+        ? error || 'Teams chats are not set up on this server. Set the Teams IC3 region in Settings > Teams.'
         : state === MessagingState.SIGNED_OUT
             ? 'Sign in to Teams with the Azure CLI (az login) on the server, then reopen Messages.'
             : error || 'Connecting to Teams…';
