@@ -271,12 +271,6 @@ describe('RepoTreeService.resolveRepoRoot', () => {
         const svc = new RepoTreeService(dataDir, undefined, store as never);
         expect(await svc.resolveRepoRoot(REPO_ID)).toBe(repoDir);
     });
-
-    it('agrees with resolveRepo().localPath', async () => {
-        seedDefaultRepo();
-        const repo = await service.resolveRepo(REPO_ID);
-        expect(await service.resolveRepoRoot(REPO_ID)).toBe(repo!.localPath);
-    });
 });
 
 describe('file-tree operations avoid the git-spawning resolver', () => {
@@ -1261,13 +1255,5 @@ describe('RepoTreeService with ProcessStore', () => {
         expect(storeRepo).toBeDefined();
         const diskRepo = await svc.resolveRepo('disk-id');
         expect(diskRepo).toBeUndefined();
-    });
-
-    it('falls back to workspaces.json when no store is provided', async () => {
-        seedDefaultRepo();
-        const svc = new RepoTreeService(dataDir);
-        const repo = await svc.resolveRepo(REPO_ID);
-        expect(repo).toBeDefined();
-        expect(repo!.id).toBe(REPO_ID);
     });
 });

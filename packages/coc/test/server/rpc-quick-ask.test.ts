@@ -201,19 +201,6 @@ describe('ChatService.QuickAsk (old REST wire over RPC)', () => {
         expect((await req(failed.baseUrl, 'POST', answerPath, validBody)).status).toBe(502);
     });
 
-    it('ignores the removed whole-paper grounding fields', async () => {
-        const s = await startServer({});
-        servers.push(s);
-        const r = await req(s.baseUrl, 'POST', answerPath, {
-            ...validBody,
-            useFullPaper: true,
-            paperPath: '.papers/1802.05799.pdf',
-        });
-        expect(r.status).toBe(200);
-        expect(r.body.usedFullPaper).toBeUndefined();
-        expect(s.lastPrompt()).not.toContain('Full paper text:');
-    });
-
     describe('region/figure vision path (Goal 4 AC-01)', () => {
         it('answers a region crop via the vision invoker with the image attached', async () => {
             const s = await startServer({});

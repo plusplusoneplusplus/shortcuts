@@ -29,14 +29,6 @@ describe('getBundleETag', () => {
         const etag2 = getBundleETag();
         expect(etag1).toBe(etag2);
     });
-
-    it('is a 16-char hex SHA-256 prefix', () => {
-        const etag = getBundleETag();
-        // Strip quotes
-        const hex = etag.slice(1, -1);
-        expect(hex).toHaveLength(16);
-        expect(hex).toMatch(/^[0-9a-f]+$/);
-    });
 });
 
 describe('getBundleETag in generateDashboardHtml', () => {

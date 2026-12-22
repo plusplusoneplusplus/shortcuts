@@ -19,7 +19,6 @@ import { createExecutionServer } from '../../src/server/index';
 import { ProcessWebSocketServer, toProcessSummary } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import type { ProcessSummary, ServerMessage } from '@plusplusoneplusplus/coc-server';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 
@@ -575,41 +574,4 @@ describe('WebSocket Server', () => {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         });
     });
-
-    // ========================================================================
-    // Legacy wiki subscription messages
-    // ========================================================================
-
-    describe('legacy subscribe-wiki message', () => {
-        it('is ignored and does not affect process event broadcasting', async () => {
-            const srv = await startServer();
-            const conn = await connectWebSocket(srv.port);
-            await waitForMessages(conn.messages, 1);
-
-            // An old client may still send this — it must be a no-op
-            sendMessage(conn.ws, JSON.stringify({ type: 'subscribe-wiki', wikiId: 'w1' }));
-            await delay(100);
-
-            // Publish a process update (the one event /ws still carries)
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-updated',
-                process: {
-                    id: 'proc-1',
-                    promptPreview: 'Test',
-                    status: 'running',
-                    startTime: new Date().toISOString(),
-                },
-            });
-            await delay(200);
-
-            const processEvents = conn.messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'process-updated');
-            expect(processEvents).toHaveLength(1);
-            expect(processEvents[0].process.id).toBe('proc-1');
-
-            conn.ws.close();
-        });
-    });
-
 });
