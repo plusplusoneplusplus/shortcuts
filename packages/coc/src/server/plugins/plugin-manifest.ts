@@ -76,6 +76,13 @@ export const MARKETPLACE_FILES = [
     '.agents/plugins/marketplace.json',
 ] as const;
 
+/** JSON files `readPluginManifest` reads. Everything it looks at is at most three levels deep. */
+export const PLUGIN_JSON_FILES = [
+    'plugin.json', '.claude-plugin/plugin.json', '.plugin/plugin.json', '.github/plugin/plugin.json', '.codex-plugin/plugin.json',
+    '.mcp.json', 'mcp.json', '.github/mcp.json',
+] as const;
+export const PLUGIN_MAX_DEPTH = 3;
+
 /** Plugin and marketplace names: what all three providers accept. */
 export function isValidPluginName(name: unknown): name is string {
     return typeof name === 'string' && /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/i.test(name) && !name.includes('..');
@@ -200,7 +207,9 @@ async function mcpNames(files: string[], inline: unknown): Promise<string[]> {
 
 /**
  * Detect a plugin folder's format and list its components. Throws when the
- * folder holds no manifest and no component at all (not a plugin).
+ * folder holds no manifest and no component at all (not a plugin). `fallbackName`
+ * is used when the manifest has no name or one that is no folder name, such as
+ * "github/advanced-security".
  */
 export async function readPluginManifest(dir: string, fallbackName?: string): Promise<PluginManifestSummary> {
     const root = await readJson(path.join(dir, 'plugin.json'));
@@ -243,7 +252,8 @@ export async function readPluginManifest(dir: string, fallbackName?: string): Pr
         || components.mcpServers.length || components.hooks || components.lspServers;
     if (format === 'none' && !hasAny) throw new PluginInputError('Not a plugin: no plugin.json and no skills, agents, commands, hooks or MCP servers');
 
-    const name = str(manifest?.name) ?? fallbackName ?? path.basename(dir);
+    const own = str(manifest?.name);
+    const name = own && (isValidPluginName(own) || !fallbackName) ? own : fallbackName ?? path.basename(dir);
     if (!isValidPluginName(name)) throw new PluginInputError(`Invalid plugin name "${name}"`);
     const version = str(manifest?.version);
     const description = str(manifest?.description);

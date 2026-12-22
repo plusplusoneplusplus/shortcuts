@@ -102,6 +102,42 @@ describe('PluginService', () => {
         await expect(service.preview('nope@team')).rejects.toThrow(/not found/);
     });
 
+    it('previews from the file list without the tarball, and only once per commit', async () => {
+        const files = repos['acme/mono'].commits[sha(20)];
+        files['tools/mono/.mcp.json'] = JSON.stringify({ mcpServers: { db: {} } });
+        files['tools/mono/hooks/hooks.json'] = '{}';
+        files['tools/mono/bin/run/deep/tool.sh'] = 'x';
+        files['skills/elsewhere/SKILL.md'] = 'x';
+        await service.addMarketplace('acme/market');
+        github.calls.length = 0;
+        const preview = await service.preview('mono@team');
+        expect(preview.components).toEqual({ skills: ['mono-skill'], agents: [], commands: [], mcpServers: ['db'], hooks: true, lspServers: false, bin: true });
+        expect(github.calls.some(c => c.url.includes('/tarball/'))).toBe(false);
+        github.calls.length = 0;
+        expect(await service.preview('mono@team')).toEqual(preview);
+        expect(github.calls.map(c => c.url)).toEqual(['https://api.github.com/repos/acme/mono/commits/HEAD']);
+        // Installing lists the same contents from the real files.
+        expect((await service.install('mono@team')).manifest).toEqual(preview);
+    });
+
+    it.each(['truncated', 'symlink'])('previews from the tarball when the file list is not enough (%s)', async why => {
+        if (why === 'truncated') repos['acme/mono'].truncated = true;
+        else repos['acme/mono'].commits[sha(20)]['tools/mono/skills/link'] = { symlink: 'mono-skill' };
+        await service.addMarketplace('acme/market');
+        github.calls.length = 0;
+        expect((await service.preview('mono@team')).components.skills).toContain('mono-skill');
+        expect(github.calls.some(c => c.url.includes('/tarball/'))).toBe(true);
+    });
+
+    it('goes by the marketplace name when the manifest name is not a folder name', async () => {
+        repos['acme/own-repo'].commits[sha(10)] = claudePlugin('own-repo', { '.claude-plugin/plugin.json': '{"name":"github/own-repo"}' });
+        await service.addMarketplace('acme/market');
+        expect((await service.preview('own-repo@team')).name).toBe('own-repo');
+        const installed = await service.install('own-repo@team');
+        expect(installed).toMatchObject({ id: 'own-repo@team', manifest: { name: 'own-repo' } });
+        expect(path.relative(dataDir, installed.dir).split(path.sep).slice(0, 4)).toEqual(['plugins', 'cache', 'team', 'own-repo']);
+    });
+
     it('links a plugin to its folder on GitHub', async () => {
         const market = await service.addMarketplace('acme/market');
         const url = (name: string) => pluginSourceUrl(market.catalog.find(e => e.name === name)!.source, market);
