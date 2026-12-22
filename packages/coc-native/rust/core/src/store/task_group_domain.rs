@@ -22,7 +22,12 @@ pub const TASK_GROUP_STATUSES: [&str; 5] = ["draft", "running", "completed", "fa
 
 /// `new Date().toISOString()`, the default `linkedAt` of a child link.
 pub fn now_iso() -> String {
-    jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    // Truncate to whole milliseconds first, as `Date` holds no finer time.
+    let ms = jiff::Timestamp::now().as_millisecond();
+    jiff::Timestamp::from_millisecond(ms)
+        .expect("now is in range")
+        .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string()
 }
 
 fn column<'a>(row: &'a Row, name: &str) -> &'a Value {

@@ -111,8 +111,11 @@ describe('queue and task-group stores replay the pre-port golden', () => {
             groups.linkChild('ws', 'g', { role: 'iteration', processId: 'p' });
             const [link] = groups.getChildren('ws', 'g');
             expect(link.linkedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-            expect(Date.parse(link.linkedAt)).toBeGreaterThanOrEqual(before - 1);
-            expect(Date.parse(link.linkedAt)).toBeLessThanOrEqual(Date.now());
+            // Rust reads the precise system clock while Node's Date.now() can lag it by a
+            // tick on Windows, so allow one coarse clock step on either side.
+            const step = 20;
+            expect(Date.parse(link.linkedAt)).toBeGreaterThanOrEqual(before - step);
+            expect(Date.parse(link.linkedAt)).toBeLessThanOrEqual(Date.now() + step);
         } finally {
             db.close();
         }
