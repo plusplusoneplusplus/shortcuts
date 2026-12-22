@@ -56,6 +56,12 @@ const STUBS = {
     '../servers/server-actions': 'export const UPDATE_REMOTE_SERVER_DESCRIPTION = "", REMOTE_SERVER_ACTIONS = ["reconnect"];',
     '../servers/sandbox-actions': 'export const MANAGE_SANDBOX_DESCRIPTION = "", SANDBOX_ACTIONS = ["list", "close", "delete"];',
     '../workspaces/project-access': 'export const PROJECT_ACCESS_OPTIONS = [], projectAccessQuestion = () => "", projectAccessOf = () => undefined;',
+    '../servers/workspace-directory': `
+        export const buildRemoteCloneKey = (server, workspace) => 'remote:' + encodeURIComponent(server) + ':' + encodeURIComponent(workspace);
+        export const parseRemoteCloneKey = key => {
+            const [, server, workspace] = /^remote:([^:]+):(.+)$/.exec(key ?? '') ?? [];
+            try { return server ? { serverId: decodeURIComponent(server), workspaceId: decodeURIComponent(workspace) } : null; } catch { return null; }
+        };`,
     '../cron/cron-types': 'export const MIN_CRON_INTERVAL_MS = 10000, MIN_WAKEUP_DELAY_MS = 1000, DEFAULT_CRON_TTL_MS = 259200000;',
 };
 
@@ -75,12 +81,13 @@ async function load(file) {
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
         'update-project-instructions-tool', 'thread-reminder-tool',
         'ask-user-tool', 'ask-user-answer-validation', 'ask-user-close', 'ask-user-resume', 'ask-user-answers',
+        'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -200,6 +207,55 @@ Object.assign(ADAPTERS, {
         return answered === turn ? undefined : answered.toolCalls[0].result;
     },
     'askUser.answeredQuestions': ({ questions, result }) => askAnswers.answeredQuestionsOf({ name: 'ask_user', args: { questions }, result }),
+});
+
+const when = (able, operation) => able ? operation : undefined;
+Object.assign(ADAPTERS, {
+    search_conversations: (args, { can = {}, workspaceId, currentProcessId }) => run(searchChats.createSearchConversationsTool({
+        workspaceId, currentProcessId,
+        store: {
+            searchConversations: when(can.search, async (query, filter) => h('chats.search', query, filter)),
+            listRecentProcesses: when(can.recent, async filter => h('chats.recent', filter)),
+            getProcessSummaries: when(can.summaries, async filter => h('chats.summaries', filter)),
+            getConversationTurns: when(can.turns, async id => h('chats.turns', id)),
+            getProcess: when(can.process, async id => h('chats.process', id)),
+            getWorkspaces: async () => { const id = args.workspaceId ?? workspaceId; return [{ id, name: h('workspaces.name', id) }]; },
+        },
+        summarizer: when(can.summarize, async (...given) => h('chats.summarize', ...given)),
+        directory: {
+            list: async () => ({ entries: [h('directory.entry', args.workspaceId)].filter(Boolean) }),
+            getRemoteChatSummaries: when(can.remoteSummaries, async (...given) => h('directory.chatSummaries', ...given)),
+        },
+        getDashboardDiscovery: () => ({ searchChats: async (workspace, request) => h('dashboard.searchChats', workspace, request) }),
+    }).tool)(args),
+    get_conversation: (args, { can = {} }) => {
+        let process;
+        return run(getChat.createGetConversationTool({
+            store: {
+                getProcess: when(can.process, async id => (process ??= { value: h('chats.process', id) }).value),
+                getConversationTurns: when(can.turns, async id => h('chats.turns', id)),
+            },
+            directory: { getRemoteChatTurns: when(can.remoteTurns, async (...given) => h('directory.chatTurns', ...given)) },
+            remoteThread: when(can.remoteThread, id => h('threads.remote', id)),
+        }).tool)(args);
+    },
+    'conversations.stripMarks': ({ text }) => searchChats.stripMarkTags(text),
+    'conversations.excerpt': ({ text, query, max }) => searchChats.truncateAroundMatches(text, query, max),
+    'conversations.compact': ({ turns, maxChars, includeToolCalls }) => getChat.compactTranscript(turns, maxChars, includeToolCalls),
+    list_workspaces: async (args, { workspaceId }) => {
+        // The old tool asked for one git summary at a time.
+        const targets = [];
+        const result = await run(workspaceList.createListWorkspacesTool({
+            workspaceId,
+            directory: {
+                list: async () => h('directory.list'),
+                getGitSummary: async target => host.answers['workspaces.git'][targets.push(target) - 1],
+            },
+            getDashboardDiscovery: () => ({ listWorkspaces: async id => h('dashboard.workspaces', id) }),
+        }).tool)(args);
+        if (targets.length > 0) h('workspaces.git', targets);
+        return result;
+    },
 });
 
 const fail = (message, name) => ({ $throw: message, ...(name ? { name } : {}) });
@@ -343,8 +399,108 @@ const ASK_USER_CASES = [
     answeredCard([{ question: 'Name?', type: 'text' }], [{ answer: 'a' }], { answers: 'a' }),
 ];
 
+// --- chats and workspaces ---
+const everything = { search: true, recent: true, summaries: true, turns: true, process: true, remoteSummaries: true, remoteTurns: true };
+const inWorkspace = (can = everything, more = {}) => ({ workspaceId: 'ws', currentProcessId: 'me', can, ...more });
+const hit = (processId, more = {}) => ({
+    processId, turnIndex: 0, snippet: 'use <mark>SQLite</mark> <b>here</b>', processTitle: `Chat ${processId}`, promptPreview: `p ${processId}`,
+    processStatus: 'completed', startTime: '2026-03-01T00:00:00.000Z', ...more,
+});
+const chat = (id, more = {}) => ({ id, workspaceId: 'ws', status: 'completed', type: 'chat', startTime: '2026-03-01T00:00:00.000Z', promptPreview: `p ${id}`, title: `Chat ${id}`, ...more });
+const summariesOf = (entries, total = entries.length) => ({ 'chats.summaries': { entries, total } });
+const find = (args, answers, context = inWorkspace()) => ['search_conversations', args, answers, context];
+const REMOTE = 'remote:srv%201:ws%2Fr';
+const online = { id: REMOTE, name: 'Repo', server: 'Mac', serverIdentity: 'srv-id', online: true };
+const turn = (turnIndex, role, content, more = {}) => ({ turnIndex, role, content, ...more });
+const call = (name, args, more = {}) => ({ name, args, status: 'completed', ...more });
+const talk = [turn(0, 'user', 'Fix SQLite'), turn(1, 'assistant', 'Done 🎉')];
+const target = { serverIdentity: 'srv-id', workspaceId: 'w1' };
+const dashboard = (more, answers = {}, context) => find({ source: 'dashboard', target, title: ' Fix ', ...more }, answers, context);
+const seen = { target, serverLabel: 'Mac', workspaceLabel: 'Repo', serverKind: 'remote', verification: 'verified' };
+const words = n => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+const compact = (turns, maxChars, includeToolCalls = true) => ['conversations.compact', { turns, maxChars, includeToolCalls }];
+const busy = Array.from({ length: 12 }, (_, i) => turn(i, i % 2 ? 'assistant' : 'user', `${i} ${words(i % 3 ? 5 : 20)} ${i % 3 ? '' : long(1500)} é🎉`, {
+    toolCalls: [
+        call('Read', { file_path: `/src/${i}.ts` }, { result: `${words(6)} ${long(1000)}` }), call('Bash', { command: `npm  test\n--${words(20)}` }, { result: `${long(2000)} ${words(6)}` }),
+        call('Grep', { pattern: 'x' }, { status: 'failed', error: `${words(4)} ${long(1000)}` }),
+    ],
+}));
+const getting = (args, answers, can = everything) => ['get_conversation', { processId: 'c1', ...args }, answers, { can }];
+const repo = (id, more = {}) => ({ id, name: `Repo ${id}`, type: 'repo', server: 'local', serverKind: 'local', online: true, ...more });
+const listing = { entries: [repo('a'), repo('b', { online: false, server: 'Mac' }), { ...repo('g'), type: 'group', members: [{ id: 'a', name: 'Repo a' }] }], servers: [{ name: 'local', online: true, serverId: 's0' }] };
+const visible = (workspaceId, more = {}) => ({ workspaceId, workspaceLabel: `Label ${workspaceId}`, serverLabel: 'Mac', type: 'repo', online: true, ...more });
+
+const CHAT_CASES = [
+    find({ query: ' sqlite ', limit: 5, offset: 2 }, { 'chats.search': { results: [hit('a'), hit('me'), hit('b', { processTitle: '' })], total: 9 } }),
+    find({ query: 'x', workspaceId: 'other', limit: 500, offset: -3, include_archived: true, since: '2026-03-01T00:00:00-07:00', until: '2026-03-02' }, { 'chats.search': { results: [], total: 0 } }),
+    find({ query: 'x', limit: 0 }, { 'chats.search': { results: [], total: 0 } }),
+    find({ query: 'x' }, {}, inWorkspace({})),
+    find({ query: 'x' }, { 'chats.search': fail('bad fts query') }),
+    find({ query: 'x', since: 'yesterday' }),
+    find({ query: 'x', until: ' ' }, { 'chats.search': { results: [], total: 0 } }),
+    find({ source: 'elsewhere' }), find({ source: null }), find({ target }), find({ source: 'registered', query: 'x' }, { 'chats.search': { results: [hit('a')], total: 1 } }),
+    ...[{ ...everything, summarize: true }, everything, { search: true, process: true }, { search: true }].flatMap(can => [
+        find({ query: 'sqlite', summarize: true }, {
+            'chats.search': { results: [hit('a'), hit('a'), hit('b', { processTitle: undefined })], total: 3 }, 'chats.turns': talk, 'chats.summarize': 'Summary.', 'chats.process': { conversationTurns: talk },
+        }, inWorkspace(can)),
+        find({ query: 'sqlite', summarize: true }, {
+            'chats.search': { results: ['a', 'b', 'c', 'd', 'e', 'f'].map(id => hit(id)), total: 6 }, 'chats.turns': [turn(0, 'user', words(200))], 'chats.summarize': fail('no model'),
+            'chats.process': { conversationTurns: [] },
+        }, inWorkspace(can)),
+    ]),
+    find({ query: 'sqlite', summarize: true }, { 'chats.search': { results: [hit('a', { promptPreview: '' })], total: 1 }, 'chats.turns': [] }),
+    ...[everything, { recent: true }, { summaries: true }, {}].flatMap(can => [
+        find({}, { 'chats.recent': [chat('a', { archived: true, endTime: 'e' }), chat('b', { title: '', lastEventAt: 'l' })], ...summariesOf([chat('a'), chat('me'), chat('b', { activityAt: 'x', lastEventAt: 'l' })]) }, inWorkspace(can)),
+        find({ limit: 1, offset: 1, since: '2026-03-01T00:00:00Z', include_archived: true }, { 'chats.recent': [chat('a', { promptPreview: long(501) }), chat('b')], ...summariesOf([chat('a'), chat('b')], 7) }, inWorkspace(can, { currentProcessId: undefined })),
+    ]),
+    find({ title: 'FIX', limit: 2, offset: 1 }, {
+        'workspaces.name': 'My repo',
+        ...summariesOf([chat('a', { title: 'fix a' }), chat('b', { customTitle: 'Fix b', title: 'z' }), chat('me', { title: 'fix' }), chat('c', { title: '', promptPreview: 'prefix c' }), chat('d', { title: 'fix d', archived: true }),
+            chat('e', { title: 'fix e', type: 'task' }), chat('f', { title: 'fix f', workspaceId: 'other' }), chat('g', { title: 'fix g' }), chat('h', { title: 'fix h' })]),
+    }),
+    find({ title: 'fix', include_archived: true }, summariesOf([chat('d', { title: 'fix d', archived: true })])),
+    find({ title: 'fix' }, summariesOf([chat('a', { title: 'fix' })], 450)),
+    find({ title: 'fix' }, summariesOf([], 450)),
+    find({ title: ' ' }), find({ title: 'x', query: 'y' }), find({ title: 'x' }, {}, inWorkspace(everything, { workspaceId: undefined })), find({ title: 'x' }, {}, inWorkspace({})),
+    find({ title: 'x' }, { 'chats.summaries': fail('locked') }),
+    find({ title: 'fix', workspaceId: REMOTE }, { 'directory.entry': online, 'directory.chatSummaries': { entries: [chat('a', { workspaceId: 'ws/r', title: 'Fix' }), chat('me', { workspaceId: 'ws/r', title: 'fix' })], total: 250, target: { serverIdentity: 'new-id', api: 2 } } }),
+    find({ title: 'fix', workspaceId: REMOTE }, { 'directory.entry': { ...online, serverIdentity: undefined }, 'directory.chatSummaries': { entries: [], total: 0 } }),
+    find({ title: 'fix', workspaceId: REMOTE }, { 'directory.entry': online, 'directory.chatSummaries': fail('ECONNREFUSED 10.0.0.1') }),
+    find({ title: 'fix', workspaceId: REMOTE }, { 'directory.entry': { ...online, online: false } }), find({ title: 'fix', workspaceId: REMOTE }),
+    find({ title: 'fix', workspaceId: REMOTE }, {}, inWorkspace({ summaries: true })), find({ title: 'fix', workspaceId: 'remote:oops' }),
+    dashboard({}, { 'dashboard.searchChats': { ...seen, conversations: [{ processId: 'a', title: 'Fix a', extra: 1 }], total: 1 } }),
+    dashboard({ limit: 1, offset: 2 }, { 'dashboard.searchChats': { ...seen, conversations: [{ processId: 'a', title: 'Fix a' }], total: 5 } }),
+    dashboard({}, { 'dashboard.searchChats': fail('socket closed') }), dashboard({}, {}, inWorkspace(everything, { workspaceId: undefined })),
+    ...[{ target: undefined }, { target: [] }, { target: { ...target, extra: 1 } }, { target: { serverIdentity: 'x' } }, { target: { ...target, workspaceId: ' ' } }, { target: { ...target, workspaceId: long(513) } }, { title: undefined },
+        { title: ' ' }, { workspaceId: 'ws' }, { query: '' }, { since: null }, { summarize: false }, { limit: 0 }, { limit: 101 }, { limit: 1.5 }, { limit: '5' }, { offset: -1 }, { offset: null }].map(more => dashboard(more)),
+    ...['Hello <mark>world</mark>!', '<mark>a</mark><mark>b', 'plain'].map(text => ['conversations.stripMarks', { text }]),
+    ...[['short', 'x', 100], [words(80), 'word40', 60], [words(80), 'WORD40 word41', 60], [words(80), 'nothing word70', 60], [words(80), 'nothing', 60], [words(80), 'word0', 60], [words(80), 'word79', 60], [`🎉é${words(30)}`, 'WORD9', 41]]
+        .map(([text, query, max]) => ['conversations.excerpt', { text, query, max }]),
+    ...[100_000, 30_000, 12_000, 9000, 6000, 3000, 1000].flatMap(max => [compact(busy, max), compact(busy, max, false)]),
+    compact([], 1000), compact([turn(0, 'user', 'x', { deletedAt: '2026-03-01' }), turn(1, 'assistant', undefined)], 1000), compact(talk, 1), compact([...talk, turn(2, 'user', words(30))], 60),
+    ...[['Read', { path: 'a' }], ['edit', { notebook_path: 'n', x: 'y' }], ['Write', { content: 'c' }], ['Write', { file_path: '', content: 'c' }], ['Glob', { pattern: '*' }], ['Bash', { command: ' a \u00a0\n b ' }], ['WebFetch', { url: 'u' }], ['WebSearch', { query: long(81) }],
+        ['Other', { n: 1, empty: '', s: 'v' }], ['Other', {}], ['Other', undefined], ['TaskCreate', { a: ['x'] }]].map(([name, args]) => compact([turn(0, 'assistant', 'a', { toolCalls: [call(name, args, { result: 'r', error: name === 'Glob' ? 'e' : undefined })] })], 1000)),
+    getting({}, { 'chats.process': { title: 'T', promptPreview: 'p', status: 'completed', startTime: '2026-03-01T00:00:00.000Z' }, 'chats.turns': talk }),
+    getting({ maxChars: 1 }, { 'chats.process': { promptPreview: 'p' }, 'chats.turns': busy }), getting({ maxChars: 1e6, includeToolCalls: false }, { 'chats.turns': busy }), getting({ includeToolCalls: null }, { 'chats.turns': busy }),
+    ...[{ fromTurn: 3 }, { toTurn: 3 }, { fromTurn: 2, toTurn: 4 }, { fromTurn: 0, toTurn: 99 }, { fromTurn: 50 }].map(range => getting(range, { 'chats.turns': busy })),
+    getting({}, {}), getting({}, { 'chats.process': { conversationTurns: talk } }, { process: true }), getting({}, {}, {}), getting({}, { 'chats.turns': fail('locked') }),
+    getting({ workspaceId: 'ws' }, { 'chats.turns': talk }),
+    getting({ workspaceId: REMOTE }, { 'directory.chatTurns': { title: 'R', status: 'running', startTime: 's', turns: talk, totalTurns: 40 } }),
+    getting({ workspaceId: REMOTE }, { 'directory.chatTurns': { turns: talk, totalTurns: 2 } }), getting({ workspaceId: REMOTE }), getting({ workspaceId: REMOTE }, { 'directory.chatTurns': fail('ECONNREFUSED 10.0.0.1') }),
+    getting({ workspaceId: REMOTE }, {}, { turns: true }), getting({ workspaceId: 'remote:oops' }),
+    getting({}, { 'threads.remote': { serverId: 'srv 1', workspaceId: 'ws/r' }, 'directory.chatTurns': { turns: talk, totalTurns: 2 } }, { ...everything, remoteThread: true }),
+    getting({}, { 'chats.process': { title: 'T' }, 'chats.turns': talk }, { ...everything, remoteThread: true }), getting({}, { 'chats.turns': talk }, { ...everything, remoteThread: true }),
+    ...[{}, { query: ' REPO A ' }, { query: 'mac' }, { query: 'nope' }, { query: '' }, { source: 'registered' }].map(args => ['list_workspaces', args, { 'directory.list': listing, 'workspaces.git': [{ state: 'clean', branch: 'main' }] }, {}]),
+    ['list_workspaces', {}, { 'directory.list': { entries: Array.from({ length: 60 }, (_, i) => repo(`r${i}`, { online: i % 2 === 0 })), servers: [] }, 'workspaces.git': Array(25).fill({ state: 'unavailable' }) }, {}],
+    ['list_workspaces', {}, { 'directory.list': fail('offline') }, {}],
+    ...[{ query: 5 }, { query: null }, { source: 'x' }, { source: 'dashboard' }].map(args => ['list_workspaces', args, {}, {}]),
+    ['list_workspaces', { source: 'dashboard', query: 'label' }, { 'dashboard.workspaces': [visible('a', { serverIdentity: 'i1' }), visible('b'), visible('c', { online: false }), visible('d', { type: 'group' }), visible('e', { workspaceLabel: 'z' })], 'workspaces.git': [{ state: 'dirty', branch: 'x' }, { state: 'unsupported' }] }, { workspaceId: 'ws' }],
+    ['list_workspaces', { source: 'dashboard' }, { 'dashboard.workspaces': fail('closed') }, { workspaceId: 'ws' }],
+];
+
 /** [tool, args, host answers, context] */
 const CASES = [
+    ...CHAT_CASES,
     ...ASK_USER_CASES,
     ...['🎉', ' 👍 ', '', 'ok', '1️⃣', '🎉 🎉', '👨‍👩‍👧‍👦', '👨‍👩‍👧‍👦👨‍👩‍👧‍👦', '!', '\uFEFF🎉', 5, null].map(emoji => ['react', { emoji }]),
     ['react', {}],
@@ -472,9 +628,10 @@ for (const [tool, args, answers = {}, context] of CASES) {
         }
         return plain(answer);
     };
+    host.answers = answers;
     const entry = { tool, args: plain(args), host: plain(answers), context, calls };
     try {
-        entry.result = plain(await ADAPTERS[tool](plain(args), context));
+        entry.result = plain(await ADAPTERS[tool](plain(args), context ?? {}));
     } catch (error) {
         entry.error = error.message;
     }

@@ -549,5 +549,130 @@
         "thread_id"
       ]
     }
+  },
+  "search_conversations": {
+    "description": "Search your past conversation history in this workspace, or browse recent sessions. Not a Teams/Slack chat search. Three modes: (1) Recent sessions — no query, lists session metadata only (no LLM cost), scoped by workspaceId and since/until. (2) Keyword search — find topics across past sessions, optionally with AI summaries. (3) Title lookup — supply title and workspaceId to find existing chats by their displayed title without reading transcripts. Use source: \"dashboard\", title and the exact target from list_workspaces(source: \"dashboard\") to search any dashboard-visible server, including unregistered servers. Dashboard title lookup returns labels, full match count and verified/unverified metadata; it accepts no workspaceId, time filters, query or summarization. Unknown identity cannot be searched; never substitute a server label, connection alias or bare workspace ID for target. If a title lookup is ambiguous, ask the user to choose a chat before attaching a reference. For periodic tasks, use no query + workspaceId + since/until to find processIds, then call get_conversation on the ones you want. Use proactively when the user says \"remember when\", \"last time\", \"we did this before\", or \"as I mentioned\", or references a past session. Archived chats (including project threads archived after being resolved) are skipped unless include_archived is true. Better to search and confirm than to guess.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query (FTS5 syntax: quoted phrases, AND/OR/NOT). Omit to browse recent sessions."
+        },
+        "title": {
+          "type": "string",
+          "description": "Literal, case-insensitive part of the displayed chat title. Requires a workspace; do not combine with query."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "dashboard"
+          ],
+          "description": "Registered/local search (default), or dashboard-visible title lookup using a durable target."
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "serverIdentity": {
+              "type": "string"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "serverIdentity",
+            "workspaceId"
+          ],
+          "additionalProperties": false,
+          "description": "Exact read-only target returned by list_workspaces with source dashboard. Requires source dashboard and title."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Workspace ID to scope the search. Title lookup also accepts a remote clone key from list_workspaces."
+        },
+        "since": {
+          "type": "string",
+          "description": "Optional ISO datetime lower bound on activity time (inclusive)."
+        },
+        "until": {
+          "type": "string",
+          "description": "Optional ISO datetime upper bound on activity time (exclusive)."
+        },
+        "limit": {
+          "type": "number",
+          "description": "Max results (default: 10, max: 100)."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Optional pagination offset (default: 0)."
+        },
+        "summarize": {
+          "type": "boolean",
+          "description": "When true (keyword search only), return AI summaries per session instead of raw snippets. Default: false."
+        },
+        "include_archived": {
+          "type": "boolean",
+          "description": "Also return archived chats (recent, keyword and title modes). Default: false."
+        }
+      },
+      "required": []
+    }
+  },
+  "get_conversation": {
+    "description": "Fetch a past conversation's transcript by processId, compacted to a token budget. Use AFTER `search_conversations` finds a relevant session and you need to see what was discussed or done. Call with `includeToolCalls: false` first for a cheaper prose-only view; re-call with tool calls if you need to see what was executed. Use `fromTurn`/`toTurn` to page a long conversation. For a chat on another host, pass the remote clone key from `search_conversations` as `workspaceId`; the latest turns are returned.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "processId": {
+          "type": "string",
+          "description": "Process ID to fetch (from `search_conversations` results)."
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Remote clone key (`remote:<serverId>:<workspaceId>`) of a chat that runs on another host. Omit for local chats."
+        },
+        "maxChars": {
+          "type": "number",
+          "description": "Max characters in the transcript (default: 15000, max: 60000)."
+        },
+        "includeToolCalls": {
+          "type": "boolean",
+          "description": "When true (default), include compacted tool-call summaries. Set false for a prose-only view."
+        },
+        "fromTurn": {
+          "type": "number",
+          "description": "Optional zero-based start turn index (inclusive)."
+        },
+        "toTurn": {
+          "type": "number",
+          "description": "Optional zero-based end turn index (inclusive)."
+        }
+      },
+      "required": [
+        "processId"
+      ]
+    }
+  },
+  "list_workspaces": {
+    "description": "List the repos and projects you can start a conversation in, on this CoC server and on registered remote CoC servers. Returns `{ workspaces, servers, total, truncated }`; each workspace has `id`, `name`, `type` (`repo` | `group`, groups list `members`), `server` (`local` for this server), `serverKind`, and `online`. Repo rows add `git`: `{ state: \"clean\" | \"dirty\", branch }`, optional `detached: true` (branch null) and upstream `ahead`/`behind`; otherwise `{ state: \"non-git\" | \"unavailable\" | \"unsupported\" | \"offline\" }`. Groups omit Git. Pass an `id` (or a `name` / `name@server`) as `send_message` `workspaceId`. Remote IDs look like `remote:<serverId>:<workspaceId>`. Offline servers show their last-known repos with `online: false`. At most 50 results; narrow with `query`. Use `source: \"dashboard\"` to discover all workspaces visible to the dashboard viewing this workspace, including servers absent from this server registry and cached offline rows. Dashboard results carry server/workspace labels and a stable `target: { serverIdentity, workspaceId }` when identity is known. Git is unsupported for dashboard owners absent from the server registry. These are read-only observations, not verified chat ownership or send_message destinations. Unknown identity has no target; never substitute a server label or bare workspace ID. Ask the user when workspace/server labels match more than one target. The default source is registered.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Optional case-insensitive substring matched against repo name and server name."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "registered",
+            "dashboard"
+          ],
+          "description": "Registered dispatch targets (default), or read-only dashboard-visible workspaces for chat reference discovery."
+        }
+      }
+    }
   }
 }
