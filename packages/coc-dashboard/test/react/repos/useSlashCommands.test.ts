@@ -25,7 +25,7 @@ const skillsWithMeta: SkillItem[] = [
     { name: 'canvas', description: 'Create or update a canvas', args: '<what to create>' },
 ];
 
-const ALL_FEATURES = { cronEnabled: true, canvasEnabled: true };
+const ALL_FEATURES = { cronEnabled: true };
 
 /** Trigger the menu by simulating typing "/im" at position 3 */
 function openMenu(result: ReturnType<typeof useSlashCommands>) {
@@ -308,16 +308,6 @@ describe('useSlashCommands', () => {
             expect(parsed.prompt).toBe('build a revenue dashboard');
         });
 
-        it('does not activate /canvas when the canvas feature is disabled', () => {
-            const { result } = renderHook(() => useSlashCommands(
-                skillsWithMeta.filter(skill => skill.name !== 'canvas'),
-                { cronEnabled: true, canvasEnabled: false },
-            ));
-            const parsed = result.current.parseAndExtract('/canvas build a dashboard');
-            expect(parsed.metaCommands).not.toContain('canvas');
-            expect(parsed.skills).not.toContain('canvas');
-            expect(parsed.prompt).toBe('/canvas build a dashboard');
-        });
     });
 
     it('inserts /canvas followed by a space for menu selection', () => {

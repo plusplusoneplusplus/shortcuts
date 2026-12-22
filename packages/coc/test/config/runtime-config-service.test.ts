@@ -38,13 +38,10 @@ describe('RuntimeConfigService', () => {
         it('should resolve defaults when no config file exists', () => {
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
-            expect(svc.config.pullRequests.enabled).toBe(true);
-            expect(svc.config.servers.enabled).toBe(true);
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config).not.toHaveProperty('sentinel');
             expect(svc.config.features.commitChatLens).toBe(true);
-            expect(svc.config.features.chatStyleSelector).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.config.features).not.toHaveProperty('sentinelTodoScrubber');
             expect(svc.config.features.autoAgentProviderRouting).toBe(false);
@@ -72,7 +69,7 @@ describe('RuntimeConfigService', () => {
         });
 
         it.each([undefined, true, false])('ignores retired ledger value %s from existing config without changing other defaults', value => {
-            fs.writeFileSync(configPath, yaml.dump({ features: { sentinelTodoLedger: value, explorerDelete: false } }), 'utf-8');
+            fs.writeFileSync(configPath, yaml.dump({ features: { sentinelTodoLedger: value, commitChatLens: false } }), 'utf-8');
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.sources).not.toHaveProperty('features.sentinelTodoLedger');
@@ -80,7 +77,7 @@ describe('RuntimeConfigService', () => {
             expect(flags).not.toHaveProperty('sentinelTodoLedgerEnabled');
             expect(flags).not.toHaveProperty('sentinelTodoScrubberEnabled');
             expect(flags).not.toHaveProperty('sentinelEnabled');
-            expect(svc.config.features.explorerDelete).toBe(false);
+            expect(svc.config.features.commitChatLens).toBe(false);
         });
 
         it('should track sources correctly', () => {
@@ -112,9 +109,9 @@ describe('RuntimeConfigService', () => {
 
         it('should merge fileConfig with defaults', () => {
             const svc = new RuntimeConfigService({
-                fileConfig: { excalidraw: { enabled: true } },
+                fileConfig: { kusto: { enabled: true } },
             });
-            expect(svc.config.excalidraw.enabled).toBe(true);
+            expect(svc.config.kusto.enabled).toBe(true);
             // Other defaults should still be applied
             expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
         });
@@ -227,31 +224,31 @@ describe('RuntimeConfigService', () => {
     // ── updateConfig ─────────────────────────────────────────────────────
 
     describe('updateConfig', () => {
-        it('keeps diff content search off by default and persists live updates only on its owning server', async () => {
+        it('keeps repo group aggregated chats off by default and persists live updates only on its owning server', async () => {
             const svc = new RuntimeConfigService({ configPath });
             const otherOwner = new RuntimeConfigService({ fileConfig: {} });
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.diffContentSearchEnabled;
+            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.repoGroupAggregatedChatsEnabled;
             expect(runtimeFlag()).toBe(false);
-            expect(svc.config.features.diffContentSearch).toBe(false);
-            expect(svc.sources['features.diffContentSearch']).toBe('default');
+            expect(svc.config.features.repoGroupAggregatedChats).toBe(false);
+            expect(svc.sources['features.repoGroupAggregatedChats']).toBe('default');
             const changed = vi.fn();
             svc.onChange(changed);
 
-            const enabled = await svc.updateConfig({ 'features.diffContentSearch': true });
+            const enabled = await svc.updateConfig({ 'features.repoGroupAggregatedChats': true });
             expect(enabled.effects).toContainEqual({
-                field: 'features.diffContentSearch', runtime: 'live', requiresRestart: false,
+                field: 'features.repoGroupAggregatedChats', runtime: 'live', requiresRestart: false,
             });
             expect(runtimeFlag()).toBe(true);
             expect(changed).toHaveBeenCalledOnce();
-            expect(enabled.sources['features.diffContentSearch']).toBe('file');
-            expect(new RuntimeConfigService({ configPath }).config.features.diffContentSearch).toBe(true);
-            expect(buildRuntimeDashboardConfig(otherOwner, 'other', '127.0.0.1').features.diffContentSearchEnabled).toBe(false);
+            expect(enabled.sources['features.repoGroupAggregatedChats']).toBe('file');
+            expect(new RuntimeConfigService({ configPath }).config.features.repoGroupAggregatedChats).toBe(true);
+            expect(buildRuntimeDashboardConfig(otherOwner, 'other', '127.0.0.1').features.repoGroupAggregatedChatsEnabled).toBe(false);
 
-            await expect(svc.updateConfig({ 'features.diffContentSearch': 'true' })).rejects.toThrow();
+            await expect(svc.updateConfig({ 'features.repoGroupAggregatedChats': 'true' })).rejects.toThrow();
             expect(runtimeFlag()).toBe(true);
-            await svc.updateConfig({ 'features.diffContentSearch': false });
+            await svc.updateConfig({ 'features.repoGroupAggregatedChats': false });
             expect(runtimeFlag()).toBe(false);
-            expect(new RuntimeConfigService({ configPath }).config.features.diffContentSearch).toBe(false);
+            expect(new RuntimeConfigService({ configPath }).config.features.repoGroupAggregatedChats).toBe(false);
         });
 
         it('defaults Teams answer relay on and persists a live opt-out without requiring restart', async () => {

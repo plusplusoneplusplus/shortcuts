@@ -612,7 +612,7 @@ export function buildCronToolsAddon(
 }
 
 // ============================================================================
-// Canvas Tools (gated by the `canvas.enabled` config flag)
+// Canvas Tools
 // ============================================================================
 
 export function buildCanvasToolsAddon(
@@ -620,15 +620,8 @@ export function buildCanvasToolsAddon(
     store: ProcessStore | undefined,
     workspaceId: string | undefined,
     processId: string | undefined,
-    opts?: { enabled?: boolean },
 ): { tools: Tool<any>[]; suffix: string } {
     if (!dataDir || !workspaceId) {
-        return { tools: [], suffix: '' };
-    }
-
-    const enabled = opts?.enabled
-        ?? resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).canvas.enabled;
-    if (!enabled) {
         return { tools: [], suffix: '' };
     }
 
@@ -705,22 +698,16 @@ export function buildSystemOneToolsAddon(
 }
 
 // ============================================================================
-// Query Pull Request (read-only; gated by features.queryPullRequestTool)
+// Query Pull Request (read-only)
 // ============================================================================
 
 export function buildQueryPullRequestToolsAddon(
     dataDir: string | undefined,
     workspaceId: string | undefined,
     processId: string | undefined,
-    opts?: { enabled?: boolean; createClient?: QueryPullRequestToolDeps['createClient'] },
+    opts?: { createClient?: QueryPullRequestToolDeps['createClient'] },
 ): { tools: Tool<any>[]; suffix: string } {
     if (!dataDir || !workspaceId || !processId) {
-        return { tools: [], suffix: '' };
-    }
-
-    const enabled = opts?.enabled
-        ?? resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).features.queryPullRequestTool;
-    if (!enabled) {
         return { tools: [], suffix: '' };
     }
 

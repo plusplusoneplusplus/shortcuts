@@ -11,50 +11,13 @@ import {
     isAutoAgentProviderRoutingEnabled,
     isCommitChatLensEnabled,
     isDreamsEnabled,
-    isExplorerDeleteEnabled,
-    isExplorerEditorTabsEnabled,
     isFeatureEnabled,
-    isBrowserBackgroundControlEnabled,
-    isChatScopedBrowserTabsEnabled,
-    isBrowserFavoritesEnabled,
     getBrowserSearchEngine,
-    isFileBlameEnabled,
-    isFileHistoryEnabled,
-    isServersEnabled,
 } from '../../../src/react/utils/config';
 
 afterEach(() => {
     _resetRuntimeConfig();
     delete (window as any).__DASHBOARD_CONFIG__;
-});
-
-describe.each([
-    ['explorerDeleteEnabled', isExplorerDeleteEnabled],
-    ['explorerEditorTabsEnabled', isExplorerEditorTabsEnabled],
-] as const)('%s default-on behavior', (flag, isEnabled) => {
-    it('enables an absent setting with or without bootstrap config', () => {
-        expect(isEnabled()).toBe(true);
-        Object.defineProperty(window, '__DASHBOARD_CONFIG__', {
-            configurable: true,
-            value: { features: {} },
-        });
-        expect(isEnabled()).toBe(true);
-    });
-
-    it.each([false, true])('preserves an explicit bootstrap setting (%s)', enabled => {
-        Object.defineProperty(window, '__DASHBOARD_CONFIG__', {
-            configurable: true,
-            value: { features: { [flag]: enabled } },
-        });
-        expect(isEnabled()).toBe(enabled);
-    });
-
-    it('follows live opt-out and opt-in updates', () => {
-        applyRuntimeConfigPatch({ [flag]: false });
-        expect(isEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ [flag]: true });
-        expect(isEnabled()).toBe(true);
-    });
 });
 
 describe('chat history paging runtime flag', () => {
@@ -80,32 +43,6 @@ describe('chat history paging runtime flag', () => {
         expect(isFeatureEnabled('chatHistoryPagingEnabled')).toBe(false);
         applyRuntimeConfigPatch({ chatHistoryPagingEnabled: true });
         expect(isFeatureEnabled('chatHistoryPagingEnabled')).toBe(true);
-    });
-});
-
-describe('isServersEnabled', () => {
-    it('returns false when __DASHBOARD_CONFIG__ is undefined', () => {
-        expect(isServersEnabled()).toBe(false);
-    });
-
-    it('returns false when serversEnabled is omitted from config', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isServersEnabled()).toBe(false);
-    });
-
-    it('returns false when serversEnabled is explicitly false', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', serversEnabled: false };
-        expect(isServersEnabled()).toBe(false);
-    });
-
-    it('returns true when serversEnabled is explicitly true', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', serversEnabled: true };
-        expect(isServersEnabled()).toBe(true);
-    });
-
-    it('returns false for truthy non-boolean values (strict equality)', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', serversEnabled: 1 as unknown as boolean };
-        expect(isServersEnabled()).toBe(false);
     });
 });
 
@@ -243,26 +180,6 @@ describe('removed Notes / panel-Settings availability accessors', () => {
     });
 });
 
-describe('background browser control runtime flag', () => {
-    it('defaults on and turns off only for an explicit false', () => {
-        expect(isBrowserBackgroundControlEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ browserBackgroundControlEnabled: false });
-        expect(isBrowserBackgroundControlEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ browserBackgroundControlEnabled: true });
-        expect(isBrowserBackgroundControlEnabled()).toBe(true);
-    });
-});
-
-describe('conversation browser tabs runtime flag', () => {
-    it('defaults off, turns on only for an explicit true and follows live updates', () => {
-        expect(isChatScopedBrowserTabsEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
-        expect(isChatScopedBrowserTabsEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: false });
-        expect(isChatScopedBrowserTabsEnabled()).toBe(false);
-    });
-});
-
 describe('browser search engine runtime value', () => {
     it('defaults off, accepts only known engines and follows live updates', () => {
         expect(getBrowserSearchEngine()).toBe('off');
@@ -274,34 +191,3 @@ describe('browser search engine runtime value', () => {
         expect(getBrowserSearchEngine()).toBe('off');
     });
 });
-
-describe('browser favorites runtime flag', () => {
-    it('defaults off, turns on only for an explicit true and follows live updates', () => {
-        expect(isBrowserFavoritesEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ browserFavoritesEnabled: true });
-        expect(isBrowserFavoritesEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ browserFavoritesEnabled: false });
-        expect(isBrowserFavoritesEnabled()).toBe(false);
-    });
-});
-
-describe('file history runtime flag', () => {
-    it('defaults off, turns on only for an explicit true and follows live updates', () => {
-        expect(isFileHistoryEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ fileHistoryEnabled: true });
-        expect(isFileHistoryEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ fileHistoryEnabled: false });
-        expect(isFileHistoryEnabled()).toBe(false);
-    });
-});
-
-describe('file blame runtime flag', () => {
-    it('defaults off, turns on only for an explicit true and follows live updates', () => {
-        expect(isFileBlameEnabled()).toBe(false);
-        applyRuntimeConfigPatch({ fileBlameEnabled: true });
-        expect(isFileBlameEnabled()).toBe(true);
-        applyRuntimeConfigPatch({ fileBlameEnabled: false });
-        expect(isFileBlameEnabled()).toBe(false);
-    });
-});
-

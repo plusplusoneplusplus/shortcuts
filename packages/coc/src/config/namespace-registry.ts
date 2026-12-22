@@ -22,15 +22,12 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'terminal'
     | 'myWork'
     | 'pullRequests'
-    | 'servers'
     | 'ralph'
     | 'dangerousCommandGuard'
     | 'vimNavigation'
     | 'cron'
     | 'dreams'
     | 'mcpOauth'
-    | 'excalidraw'
-    | 'canvas'
     | 'kusto'
     | 'LLMToolSystemOne'
     | 'agentProviderRouting'
@@ -42,7 +39,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'teamsRouting'
     | 'teamsReactionDelegation'
     | 'teamsOutboundCompliance'
-    | 'memoryPromotion'
     | 'store'
     | 'monitoring'
     | 'skills'
@@ -164,8 +160,7 @@ export function createConfigNamespaceRegistry(): readonly ConfigNamespaceDescrip
  * Generic merge for source-tracked leaves:
  *   - admin leaves (except top-level scalars and custom-merged ones) are
  *     resolved `override ?? base ?? default` and skipped when undefined.
- *   - file-only namespace leaves are always written (preserving present-as-
- *     undefined fields such as memoryPromotion.model), so structural containers
+ *   - file-only namespace leaves are always written, so structural containers
  *     keep the same shape they had under hand-written merges.
  */
 function applyLeafSettings(

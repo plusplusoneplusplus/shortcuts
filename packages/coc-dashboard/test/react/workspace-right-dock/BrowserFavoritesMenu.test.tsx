@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); mocks.bridge = undefined; });
 
 const props = { tabId: 'tab', viewId: 'view', sessionKey: 'workspace-a', url: 'https://example.test/', active: true, visible: true,
-    favoritesEnabled: true, historyOwnerKey: 'owner-a' };
+    historyOwnerKey: 'owner-a' };
 function tab(overrides: Partial<React.ComponentProps<typeof UnifiedBrowserTab>> = {}) {
     return render(<UnifiedBrowserTab {...props} onNavigate={vi.fn()} onPageState={vi.fn()} {...overrides} />);
 }
@@ -66,10 +66,7 @@ async function openMenu() {
 }
 
 describe('browser favorites star menu', () => {
-    it('stays hidden while the flag is off, on older desktops and in the web app', async () => {
-        const view = tab({ favoritesEnabled: false });
-        expect(screen.queryByRole('button', { name: 'Favorites' })).toBeNull();
-        view.unmount();
+    it('stays hidden on older desktops and in the web app', async () => {
         delete mocks.bridge!.favorites;
         tab();
         expect(screen.queryByRole('button', { name: 'Favorites' })).toBeNull();

@@ -36,7 +36,7 @@ import { useOnboardingPreferences } from '../../hooks/useOnboardingPreferences';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
-import { isRalphEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
@@ -44,7 +44,6 @@ import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
 import type { ChatStyle, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
-import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { getDraft, setDraft, clearDraft, newChatDraftKey } from './hooks/useDraftStore';
 import { saveAttachmentDraft, loadAttachmentDraft, clearAttachmentDraft } from './hooks/attachmentDraftStore';
@@ -448,10 +447,6 @@ export function InitialChatComposer({
     const pickedProviderRef = useRef<{ client: typeof cloneClient; workspaceId: string; provider: ChatProvider } | null>(null);
     useEffect(() => { pickedProviderRef.current = null; }, [workspaceId, cloneClient]);
 
-    // Resolve the Style flag against the server that owns the selected clone, so
-    // one server's flag never leaks into a clone owned by another.
-    const chatStyleSelectorEnabled = useChatStyleSelectorEnabled(cloneBaseUrl);
-
     const { attachments, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, error: attachmentError, toPayload } = useFileAttachments();
     // Receive desktop-shell screenshot pushes into this composer's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
@@ -494,9 +489,8 @@ export function InitialChatComposer({
     const { models: availableModels, loading: modelsLoading } = useModels(selectedProviderForClientHooks, cloneBaseUrl);
     const pickableModels = selectPickableModels(availableModels);
     const cronEnabled = isCronEnabled();
-    const canvasEnabled = isCanvasEnabled();
     const browserEnabled = useBrowserToolEnabled(workspaceId);
-    const slashCommandFeatures = useMemo(() => ({ cronEnabled, canvasEnabled, browserEnabled }), [cronEnabled, canvasEnabled, browserEnabled]);
+    const slashCommandFeatures = useMemo(() => ({ cronEnabled, browserEnabled }), [cronEnabled, browserEnabled]);
     const augmentedSkills = useMemo(
         () => mergeSkillsWithMeta(skills, getMetaSkillItems(slashCommandFeatures), slashCommandFeatures),
         [skills, slashCommandFeatures],
@@ -971,7 +965,7 @@ export function InitialChatComposer({
                 ...(resolvedAi.reasoningEffort ? { reasoningEffort: resolvedAi.reasoningEffort } : {}),
                 ...(resolvedAi.provider ? { provider: resolvedAi.provider } : {}),
                 ...(submissionConfig(resolvedAi) ? { config: submissionConfig(resolvedAi) } : {}),
-                ...(chatStyleSelectorEnabled && isChatStyleSupportedMode(selectedMode) ? { chatStyle: selectedChatStyle } : {}),
+                ...(isChatStyleSupportedMode(selectedMode) ? { chatStyle: selectedChatStyle } : {}),
             });
             // Acceptance consumes only this exact snapshot, even after unmount.
             try { await acknowledgeBrowserAnnotationChips([chip]); }
@@ -1071,7 +1065,7 @@ export function InitialChatComposer({
                 ...(resolvedAi.reasoningEffort ? { reasoningEffort: resolvedAi.reasoningEffort } : {}),
                 ...(resolvedAi.provider ? { provider: resolvedAi.provider } : {}),
                 ...(config ? { config } : {}),
-                ...(chatStyleSelectorEnabled && isChatStyleSupportedMode(mode) ? { chatStyle: selectedChatStyle } : {}),
+                ...(isChatStyleSupportedMode(mode) ? { chatStyle: selectedChatStyle } : {}),
             });
             // Acceptance consumes this exact snapshot even if navigation unmounted the composer.
             void acknowledgeBrowserAnnotationChips(annotationSnapshot).catch(err => {
@@ -1396,11 +1390,11 @@ export function InitialChatComposer({
     }
 
     /**
-     * Style chip, rendered beside Effort. Hidden when the owning server has the flag off, and for modes that are out
-     * of scope (Ralph and the other structured-output flows). Never hidden merely because Default is selected.
+     * Style chip, rendered beside Effort. Hidden for modes that are out of scope (Ralph and the other
+     * structured-output flows). Never hidden merely because Default is selected.
      */
     function renderChatStyleControl(className?: string) {
-        if (!chatStyleSelectorEnabled || !isChatStyleSupportedMode(selectedMode)) return null;
+        if (!isChatStyleSupportedMode(selectedMode)) return null;
         return (
             <ChatStyleSelector
                 selectedStyle={selectedChatStyle}
@@ -1501,7 +1495,7 @@ export function InitialChatComposer({
                             {renderEffortControl()}
                         </div>
                     </div>
-                    {chatStyleSelectorEnabled && isChatStyleSupportedMode(selectedMode) && (
+                    {isChatStyleSupportedMode(selectedMode) && (
                         <div className="space-y-1" data-testid="compact-ai-settings-chat-style-control">
                             <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Style</div>
                             {renderChatStyleControl()}

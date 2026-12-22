@@ -203,7 +203,6 @@ describe('ChatListPane — folder chip does not break the row grid', () => {
         mockProcesses = [];
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     it('keeps a chipped row at four direct grid children, with the chip beside the timestamp', async () => {
@@ -249,7 +248,6 @@ describe('ChatListPane — no redundant chip on a row inside its own folder', ()
         mockProcesses = [];
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true });
     });
 
     /**

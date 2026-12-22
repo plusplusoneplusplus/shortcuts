@@ -116,22 +116,25 @@ describe('TopBar — repo-group virtual header', () => {
         expect(header.textContent).not.toMatch(/Workspace|Notes|Settings/);
     });
 
+    // The scope switcher shows the group's name next to the virtual header.
+    const barText = () => screen.getByTestId('scope-switcher').textContent ?? '';
+
     it('labels the header with the registered group name', () => {
         renderTopBarWithGroup();
-        expect(screen.getByTestId('virtual-workspace-shell-header').textContent).toContain('Frontend');
+        expect(barText()).toContain('Frontend');
     });
 
     it('labels a remote group from the aggregated remote groups, not its raw id', () => {
         mockRemoteGroupWorkspaces = [{ id: 'group-svc', name: 'Services', remote: { serverLabel: 'Devbox' } }];
         renderTopBarWithGroup(true, 'group-svc');
-        const header = screen.getByTestId('virtual-workspace-shell-header').textContent ?? '';
+        const header = barText();
         expect(header).toContain('Services');
         expect(header).not.toContain('group-svc');
     });
 
     it('falls back to the group id while the workspace list has not loaded', () => {
         renderTopBarWithGroup(false);
-        expect(screen.getByTestId('virtual-workspace-shell-header').textContent).toContain(GROUP_ID);
+        expect(barText()).toContain(GROUP_ID);
     });
 
     it('does not render the virtual header for no selection', () => {

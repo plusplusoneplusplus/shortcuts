@@ -84,7 +84,6 @@ vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
 vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isChatFoldersEnabled: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,

@@ -184,7 +184,7 @@ export interface UnifiedPanelTab {
     /** A page-requested tab inherits its opener's engine rather than the current default. */
     browserEngine?: 'electron' | 'webview2' | 'wkwebview';
     /**
-     * The conversation that owns a `browser` tab (`features.chatScopedBrowserTabs`). The tab stays in `workspaceTabs`
+     * The conversation that owns a `browser` tab. The tab stays in `workspaceTabs`
      * with its workspace id, but only that chat's view shows it; other views retain it hidden.
      */
     browserChatId?: string;
@@ -271,26 +271,6 @@ export function visibleTabs(state: UnifiedPanelState, chatId: string | null, app
 /** A workspace tab is visible from every chat unless it is a page owned by another conversation. */
 function visibleBrowserTab(tab: UnifiedPanelTab, chatId: string | null): boolean {
     return tab.browserChatId === undefined || tab.browserChatId === chatId;
-}
-
-/**
- * Drop every page's conversation owner, so all pages show in every chat again. `coc://canvas` and `coc://artifact`
- * pages always stay with their chat.
- */
-export function releaseBrowserChatOwners(state: UnifiedPanelState): UnifiedPanelState {
-    const releasable = (tab: UnifiedPanelTab) => {
-        const page = cocPageKindOf(tab.browserUrl);
-        return tab.browserChatId !== undefined && page !== 'canvas' && page !== 'artifact';
-    };
-    if (!state.workspaceTabs.some(releasable)) return state;
-    return {
-        ...state,
-        workspaceTabs: state.workspaceTabs.map(tab => {
-            if (!releasable(tab)) return tab;
-            const { browserChatId: _owner, ...rest } = tab;
-            return rest;
-        }),
-    };
 }
 
 /**

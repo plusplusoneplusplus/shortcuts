@@ -1,16 +1,12 @@
 /**
  * ScheduledSlideSchedules — the schedule-definitions section shown at the top of the chat-list "Scheduled" slide
  * (Activity scope `loops`).
- *
- * Self-gates on the `schedulesInScheduledSlide` feature flag: when the flag is OFF the component renders nothing (and
- * never fetches), so the slide stays runs-only — today's behavior.
  */
 
 import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useApp } from '../../contexts/AppContext';
-import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
 import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
@@ -143,7 +139,6 @@ function ScheduledSlideRow({
 }
 
 export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedulesProps) {
-    const enabled = useSchedulesInScheduledSlideEnabled();
     const { state, dispatch } = useApp();
     const client = useCocClient(workspaceId);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -161,19 +156,16 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
         setLoading(false);
     }, [workspaceId, client]);
 
-    // Load on mount / workspace change. Skip entirely when the flag is off so the
-    // disabled slide never hits the schedules endpoint.
+    // Load on mount / workspace change.
     useEffect(() => {
-        if (!enabled) return;
         setLoading(true);
         fetchSchedules();
-    }, [enabled, workspaceId, fetchSchedules]);
+    }, [workspaceId, fetchSchedules]);
 
     // Live-refresh the definitions list on schedule mutations (create/edit/run).
     useEffect(() => {
-        if (!enabled) return;
         return subscribeWorkspaceChanges(workspaceId, 'schedules', () => fetchSchedules());
-    }, [enabled, workspaceId, fetchSchedules]);
+    }, [workspaceId, fetchSchedules]);
 
     const openNew = useCallback(() => {
         location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/schedules/new';
@@ -194,7 +186,6 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
         });
     }, [schedules]);
 
-    if (!enabled) return null;
 
     return (
         <div

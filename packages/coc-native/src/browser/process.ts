@@ -226,7 +226,7 @@ export class NativeBrowserProcess<E extends Error> {
         }
     }
 
-    request(op: 'cdp' | 'capture-annotation' | 'evaluate' | 'view-state' | 'input' | 'screenshot' | 'cookie-count' | 'site-info', payload: Record<string, unknown>): Promise<unknown>;
+    request(op: 'cdp' | 'capture-annotation' | 'evaluate' | 'view-state' | 'input' | 'screenshot' | 'cookie-count' | 'site-cookies' | 'site-info', payload: Record<string, unknown>): Promise<unknown>;
     request(op: string, payload?: Record<string, unknown>): Promise<void>;
     async request(op: string, payload: Record<string, unknown> = {}): Promise<unknown> {
         if (!this.child && op !== 'open' && op !== 'clear' && op !== 'import-profile-cookies') {

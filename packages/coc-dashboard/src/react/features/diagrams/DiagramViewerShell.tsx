@@ -9,7 +9,6 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import { ThemeProvider } from '../../layout/ThemeProvider';
-import { isExcalidrawEnabled, isCanvasEnabled } from '../../utils/config';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { getCanvas, recordErrorMessage } from '../canvas/canvasRecords';
 import { getSpaCocClient } from '../../api/cocClient';
@@ -195,9 +194,8 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
 export function DiagramViewerShell() {
     const params = parseDiagramViewerRoute(window.location.pathname);
 
-    // Feature flag off → show 404. Excalidraw diagrams are now canvases, so the viewer is reachable whenever either
-    // the canvas feature or the vestigial excalidraw flag is on (matches the inline-render call-site gate).
-    if (!SHOW_EXCALIDRAW_DIAGRAMS || !(isExcalidrawEnabled() || isCanvasEnabled())) {
+    // Compile-time flag off → show 404.
+    if (!SHOW_EXCALIDRAW_DIAGRAMS) {
         return (
             <ThemeProvider>
                 <div className="flex items-center justify-center h-screen text-sm text-[#848484]">

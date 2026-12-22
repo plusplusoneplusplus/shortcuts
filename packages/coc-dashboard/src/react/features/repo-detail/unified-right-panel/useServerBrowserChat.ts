@@ -4,22 +4,24 @@ import { getCocClientFor } from '../../../api/cocClient';
 import { subscribeServerChanges, subscribeServerConnected } from '../../../api/serverChanges';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isServerBrowserEnabled } from '../../../utils/config';
+import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserShareSignInEnabled, isServerBrowserEnabled } from '../../../utils/config';
 import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, showServerBrowserChat, type ServerBrowserChat } from './serverBrowser';
 import { browserLabelForUrl, browserOpenInput } from './unifiedBrowserTabs';
 import { useCanvasTabGuestHost, useUnifiedPanelHost } from './unifiedPanelHost';
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
 
-/** Whether the server that owns `ref` runs its chats' browser itself; undefined until it answers. */
-export function useServerBrowserEnabled(ref: string | undefined): boolean | undefined {
+interface ServerBrowserSettings { enabled: boolean; signIns: boolean }
+
+/** Whether the server that owns `ref` runs its chats' browser itself and accepts shared sign-ins; undefined until it answers. */
+function useServerBrowserSettings(ref: string | undefined): ServerBrowserSettings | undefined {
     const baseUrl = useCloneBaseUrl(ref);
-    const [state, setState] = useState<{ ref?: string; baseUrl?: string; enabled?: boolean }>({});
+    const [state, setState] = useState<{ ref?: string; baseUrl?: string; settings?: ServerBrowserSettings }>({});
     useEffect(() => {
         if (!ref) return;
         let disposed = false;
-        const set = (enabled: boolean | undefined) => { if (!disposed) setState({ ref, baseUrl, enabled }); };
+        const set = (settings: ServerBrowserSettings | undefined) => { if (!disposed) setState({ ref, baseUrl, settings }); };
         if (!baseUrl) {
-            const read = () => set(resolveCloneRoute(ref).kind === 'local' ? isServerBrowserEnabled() : undefined);
+            const read = () => set(resolveCloneRoute(ref).kind === 'local' ? { enabled: isServerBrowserEnabled(), signIns: isBrowserShareSignInEnabled() } : undefined);
             read();
             window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read);
             return () => { disposed = true; window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, read); };
@@ -27,7 +29,10 @@ export function useServerBrowserEnabled(ref: string | undefined): boolean | unde
         const client = getCocClientFor(baseUrl);
         const read = () => {
             fetchRuntimeConfig(runtimeTargetOf(client))
-                .then(({ features }) => set(features?.browserControlEnabled === true && features.serverBrowserEnabled === true),
+                .then(({ features }) => set({
+                    enabled: features?.browserControlEnabled === true && features.serverBrowserEnabled === true,
+                    signIns: features?.browserShareSignInEnabled === true,
+                }),
                     // A reconnect asks again.
                     () => {});
         };
@@ -35,7 +40,7 @@ export function useServerBrowserEnabled(ref: string | undefined): boolean | unde
         const stops = [subscribeServerChanges(client, 'config', read), subscribeServerConnected(client, read)];
         return () => { disposed = true; for (const stop of stops) stop(); };
     }, [ref, baseUrl]);
-    return state.ref === ref && state.baseUrl === baseUrl ? state.enabled : undefined;
+    return state.ref === ref && state.baseUrl === baseUrl ? state.settings : undefined;
 }
 
 /**
@@ -48,15 +53,17 @@ export function useServerBrowserChat(workspaceId: string | undefined, routingRef
     const host = panel ?? guest;
     const scope = host?.workspaceId;
     const panelChatId = host?.chatId ?? null;
-    const enabled = useServerBrowserEnabled(scope ? routingRef : undefined);
+    const settings = useServerBrowserSettings(scope ? routingRef : undefined);
+    const enabled = settings?.enabled;
+    const signIns = settings?.signIns === true;
     const chat = useMemo<ServerBrowserChat | null>(() => (
         workspaceId && routingRef && processId ? { workspaceId, routingRef, processId } : null
     ), [workspaceId, routingRef, processId]);
 
     useEffect(() => {
         if (!scope || !chat || enabled === false) return;
-        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : 'unknown' });
-    }, [scope, chat, enabled]);
+        return showServerBrowserChat({ scope, chat, state: enabled ? 'on' : 'unknown', signIns });
+    }, [scope, chat, enabled, signIns]);
 
     useEffect(() => {
         if (!scope || !chat || !enabled) return;

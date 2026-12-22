@@ -1,5 +1,5 @@
 /**
- * Blame decorations (`features.fileBlame`): every buffer line gets an aligned
+ * Blame decorations: every buffer line gets an aligned
  * label, the first line of a run names its commit, edited lines turn "Not
  * committed yet" live, hovers carry subject/author/date, and clicking an
  * attributed label or the hover's hash link opens that commit.

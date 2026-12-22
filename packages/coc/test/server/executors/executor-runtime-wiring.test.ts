@@ -59,7 +59,6 @@ function makeSentinelRuntime() {
         getTurnPerformanceStore: vi.fn(() => undefined),
         getToolInventoryStore: vi.fn(() => undefined),
         getGlobalSystemPrompt: vi.fn(() => undefined),
-        getChatStyleSelectorEnabled: vi.fn(() => false),
         getDefaultChatStyle: vi.fn(() => 'default'),
         resolveAiServiceForProvider: vi.fn(() => sdkMocks.service),
         getAskUserQuestionRelay: vi.fn(() => undefined),
@@ -151,7 +150,6 @@ describe('Executor runtime capability wiring', () => {
             ['getAskUserQuestionRelay', 'chat executors', p => p.chatExecutor.runtime.getAskUserQuestionRelay],
             // The base executor keeps its own alias for the recorder accessor.
             ['getTurnPerformanceStore', 'base executor recorder', p => p.chatExecutor.getTurnPerformanceRecorder],
-            ['getChatStyleSelectorEnabled', 'lifecycle runner', p => p.runner.runtime.getChatStyleSelectorEnabled],
             ['getDefaultChatStyle', 'lifecycle runner', p => p.runner.runtime.getDefaultChatStyle],
             ['getTriggerInfra', 'queue bridge', p => p.bridgeRuntime.getTriggerInfra],
         ];

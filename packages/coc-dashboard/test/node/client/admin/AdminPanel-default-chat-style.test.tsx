@@ -22,7 +22,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isServersEnabled: () => false,
     applyRuntimeConfigPatch: () => { },
 }));
 
@@ -161,7 +160,7 @@ describe('AdminPanel — Default chat style select', () => {
     }
 
     it('renders the select with one option per stable style', async () => {
-        withFeatures({ chatStyleSelector: true, defaultChatStyle: 'default' });
+        withFeatures({ defaultChatStyle: 'default' });
 
         render(<AdminPanel />);
         await gotoChatStyleSubTab();
@@ -174,7 +173,7 @@ describe('AdminPanel — Default chat style select', () => {
     });
 
     it('shows the configured style as the current value', async () => {
-        withFeatures({ chatStyleSelector: true, defaultChatStyle: 'direct' });
+        withFeatures({ defaultChatStyle: 'direct' });
 
         render(<AdminPanel />);
         await gotoChatStyleSubTab();
@@ -187,7 +186,7 @@ describe('AdminPanel — Default chat style select', () => {
     // The control moved out of the Features card; leaving a copy behind would
     // give two rendered selects writing the same key.
     it('no longer renders the select on the Features sub-tab', async () => {
-        withFeatures({ chatStyleSelector: true, defaultChatStyle: 'direct' });
+        withFeatures({ defaultChatStyle: 'direct' });
 
         render(<AdminPanel />);
         await waitFor(() => expect(screen.getByTestId('settings-subtab-features')).toBeDefined());
@@ -199,7 +198,7 @@ describe('AdminPanel — Default chat style select', () => {
     });
 
     it('opens the card directly from #admin/settings/chat', async () => {
-        withFeatures({ chatStyleSelector: true, defaultChatStyle: 'human' });
+        withFeatures({ defaultChatStyle: 'human' });
         window.location.hash = 'admin/settings/chat';
 
         render(<AdminPanel />);
@@ -209,22 +208,8 @@ describe('AdminPanel — Default chat style select', () => {
         expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
     });
 
-    // A default style is meaningless with no selector to seed.
-    it('hides only the Chat Style card when the chat style selector feature is off', async () => {
-        withFeatures({ chatStyleSelector: false, defaultChatStyle: 'direct' });
-        window.location.hash = 'admin/settings/chat';
-
-        render(<AdminPanel />);
-
-        await waitFor(() => expect(screen.getByTestId('settings-chat')).toBeTruthy());
-        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
-        expect(screen.queryByTestId('settings-chat-style')).toBeNull();
-        expect(screen.queryByTestId('select-default-chat-style')).toBeNull();
-        expect(window.location.hash).toBe('#admin/settings/chat');
-    });
-
     it('sends features.defaultChatStyle in the PUT payload when changed and saved', async () => {
-        withFeatures({ chatStyleSelector: true, defaultChatStyle: 'default' });
+        withFeatures({ defaultChatStyle: 'default' });
 
         render(<AdminPanel />);
         await gotoChatStyleSubTab();
@@ -287,7 +272,7 @@ describe('AdminPanel — chat style prompt overrides', () => {
     }
 
     it('prefills each editable style with its built-in text and marks it uncustomized', async () => {
-        await openSection({ chatStyleSelector: true, defaultChatStyle: 'default' });
+        await openSection({ defaultChatStyle: 'default' });
 
         for (const style of EDITABLE_CHAT_STYLES) {
             const textarea = screen.getByTestId(`textarea-chat-style-prompt-${style}`) as HTMLTextAreaElement;
@@ -301,7 +286,6 @@ describe('AdminPanel — chat style prompt overrides', () => {
 
     it('shows a configured override and enables its reset action', async () => {
         await openSection({
-            chatStyleSelector: true,
             defaultChatStyle: 'default',
             chatStylePrompts: { direct: 'SENTINEL-DIRECT' },
         });
@@ -316,7 +300,7 @@ describe('AdminPanel — chat style prompt overrides', () => {
     });
 
     it('sends only the edited style in features.chatStylePrompts', async () => {
-        await openSection({ chatStyleSelector: true, defaultChatStyle: 'default' });
+        await openSection({ defaultChatStyle: 'default' });
 
         fireEvent.change(screen.getByTestId('textarea-chat-style-prompt-direct'), {
             target: { value: '  SENTINEL-DIRECT  ' },
@@ -332,7 +316,6 @@ describe('AdminPanel — chat style prompt overrides', () => {
     // key entirely rather than persisting a copy of the default.
     it('clears the override when a style is reset to default and saved', async () => {
         await openSection({
-            chatStyleSelector: true,
             defaultChatStyle: 'default',
             chatStylePrompts: { direct: 'SENTINEL-DIRECT' },
         });
@@ -350,7 +333,6 @@ describe('AdminPanel — chat style prompt overrides', () => {
 
     it('treats whitespace-only text as no override', async () => {
         await openSection({
-            chatStyleSelector: true,
             defaultChatStyle: 'default',
             chatStylePrompts: { human: 'SENTINEL-HUMAN' },
         });
@@ -378,7 +360,7 @@ describe('AdminPanel — single Chat tab', () => {
                 return Promise.resolve({ ok: true, json: async () => ({}) });
             }
             if (url.includes('/admin/config')) {
-                return Promise.resolve(mockConfigResponse({ features: { chatStyleSelector: true, defaultChatStyle: 'default' } }));
+                return Promise.resolve(mockConfigResponse({ features: { defaultChatStyle: 'default' } }));
             }
             if (url.includes('/admin/data/stats')) return Promise.resolve(mockStatsResponse());
             if (url.includes('/preferences')) return Promise.resolve(mockPreferencesResponse());

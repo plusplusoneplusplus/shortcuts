@@ -3,7 +3,7 @@
  *
  * Rendered only while a file tab is active; every other kind brings its own toolbar inside its own view, and the
  * panel does not stack two of them. It reuses the Explorer's own `Breadcrumbs` so the two surfaces read identically
- * and hosts the active file's History toggle (`features.fileHistory`) and "Reload from disk" button (registered by
+ * and hosts the active file's History toggle and "Reload from disk" button (registered by
  * its `PreviewPane`) beside the shared navigator toggle at its right edge.
  *
  * A segment click opens a directory picker listing that folder's files and subfolders. The picker uses the active
@@ -39,9 +39,9 @@ export interface UnifiedPanelToolbarProps {
     onOpenFile: (entry: TreeEntry) => void;
     /** The active file buffer's "Reload from disk" control, once it is mounted. */
     reload?: FileReloadControl;
-    /** The active file's Git history toggle (`features.fileHistory`); absent when unavailable. */
+    /** The active file's Git history toggle; absent when unavailable. */
     history?: { open: boolean; onToggle: () => void };
-    /** The active file's Git blame toggle (`features.fileBlame`); absent when unavailable. */
+    /** The active file's Git blame toggle; absent when unavailable. */
     blame?: { shown: boolean; onToggle: () => void };
     /** Panel-level navigator control rendered at the row's right edge. */
     trailing?: ReactNode;

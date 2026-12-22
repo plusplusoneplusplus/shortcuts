@@ -3,7 +3,7 @@ import { resolveOwnerCanvasExtensions, listGeneratedPackages } from '../canvas-e
 import { publishGeneratedCanvas, deleteGeneratedCanvas, type PublishGeneratedCanvasArgs } from '../canvas-extensions/generated-publication';
 import { listCanvasExtensionInstances } from '../canvas-extensions/instance-records';
 import {
-    canvasExtensionFailure, isCanvasExtensionSingleton, openCanvasExtension, persistCanvasExtensionInstance, reloadCanvasExtensionInstances, runCanvasExtensionOperation,
+    canvasExtensionFailure, openCanvasExtension, persistCanvasExtensionInstance, reloadCanvasExtensionInstances, runCanvasExtensionOperation,
     type CanvasExtensionInstanceDeps, type OpenCanvasExtensionArgs,
 } from '../canvas-extensions/instance-service';
 
@@ -100,10 +100,8 @@ export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool
         defineTool<ManageArgs>('manage_canvas', {
             description: 'Open, close or reload an installed or generated canvas instance. Permanently delete generated packages. action "open" needs a qualified canvasId '
                 + '(from list_canvas_capabilities) and takes optional input; supply instanceId to reopen a saved instance. '
-                + (isCanvasExtensionSingleton(deps.config())
-                    ? 'Each canvas has one instance per chat: open reuses the saved instance (result reused: true, with its instanceId); '
-                        + 'input, when given, replaces its saved input and is sent to the extension, otherwise the saved input is kept. '
-                    : '')
+                + 'Each canvas has one instance per chat: open reuses the saved instance (result reused: true, with its instanceId); '
+                + 'input, when given, replaces its saved input and is sent to the extension, otherwise the saved input is kept. '
                 + 'action "delete" needs instanceId and permanently removes a generated package, all its instances and application state; installed extensions reject delete. '
                 + 'action "close" needs instanceId; the saved record remains available to reopen. '
                 + 'action "reload" needs an open instanceId and rejects canvasId/input. It restarts this extension in this chat '

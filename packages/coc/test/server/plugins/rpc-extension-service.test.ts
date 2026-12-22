@@ -37,12 +37,10 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
     let server: http.Server;
     let enabled: boolean;
-    let unifiedSkills: boolean;
     let rpc: ReturnType<typeof createCocClient<typeof ExtensionService>>;
 
     beforeEach(async () => {
         enabled = true;
-        unifiedSkills = false;
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-extension-rpc-'));
         const github = fakeGitHub({
             'acme/market': {
@@ -62,7 +60,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
             writeConfigFile: () => {},
             getConfigFilePath: () => path.join(dataDir, 'config.yaml'),
         } });
-        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, isUnifiedSkillsEnabled: () => unifiedSkills, store, skills }));
+        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         rpc = createCocClient(ExtensionService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
@@ -81,7 +79,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('shows forwarded plugins and applies sandbox chat overrides without changing host plugins', async () => {
-        unifiedSkills = true;
         const projectId = 'sandbox-test';
         await saveSandboxPluginSnapshot(dataDir, projectId, {
             globalEnabled: true, globalDisabledSkills: [], globalSkills: [],
@@ -115,8 +112,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         await expect(rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
-    it('exposes Global only in unified mode, with scoped enablement and no removal', async () => {
-        unifiedSkills = true;
+    it('exposes Global with scoped enablement and no removal', async () => {
         const id = 'plugin:global@coc';
         expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions[0]).toMatchObject({
             id, name: 'Global', installed: true, enabled: true, providers: ['claude', 'copilot', 'codex'],
@@ -127,12 +123,9 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         const chat = await rpc.updateExtension({ extension: { id, chatSetting: ExtensionSetting.ON }, updateMask: { paths: ['chat_setting'] }, projectId: 'p', chatId: 'c' });
         expect(chat.extension?.enabled).toBe(true);
         await expect(rpc.deleteExtension({ id })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        unifiedSkills = false;
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions).toEqual([]);
     });
 
     it('reports the source that shadows a Global skill for a project', async () => {
-        unifiedSkills = true;
         const projectSkills = path.join(dataDir, 'repo', '.github', 'skills');
         const globalSkills = path.join(dataDir, 'skills');
         for (const root of [projectSkills, globalSkills]) {
@@ -148,7 +141,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('lists bundled and extra Global skills without treating them as removable installs', async () => {
-        unifiedSkills = true;
         const extra = path.join(dataDir, 'extra');
         fs.mkdirSync(path.join(extra, 'shared'), { recursive: true });
         fs.writeFileSync(path.join(extra, 'shared', 'SKILL.md'), '---\nname: shared\ndescription: Shared skill\n---\nInstructions');
@@ -165,7 +157,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it.each(['EIO', 'ETIMEDOUT', 'dataless placeholder', 'timeout'])('lists an unavailable extra skill with its folder (%s)', async error => {
-        unifiedSkills = true;
         const extra = path.join(dataDir, 'extra');
         const skill = path.join(extra, 'offline');
         fs.mkdirSync(skill, { recursive: true });
@@ -187,7 +178,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('reports the containing folder when an extra source is itself a skill', async () => {
-        unifiedSkills = true;
         const skill = path.join(dataDir, 'extra');
         fs.mkdirSync(skill, { recursive: true });
         fs.writeFileSync(path.join(skill, 'SKILL.md'), 'fixture');
@@ -200,18 +190,18 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('adds a marketplace, browses, installs, sets scope settings, updates and removes', async () => {
-        expect(await rpc.listExtensions({})).toMatchObject({ extensions: [], autoUpdate: false });
+        expect(await rpc.listExtensions({})).toMatchObject({ extensions: [{ id: 'plugin:global@coc' }], autoUpdate: false });
         await expect(rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const market = (await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'acme/market' })).extension!;
         expect(market).toMatchObject({ id: 'marketplace:team', kind: ExtensionKind.MARKETPLACE, source: 'acme/market', fetchedWith: 'me', pluginCount: 1, version: sha(1).slice(0, 12) });
 
         const catalog = (await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions;
-        expect(catalog.map(x => [x.id, x.installed, x.supported, x.description])).toEqual([['plugin:p@team', false, true, 'Does p']]);
+        expect(catalog.map(x => [x.id, x.installed, x.supported, x.description])).toEqual([['plugin:global@coc', true, true, 'Global and bundled skills'], ['plugin:p@team', false, true, 'Does p']]);
 
         const installed = (await rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).extension!;
         expect(installed).toMatchObject({ id: 'plugin:p@team', installed: true, enabled: true, version: '1.0.0', marketplace: 'team', skills: ['s'] });
         await expect(rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'x@nowhere' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions.map(x => x.id)).toEqual(['plugin:p@team']);
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions.map(x => x.id)).toEqual(['plugin:global@coc', 'plugin:p@team']);
 
         const id = 'plugin:p@team';
         const off = await rpc.updateExtension({ extension: { id, chatSetting: ExtensionSetting.OFF }, updateMask: { paths: ['chat_setting'] }, chatId: 'c1', projectId: 'g1' });
@@ -227,14 +217,14 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         expect((await rpc.listExtensions({})).autoUpdate).toBe(true);
         const manual = await rpc.updateExtension({ extension: { id: 'marketplace:team', autoUpdate: ExtensionSetting.OFF }, updateMask: { paths: ['auto_update'] } });
         expect(manual.extension?.autoUpdate).toBe(ExtensionSetting.OFF);
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], checkUpdates: true })).extensions.map(x => x.updateVersion)).toEqual(['']);
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], checkUpdates: true })).extensions.map(x => x.updateVersion)).toEqual(['', '']);
         expect((await rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).extension?.version).toBe('1.0.0');
         expect((await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'team' })).extension?.id).toBe('marketplace:team');
 
         await expect(rpc.deleteExtension({ id: 'marketplace:team' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await rpc.deleteExtension({ id, deleteData: true });
         await rpc.deleteExtension({ id: 'marketplace:team' });
-        expect((await rpc.listExtensions({})).extensions).toEqual([]);
+        expect((await rpc.listExtensions({})).extensions.map(x => x.id)).toEqual(['plugin:global@coc']);
         await expect(rpc.getExtension({ id: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 

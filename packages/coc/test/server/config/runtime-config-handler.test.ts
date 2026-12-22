@@ -20,7 +20,6 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         showReportIntent: false,
         toolCompactness: 1,
         taskCardDensity: 'compact',
-        historyGrouping: true,
         groupSingleLineMessages: false,
         chat: { followUpSuggestions: { enabled: false, count: 3 }, askUser: { enabled: false } },
         serve: { serverName: undefined },
@@ -28,15 +27,11 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         notes: { enabled: true },
         myWork: { enabled: false },
         workflows: { enabled: false },
-        pullRequests: { enabled: false },
-        servers: { enabled: false },
         ralph: { enabled: false },
         vimNavigation: { enabled: false },
         cron: { enabled: false },
-        excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
-        memoryPromotion: { enabled: false },
+        features: { gitCommitLookup: false, commitChatLens: false },
         defaultModels: {},
         ...overrides,
     } as unknown as ResolvedCLIConfig;
@@ -77,15 +72,12 @@ describe('buildRuntimeDashboardConfig', () => {
         // Registry-driven: the enum default rides along with no per-flag plumbing.
         expect(result.features.defaultChatStyle).toBe('default');
         expect(result.features).not.toHaveProperty('workflowsEnabled');
-        expect(result.features.pullRequestsEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('pullRequestsAutoClassifyTeamEnabled');
-        expect(result.features.serversEnabled).toBe(false);
         expect(result.features.ralphEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('sentinelEnabled');
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
         expect(result.features.cronEnabled).toBe(false);
         expect(result.features.dreamsEnabled).toBe(false);
-        expect(result.features.excalidrawEnabled).toBe(false);
         expect(result.features.kustoEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).explorationEnabled).toBeUndefined();
         expect(result.features.mcpOauthEnabled).toBe(false);
@@ -98,8 +90,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.codexEnabled).toBe(false);
         expect(result.features.defaultProvider).toBe('copilot');
         expect(result.features.gitWorktreeExecutionEnabled).toBe(false);
-        expect(result.features.explorerEditorTabsEnabled).toBe(true);
-        expect(result.features.chatFoldersEnabled).toBe(false);
         expect(result.features.repoGroupAggregatedChatsEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
         for (const retired of [
@@ -108,19 +98,7 @@ describe('buildRuntimeDashboardConfig', () => {
         ]) {
             expect(result.features).not.toHaveProperty(retired);
         }
-        expect(result.features.explorerDeleteEnabled).toBe(true);
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
-    });
-
-    it('exposes annotation changes live without enabling AI browser control', () => {
-        const svc = createMockRuntimeConfigService({ browserControl: { ...DEFAULT_CONFIG.browserControl } });
-        const read = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features;
-        expect(read().browserAnnotationEnabled).toBe(true);
-        expect(read().browserControlEnabled).toBe(false);
-        svc.config.browserControl.annotationEnabled = false;
-        expect(read().browserAnnotationEnabled).toBe(false);
-        svc.config.browserControl.annotationEnabled = true;
-        expect(read().browserAnnotationEnabled).toBe(true);
     });
 
     it('ignores stale retired right-panel flags', () => {
@@ -139,20 +117,9 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.chatHistoryPagingEnabled).toBe(true);
     });
 
-    it('exposes explicit false for default-on UI flags without a restart', () => {
-        const svc = createMockRuntimeConfigService({
-            features: {
-                explorerEditorTabs: false,
-            },
-        });
-        const features = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features;
-        expect(features.explorerEditorTabsEnabled).toBe(false);
-    });
-
     it('reflects features.gitWorktreeExecution = true from config (AC-01 capability flag)', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
                 gitWorktreeExecution: true,
@@ -165,7 +132,6 @@ describe('buildRuntimeDashboardConfig', () => {
     it('reflects features.autoAgentProviderRouting = true from config', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
                 autoAgentProviderRouting: true,
@@ -179,7 +145,6 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             defaultProvider: 'claude',
             features: {
-                autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
                 autoAgentProviderRouting: true,
@@ -420,14 +385,7 @@ describe('AC-08: live-classified route registration', () => {
         );
         // The LLM tools config (served by ExtensionService) should call getLiveFeatureFlags, not read a static flag off ctx.
         expect(routesSrc).toContain('getLiveFeatureFlags');
-        expect(routesSrc).not.toMatch(/ctx\.excalidrawEnabled/);
-    });
-
-    it('excalidraw.enabled and git feature flags are classified as live in admin config fields', async () => {
-        const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
-        const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
-        expect(excalidrawField).toBeDefined();
-        expect(excalidrawField!.runtime).toBe('live');
+        expect(routesSrc).not.toMatch(/ctx\.kustoEnabled/);
     });
 
     it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {

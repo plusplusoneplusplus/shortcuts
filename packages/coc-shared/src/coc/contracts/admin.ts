@@ -28,7 +28,6 @@ export interface AdminResolvedConfig {
   showReportIntent?: boolean;
   toolCompactness?: 0 | 1 | 2 | 3;
   taskCardDensity?: 'compact' | 'dense';
-  historyGrouping?: boolean;
   groupSingleLineMessages?: boolean;
   chat?: {
     followUpSuggestions?: {
@@ -47,8 +46,7 @@ export interface AdminResolvedConfig {
   terminal?: { enabled?: boolean };
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
-  pullRequests?: { enabled?: boolean; autoRepairProjectThreads?: boolean };
-  servers?: { enabled?: boolean };
+  pullRequests?: { autoRepairProjectThreads?: boolean };
   dreams?: {
     enabled?: boolean;
     provider?: AdminDefaultProvider;
@@ -60,7 +58,6 @@ export interface AdminResolvedConfig {
     conversationLimit?: number;
     timeoutMs?: number;
   };
-  excalidraw?: { enabled?: boolean };
   dangerousCommandGuard?: { enabled?: boolean };
   codex?: { enabled?: boolean };
   claude?: { enabled?: boolean };
@@ -76,10 +73,8 @@ export interface AdminResolvedConfig {
     };
   };
   features?: {
-    autoMemoryPromotion?: boolean;
     gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
-    diffContentSearch?: boolean;
     chatPad?: boolean;
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
@@ -87,14 +82,11 @@ export interface AdminResolvedConfig {
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
-    toolScripting?: boolean;
-    queryPullRequestTool?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
     gitWorktreeExecution?: boolean;
     repoGroupExclusiveWriter?: boolean;
     repoGroupAggregatedChats?: boolean;
-    chatProviderSwitching?: boolean;
   };
   effortLevels?: { enabled?: boolean };
   [key: string]: unknown;
@@ -134,7 +126,6 @@ export interface AdminConfigUpdate {
   showReportIntent?: boolean;
   toolCompactness?: 0 | 1 | 2 | 3;
   taskCardDensity?: 'compact' | 'dense';
-  historyGrouping?: boolean;
   groupSingleLineMessages?: boolean;
   'chat.followUpSuggestions.enabled'?: boolean;
   'chat.followUpSuggestions.count'?: number;
@@ -144,15 +135,12 @@ export interface AdminConfigUpdate {
   'serve.serverName'?: string | null;
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
-  'pullRequests.enabled'?: boolean;
   'pullRequests.autoRepairProjectThreads'?: boolean;
-  'servers.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
   'dreams.model'?: string | null;
   'dreams.idleCheckIntervalMs'?: number;
   'dreams.timeoutMs'?: number;
-  'excalidraw.enabled'?: boolean;
   'dangerousCommandGuard.enabled'?: boolean;
   'mcpOauth.enabled'?: boolean;
   'mcpOauth.autoRefresh.enabled'?: boolean;
@@ -161,7 +149,6 @@ export interface AdminConfigUpdate {
   'freehand.enabled'?: boolean;
   defaultProvider?: AdminDefaultProvider;
   'agentProviderRouting.auto'?: AdminAutoProviderRoutingConfig;
-  'features.diffContentSearch'?: boolean;
   'features.chatPad'?: boolean;
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
@@ -169,10 +156,7 @@ export interface AdminConfigUpdate {
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
-  'features.toolScripting'?: boolean;
-  'features.queryPullRequestTool'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
-  'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
   [key: string]: unknown;
 }
@@ -187,23 +171,17 @@ export interface RuntimeDashboardConfig {
   features: {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
-    pullRequestsEnabled: boolean;
-    serversEnabled: boolean;
     ralphEnabled: boolean;
     vimNavigationEnabled: boolean;
     cronEnabled: boolean;
     dreamsEnabled: boolean;
-    excalidrawEnabled: boolean;
     kustoEnabled: boolean;
     browserControlEnabled?: boolean;
-    browserFrameControlEnabled?: boolean;
-    browserRichPasteEnabled?: boolean;
     browserCursorOverlayEnabled?: boolean;
-    browserBackgroundControlEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
-    browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     serverBrowserEnabled?: boolean;
+    browserShareSignInEnabled?: boolean;
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;
@@ -211,8 +189,6 @@ export interface RuntimeDashboardConfig {
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
     gitCommitLookupEnabled: boolean;
-    /** Full-content multi-file review search (`features.diffContentSearch`), default off. */
-    diffContentSearchEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
     chatPadEnabled: boolean;
     commitChatLensEnabled: boolean;
@@ -223,16 +199,12 @@ export interface RuntimeDashboardConfig {
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
-    toolScriptingEnabled: boolean;
-    queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */
     repoGroupAggregatedChatsEnabled: boolean;
     splitWorkspacePanelEnabled: boolean;
-    /** Whether user-created chat folders are enabled in the chat list (feature flag, default off). */
-    chatFoldersEnabled: boolean;
     /** Whether the Projects shell (new look) replaces the classic dashboard shell (feature flag, default off). */
     projectsShellEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
@@ -244,28 +216,9 @@ export interface RuntimeDashboardConfig {
      * Item / Ralph launches. Doubles as the remote-target capability signal.
      */
     gitWorktreeExecutionEnabled: boolean;
-    /**
-     * Whether this CoC server offers the chat Style selector. Doubles as the
-     * remote-target capability signal; an older server omits it entirely.
-     */
-    chatStyleSelectorEnabled: boolean;
-    /** Whether idle Ask/Autopilot follow-ups may select another concrete provider. */
-    chatProviderSwitchingEnabled: boolean;
     /** Whether this owning server enables turn-count paging for chat history. */
     chatHistoryPagingEnabled: boolean;
     /** Presentation-only collapsed delegated job result cards. */
-    /** VS Code-style multiple editor tabs in the File Explorer (`features.explorerEditorTabs`). */
-    explorerEditorTabsEnabled: boolean;
-    /** Confirmed permanent Explorer deletion on this owning server; defaults off. */
-    explorerDeleteEnabled: boolean;
-    /** Read-only Git history view for right-panel file tabs (`features.fileHistory`); defaults off. */
-    fileHistoryEnabled: boolean;
-    /** VS Code-style Git blame toggle for right-panel file tabs (`features.fileBlame`); defaults off. */
-    fileBlameEnabled: boolean;
-    /** Right-panel web pages scoped to the conversation that opened them (`features.chatScopedBrowserTabs`); defaults off. */
-    chatScopedBrowserTabsEnabled: boolean;
-    /** Desktop browser toolbar favorites and most-visited menu (`features.browserFavorites`); defaults off. */
-    browserFavoritesEnabled: boolean;
     /** Search engine for non-URL text typed in the browser address bar (`features.browserSearchEngine`); defaults off. */
     browserSearchEngine: 'off' | 'google' | 'bing' | 'duckduckgo';
     /**

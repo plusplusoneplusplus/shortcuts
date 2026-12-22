@@ -32,7 +32,6 @@ import {
 } from '../chat-folder-drag';
 
 export interface UseChatFolderDragDropOptions {
-    enabled: boolean;
     workspaceId: string | undefined;
     /** `processId -> folderId`, so a drop onto the current folder is a no-op. */
     folderIdByProcess: ReadonlyMap<string, string>;
@@ -86,7 +85,6 @@ export interface UseChatFolderDragDropResult {
 
 export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): UseChatFolderDragDropResult {
     const {
-        enabled,
         workspaceId,
         folderIdByProcess,
         moveToFolder,
@@ -122,7 +120,6 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
     }, [clear, onDragFinished]);
 
     const writeChatRowMoveData = useCallback((dataTransfer: DataTransfer, processIds: readonly string[]): boolean => {
-        if (!enabled) {return false;}
         const payload = createChatFolderMoveDragPayload(workspaceId, processIds);
         if (!payload) {return false;}
         writeChatFolderMoveDragData(dataTransfer, payload);
@@ -132,14 +129,13 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         }
         sourceFolderIdsRef.current = source;
         return true;
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     const writeGroupRowMoveData = useCallback((
         dataTransfer: DataTransfer,
         group: ChatFolderMoveDragGroupRef,
         processIds: readonly string[] = [],
     ): boolean => {
-        if (!enabled) {return false;}
         const payload = createChatFolderMoveDragPayload(workspaceId, processIds, group);
         if (!payload?.group) {return false;}
         writeChatFolderMoveDragData(dataTransfer, payload);
@@ -148,10 +144,9 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         const key = `${payload.group.type}:${payload.group.groupId}`;
         sourceFolderIdsRef.current = new Set([groupFolderByKeyRef.current.get(key) ?? '']);
         return true;
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     const handleFolderDragStart = useCallback((folderId: string, event: React.DragEvent) => {
-        if (!enabled) {return;}
         const payload = createChatFolderReorderDragPayload(workspaceId, folderId);
         if (!payload) {
             event.preventDefault();
@@ -159,7 +154,7 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         }
         writeChatFolderReorderDragData(event.dataTransfer, payload);
         setDraggingFolderId(folderId);
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     const resolve = useCallback((folderId: string, zone: ChatFolderDropZone, event: React.DragEvent): ChatFolderDropTarget | null => {
         const currentTarget = event.currentTarget as HTMLElement | null;
@@ -179,7 +174,6 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
     }, [draggingFolderId]);
 
     const handleFolderDragOver = useCallback((folderId: string, zone: ChatFolderDropZone, event: React.DragEvent) => {
-        if (!enabled) {return;}
         const target = resolve(folderId, zone, event);
         if (!target) {
             // Not a folder drag (a queue reorder, an OS file, a text selection):
@@ -193,12 +187,11 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         setDropTarget(prev => (
             prev && prev.folderId === target.folderId && prev.mode === target.mode ? prev : target
         ));
-    }, [enabled, resolve]);
+    }, [resolve]);
 
     const handleFolderDragLeave = useCallback((folderId: string, _zone: ChatFolderDropZone, _event: React.DragEvent) => {
-        if (!enabled) {return;}
         setDropTarget(prev => (prev && prev.folderId === folderId ? null : prev));
-    }, [enabled]);
+    }, []);
 
     /**
      * Perform the write a dropped move payload asks for. A group payload files the group with ONE request against its
@@ -223,7 +216,6 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
     }, [moveGroupToFolder, moveToFolder]);
 
     const handleFolderDrop = useCallback((folderId: string, zone: ChatFolderDropZone, event: React.DragEvent) => {
-        if (!enabled) {return;}
         const target = resolve(folderId, zone, event);
         if (!target) {return;}
         event.preventDefault();
@@ -245,10 +237,9 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
             if (move.workspaceId !== workspaceId) {return;}
             applyMove(move, target.folderId);
         }
-    }, [enabled, resolve, handleDragEnd, reorderFolders, applyMove, workspaceId]);
+    }, [resolve, handleDragEnd, reorderFolders, applyMove, workspaceId]);
 
     const handleUnfiledDragOver = useCallback((event: React.DragEvent) => {
-        if (!enabled) {return;}
         // A folder reorder dropped on a date bucket means nothing — only chats can be unfiled.
         if (!dataTransferHasChatFolderMove(event.dataTransfer) || dataTransferHasChatFolderReorder(event.dataTransfer)) {return;}
         // Every dragged row is already unfiled: nothing to offer.
@@ -258,17 +249,16 @@ export function useChatFolderDragDrop(options: UseChatFolderDragDropOptions): Us
         event.dataTransfer.dropEffect = 'move';
         setDropTarget(null);
         setUnfiledDropActive(true);
-    }, [enabled]);
+    }, []);
 
     const handleUnfiledDrop = useCallback((event: React.DragEvent) => {
-        if (!enabled) {return;}
         const move = readChatFolderMoveDragPayload(event.dataTransfer);
         if (!move || move.workspaceId !== workspaceId) {return;}
         event.preventDefault();
         event.stopPropagation();
         handleDragEnd();
         applyMove(move, null);
-    }, [enabled, workspaceId, handleDragEnd, applyMove]);
+    }, [workspaceId, handleDragEnd, applyMove]);
 
     return {
         dropTarget,
