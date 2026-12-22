@@ -1,4 +1,138 @@
 {
+  "ask_user": {
+    "description": "Post one or more questions to the user as a card. The call returns at once without the answers; when the user answers, their answers arrive later as a new user message. Use when you need clarification, confirmation, or choices. After asking, continue with work that does not depend on the answer, or end your turn. Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. Do NOT use it for a simple yes/no that can be inferred from context. To recommend an option, set `recommended` to its index; never write \"(recommended)\" in a label. If the user answers an open question by typing in the chat instead of on the card, close it: call ask_user with only `close`: [{ questionId, answer }] (the user's answer, in their words), so the card stops waiting. Never close a question the user has not answered, even if it seems to no longer matter; leave it open for the user to answer or dismiss on the card. If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "description": "Question text shown to the user."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "select",
+                  "multi-select",
+                  "yes-no",
+                  "confirm",
+                  "text",
+                  "textarea"
+                ],
+                "description": "Question type: select (single choice), multi-select (multiple choices), yes-no, confirm (Confirm/Cancel), text (one-line input), textarea (editable multi-line draft)."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "description": "The option value returned when selected."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Display label for the option."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "Optional help text shown below the label."
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ]
+                },
+                "description": "Options for select/multi-select. Required when type is select or multi-select."
+              },
+              "recommended": {
+                "type": "number",
+                "description": "select/multi-select only: index (from 0) of the option you recommend; the card highlights it. Mark a recommendation only here, never by writing \"(recommended)\" or similar in an option label."
+              },
+              "defaultValue": {
+                "description": "Pre-selected default value(s); textarea defaults must be strings of at most 32 KiB UTF-8."
+              }
+            },
+            "required": [
+              "question",
+              "type"
+            ]
+          },
+          "description": "Questions to ask together — batch related ones in one call. Omit when closing questions."
+        },
+        "close": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "description": "Id of an open question (from the posted result or the open-questions note)."
+              },
+              "answer": {
+                "type": "string",
+                "description": "The answer the user gave in chat, in their words. Required: a close without it is refused."
+              }
+            },
+            "required": [
+              "questionId",
+              "answer"
+            ]
+          },
+          "description": "Close open questions the user answered in chat instead of on the card. Use without `questions`."
+        }
+      }
+    },
+    "sensitive": {
+      "description": " For a secret the user must provide (sink \"browser.cookies\": browser login cookies for sinkArgs.domain), use type \"sensitive-input\" — never ask for secrets with a text question. A sensitive-input call waits for the user. They paste the value in the CoC desktop dashboard and it goes straight to the sink; you only get a receipt: { ok: true, sink, domain, count } or { ok: false, sink, domain, reason }.",
+      "questionProperties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "select",
+            "multi-select",
+            "yes-no",
+            "confirm",
+            "text",
+            "textarea",
+            "sensitive-input"
+          ],
+          "description": "Question type: select (single choice), multi-select (multiple choices), yes-no, confirm (Confirm/Cancel), text (one-line input), textarea (editable multi-line draft), sensitive-input (masked secret delivered to `sink`; requires sink and sinkArgs)."
+        },
+        "sink": {
+          "type": "string",
+          "enum": [
+            "browser.cookies"
+          ],
+          "description": "sensitive-input only: where the secret goes. browser.cookies imports pasted cookies into the desktop browser."
+        },
+        "sinkArgs": {
+          "type": "object",
+          "properties": {
+            "domain": {
+              "type": "string",
+              "description": "Cookie domain, e.g. example.com."
+            },
+            "viewId": {
+              "type": "string",
+              "description": "Optional browser view id to import into."
+            }
+          },
+          "required": [
+            "domain"
+          ],
+          "description": "sensitive-input only: non-secret sink parameters."
+        }
+      }
+    }
+  },
   "react": {
     "description": "React to the user message you are answering with one emoji, shown under their message. Use it rarely, for moments like thanks, good news or finished work (e.g. 🎉). It never replaces your reply.",
     "parameters": {

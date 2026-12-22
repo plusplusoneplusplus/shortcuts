@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ASK_USER_POSTED_GUIDANCE, createAskUserTool, normalizeRecommendedOption, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
+import { createAskUserTool, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
 
 describe('createAskUserTool', () => {
     let emitQuestions: ReturnType<typeof vi.fn>;
@@ -76,7 +76,7 @@ describe('createAskUserTool', () => {
             status: 'posted',
             batchId: payloads[0].batchId,
             questionIds: payloads.map(p => p.questionId),
-            guidance: ASK_USER_POSTED_GUIDANCE,
+            guidance: expect.stringMatching(/do not wait, poll, or ask the same question again/i),
         });
         // Nothing waits on a posted batch, so the turn can end.
         expect(hasPending()).toBe(false);
@@ -97,7 +97,6 @@ describe('createAskUserTool', () => {
     it('tells the model the call returns before the answers', () => {
         const { tool } = createAskUserTool(deps);
         expect(tool.description).toContain('returns at once without the answers');
-        expect(ASK_USER_POSTED_GUIDANCE).toMatch(/do not wait, poll, or ask the same question again/i);
     });
 
     it('rejects empty question lists', async () => {
@@ -423,6 +422,14 @@ describe('textarea drafts', () => {
 
 describe('recommended option', () => {
     const opts = (...labels: string[]) => labels.map((label, i) => ({ value: `v${i}`, label }));
+    /** The options and index the card gets for a question asked with these. */
+    const cardOf = async (options: ReturnType<typeof opts>, recommended?: unknown) => {
+        const emitQuestions = vi.fn();
+        const { tool } = createAskUserTool({ emitQuestions, computeTurnIndex: () => 0 });
+        await tool.handler({ questions: [{ question: 'Where?', type: 'select', options, recommended: recommended as number }] });
+        const [payload] = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
+        return { options: payload.options, recommended: payload.recommended };
+    };
 
     it('tells the model to set recommended instead of a label marker', () => {
         const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
@@ -432,8 +439,8 @@ describe('recommended option', () => {
         expect(tool.description).toContain('set `recommended` to its index');
     });
 
-    it('turns a single label marker into the recommended index and strips it', () => {
-        expect(normalizeRecommendedOption(opts('Open to Ubuntu', 'Slide into the project chat (recommended)'), undefined)).toEqual({
+    it('turns a single label marker into the recommended index and strips it', async () => {
+        expect(await cardOf(opts('Open to Ubuntu', 'Slide into the project chat (recommended)'), undefined)).toEqual({
             options: opts('Open to Ubuntu', 'Slide into the project chat'),
             recommended: 1,
         });
@@ -447,32 +454,32 @@ describe('recommended option', () => {
         ['Postgres – recommended', 'Postgres'],
         ['(recommended) Postgres', 'Postgres'],
         ['Postgres ( RECOMMENDED ) for prod', 'Postgres for prod'],
-    ])('recognises the marker in %s', (label, stripped) => {
-        expect(normalizeRecommendedOption(opts('SQLite', label), -1)).toEqual({ options: opts('SQLite', stripped), recommended: 1 });
+    ])('recognises the marker in %s', async (label, stripped) => {
+        expect(await cardOf(opts('SQLite', label), -1)).toEqual({ options: opts('SQLite', stripped), recommended: 1 });
     });
 
-    it('leaves labels that only mention the word alone', () => {
+    it('leaves labels that only mention the word alone', async () => {
         const options = opts('Not recommended for prod', 'Use the non-recommended path', 'Recommended defaults');
-        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
+        expect(await cardOf(options, undefined)).toEqual({ options });
     });
 
-    it('keeps an explicit index and still strips markers from labels', () => {
-        expect(normalizeRecommendedOption(opts('A (recommended)', 'B'), 1)).toEqual({ options: opts('A', 'B'), recommended: 1 });
-        expect(normalizeRecommendedOption(opts('A', 'B'), 0)).toEqual({ options: opts('A', 'B'), recommended: 0 });
+    it('keeps an explicit index and still strips markers from labels', async () => {
+        expect(await cardOf(opts('A (recommended)', 'B'), 1)).toEqual({ options: opts('A', 'B'), recommended: 1 });
+        expect(await cardOf(opts('A', 'B'), 0)).toEqual({ options: opts('A', 'B'), recommended: 0 });
     });
 
-    it('does not guess when several labels carry the marker', () => {
+    it('does not guess when several labels carry the marker', async () => {
         const options = opts('A (recommended)', 'B (recommended)');
-        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
+        expect(await cardOf(options, undefined)).toEqual({ options });
     });
 
-    it('keeps a label that is only the marker', () => {
-        expect(normalizeRecommendedOption(opts('(recommended)', 'B'), undefined)).toEqual({ options: opts('(recommended)', 'B'), recommended: 0 });
+    it('keeps a label that is only the marker', async () => {
+        expect(await cardOf(opts('(recommended)', 'B'), undefined)).toEqual({ options: opts('(recommended)', 'B'), recommended: 0 });
     });
 
-    it('rejects an index that is not an option', () => {
+    it('rejects an index that is not an option', async () => {
         for (const bad of [2, -2, 0.5, '0']) {
-            expect(() => normalizeRecommendedOption(opts('A', 'B'), bad)).toThrow('recommended must be an option index from 0 to 1');
+            await expect(cardOf(opts('A', 'B'), bad)).rejects.toThrow('recommended must be an option index from 0 to 1');
         }
     });
 

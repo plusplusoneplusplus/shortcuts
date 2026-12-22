@@ -9,7 +9,8 @@
 // records the operations called, in order, and the result or error. The old
 // tools took stores and callbacks instead of a host, so ADAPTERS builds those
 // on top of it; the modules they imported directly are stubbed in STUBS. The
-// clock stands at NOW and random ids are written as `<id>`.
+// clock stands at NOW and random ids are written as `<id>`. `context` is what
+// the server binds for one case. A long run of `x` is written as `<x*length>`.
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -19,7 +20,8 @@ import { fileURLToPath } from 'url';
 const root = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) throw new Error('usage: generate-golden.mjs <pre-port llm-tools folder>');
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { build } = createRequire(path.join(root, 'x.js'))('esbuild');
+const require = createRequire(path.join(root, 'x.js'));
+const { build } = require('esbuild');
 
 const NOW = Date.parse('2026-03-04T05:06:07.089Z');
 const RealDate = Date;
@@ -53,6 +55,7 @@ const STUBS = {
     '../servers/server-list': 'export const LIST_REMOTE_SERVERS_DESCRIPTION = "";',
     '../servers/server-actions': 'export const UPDATE_REMOTE_SERVER_DESCRIPTION = "", REMOTE_SERVER_ACTIONS = ["reconnect"];',
     '../servers/sandbox-actions': 'export const MANAGE_SANDBOX_DESCRIPTION = "", SANDBOX_ACTIONS = ["list", "close", "delete"];',
+    '../workspaces/project-access': 'export const PROJECT_ACCESS_OPTIONS = [], projectAccessQuestion = () => "", projectAccessOf = () => undefined;',
     '../cron/cron-types': 'export const MIN_CRON_INTERVAL_MS = 10000, MIN_WAKEUP_DELAY_MS = 1000, DEFAULT_CRON_TTL_MS = 259200000;',
 };
 
@@ -63,6 +66,7 @@ async function load(file) {
         plugins: [{
             name: 'stubs',
             setup(b) {
+                b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id }) => ({ path: require.resolve(id), external: true }));
                 b.onResolve({ filter: /.*/ }, ({ path: id }) => id in STUBS ? { path: id, namespace: 'stub' } : undefined);
                 b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id] }));
             },
@@ -71,11 +75,12 @@ async function load(file) {
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
         'update-project-instructions-tool', 'thread-reminder-tool',
+        'ask-user-tool', 'ask-user-answer-validation', 'ask-user-close', 'ask-user-resume', 'ask-user-answers',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -92,6 +97,19 @@ const cronDeps = {
     enqueueWakeup: wakeup => h('wakeup.enqueue', wakeup),
 };
 const threadDeps = { dataDir: '', projectId: 'p', sandboxThreads: async () => h('threads.sandboxLinks') };
+/** An `ask_user` whose `plan` collects what it did instead of doing it. */
+function askUser({ canClose, sensitive, interactive, turnIndex }) {
+    const plan = {};
+    const handle = ask.createAskUserTool({
+        computeTurnIndex: () => turnIndex,
+        isInteractive: () => interactive,
+        isSensitiveInputEnabled: () => sensitive,
+        emitQuestions: async (payloads, control) => { Object.assign(plan, { payloads }); handle.control = control; },
+        ...(canClose ? { closeQuestions: async requests => { plan.close = requests; } } : {}),
+    });
+    return { plan, handle };
+}
+const settled = () => new Promise(resolve => setImmediate(resolve));
 const run = tool => args => tool.handler(args, {});
 const ADAPTERS = {
     react: run(react.createReactTool()),
@@ -135,6 +153,55 @@ const ADAPTERS = {
     set_thread_resolved: run(threads.createResolveProjectThreadTool(threadDeps)),
 };
 
+Object.assign(ADAPTERS, {
+    ask_user: async (args, context) => {
+        const { plan, handle } = askUser(context);
+        await Promise.race([handle.tool.handler(args, {}).then(result => { plan.result = result; }), settled()]);
+        return plan;
+    },
+    'askUser.approval': async (args, context) => {
+        const { plan, handle } = askUser(context);
+        void handle.askApproval(args);
+        await settled();
+        return plan.payloads[0];
+    },
+    'askUser.validate': ({ questions, answers }) => askValidation.validateAskUserAnswers(
+        new Map(questions.map(({ questionId, type, ...sensitive }) => [questionId, { type, ...(type === 'sensitive-input' ? { sensitive } : {}) }])), answers),
+    'askUser.response': async ({ questionId, type, defaultValue, kind, answer, note }) => {
+        // A `sensitive-input` beside the question makes the tool hold both.
+        const { plan, handle } = askUser({ sensitive: true, interactive: true, turnIndex: 0 });
+        const secret = { question: 's', type: 'sensitive-input', sink: 'browser.cookies', sinkArgs: { domain: 'example.com' } };
+        const held = handle.tool.handler({ questions: [type === 'sensitive-input' ? secret : { question: 'q', type, defaultValue }, secret] }, {});
+        await settled();
+        const [id, other] = plan.payloads.map(p => p.questionId);
+        const { sink, domain, ...receipt } = answer ?? {};
+        const done = {
+            answered: () => handle.answerQuestion(id, answer),
+            skipped: () => handle.skipQuestion(id),
+            cancelled: () => { handle.cancelAll(); return true; },
+            unavailable: () => handle.control.resolveUnavailable(id),
+            deferred: () => handle.answerQuestions([{ questionId: id, deferred: true, note }, { questionId: other, skipped: true }]),
+            receipt: () => handle.answerQuestions([{ questionId: id, receipt }, { questionId: other, skipped: true }]),
+        }[kind]();
+        if (!done) return null;
+        handle.cancelAll();
+        return { ...(await held)[0], questionId };
+    },
+    'askUser.parseReceipt': ({ receipt }) => askValidation.parseSensitiveInputReceipt(receipt),
+    'askUser.close': ({ pending, requests }) => askClose.closeAskUserQuestions(pending, requests),
+    'askUser.openBlock': ({ pending }) => askClose.buildOpenQuestionsBlock(pending),
+    'askUser.answerRecord': ({ pending, batchId, answers, submittedAt }) => askResume.buildPendingAskUserAnswerRecord(pending, batchId, answers, submittedAt),
+    'askUser.resumeMessage': ({ record }) => askResume.buildAskUserResumeMessage(record),
+    'askUser.notes': ({ batchId, answers }) => askAnswers.notesFromAnswerRecord(batchId, answers),
+    'askUser.addNotes': ({ existing, notes }) => askAnswers.metadataWithAskUserAnswers({ metadata: { askUserAnswers: existing } }, notes).askUserAnswers,
+    'askUser.answeredResult': ({ result, notes }) => {
+        const turn = { role: 'assistant', toolCalls: [{ name: 'ask_user', result }] };
+        const answered = askAnswers.withAskUserAnswers(turn, notes);
+        return answered === turn ? undefined : answered.toolCalls[0].result;
+    },
+    'askUser.answeredQuestions': ({ questions, result }) => askAnswers.answeredQuestionsOf({ name: 'ask_user', args: { questions }, result }),
+});
+
 const fail = (message, name) => ({ $throw: message, ...(name ? { name } : {}) });
 const long = n => 'x'.repeat(n);
 const step = (text, status = 'pending') => ({ text, status });
@@ -149,8 +216,136 @@ const savedCron = (id, more = {}) => ({
 const comment = (id, more = {}) => ({ id, comment: 'c', status: 'open', createdAt: '2026-03-01T00:00:00.000Z', ...more });
 const newCron = { action: 'create', description: 'watch', interval: '5m', prompt: 'go' };
 
-/** [tool, args, host answers] */
+// --- ask_user ---
+const live = { canClose: true, sensitive: true, interactive: true, turnIndex: 4 };
+const asking = (questions, more = {}) => ['ask_user', { questions }, {}, { ...live, ...more }];
+const select = (labels, more = {}) => ({ question: 'Which?', type: 'select', options: labels.map((label, i) => ({ value: `v${i}`, label })), ...more });
+const textarea = more => ({ question: 'Edit', type: 'textarea', ...more });
+const sensitive = (sinkArgs, more = {}) => ({ question: 'Cookies?', type: 'sensitive-input', sink: 'browser.cookies', sinkArgs, ...more });
+const KiB32 = 32 * 1024;
+const receiptOf = more => ({ ok: true, sink: 'browser.cookies', domain: 'example.com', count: 3, ...more });
+const descriptors = [
+    { questionId: 'q1', type: 'text' }, { questionId: 'q2', type: 'textarea' },
+    { questionId: 'q3', type: 'sensitive-input', sink: 'browser.cookies', domain: 'example.com' },
+];
+const validate = (at, answer) => ['askUser.validate', { questions: [descriptors[at]], answers: [{ questionId: descriptors[at].questionId, ...answer }] }];
+const RECEIPTS = [{ ok: true, count: 3 }, { ok: true, count: 0 }, { ok: true, count: -1 }, { ok: true, count: 1.5 }, { ok: true, count: '3' }, { ok: true, count: 2 ** 53 }, { ok: true },
+    { ok: true, count: 3, value: 'secret' }, { ok: false, reason: 'import-failed' }, { ok: false, reason: 'invalid-input' }, { ok: false, reason: 'the cookie was abc' }, { ok: false },
+    { ok: false, reason: 'import-failed', count: 1 }, { ok: 'true', count: 1 }, {}, [], null, 'x', undefined];
+const open = (questionId, more = {}) => ({ questionId, batchId: 'b1', question: `Q "${questionId}"?`, type: 'text', turnIndex: 1, index: 0, batchSize: 1, detached: true, ...more });
+const pendingQuestions = [open('q1'), open('q2'), open('q3', { detached: false }), open('q4', { approval: { kind: 'llm-tool' } })];
+const close = (pending, ...requests) => ['askUser.close', { pending, requests }];
+const openSelect = open('s1', { type: 'select', options: [{ value: 'a', label: 'Option A' }, { value: 'b', label: 'b' }] });
+const openTextarea = open('t1', { type: 'textarea', defaultValue: 'draft\r\nline' });
+const openSecret = open('c1', { type: 'sensitive-input', sink: 'browser.cookies', sinkArgs: { domain: 'example.com' } });
+const record = (pending, answers, batchId = 'b1') => ['askUser.answerRecord', { pending, batchId, answers, submittedAt: '2026-03-01T00:00:00.000Z' }];
+const entry = (question, answer, more = {}) => ({ questionId: 'q', question, answer, skipped: false, deferred: false, ...more });
+const resume = (...answers) => ['askUser.resumeMessage', { record: { batchId: 'b1', answers, submittedAt: '' } }];
+const posted = (questionIds, more = {}) => ({ status: 'posted', batchId: 'b1', questionIds, guidance: 'g', ...more });
+const answeredCard = (questions, answers, more = {}) => ['askUser.answeredQuestions', {
+    questions, result: { status: 'answered', questionIds: questions.map((_, i) => `q${i}`), answers: answers.map((a, i) => ({ questionId: `q${i}`, ...a })), ...more },
+}];
+
+const ASK_USER_CASES = [
+    asking([{ question: 'Name?', type: 'text', defaultValue: 'x', extra: 1 }]),
+    asking([select(['A', 'B'], { recommended: 1 }), { question: 'Sure?', type: 'yes-no' }, textarea({ defaultValue: 'draft' })]),
+    asking([sensitive({ domain: ' example.com ', viewId: 'v1' }), select(['A (recommended)', 'B'])]),
+    asking([sensitive({ domain: 'example.com', viewId: '' }, { options: [], defaultValue: 'x' })]),
+    asking([{ question: 'Name?', type: 'text' }, sensitive({ domain: 'example.com' })], { interactive: false }),
+    asking([sensitive({ domain: 'example.com' })], { sensitive: false }),
+    asking([sensitive({ domain: 'example.com' }, { sink: 'elsewhere' })]),
+    asking([sensitive({ domain: '  ' })]),
+    asking([sensitive(undefined)]),
+    asking([sensitive({ domain: 'example.com', viewId: 5 })]),
+    asking([textarea({ options: [] })]),
+    asking([textarea({ defaultValue: ['a'] })]),
+    asking([textarea({ defaultValue: null })]),
+    asking([textarea({ defaultValue: long(KiB32) })]),
+    asking([textarea({ defaultValue: `${long(KiB32 - 1)}é` })]),
+    asking([]),
+    asking('Name?'),
+    asking(undefined),
+    ...[['A (recommended)', 'B'], ['A', 'B [ Recommended ]'], ['A', 'B — recommended'], ['A', 'B - Recommended '], ['A', 'recommended B'], ['A (recommended)', 'B (recommended)'],
+        ['(recommended)', 'B'], ['A  (recommended)  now   then', 'B'], ['A-recommended', 'B'], ['A – recommended', 'B']].map(labels => asking([select(labels)])),
+    ...[-1, null, 0, 1, 2, 0.5, '0', -2].map(recommended => asking([select(['A (recommended)', 'B'], { recommended })])),
+    asking([select([], { recommended: 7 })]),
+    asking([{ question: 'Which?', type: 'select', options: [{ value: 'a' }, { value: 'b', label: 'B (recommended)', description: 'd' }] }]),
+    ...[
+        [{ questionId: ' q1 ', answer: 'yes' }, { questionId: 'q2' }], [], 'q1', [{ questionId: ' ' }], [{ questionId: 'q1', answer: 5 }], [null],
+    ].map(requests => ['ask_user', { close: requests }, {}, live]),
+    ['ask_user', { close: [{ questionId: 'q1', answer: 'yes' }] }, {}, { ...live, canClose: false }],
+    ['ask_user', { close: [{ questionId: 'q1', answer: 'yes' }], questions: [] }, {}, live],
+    ['askUser.approval', { kind: 'dangerous-command', command: 'rm -rf x', ruleId: 'rm', description: 'd', matchedSegment: 'rm -rf x' }, {}, live],
+    ['askUser.approval', { kind: 'llm-tool', toolName: 't', label: 'Tool', argsJson: '{}' }, {}, live],
+    ...RECEIPTS.map(receipt => ['askUser.parseReceipt', { receipt }]),
+    ...RECEIPTS.map(receipt => validate(2, { receipt })),
+    ...[{ answer: 'a' }, { answer: false }, {}, { answer: null }, { skipped: true }, { skipped: true, answer: 'a', note: 'n' }, { deferred: true, note: ' why ' }, { reason: 'needs-context', note: ' ' },
+        { skipped: true, deferred: true }, { answer: 'a', note: 5 }, { answer: 'a', note: null }, { answer: 'a', note: ' n ' }, { skipped: true, reason: 'unavailable' }, { answer: 'a', receipt: { ok: true, count: 1 } },
+        { skipped: 'true', answer: 'a' }, { answer: 'a', reason: 'user-skipped' }].map(answer => validate(0, answer)),
+    ...[{ answer: 'a' }, { answer: '' }, { answer: ['a'] }, { answer: long(KiB32) }, { answer: long(KiB32 + 1) }, { skipped: true, answer: '' }].map(answer => validate(1, answer)),
+    ...[{ answer: 'a' }, { skipped: true }, { skipped: true, reason: 'unavailable' }, { reason: 'unavailable' }, { deferred: true }, { skipped: true, receipt: { ok: true, count: 1 } }].map(answer => validate(2, answer)),
+    ['askUser.validate', { questions: [{ ...descriptors[2], sink: 'elsewhere' }], answers: [{ questionId: 'q3', receipt: { ok: true, count: 1 } }] }],
+    ['askUser.validate', { questions: [{ ...descriptors[2], domain: '' }], answers: [{ questionId: 'q3', receipt: { ok: true, count: 1 } }] }],
+    ['askUser.validate', { questions: descriptors.slice(0, 2), answers: [{ questionId: 'q1', answer: 'a' }, { questionId: 'q2', answer: 'b' }] }],
+    ['askUser.validate', { questions: descriptors.slice(0, 2), answers: [{ questionId: 'q1', answer: 'a' }, { questionId: 'q1', answer: 'b' }] }],
+    ['askUser.validate', { questions: descriptors.slice(0, 2), answers: [{ questionId: 'q1', answer: 'a' }, { questionId: 'q9', answer: 'b' }] }],
+    ['askUser.validate', { questions: descriptors.slice(0, 2), answers: [{ questionId: 'q1', answer: 'a' }] }],
+    ['askUser.validate', { questions: [], answers: [] }],
+    ...[
+        { type: 'text', kind: 'answered', answer: 'a' }, { type: 'multi-select', kind: 'answered', answer: ['a', 'b'] }, { type: 'yes-no', kind: 'answered', answer: true },
+        ...['draft', 'draft\n', 'other'].map(answer => ({ type: 'textarea', defaultValue: 'draft', kind: 'answered', answer })),
+        { type: 'textarea', defaultValue: 'a\r\nb', kind: 'answered', answer: 'a\nb' }, { type: 'textarea', kind: 'answered', answer: 'new' }, { type: 'textarea', kind: 'answered', answer: '' },
+        { type: 'sensitive-input', kind: 'answered', answer: 'secret' }, { type: 'sensitive-input', kind: 'receipt', answer: receiptOf() },
+        { type: 'text', kind: 'skipped' }, { type: 'textarea', kind: 'skipped' }, { type: 'text', kind: 'cancelled' }, { type: 'text', kind: 'unavailable' }, { type: 'sensitive-input', kind: 'unavailable' },
+        { type: 'text', kind: 'deferred' }, { type: 'textarea', kind: 'deferred', note: ' why ' }, { type: 'text', kind: 'deferred', note: ' ' },
+    ].map(args => ['askUser.response', { questionId: 'q1', ...args }]),
+    close(pendingQuestions, { questionId: 'q1', answer: ' yes ' }),
+    close(pendingQuestions, { questionId: 'q1', answer: 'yes' }, { questionId: 'q1', answer: 'again' }, { questionId: 'q2' }),
+    close(pendingQuestions, { questionId: 'q1' }, { questionId: 'q1', answer: 'yes' }, { questionId: 'q2', answer: ' ' }, { questionId: 'q2' }),
+    close(pendingQuestions, { questionId: 'q3', answer: 'yes' }, { questionId: 'q4', answer: 'yes' }, { questionId: 'q9' }, { questionId: 'q9' }),
+    close([open('q1')], { questionId: 'q1', answer: 'yes' }),
+    close(undefined, { questionId: 'q1', answer: 'yes' }),
+    ['askUser.openBlock', { pending: pendingQuestions }],
+    ['askUser.openBlock', { pending: pendingQuestions.slice(2) }],
+    ['askUser.openBlock', {}],
+    record([open('q1'), open('x', { batchId: 'b2' })], [{ questionId: 'q1', answer: 'a', note: ' n ' }]),
+    record([open('q1')], [{ questionId: 'q1', answer: 'a' }], 'b9'),
+    record([open('q1')], [{ questionId: 'q1' }]),
+    ...[true, false, ['a', 'b'], 5, null].map(answer => record([open('q1')], [{ questionId: 'q1', answer }])),
+    ...['a', 'b', 'typed', ['a', 'b'], ['b']].map(answer => record([openSelect], [{ questionId: 's1', answer }])),
+    record([openSelect, openTextarea], [{ questionId: 's1', skipped: true }, { questionId: 't1', deferred: true, note: 'why' }]),
+    ...['draft\nline', 'changed', ''].map(answer => record([openTextarea], [{ questionId: 't1', answer }])),
+    record([openSecret], [{ questionId: 'c1', receipt: { ok: true, count: 3 } }]),
+    record([openSecret], [{ questionId: 'c1', receipt: { ok: false, reason: 'import-failed' } }]),
+    record([openSecret], [{ questionId: 'c1', skipped: true, reason: 'unavailable' }]),
+    record([openSecret], [{ questionId: 'c1', answer: 'secret' }]),
+    resume(entry('Q1?', 'a')),
+    resume(entry('Q1?', 'a', { answerLabel: 'Option A' }), entry('Q2?', ['a', 'b'], { answerLabel: ['Option A', 'b'] }), entry('Q3?', ['a', 'b'])),
+    resume(entry('Q1?', null, { skipped: true }), entry('Q2?', null, { deferred: true, note: 'why' }), entry('Q3?', null, { deferred: true })),
+    resume(entry('Add it?', 'allow', { answerLabel: 'Allow', outcome: 'The repo was added.' })),
+    ['askUser.notes', { batchId: 'b1', answers: [entry('Q?', 'a'), entry('Q?', 'x', { skipped: true }), entry('Q?', 'x', { deferred: true })] }],
+    ['askUser.notes', { batchId: 'b1', answers: [entry('Q?', null, { skipped: true })] }],
+    ['askUser.notes', { batchId: 'b1', answers: [] }],
+    ['askUser.addNotes', { existing: [{ questionId: 'a', answer: '1' }, { questionId: 'b', answer: '2' }], notes: [{ questionId: 'a', answer: '3' }] }],
+    ['askUser.addNotes', { existing: Array.from({ length: 200 }, (_, i) => ({ questionId: `n${i}`, answer: null })), notes: [{ questionId: 'a', answer: '3' }] }],
+    ...[
+        [posted(['a', 'b', 'c', 5, 'z']), [{ questionId: 'a', answer: ['x'] }, { questionId: 'b', answer: null, skipped: true }, { questionId: 'c', answer: null, deferred: true }]],
+        [JSON.stringify(posted(['a'])), [{ questionId: 'a', answer: 'old' }, { questionId: 'a', answer: 'new', inChat: true }]],
+        [posted(['a']), [{ questionId: 'b', answer: 'x' }]], [posted('a'), [{ questionId: 'a', answer: 'x' }]], [posted(['a'], { status: 'closed' }), [{ questionId: 'a', answer: 'x' }]],
+        ['not json', [{ questionId: 'a', answer: 'x' }]], [undefined, [{ questionId: 'a', answer: 'x' }]], [[1], [{ questionId: 'a', answer: 'x' }]],
+    ].map(([result, notes]) => ['askUser.answeredResult', { result, notes }]),
+    answeredCard([select(['A', '']), select(['A', 'B'], { type: 'multi-select' }), { question: 'Sure?', type: 'yes-no' }, { question: 'Go?', type: 'confirm' }, { question: 'Name?' }],
+        [{ answer: 'v1' }, { answer: ['v0', 'v1', 'x'] }, { answer: 'TRUE' }, { answer: false }, { answer: 'x' }]),
+    answeredCard([{ question: 'Sure?', type: 'yes-no' }, { question: 'Go?', type: 'confirm' }, { question: 'Name?', type: 'text' }], [{ answer: 'maybe' }, { skipped: true }, { deferred: true }]),
+    answeredCard([{ question: 'Name?', type: 'text' }, 'x', { question: 5 }, { question: 'Null?', type: 'text' }], [{}, { answer: 'a' }, { answer: 'a' }, { answer: null }]),
+    answeredCard([JSON.stringify({ question: 'Name?', type: 'text' })], [{ answer: 5 }]),
+    answeredCard([{ question: 'Name?', type: 'text' }], [{ answer: 'a' }], { status: 'posted' }),
+    answeredCard([{ question: 'Name?', type: 'text' }], [{ answer: 'a' }], { answers: 'a' }),
+];
+
+/** [tool, args, host answers, context] */
 const CASES = [
+    ...ASK_USER_CASES,
     ...['🎉', ' 👍 ', '', 'ok', '1️⃣', '🎉 🎉', '👨‍👩‍👧‍👦', '👨‍👩‍👧‍👦👨‍👩‍👧‍👦', '!', '\uFEFF🎉', 5, null].map(emoji => ['react', { emoji }]),
     ['react', {}],
     ['suggest_follow_ups', { suggestions: ['a', 'b', 'c'] }],
@@ -267,7 +462,7 @@ const CASES = [
 
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const golden = [];
-for (const [tool, args, answers = {}] of CASES) {
+for (const [tool, args, answers = {}, context] of CASES) {
     const calls = [];
     host = (op, given) => {
         calls.push({ op, args: plain(given) });
@@ -277,9 +472,9 @@ for (const [tool, args, answers = {}] of CASES) {
         }
         return plain(answer);
     };
-    const entry = { tool, args: plain(args), host: plain(answers), calls };
+    const entry = { tool, args: plain(args), host: plain(answers), context, calls };
     try {
-        entry.result = plain(await ADAPTERS[tool](plain(args)));
+        entry.result = plain(await ADAPTERS[tool](plain(args), context));
     } catch (error) {
         entry.error = error.message;
     }
@@ -287,6 +482,7 @@ for (const [tool, args, answers = {}] of CASES) {
 }
 const text = JSON.stringify({ now: NOW, processId, maxCommentLength: 40, cases: golden }, null, 1)
     .replace(/\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b/g, '$1<id>')
-    .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>');
+    .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>')
+    .replace(/x{1000,}/g, run => `<x*${run.length}>`);
 fs.writeFileSync(path.join(here, 'golden.json'), `${text}\n`);
 console.log(`${golden.length} cases`);

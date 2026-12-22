@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { PendingAskUserQuestion } from '@plusplusoneplusplus/forge';
-import { buildOpenQuestionsBlock, closeAskUserQuestions, closableAskUserQuestions } from '../../../src/server/llm-tools/ask-user-close';
+import { buildOpenQuestionsBlock, closeAskUserQuestions } from '../../../src/server/llm-tools/ask-user-close';
 import { openAskUserCount } from '../../../src/server/llm-tools/ask-user-resume';
 
 function question(batchId: string, questionId: string, text: string, extra: Partial<PendingAskUserQuestion> = {}): PendingAskUserQuestion {
@@ -60,7 +60,7 @@ describe('closeAskUserQuestions', () => {
 
     it('never closes an approval prompt', () => {
         const approval = { ...question('b4', 'q-appr', 'Allow?'), approval: { kind: 'dangerous-command' } } as PendingAskUserQuestion;
-        expect(closableAskUserQuestions([approval])).toEqual([]);
+        expect(closeAskUserQuestions([approval], [{ questionId: 'q-appr', answer: 'yes' }])).toMatchObject({ remaining: [approval], result: { closed: [], notFound: ['q-appr'] } });
     });
 });
 

@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use coc_native_core::llm_tools::{definitions, run, run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
-use regex::Regex;
+use regex::{Captures, Regex};
 
 /// Answers operations from a golden case and records the calls.
 struct GoldenHost<'a> {
@@ -33,7 +33,10 @@ impl Host for GoldenHost<'_> {
 }
 
 fn golden() -> Js {
-    Js::parse(include_str!("fixtures/llm_tools/golden.json")).expect("golden.json is valid")
+    let text = include_str!("fixtures/llm_tools/golden.json");
+    let runs = Regex::new(r"<x\*(\d+)>").unwrap();
+    let text = runs.replace_all(text, |run: &Captures| "x".repeat(run[1].parse().unwrap()));
+    Js::parse(&text).expect("golden.json is valid")
 }
 
 fn items(value: Js) -> Vec<Js> {
@@ -68,6 +71,10 @@ fn calls_match_the_typescript_tools() {
         let at = format!("case {index}: {tool} {}", canonical(&case.prop("args")));
         let answers = case.prop("host");
         let host = GoldenHost { answers: &answers, calls: Mutex::default() };
+        let mut ctx = ctx.clone();
+        for (key, value) in case.prop("context").spread_entries() {
+            ctx.set(&key, value);
+        }
         let result =
             run_ready(&tool, &case.prop("args"), &ctx, &host).expect("golden hosts answer at once");
         let (value, error) = match result {
@@ -119,6 +126,31 @@ fn definitions_fill_in_the_repos_a_sandbox_can_add() {
     let repo = tool.prop("parameters").prop("properties").prop("repo");
     assert_eq!(repo.prop("enum"), options.prop("repos"));
     assert!(definitions::definition("nope", &Js::Undef).is_none());
+}
+
+#[test]
+fn definitions_offer_secrets_only_where_they_are_on() {
+    let ask =
+        |options: &str| definitions::definition("ask_user", &Js::parse(options).unwrap()).unwrap();
+    let properties = |tool: &Js| {
+        tool.prop("parameters")
+            .prop("properties")
+            .prop("questions")
+            .prop("items")
+            .prop("properties")
+    };
+    let (off, on) = (ask("{}"), ask(r#"{"sensitive":true}"#));
+    for tool in [&off, &on] {
+        assert_eq!(tool.prop("sensitive"), Js::Undef);
+    }
+    assert!(!off.stringify().unwrap().contains("sensitive-input"));
+    assert_eq!(properties(&off).prop("sink"), Js::Undef);
+    assert!(on.prop("description").js_string().starts_with(&off.prop("description").js_string()));
+    assert_eq!(properties(&on).prop("sink").prop("type"), Js::str("string"));
+    assert_eq!(
+        items(properties(&on).prop("type").prop("enum")).last(),
+        Some(&Js::str("sensitive-input"))
+    );
 }
 
 #[test]
