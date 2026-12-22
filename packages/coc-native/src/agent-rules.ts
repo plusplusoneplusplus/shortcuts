@@ -348,3 +348,16 @@ export function claudeUserText({ message }: { message?: unknown }): string {
 export function claudeCompactResult(run: { boundary?: unknown; summary?: string; usage?: unknown }): CompactResult {
     return rule('claude.compactResult', run);
 }
+
+/** The rollout's occupancy and window for a turn's `usage`; without any known window there is no occupancy. */
+export function codexTurnUsage<T extends object>(usage: T, context: { currentTokens: number; tokenLimit?: number }): T {
+    return rule('codex.turnUsage', { usage, context });
+}
+
+/** The result of a Codex compaction, from the rollout's occupancy around it or else the app-server's counts. */
+export function codexCompactResult(
+    rollout: { before?: number; after?: number } | undefined,
+    done: { firstTotal?: number; latestTotal?: number },
+): CompactResult {
+    return rule('codex.compactResult', { rollout, done });
+}

@@ -7,6 +7,7 @@
 
 mod claude;
 mod claude_cli;
+mod codex;
 mod inventory;
 mod models;
 
@@ -57,6 +58,8 @@ pub fn run(op: &str, args: &Js) -> Result<Js, String> {
         "claude.canCompact" => Js::Bool(claude_cli::can_compact(&args.prop("commands"))),
         "claude.userText" => claude_cli::user_text(args),
         "claude.compactResult" => claude_cli::compact_result(args),
+        "codex.turnUsage" => codex::turn_usage(args),
+        "codex.compactResult" => codex::compact_result(args),
         _ => return Err(format!("unknown agent rule: {op}")),
     })
 }
