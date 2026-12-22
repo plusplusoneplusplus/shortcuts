@@ -391,7 +391,7 @@ describe('send_to_conversation custom title lifecycle and SQLite restarts', () =
         });
         const titles = new TitleGenerationService({
             store,
-            aiService: sdkMocks.service,
+            resolveAiService: () => sdkMocks.service as any,
             queueManager: bridge.registry.getQueueForRepo(targetRoot),
         });
         const runner = new ProcessLifecycleRunner(store, tempDir,
