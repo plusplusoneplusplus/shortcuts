@@ -35,6 +35,7 @@ interface DashboardConfig {
     browserAnnotationEnabled?: boolean;
     browserBackgroundControlEnabled?: boolean;
     serverBrowserEnabled?: boolean;
+    browserShareSignInEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
     commitChatLensEnabled?: boolean;
@@ -370,6 +371,11 @@ export function isBrowserControlEnabled(): boolean {
 /** Returns true when chats on this page's server use that server's own browser. */
 export function isServerBrowserEnabled(): boolean {
     return isBrowserControlEnabled() && getConfig().serverBrowserEnabled === true;
+}
+
+/** Returns true when this page's server accepts sign-ins shared from the desktop app's browser. */
+export function isBrowserShareSignInEnabled(): boolean {
+    return getConfig().browserShareSignInEnabled === true;
 }
 
 /** Returns true when the default-off desktop browser demo recorder is enabled. */
