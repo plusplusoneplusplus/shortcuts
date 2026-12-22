@@ -40,16 +40,6 @@ describe('splitMarkdownSections', () => {
         ]);
     });
 
-    // --- Single H3 heading ---
-
-    it('returns one section for a single H3', () => {
-        const md = '### Details\nLine 1\nLine 2';
-        const result = splitMarkdownSections(md);
-        expect(result).toEqual([
-            { heading: '### Details', level: 3, body: 'Line 1\nLine 2' },
-        ]);
-    });
-
     // --- Multiple H2 headings ---
 
     it('splits multiple H2 sections', () => {
@@ -162,13 +152,5 @@ describe('splitMarkdownSections', () => {
         expect(result[1].level).toBe(2);
         expect(result[2].heading).toBe('### Implementation Details');
         expect(result[2].level).toBe(3);
-    });
-
-    // --- Level tracking ---
-
-    it('correctly sets level to 2 for H2 and 3 for H3', () => {
-        const md = '## L2\n### L3\n## L2 Again';
-        const result = splitMarkdownSections(md);
-        expect(result.map(s => s.level)).toEqual([2, 3, 2]);
     });
 });

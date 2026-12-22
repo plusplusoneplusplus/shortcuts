@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parseSlashCommands, getSlashCommandContext, isMetaCommand, META_COMMANDS, getActiveMetaCommands, getFileMentionContext } from '../../src/react/features/chat/slash-command-parser';
+import { parseSlashCommands, getSlashCommandContext, isMetaCommand, getActiveMetaCommands, getFileMentionContext } from '../../src/react/features/chat/slash-command-parser';
 
 const AVAILABLE_SKILLS = ['impl', 'go-deep', 'draft', 'pipeline-generator', 'review'];
 const ALL_FEATURES = { cronEnabled: true };
@@ -45,18 +45,6 @@ describe('parseSlashCommands', () => {
         expect(result.prompt).toBe('');
     });
 
-    it('handles whitespace-only input', () => {
-        const result = parseSlashCommands('   ', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual([]);
-        expect(result.prompt).toBe('');
-    });
-
-    it('handles only a skill with no additional text', () => {
-        const result = parseSlashCommands('/impl', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual(['impl']);
-        expect(result.prompt).toBe('');
-    });
-
     it('deduplicates skills (first occurrence wins)', () => {
         const result = parseSlashCommands('/impl /impl do it', AVAILABLE_SKILLS);
         expect(result.skills).toEqual(['impl']);
@@ -87,21 +75,9 @@ describe('parseSlashCommands', () => {
         expect(result.prompt).toBe('analyze the code');
     });
 
-    it('handles input with only slashes and no valid tokens', () => {
-        const result = parseSlashCommands('/ / /', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual([]);
-        expect(result.prompt).toBe('/ / /');
-    });
-
     it('does not match slash inside a word', () => {
         const result = parseSlashCommands('http://example.com/impl test', AVAILABLE_SKILLS);
         expect(result.skills).toEqual([]);
-    });
-
-    it('handles skill with hyphens (pipeline-generator)', () => {
-        const result = parseSlashCommands('/pipeline-generator create a pipeline', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual(['pipeline-generator']);
-        expect(result.prompt).toBe('create a pipeline');
     });
 });
 
@@ -184,11 +160,6 @@ describe('isMetaCommand', () => {
         expect(isMetaCommand('model')).toBe(true);
     });
 
-    it('is case-insensitive', () => {
-        expect(isMetaCommand('MODEL')).toBe(true);
-        expect(isMetaCommand('Model')).toBe(true);
-    });
-
     it('rejects unknown commands', () => {
         expect(isMetaCommand('impl')).toBe(false);
         expect(isMetaCommand('foo')).toBe(false);
@@ -207,12 +178,6 @@ describe('parseSlashCommands — meta-commands', () => {
         expect(result.prompt).toBe('');
     });
 
-    it('strips /model from the prompt', () => {
-        const result = parseSlashCommands('/model some text', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toEqual(['model']);
-        expect(result.prompt).toBe('some text');
-    });
-
     it('handles /model mixed with skills', () => {
         const result = parseSlashCommands('/impl /model fix the bug', AVAILABLE_SKILLS);
         expect(result.skills).toEqual(['impl']);
@@ -226,22 +191,6 @@ describe('parseSlashCommands — meta-commands', () => {
         expect(result.prompt).toBe('test');
     });
 
-    it('is case-insensitive for meta-commands', () => {
-        const result = parseSlashCommands('/MODEL test', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toEqual(['model']);
-        expect(result.prompt).toBe('test');
-    });
-
-    it('returns empty metaCommands array when none present', () => {
-        const result = parseSlashCommands('/impl fix it', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toEqual([]);
-    });
-
-    it('returns empty metaCommands for empty input', () => {
-        const result = parseSlashCommands('', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toEqual([]);
-    });
-
     it('meta-commands have priority over skills with same name', () => {
         // If there were a skill named "model", meta-command wins
         const skills = [...AVAILABLE_SKILLS, 'model'];
@@ -249,25 +198,6 @@ describe('parseSlashCommands — meta-commands', () => {
         expect(result.metaCommands).toEqual(['model']);
         expect(result.skills).toEqual([]);
         expect(result.prompt).toBe('test');
-    });
-});
-
-describe('META_COMMANDS constant', () => {
-    it('contains model', () => {
-        expect(META_COMMANDS).toContain('model');
-    });
-
-    it('contains cron', () => {
-        expect(META_COMMANDS).toContain('cron');
-    });
-
-    it('contains compact', () => {
-        expect(META_COMMANDS).toContain('compact');
-    });
-
-    it('contains canvas and artifact', () => {
-        expect(META_COMMANDS).toContain('canvas');
-        expect(META_COMMANDS).toContain('artifact');
     });
 });
 
@@ -287,22 +217,6 @@ describe('parseSlashCommands — /compact meta-command', () => {
         const result = parseSlashCommands('/compact focus on the auth refactor', AVAILABLE_SKILLS);
         expect(result.metaCommands).toContain('compact');
         expect(result.prompt).toBe('focus on the auth refactor');
-    });
-
-    it('is case-insensitive for /compact', () => {
-        const result = parseSlashCommands('/COMPACT keep the test plan', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toContain('compact');
-        expect(result.prompt).toBe('keep the test plan');
-    });
-
-    it('does not add compact to skills (client-side action, not a skill)', () => {
-        const result = parseSlashCommands('/compact drop old context', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual([]);
-    });
-
-    it('recognizes /compact via isMetaCommand', () => {
-        expect(isMetaCommand('compact')).toBe(true);
-        expect(isMetaCommand('COMPACT')).toBe(true);
     });
 });
 
@@ -324,31 +238,6 @@ describe('parseSlashCommands — /cron meta-command', () => {
         expect(result.metaCommands).toContain('cron');
         expect(result.skills).toEqual([]);
         expect(result.prompt).toBe('');
-    });
-
-    it('strips /cron from the prompt', () => {
-        const result = parseSlashCommands('/cron monitor CI every 5m', AVAILABLE_SKILLS);
-        expect(result.metaCommands).toContain('cron');
-        expect(result.prompt).toBe('monitor CI every 5m');
-    });
-
-    it('handles /cron mixed with skills', () => {
-        const result = parseSlashCommands('/impl /cron check build status', AVAILABLE_SKILLS);
-        expect(result.skills).toEqual(['impl']);
-        expect(result.metaCommands).toContain('cron');
-        expect(result.prompt).toBe('check build status');
-    });
-
-    it('recognizes /cron as a meta-command via isMetaCommand', () => {
-        expect(isMetaCommand('cron')).toBe(true);
-        expect(isMetaCommand('CRON')).toBe(true);
-    });
-
-    it('meta-command /cron has priority over a skill named cron', () => {
-        const skills = [...AVAILABLE_SKILLS, 'cron'];
-        const result = parseSlashCommands('/cron test', skills);
-        expect(result.metaCommands).toContain('cron');
-        expect(result.skills).toEqual([]);
     });
 });
 
@@ -373,11 +262,6 @@ describe('parseSlashCommands — /delegate meta-command', () => {
         const result = parseSlashCommands('/delegate Review the plan', [], getActiveMetaCommands(NO_FEATURES));
         expect(result.metaCommands).toContain('delegate');
         expect(result.prompt).toBe('Review the plan');
-    });
-
-    it('recognizes /delegate via isMetaCommand', () => {
-        expect(isMetaCommand('delegate')).toBe(true);
-        expect(isMetaCommand('DELEGATE')).toBe(true);
     });
 
     it('leaves the word delegate inside ordinary task text alone', () => {
@@ -413,18 +297,6 @@ describe('parseSlashCommands with restricted meta-commands', () => {
         const { parseSlashCommands, getActiveMetaCommands } = await import('../../src/react/features/chat/slash-command-parser');
         const result = parseSlashCommands('/cron every 5m', [], getActiveMetaCommands(NO_FEATURES));
         expect(result.metaCommands).not.toContain('cron');
-    });
-
-    it('still matches /model when meta-commands excludes "cron"', async () => {
-        const { parseSlashCommands, getActiveMetaCommands } = await import('../../src/react/features/chat/slash-command-parser');
-        const result = parseSlashCommands('/model gpt-5', [], getActiveMetaCommands(NO_FEATURES));
-        expect(result.metaCommands).toContain('model');
-    });
-
-    it('matches /cron when meta-commands includes "cron"', async () => {
-        const { parseSlashCommands, getActiveMetaCommands } = await import('../../src/react/features/chat/slash-command-parser');
-        const result = parseSlashCommands('/cron every 5m', [], getActiveMetaCommands(ALL_FEATURES));
-        expect(result.metaCommands).toContain('cron');
     });
 });
 

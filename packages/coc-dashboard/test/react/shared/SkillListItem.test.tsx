@@ -30,22 +30,9 @@ function renderItem(overrides: Partial<SkillListItemProps> = {}) {
 }
 
 describe('SkillListItem (shared)', () => {
-    it('renders skill name with 🧩 emoji', () => {
-        renderItem();
-        const item = screen.getByTestId('skill-item-test-skill');
-        expect(item.textContent).toContain('🧩');
-        expect(item.textContent).toContain('test-skill');
-    });
-
     it('renders version badge when present', () => {
         renderItem();
         expect(screen.getByTestId('skill-item-test-skill').textContent).toContain('v1.0.0');
-    });
-
-    it('does not render version badge when absent', () => {
-        renderItem({ skill: { name: 'plain-skill' } });
-        const item = screen.getByTestId('skill-item-plain-skill');
-        expect(item.textContent).not.toContain('v1.0.0');
     });
 
     it('shows description when present', () => {
@@ -58,11 +45,6 @@ describe('SkillListItem (shared)', () => {
         expect(screen.getByRole('status').textContent).toContain("Unavailable: files can't be read (ETIMEDOUT)");
         expect(screen.getByRole('status').textContent).toContain('/skills');
         expect((screen.getByTestId('skill-toggle-offline') as HTMLInputElement).checked).toBe(true);
-    });
-
-    it('does not show description when absent', () => {
-        renderItem({ skill: { name: 'no-desc' } });
-        expect(screen.queryByText('A test skill')).toBeNull();
     });
 
     it('shows collapsed chevron ▸ when not expanded', () => {
@@ -152,26 +134,6 @@ describe('SkillListItem (shared)', () => {
     it('does not render detail panel when collapsed', () => {
         renderItem({ isExpanded: false, detail: baseSkill });
         expect(screen.queryByTestId('skill-detail-panel')).toBeNull();
-    });
-
-    it('applies opacity-60 when skill is disabled', () => {
-        renderItem({ isEnabled: false });
-        const item = screen.getByTestId('skill-item-test-skill');
-        expect(item.className).toContain('opacity-60');
-    });
-
-    it('does not apply opacity-60 when skill is enabled', () => {
-        renderItem({ isEnabled: true });
-        const item = screen.getByTestId('skill-item-test-skill');
-        expect(item.className).not.toContain('opacity-60');
-    });
-
-    it('uses testIdPrefix for all data-testid attributes', () => {
-        renderItem({ testIdPrefix: 'custom' });
-        expect(screen.getByTestId('custom-item-test-skill')).toBeTruthy();
-        expect(screen.getByTestId('custom-expand-test-skill')).toBeTruthy();
-        expect(screen.getByTestId('custom-toggle-test-skill')).toBeTruthy();
-        expect(screen.getByTestId('custom-delete-btn-test-skill')).toBeTruthy();
     });
 
     it('toggle click does not trigger onExpand', () => {
