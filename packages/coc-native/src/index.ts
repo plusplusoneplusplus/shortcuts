@@ -104,6 +104,7 @@ export * from './pty';
 export * from './pull-requests';
 export * from './queue-state';
 export * from './queue-store';
+export * from './queue-support';
 export * from './ralph';
 export * from './ralph-grilling';
 export * from './ralph-session-store';

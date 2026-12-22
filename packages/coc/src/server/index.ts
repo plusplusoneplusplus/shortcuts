@@ -1388,7 +1388,6 @@ export type { ITaskExecutor } from './executors/executor-types';
 export { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 export { SqliteQueuePersistence } from './queue/sqlite-queue-persistence';
 export type { RestartPolicy } from './queue/sqlite-queue-persistence';
-export { ImageBlobStore } from './queue/image-blob-store';
 
 // Data management
 export { DataWiper } from './storage/data-wiper';

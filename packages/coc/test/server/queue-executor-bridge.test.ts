@@ -72,6 +72,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
@@ -95,19 +96,6 @@ vi.mock('../../src/ai-invoker', () => ({
 }));
 
 const mockLoadImages = vi.fn().mockResolvedValue([]);
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
-
 // ============================================================================
 // Mock child_process for run-script tests
 // ============================================================================

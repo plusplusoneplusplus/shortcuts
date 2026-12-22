@@ -179,6 +179,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc keeps the extension host and its Node child processes, `node --check`, the owner operation queue (a promise chain), the publication journal and orchestration, repo-group root resolution and the MCP resolver. Ill-formed UTF-16 owner ids are rejected in the wrapper; a `publication.json` `JSON.parse` rejects is rethrown with V8's message.
 - `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the TypeScript it replaced (`tests/canvas_extensions.rs`, `test/canvas-extensions-boundary.test.ts`).
 
+### Queue support
+
+- `queue_support` owns the real logic that was left in coc's `server/queue` (`src/queue-support.ts`): the implement-plan PR-submit prompt, the `PR_SUBMIT_RESULT` block extraction (fence or first balanced `{...}`) and result checks, the plan reference, `resolveTaskPrompt` (plan and prompt file reads, joined prompt parts) and `ImageBlobStore.loadImages` (on a worker). `JSON.parse` of a result block stays in the wrapper so V8 words `Malformed JSON` and reads numbers; payload values cross as plain JSON. Paths are used verbatim (no joining), so POSIX and Windows paths behave alike.
+- coc keeps the PR gate orchestration over the queue manager, the merge watcher timers, the SQLite queue persistence glue over queue events, the queue/executor bridge and the router.
+- `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript it replaced (`tests/queue_support.rs`, `test/queue-support-boundary.test.ts`).
+
 ### Rust front
 
 ### Terminal sessions
