@@ -15,6 +15,7 @@
 
 mod ask_user;
 mod chat;
+mod conversations;
 mod cron;
 mod decisions;
 pub mod definitions;
@@ -84,6 +85,18 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "update_project_instructions" => Ok(project::update_project_instructions(args, host).await),
         "set_thread_reminder" => project::set_thread_reminder(args, ctx, host).await,
         "set_thread_resolved" => project::set_thread_resolved(args, host).await,
+        "search_conversations" => conversations::search(args, ctx, host).await,
+        "conversations.stripMarks" => {
+            Ok(Js::Str(conversations::strip_marks(&args.prop("text").js_string())))
+        }
+        "conversations.excerpt" => Ok(Js::Str(conversations::excerpt(
+            &args.prop("text").js_string(),
+            &args.prop("query").js_string(),
+            args.prop("max").to_number() as usize,
+        ))),
+        "get_conversation" => conversations::get(args, ctx, host).await,
+        "conversations.compact" => Ok(conversations::compact_transcript(args)),
+        "list_workspaces" => Ok(conversations::list_workspaces(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
     }
 }

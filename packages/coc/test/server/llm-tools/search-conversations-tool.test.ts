@@ -5,9 +5,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     createSearchConversationsTool,
-    stripMarkTags,
 } from '../../../src/server/llm-tools/search-conversations-tool';
+import { callNativeToolSync } from '../../../src/server/llm-tools/native-tool';
 import type { ProcessStore, ConversationSearchResult } from '@plusplusoneplusplus/forge';
+
+const stripMarkTags = (text: string) => callNativeToolSync<string>('conversations.stripMarks', { text });
 
 // Minimal invocation stub for handler calls
 const invocationStub = {

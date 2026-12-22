@@ -6,12 +6,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     createSearchConversationsTool,
-    stripMarkTags,
-    truncateAroundMatches,
     type SearchConversationsToolOptions,
     type Summarizer,
     type SessionMeta,
 } from '../../../src/server/llm-tools/search-conversations-tool';
+import { callNativeToolSync } from '../../../src/server/llm-tools/native-tool';
 import type {
     ProcessStore,
     ConversationSearchResult,
@@ -19,6 +18,9 @@ import type {
     ProcessIndexEntry,
     AIProcess,
 } from '@plusplusoneplusplus/forge';
+
+const truncateAroundMatches = (text: string, query: string, max = 100_000) =>
+    callNativeToolSync<string>('conversations.excerpt', { text, query, max });
 
 const invocationStub = {
     sessionId: 'session-1',
