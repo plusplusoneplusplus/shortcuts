@@ -190,6 +190,8 @@ export type ValidateSendToConversationProviderFn = (provider: ChatProvider) => P
 export type GetSendToConversationEffortTiersFn = (provider: ChatProvider) => StoredEffortTiersMap | undefined;
 
 export interface SendToConversationRuntimeOptions {
+    /** Typed events to other CoC servers: a hosted sandbox thread's messages to its project's server. */
+    peers?: Pick<import('../peers/peer-channel').PeerChannel, 'send'>;
     getOrchestratorThreadAutoCompactTokens?: () => number;
     getRemoteResultsEnabled?: () => boolean;
     /** Installation identity supplied by server composition, never a transport alias. */
@@ -281,6 +283,13 @@ export interface SendToConversationToolOptions {
          * Undefined for a thread in a sandbox another server's project asked for.
          */
         projectId?: string;
+        /**
+         * Set for a thread in a sandbox hosted here for another server's
+         * project. That server holds the project chat and the other threads, and
+         * this server cannot call it: the message is queued for it on the peer
+         * channel and delivered when it next connects.
+         */
+        toOrigin?(target: string, content: string): Promise<void>;
     };
 }
 
