@@ -1,6 +1,8 @@
+import type { LanguageSetting } from '../../i18n';
 
 export interface GlobalPreferences {
   theme?: 'light' | 'dark' | 'auto';
+  language?: LanguageSetting;
   reposSidebarCollapsed?: boolean;
   gitGroupOrder?: string[];
   repoTabOrder?: string[];

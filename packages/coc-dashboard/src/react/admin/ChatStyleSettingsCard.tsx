@@ -9,6 +9,7 @@ import { SettingsCard } from './SettingsCard';
 import { AdminRow, SourceBadge } from './adminControls';
 import { CHAT_STYLE_PROMPT_MAX_LENGTH, EDITABLE_CHAT_STYLES, type EditableChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatStylePromptDraft } from './useAdminChatStyleSettings';
+import { tr } from '../../i18n';
 
 export interface ChatStyleSettingsCardProps {
     defaultChatStyle: ChatStyle;
@@ -42,8 +43,8 @@ export function ChatStyleSettingsCard({
 }: ChatStyleSettingsCardProps) {
     return (
         <SettingsCard
-            title="Chat Style"
-            description="How chat answers are written. Style controls presentation only — never the provider, model, reasoning effort, or tools."
+            title={tr('admin.chatStyle2')}
+            description={tr('admin.howChatAnswersAreWrittenStyle')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -51,8 +52,8 @@ export function ChatStyleSettingsCard({
             data-testid="settings-chat-style"
         >
             <AdminRow
-                name="Default chat style"
-                hint='Style new conversations start on. "Default" adds no style instruction. Applies server-wide — chats submitted through the API with no style use this too. A user who explicitly picks Default in the composer still gets no instruction.'
+                name={tr('admin.defaultChatStyle')}
+                hint={tr('admin.styleNewConversationsStartOnDefault')}
             >
                 <SourceBadge
                     source={sources['features.defaultChatStyle']}
@@ -73,8 +74,8 @@ export function ChatStyleSettingsCard({
             {EDITABLE_CHAT_STYLES.map(style => (
                 <AdminRow
                     key={style}
-                    name={`${CHAT_STYLE_LABELS[style]} prompt`}
-                    hint={`Instruction injected when a chat switches to ${CHAT_STYLE_LABELS[style]}. Takes effect on the next chat that switches style — conversations already running keep the text they were given. Leave it blank to fall back to the built-in wording.`}
+                    name={tr('admin.chatStyleLabelsPrompt', { style: CHAT_STYLE_LABELS[style] })}
+                    hint={tr('admin.instructionInjectedWhenAChatSwitches', { style: CHAT_STYLE_LABELS[style] })}
                 >
                     <div className="ar-stack" style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>
                         <textarea
@@ -88,7 +89,7 @@ export function ChatStyleSettingsCard({
                         />
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span className="ar-muted" style={{ fontSize: 12 }} data-testid={`chat-style-prompt-state-${style}`}>
-                                {isPromptCustomized(style) ? 'Customized' : 'Built-in default'}
+                                {isPromptCustomized(style) ? tr('admin.customized') : tr('admin.builtInDefault')}
                             </span>
                             <button
                                 type="button"
@@ -97,7 +98,7 @@ export function ChatStyleSettingsCard({
                                 onClick={() => resetPrompt(style)}
                                 data-testid={`reset-chat-style-prompt-${style}`}
                             >
-                                Reset to default
+                                {tr('admin.resetToDefault')}
                             </button>
                         </div>
                     </div>

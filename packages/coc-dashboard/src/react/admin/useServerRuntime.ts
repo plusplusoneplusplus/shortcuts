@@ -11,6 +11,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
+import { tr } from '../../i18n';
 
 export interface UseServerRuntimeOptions {
     addToast: (message: string, type: 'success' | 'error') => void;
@@ -54,9 +55,9 @@ export function useServerRuntime({ addToast, onSaved }: UseServerRuntimeOptions)
             setServerNameSnapshot(trimmed);
             if (state.draft === draft) setServerName(trimmed);
             onSaved(config);
-            addToast('Server name saved — takes effect on next page reload', 'success');
+            addToast(tr('admin.serverNameSavedTakesEffectOn'), 'success');
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Could not save server name'), 'error');
+            addToast(getSpaCocClientErrorMessage(err, tr('admin.couldNotSaveServerName')), 'error');
         } finally {
             state.saving = false;
             setServerNameSaving(false);
@@ -65,17 +66,17 @@ export function useServerRuntime({ addToast, onSaved }: UseServerRuntimeOptions)
 
     const handleRestart = useCallback(async () => {
         setRestarting(true);
-        setRestartStatus('Sending restart request…');
+        setRestartStatus(tr('admin.sendingRestartRequest'));
         try {
             await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).restartServer({});
-            setRestartStatus('Server is restarting. Waiting for it to come back…');
-            addToast('Restart initiated — rebuilding…', 'success');
+            setRestartStatus(tr('admin.serverIsRestartingWaitingForIt'));
+            addToast(tr('admin.restartInitiatedRebuilding'), 'success');
             // Poll until the server comes back, then reload the page
             const poll = () => {
                 setTimeout(async () => {
                     try {
                         await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({}, { signal: AbortSignal.timeout(2000) });
-                        setRestartStatus('Server is back!');
+                        setRestartStatus(tr('admin.serverIsBack'));
                         // Only the connected server's restart invalidates this page.
                         if (adminServer.isRemote) setRestarting(false);
                         else window.location.reload();
@@ -86,7 +87,7 @@ export function useServerRuntime({ addToast, onSaved }: UseServerRuntimeOptions)
             };
             poll();
         } catch (err: unknown) {
-            setRestartStatus('Restart failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
+            setRestartStatus(tr('admin.restartFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.networkError')) }));
             setRestarting(false);
         }
     }, [adminServer, addToast]);

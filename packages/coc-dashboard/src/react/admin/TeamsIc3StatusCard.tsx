@@ -3,20 +3,21 @@ import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundCom
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';
+import { locale, tr } from '../../i18n';
 
 const LABELS = {
-    disabled: 'Disabled', connecting: 'Connecting', connected: 'Connected',
-    degraded: 'Degraded', error: 'Check failed', stopped: 'Stopped',
+    disabled: tr('common.disabled'), connecting: tr('admin.connecting'), connected: tr('common.connected'),
+    degraded: tr('admin.degraded'), error: tr('admin.checkFailed'), stopped: tr('admin.stopped'),
 };
 
 const FAILURE_STAGES: Record<TeamsIc3FailureStage, string> = {
-    setup: 'Workspace or region setup',
-    connect: 'IC3 session setup',
-    notifications: 'Notification setup',
-    selfRead: 'Self-chat read',
-    chatRead: 'Chat read',
-    discovery: 'Chat discovery',
-    messageProcessing: 'Command processing',
+    setup: tr('admin.workspaceOrRegionSetup'),
+    connect: tr('admin.ic3SessionSetup'),
+    notifications: tr('admin.notificationSetup'),
+    selfRead: tr('admin.selfChatRead'),
+    chatRead: tr('admin.chatRead'),
+    discovery: tr('admin.chatDiscovery'),
+    messageProcessing: tr('admin.commandProcessing'),
 };
 
 function validComplianceFailure(value: unknown): value is TeamsOutboundComplianceFailure | undefined {
@@ -31,12 +32,12 @@ function validComplianceFailure(value: unknown): value is TeamsOutboundComplianc
 function failureGuidance(status: TeamsIc3ConnectivityStatus): string {
     if (status.error === 'Authentication') {
         return status.errorHttpStatus === 401
-            ? 'IC3 rejected the request. Check Azure CLI sign-in and the account on the configured machine.'
-            : 'Check Azure CLI sign-in and the account on the configured machine. IC3 access may also have been rejected.';
+            ? tr('admin.ic3RejectedTheRequestCheckAzure')
+            : tr('admin.checkAzureCliSignInAnd');
     }
-    if (status.error === 'RateLimited') return 'IC3 rate limited the check. Background reads retry after the cooldown.';
-    if (status.errorStage === 'setup') return 'Check the saved workspace and IC3 region on the configured machine.';
-    return 'Check the saved workspace, region and Azure CLI sign-in on the configured machine.';
+    if (status.error === 'RateLimited') return tr('admin.ic3RateLimitedTheCheckBackground');
+    if (status.errorStage === 'setup') return tr('admin.checkTheSavedWorkspaceAndIc3');
+    return tr('admin.checkTheSavedWorkspaceRegionAnd');
 }
 
 export function TeamsIc3StatusCard() {
@@ -58,7 +59,7 @@ export function TeamsIc3StatusCard() {
                 const response = await messagingFetch({ apiBase: server.apiBase, fetch: server.fetch })(`${server.apiBase}/messaging/teams/ic3-own-commands/status`, {
                     cache: 'no-store', signal: controller.signal,
                 });
-                if (!response.ok) throw new Error('IC3 status unavailable');
+                if (!response.ok) throw new Error(tr('admin.ic3StatusUnavailable'));
                 const next: TeamsIc3ConnectivityStatus = await response.json();
                 if (!next || !Object.prototype.hasOwnProperty.call(LABELS, next.state)
                     || !validComplianceFailure(next.outboundCompliance)
@@ -71,7 +72,7 @@ export function TeamsIc3StatusCard() {
                         || (next.trouter.error !== null && (!next.trouter.error || typeof next.trouter.error.code !== 'string'))))
                     || [next.lastCheckedAt, next.lastConnectedAt, next.errorAt].some(value =>
                         value !== undefined && (typeof value !== 'string' || !Number.isFinite(Date.parse(value))))) {
-                    throw new Error('Invalid IC3 status');
+                    throw new Error(tr('admin.invalidIc3Status'));
                 }
                 if (!controller.signal.aborted) {
                     setStatus(next);
@@ -89,10 +90,10 @@ export function TeamsIc3StatusCard() {
                 const response = await messagingFetch({ apiBase: server.apiBase, fetch: server.fetch })(`${server.apiBase}/messaging/teams/reactions/status`, {
                     cache: 'no-store', signal: controller.signal,
                 });
-                if (!response.ok) throw new Error('Reaction status unavailable');
+                if (!response.ok) throw new Error(tr('admin.reactionStatusUnavailable'));
                 const next = await response.json();
                 if (!next || !Object.prototype.hasOwnProperty.call(LABELS, next.state) || !validComplianceFailure(next.outboundCompliance)) {
-                    throw new Error('Invalid reaction status');
+                    throw new Error(tr('admin.invalidReactionStatus'));
                 }
                 if (!controller.signal.aborted) {
                     setReactionFailure(next.outboundCompliance);
@@ -116,44 +117,42 @@ export function TeamsIc3StatusCard() {
     const badge = status?.state === 'connected' ? 'ar-badge-success'
         : status?.state === 'degraded' || status?.state === 'error' ? 'ar-badge-warning' : '';
     return (
-        <SettingsCard title="IC3 connectivity" description="Own-command connection on the configured machine. Independent of the Teams channel bridge."
+        <SettingsCard title={tr('admin.ic3Connectivity')} description={tr('admin.ownCommandConnectionOnTheConfigured')}
             data-testid="teams-ic3-status">
             <div className="ar-teams">
                 <div className="ar-teams-overview">
                     <span className={`ar-badge ${badge}`} role="status">
-                        {status ? LABELS[status.state] : error ? 'Status unavailable' : 'Loading status...'}
+                        {status ? LABELS[status.state] : error ? tr('admin.statusUnavailable') : tr('admin.loadingStatus')}
                     </span>
                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRefresh(value => value + 1)}>
-                        Refresh IC3 status
+                        {tr('admin.refreshIc3Status')}
                     </button>
                 </div>
-                {status?.state === 'disabled' && <p className="ar-hint">Enable IC3 own commands and save a workspace and region below to connect.</p>}
-                {status?.lastCheckedAt && <p className="ar-hint">Latest check: {new Date(status.lastCheckedAt).toLocaleString()}</p>}
-                {status?.lastConnectedAt && <p className="ar-hint">Last successful read: {new Date(status.lastConnectedAt).toLocaleString()}</p>}
+                {status?.state === 'disabled' && <p className="ar-hint">{tr('admin.enableIc3OwnCommandsAndSave')}</p>}
+                {status?.lastCheckedAt && <p className="ar-hint">{tr('admin.latestCheckValue', { value: new Date(status.lastCheckedAt).toLocaleString(locale) })}</p>}
+                {status?.lastConnectedAt && <p className="ar-hint">{tr('admin.lastSuccessfulReadValue', { value: new Date(status.lastConnectedAt).toLocaleString(locale) })}</p>}
                 {status?.error && <p className="ar-teams-error" role="alert">
-                    IC3 check failed: {status.error}{status.errorHttpStatus ? ` (HTTP ${status.errorHttpStatus})` : ''}.
-                    {status.errorStage && <><br />Operation: {FAILURE_STAGES[status.errorStage]}.</>}
-                    {status.errorAt && <><br />Failure time: {new Date(status.errorAt).toLocaleString()}.</>}
-                    {status.state === 'degraded' && <><br />Other reads may still succeed. This warning can remain until a later background check succeeds.</>}
+                    {tr('admin.ic3CheckFailedErrorValue', { error: status.error, value: status.errorHttpStatus ? ` ${tr('admin.httpErrorHttpStatus', { errorHttpStatus: status.errorHttpStatus })}` : '' })}
+                    {status.errorStage && <><br />{tr('admin.operationFailureStages', { stage: FAILURE_STAGES[status.errorStage] })}</>}
+                    {status.errorAt && <><br />{tr('admin.failureTimeValue', { value: new Date(status.errorAt).toLocaleString(locale) })}</>}
+                    {status.state === 'degraded' && <><br />{tr('admin.otherReadsMayStillSucceedThis')}</>}
                     <br />{failureGuidance(status)}
                 </p>}
-                {error && <p className="ar-teams-error" role="alert">Unable to read IC3 status from the configured machine. Refresh to retry.</p>}
+                {error && <p className="ar-teams-error" role="alert">{tr('admin.unableToReadIc3StatusFrom')}</p>}
                 <p className="ar-hint" data-testid="ic3-own-command-trouter-status">
-                    Own-command Trouter: {status?.trouter?.state ?? (status?.state === 'disabled' ? 'disabled' : 'Status unavailable')}.
-                    {' Notifications wake targeted IC3 reads; background scans remain a fallback.'}
+                    {tr('admin.ownCommandTrouterStateNotificationsWake', { state: status?.trouter?.state ?? (status?.state === 'disabled' ? tr('admin.disabled') : tr('admin.statusUnavailable')) })}
                 </p>
                 {status?.trouter?.error && <p className="ar-teams-error" role="alert">
-                    Own-command Trouter failed ({status.trouter.error.code}). Background scans remain active.
+                    {tr('admin.ownCommandTrouterFailedCodeBackground', { code: status.trouter.error.code })}
                 </p>}
                 {([['mention', status?.outboundCompliance], ['reaction', reactionFailure]] as const).map(([trigger, failure]) =>
                     failure && <p key={trigger} className="ar-teams-error" role="alert">
-                        Last {trigger} outbound compliance failure: {failure.state}. {failure.reason}
-                        {' '}{new Date(failure.checkedAt).toLocaleString()}
+                        {tr('admin.lastTriggerOutboundComplianceFailureState', { trigger, state: failure.state, reason: failure.reason, value: new Date(failure.checkedAt).toLocaleString(locale) })}
                     </p>)}
                 {reactionError && <p className="ar-teams-error" role="alert">
-                    Unable to read reaction compliance status from the configured machine. Refresh to retry.
+                    {tr('admin.unableToReadReactionComplianceStatus')}
                 </p>}
-                <p className="ar-hint">Status follows background reads. Refreshing status sends no Teams message and does not test write access.</p>
+                <p className="ar-hint">{tr('admin.statusFollowsBackgroundReadsRefreshingStatus')}</p>
             </div>
         </SettingsCard>
     );

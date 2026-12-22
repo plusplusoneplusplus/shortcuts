@@ -8,6 +8,7 @@ import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import { getRemoteServerEntry, requestRemoteWatchRetry, subscribeRemoteStatus, useRemoteConnection, useRemoteServerEntry, type RemoteServerConnectionEntry } from '../remote-shell/remoteConnectionStatus';
 import { OFFLINE_SETTLE_MS, useDelayedFlag } from '../remote-shell/useDelayedFlag';
 import type { ProjectSection } from './projectsModel';
+import { tr } from '../../../i18n';
 
 interface RemoteRetryState {
     retrying: boolean;
@@ -48,7 +49,7 @@ subscribeRemoteStatus(() => {
 function retryErrorMessage(error: unknown): string {
     if (error instanceof Error && error.message.trim()) return error.message.trim();
     if (typeof error === 'string' && error.trim()) return error.trim();
-    return 'Could not reconnect to this server.';
+    return tr('projects.couldNotReconnectToThisServer');
 }
 
 function runSharedRetry(key: string, serverId: string | undefined, operation: () => void | Promise<void>): Promise<void> {
@@ -101,7 +102,7 @@ function shortReason(reason: string): string {
 }
 
 function ServersPageLink() {
-    return <a href="#servers" className="shrink-0 underline hover:text-[#616161] dark:hover:text-[#cccccc]">Servers page</a>;
+    return <a href="#servers" className="shrink-0 underline hover:text-[#616161] dark:hover:text-[#cccccc]">{tr('projects.serversPage')}</a>;
 }
 
 export interface RemoteSectionState {
@@ -146,12 +147,12 @@ export function ServerOfflineNote({ label, state, className }: { label: string; 
         <div role="alert" data-testid="projects-section-offline"
             className={`flex items-start gap-2 text-[12px] text-[#616161] dark:text-[#a0a0a0] ${className ?? ''}`}>
             <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
-                {state.retrying ? 'Reconnecting…' : <>Can't reach {label}{state.reason && <>: {shortReason(state.reason)} <ServersPageLink /></>}</>}
+                {state.retrying ? tr('projects.reconnecting') : <>{tr('projects.cantReachLabel', { label })}{state.reason && <>: {shortReason(state.reason)} <ServersPageLink /></>}</>}
             </span>
             {!state.retrying && (
                 <button type="button" onClick={state.retry} data-testid="projects-section-retry"
                     className="shrink-0 rounded px-1.5 text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                    Try again
+                    {tr('projects.tryAgain')}
                 </button>
             )}
         </div>
@@ -164,7 +165,7 @@ export function ProjectServerOfflineBanner({ project, onRetry }: {
     onRetry?: (serverId?: string) => void | Promise<void>;
 }) {
     const offline = useServerOffline(project);
-    const label = project.serverLabel ?? 'this server';
+    const label = project.serverLabel ?? tr('projects.thisServer');
     const key = retryKey(project.serverId, project.baseUrl, label);
     const retryState = useRemoteRetryState(key);
     const server = useRemoteServerEntry(project.serverId);
@@ -182,12 +183,12 @@ export function ProjectServerOfflineBanner({ project, onRetry }: {
         <div role="alert" data-testid="project-server-offline"
             className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#e5e5e5] bg-[#fff8e6] px-3.5 py-1.5 text-[12.5px] text-[#5c4300] dark:border-[#2b2b2b] dark:bg-[#2d2616] dark:text-[#e5c77a]">
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {retrying ? 'Reconnecting…' : <>Can't reach {label}. It is offline, so you see what was loaded before; new changes will not show.
+                {retrying ? tr('projects.reconnecting') : <>{tr('projects.cantReachLabelItIsOffline', { label })}
                     {reason && <> {shortReason(reason)} <ServersPageLink /></>}
                 </>}
             </span>
             {onRetry && !retrying && (
-                <button type="button" onClick={retry} data-testid="project-server-offline-retry" className="shrink-0 rounded px-1.5 text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
+                <button type="button" onClick={retry} data-testid="project-server-offline-retry" className="shrink-0 rounded px-1.5 text-[#5b4bdb] underline dark:text-[#8577f5]">{tr('projects.tryAgain')}</button>
             )}
         </div>
     );

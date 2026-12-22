@@ -13,22 +13,23 @@ import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { Spinner } from '../ui';
 import { AdminRow, AdminSeg } from './adminControls';
 import { useAdminServer } from './adminTarget';
+import { tr } from '../../i18n';
 
 const StorageSection = lazy(() => import('./StorageSection'));
 
 /** What an export file holds, read from its metadata. */
 export function previewExportFile(payload: unknown): { valid: true; lines: string[] } | { valid: false; error: string } {
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-        return { valid: false, error: 'Payload must be a non-null object' };
+        return { valid: false, error: tr('admin.payloadMustBeANonNull') };
     }
     const file = payload as { metadata?: { processCount?: unknown; workspaceCount?: unknown }; processes?: unknown };
     if (typeof file.metadata !== 'object' || file.metadata === null || !Array.isArray(file.processes)) {
-        return { valid: false, error: 'Not a CoC export file' };
+        return { valid: false, error: tr('admin.notACoCExportFile') };
     }
     const lines: string[] = [];
-    if (typeof file.metadata.processCount === 'number') lines.push('Processes: ' + file.metadata.processCount);
-    if (typeof file.metadata.workspaceCount === 'number') lines.push('Workspaces: ' + file.metadata.workspaceCount);
-    return { valid: true, lines: lines.length ? lines : ['Processes: ' + file.processes.length] };
+    if (typeof file.metadata.processCount === 'number') lines.push(tr('admin.processesProcessCount', { processCount: file.metadata.processCount }));
+    if (typeof file.metadata.workspaceCount === 'number') lines.push(tr('admin.workspacesWorkspaceCount', { workspaceCount: file.metadata.workspaceCount }));
+    return { valid: true, lines: lines.length ? lines : [tr('admin.processesCount', { count: file.processes.length })] };
 }
 
 export interface DataOperationsPanelProps {
@@ -49,7 +50,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
     const [wipePreview, setWipePreview] = useState<string | null>(null);
 
     const handleExport = useCallback(async () => {
-        setExportStatus('Exporting…');
+        setExportStatus(tr('admin.exporting'));
         try {
             const res = await adminServer.client.admin.exportData();
             if (!res.ok) {
@@ -69,54 +70,54 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            setExportStatus('Exported successfully.');
+            setExportStatus(tr('admin.exportedSuccessfully'));
         } catch (err: unknown) {
-            setExportStatus('Export failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
+            setExportStatus(tr('admin.exportFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.networkError')) }));
         }
     }, [adminServer]);
 
     const handlePreviewImport = useCallback(async () => {
-        if (!importFile) { setImportStatus('Please select a JSON file first.'); return; }
-        setImportStatus('Loading preview…');
+        if (!importFile) { setImportStatus(tr('admin.pleaseSelectAJsonFileFirst')); return; }
+        setImportStatus(tr('admin.loadingPreview'));
         try {
             const text = await importFile.text();
             const preview = previewExportFile(JSON.parse(text));
             if (!preview.valid) {
-                setImportPreview('Preview failed: ' + preview.error);
-                setImportStatus('Preview failed.');
+                setImportPreview(tr('admin.previewFailedError', { error: preview.error }));
+                setImportStatus(tr('admin.previewFailed'));
                 return;
             }
             setImportPreview(preview.lines.join('\n'));
-            setImportStatus('Preview loaded.');
+            setImportStatus(tr('admin.previewLoaded'));
         } catch (err: unknown) {
             if (err instanceof SyntaxError) {
                 setImportPreview(null);
-                setImportStatus('Invalid JSON file.');
+                setImportStatus(tr('admin.invalidJsonFile'));
             } else {
-                setImportPreview('Preview failed: ' + getSpaCocClientErrorMessage(err, 'Invalid file'));
-                setImportStatus('Preview failed.');
+                setImportPreview(tr('admin.previewFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.invalidFile')) }));
+                setImportStatus(tr('admin.previewFailed'));
             }
         }
     }, [importFile]);
 
     const handleImport = useCallback(async () => {
-        if (!importFile) { setImportStatus('Please select a JSON file first.'); return; }
+        if (!importFile) { setImportStatus(tr('admin.pleaseSelectAJsonFileFirst')); return; }
         let payload: unknown;
         try {
             const text = await importFile.text();
             payload = JSON.parse(text);
         } catch (err: unknown) {
-            setImportStatus('Import failed: ' + getSpaCocClientErrorMessage(err, 'Invalid JSON file.'));
+            setImportStatus(tr('admin.importFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.invalidJsonFile')) }));
             return;
         }
-        setImportStatus('Importing…');
+        setImportStatus(tr('admin.importing'));
         try {
             await adminServer.client.admin.importData(payload, { mode: importMode });
-            setImportStatus('Import complete.');
-            addToast('Import complete', 'success');
+            setImportStatus(tr('admin.importComplete'));
+            addToast(tr('admin.importComplete2'), 'success');
             onDataChanged();
         } catch (err: unknown) {
-            setImportStatus('Import failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
+            setImportStatus(tr('admin.importFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.networkError')) }));
         }
     }, [adminServer, importFile, importMode, addToast, onDataChanged]);
 
@@ -126,15 +127,15 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             const data = server?.dataStats?.stats;
             if (!data) throw new Error('no data stats');
             setWipePreview([
-                'Processes: ' + data.processes,
-                'Workspaces: ' + data.workspaces,
-                'Queue tasks: ' + data.queues,
-                'Schedules: ' + data.schedules,
-                'Git operations: ' + data.gitOps,
-                'Repo preferences: ' + data.repoPreferences,
+                tr('admin.processesProcesses', { processes: data.processes }),
+                tr('admin.workspacesWorkspaces', { workspaces: data.workspaces }),
+                tr('admin.queueTasksQueues', { queues: data.queues }),
+                tr('admin.schedulesSchedules', { schedules: data.schedules }),
+                tr('admin.gitOperationsGitOps', { gitOps: data.gitOps }),
+                tr('admin.repoPreferencesRepoPreferences', { repoPreferences: data.repoPreferences }),
             ].join('\n'));
         } catch {
-            setWipePreview('Failed to load preview.');
+            setWipePreview(tr('admin.failedToLoadPreview'));
         }
     }, [adminServer]);
 
@@ -145,28 +146,28 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
 
     const handleWipeConfirm = useCallback(async () => {
         if (!wipeConfirming) return;
-        setWipeStatus('Wiping data…');
+        setWipeStatus(tr('admin.wipingData'));
         try {
             await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).wipeData({});
-            setWipeStatus('Data wiped successfully.');
-            addToast('Data wiped', 'success');
+            setWipeStatus(tr('admin.dataWipedSuccessfully'));
+            addToast(tr('admin.dataWiped'), 'success');
             setWipeConfirming(false);
             onDataChanged();
         } catch (err: unknown) {
-            setWipeStatus('Wipe failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
+            setWipeStatus(tr('admin.wipeFailedErr', { err: getSpaCocClientErrorMessage(err, tr('admin.networkError')) }));
         }
     }, [adminServer, wipeConfirming, addToast, onDataChanged]);
 
     const handleWipeCancel = useCallback(() => {
         setWipeConfirming(false);
-        setWipeStatus('Cancelled.');
+        setWipeStatus(tr('admin.cancelled'));
     }, []);
 
     return (
         <>
             <section className="ar-card">
                 <div style={{ padding: 4 }}>
-                    <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
+                    <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                         <StorageSection />
                     </Suspense>
                 </div>
@@ -175,32 +176,32 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             <section className="ar-card">
                 <header className="ar-card-head">
                     <div className="min-w-0 flex-1">
-                        <h3>Backup</h3>
-                        <p className="ar-card-desc">Export everything as JSON or restore from a previous export.</p>
+                        <h3>{tr('admin.backup')}</h3>
+                        <p className="ar-card-desc">{tr('admin.exportEverythingAsJsonOrRestore')}</p>
                     </div>
                 </header>
                 <div className="ar-card-body">
                     <AdminRow
-                        name="Export all data"
-                        hint="Includes processes, workspaces, and preferences. Tokens are not exported."
+                        name={tr('admin.exportAllData')}
+                        hint={tr('admin.includesProcessesWorkspacesAndPreferencesTokens')}
                     >
                         <button id="admin-export-btn" type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={handleExport}>
-                            Export JSON ↓
+                            {tr('admin.exportJson')}
                         </button>
                         {exportStatus && <span id="admin-export-status" className="ar-muted" style={{ fontSize: 12 }}>{exportStatus}</span>}
                     </AdminRow>
                     <AdminRow
-                        name="Import from JSON"
-                        hint="Replace wipes existing rows; merge adds and updates only."
+                        name={tr('admin.importFromJson')}
+                        hint={tr('admin.replaceWipesExistingRowsMergeAdds')}
                     >
                         <div className="ar-hstack">
                             <AdminSeg<'replace' | 'merge'>
                                 value={importMode}
                                 onChange={setImportMode}
-                                aria-label="Import mode"
+                                aria-label={tr('admin.importMode')}
                                 options={[
-                                    { value: 'replace', label: 'Replace', testId: 'import-mode-replace' },
-                                    { value: 'merge', label: 'Merge', testId: 'import-mode-merge' },
+                                    { value: 'replace', label: tr('admin.replace'), testId: 'import-mode-replace' },
+                                    { value: 'merge', label: tr('admin.merge'), testId: 'import-mode-merge' },
                                 ]}
                             />
                             <input
@@ -211,8 +212,8 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
                                 style={{ padding: '4px 8px', fontSize: 12 }}
                                 onChange={e => setImportFile(e.target.files?.[0] ?? null)}
                             />
-                            <button id="admin-import-preview-btn" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewImport}>Preview</button>
-                            <button id="admin-import-btn" type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={handleImport}>Import</button>
+                            <button id="admin-import-preview-btn" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewImport}>{tr('admin.preview')}</button>
+                            <button id="admin-import-btn" type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={handleImport}>{tr('admin.import')}</button>
                             {importStatus && <span id="admin-import-status" className="ar-muted" style={{ fontSize: 12 }}>{importStatus}</span>}
                         </div>
                     </AdminRow>
@@ -227,25 +228,25 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
             <section className="ar-card is-danger">
                 <header className="ar-card-head">
                     <div className="min-w-0 flex-1">
-                        <h3>Danger Zone</h3>
-                        <p className="ar-card-desc">Permanent destructive operations. Always preview before confirming.</p>
+                        <h3>{tr('admin.dangerZone')}</h3>
+                        <p className="ar-card-desc">{tr('admin.permanentDestructiveOperationsAlwaysPreviewBefore')}</p>
                     </div>
                     <div className="ar-badge-row">
-                        <span className="ar-badge ar-badge-danger">Irreversible</span>
+                        <span className="ar-badge ar-badge-danger">{tr('admin.irreversible')}</span>
                     </div>
                 </header>
                 <div className="ar-card-body">
                     <AdminRow
-                        name="Erase everything"
-                        hint="Deletes every process, conversation, and workspace. Tokens and preferences are kept."
+                        name={tr('admin.eraseEverything')}
+                        hint={tr('admin.deletesEveryProcessConversationAndWorkspace')}
                     >
-                        <button id="admin-preview-wipe" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewWipe}>Preview</button>
+                        <button id="admin-preview-wipe" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewWipe}>{tr('admin.preview')}</button>
                         {!wipeConfirming ? (
-                            <button id="admin-wipe-btn" type="button" className="ar-btn ar-btn-danger-outline ar-btn-sm" onClick={handleWipeStep1}>Wipe Data</button>
+                            <button id="admin-wipe-btn" type="button" className="ar-btn ar-btn-danger-outline ar-btn-sm" onClick={handleWipeStep1}>{tr('admin.wipeData')}</button>
                         ) : (
                             <>
-                                <button id="admin-wipe-confirm" type="button" className="ar-btn ar-btn-danger ar-btn-sm" onClick={handleWipeConfirm}>{adminServer.label ? `Confirm Wipe on ${adminServer.label}` : 'Confirm Wipe'}</button>
-                                <button id="admin-wipe-cancel" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handleWipeCancel}>Cancel</button>
+                                <button id="admin-wipe-confirm" type="button" className="ar-btn ar-btn-danger ar-btn-sm" onClick={handleWipeConfirm}>{adminServer.label ? tr('admin.confirmWipeOnLabel', { label: adminServer.label }) : tr('admin.confirmWipe')}</button>
+                                <button id="admin-wipe-cancel" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handleWipeCancel}>{tr('common.cancel')}</button>
                             </>
                         )}
                         {wipeStatus && <span id="admin-wipe-status" className="ar-muted" style={{ fontSize: 12 }}>{wipeStatus}</span>}

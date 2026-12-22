@@ -14,6 +14,11 @@ describe('generateDashboardHtml', () => {
         expect(html).toContain('</html>');
     });
 
+    it('embeds the picked language, or auto', () => {
+        expect(generateDashboardHtml()).toContain("language: 'auto'");
+        expect(generateDashboardHtml({ language: 'zh-Hans' })).toContain("language: 'zh-Hans'");
+    });
+
     it('uses default title', () => {
         const html = generateDashboardHtml();
         expect(html).toContain('<title>CoC (Copilot Of Copilot)</title>');

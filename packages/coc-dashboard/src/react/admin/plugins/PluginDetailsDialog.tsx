@@ -9,6 +9,7 @@ import { Button, cn, Dialog } from '../../ui';
 import type { CatalogEntryView, InstalledPluginView, PluginComponentsView, PluginsApi } from './pluginsApi';
 import { componentGroups, pluginTitle, runsCode, updateLabel, versionLabel } from './pluginsModel';
 import { ErrorNote, LINE, MUTED, PluginIcon, Switch, type Run } from './PluginParts';
+import { tr } from '../../../i18n';
 
 export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged, onRemove, onClose }: {
     api: PluginsApi;
@@ -38,7 +39,7 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
         setError(null);
         api.details(id).then(
             d => { if (active) setFound(d.components); },
-            err => { if (active) setError(getSpaCocClientErrorMessage(err, 'Could not read what this plugin contains')); },
+            err => { if (active) setError(getSpaCocClientErrorMessage(err, tr('admin.couldNotReadWhatThisPlugin'))); },
         );
         return () => { active = false; };
     }, [api, id, readable, attempt]);
@@ -60,14 +61,14 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
         <Dialog open onClose={onClose} title={title} trapFocus className="max-w-[600px]" footer={
             <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="plugin-details-actions">
                 {installed && <>
-                    <Button variant="ghost" size="md" className="mr-auto text-[#b42318] dark:text-[#f08080]" disabled={busy} onClick={() => onRemove(installed)} data-testid="plugin-remove">Remove…</Button>
+                    <Button variant="ghost" size="md" className="mr-auto text-[#b42318] dark:text-[#f08080]" disabled={busy} onClick={() => onRemove(installed)} data-testid="plugin-remove">{tr('admin.remove')}</Button>
                     {update && <Button loading={busy} onClick={() => { void act(() => api.update(id), `Updated ${title}`); }} data-testid="plugin-details-update">{update}</Button>}
                 </>}
                 {readable && <>
-                    <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-                    <Button loading={busy} onClick={() => { void act(() => api.install(id), `Installed ${title}`); }} data-testid="plugin-details-install">{busy ? 'Installing…' : 'Install'}</Button>
+                    <Button variant="secondary" disabled={busy} onClick={onClose}>{tr('common.cancel')}</Button>
+                    <Button loading={busy} onClick={() => { void act(() => api.install(id), `Installed ${title}`); }} data-testid="plugin-details-install">{busy ? tr('admin.installing') : tr('admin.install')}</Button>
                 </>}
-                {!installed && !readable && <span className={cn('text-[13px]', MUTED)}>CoC installs plugins from GitHub only.</span>}
+                {!installed && !readable && <span className={cn('text-[13px]', MUTED)}>{tr('admin.coCInstallsPluginsFromGitHubOnly')}</span>}
             </div>
         }>
             <div data-testid="plugin-details">
@@ -75,18 +76,18 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
                     <PluginIcon name={plugin.name} large />
                     <div className="min-w-0 flex-1">
                         <div className={cn('text-[13px]', MUTED)}>{facts.join(' · ')}</div>
-                        {plugin.homepage && <a className="text-[13px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]" href={plugin.homepage} target="_blank" rel="noopener noreferrer" data-testid="plugin-homepage">View source or website</a>}
+                        {plugin.homepage && <a className="text-[13px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]" href={plugin.homepage} target="_blank" rel="noopener noreferrer" data-testid="plugin-homepage">{tr('admin.viewSourceOrWebsite')}</a>}
                     </div>
-                    {installed && <Switch checked={on} label={`${title} on for all chats`} data-testid="plugin-details-toggle"
+                    {installed && <Switch checked={on} label={tr('admin.titleOnForAllChats', { title })} data-testid="plugin-details-toggle"
                         onChange={next => { void run(() => api.setEnabled(id, 'global', next ? null : false), `${title} turned ${next ? 'on' : 'off'}`); }} />}
                 </div>
                 {plugin.description && <p className="mb-0 mt-3 whitespace-pre-line text-sm">{plugin.description}</p>}
                 {(installed || readable) && (
                     <section className={cn('mt-4 border-t pt-3', LINE)}>
-                        <h3 className="m-0 mb-2 text-[13px] font-semibold">{installed ? 'Includes' : 'What it adds'}</h3>
+                        <h3 className="m-0 mb-2 text-[13px] font-semibold">{installed ? tr('admin.includes') : tr('admin.whatItAdds')}</h3>
                         {error !== null && <ErrorNote message={error} onRetry={() => setAttempt(n => n + 1)} />}
-                        {error === null && !components && <p className={cn('m-0 text-[13px]', MUTED)} role="status">Reading the plugin…</p>}
-                        {components && groups.length === 0 && <p className={cn('m-0 text-[13px]', MUTED)}>Nothing CoC can list.</p>}
+                        {error === null && !components && <p className={cn('m-0 text-[13px]', MUTED)} role="status">{tr('admin.readingThePlugin')}</p>}
+                        {components && groups.length === 0 && <p className={cn('m-0 text-[13px]', MUTED)}>{tr('admin.nothingCoCCanList')}</p>}
                         <dl className="m-0 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-[13px]" data-testid="plugin-contents">
                             {groups.map(g => (
                                 <div key={g.title} className="contents">
@@ -102,8 +103,8 @@ export function PluginDetailsDialog({ api, entry, installed, on, run, onChanged,
                 {(readable || installed?.update?.needsConfirm) && (
                     <p className="mb-0 mt-4 rounded-md bg-[#fff4dc] px-3 py-2 text-[13px] text-[#6b4a00] dark:bg-[#3a2f14] dark:text-[#f0d590]" data-testid="plugin-trust-warning">
                         {installed
-                            ? 'This update adds hooks, MCP servers, language servers or programs, which run on this machine with your permissions.'
-                            : `${components && runsCode(components) ? 'This plugin runs code on this machine with your permissions.' : 'Plugins can run code on this machine with your permissions.'} Only install plugins you trust. It turns on for every chat.`}
+                            ? tr('admin.thisUpdateAddsHooksMcpServers')
+                            : components && runsCode(components) ? tr('admin.thisPluginRunsCodeOnThis') : tr('admin.pluginsCanRunCodeOnThis')}
                     </p>
                 )}
             </div>

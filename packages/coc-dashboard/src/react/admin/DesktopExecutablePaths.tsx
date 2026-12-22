@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { useAdminLocalBadge } from './adminTarget';
 import { AdminRow } from './adminControls';
+import { tr } from '../../i18n';
 
 export interface ExecutablePathsState {
     paths: string[];
@@ -36,14 +37,14 @@ export function desktopExecutablePathsBridge(): DesktopExecutablePathsBridge | u
     return bridge && typeof bridge.get === 'function' && typeof bridge.set === 'function' ? bridge : undefined;
 }
 
-const PLATFORM_NAMES: Record<string, string> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
+const PLATFORM_NAMES: Record<string, string> = { darwin: 'macOS', win32: tr('admin.windows'), linux: tr('admin.linux') };
 
-const DESCRIPTION = 'Folders added to the PATH of the local server this desktop app starts, and of every tool it runs (gh, az, git, language servers, agent CLIs). They come after the PATH the app inherited, so they only fill gaps. Shell profiles are not read.';
+const DESCRIPTION = tr('admin.foldersAddedToThePathOf');
 
 const OWNERSHIP_TEXT: Record<ExecutablePathsState['server']['ownership'], { label: string; hint: string }> = {
-    owned: { label: 'Started by this app', hint: 'Uses these paths. Saved changes apply the next time CoC Desktop starts.' },
-    external: { label: 'External server', hint: 'This app attached to a server started elsewhere (for example coc serve). That server keeps its own PATH. These paths apply when this app starts its own server.' },
-    starting: { label: 'Starting', hint: 'The local server has not finished starting.' },
+    owned: { label: tr('admin.startedByThisApp'), hint: tr('admin.usesThesePathsSavedChangesApply') },
+    external: { label: tr('admin.externalServer'), hint: tr('admin.thisAppAttachedToAServer') },
+    starting: { label: tr('admin.starting'), hint: tr('admin.theLocalServerHasNotFinished') },
 };
 
 function sameList(a: string[], b: string[]): boolean {
@@ -67,7 +68,7 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
             setState(value);
             setDraft(value.paths);
         }).catch((error: unknown) => {
-            if (mounted.current) setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not load executable search paths.' });
+            if (mounted.current) setMessage({ tone: 'error', text: error instanceof Error ? error.message : tr('admin.couldNotLoadExecutableSearchPaths') });
         });
         return () => { mounted.current = false; };
     }, [bridge]);
@@ -98,8 +99,8 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
                 setMessage({
                     tone: 'ok',
                     text: result.state.restartRequired
-                        ? 'Saved. Quit and reopen CoC Desktop to apply. The running server keeps its current PATH until then.'
-                        : 'Saved.',
+                        ? tr('admin.savedQuitAndReopenCoCDesktop')
+                        : tr('admin.saved'),
                 });
             } else {
                 const rows: Record<number, string> = {};
@@ -110,10 +111,10 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
                     else rows[row] = error.message;
                 }
                 setRowErrors(rows);
-                setMessage({ tone: 'error', text: other ?? result.message ?? 'Could not save executable search paths.' });
+                setMessage({ tone: 'error', text: other ?? result.message ?? tr('admin.couldNotSaveExecutableSearchPaths') });
             }
         } catch (error) {
-            if (mounted.current) setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save executable search paths.' });
+            if (mounted.current) setMessage({ tone: 'error', text: error instanceof Error ? error.message : tr('admin.couldNotSaveExecutableSearchPaths') });
         } finally {
             if (mounted.current) setSaving(false);
         }
@@ -125,27 +126,27 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
     const platformName = state ? PLATFORM_NAMES[state.platform] ?? state.platform : '';
 
     return (
-        <SettingsCard title="Executable search paths" badge={badge} description={DESCRIPTION} data-testid="desktop-executable-paths">
+        <SettingsCard title={tr('admin.executableSearchPaths')} badge={badge} description={DESCRIPTION} data-testid="desktop-executable-paths">
             {!state ? (
-                <p role="status" className="ar-muted">{message?.text ?? 'Loading executable search paths...'}</p>
+                <p role="status" className="ar-muted">{message?.text ?? tr('admin.loadingExecutableSearchPaths')}</p>
             ) : (
                 <>
-                    <AdminRow name="Local server" hint={ownership!.hint} data-testid="desktop-executable-paths-ownership">
+                    <AdminRow name={tr('admin.localServer')} hint={ownership!.hint} data-testid="desktop-executable-paths-ownership">
                         <span className="ar-pill"><span className="ar-pill-dot" /> {ownership!.label}</span>
                     </AdminRow>
                     {state.restartRequired && (
                         <div className="ar-tip-banner" role="status" data-testid="desktop-executable-paths-restart">
-                            Saved paths differ from the ones the running server started with. Quit and reopen CoC Desktop to apply them.
+                            {tr('admin.savedPathsDifferFromTheOnes')}
                         </div>
                     )}
                     <AdminRow
-                        name="Folders"
-                        hint={`${state.custom ? 'Custom list.' : `${platformName} defaults.`} One absolute folder per row, or start with ~. Saved on this desktop for all workspaces.`}
+                        name={tr('admin.folders')}
+                        hint={tr('admin.valueOneAbsoluteFolderPerRow', { value: state.custom ? tr('admin.customList') : tr('admin.platformNameDefaults', { platformName }) })}
                     >
-                        <span className={`ar-badge ${state.custom ? 'ar-badge-accent' : ''}`}>{state.custom ? 'Custom' : 'Default'}</span>
+                        <span className={`ar-badge ${state.custom ? 'ar-badge-accent' : ''}`}>{state.custom ? tr('admin.custom') : tr('common.default')}</span>
                     </AdminRow>
                     <div className="ar-section ar-vstack" id="desktop-executable-paths-list">
-                        {draft.length === 0 && <p className="ar-muted" data-testid="desktop-executable-paths-empty">No folders. The server uses only the inherited PATH.</p>}
+                        {draft.length === 0 && <p className="ar-muted" data-testid="desktop-executable-paths-empty">{tr('admin.noFoldersTheServerUsesOnly')}</p>}
                         {draft.map((value, index) => (
                             <div key={index} className="ar-vstack" style={{ gap: 4 }}>
                                 <div className="ar-hstack">
@@ -158,7 +159,7 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
                                         disabled={saving}
                                         spellCheck={false}
                                         autoComplete="off"
-                                        aria-label={`Executable search path ${index + 1}`}
+                                        aria-label={tr('admin.executableSearchPathIndex', { index: index + 1 })}
                                         aria-invalid={rowErrors[index] ? true : undefined}
                                         aria-errormessage={rowErrors[index] ? `desktop-executable-path-error-${index}` : undefined}
                                         onChange={event => {
@@ -171,9 +172,9 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
                                         type="button"
                                         className="ar-btn ar-btn-ghost ar-btn-sm"
                                         disabled={saving}
-                                        aria-label={`Remove executable search path ${index + 1}`}
+                                        aria-label={tr('admin.removeExecutableSearchPathIndex', { index: index + 1 })}
                                         onClick={() => { setDraft(draft.filter((_, i) => i !== index)); setRowErrors({}); }}
-                                    >Remove</button>
+                                    >{tr('common.remove')}</button>
                                 </div>
                                 {rowErrors[index] && (
                                     <span id={`desktop-executable-path-error-${index}`} style={{ color: 'var(--ar-danger)', fontSize: 12 }}>{rowErrors[index]}</span>
@@ -181,20 +182,20 @@ export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge()
                             </div>
                         ))}
                         <div className="ar-hstack">
-                            <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={saving} onClick={() => setDraft([...draft, ''])}>Add folder</button>
+                            <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={saving} onClick={() => setDraft([...draft, ''])}>{tr('admin.addFolder')}</button>
                             <button
                                 type="button"
                                 className="ar-btn ar-btn-ghost ar-btn-sm"
                                 disabled={saving || (!state.custom && !changed)}
                                 onClick={() => { void save(null); }}
-                            >Reset to {platformName} defaults</button>
+                            >{tr('admin.resetToPlatformNameDefaults', { platformName })}</button>
                             <span style={{ flex: 1 }} />
                             <button
                                 type="button"
                                 className="ar-btn ar-btn-primary ar-btn-sm"
                                 disabled={saving || !changed}
                                 onClick={() => { void save(draft); }}
-                            >{saving ? 'Saving...' : 'Save'}</button>
+                            >{saving ? tr('common.savingDots') : tr('common.save')}</button>
                         </div>
                     </div>
                 </>

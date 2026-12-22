@@ -5,6 +5,7 @@ import { ServerService, type ServerDataStats } from '@plusplusoneplusplus/coc-ap
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { Spinner } from '../ui';
 import { useAdminServer } from './adminTarget';
+import { tr } from '../../i18n';
 
 const sectionHeadClass = 'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
 const statusTextClass = 'text-xs text-[#848484]';
@@ -26,18 +27,18 @@ export default function StorageSection() {
 
     return (
         <div>
-            <div className={sectionHeadClass}>Storage Backend</div>
+            <div className={sectionHeadClass}>{tr('admin.storageBackend')}</div>
             {loading ? (
                 <Spinner size="sm" />
             ) : status ? (
                 <div className="flex flex-col gap-1">
                     <span className={statusTextClass}>
-                        Current: SQLite ({Number(status.stats?.processes ?? 0)} processes, {Number(status.stats?.workspaces ?? 0)} workspaces)
+                        {tr('admin.currentSQLiteProcessesProcessesWorkspacesWorkspaces', { processes: Number(status.stats?.processes ?? 0), workspaces: Number(status.stats?.workspaces ?? 0) })}
                     </span>
-                    {status.dbPath && <span className={statusTextClass}>Database: {status.dbPath}</span>}
+                    {status.dbPath && <span className={statusTextClass}>{tr('admin.databaseDbPath', { dbPath: status.dbPath })}</span>}
                 </div>
             ) : (
-                <span className={statusTextClass}>Unable to load storage status</span>
+                <span className={statusTextClass}>{tr('admin.unableToLoadStorageStatus')}</span>
             )}
         </div>
     );

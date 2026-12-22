@@ -5,6 +5,8 @@ import { SandboxService, type GetSandboxCapacityResponse } from '@plusplusoneplu
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { createRpcClient } from '../api/rpc';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 const GB = 1024 ** 3;
 
@@ -37,7 +39,7 @@ export function SandboxDiskCard() {
             } catch (reason) {
                 // The server says why no sandbox can be made there, such as a WSL distribution without Git.
                 if (!controller.signal.aborted) setError(reason instanceof ConnectError && reason.code === Code.Unavailable
-                    ? reason.rawMessage : 'Unable to read sandbox status from the configured machine. Refresh to retry.');
+                    ? reason.rawMessage : tr('admin.unableToReadSandboxStatusFrom'));
             }
         })();
         return () => controller.abort();
@@ -45,35 +47,35 @@ export function SandboxDiskCard() {
 
     const low = caps?.freeBytes !== undefined && caps.freeBytes < caps.minFreeBytes;
     return (
-        <SettingsCard title="Disk space" description="Free space where sandboxes are made, measured now on the configured machine."
+        <SettingsCard title={tr('admin.diskSpace')} description={tr('admin.freeSpaceWhereSandboxesAreMade')}
             data-testid="sandbox-disk-card">
             <div className="ar-teams">
                 <div className="ar-teams-overview">
                     <span className={`ar-badge ${low ? 'ar-badge-warning' : caps ? 'ar-badge-success' : ''}`} role="status" data-testid="sandbox-disk-free">
                         {caps
-                            ? caps.freeBytes === undefined ? 'Free space unknown' : `${formatGb(caps.freeBytes)} free`
-                            : error ? 'Status unavailable' : 'Loading...'}
+                            ? caps.freeBytes === undefined ? tr('admin.freeSpaceUnknown') : tr('admin.freeBytesFree', { freeBytes: formatGb(caps.freeBytes) })
+                            : error ? tr('admin.statusUnavailable') : tr('common.loadingDots')}
                     </span>
                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRefresh(value => value + 1)}>
-                        Refresh
+                        {tr('common.refresh')}
                     </button>
                 </div>
                 {caps && <>
-                    <p className="ar-hint" data-testid="sandbox-disk-location">Location: <code>{caps.location}</code></p>
+                    <p className="ar-hint" data-testid="sandbox-disk-location"><Tr k="admin.locationLocation" vars={{ location: caps.location }} tags={{ code: <code /> }} /></p>
                     <p className="ar-hint">
-                        Keeps {formatGb(caps.minFreeBytes)} free. Active sandboxes: {caps.activeSandboxes} of {caps.maxSandboxes}, at most {caps.maxPerRepo} per repo.
+                        {tr('admin.keepsMinFreeBytesFreeActiveSandboxesActiveSandboxes', { minFreeBytes: formatGb(caps.minFreeBytes), activeSandboxes: caps.activeSandboxes, maxSandboxes: caps.maxSandboxes, maxPerRepo: caps.maxPerRepo })}
                     </p>
                     {status && <>
                         <p className="ar-hint" data-testid="sandbox-cache">
-                            Clone cache: {formatGb(Number(status.cacheBytes))} for {status.cachedRepos.length} {status.cachedRepos.length === 1 ? 'repo' : 'repos'}. Parked sandboxes: {status.parked}.
+                            {tr('admin.cloneCacheCacheBytesForCountRepos', { count: status.cachedRepos.length, cacheBytes: formatGb(Number(status.cacheBytes)), parked: status.parked })}
                         </p>
                         {status.signIns.length > 0 && (
                             <p className="ar-hint" data-testid="sandbox-auth">
-                                Sign-ins: {status.signIns.map(entry => `${entry.host} ${entry.ok ? 'ok' : 'not signed in'}${entry.how && entry.how !== 'git' ? ` (${entry.how})` : ''}`).join(', ')}
+                                {tr('admin.signInsValue', { value: status.signIns.map(entry => `${entry.host} ${entry.ok ? tr('admin.signInOk') : tr('admin.notSignedIn')}${entry.how && entry.how !== 'git' ? ` (${entry.how})` : ''}`).join(', ') })}
                             </p>
                         )}
                     </>}
-                    {low && <p className="ar-teams-error" role="alert">Free space is below the amount to keep free, so new sandboxes will be refused.</p>}
+                    {low && <p className="ar-teams-error" role="alert">{tr('admin.freeSpaceIsBelowTheAmount')}</p>}
                 </>}
                 {error && <p className="ar-teams-error" role="alert">{error}</p>}
             </div>

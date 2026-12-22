@@ -5,6 +5,7 @@ import { AdminRow } from './adminControls';
 import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserSitesApi } from '../api/integrations';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { tr } from '../../i18n';
 
 
 /** Admin → Browser card managing persistent browser-control site approvals. */
@@ -30,7 +31,7 @@ export function BrowserApprovedSites() {
             setSites(list);
             setError(null);
         } catch (err) {
-            if (mounted.current && version === listVersion.current) setError(`Could not load always-allowed sites: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
+            if (mounted.current && version === listVersion.current) setError(tr('admin.couldNotLoadAlwaysAllowedSites', { err: getSpaCocClientErrorMessage(err, tr('admin.requestFailed')) }));
         }
     }, [adminServer]);
 
@@ -52,7 +53,7 @@ export function BrowserApprovedSites() {
             if (left) setSites(left);
             else await load();
         } catch (err) {
-            if (mounted.current) setError(`Could not remove ${site}: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
+            if (mounted.current) setError(tr('admin.couldNotRemoveSiteErr', { site, err: getSpaCocClientErrorMessage(err, tr('admin.requestFailed')) }));
         } finally {
             mutation.current = false;
             if (mounted.current) setRemoving(null);
@@ -71,9 +72,9 @@ export function BrowserApprovedSites() {
             listVersion.current++;
             setSites(data.sites);
             setUrl('');
-            setNotice(data.added ? `Added ${data.site}.` : `${data.site} is already always allowed.`);
+            setNotice(data.added ? tr('admin.addedSite', { site: data.site }) : tr('admin.siteIsAlreadyAlwaysAllowed', { site: data.site }));
         } catch (err) {
-            if (mounted.current) setError(`Could not add site: ${getSpaCocClientErrorMessage(err, 'request failed')}`);
+            if (mounted.current) setError(tr('admin.couldNotAddSiteErr', { err: getSpaCocClientErrorMessage(err, tr('admin.requestFailed')) }));
         } finally {
             mutation.current = false;
             if (mounted.current) setAdding(false);
@@ -82,13 +83,13 @@ export function BrowserApprovedSites() {
 
     return (
         <SettingsCard
-            title="Always-allowed sites"
-            description="Sites the AI browser may open without asking. Shared by all workspaces on this server; remove a site to be asked again."
+            title={tr('admin.alwaysAllowedSites')}
+            description={tr('admin.sitesTheAiBrowserMayOpen')}
             badge="Global"
             data-testid="browser-approved-sites"
         >
             <form noValidate onSubmit={event => { event.preventDefault(); void add(); }} className="ar-section">
-                <label htmlFor="browser-approved-url">URL to always allow</label>
+                <label htmlFor="browser-approved-url">{tr('admin.urlToAlwaysAllow')}</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                     <input
                         id="browser-approved-url"
@@ -105,28 +106,28 @@ export function BrowserApprovedSites() {
                         onChange={event => { setUrl(event.target.value); setNotice(null); setError(null); }}
                     />
                     <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!validation.site || duplicate || adding || removing !== null}>
-                        {adding ? 'Adding...' : 'Add'}
+                        {adding ? tr('admin.adding') : tr('common.add')}
                     </button>
                 </div>
-                <p id="browser-approved-hint" className="ar-muted">Allows AI navigation without site approval. Root domains include subdomains; IP addresses match exactly. All HTTP(S) ports and paths are allowed.</p>
+                <p id="browser-approved-hint" className="ar-muted">{tr('admin.allowsAiNavigationWithoutSiteApproval')}</p>
                 <p id="browser-approved-validation" className="ar-muted" aria-live="polite">
-                    {url && (validation.error || (duplicate ? `${validation.site} is already always allowed.` : `Site to trust: ${validation.site}`))}
+                    {url && (validation.error || (duplicate ? tr('admin.siteIsAlreadyAlwaysAllowed', { site: validation.site }) : tr('admin.siteToTrustSite', { site: validation.site })))}
                 </p>
-                {adding && <p role="status" className="ar-muted">Saving site...</p>}
+                {adding && <p role="status" className="ar-muted">{tr('admin.savingSite')}</p>}
                 {notice && <p role="status" className="ar-muted">{notice}</p>}
             </form>
-            {sites === null && !error && <p role="status" className="ar-muted">Loading always-allowed sites...</p>}
-            {sites?.length === 0 && <p className="ar-muted" data-testid="browser-approved-sites-empty">No always-allowed sites yet.</p>}
+            {sites === null && !error && <p role="status" className="ar-muted">{tr('admin.loadingAlwaysAllowedSites')}</p>}
+            {sites?.length === 0 && <p className="ar-muted" data-testid="browser-approved-sites-empty">{tr('admin.noAlwaysAllowedSitesYet')}</p>}
             {sites?.map(site => (
                 <AdminRow key={site} name={site} data-testid={`browser-approved-site-${site}`}>
                     <button
                         type="button"
                         className="ar-btn ar-btn-danger-outline ar-btn-sm"
                         disabled={removing !== null || adding}
-                        aria-label={`Remove ${site}`}
+                        aria-label={tr('admin.removeSite', { site })}
                         onClick={() => { void remove(site); }}
                     >
-                        {removing === site ? 'Removing...' : 'Remove'}
+                        {removing === site ? tr('admin.removing') : tr('common.remove')}
                     </button>
                 </AdminRow>
             ))}

@@ -1,6 +1,7 @@
 /** Small pieces the plugin pages and dialogs share. */
 
 import { cn } from '../../ui';
+import { tr } from '../../../i18n';
 
 export const FIELD = 'rounded-md border border-[#d0d0d0] bg-white px-2.5 py-1.5 text-[13px] text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]';
 export const MUTED = 'text-[#616161] dark:text-[#a0a0a0]';
@@ -40,7 +41,7 @@ export function Switch({ checked, onChange, label, 'data-testid': testId }: { ch
 export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
     return (
         <p role="alert" className="m-0 text-[13px] text-[#b42318] dark:text-[#f08080]">
-            {message}{onRetry && <> <button type="button" className="underline" onClick={onRetry}>Retry</button></>}
+            {message}{onRetry && <> <button type="button" className="underline" onClick={onRetry}>{tr('common.retry')}</button></>}
         </p>
     );
 }

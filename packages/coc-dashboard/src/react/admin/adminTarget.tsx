@@ -38,6 +38,8 @@ import {
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
 import { getServerEndpoint, fetchRemoteServers } from '../utils/serverRegistry';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 // ── Transport seam ──────────────────────────────────────────────────────────
 
@@ -107,26 +109,26 @@ export function machineIdentityHint(server: RemoteServer): string {
 }
 
 const STATUS_TEXT: Record<string, string> = {
-    online: 'Online',
-    connecting: 'Connecting',
-    offline: 'Offline',
-    failed: 'Connection failed',
-    idle: 'Not connected',
+    online: tr('admin.online'),
+    connecting: tr('admin.connecting'),
+    offline: tr('admin.offline'),
+    failed: tr('admin.connectionFailed'),
+    idle: tr('admin.notConnected'),
 };
 
 export function machineStatusText(server: RemoteServer): string {
     // Direct URLs have no managed connection; an unprobed one is just unchecked.
-    if (server.kind === 'url' && (server.status ?? 'idle') === 'idle') return 'Not checked';
+    if (server.kind === 'url' && (server.status ?? 'idle') === 'idle') return tr('admin.notChecked');
     return STATUS_TEXT[server.status ?? 'idle'] ?? 'Unknown';
 }
 
 export function connectedMachine(): AdminMachine {
     return {
         key: CONNECTED_MACHINE_KEY,
-        label: getHostname() || 'Connected server',
-        hint: 'this desktop\'s server',
+        label: getHostname() || tr('admin.connectedServer'),
+        hint: tr('admin.thisDesktopsServer'),
         connected: true,
-        statusText: 'Connected',
+        statusText: tr('common.connected'),
     };
 }
 
@@ -147,7 +149,7 @@ export function buildAdminMachines(servers: readonly RemoteServer[]): AdminMachi
 // ── Scoped transport ────────────────────────────────────────────────────────
 
 function abortError(): Error {
-    const error = new Error('The Admin target changed before this request finished.');
+    const error = new Error(tr('admin.theAdminTargetChangedBeforeThis'));
     error.name = 'AbortError';
     return error;
 }
@@ -318,7 +320,7 @@ function remoteAccess(baseUrl: string, label: string, hooks: ScopedFetchHooks): 
 
 /** Access that refuses every request; held by sessions that are not ready. */
 function unavailableAccess(label: string): AdminServerAccess {
-    const refuse = () => Promise.reject(new Error(`${label} is unavailable.`));
+    const refuse = () => Promise.reject(new Error(tr('admin.labelIsUnavailable', { label })));
     const client = new CocClient({ baseUrl: 'http://unavailable.invalid', fetch: refuse as typeof fetch });
     return {
         client,
@@ -338,7 +340,7 @@ export function AdminTargetProvider({ children }: { children: ReactNode }) {
     // remote (or saving its features) cannot remove the selector mid-session.
     const [enabled] = useState(() => isDesktopShell());
     if (!enabled) return readEffortTierSettingsTarget()?.baseUrl
-        ? <div role="alert" className="p-4">Configure tiers on the owning server. Remote Admin is unavailable in this client.</div>
+        ? <div role="alert" className="p-4">{tr('admin.configureTiersOnTheOwningServer')}</div>
         : <>{children}</>;
     return <EnabledAdminTargetProvider>{children}</EnabledAdminTargetProvider>;
 }
@@ -360,7 +362,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         onMutation: delta => { if (!controller.signal.aborted) setMutations(count => Math.max(0, count + delta)); },
         blockedReason: () => (degradedRef.current ? `${label}: ${degradedRef.current}` : null),
         onNetworkError: () => {
-            if (!controller.signal.aborted) setDegraded(prev => prev ?? 'Connection lost. Changes cannot be saved until it answers again.');
+            if (!controller.signal.aborted) setDegraded(prev => prev ?? tr('admin.connectionLostChangesCannotBeSaved'));
         },
     }), []);
 
@@ -372,7 +374,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             key: owner ? `endpoint:${owner}` : CONNECTED_MACHINE_KEY,
             phase: owner ? 'loading' : 'ready',
             error: null,
-            access: owner ? unavailableAccess('Owning server') : connectedAccess(makeHooks(controller, connectedMachine().label)),
+            access: owner ? unavailableAccess(tr('admin.owningServer')) : connectedAccess(makeHooks(controller, connectedMachine().label)),
             controller,
         };
     });
@@ -389,7 +391,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             setMachinesError(null);
             return list;
         } catch (error) {
-            setMachinesError(getSpaCocClientErrorMessage(error, 'Could not load registered machines'));
+            setMachinesError(getSpaCocClientErrorMessage(error, tr('admin.couldNotLoadRegisteredMachines')));
             return null;
         }
     }, []);
@@ -405,12 +407,12 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         const list = await listServers();
         if (!isCurrent()) return;
         if (!list) {
-            fail('This machine', 'The connected server could not list registered machines.');
+            fail(tr('admin.thisMachine'), tr('admin.theConnectedServerCouldNotList'));
             return;
         }
         const server = list.find(s => remoteMachineKey(s.id) === key || (key.startsWith('endpoint:') && trimSlash(getServerEndpoint(s) ?? '') === trimSlash(key.slice(9))));
         if (!server) {
-            fail('This machine', 'This machine is no longer registered on the connected server.');
+            fail(tr('admin.thisMachine'), tr('admin.thisMachineIsNoLongerRegistered'));
             return;
         }
         const label = server.label || machineIdentityHint(server);
@@ -418,7 +420,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         const managed = server.kind !== 'url';
         if (!endpoint || (managed && server.status !== 'online')) {
             const detail = server.lastError ? ` ${server.lastError}` : '';
-            fail(label, `${label} is ${machineStatusText(server).toLowerCase()}.${detail}`);
+            fail(label, tr('admin.labelIsServerDetail', { label, server: machineStatusText(server).toLowerCase(), detail }));
             return;
         }
         const probeHooks = makeHooks(controller, label);
@@ -427,11 +429,11 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             const { server: health } = await createRpcClient(ServerService, rpcTargetOf(probe.client)).getServer({});
             if (!isCurrent()) return;
             if (server.serverIdentity && health?.identity !== server.serverIdentity) {
-                fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
+                fail(label, tr('admin.labelAnsweredAsADifferentServer', { label }));
                 return;
             }
         } catch (error) {
-            fail(label, `${label} did not answer: ${getSpaCocClientErrorMessage(error, 'unreachable')}`);
+            fail(label, tr('admin.labelDidNotAnswerError', { label, error: getSpaCocClientErrorMessage(error, 'unreachable') }));
             return;
         }
         if (!isCurrent()) return;
@@ -451,7 +453,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             setSession({ id, key, phase: 'ready', error: null, access: connectedAccess(makeHooks(controller, connectedMachine().label)), controller });
             return;
         }
-        const label = machines.find(m => m.key === key)?.label ?? 'This machine';
+        const label = machines.find(m => m.key === key)?.label ?? tr('admin.thisMachine');
         setSession({ id, key, phase: 'loading', error: null, access: unavailableAccess(label), controller });
         void resolveRemote(id, key, controller);
     }, [machines, makeHooks, resolveRemote]);
@@ -529,23 +531,23 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             if (sessionRef.current.id !== current.id) return;
             const server = list?.find(s => remoteMachineKey(s.id) === current.key);
             if (!server) {
-                setDegraded('This machine is no longer registered on the connected server.');
+                setDegraded(tr('admin.thisMachineIsNoLongerRegistered'));
                 return;
             }
             try {
                 const { server: health } = await createRpcClient(ServerService, rpcTargetOf(current.access.client)).getServer({});
                 if (sessionRef.current.id !== current.id) return;
                 if (server.serverIdentity && health?.identity !== server.serverIdentity) {
-                    setDegraded('The endpoint now answers as a different server. Choose the machine again.');
+                    setDegraded(tr('admin.theEndpointNowAnswersAsA'));
                     return;
                 }
                 if (getServerEndpoint(server) && trimSlash(getServerEndpoint(server)!) !== current.access.cacheScope) {
-                    setDegraded('The connection endpoint changed. Choose the machine again to reload it.');
+                    setDegraded(tr('admin.theConnectionEndpointChangedChooseThe'));
                     return;
                 }
                 setDegraded(null);
             } catch {
-                setDegraded(prev => prev ?? 'Connection lost. Changes cannot be saved until it answers again.');
+                setDegraded(prev => prev ?? tr('admin.connectionLostChangesCannotBeSaved'));
             }
         })();
     }, [commitSelect, listServers]);
@@ -555,7 +557,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
             const current = sessionRef.current;
             if (!list || current.key === CONNECTED_MACHINE_KEY || current.phase !== 'ready') return;
             if (!list.some(s => remoteMachineKey(s.id) === current.key)) {
-                setDegraded('This machine is no longer registered on the connected server.');
+                setDegraded(tr('admin.thisMachineIsNoLongerRegistered'));
             }
         });
     }, [listServers]);
@@ -573,7 +575,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
     const dirtyChanged = useCallback(() => setDirtyVersion(v => v + 1), []);
 
     const machine = machines.find(m => m.key === session.key)
-        ?? (session.key === CONNECTED_MACHINE_KEY ? connectedMachine() : { key: session.key, label: session.access.label, hint: '', connected: false, statusText: 'Unavailable' });
+        ?? (session.key === CONNECTED_MACHINE_KEY ? connectedMachine() : { key: session.key, label: session.access.label, hint: '', connected: false, statusText: tr('admin.unavailable2') });
 
     const value: AdminTargetContextValue = {
         machines,
@@ -615,10 +617,10 @@ function machinePhase(ctx: AdminTargetContextValue): MachinePhase {
 
 /** Status words, shown beside the picker only while something is not ready. */
 function phaseText(ctx: AdminTargetContextValue): string {
-    if (ctx.session.phase === 'loading') return 'Connecting…';
-    if (ctx.session.phase === 'unavailable') return 'Unavailable';
-    if (ctx.degraded) return 'Connection problem';
-    return 'Connected';
+    if (ctx.session.phase === 'loading') return tr('admin.connecting2');
+    if (ctx.session.phase === 'unavailable') return tr('admin.unavailable2');
+    if (ctx.degraded) return tr('admin.connectionProblem');
+    return tr('common.connected');
 }
 
 /** Compact machine picker for the Admin header: a status dot and the machine name. */
@@ -638,14 +640,14 @@ export function AdminMachineSelector() {
             <div className="ar-machine-row">
                 <span className="ar-machine-dot" data-phase={phase} aria-hidden="true" />
                 <select
-                    aria-label="Machine to configure"
+                    aria-label={tr('admin.machineToConfigure')}
                     id="admin-machine-select"
                     className="ar-tab-select ar-machine-select"
                     value={ctx.machine.key}
                     onChange={e => ctx.requestSelect(e.target.value)}
                     onFocus={ctx.refreshMachines}
                     disabled={ctx.busy || switching}
-                    title={ctx.busy ? 'Wait for the current save to finish before switching machines.' : undefined}
+                    title={ctx.busy ? tr('admin.waitForTheCurrentSaveTo') : undefined}
                     data-testid="admin-machine-select"
                 >
                     {options.map(m => (
@@ -658,27 +660,27 @@ export function AdminMachineSelector() {
                 </span>
             </div>
             {ctx.machinesError && (
-                <p className="ar-machine-note" data-testid="admin-machine-list-error">Registered machines unavailable: {ctx.machinesError}</p>
+                <p className="ar-machine-note" data-testid="admin-machine-list-error">{tr('admin.registeredMachinesUnavailableMachinesError', { machinesError: ctx.machinesError })}</p>
             )}
             {ctx.degraded && ctx.session.phase === 'ready' && (
                 <div className="ar-machine-banner" role="alert" data-testid="admin-machine-degraded">
-                    <span>{ctx.machine.label}: {ctx.degraded} Unsaved edits are kept.</span>
-                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.retry} data-testid="admin-machine-retry">Retry</button>
+                    <span>{tr('admin.labelDegradedUnsavedEditsAreKept', { label: ctx.machine.label, degraded: ctx.degraded })}</span>
+                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.retry} data-testid="admin-machine-retry">{tr('common.retry')}</button>
                 </div>
             )}
             {ctx.pending && (
-                <div className="ar-machine-banner" role="alertdialog" aria-label="Unsaved changes" data-testid="admin-machine-guard">
+                <div className="ar-machine-banner" role="alertdialog" aria-label={tr('admin.unsavedChanges')} data-testid="admin-machine-guard">
                     <span>
                         {ctx.pending.mode === 'failed'
-                            ? <>Could not save {ctx.pending.outstanding.join(', ')} on {ctx.machine.label}. You are still configuring {ctx.machine.label}.</>
-                            : <>Unsaved changes on {ctx.machine.label}: {ctx.dirtyLabels.join(', ')}. Save them before switching to {pendingMachine?.label ?? 'the other machine'}?</>}
+                            ? <>{tr('admin.couldNotSaveOutstandingOnLabel', { outstanding: ctx.pending.outstanding.join(', '), label: ctx.machine.label })}</>
+                            : <>{tr('admin.unsavedChangesOnLabelDirtyLabelsSave', { label: ctx.machine.label, dirtyLabels: ctx.dirtyLabels.join(', '), label2: pendingMachine?.label ?? tr('admin.theOtherMachine') })}</>}
                     </span>
                     <span className="ar-hstack" style={{ gap: 6 }}>
                         <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={ctx.guardSave} disabled={switching} data-testid="admin-machine-guard-save">
-                            {switching && <Spinner size="sm" />}{ctx.pending.mode === 'failed' ? 'Try saving again' : 'Save'}
+                            {switching && <Spinner size="sm" />}{ctx.pending.mode === 'failed' ? tr('admin.trySavingAgain') : tr('common.save')}
                         </button>
-                        <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.guardDiscard} disabled={switching} data-testid="admin-machine-guard-discard">Discard</button>
-                        <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.guardCancel} disabled={switching} data-testid="admin-machine-guard-cancel">Cancel</button>
+                        <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.guardDiscard} disabled={switching} data-testid="admin-machine-guard-discard">{tr('admin.discard')}</button>
+                        <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.guardCancel} disabled={switching} data-testid="admin-machine-guard-cancel">{tr('common.cancel')}</button>
                     </span>
                 </div>
             )}
@@ -688,7 +690,7 @@ export function AdminMachineSelector() {
 
 /** "This desktop" label for desktop-owned cards while the selector is active. */
 export function useAdminLocalBadge(fallback: string): string {
-    return useAdminMachineSwitchActive() ? 'This desktop' : fallback;
+    return useAdminMachineSwitchActive() ? tr('admin.thisDesktop') : fallback;
 }
 
 /**
@@ -704,14 +706,14 @@ export function AdminTargetGate({ children }: { children: ReactNode }) {
             <main className="ar-main" style={{ padding: 20 }}>
                 <header className="ar-topbar"><AdminMachineSelector /></header>
                 {ctx.session.phase === 'loading' ? (
-                    <div className="ar-section ar-hstack ar-muted" data-testid="admin-target-loading"><Spinner size="sm" /> Connecting to {ctx.machine.label}…</div>
+                    <div className="ar-section ar-hstack ar-muted" data-testid="admin-target-loading"><Spinner size="sm" />{' '}{tr('admin.connectingToLabel', { label: ctx.machine.label })}</div>
                 ) : (
                     <section className="ar-card" data-testid="admin-target-unavailable">
                         <div className="ar-section">
-                            <p style={{ margin: 0 }}><strong>{ctx.machine.label}</strong> cannot be configured right now.</p>
+                            <p style={{ margin: 0 }}><Tr k="admin.labelCannotBeConfiguredRightNow" vars={{ label: ctx.machine.label }} tags={{ b: <strong /> }} /></p>
                             <p className="ar-muted" style={{ margin: '6px 0 12px' }}>{ctx.session.error}</p>
-                            <p className="ar-muted" style={{ margin: '0 0 12px' }}>No settings from this desktop's server are shown in its place.</p>
-                            <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.retry} data-testid="admin-target-retry">Retry</button>
+                            <p className="ar-muted" style={{ margin: '0 0 12px' }}>{tr('admin.noSettingsFromThisDesktopsServer')}</p>
+                            <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={ctx.retry} data-testid="admin-target-retry">{tr('common.retry')}</button>
                         </div>
                     </section>
                 )}
