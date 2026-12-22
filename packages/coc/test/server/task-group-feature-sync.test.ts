@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase, SqliteTaskGroupStore } from '@plusplusoneplusplus/forge';
+import { NativeDatabase as Database, SqliteTaskGroupStore } from '@plusplusoneplusplus/coc-native';
+import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TaskGroupService } from '../../src/server/task-groups/task-group-service';
 import {

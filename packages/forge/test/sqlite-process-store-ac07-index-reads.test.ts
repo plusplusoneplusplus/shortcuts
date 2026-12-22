@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
-import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '../src/task-group-store';
+import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
 import type { ProcessFilter, ProcessIndexEntry } from '../src/process-store';
 import type { AIProcess } from '../src/ai/process-types';
 import { computeReplyPreview } from '../src/utils/message-preview';
