@@ -10,6 +10,7 @@
 pub mod acp;
 pub mod ado;
 pub mod agent_contract;
+pub mod agent_rules;
 pub mod agent_turn;
 pub mod canvas;
 pub mod canvas_extensions;

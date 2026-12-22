@@ -44,7 +44,6 @@ import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeG
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
-import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
@@ -52,7 +51,7 @@ import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
-import { unavailableToolInventory } from './tool-inventory';
+import { getModelContextWindow, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
 import { createRequire } from 'module';
 import * as path from 'path';
 import * as os from 'os';
@@ -160,7 +159,7 @@ interface CodexTurnFailedEvent {
  * signal the `@openai/codex-sdk` exposes (index.d.ts `Usage`). Codex has no
  * native context-window signal (no max/limit, no running session total), so
  * `addCodexUsage` derives the context meter from two independent sources: the
- * static per-model `contextWindow` in `MODEL_REGISTRY` supplies `tokenLimit`,
+ * static per-model window (`getModelContextWindow`) supplies `tokenLimit`,
  * and this event's own totals supply `currentTokens` as a latest-turn
  * occupancy snapshot (`input_tokens + output_tokens`; `cached_input_tokens` is
  * already a subset of `input_tokens`, and reasoning tokens are excluded because
