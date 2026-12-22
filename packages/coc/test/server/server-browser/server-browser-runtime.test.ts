@@ -189,15 +189,23 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
     it.skipIf(process.platform === 'win32')('does not wait for helpers that outlive Chromium when it stops or crashes', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-test-'));
         const executable = path.join(dir, 'chromium');
-        fs.writeFileSync(executable, `#!/bin/sh\nsleep 20 &\nexec '${findChromium()}' "$@"\n`, { mode: 0o755 });
-        browser = new ServerBrowser({ executable: () => executable, args: ['--no-sandbox'], idleStopMs: 2500 });
-        runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        const pid = path.join(dir, 'pid');
+        fs.writeFileSync(executable, `#!/bin/sh\nsleep 20 &\necho $$ > '${pid}'\nexec '${findChromium()}' "$@"\n`, { mode: 0o755 });
+        const start = (idleStopMs?: number) => {
+            browser = new ServerBrowser({ executable: () => executable, args: ['--no-sandbox'], idleStopMs });
+            runtime = new ServerBrowserRuntime(desktop(), browser, () => true);
+        };
+        start(1500);
         await run({ action: 'open', url: `${base}/` });
         await vi.waitFor(() => expect(browser.running).toBe(false), { timeout: 8000 });
         expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
 
-        const crash = browser.openTab('other').then(tab => tab.cdp('Browser.crash'));
-        await expect(crash).rejects.toThrow('Chromium stopped');
+        await browser.stop();
+        start();
+        const waiting = (await browser.openTab('other')).cdp('Runtime.evaluate', { expression: 'new Promise(() => {})', awaitPromise: true });
+        // Not `Browser.crash`, which takes seconds to end Chromium on some machines.
+        process.kill(Number(fs.readFileSync(pid, 'utf8')), 'SIGKILL');
+        await expect(waiting).rejects.toThrow('Chromium stopped (SIGKILL)');
         expect(browser.running).toBe(false);
         expect((await run({ action: 'open', url: `${base}/second` })).title).toBe('Second');
         await browser.stop();
