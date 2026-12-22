@@ -1,3 +1,5 @@
+import { ContextKind } from '@plusplusoneplusplus/coc-api';
+import { PROJECT_ACCESS_OPTIONS } from '../../../src/server/workspaces/project-access';
 import { describe, it, expect, vi } from 'vitest';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import {
@@ -85,5 +87,30 @@ describe('ask_user answers kept on the asking message', () => {
     it('shows nothing extra when no answer is noted', () => {
         const message = turnToMessage('chat-1', askingTurn());
         expect(message.parts.some(p => p.kind.case === 'question')).toBe(false);
+    });
+
+    it('keeps an answered project access card on its message, with what it asked to add', () => {
+        const approval = {
+            kind: 'project-access' as const, projectId: 'group-p', projectName: 'Main', item: 'github' as const,
+            name: 'acme/app', location: 'https://github.com/acme/app', readOnly: true,
+        };
+        const turn = askingTurn();
+        const item = turn.timeline![0];
+        item.toolCall = {
+            ...item.toolCall!, name: 'mcp__coc_llm_tools__add_project_repo', args: { url: approval.location },
+            result: JSON.stringify({ status: 'posted', batchId: 'b1', questionIds: ['q-add'], approval }),
+        };
+        const access = { name: 'acme/app', location: approval.location, readOnly: true, projectName: 'Main', kind: ContextKind.GITHUB };
+        const questionIn = (message: ReturnType<typeof turnToMessage>) =>
+            message.parts.flatMap(p => p.kind.case === 'question' ? [p.kind.value] : []);
+
+        const open = questionIn(turnToMessage('chat-1', turn, [{
+            batchId: 'b1', questionId: 'q-add', question: 'Add it?', type: 'select', turnIndex: turn.turnIndex, index: 0, batchSize: 1,
+            options: PROJECT_ACCESS_OPTIONS, detached: true, ...{ approval },
+        }]));
+        expect(open).toEqual([expect.objectContaining({ answer: '', options: ['Allow', "Don't Allow"], allowText: false, projectAccess: expect.objectContaining(access) })]);
+
+        const answered = questionIn(turnToMessage('chat-1', turn, [], undefined, [{ questionId: 'q-add', answer: 'deny' }]));
+        expect(answered).toEqual([expect.objectContaining({ answer: "Don't Allow", projectAccess: expect.objectContaining(access) })]);
     });
 });

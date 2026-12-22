@@ -29,7 +29,7 @@ import { APIError } from '../errors';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { dropStalePrRepairs, triggerWakeOf } from '../processes/stale-pr-repair';
-import type { PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
+import type { PendingAskUserAnswerEntry, PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
@@ -51,6 +51,7 @@ import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPending
 import { buildAskUserResumeTaskInput, collectInFlightAskUserResumeProcessIds } from '../processes/resume-pending-ask-user-answers';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import { noteAskUserAnswers, notesFromAnswerRecord } from '../llm-tools/ask-user-answers';
+import { PROJECT_ACCESS_ALLOW, applyProjectAccess, projectAccessOf } from '../workspaces/project-access';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
@@ -1162,7 +1163,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         );
         if (!record) return false;
         const remaining = withoutBatch(proc.pendingAskUser, batchId);
-        const detached = proc.pendingAskUser?.find(question => question.batchId === batchId)?.detached === true;
+        const batchQuestions = (proc.pendingAskUser ?? []).filter(question => question.batchId === batchId);
+        const detached = batchQuestions[0]?.detached === true;
         // Skipping a detached batch needs no turn: nothing is waiting on it.
         if (detached && record.answers.every(entry => entry.skipped)) {
             await this.store.updateProcess(proc.id, { pendingAskUser: remaining });
@@ -1175,6 +1177,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         // a further restart resumes from the durable record and the batch
         // can't be re-submitted.
         const earlier = proc.pendingAskUserAnswer;
+        if (batchQuestions.some(projectAccessOf)) {
+            // Take the card down first, so a second tap can't add it twice.
+            await this.store.updateProcess(proc.id, { pendingAskUser: remaining });
+            await this.settleProjectAccess(batchQuestions, record.answers);
+        }
         await this.store.updateProcess(proc.id, {
             pendingAskUserAnswer: earlier ? { ...record, answers: [...earlier.answers, ...record.answers] } : record,
             pendingAskUser: remaining,
@@ -1188,6 +1195,27 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const queued = collectInFlightAskUserResumeProcessIds(this.queueManager.getQueued());
         if (!earlier || !queued.has(proc.id)) this.enqueueAskUserResumeTask(proc);
         return true;
+    }
+
+    /** Add the repos and folders the user allowed, and note on each answer what happened. */
+    private async settleProjectAccess(questions: PendingAskUserQuestion[], answers: PendingAskUserAnswerEntry[]): Promise<void> {
+        for (const entry of answers) {
+            const question = questions.find(q => q.questionId === entry.questionId);
+            const approval = question && projectAccessOf(question);
+            if (!approval || entry.deferred) continue;
+            if (entry.answer !== PROJECT_ACCESS_ALLOW) {
+                entry.outcome = `the user did not allow it, so ${approval.name} was not added. Do not ask again unless the user wants it.`;
+                continue;
+            }
+            try {
+                const membership = this.runtime.getSendToConversationRuntime?.()?.projectMembership;
+                if (!membership) throw new Error('project changes are not available on this server');
+                await applyProjectAccess(membership, approval);
+                entry.outcome = `${approval.name} is now in the project (${approval.readOnly ? 'read only' : 'read and write'}). It is already added; do not call add_project_repo for it.`;
+            } catch (err) {
+                entry.outcome = `the user allowed it, but adding ${approval.name} failed: ${err instanceof Error ? err.message : String(err)}. Tell the user.`;
+            }
+        }
     }
 
     /** After a batch is answered, show the next open one, or clear the card. */
