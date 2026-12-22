@@ -8,7 +8,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
+import { pasteThreshold } from '@plusplusoneplusplus/coc-native';
+
+const PASTE_THRESHOLD = pasteThreshold();
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';

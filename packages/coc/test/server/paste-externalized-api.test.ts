@@ -9,7 +9,10 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore, PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { pasteThreshold } from '@plusplusoneplusplus/coc-native';
+
+const PASTE_THRESHOLD = pasteThreshold();
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';

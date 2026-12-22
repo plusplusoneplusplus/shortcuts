@@ -42,6 +42,9 @@ export class ServerBrowser {
     private readonly starting = new Map<string, Promise<ServerBrowserTab>>();
     private readonly listeners = new Set<(chat: string) => void>();
     private idle?: ReturnType<typeof setTimeout>;
+    /** Work in progress, during which the browser is never idle. */
+    private uses = 0;
+    private stopping?: Promise<void>;
 
     constructor(private readonly options: ServerBrowserOptions = {}) {}
 
@@ -50,6 +53,7 @@ export class ServerBrowser {
     /** Tabs of a chat, oldest first. Never starts the browser. */
     async tabs(chat: string): Promise<ServerBrowserTab[]> {
         this.touch();
+        await this.stopping;
         return [...(await this.chats.get(chat))?.tabs.values() ?? []];
     }
 
@@ -65,8 +69,12 @@ export class ServerBrowser {
     }
 
     /** Opens a tab, or returns the one that already shows in the panel view `view`. */
-    async openTab(chatKey: string, view?: string): Promise<ServerBrowserTab> {
-        this.touch();
+    openTab(chatKey: string, view?: string): Promise<ServerBrowserTab> {
+        return this.use(() => this.createTab(chatKey, view));
+    }
+
+    private async createTab(chatKey: string, view?: string): Promise<ServerBrowserTab> {
+        await this.stopping;
         const existing = view && this.currentTabs(chatKey).find(tab => tab.view === view);
         if (existing) return existing;
         const process = await (this.process ?? this.start());
@@ -85,7 +93,11 @@ export class ServerBrowser {
         if (!site) throw new Error('Only an https site can share its sign-in');
         const own = cookies.filter(({ domain }) => browserApprovalSite(`https://${domain.replace(/^\./, '')}/`) === site);
         if (!own.length) throw new Error(`There is no sign-in for ${site} to share`);
-        this.touch();
+        await this.use(() => this.signIn(chatKey, url, site, own));
+    }
+
+    private async signIn(chatKey: string, url: string, site: string, own: readonly BrowserStreamCookie[]): Promise<void> {
+        await this.stopping;
         const process = await (this.process ?? this.start());
         const chat = await this.chat(process, chatKey);
         // One at a time, since one cookie that Chromium refuses fails its whole batch.
@@ -111,14 +123,28 @@ export class ServerBrowser {
         this.notify(chatKey);
     }
 
-    async stop(): Promise<void> {
+    /** Ends Chromium. Whoever needs a browser meanwhile waits, then gets a new one. */
+    stop(): Promise<void> {
         clearTimeout(this.idle);
-        await (await this.process?.catch(() => undefined))?.stop();
+        return this.stopping ??= (async () => {
+            try { await (await this.process?.catch(() => undefined))?.stop(); } finally { this.stopping = undefined; }
+        })();
+    }
+
+    /** Runs `work` with the idle countdown held until it ends, however long it takes. */
+    async use<T>(work: () => Promise<T>): Promise<T> {
+        this.uses++;
+        clearTimeout(this.idle);
+        try { return await work(); } finally {
+            this.uses--;
+            this.touch();
+        }
     }
 
     /** Restarts the idle countdown. */
     touch(): void {
         clearTimeout(this.idle);
+        if (this.uses) return;
         this.idle = setTimeout(() => { void this.stop(); }, this.options.idleStopMs ?? IDLE_STOP_MS);
         this.idle.unref();
     }
