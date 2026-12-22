@@ -5,7 +5,8 @@
  * itself; the argv it builds is covered by the Rust recording-spawner tests.
  * Forge's diff tests still need to drive WSL-shaped repositories end to end
  * on any host, so this double reproduces the transport contract — the
- * `wsl.exe -d <distro> --cd <root> -- git -C <root> <args>` shape, trimmed
+ * `wsl.exe -d <distro> --cd <root> --exec git -C <root> <args>` shape, `env` handed
+ * over through `WSLENV`, trimmed
  * stdout, `git <args> failed: <stderr>` rejections and caller-signal reasons —
  * on top of the (mocked) `execFileAsync`, and leaves host roots to the real
  * implementation.
@@ -24,11 +25,11 @@ export function withWslGitTransport(actual: typeof CocNative): ExecGitAsync {
         try {
             const { stdout } = await execFileAsync(
                 actual.getWslExecutablePath(),
-                actual.buildWslCommandArgs(context, [
-                    ...(env ? ['env', ...Object.entries(env).map(([key, value]) => `${key}=${value}`)] : []),
-                    'git', '-C', root, ...args,
-                ]),
-                { timeout: options?.timeout ?? 30_000, maxBuffer: options?.maxBuffer, cwd: options?.cwd, windowsHide: true, signal: options?.signal },
+                actual.buildWslCommandArgs(context, ['git', '-C', root, ...args]),
+                {
+                    ...(env ? { env: { ...process.env, ...env, WSLENV: Object.keys(env).join(':') } } : {}),
+                    timeout: options?.timeout ?? 30_000, maxBuffer: options?.maxBuffer, cwd: options?.cwd, windowsHide: true, signal: options?.signal,
+                },
             );
             return String(stdout).replace(/\r?\n$/, '');
         } catch (err: unknown) {

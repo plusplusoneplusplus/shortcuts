@@ -42,8 +42,8 @@ const mockUnstageFiles = vi.fn();
 const mockLoadWorkingTreePatch = vi.fn();
 const mockRevertChange = vi.fn();
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({

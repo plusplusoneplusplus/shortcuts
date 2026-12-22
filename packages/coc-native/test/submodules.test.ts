@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error — a .mjs build script with no type declarations.
 import { SUBMODULE_HINT, ensureSubmodule } from '../scripts/submodules.mjs';
 // @ts-expect-error — a .mjs build script with no type declarations.
-import { buildNativeSdks } from '../scripts/build-native-sdks.mjs';
+import { buildNativeSdks, sdksBinaryName } from '../scripts/build-native-sdks.mjs';
 
 const quiet = { log: () => {} };
 const dirs: string[] = [];
@@ -99,5 +99,19 @@ describe('build-native-sdks', () => {
             [path.join('sdks', 'auth-sdk'), path.join('node', 'Cargo.toml')],
             [path.join('sdks', 'messaging-sdk'), path.join('node', 'Cargo.toml')],
         ]);
+    });
+
+    it('leaves no scratch file in the stage', () => {
+        const root = tempDir();
+        const stage = path.join(root, '.native-stage');
+        vi.stubEnv('COC_NATIVE_STAGE_DIR', stage);
+        const run = vi.fn((_command: string, args: string[]) => {
+            const out = path.resolve(root, args[args.indexOf('--output-dir') + 1]);
+            fs.writeFileSync(path.join(out, sdksBinaryName()), 'synthetic addon');
+            fs.writeFileSync(path.join(out, args[args.indexOf('--dts') + 1]), 'declarations');
+        });
+        buildNativeSdks({ packageRoot: root, run, ensureSubmodule: vi.fn(), logger: quiet });
+        expect(fs.readdirSync(stage)).toEqual([sdksBinaryName()]);
+        vi.unstubAllEnvs();
     });
 });

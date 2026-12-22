@@ -23,6 +23,7 @@ One grouping engine nests child runs such as Ralph iterations. Pins, folders, re
 New-chat, follow-up and review composers share `composerCore` for keys, menus, mentions and paste.
 
 - Selectors: provider, mode (Ask, Autopilot, Ralph), model, effort and style.
+- Toolbar controls collapse by composer width from the first paint; effort and style move into More actions before Send can be clipped.
 - Attachments: files, images, and context dragged from chats, commits or diffs.
 - Suggestions: ghost-text completion (Tab), prompt history (Up and Down at the text edges), slash commands, file and repo mentions, voice dictation.
 - A send that fails keeps the draft. An uncertain send is never repeated automatically.

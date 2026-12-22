@@ -25,13 +25,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use coc_api_core::sandbox_capacity::{self, Admission};
-use coc_base::paths::normalize_lexical;
+use coc_base::paths::{get_wsl_unc_root, normalize_lexical, to_forward_slashes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::repo_files::locale_compare;
 use crate::sandbox_cache::{clone_slug, list_clones, repo_key};
-use crate::sandbox_lifecycle::parse_worktrees;
+use crate::sandbox_lifecycle::{parse_worktrees, Worktree};
 use crate::sandbox_names::matches_copy_pattern;
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 
@@ -356,10 +356,24 @@ pub fn prepare_root(root: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A path Git printed for a folder at `near`, as this machine opens it: Git in
+/// a WSL distro prints Linux paths, which are on the share `near` is on. That
+/// share has two names (`wsl$`, `wsl.localhost`), and only `near`'s own compares
+/// equal to it.
+fn git_path(win32: bool, printed: &str, near: &str) -> String {
+    match get_wsl_unc_root(&to_forward_slashes(near)) {
+        Some(share) if win32 && printed.starts_with('/') => {
+            format!("{share}{printed}").replace('/', "\\")
+        }
+        _ => printed.to_owned(),
+    }
+}
+
 /// Whether a checkout's Git common dir (`git rev-parse --git-common-dir`,
 /// relative to the checkout) is the shared clone itself.
 pub fn common_dir_is_clone(checkout: &str, common_dir: &str, clone: &str) -> Result<bool, String> {
-    let common = resolve_against(Path::new(&resolve(checkout)), common_dir);
+    let common_dir = git_path(cfg!(windows), common_dir, checkout);
+    let common = resolve_against(Path::new(&resolve(checkout)), &common_dir);
     let a = fs::canonicalize(&common).map_err(|e| format!("{e}, realpath '{common}'"))?;
     let b = fs::canonicalize(clone).map_err(|e| format!("{e}, realpath '{clone}'"))?;
     Ok(same_path(&strip_verbatim(path_string(&a)), &strip_verbatim(path_string(&b))))
@@ -1206,6 +1220,7 @@ pub fn sandbox_worktrees(
     let root = real_path(root_path);
     let listed: Vec<SandboxWorktree> = parse_worktrees(porcelain)
         .into_iter()
+        .map(|w| Worktree { dir: git_path(cfg!(windows), &w.dir, root_path), ..w })
         .filter(|w| Path::new(&w.dir).exists())
         .map(|w| SandboxWorktree { real: real_path(&w.dir), dir: w.dir, branch: w.branch })
         .filter(|w| is_inside(&w.real, &root))
@@ -1230,6 +1245,24 @@ mod tests {
         assert_eq!(to_fixed(1.05, 1), "1.1");
         assert_eq!(to_fixed(9.99, 1), "10.0");
         assert_eq!(to_fixed(0.0, 2), "0.00");
+    }
+
+    #[test]
+    fn paths_from_git_in_a_distro_open_through_its_share() {
+        for share in [r"\\wsl$\Ubuntu", r"\\wsl.localhost\Ubuntu"] {
+            let root = format!(r"{share}\home\u\.coc\sandboxes\sb01");
+            assert_eq!(
+                git_path(true, "/home/u/.coc/sandboxes/sb01/app", &root),
+                format!(r"{root}\app")
+            );
+            assert_eq!(git_path(true, "../common", &root), "../common");
+        }
+        let printed = "C:/sandboxes/sb01/app";
+        assert_eq!(git_path(true, printed, r"C:\sandboxes\sb01"), printed);
+        assert_eq!(
+            git_path(false, "/sandboxes/sb01/app", "/sandboxes/sb01"),
+            "/sandboxes/sb01/app"
+        );
     }
 
     #[test]

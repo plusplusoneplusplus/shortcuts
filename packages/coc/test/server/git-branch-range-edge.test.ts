@@ -34,8 +34,8 @@ vi.mock('child_process', function () { return ({
     execSync: (...args: any[]) => mockExecSync(...args),
 }); });
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
         loadRangePatch: async (root: string, base: string, head: string, file: string, options?: { maxLines?: number }) => {

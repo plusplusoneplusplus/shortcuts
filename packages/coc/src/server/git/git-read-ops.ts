@@ -12,9 +12,10 @@
 import { BranchService } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
-import { GitRangeService, WorkingTreeService, loadCommitFiles, loadCommitShowPatch, loadRangePatch, loadWorkingTreePatch } from '@plusplusoneplusplus/forge';
+import { GitRangeService, WorkingTreeService, loadCommitFiles, loadCommitShowPatch, loadRangePatch, loadWorkingTreePatch } from '@plusplusoneplusplus/coc-native';
 import { loadGitHistory } from '@plusplusoneplusplus/coc-native';
-import type { GitRangeBaseMode, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-native';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { DIFF_LINE_LIMIT } from '../routes/api-shared';
 import { badRequest, internalError, notFound, type APIError } from '../errors';
 import { gitCache } from './git-cache';

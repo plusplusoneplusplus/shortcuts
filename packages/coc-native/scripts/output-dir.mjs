@@ -33,3 +33,20 @@ export function publishStaged(stage, root) {
     fs.rmSync(stage, { recursive: true, force: true });
     return moved;
 }
+
+/**
+ * After a staged build: every expected binary must be in the stage (rebuilt) or
+ * already current in `root` (ensure:native had nothing to do for it). Anything
+ * else means the build did not finish its job and nobody may restart on it.
+ */
+export function checkStaged(stage, root, expected) {
+    const staged = [];
+    const current = [];
+    const missing = [];
+    for (const name of expected) {
+        if (fs.existsSync(path.join(stage, name))) staged.push(name);
+        else if (fs.existsSync(path.join(root, name))) current.push(name);
+        else missing.push(name);
+    }
+    return { staged, current, missing };
+}

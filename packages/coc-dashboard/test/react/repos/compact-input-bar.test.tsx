@@ -12,7 +12,7 @@
  */
 /* @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import React, { createRef } from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
@@ -217,18 +217,19 @@ describe('FollowUpInputArea — minimal toolbar width', () => {
         effortTierMap: { high: { model: 'm', reasoningEffort: 'high' } },
     };
 
-    it('moves effort and style into "More actions" below 400px and keeps Stop in the row', () => {
-        toolbarWidthMock.value = 274;
+    it('keeps effort and style usable in "More actions" before a width measurement and keeps Stop in the row', () => {
         render(<FollowUpInputArea {...makeFollowUpProps({ isActiveGeneration: true, onStop: vi.fn(), ...selectors })} />);
         const toolbar = screen.getByTestId('chat-input-toolbar');
-        expect(toolbar.contains(screen.queryByTestId('follow-up-chat-style-selector'))).toBe(false);
-        expect(toolbar.contains(screen.queryByTestId('follow-up-effort-tier-selector'))).toBe(false);
         expect(toolbar.contains(screen.getByTestId('activity-chat-stop-btn'))).toBe(true);
 
         fireEvent.click(screen.getByTestId('chat-toolbar-overflow-btn'));
-        const menu = screen.getByTestId('chat-toolbar-overflow-menu');
-        expect(menu.contains(screen.getByTestId('follow-up-chat-style-selector'))).toBe(true);
-        expect(menu.contains(screen.getByTestId('follow-up-effort-tier-selector'))).toBe(true);
+        const menu = within(screen.getByTestId('chat-toolbar-overflow-menu'));
+        fireEvent.click(menu.getByRole('button', { name: 'Effort tier: High' }));
+        fireEvent.click(screen.getByTestId('effort-tier-option-high'));
+        expect(selectors.onEffortTierChange).toHaveBeenCalledWith('high');
+        fireEvent.click(menu.getByRole('button', { name: 'Style: Default' }));
+        fireEvent.click(screen.getByTestId('chat-style-option-direct'));
+        expect(selectors.onChatStyleChange).toHaveBeenCalledWith('direct');
     });
 
     it('keeps effort and style inline at 500px', () => {

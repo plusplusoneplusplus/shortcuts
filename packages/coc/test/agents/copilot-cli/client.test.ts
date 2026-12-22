@@ -107,6 +107,26 @@ describe('launch and handshake', () => {
         expect(conn.launch.args.join(' ')).not.toContain('gho_fixture');
     });
 
+    it('runs in WSL through the agent\'s command, translates paths, and ends the run when it closes', async () => {
+        const toLinux = (value: any): any => JSON.parse(JSON.stringify(value).replaceAll('C:\\\\x', '/mnt/c/x'));
+        const wsl = {
+            launch: vi.fn((args: string[], env: Record<string, string>) => ({ command: 'wsl.exe', args: ['--exec', ...args], env, runId: 'r' })),
+            toLinux, stop: vi.fn(async () => undefined),
+            mcpServers: () => ({ coc: { command: 'bridge' } }),
+        };
+        const { client, conn } = await started({ wsl: wsl as never, gitHubToken: 'gho_fixture', cwd: tmpdir() });
+        expect(conn.launch.command).toBe('wsl.exe');
+        expect(conn.launch.args[0]).toBe('--exec');
+        expect(conn.launch.cwd).toBeUndefined();
+        expect(conn.launch.env.COPILOT_SDK_AUTH_TOKEN).toBe('gho_fixture');
+        const session = await client.createSession({ workingDirectory: 'C:\\x', skillDirectories: ['C:\\x'], mcpServers: { coc: { type: 'http', url: 'http://127.0.0.1:1/mcp' } } } as never);
+        expect(conn.last('session.create')).toMatchObject({ workingDirectory: '/mnt/c/x', skillDirectories: ['/mnt/c/x'], mcpServers: { coc: { command: 'bridge' } } });
+        await session.send({ prompt: 'see C:\\x', attachments: [{ type: 'file', path: 'C:\\x' }] });
+        expect(conn.last('session.send')).toMatchObject({ prompt: 'see C:\\x', attachments: [{ type: 'file', path: '/mnt/c/x' }] });
+        conn.close('gone');
+        expect(wsl.stop).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects another protocol version and disposes the process', async () => {
         FakeConnection.responder = (method, params) => method === 'connect' ? { protocolVersion: 2 } : defaultResponder(method, params);
         const client = new CopilotCliClient({ command: '/bin/copilot' });

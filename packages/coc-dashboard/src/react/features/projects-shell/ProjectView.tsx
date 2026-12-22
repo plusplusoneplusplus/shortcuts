@@ -492,6 +492,18 @@ export function relayThreadGroup(thread: RelayThreadRef, chats: readonly ShellCh
     return 'working';
 }
 
+/** The current PR state from the same sandbox link used by the Threads list. */
+export function relayThreadPullRequests(thread: RelayThreadRef, links: readonly SandboxThread[]) {
+    const id = thread.chatId ?? linkedChatProcessId(thread.href);
+    const link = (thread.threadId ? links.find(l => l.id === thread.threadId) : undefined)
+        ?? (id ? links.find(l => l.chatId === id || l.sandboxChats.some(c => c.chatId === id)) : undefined);
+    if (!link) return undefined;
+    return link.pullRequests.map(pr => {
+        const state = PR_STATE_NAME[pr.state];
+        return { name: pr.repo, url: pr.url, ...(state ? { state } : {}) };
+    });
+}
+
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
     return chatDisplayTitle(chat) || 'Untitled chat';
 }
@@ -1603,6 +1615,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         },
         questionsFor: thread => groupScope ? threadQuestionsSource(groupScope, thread, chats, sandboxLinks ?? []) : undefined,
         groupFor: thread => relayThreadGroup(thread, chats, sandboxLinks ?? []),
+        pullRequestsFor: thread => relayThreadPullRequests(thread, sandboxLinks ?? []),
     } : null;
     // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
     // narrow Threads list row) opens that thread's full page instead.

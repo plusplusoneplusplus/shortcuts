@@ -281,7 +281,7 @@ mod wsl {
     }
 
     fn in_distro(rest: &[&str]) -> Vec<String> {
-        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--"]
+        ["-d", "Ubuntu", "--cd", "/home/tester/repo", "--exec"]
             .iter()
             .chain(rest)
             .map(|s| (*s).to_owned())
@@ -298,11 +298,14 @@ mod wsl {
         let calls = recorder.calls.lock().unwrap();
         assert_eq!(calls[0].program, WSL_EXE);
         assert!(calls[0].repo_root.is_none());
+        assert_eq!(calls[0].argv, in_distro(&["git", "checkout", "main"]));
         assert_eq!(
-            calls[0].argv,
-            in_distro(&["env", "GIT_TERMINAL_PROMPT=0", "git", "checkout", "main"])
+            calls[0].options.env,
+            vec![
+                ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+                ("WSLENV".into(), "GIT_TERMINAL_PROMPT".into())
+            ]
         );
-        assert_eq!(calls[0].options.env, vec![("GIT_TERMINAL_PROMPT".into(), "0".into())]);
         assert_eq!(calls[0].options.timeout_ms, 30_000);
         assert_eq!(calls[0].options.max_buffer_bytes, 1024 * 1024);
     }
@@ -319,27 +322,11 @@ mod wsl {
         assert_eq!(call(&recorder, vec![], "fetchCurrentBranch", "{}"), r#"{"success":true}"#);
         assert_eq!(
             recorder.argv(1),
-            in_distro(&[
-                "env",
-                "GIT_TERMINAL_PROMPT=0",
-                "git",
-                "config",
-                "--get-all",
-                "branch.feature/local.remote"
-            ])
+            in_distro(&["git", "config", "--get-all", "branch.feature/local.remote"])
         );
         assert_eq!(
             recorder.argv(4),
-            in_distro(&[
-                "env",
-                "GIT_TERMINAL_PROMPT=0",
-                "git",
-                "fetch",
-                "--no-tags",
-                "--",
-                "upstream",
-                "refs/heads/release/2.0"
-            ])
+            in_distro(&["git", "fetch", "--no-tags", "--", "upstream", "refs/heads/release/2.0"])
         );
         assert_eq!(recorder.calls.lock().unwrap()[4].options.timeout_ms, 600_000);
     }
@@ -350,16 +337,11 @@ mod wsl {
         let network = vec![("GIT_CONFIG_COUNT".to_owned(), "1".to_owned())];
         let input = r#"{"remote":"\\\\wsl$\\Ubuntu\\home\\tester\\other"}"#;
         assert_eq!(call(&recorder, network, "fetch", input), r#"{"success":true}"#);
-        assert_eq!(
-            recorder.argv(0),
-            in_distro(&[
-                "env",
-                "GIT_TERMINAL_PROMPT=0",
-                "GIT_CONFIG_COUNT=1",
-                "git",
-                "fetch",
-                "/home/tester/other"
-            ])
+        assert_eq!(recorder.argv(0), in_distro(&["git", "fetch", "/home/tester/other"]));
+        let env = &recorder.calls.lock().unwrap()[0].options.env;
+        assert!(env.contains(&("GIT_CONFIG_COUNT".to_owned(), "1".to_owned())));
+        assert!(
+            env.contains(&("WSLENV".to_owned(), "GIT_TERMINAL_PROMPT:GIT_CONFIG_COUNT".to_owned()))
         );
     }
 
@@ -382,10 +364,7 @@ mod wsl {
             "getLocalBranchesPaginated",
             r#"{"options":{"limit":2,"offset":1,"searchPattern":"a.i"}}"#,
         );
-        assert_eq!(
-            recorder.argv(0),
-            in_distro(&["env", "GIT_TERMINAL_PROMPT=0", "git", "branch", "--list"])
-        );
+        assert_eq!(recorder.argv(0), in_distro(&["git", "branch", "--list"]));
         assert_eq!(
             recorder.argv(1),
             in_distro(&[

@@ -1,5 +1,5 @@
 /**
- * Forge: queue and process stores, Git, diff, and map-reduce.
+ * Forge: queue and process stores, and map-reduce.
  * Agent SDK, workflow and memory APIs are imported from their own packages.
  */
 
@@ -170,13 +170,8 @@ export * from './queue';
 // Git
 // ============================================================================
 
-export * from './git';
-
-// ============================================================================
-// Diff (Unified Diff Provider)
-// ============================================================================
-
-export * from './diff';
+// Git services live in coc-native; this routes their log lines here.
+import './git-logger';
 
 // ============================================================================
 // Editor Abstractions

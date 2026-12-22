@@ -22,6 +22,8 @@ describe('SandboxManager prewarming', () => {
     let work: string;
     let records: Map<string, SandboxInfo>;
     let prewarm: boolean;
+    let location: string | undefined;
+    let prepareLocation: () => Promise<void>;
     let setups: Array<{ command: string; cwd: string }>;
     let now: string;
     let manager: SandboxManager;
@@ -48,6 +50,8 @@ describe('SandboxManager prewarming', () => {
         commit('README.md', 'hello');
         records = new Map();
         prewarm = true;
+        location = undefined;
+        prepareLocation = async () => undefined;
         setups = [];
         now = '2026-12-01T00:00:00.000Z';
         const runner: SandboxGitRunner = async (args, cwd) =>
@@ -64,6 +68,8 @@ describe('SandboxManager prewarming', () => {
             git: runner,
             now: () => now,
             prewarm: () => prewarm,
+            location: () => location,
+            prepareLocation: () => prepareLocation(),
             runSetup: async (command, cwd) => {
                 setups.push({ command, cwd });
                 // Stands in for installing dependencies: an ignored folder.
@@ -158,6 +164,42 @@ describe('SandboxManager prewarming', () => {
         expect(fs.readdirSync(path.join(manager.sandboxesDir, 'warm'))).toEqual([]);
         const next = await ready('Next');
         expect(next.startup?.steps.map(step => step.step)).toContain('worktree');
+    });
+
+    it('keeps looking after the old location when the setting moves new sandboxes elsewhere', async () => {
+        const first = await ready('First');
+        await manager.waitForWarm();
+        const old = manager.sandboxesDir;
+        expect(spareFolders()).toHaveLength(1);
+
+        location = path.join(tmp, 'elsewhere');
+        await manager.prewarm();
+        await manager.waitForWarm();
+        // Its spare can no longer be used, and the sandbox itself stays and still works.
+        expect(fs.readdirSync(path.join(old, 'warm'))).toEqual([]);
+        expect(fs.existsSync(first.repos[0].path)).toBe(true);
+        const second = await ready('Second');
+        expect(second.rootPath).toBe(path.join(location, second.id));
+
+        await manager.release(first.id);
+        await manager.settleDeletes();
+        await manager.recover();
+        expect(manager.get(second.id)?.status).toBe('ready');
+        expect(fs.existsSync(first.rootPath)).toBe(false);
+    });
+
+    it('refuses with the reason when the location is not usable, and only for new work', async () => {
+        const first = await ready('First');
+        prepareLocation = async () => { throw new Error('Install Git in WSL'); };
+        const refused = { status: 503, message: 'Install Git in WSL' };
+        await expect(manager.acquire({ repos: [{ url: URL_APP }], title: 'Second' })).rejects.toMatchObject(refused);
+        await expect(manager.capabilities()).rejects.toMatchObject(refused);
+        await expect(manager.status(true)).rejects.toMatchObject(refused);
+        await manager.prewarm();
+        await manager.recover();
+        await manager.release(first.id);
+        await manager.settleDeletes();
+        expect(fs.existsSync(first.rootPath)).toBe(false);
     });
 
     it('drops a spare once no sandbox used its repo within the cache window, and a half-made one', async () => {

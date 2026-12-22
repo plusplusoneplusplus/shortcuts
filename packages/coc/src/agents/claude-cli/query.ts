@@ -16,6 +16,7 @@
 import { existsSync } from 'fs';
 import { ClaudeCliConnection, type ClaudeCliMessage } from '@plusplusoneplusplus/coc-native';
 import { claudeProcessEnv } from './base-url';
+import type { WslAgent } from '../wsl/wsl-agent';
 
 /** The SDK release whose wire behaviour this client follows (and whose CLI binary it runs). */
 export const CLAUDE_AGENT_SDK_VERSION = '0.3.327';
@@ -106,6 +107,8 @@ export interface ClaudeQueryOptions {
         persistSession?: boolean;
         /** The CLI's whole environment; omitted: this process's. */
         env?: Record<string, string | undefined>;
+        /** Runs the CLI in a WSL distribution; paths in the other options are this computer's. */
+        wsl?: WslAgent;
     };
 }
 
@@ -227,6 +230,17 @@ export function buildClaudeCliArgs(options: NonNullable<ClaudeQueryOptions['opti
     return args;
 }
 
+/** `options` with this computer's paths as the CLI in WSL opens them. */
+function wslOptions(options: NonNullable<ClaudeQueryOptions['options']>, wsl: WslAgent): NonNullable<ClaudeQueryOptions['options']> {
+    return {
+        ...options,
+        ...(options.additionalDirectories ? { additionalDirectories: wsl.toLinux(options.additionalDirectories) } : {}),
+        ...(options.plugins ? { plugins: wsl.toLinux(options.plugins) } : {}),
+        ...(options.settings ? { settings: wsl.toLinux(options.settings) } : {}),
+        ...(options.mcpServers ? { mcpServers: wsl.mcpServers(options.mcpServers) } : {}),
+    };
+}
+
 /** Flag-level settings with the sandbox option folded in, like the SDK does. */
 function mergeSandbox(
     settings: Record<string, unknown> | undefined,
@@ -281,6 +295,7 @@ function isCleanExit(reason: string): boolean {
 
 class CliQuery implements ClaudeQuery {
     private readonly abortController: AbortController;
+    private readonly wsl: WslAgent | undefined;
     private cli: ClaudeCliConnection | undefined;
     private readonly hookCallbacks = new Map<string, ClaudeHookCallback>();
     private readonly initialization: Promise<Record<string, unknown>>;
@@ -306,6 +321,7 @@ class CliQuery implements ClaudeQuery {
 
     constructor(params: ClaudeQueryOptions) {
         const options = params.options ?? {};
+        this.wsl = options.wsl;
         this.abortController = params.abortController ?? new AbortController();
         this.bidirectional = !!options.canUseTool || Object.keys(options.hooks ?? {}).length > 0;
         this.exited = new Promise(resolve => (this.markExited = resolve));
@@ -313,18 +329,20 @@ class CliQuery implements ClaudeQuery {
         let initializeResult: Promise<Record<string, unknown>>;
         try {
             const command = options.pathToClaudeCodeExecutable ?? resolveClaudeCodeBinary();
-            if (!command) {
+            if (!command && !this.wsl) {
                 throw new Error(
                     `Native CLI binary for ${process.platform}-${process.arch} not found. Reinstall ${CLAUDE_AGENT_SDK_PACKAGE} ` +
                         'without --omit=optional, or set options.pathToClaudeCodeExecutable.',
                 );
             }
             if (this.abortController.signal.aborted) throw abortError();
-            const cli = new ClaudeCliConnection({
-                command,
+            const env = buildClaudeCliEnv(options.env);
+            const launch = this.wsl?.launch(buildClaudeCliArgs(wslOptions(options, this.wsl)), env);
+            const cli = new ClaudeCliConnection(launch ? { command: launch.command, args: launch.args, env: launch.env } : {
+                command: command!,
                 args: buildClaudeCliArgs(options),
                 ...(options.cwd ? { cwd: options.cwd } : {}),
-                env: buildClaudeCliEnv(options.env),
+                env,
             });
             this.cli = cli;
             try {
@@ -428,6 +446,7 @@ class CliQuery implements ClaudeQuery {
         this.releaseRunEndWaiters();
         this.fail(abortError());
         this.cli?.dispose();
+        void this.wsl?.stop();
     };
 
     private push(message: Record<string, unknown>): void {

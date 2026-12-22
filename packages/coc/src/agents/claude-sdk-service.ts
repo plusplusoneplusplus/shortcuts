@@ -25,6 +25,7 @@
  * the native auth SDK; refresh secrets and credential persistence stay in Rust.
  */
 
+import { prepareWslAgent, type WslAgent } from './wsl/wsl-agent';
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import {
     ClaudeForkStore,
@@ -942,6 +943,14 @@ export class ClaudeSDKService implements ISDKService {
             return { success: false, error: avail.error };
         }
 
+        let wsl: WslAgent | undefined;
+        try {
+            wsl = await prepareWslAgent(CLAUDE_PROVIDER, options.workingDirectory);
+        } catch (error) {
+            return { success: false, error: error instanceof Error ? error.message : String(error), sessionId: options.sessionId };
+        }
+        if (wsl) options = wsl.withNote(options);
+
         const queryFn = this.queryFn!;
         const sessionId = options.sessionId ?? crypto.randomUUID();
         let currentSessionId = sessionId;
@@ -1003,9 +1012,17 @@ export class ClaudeSDKService implements ISDKService {
             model: options.model,
             reasoningEffort: options.reasoningEffort,
             mode: options.mode,
-            workingDirectory: options.workingDirectory,
-            additionalDirectories: options.additionalDirectories,
-            readOnlyDirectories: options.readOnlyDirectories,
+            // The permission rules and write sandbox name folders as the CLI sees them.
+            ...(wsl ? {
+                workingDirectory: wsl.toLinux(options.workingDirectory),
+                additionalDirectories: wsl.toLinux(options.additionalDirectories),
+                readOnlyDirectories: wsl.toLinux(options.readOnlyDirectories),
+                homeDir: wsl.hostHome, tempDir: '/tmp', platform: 'linux' as const,
+            } : {
+                workingDirectory: options.workingDirectory,
+                additionalDirectories: options.additionalDirectories,
+                readOnlyDirectories: options.readOnlyDirectories,
+            }),
             excludedTools: options.excludedTools,
             toolNames: options.tools?.map(tool => tool.name),
             systemMessage: options.systemMessage?.content,
@@ -1218,6 +1235,7 @@ export class ClaudeSDKService implements ISDKService {
                         if (abortController.signal.aborted) onTurnAbort();
                     },
                     ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
+                    ...(wsl ? { wsl } : {}),
                     ...(options.workingDirectory ? { cwd: options.workingDirectory } : {}),
                     additionalDirectories: plan.additionalDirectories,
                     ...(plan.sandbox ? {
@@ -2192,11 +2210,13 @@ export class ClaudeSDKService implements ISDKService {
         // native binary yields an unspawnable `app.asar` path; pass the unpacked
         // path explicitly (mirrors the send path).
         const claudeExecutable = this.resolveClaudeExecutablePath();
+        const wsl = await prepareWslAgent(CLAUDE_PROVIDER, options.workingDirectory);
         const handle = queryFn({
             prompt: inputGate.stream(),
             abortController,
             options: {
                 ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
+                ...(wsl ? { wsl } : {}),
                 // Run in the chat's folder, as its turns do: the CLI keys the
                 // transcript (and a pending fork's new one) by cwd and loads
                 // that folder's CLAUDE.md/AGENTS.md.

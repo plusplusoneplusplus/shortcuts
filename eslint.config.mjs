@@ -4,7 +4,6 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 // Files that were converted to non-blocking request-path handling. Synchronous
 // I/O regressions in them are blocked by the rules below.
 const NON_BLOCKING_REQUEST_IO_FILES = [
-    'packages/forge/src/git/git-log-service.ts',
     'packages/coc/src/server/repos/tree-service.ts',
     'packages/coc/src/server/core/api-handler.ts',
     'packages/coc/src/server/workspaces/server-fs.ts',

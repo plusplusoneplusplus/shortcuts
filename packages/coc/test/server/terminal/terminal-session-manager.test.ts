@@ -152,7 +152,7 @@ describe('TerminalSessionManager', () => {
 
                 expect(mockSpawn).toHaveBeenCalledWith(
                     'C:\\Windows\\System32\\wsl.exe',
-                    ['-d', 'Ubuntu', '--cd', '/home/user/project', '--', 'bash', '--login'],
+                    ['-d', 'Ubuntu', '--cd', '/home/user/project', '--exec', 'bash', '--login'],
                     expect.objectContaining({ cwd: rootPath }),
                 );
             } finally {
@@ -174,7 +174,7 @@ describe('TerminalSessionManager', () => {
 
                 expect(mockSpawn).toHaveBeenCalledWith(
                     'Z:\\DefinitelyMissingSystemRoot\\System32\\wsl.exe',
-                    ['--cd', '/home/user/project', '--', 'bash', '--login'],
+                    ['--cd', '/home/user/project', '--exec', 'bash', '--login'],
                     expect.objectContaining({ cwd: '/home/user/project' }),
                 );
             } finally {

@@ -712,6 +712,8 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.maxBusy': 'sandboxes',
         'sandboxes.minFreeMemoryGb': 'sandboxes',
     'sandboxes.prewarm': 'sandboxes',
+        'sandboxes.wslEnabled': 'sandboxes',
+        'sandboxes.wslDistro': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.sounds': 'voice',

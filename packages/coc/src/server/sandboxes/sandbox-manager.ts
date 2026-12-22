@@ -30,6 +30,9 @@
  * its own branch; the setup command runs again only when the commit moved.
  * A fresh spare is then warmed in the background.
  *
+ * The location can be a folder in a WSL distribution (its `\\wsl$` path): Git,
+ * setup commands, copies and deletes then run inside it (`sandbox-wsl.ts`).
+ *
  * The manager knows nothing about chats. The host supplies three things: a
  * record store, an activity source (is a chat running, when was the last one)
  * and hooks that run when a sandbox becomes ready or is removed (CoC uses them
@@ -55,13 +58,15 @@ import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, S
 import {
     isPullRequestSettled, nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBaseRefCandidates, sandboxBuildWorktreeBranch,
     sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCommonDirIsClone, sandboxCopyCandidates,
-    sandboxCopyErrorMessage, sandboxDiskFreeBytes, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle, sandboxIsInside,
+    sandboxCopyErrorMessage, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle, sandboxIsInside,
     sandboxLifecycleRoute, sandboxListClones, sandboxMaxCopied, sandboxParkedExpired, sandboxParseRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxPrepareRoot,
     sandboxPrewarmPlan, sandboxReadSpare, sandboxRealPath, sandboxRecordTitle, sandboxReleaseAction, sandboxRepoKeyOf, sandboxReusableWarmSetup, sandboxSameRepoUrl,
     sandboxSetupOutcome, sandboxSpareCandidates, sandboxSpareRoot, sandboxStatusSummary, sandboxTrashEntries, sandboxWantsAuthHeader, sandboxWarmStatePath,
     sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork, sandboxWorktrees, sandboxWriteSpare,
 } from '@plusplusoneplusplus/coc-native';
 import type { ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
+import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
+import { wslFolder } from '../../agents';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -133,6 +138,8 @@ export interface SandboxManagerOptions {
     machine?: () => MachineLoad;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
+    /** Runs before the location is used, and may find it out; a throw says why no sandbox can be made there now. */
+    prepareLocation?: () => Promise<void>;
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
@@ -218,7 +225,7 @@ const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 const TRASH_DIR = '.trash';
 const POST_MOVE_ERROR = 'The sandbox folder was moved and its branches kept, but cleanup failed: ';
 
-const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => new Promise(resolve => {
+const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
     let output = '';
     const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
     const child = spawn(command, [], { shell: true, cwd, env: env ? { ...process.env, ...env } : process.env, windowsHide: true });
@@ -294,8 +301,31 @@ export class SandboxManager {
         return resolveSandboxLocation(this.options.dataDir, this.options.location?.());
     }
 
+    /** Find out the location, or refuse with the reason there is none. */
+    private async prepareLocation(): Promise<void> {
+        try {
+            await this.options.prepareLocation?.();
+        } catch (error) {
+            throw new SandboxError(503, error instanceof Error ? error.message : String(error));
+        }
+    }
+
+    /**
+     * Every location that may hold sandboxes, clones or trash: the current one
+     * and those of sandboxes used not long ago, since the setting can change.
+     */
+    private locations(): string[] {
+        const keepMs = 2 * (this.options.cacheDays ?? 30) * 24 * 60 * 60 * 1000;
+        const since = Date.parse(this.now()) - keepMs;
+        const used = this.options.records.list()
+            .filter(record => record.status !== 'removed' || Date.parse(record.updatedAt) >= since)
+            .map(record => path.dirname(record.rootPath));
+        return [...new Set([this.sandboxesDir, ...used])];
+    }
+
     /** Limits and disk state; the host adds whether hosting is on. */
     async capabilities(): Promise<Omit<SandboxCapabilities, 'enabled'>> {
+        await this.prepareLocation();
         const location = this.sandboxesDir;
         const freeBytes = await this.freeBytes(location);
         return {
@@ -314,6 +344,7 @@ export class SandboxManager {
      * host's hosting switch.
      */
     async status(enabled: boolean): Promise<SandboxManagerStatus> {
+        await this.prepareLocation();
         const location = this.sandboxesDir;
         const freeBytes = await this.freeBytes(location);
         const minFreeBytes = this.minFreeBytes();
@@ -366,6 +397,7 @@ export class SandboxManager {
 
     /** Validate, record and start preparing a sandbox. Resolves once the record exists. */
     async acquire(request: CreateSandboxRequest, options: AcquireOptions = {}): Promise<SandboxInfo> {
+        await this.prepareLocation();
         const requestId = parseRequestId(request?.requestId);
         if (requestId) {
             const since = Date.parse(this.now()) - REQUEST_ID_WINDOW_MS;
@@ -765,8 +797,11 @@ export class SandboxManager {
                 // A chat started meanwhile, or Git refused: try again next sweep.
             }
         }
-        await this.collectCache().catch(() => undefined);
-        await this.collectTrash();
+        await this.prepareLocation().catch(() => undefined);
+        for (const location of this.locations()) {
+            await this.collectCache(location).catch(() => undefined);
+            this.collectTrash(location);
+        }
         return released;
     }
 
@@ -778,18 +813,21 @@ export class SandboxManager {
     async recover(): Promise<void> {
         for (const record of this.list()) {
             if (record.status !== 'preparing' || this.pending.has(record.id)) {continue;}
-            await fs.promises.rm(record.rootPath, { recursive: true, force: true }).catch(() => undefined);
+            await removeTree(record.rootPath).catch(() => undefined);
             this.save({ ...record, status: 'failed', error: 'Preparing was interrupted by a server restart', updatedAt: this.now() });
         }
-        for (const clone of await sandboxListClones(path.join(this.sandboxesDir, 'repos'))) {
-            await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
+        await this.prepareLocation().catch(() => undefined);
+        for (const location of this.locations()) {
+            for (const clone of await sandboxListClones(path.join(location, 'repos'))) {
+                await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
+            }
+            this.collectTrash(location);
         }
-        await this.collectTrash();
     }
 
-    private async collectTrash(): Promise<void> {
+    private collectTrash(location: string): void {
         // Only retry named sandbox trash, never an entire shared location.
-        for (const entry of sandboxTrashEntries(this.sandboxesDir)) {this.deleteTrash(entry.id, entry.path);}
+        for (const entry of sandboxTrashEntries(location)) {this.deleteTrash(entry.id, entry.path);}
     }
 
     async isDirty(repo: SandboxRepo): Promise<boolean> {
@@ -895,6 +933,12 @@ export class SandboxManager {
         return sandboxGitAuthEnv(parsed, header);
     }
 
+    /** {@link networkEnv} for Git at `location`, where a WSL one also gets this computer's Git sign-ins. */
+    private async networkEnvAt(location: string, parsed: ParsedRepoUrl): Promise<Record<string, string> | undefined> {
+        const env = await this.networkEnv(parsed);
+        return wslFolder(location) ? withWslCredentialHelper(env) : env;
+    }
+
     /**
      * Take a sandbox folder away without waiting for a big delete: it is moved
      * into `<location>/.trash` (one rename), its worktrees are pruned from the
@@ -917,7 +961,7 @@ export class SandboxManager {
 
     private deleteTrash(id: string, trash: string): void {
         const prefix = `Sandbox trash cleanup failed at "${trash}": `;
-        const deleting = fs.promises.rm(trash, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).then(() =>
+        const deleting = removeTree(trash).then(() =>
             this.withSandboxLock(id, async () => {
                 const latest = this.get(id);
                 if (latest?.error?.startsWith(prefix)) {
@@ -1012,12 +1056,11 @@ export class SandboxManager {
      * Remove shared clones that no sandbox (parked ones included) uses and
      * that were last used more than `cacheDays` ago.
      */
-    private async collectCache(): Promise<void> {
-        const location = this.sandboxesDir;
+    private async collectCache(location: string): Promise<void> {
         const drop = await sandboxCacheToDrop(location, this.options.records.list().map(upkeepRecord), [...this.cloneLocks.keys()], this.now(), this.options.cacheDays);
         for (const clone of drop) {
             if (this.cloneLocks.has(clone)) {continue;}
-            await this.withCloneLock(clone, () => fs.promises.rm(clone, { recursive: true, force: true }));
+            await this.withCloneLock(clone, () => removeTree(clone));
         }
     }
 
@@ -1030,7 +1073,7 @@ export class SandboxManager {
     }
 
     private freeBytes(dir: string): Promise<number | undefined> {
-        return (this.options.freeBytes ?? sandboxDiskFreeBytes)(dir).catch(() => undefined);
+        return (this.options.freeBytes ?? diskFreeBytes)(dir).catch(() => undefined);
     }
 
     /** Refuse when the server, or any of the repos (URLs), already has its maximum number of sandboxes. */
@@ -1129,8 +1172,14 @@ export class SandboxManager {
      * Spares are made only when a prepare slot is free; the next call retries.
      */
     async prewarm(): Promise<void> {
-        const location = this.sandboxesDir;
         const enabled = this.options.prewarm?.() === true;
+        await this.prepareLocation().catch(() => undefined);
+        const current = this.sandboxesDir;
+        // New sandboxes only go to the current location, so spares elsewhere go.
+        for (const location of this.locations()) {await this.prewarmAt(location, enabled && location === current);}
+    }
+
+    private async prewarmAt(location: string, enabled: boolean): Promise<void> {
         const records = this.options.records.list();
         const plan = await sandboxPrewarmPlan(location, enabled, records.map(upkeepRecord), [...this.warming.keys()], this.now(), this.options.cacheDays);
         for (const { file, spare } of plan.drop) {
@@ -1241,7 +1290,7 @@ export class SandboxManager {
             return true;
         } catch {
             await this.withCloneLock(clone, async () => {
-                await fs.promises.rm(target, { recursive: true, force: true });
+                await removeTree(target);
                 await this.git(['worktree', 'prune'], clone).catch(() => undefined);
             }).catch(() => undefined);
             return false;
@@ -1255,7 +1304,7 @@ export class SandboxManager {
         const root = sandboxSpareRoot(location, spare);
         if (!root) {return;}
         const clone = tryClonePath(location, spare.url);
-        await fs.promises.rm(root, { recursive: true, force: true });
+        await removeTree(root);
         if (clone && fs.existsSync(clone)) {await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);}
     }
 
@@ -1285,7 +1334,7 @@ export class SandboxManager {
      */
     private async initSubmodules(clone: string, checkout: string, parsed: ParsedRepoUrl): Promise<UpdateSubmodulesResult> {
         if (!fs.existsSync(path.join(checkout, '.gitmodules'))) {return { ran: false };}
-        const env = await this.networkEnv(parsed).catch(() => undefined);
+        const env = await this.networkEnvAt(clone, parsed).catch(() => undefined);
         const run: WorktreeGitRunner = (args, cwd, opts) => this.git(args, cwd, {
             network: true, ...(opts?.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(env ? { env } : {}),
         });
@@ -1335,7 +1384,7 @@ export class SandboxManager {
             const dest = path.join(target, rel);
             if (fs.existsSync(dest)) {continue;}
             await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-            await fs.promises.cp(path.join(source.from, rel), dest, { recursive: true, errorOnExist: false, force: false });
+            await copyTree(path.join(source.from, rel), dest);
             copied.push(rel);
             if (copied.length >= max) {break;}
         }
@@ -1346,17 +1395,18 @@ export class SandboxManager {
     private async ensureClone(location: string, parsed: ParsedRepoUrl): Promise<string> {
         const clone = sandboxClonePath(location, parsed.url);
         await this.withCloneLock(clone, async () => {
-            const env = await this.networkEnv(parsed);
+            const env = await this.networkEnvAt(location, parsed);
             if (fs.existsSync(path.join(clone, 'HEAD'))) {
                 await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
                 return;
             }
-            await fs.promises.rm(clone, { recursive: true, force: true });
+            await removeTree(clone);
             await fs.promises.mkdir(path.dirname(clone), { recursive: true });
-            await this.git(['clone', '--quiet', '--bare', '--', parsed.url, clone], path.dirname(clone), { network: true, ...(env ? { env } : {}) });
+            await this.git(['clone', '--quiet', '--bare', '--', parsed.url, worktreeExecutionPath(path.dirname(clone), clone)], path.dirname(clone), { network: true, ...(env ? { env } : {}) });
             // A bare clone maps branches onto local branches; track them as
             // remote-tracking refs instead so fetches never touch sandbox branches.
             await this.git(['config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], clone);
+            if (wslFolder(clone)) {await configureWslClone(clone, this.git);}
             await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${sandboxRepoKeyOf(parsed)}\n`);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
         });

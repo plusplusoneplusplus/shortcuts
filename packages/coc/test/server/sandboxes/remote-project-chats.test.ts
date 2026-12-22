@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { PullRequestSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -25,7 +27,7 @@ import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
-import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
+import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
@@ -36,6 +38,7 @@ import { DocumentCollection } from '../../../src/server/storage/document-collect
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
+import { resolveRequestedThreads, ThreadResolveRequests } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 
 function git(cwd: string, ...args: string[]): string {
@@ -942,6 +945,7 @@ describe('remote project chats', () => {
         const ORCHESTRATOR = 'queue_orchestrator';
 
         let readPrState: ((url: string) => Promise<'open' | 'draft' | 'merged' | 'closed'>) | undefined;
+        let reportNow: (() => Date) | undefined;
 
         function createReporting(fetchImpl: typeof fetch = remoteFetch) {
             return new RemoteProjectChats({
@@ -954,6 +958,7 @@ describe('remote project chats', () => {
                 reportRun,
                 fetchImpl,
                 ...(readPrState ? { pullRequestState: readPrState } : {}),
+                ...(reportNow ? { now: reportNow } : {}),
             });
         }
 
@@ -969,6 +974,7 @@ describe('remote project chats', () => {
 
         beforeEach(() => {
             readPrState = undefined;
+            reportNow = undefined;
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
             reporting = createReporting();
         });
@@ -992,6 +998,50 @@ describe('remote project chats', () => {
             else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('delivers a held completed result once after the thread resolves and its parent becomes idle', async () => {
+            await localStore.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'running', startTime: new Date(),
+                promptPreview: '', workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat' } } as any);
+            let busy = true;
+            const deliverOnce = vi.fn(async () => ({ path: 'enqueued' as const, turnIndex: 0, pasteExternalized: false, events: [] }));
+            const restart = () => {
+                const reporter = createThreadRunReporter({
+                    store: localStore, delivery: { deliverOnce, deliverNoticeOnce: vi.fn() },
+                    batching: () => DEFAULT_THREAD_RESULT_BATCHING,
+                    activeTask: () => busy ? { status: 'running' } : undefined,
+                });
+                return new RemoteProjectChats({
+                    dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+                    reportRun: reporter, endReportPass: running => reporter.endPass(running),
+                    fetchImpl: remoteFetch,
+                    remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url,
+                        effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+                });
+            };
+            reporting = restart();
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Final result.', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            expect(deliverOnce).not.toHaveBeenCalled();
+
+            const proc = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
+                threadResolution: { resolved: true, at: new Date().toISOString() } } } as any);
+            await reporting.report();
+            expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).toBe('stopped');
+            expect(deliverOnce).not.toHaveBeenCalled();
+            expect(reporting.hasWatched()).toBe(true);
+
+            reporting = restart();
+            busy = false;
+            await reporting.report();
+            expect(deliverOnce).toHaveBeenCalledOnce();
+            expect(deliverOnce).toHaveBeenCalledWith(groupId, ORCHESTRATOR, expect.any(String),
+                expect.objectContaining({ content: expect.stringContaining('Final result.') }));
+            await reporting.report();
+            expect(deliverOnce).toHaveBeenCalledOnce();
+            expect(reporting.hasWatched()).toBe(false);
+        });
 
         it('retains omission diagnostics across restart and includes them alongside the actual run error', async () => {
             const root = projectFilesRoot(localData, groupId);
@@ -1267,6 +1317,33 @@ describe('remote project chats', () => {
                 });
             });
 
+            it('retries a PR event after a transient delivery error and acknowledges it only after delivery', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                reportRun.mockRejectedValueOnce(new Error('temporary queue failure'));
+
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({
+                    outcome: 'running', key: `pr:${PR}@merged`, summary: expect.stringContaining('merged'),
+                });
+                const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+                expect(links.get(groupId, created.id)).toMatchObject({
+                    reportPullRequests: [{ url: PR, state: 'open' }],
+                    reportRetry: { key: `pr:${PR}@merged`, attempts: 1 },
+                });
+
+                reporting = createReporting();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(3);
+                expect(reportRun.mock.calls[2][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(3);
+            });
+
             it('tells the parent chat a PR merged when its thread resolves on that merge, then stops watching', async () => {
                 const { created, sandbox } = await runningThread();
                 prState = 'open';
@@ -1280,6 +1357,139 @@ describe('remote project chats', () => {
                 expect(reportRun).toHaveBeenCalledTimes(2);
                 expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
                 expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
+            });
+
+            it('delivers a merged PR after a busy parent and thread resolution, then stops watching', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+
+                await hostStore.updateProcess('queue_task-1', { status: 'running' });
+                prState = 'merged';
+                let mergeAttempts = 0;
+                reportRun.mockImplementation(async report => {
+                    if (report.key !== `pr:${PR}@merged`) {return { state: 'reported' as const };}
+                    mergeAttempts++;
+                    if (mergeAttempts === 1) {return { state: 'wait' as const, reason: 'The parent chat is busy.' };}
+                    if (mergeAttempts === 2) {throw new Error('Temporary queue failure.');}
+                    return { state: 'reported' as const };
+                });
+                await reporting.report();
+                expect(reportRun.mock.calls.at(-1)?.[0]).toMatchObject({ key: `pr:${PR}@merged` });
+
+                resolvedAt = '2026-12-14T02:00:00.000Z';
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+                const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+                expect(links.get(groupId, created.id)).toMatchObject({
+                    reportPullRequests: [{ url: PR, state: 'open' }],
+                    reportRetry: { key: `pr:${PR}@merged`, attempts: 1 },
+                });
+
+                reporting = createReporting();
+                await reporting.report();
+                const mergedEvents = reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`);
+                expect(mergedEvents).toHaveLength(3);
+                expect(mergedEvents[2][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                await reporting.report();
+                expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`)).toHaveLength(3);
+            });
+
+            it('waits for the listing to catch up when a fresh merge resolves the thread', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+
+                const now = Date.now();
+                ThreadResolveRequests.of(hostStore)!.request('queue_task-1', new Date(now - 60_000).toISOString());
+                const freshPrs = vi.fn(async () => [create(PullRequestSchema, { url: PR, number: 12, state: PullRequestState.MERGED })]);
+                expect(await resolveRequestedThreads({ store: hostStore, pullRequests: freshPrs, now: () => now })).toBe(1);
+                expect(freshPrs).toHaveBeenCalledWith('queue_task-1');
+                // The independent sandbox listing has not observed the merge yet.
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+
+                reporting = createReporting();
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+            });
+
+            it('stops watching five minutes after resolution if the reported PR stays open', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                const at = Date.now();
+                resolvedAt = new Date(at).toISOString();
+                reportNow = () => new Date(at + 5 * 60_000 - 1);
+                reporting = createReporting();
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+                expect(reportRun).toHaveBeenCalledOnce();
+
+                reportNow = () => new Date(at + 5 * 60_000);
+                reporting = createReporting();
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+            });
+
+            it('does not report a new open PR when a user resolves the thread by hand', async () => {
+                const { created, sandbox } = await runningThread();
+                await finishRun(sandbox.workspaceId, 'Done.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+
+                prState = 'open';
+                resolvedAt = '2026-12-14T02:00:00.000Z';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+            });
+
+            it('caps retries for a merge event before stopping a resolved thread', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                resolvedAt = '2026-12-14T02:00:00.000Z';
+                reportRun.mockImplementation(async report => report.key === `pr:${PR}@merged`
+                    ? { state: 'retry' as const, reason: 'Queue unavailable.' }
+                    : { state: 'reported' as const });
+
+                for (let attempt = 0; attempt < 29; attempt++) await reporting.report();
+                expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`)).toHaveLength(29);
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+
+                await reporting.report();
+                expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`)).toHaveLength(30);
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.pullRequests).toEqual([
+                    expect.objectContaining({ url: PR, state: 'merged' }),
+                ]);
+                await reporting.report();
+                expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`)).toHaveLength(30);
             });
 
             it('watches a resolved thread again once its parent chat sends a follow-up, and reports the new run', async () => {

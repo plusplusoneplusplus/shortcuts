@@ -128,6 +128,11 @@ type Outcome = Result<Arc<PatchResult>, PatchStoreError>;
 pub struct PatchCancellation(Arc<AtomicBool>);
 
 impl PatchCancellation {
+    /// A cancellation driven by an existing flag (a caller's abort signal).
+    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
+        Self(flag)
+    }
+
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Release);
     }
@@ -203,6 +208,14 @@ pub struct PatchTransport {
     generation: u64,
     cancellation: Arc<AtomicBool>,
     pub request_cancellation: PatchCancellation,
+}
+
+impl PatchTransport {
+    /// Flags that stop external I/O for this ticket: the request's own
+    /// cancellation and the store's refresh/disposal of its generation.
+    pub fn stop_flags(&self) -> Vec<Arc<AtomicBool>> {
+        vec![self.cancellation.clone(), self.request_cancellation.0.clone()]
+    }
 }
 
 impl PatchStore {
@@ -343,6 +356,17 @@ impl PatchStore {
             cancellation: state.cancellation.clone(),
             request_cancellation: PatchCancellation::default(),
         })
+    }
+
+    /// [`Self::begin_transport`] cancelled by `cancellation` instead of a fresh flag.
+    pub fn begin_transport_with(
+        &self,
+        scope: &PatchScope,
+        cancellation: PatchCancellation,
+    ) -> Result<PatchTransport, PatchStoreError> {
+        let mut ticket = self.begin_transport(scope)?;
+        ticket.request_cancellation = cancellation;
+        Ok(ticket)
     }
 
     pub fn check_ticket(&self, ticket: &PatchTransport) -> Result<(), PatchStoreError> {

@@ -382,3 +382,6 @@ export type {
 export * from './copilot-http';
 export { EFFECTIVE_SKILLS_MARKER, findEffectiveSkillsFolder } from './effective-skills';
 export type { EffectiveSkillsFolder } from './effective-skills';
+export { setWslAgentFolders } from './wsl/wsl-agent';
+export { LOGIN_PATH_SCRIPT, probeWslDistro, runInWsl, runInWslOrThrow, wslFolder, wslHostPath, wslLinuxPath } from './wsl/wsl-distro';
+export type { WslDistro, WslFolder } from './wsl/wsl-distro';
