@@ -1706,6 +1706,7 @@
 .admin-redesign .aip-proxy { display: flex; gap: 8px; width: 100%; max-width: 460px; }
 .admin-redesign .aip-proxy .ar-input { flex: 1; min-width: 0; }
 .admin-redesign .aip-field-error { font-size: 12px; color: var(--ar-danger); }
+.admin-redesign .aip-field-ok { font-size: 12px; color: var(--ar-success); }
 .admin-redesign .aip-usage-details { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .admin-redesign .aip-usage-details strong { font-weight: 500; }
 .admin-redesign .aip-link { border: 0; padding: 0; background: none; color: var(--ar-accent); font: inherit; cursor: pointer; }

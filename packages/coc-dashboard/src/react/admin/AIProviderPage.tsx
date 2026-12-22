@@ -1,7 +1,7 @@
 /** AIProviderPage — what new chats use, and one row per AI provider. Every change saves at once. */
 import { useState, type ReactNode } from 'react';
 import { Spinner } from '../ui';
-import type { AdminConcreteAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AdminConcreteAgentProvider, AutoProviderRuleDecision } from '@plusplusoneplusplus/coc-shared/coc';
 import { ADMIN_SETTING_DEFINITIONS, resolveAutoAgentProvider, validateAdminSettingValue } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProviderQuota, QuotaSnapshot } from '@plusplusoneplusplus/coc-api';
 import { formatResetDate } from '../shared/AgentProviderQuotaIndicator';
@@ -53,6 +53,15 @@ function PercentInput({ value, onCommit, label, testId }: { value: number; onCom
     );
 }
 
+/** Why Automatic passes over a provider, short enough for one line of its row. */
+function skipReason(decision: AutoProviderRuleDecision): string {
+    if (!decision.providerAvailable) return 'Not available';
+    if (decision.normalThreshold.status === 'missing') return 'Usage not reported';
+    const weekly = decision.weeklyGuard.status === 'failed' && decision.normalThreshold.status !== 'failed';
+    const check = weekly ? decision.weeklyGuard : decision.normalThreshold;
+    return weekly ? `${check.remainingPercent}% left this week` : `${check.remainingPercent}% left`;
+}
+
 function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
     const { settings, update, availability, quotaData } = providers;
     const { autoConfig, enabled } = settings;
@@ -88,7 +97,7 @@ function AutoRouting({ providers }: { providers: AdminProviderSettings }) {
                     const decision = preview.decisions.find(item => item.provider === provider);
                     const skipped = !isOn(provider) ? 'Turned off below'
                         : !rule.enabled ? 'Not included'
-                            : decision && !decision.eligible ? decision.reason : null;
+                            : decision && !decision.eligible ? skipReason(decision) : null;
                     return (
                         <li key={provider} className="aip-order" data-testid={`auto-provider-rule-${provider}`}>
                             <div className="aip-order-main">
@@ -258,10 +267,20 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 interface ProxyDraft { on: boolean; url: string }
 
-function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDirect }: {
+function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDirect, onTest }: {
     draft: ProxyDraft; setDraft: (draft: ProxyDraft) => void; dirty: boolean; error: string | undefined; saving: boolean;
-    onSave: () => void; onDirect: () => void;
+    onSave: () => void; onDirect: () => void; onTest: (url: string) => Promise<string | null>;
 }) {
+    const url = draft.url.trim();
+    /** The last test, which only counts for the address it tried. `problem` is undefined while it runs. */
+    const [test, setTest] = useState<{ url: string; problem?: string | null } | null>(null);
+    const current = test?.url === url ? test : null;
+    const testing = current !== null && current.problem === undefined;
+    const runTest = async () => {
+        setTest({ url });
+        const problem = await onTest(url);
+        setTest(latest => latest?.url === url ? { url, problem } : latest);
+    };
     return (
         <Field label="Connection">
             <AdminSeg
@@ -278,10 +297,18 @@ function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDir
                         value={draft.url} onChange={event => setDraft({ on: true, url: event.target.value })}
                         data-testid="claude-proxy-url"
                     />
+                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={!url || !!error || testing} onClick={() => void runTest()} data-testid="claude-proxy-test">
+                        {testing && <Spinner size="sm" />}Test
+                    </button>
                     <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid="claude-proxy-save">Save</button>
                 </form>
             )}
             {draft.on && error && <div className="aip-field-error" role="alert" data-testid="claude-proxy-error">{error}</div>}
+            {draft.on && current && !testing && (
+                <div className={current.problem ? 'aip-field-error' : 'aip-field-ok'} role="status" data-testid="claude-proxy-test-result">
+                    {current.problem ?? '✓ The proxy answered'}
+                </div>
+            )}
         </Field>
     );
 }
@@ -340,7 +367,7 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
 }
 
 export function AIProviderPage({ providers }: { providers: AdminProviderSettings }) {
-    const { settings, update, saving, quotaLoading, quotaError, refresh } = providers;
+    const { settings, update, saving, quotaLoading, quotaError, refresh, testProxy } = providers;
     const savedUrl = settings.claudeBaseUrl;
 
     // The proxy address is typed, so it's the one setting here with a draft. Until it's edited, it follows the saved value.
@@ -376,7 +403,7 @@ export function AIProviderPage({ providers }: { providers: AdminProviderSettings
                     <ProviderRow key={id} id={id} providers={providers}>
                         {id === 'claude' && savedUrl !== undefined && (
                             <ClaudeConnection draft={proxy} setDraft={setProxyEdit} dirty={proxyDirty} error={proxyError} saving={saving}
-                                onSave={() => void saveProxy()} onDirect={connectDirectly} />
+                                onSave={() => void saveProxy()} onDirect={connectDirectly} onTest={testProxy} />
                         )}
                     </ProviderRow>
                 ))}

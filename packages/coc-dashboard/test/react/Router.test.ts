@@ -1246,6 +1246,10 @@ describe('admin sub-tab deep-link parsing', () => {
         expect(parseAdminSubTab('#admin/prompts')).toBe('prompts');
     });
 
+    it('ignores a query after the sub-tab', () => {
+        expect(parseAdminSubTab('#admin/models?provider=claude')).toBe('models');
+    });
+
     it('returns null for #admin (no sub-tab)', () => {
         expect(parseAdminSubTab('#admin')).toBeNull();
     });

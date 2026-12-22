@@ -243,7 +243,7 @@ export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers
 const CONTAINER_ADMIN_SUB_TABS: Set<string> = new Set(['messaging']);
 
 export function parseAdminSubTab(hash: string): AdminSubTab | null {
-    const parts = hashSegments(hash);
+    const parts = hashSegments(hash.split('?')[0]);
     if (parts[0] !== 'admin') return null;
     if (parts.length >= 2 && (VALID_ADMIN_SUB_TABS.has(parts[1]) || CONTAINER_ADMIN_SUB_TABS.has(parts[1]))) return parts[1] as AdminSubTab;
     return null;

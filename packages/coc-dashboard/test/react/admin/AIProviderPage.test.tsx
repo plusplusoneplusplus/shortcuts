@@ -8,11 +8,12 @@ import { quotaList } from '../../helpers/provider-quota';
 
 const mocks = vi.hoisted(() => ({
     updateServerConfig: vi.fn(),
+    checkClaudeProxy: vi.fn(),
     fetchProviderQuota: vi.fn(),
     applyRuntimeConfigPatch: vi.fn(),
     api: { list: vi.fn(), sdkAvailability: vi.fn(), installProvider: vi.fn(), getProviderInstallStatus: vi.fn() },
 }));
-vi.mock('../../../src/react/api/settings', async original => ({ ...await original<object>(), updateServerConfig: mocks.updateServerConfig }));
+vi.mock('../../../src/react/api/settings', async original => ({ ...await original<object>(), updateServerConfig: mocks.updateServerConfig, checkClaudeProxy: mocks.checkClaudeProxy }));
 vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await original<object>(), agentProvidersApi: () => mocks.api }));
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', async original => ({ ...await original<object>(), fetchProviderQuota: mocks.fetchProviderQuota }));
 vi.mock('../../../src/react/utils/config', async original => ({ ...await original<object>(), applyRuntimeConfigPatch: mocks.applyRuntimeConfigPatch }));
@@ -132,8 +133,14 @@ describe('Automatic', () => {
         ]));
         await show(AUTO);
         expect(screen.getByTestId('auto-provider-preview')).toHaveTextContent("Right now that's Codex.");
-        expect(screen.getByTestId('auto-provider-skipped-claude').textContent).toContain('10%');
+        expect(screen.getByTestId('auto-provider-skipped-claude')).toHaveTextContent('10% left');
         expect(screen.queryByTestId('auto-provider-skipped-codex')).toBeNull();
+    });
+
+    it('says plainly when a provider reports no usage', async () => {
+        mocks.fetchProviderQuota.mockResolvedValue(quotaList([{ id: 'codex', snapshots: [window5h(0.9)] }]));
+        await show(AUTO);
+        expect(screen.getByTestId('auto-provider-skipped-claude')).toHaveTextContent(/^Usage not reported$/);
     });
 
     it('marks a provider that is turned off', async () => {
@@ -304,6 +311,23 @@ describe('Claude connection', () => {
         type(PROXY);
         await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true })); });
         expect(saves()).toEqual([{ 'claude.baseUrl': PROXY }]);
+    });
+
+    it('tests the typed address without saving it, and forgets the result when it changes', async () => {
+        mocks.checkClaudeProxy.mockRejectedValueOnce(new Error('Nothing answered')).mockResolvedValueOnce(undefined);
+        await show();
+        await click('provider-open-claude');
+        await click('claude-connection-proxy');
+        expect(screen.getByTestId('claude-proxy-test')).toBeDisabled();
+        type(PROXY);
+        await click('claude-proxy-test');
+        expect(mocks.checkClaudeProxy).toHaveBeenCalledWith(PROXY, expect.anything());
+        expect(screen.getByTestId('claude-proxy-test-result')).toHaveTextContent('Nothing answered');
+        type('http://127.0.0.1:9090');
+        expect(screen.queryByTestId('claude-proxy-test-result')).toBeNull();
+        await click('claude-proxy-test');
+        expect(screen.getByTestId('claude-proxy-test-result')).toHaveTextContent('The proxy answered');
+        expect(saves()).toEqual([]);
     });
 
     it('is hidden for a server without the setting', async () => {

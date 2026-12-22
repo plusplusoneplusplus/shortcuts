@@ -13,7 +13,7 @@ import type { ProviderQuotaList } from '../shared/quotaUtils';
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { normalizeAutoProviderRoutingConfig, PROVIDER_IDS, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { useAdminServer } from './adminTarget';
-import { updateServerConfig } from '../api/settings';
+import { checkClaudeProxy, updateServerConfig } from '../api/settings';
 
 /** Providers that can be turned off. Copilot is always on. */
 export type OptionalProvider = Exclude<AdminConcreteAgentProvider, 'copilot'>;
@@ -209,6 +209,11 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         if (quotaActive) void loadQuota(false);
     }, [quotaActive, loadQuota]);
 
+    /** Whether the server can reach a proxy at `url`: null when it can, else why not. */
+    const testProxy = useCallback((url: string): Promise<string | null> =>
+        checkClaudeProxy(url, adminServer.client).then(() => null, err => getSpaCocClientErrorMessage(err, 'No answer from the proxy')),
+    [adminServer]);
+
     /** Checks every provider and its usage again. */
     const refresh = useCallback(() => {
         loadStatuses();
@@ -218,7 +223,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     return {
         settings, update, setProviderEnabled, saving, restartPending,
         availability, installStatuses, installErrors, install,
-        quotaData, quotaLoading, quotaError, refresh,
+        quotaData, quotaLoading, quotaError, refresh, testProxy,
         hydrate,
     };
 }
