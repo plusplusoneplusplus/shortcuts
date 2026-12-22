@@ -103,6 +103,7 @@ describe('repo sandbox host', () => {
     });
 
     afterEach(async () => {
+        await service?.settleDeletes();
         await new Promise<void>(resolve => server.close(() => resolve()));
         fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
@@ -513,6 +514,9 @@ describe('repo sandbox host', () => {
             metadata: { type: 'chat', workspaceId: sandbox.workspaceId, provider: 'copilot', mode: 'autopilot' },
         });
         await service.park(sandbox.id);
+        // Parking deletes the old checkout in the background; on Windows its
+        // open handles make the rename below fail with EPERM until it ends.
+        await service.settleDeletes();
         const records = new DocumentCollection<SandboxInfo>(store.getDatabase(), 'sandboxes');
         const parked = records.get('_server', sandbox.id)!;
         const moved = path.join(tmp, 'relocated');
