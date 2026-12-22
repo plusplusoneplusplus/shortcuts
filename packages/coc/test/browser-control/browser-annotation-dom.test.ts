@@ -363,11 +363,19 @@ describe('closed-shadow comment editor', () => {
 
     it('only reports the selection for a host with its own editor', () => {
         window.eval(buildBrowserAnnotationExpression({ action: 'start', session, pick: true }));
+        const wheel = () => {
+            const event = new Event('wheel', { bubbles: true, cancelable: true });
+            host.dispatchEvent(event);
+            return event;
+        };
+        // The host scrolls the page to the element, until one is picked.
+        expect(wheel().defaultPrevented).toBe(false);
         mouse('click');
         expect(editor().hidden).toBe(true);
         expect(run('drain').events).toMatchObject([{ type: 'selection', kind: 'element', scroll: { x: 0, y: 0 } }]);
         // It stays outlined until the host ends the mode.
         expect(root.querySelector<HTMLElement>('.outline')?.hidden).toBe(false);
+        expect(wheel().defaultPrevented).toBe(true);
         mouse('click');
         expect(run('drain').events).toEqual([]);
     });

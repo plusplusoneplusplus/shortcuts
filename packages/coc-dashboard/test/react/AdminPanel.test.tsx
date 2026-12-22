@@ -1517,6 +1517,7 @@ describe('AdminPanel', () => {
             ['toggle-browser-rich-paste-enabled', 'richPasteEnabled'],
             ['toggle-browser-background-control-enabled', 'backgroundEnabled'],
             ['toggle-browser-annotation-enabled', 'annotationEnabled'],
+            ['toggle-browser-open-pages-enabled', 'openPagesEnabled'],
         ])('shows %s on by default and off when saved false', async (testId, field) => {
             const saved = (value?: false) => ({ browserControl: value === false ? { enabled: true, [field]: false } : { enabled: true } });
             mockFullConfig(saved());
@@ -1581,6 +1582,7 @@ describe('AdminPanel', () => {
                 'browserControl.annotationEnabled': true,
                 'browserControl.serverBrowserEnabled': false,
                 'browserControl.shareSignInEnabled': false,
+                'browserControl.openPagesEnabled': true,
                 'features.chatScopedBrowserTabs': false,
                 'features.browserFavorites': true,
                 'features.browserSearchEngine': 'off',
