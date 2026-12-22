@@ -2338,6 +2338,79 @@ export interface CanvasCorruptionReport {
   errorCode?: string
 }
 
+/** `assertManagedPath`. */
+export declare function canvasExtAssertManagedPath(dataDir: string, target: string): void
+
+/**
+ * `readCanvasExtensionInstance`'s verdict: `ok`, `not-extension`, `syntax`
+ * (the caller lets `JSON.parse` throw) or `invalid`.
+ */
+export declare function canvasExtCheckInstance(canvasType: string, content: string): string
+
+/** One extensions directory's folders (`discoverDirectory`), on a worker. */
+export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
+
+/** A conversation that owns extension state. */
+export interface CanvasExtensionOwnerRef {
+  workspaceId: string
+  processId: string
+}
+
+/** `generatedExtensionKey`. */
+export declare function canvasExtGeneratedExtensionKey(workspaceId: string, processId: string, id: string): string
+
+/** The extension-key prefix of an owner's generated packages. */
+export declare function canvasExtGeneratedKeyPrefix(workspaceId: string, processId: string): string
+
+/** `generatedOwnerRoot`. */
+export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId: string, processId: string): string
+
+/** `generatedPackageRoot`. */
+export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
+
+/** `listGeneratedPackages` as a JSON array. */
+export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
+
+/** `listSessionWorkspaceOwners(dataDir)`, on a worker. */
+export declare function canvasExtListSessionOwners(dataDir: string): Promise<Array<CanvasExtensionOwnerRef>>
+
+/** `readGeneratedPackage` as JSON text, or `null` without a publication. */
+export declare function canvasExtReadGeneratedPackage(dataDir: string, workspaceId: string, processId: string, id: string): string | null
+
+/** `readSource`; `source` is `null` when the caller's value is not a string. */
+export declare function canvasExtReadSource(source: string | undefined | null, roots: Array<string>, limit: number): Buffer
+
+/** `removeManagedPath`. */
+export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/** `sessionWorkspacePath(dataDir, owner)`. */
+export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
+
+/**
+ * `stageGeneratedPackage`; `args` is the tool's `{ sourcePath, assets }` as
+ * JSON text. Answers the staged package as JSON text.
+ */
+export declare function canvasExtStageGeneratedPackage(dataDir: string, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string, id: string, revision: string): string
+
+/** `writeGeneratedPublication`; `publication` is JSON text. */
+export declare function canvasExtWriteGeneratedPublication(dataDir: string, workspaceId: string, processId: string, publication: string): void
+
+/** One `session.mcp.list` server. */
+export interface CanvasMcpServerEntry {
+  name: string
+  status: string
+  source: string
+}
+
+/** A resolved MCP server's name and definition source. */
+export interface CanvasMcpServerSource {
+  name: string
+  source: string
+}
+
+/** `session.mcp.list`'s servers from a resolution and `enabledMcpServers`. */
+export declare function canvasMcpServerStatuses(servers: Array<CanvasMcpServerSource>, enabled?: Array<string> | undefined | null): Array<CanvasMcpServerEntry>
+
 export interface CanvasReference {
   canvasId: string
   artifact: boolean
@@ -3430,6 +3503,17 @@ export declare function diffDictationFixes(dictated: string, sent: string): Arra
  * snapshot map and `pageJson` the items, as JSON text.
  */
 export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
+
+/** `DiscoveredCanvasExtension` as the folder scan finds it. */
+export interface DiscoveredCanvasExtensionEntry {
+  extensionKey: string
+  name: string
+  ownerWorkspaceId: string
+  extensionPath: string
+  cwd: string
+  description?: string
+  contentHash: string
+}
 
 /** The existing task folders of a workspace with their opaque ids. */
 export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>

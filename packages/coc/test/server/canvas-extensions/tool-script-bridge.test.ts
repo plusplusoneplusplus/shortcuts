@@ -15,7 +15,7 @@ vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => 
 }));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
+import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
 const sibling = { workspaceId: 'workspace-b', processId: 'chat-b' };

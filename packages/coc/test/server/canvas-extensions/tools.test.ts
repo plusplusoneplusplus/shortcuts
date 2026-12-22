@@ -6,7 +6,7 @@ import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forg
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
-import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
+import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
 

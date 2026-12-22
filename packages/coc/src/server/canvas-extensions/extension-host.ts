@@ -10,13 +10,13 @@ import {
 } from 'vscode-jsonrpc/node';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import type { DiscoveredCanvasExtension } from './discovery';
+import type {
+    CanvasInstanceRequest, CanvasMcpServerList, CanvasToolMetadataResult, DiscoveredCanvasExtension,
+} from '@plusplusoneplusplus/coc-native';
+import { sessionWorkspacePath } from '@plusplusoneplusplus/coc-native';
 import { validateExtensionScriptTools } from './script-tools';
 import type { OwnerToolScriptRequest, OwnerToolScriptOutcome } from '../canvas/owner-tool-script-service';
-import type { CanvasMcpServerList } from './mcp-server-list';
-import type { CanvasToolMetadataResult } from './tool-metadata';
 import type { CanvasToolRequest, CanvasToolResult } from './tools';
-import { sessionWorkspacePath } from './session-workspace';
 import { FileCanvasServer } from './file-canvas-server';
 import { SessionEventBridge, type SessionEventSource } from './session-events';
 import { SESSION_RPC_METHODS, type RpcCanvas, type RpcExtension, type RpcOpenCanvas, type SessionRpcContext } from './session-rpc';
@@ -74,11 +74,7 @@ export interface ExtensionCommandDeclaration {
     description: string;
 }
 
-export interface CanvasInstanceRequest {
-    canvasId: string;
-    instanceId: string;
-    input?: Record<string, unknown>;
-}
+export type { CanvasInstanceRequest };
 
 export interface CanvasExtensionOpenResult {
     title?: string;
