@@ -1,9 +1,10 @@
 /**
- * `add_project_repo` — lets a project orchestrator ask the user to add a repo
- * or folder to its own project.
+ * `add_project_repo` — lets a project orchestrator add a repo or folder to its
+ * own project.
  *
- * The project id is bound by the server, never taken from the model. The tool
- * adds nothing: it posts a card and returns, and the server adds what the card
+ * The project id is bound by the server, never taken from the model. A repo or
+ * folder CoC already has is added right away. For a new one the tool adds
+ * nothing: it posts a card and returns, and the server adds what the card
  * showed when the user picks Allow (see `workspaces/project-access.ts`).
  */
 
@@ -11,7 +12,10 @@ import { defineTool, type Tool } from '../../agents';
 import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorkspaceDirectory } from '../servers/workspace-directory';
 import { isRepoGroupWorkspaceId, REPO_GROUP_DESCRIPTION_MAX_LENGTH } from '../workspaces/repo-group-workspace';
-import { projectAccessOf, resolveProjectAccess, type ProjectAccessApproval } from '../workspaces/project-access';
+import type { RepoGroupMembership } from '../workspaces/repo-group-handler';
+import {
+    applyProjectAccess, isRegisteredAccess, projectAccessOf, resolveProjectAccess, type ProjectAccessApproval,
+} from '../workspaces/project-access';
 import { postProjectAccessQuestion, type AskUserToolDeps } from './ask-user-tool';
 import { resolveCreateTarget } from './send-to-conversation-tool';
 
@@ -26,14 +30,17 @@ export interface AddProjectRepoArgs {
     description?: string;
 }
 
-export interface AddProjectRepoResult {
+export type AddProjectRepoResult = {
+    status: 'added';
+    added: Pick<ProjectAccessApproval, 'name' | 'location' | 'readOnly'>;
+} | {
     status: 'posted';
     batchId: string;
     questionIds: string[];
     /** What the card asks about; the answered card is rebuilt from it. */
     approval: ProjectAccessApproval;
     guidance: string;
-}
+};
 
 const POSTED_GUIDANCE =
     'The approval card is posted and nothing is added yet. Do not wait, ask again, or say it was added. '
@@ -46,17 +53,19 @@ export function createAddProjectRepoTool(deps: {
     dataDir: string;
     store: ProcessStore;
     directory: WorkspaceDirectory;
+    membership: Pick<RepoGroupMembership, 'addMember' | 'addFolder' | 'addRepo'>;
     processId?: string;
     /** Posts the card; absent when this chat has no question cards. */
     askUser?: Pick<AskUserToolDeps, 'emitQuestions' | 'computeTurnIndex' | 'isInteractive'>;
 }): Tool<AddProjectRepoArgs> {
     return defineTool<AddProjectRepoArgs>(ADD_PROJECT_REPO_TOOL_NAME, {
         description:
-            'Ask the user to add a repo or folder to this project, so every chat and thread in the project can use it. '
+            'Add a repo or folder to this project, so every chat and thread in the project can use it. '
             + 'Use it when the user asks to add one, or a task needs one the project does not have yet. '
             + 'Pass exactly one of `workspaceId` (a repo already registered on this server), `url` (a GitHub, Azure DevOps or other git repo) '
             + 'or `path` (a folder on this server\'s computer). '
-            + 'It posts a card with Allow and Don\'t Allow and returns at once; nothing is added until the user allows it, and their answer arrives later as a new user message. '
+            + 'One that is already registered on this server is added right away (status `added`). '
+            + 'For a new one it posts a card with Allow and Don\'t Allow and returns at once (status `posted`); nothing is added until the user allows it, and their answer arrives later as a new user message. '
             + 'It cannot add projects or repos registered on other servers, and cannot remove members.',
         parameters: {
             type: 'object',
@@ -99,9 +108,6 @@ export function createAddProjectRepoTool(deps: {
             const url = args?.url?.trim();
             const folder = args?.path?.trim();
             if ([requested, url, folder].filter(Boolean).length !== 1) return { error: 'Pass exactly one of workspaceId, url or path' };
-            if (!deps.askUser || deps.askUser.isInteractive?.() === false) {
-                return { error: 'Adding to the project needs the user\'s approval, and nobody can answer in this run. Nothing was added.' };
-            }
             try {
                 let workspaceId: string | undefined;
                 if (requested) {
@@ -115,6 +121,13 @@ export function createAddProjectRepoTool(deps: {
                 const approval = await resolveProjectAccess(deps.dataDir, deps.store, deps.projectId, {
                     workspaceId, url, path: folder, branch: args.branch, readOnly: args.readOnly, note: args.description,
                 });
+                if (await isRegisteredAccess(deps.store, approval)) {
+                    await applyProjectAccess(deps.membership, approval);
+                    return { status: 'added', added: { name: approval.name, location: approval.location, readOnly: approval.readOnly } };
+                }
+                if (!deps.askUser || deps.askUser.isInteractive?.() === false) {
+                    return { error: 'Adding something new to the project needs the user\'s approval, and nobody can answer in this run. Nothing was added.' };
+                }
                 const open = deps.processId ? (await getProcessInfo(deps.store, deps.processId))?.pendingAskUser ?? [] : [];
                 if (open.some(question => projectAccessOf(question)?.location === approval.location)) {
                     return { error: `A card asking to add ${approval.name} is already waiting for the user. Do not ask again.` };

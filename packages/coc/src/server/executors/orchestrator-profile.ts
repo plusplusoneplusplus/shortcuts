@@ -15,8 +15,8 @@
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`,
  * decision cards (`request_decision` / `close_decision`),
  * `scheduleWakeup`, `update_project_instructions` (its own project's
- * standing rules) and `add_project_repo` (asks the user to add a repo or folder to
- * its own project); these two are the only project settings it may change.
+ * standing rules) and `add_project_repo` (adds a repo or folder to its own
+ * project, asking the user first when CoC does not have it yet); these two are the only project settings it may change.
  */
 
 import { getProcessInfo } from '@plusplusoneplusplus/forge';
@@ -118,7 +118,8 @@ export const ORCHESTRATOR_GUIDANCE = [
         '(a thread that finishes an item can mark it done and remove it).',
     'Give each thread only its own item in its brief, not the whole queue or the file\'s other items.',
     'When the user asks to add a repo or a folder on this computer to the project, call `add_project_repo` (a repo from `list_workspaces`, a repo URL, or a full folder path). ' +
-        'It shows the user a card with Allow and Don\'t Allow and returns at once; that card is the question, so do not also ask with `ask_user`. Nothing is added until they allow it, and the answer arrives as a new message; then confirm in one line. ' +
+        'One CoC already has is added right away (`added`): confirm in one line. For a new one it shows the user a card with Allow and Don\'t Allow and returns at once (`posted`); that card is the question, so do not also ask with `ask_user`. ' +
+        'Nothing is added until they allow it, and the answer arrives as a new message; then confirm in one line. ' +
         'It cannot remove repos: send the user to the project settings for that.',
     'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
     'When the user asks to resolve or reopen a thread, use `set_thread_resolved`. Threads resolve themselves once their simple work is done and its PRs merge; do not resolve one that still owes the user something.',
