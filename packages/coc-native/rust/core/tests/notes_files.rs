@@ -3,6 +3,9 @@
 //! `store::note_chat` replaced it. `generate-golden.cjs` describes the
 //! sections.
 
+// The search and on-disk replays run on POSIX only.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
