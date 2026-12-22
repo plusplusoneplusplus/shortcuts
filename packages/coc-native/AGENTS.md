@@ -106,6 +106,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Decisions and parse results cross as JSON text in the old key order; a key the TypeScript set to `undefined` crosses as `{"$undefined":true}` and the wrapper restores it, because record patches are spread over stored records. `adapterContext` never crosses; the wrapper puts the caller's object back on every action. Agent JSON that serde rejects is reported with the host's own `JSON.parse` message through a callback.
 - `rust/core/tests/fixtures/ralph/golden.json` pins the TypeScript it replaced (`tests/ralph.rs`, `test/ralph-boundary.test.ts`). The one known difference: a hint cut inside a surrogate pair drops the half pair instead of keeping a lone surrogate.
 
+### Data directory snapshots
+
+- `storage_snapshot` owns the file side of coc's admin export, import and wipe (`packages/coc/src/server/storage/snapshot`): the data-dir layout (`<dataDir>/repos/<repoId>/<file>`, `<dataDir>/blobs/<taskId>.images.json`, the preserved `config.yaml` and `skills`), export payload validation, the queue and image blob domains (collect, replace and merge restore, written with `JSON.stringify(v, null, 2)` through `<file>.tmp` and a rename), and the wipe's file and directory deletions with Node's error texts. coc keeps the domain registry, the process-store and SQLite parts, preferences, schedules and canvas.
+- Import payloads are arbitrary JSON, so values keep JavaScript semantics (`storage_snapshot::json`: UTF-16 strings with lone surrogates, own-property key order, truthiness, template-literal `String()`); the `TypeError`s the TypeScript let escape (a `null` entry, a non-string repo id on merge) are rethrown by the wrapper with the same text. Where the TypeScript reported `JSON.parse`'s message, the result carries the text and `src/storage-snapshot.ts` asks `JSON.parse` for it. Synchronous, like the `fs.*Sync` code it replaced.
+- `rust/core/tests/fixtures/storage_snapshot/golden.json` pins the TypeScript it replaced, trees left behind included; `scenarios.cjs` builds the trees. `tests/storage_snapshot.rs` and `test/storage-snapshot-boundary.test.ts` replay it.
+
 ### Rust front
 
 ### Terminal sessions

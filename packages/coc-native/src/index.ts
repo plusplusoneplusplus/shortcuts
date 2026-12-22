@@ -638,6 +638,33 @@ export type {
     NativeSqliteValue,
 } from './sqlite';
 export {
+    collectImageBlobSnapshots,
+    collectQueueSnapshots,
+    deleteStorageDirectories,
+    deleteStorageFile,
+    deleteStorageFiles,
+    deleteStorageFilesIfPresent,
+    EXPORT_SCHEMA_VERSION,
+    isStorageDirectory,
+    listStorageBlobFiles,
+    listStoragePreservedFiles,
+    listStorageRepoDirs,
+    listStorageRepoFiles,
+    loadNativeStorageSnapshot,
+    readStorageRepoRootPath,
+    restoreImageBlobSnapshots,
+    restoreQueueSnapshots,
+    validateExportPayload,
+} from './storage-snapshot';
+export type {
+    ExportPayloadValidation,
+    NativeStorageSnapshotAddon,
+    StorageRepoDir,
+    StorageRestoreMode,
+    StorageSnapshotCollection,
+    StorageSnapshotRestore,
+} from './storage-snapshot';
+export {
     initializeProcessDatabase,
     loadNativeProcessStore,
     NativeProcessStore,
