@@ -48,7 +48,7 @@ import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerFreehandSDKService } from '../agents';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -119,6 +119,7 @@ import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { CronStore } from './cron/cron-store';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
+import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
 // Close Handler Builder
@@ -414,6 +415,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // endpoint and per-chat routing can check availability regardless of whether
     // claude.enabled was set at startup. Live config gates actual usage.
     registerClaudeSDKService({ cocHome: dataDir });
+    setClaudeBaseUrl(resolvedConfig.claude.baseUrl);
+    runtimeConfigService.onChange(({ config }) => setClaudeBaseUrl(config.claude.baseUrl));
 
     // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
     // happens per turn, and live config gates actual usage.
@@ -1102,9 +1105,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
     const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled(),
+        () => runtimeConfigService.config.browserControl.annotationEnabled !== false,
         () => runtimeConfigService.config.browserControl.shareSignInEnabled === true);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
+    const pageCommentStore = new PageCommentStore(dataDir);
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
@@ -1118,6 +1123,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             browserNavigationApprovals.forgetConversation(workspaceId, process.id);
             void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
+            pageCommentStore.deleteChat(workspaceId, process.id);
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);

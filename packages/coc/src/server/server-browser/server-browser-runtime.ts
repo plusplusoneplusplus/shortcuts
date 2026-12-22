@@ -50,6 +50,7 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
             if (command.newTab || !tab) tab = await this.browser.openTab(chat);
         }
         if (!tab) throw new Error(target ? 'Browser tab not found; use tabs, select or open' : 'No browser tab selected; use tabs, select or open');
+        if (tab.commenting) throw new Error('The user is commenting on this page. Go on without it, or try again later');
         const selected = tab;
         return selected.queue.run(async (page, activeSignal) => {
             await page.configureFrames(this.getFramesEnabled());

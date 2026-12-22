@@ -532,9 +532,11 @@ export {
     loadNativeProcessStore,
     NativeProcessStore,
     NativeSchemaTooOldError,
+    processResultText,
     processSchemaInfo,
 } from './process-store';
 export type {
+    NativeCompactionBatch,
     NativeProcessFilter,
     NativeProcessHistoryPage,
     NativeProcessRecord,

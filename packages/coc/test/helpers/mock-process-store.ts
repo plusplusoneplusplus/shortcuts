@@ -7,7 +7,7 @@
  */
 
 import { vi } from 'vitest';
-import { HistoryAwareProcessMap } from '@plusplusoneplusplus/forge';
+import { HistoryAwareProcessMap } from './history-aware-process-map';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { createTestDatabase } from './test-database';
 import type { ProcessStore, AIProcess, WorkspaceInfo, ConversationTurn, TimelineItem } from '@plusplusoneplusplus/forge';

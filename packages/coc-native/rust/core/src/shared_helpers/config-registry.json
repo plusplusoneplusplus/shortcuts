@@ -1802,6 +1802,28 @@
       "hasDefault": true
     },
     {
+      "key": "claude.baseUrl",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "placeholder": "Default (Anthropic)",
+          "type": "text"
+        },
+        "group": "aiModes",
+        "hint": "Send Claude requests through a proxy such as CoC Proxy. Leave empty to use Claude directly.",
+        "label": "Claude proxy URL",
+        "order": 42.5,
+        "tab": "ai",
+        "testId": "input-claude-base-url"
+      },
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "claude.baseUrl"
+    },
+    {
       "key": "freehand.enabled",
       "default": false,
       "runtime": "live",
@@ -2925,6 +2947,7 @@
     "logging": "LoggingConfig",
     "teamsIc3OwnCommands.workspaceId": "string",
     "teamsRouting.workspaceId": "string",
+    "claude.baseUrl": "string",
     "teamsReactionDelegation.workspaceId": "string",
     "teamsReactionDelegation.dispatcherSkill": "string",
     "kusto.azureCli.account": "string",

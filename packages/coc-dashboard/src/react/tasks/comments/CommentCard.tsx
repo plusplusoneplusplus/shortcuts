@@ -6,7 +6,7 @@
  * Optional handlers hide their actions, so a surface shows only what its kind supports.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn, Button } from '../../ui';
 import { CommentReply } from './CommentReply';
 import { MarkdownView } from '../../shared/MarkdownView';
@@ -40,6 +40,8 @@ export interface CommentCardProps {
     onDelete: () => void;
     onAskAI?: (commandId: string, customQuestion?: string) => void;
     onClick: () => void;
+    /** Replaces the status dot and author, on a surface where the author is always the user. */
+    badge?: ReactNode;
     /** Highlights the card (e.g. the comment selected in the document). */
     selected?: boolean;
     /** Adds a reply box. */
@@ -77,6 +79,7 @@ export function CommentCard({
     getResolvePrompt,
     onSendResolvePrompt,
     selected,
+    badge,
     onReply,
     onEditReply,
     onDeleteReply,
@@ -132,10 +135,12 @@ export function CommentCard({
         >
             {/* Header: status dot + author + time + actions */}
             <div className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#5b4bdb]')}
-                    title={isResolved ? 'Resolved' : comment.status === 'sent' ? 'Sent to chat' : 'Open'}
-                    data-testid="comment-status-dot" />
-                <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
+                {badge ?? <>
+                    <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#5b4bdb]')}
+                        title={isResolved ? 'Resolved' : comment.status === 'sent' ? 'Sent to chat' : 'Open'}
+                        data-testid="comment-status-dot" />
+                    <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
+                </>}
                 <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">{formatRelativeTime(comment.createdAt)}</span>
             </div>
             {showFilePath && comment.context && (
@@ -240,7 +245,7 @@ export function CommentCard({
                         placeholder="Reply…"
                         aria-label="Reply"
                         data-testid={`comment-reply-input-${comment.id}`}
-                        className="flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="min-w-0 flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
                     />
                 </div>
             )}

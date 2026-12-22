@@ -5,6 +5,8 @@
  * A binary message is one frame: a byte holding the `seq` of the watch it answers, then the JPEG.
  */
 
+import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserPinsCommand, BrowserPinsReport } from './browser-comments';
+
 export interface BrowserStreamTab {
     /** The panel view the tab was opened for, or the browser's own id for a page the agent or a page opened. */
     id: string;
@@ -61,6 +63,16 @@ export type BrowserStreamClientMessage =
     | { type: 'input'; tab: string; input: BrowserStreamInput }
     | { type: 'close'; tab: string }
     /**
+     * Comment mode: the user picks an element or area and writes on the page itself. With `pick` the page only
+     * reports the selection, and the viewer has its own editor. `requestId` names one entry into the mode.
+     */
+    | { type: 'annotate'; tab: string; requestId: string; action: 'start'; pick?: boolean }
+    | { type: 'annotate'; tab: string; requestId: string; action: 'stop' }
+    /** Take a comment that is saved now off the overlay. */
+    | { type: 'annotate'; tab: string; requestId: string; action: 'remove'; id: string }
+    /** Replace the saved comments' pins on the page; answered with `pins`. */
+    | { type: 'pins'; tab: string; command: BrowserPinsCommand }
+    /**
      * Open `url` signed in with these cookies, in a window of its own that only viewers holding `key` can
      * see. `tab` is where errors belong. Later shares with the same key add to that window.
      */
@@ -71,7 +83,14 @@ export type BrowserStreamClientMessage =
     | { type: 'stopSharing' };
 
 export type BrowserStreamServerMessage =
-    | { type: 'tabs'; tabs: BrowserStreamTab[] }
+    /** `comments`: this server takes `annotate` and `pins`. */
+    | { type: 'tabs'; tabs: BrowserStreamTab[]; comments?: boolean }
+    | { type: 'annotation'; tab: string; requestId: string; event:
+        | { type: 'started'; active: boolean }
+        | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }
+        | { type: 'ended'; reason: BrowserAnnotationEndReason; error?: string } }
+    /** No report: the pins could not be drawn. */
+    | { type: 'pins'; tab: string; report?: BrowserPinsReport }
     | { type: 'error'; tab: string; message: string }
     /** The `share` sent for `tab` is open. */
     | { type: 'shared'; tab: string };

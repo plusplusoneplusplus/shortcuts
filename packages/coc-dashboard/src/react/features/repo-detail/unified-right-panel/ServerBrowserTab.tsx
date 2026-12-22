@@ -1,12 +1,16 @@
 import { browserApprovalSite } from '@plusplusoneplusplus/coc-shared/coc';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useCocClient } from '../../../repos/cloneRouting';
 import { desktopBrowserBridge } from '../../../shared/file-path/browser-bridge';
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnotationButton';
+import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
 import { ServerBrowserView } from './ServerBrowserView';
 import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
 import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { isCocAddressText } from './unifiedPanelAddresses';
@@ -69,7 +73,7 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
 }
 
 function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, off, tabs } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const { connected, off, tabs, comments } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
     const tab = tabs?.find(candidate => candidate.id === viewId);
     const [error, setError] = useState<string | null>(null);
     const [seen, markSeen] = useReducer(() => true, false);
@@ -78,7 +82,7 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
     // The tab's stored address can still be the one it leaves when this view first shows.
     if (wanted.current === undefined && isLoopbackUrl(url)) wanted.current = url;
 
-    useEffect(() => connection.onError((id, message) => { if (id === viewId) setError(message); }), [connection, viewId]);
+    useEffect(() => connection.onMessage(message => { if (message.type === 'error' && message.tab === viewId) setError(message.message); }), [connection, viewId]);
 
     const go = (target: string) => {
         wanted.current = target;
@@ -118,6 +122,19 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
         return result.url;
     };
 
+    const { chat } = connection;
+    const annotation = useMemo(() => serverBrowserAnnotation(connection), [connection]);
+    const pageComments = useBrowserPageComments({
+        client: useCocClient(chat.routingRef),
+        owner: comments ? chat : null,
+        url: tab && !tab.loading ? tab.url : undefined,
+        documentKey: viewId,
+        shown: active && visible && connected,
+        // An older server never answers.
+        showPins: !comments ? undefined : command => annotation.showPins(viewId, chat.routingRef, command),
+        navigate: go,
+    });
+
     const signedIn = useRef(tab?.signedIn);
     signedIn.current = tab ? tab.signedIn : signedIn.current;
     const message = !tab && connected && signedIn.current ? 'Sign-in sharing ended.' : error ?? (seen && !tab && connected ? 'This page was closed.' : null);
@@ -153,6 +170,11 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
                     onEdit={() => setError(null)}
                     onOpen={openTyped}
                 />
+                {comments && <BrowserAnnotationButton
+                    bridge={annotation} sessionKey={chat.routingRef} viewId={viewId} tabId={tabId}
+                    active={active && visible} ready={connected && Boolean(tab) && !tab?.loading} excluded={false}
+                    documentKey={pageUrl ?? ''} chatOwner={chat} onComment={pageComments.onComment} />}
+                {pageComments.toggle}
             </div>
             {tab?.signedIn && (
                 <div className="flex items-center gap-2 px-3 py-1 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="server-browser-signed-in">
@@ -171,7 +193,12 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
                     {!tab && connected && wanted.current && !signedIn.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
                 </div>
             )}
-            {tab && <ServerBrowserView connection={connection} tab={viewId} shown={active && visible} />}
+            {tab && (
+                <div className="flex min-h-0 flex-1">
+                    <ServerBrowserView connection={connection} tab={viewId} shown={active && visible} />
+                    {pageComments.rail}
+                </div>
+            )}
         </div>
     );
 }

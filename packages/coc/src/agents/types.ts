@@ -359,6 +359,13 @@ export interface SendMessageOptions {
     environmentVariables?: Record<string, string>;
 
     /**
+     * A single text answer (`transform()`), not an agent turn: no tools, no
+     * user or project customizations, and no saved session. Honored by Claude
+     * and Codex, whose prompts, tools and sandbox are otherwise a full agent's.
+     */
+    textOnly?: boolean;
+
+    /**
      * Codex-only config overrides for the turn's thread (`thread/start` and
      * `thread/resume` `config`), e.g. `features.async_compaction` and
      * `model_auto_compact_token_limit`. Merged with CoC's own thread config.
@@ -597,6 +604,9 @@ You are in read-only mode. You may edit the plan file, attached note file, expli
 export const approveAllPermissions: _PermissionHandler = () => {
     return { kind: 'approve-once' };
 };
+
+/** Stands in for the agent's own system prompt in a {@link SendMessageOptions.textOnly} request. */
+export const TEXT_ONLY_SYSTEM_PROMPT = 'Reply with exactly the text the request asks for, and nothing else.';
 
 /**
  * Permission handler that denies all permission requests.

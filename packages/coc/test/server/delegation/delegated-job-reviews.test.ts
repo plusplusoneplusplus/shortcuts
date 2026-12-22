@@ -435,9 +435,10 @@ describe('delegated success/failure review scheduling', () => {
         queue.markStarted('child'); queue.cancelTask('child');
         await flush();
         queue.emit('taskCancelled', queue.getTask('child'));
-        await flush();
+        // Delivery writes the parent turn asynchronously; a fixed 10 ms was too
+        // short on Windows runners, so wait for the delivered state itself.
+        await vi.waitFor(() => expect(row().terminal?.delivery.state).toBe('delivered'), { timeout: 5_000 });
         expect(row().terminal?.result.outcome).toBe('cancelled');
-        expect(row().terminal?.delivery.state).toBe('delivered');
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
         expect(bridge.enqueue).not.toHaveBeenCalled();
     });

@@ -8,8 +8,10 @@
  * Re-syncs the visible title to the task's displayName with custom-title precedence.
  */
 
-import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { ISDKService } from '../../agents';
+import type { AIProcess, ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { ISDKService, TransformOptions } from '../../agents';
+import type { ChatProvider } from '../tasks/task-types';
+import { resolveRecordedProvider, type ProcessBindingSource } from '../processes/active-provider-session';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { visiblePromptText } from '@plusplusoneplusplus/coc-native';
@@ -18,18 +20,29 @@ const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
 
 /**
- * Model used for AI title generation.
- *
- * This is an internal, non-user-selectable model (like the previous `gpt-4.1`),
- * so it intentionally lives outside the user-facing model registry. Product
- * policy (model choice) is owned here by the caller; the SDK transform boundary
- * owns no model default.
+ * The cheapest model each provider offers for a title. Product policy is owned
+ * here by the caller; the SDK transform boundary owns no model default.
  */
-export const TITLE_GENERATION_MODEL = 'gpt-6-luna';
+export const TITLE_GENERATION_MODELS = {
+    copilot: { model: 'gpt-6-luna' },
+    codex: { model: 'gpt-6-luna', reasoningEffort: 'low' },
+    claude: { model: 'haiku' },
+} as const satisfies Partial<Record<ChatProvider, Pick<TransformOptions, 'model' | 'reasoningEffort'>>>;
+
+/** A chat's own provider names it. Freehand has no known cheap model, so Copilot names its chats. */
+function titleProvider(process: ProcessBindingSource | undefined, defaultProvider: ChatProvider): keyof typeof TITLE_GENERATION_MODELS {
+    const provider = (process && resolveRecordedProvider(process)) ?? defaultProvider;
+    return provider === 'freehand' ? 'copilot' : provider;
+}
 
 export interface TitleGenerationServiceOptions {
     store: ProcessStore;
-    aiService: ISDKService;
+    /** The service of a provider; throws when the provider is disabled or missing. */
+    resolveAiService: (provider: ChatProvider) => ISDKService;
+    /** Provider of a chat that recorded none. Defaults to Copilot. */
+    defaultProvider?: ChatProvider;
+    /** The chat's saved environment, which can carry its provider's credentials. */
+    resolveEnvironment?: (workspaceId: string | undefined) => Promise<Record<string, string> | undefined>;
     defaultWorkingDirectory?: string;
     queueManager?: TaskQueueManager;
     timeoutMs?: number;
@@ -135,7 +148,7 @@ export class TitleGenerationService {
                 `User: "${truncatedUser}"`,
             ].join('\n');
 
-        const title = await this.generateTitle(prompt);
+        const title = await this.generateTitle(prompt, existing);
         if (!title) return;
 
         await this.options.store.updateProcess(processId, { title });
@@ -143,24 +156,31 @@ export class TitleGenerationService {
         this.syncQueueDisplayName(processId, updated?.customTitle || title);
     }
 
-    private async generateTitle(prompt: string): Promise<string> {
+    private async generateTitle(prompt: string, process: AIProcess | undefined): Promise<string> {
         // Route through the provider-agnostic SDK transform boundary. The
         // transform primitive owns safe isolation defaults (no MCP/tools, denied
         // permissions, fresh non-resumable request); this caller owns product
-        // policy (model + prompt) and never reuses a session/client.
-        const result = await this.options.aiService.transform(prompt, {
-            model: TITLE_GENERATION_MODEL,
+        // policy (provider, model, prompt) and never reuses a session/client.
+        const provider = titleProvider(process, this.options.defaultProvider ?? 'copilot');
+        const policy = TITLE_GENERATION_MODELS[provider];
+        // Copilot's direct transport takes no environment.
+        const environmentVariables = provider === 'copilot'
+            ? undefined
+            : await this.options.resolveEnvironment?.(process?.metadata?.workspaceId as string | undefined);
+        const result = await this.options.resolveAiService(provider).transform(prompt, {
+            ...policy,
             timeoutMs: this.timeoutMs,
             cwd: this.options.defaultWorkingDirectory,
+            ...(environmentVariables ? { environmentVariables } : {}),
         });
         if (!result.success) {
             throw new Error(result.error || 'AI title generation failed');
         }
         // Defend against silent provider fallback: a title produced by a
         // different model is not what product policy requested.
-        if (result.effectiveModel && result.effectiveModel !== TITLE_GENERATION_MODEL) {
+        if (result.effectiveModel && result.effectiveModel !== policy.model) {
             throw new Error(
-                `AI title generation used unexpected model '${result.effectiveModel}' (expected '${TITLE_GENERATION_MODEL}')`,
+                `AI title generation used unexpected model '${result.effectiveModel}' (expected '${policy.model}')`,
             );
         }
         return (result.text ?? '').trim().replace(/[".]/g, '');
@@ -170,15 +190,4 @@ export class TitleGenerationService {
         if (!isQueueProcessId(processId) || !this.queueManager) return;
         this.queueManager.updateTask(toTaskId(processId), { displayName: title });
     }
-}
-
-export function generateTitleIfNeeded(
-    processId: string,
-    turns: ConversationTurn[],
-    store: ProcessStore,
-    aiService: ISDKService,
-    defaultWorkingDirectory: string | undefined,
-    queueManager: TaskQueueManager | undefined,
-): void {
-    new TitleGenerationService({ store, aiService, defaultWorkingDirectory, queueManager }).generateIfNeeded(processId, turns);
 }

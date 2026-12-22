@@ -27,3 +27,4 @@ export * from './triggers';
 export * from './sandboxes';
 export * from './worktree';
 export * from './teams-status';
+export * from './page-comments';

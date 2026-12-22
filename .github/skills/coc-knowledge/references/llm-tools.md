@@ -10,12 +10,12 @@ CoC gives chats its own tools, in `packages/coc/src/server/llm-tools/`. `llm-too
 | Conversations | `search_conversations`, `get_conversation`, `send_message`, `cancel_thread` |
 | Projects | `list_projects`, `list_workspaces`, `add_project_repo`, `update_project_instructions`, thread reminder and resolve tools |
 | Servers and sandboxes | `list_remote_servers`, `update_remote_server`, `manage_sandbox`, `add_sandbox_repo` |
-| Artifacts and canvas | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `read_canvas`, `extension_canvas` and the canvas action tools |
+| Artifacts and canvas | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `reply_page_comment` (comments pinned to web pages), `read_canvas`, `extension_canvas` and the canvas action tools |
 | Code review | `create_pull_request`, `query_pull_request`, `add_diff_comment`, `resolve_comment` |
 | Data and web | `kusto_query`, `execute_kusto_query`, `execute_kusto_command`, `tavily_web_search`, `browser` |
 | Helpers | `scheduleWakeup`, `cron`, `system_one` (quick judgments), `run_tool_script` (JavaScript that calls other tools) |
 
-`add_project_repo` never changes the project itself. It posts an approval card (`workspaces/project-access.ts`) and returns; when the user allows it, the server adds exactly what the card showed and wakes the chat with the outcome. Turns nobody can answer are refused.
+`add_project_repo` adds a repo or folder CoC already has registered right away. For a new URL or folder path it posts an approval card (`workspaces/project-access.ts`) and returns; when the user allows it, the server adds exactly what the card showed and wakes the chat with the outcome. A new one is refused in turns nobody can answer.
 
 Some appear only for certain chats (orchestrator, sandbox, desktop) or when their feature is on.
 

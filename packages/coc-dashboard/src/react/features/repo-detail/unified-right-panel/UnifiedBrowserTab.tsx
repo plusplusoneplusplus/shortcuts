@@ -11,6 +11,7 @@ import { BrowserSiteInfoButton, type BrowserSiteInfoSource } from './BrowserSite
 import { BrowserHumanTakeoverStrip } from '../../../shared/file-path/BrowserHumanTakeoverStrip';
 import { newChatBrowserAnnotationOwner } from '../../../shared/file-path/browser-annotation-chips';
 import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnotationButton';
+import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { BrowserDemoStrip } from '../../../shared/file-path/BrowserDemoStrip';
 import { BrowserDemoReview } from '../../../shared/file-path/BrowserDemoReview';
 import { useCocClient } from '../../../repos/cloneRouting';
@@ -200,6 +201,7 @@ export function UnifiedBrowserTab({
     const [downloadsScope, setDownloadsScope] = useState<string | null>(null);
     const [historyScope, setHistoryScope] = useState<string | null>(null);
     const [demoReview, setDemoReview] = useState<{ scope: string; id: string } | null>(null);
+    const ownerClient = useCocClient(sessionKey);
     const demoClient = useCocClient(routingRef ?? workspaceId);
     const historyKey = JSON.stringify([sessionKey, viewId, tabId, historyOwnerKey]);
     const addressRef = useRef<HTMLInputElement>(null);
@@ -424,6 +426,18 @@ export function UnifiedBrowserTab({
     const committedPage = !cocPage && bridge && page?.sourceKind === 'url' && !page.loading && !page.error
         && page.committedPage?.url === page.url ? page.committedPage : undefined;
 
+    const annotation = bridge?.annotation;
+    const commentsAllowed = Boolean(annotation) && !cocPage && page?.sourceKind !== 'file' && !isAnnotationExcludedUrl(currentUrl);
+    const pageComments = useBrowserPageComments({
+        client: ownerClient,
+        owner: commentsAllowed && workspaceId && chatId ? { workspaceId, routingRef: sessionKey, processId: chatId } : null,
+        url: opened && page && !page.loading && !failed ? page.url : undefined,
+        documentKey: siteScope,
+        shown: active && visible,
+        showPins: annotation?.showPins ? command => annotation.showPins!(viewId, sessionKey, command) : undefined,
+        navigate: navigateAddress,
+    });
+
     const toolbar = (
         <div
             className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`}
@@ -505,14 +519,16 @@ export function UnifiedBrowserTab({
                 onDownloads={() => setDownloadsScope(historyKey)}
                 onHistory={bridge?.history && onOpenHistoryUrl ? () => setHistoryScope(historyKey) : undefined}
             />
-            {bridge?.annotation && <BrowserAnnotationButton
-                key={pageOwner} bridge={bridge.annotation} sessionKey={sessionKey} viewId={viewId}
+            {annotation && <BrowserAnnotationButton
+                key={pageOwner} bridge={annotation} sessionKey={sessionKey} viewId={viewId}
                 workspaceId={workspaceId} tabId={tabId} active={active && visible}
                 ready={opened && Boolean(page) && !page?.loading && !failed}
                 excluded={Boolean(cocPage) || page?.sourceKind === 'file' || isAnnotationExcludedUrl(currentUrl)}
                 documentKey={siteScope}
                 chatOwner={workspaceId ? chatId ? { workspaceId, routingRef: sessionKey, processId: chatId }
-                    : newChatBrowserAnnotationOwner(workspaceId, sessionKey) : null} />}
+                    : newChatBrowserAnnotationOwner(workspaceId, sessionKey) : null}
+                onComment={pageComments.onComment} />}
+            {pageComments.toggle}
             <BrowserHumanTakeoverStrip routingRef={sessionKey} viewId={viewId} />
             {bridge && <BrowserDemoStrip workspaceId={workspaceId} processId={chatId ?? null} routingRef={sessionKey} viewId={viewId}
                 ready={opened && !cocPage && Boolean(webUrl) && page?.sourceKind !== 'file'} active={active && visible}
@@ -530,6 +546,7 @@ export function UnifiedBrowserTab({
             placeholderTestId="browser-placeholder"
             // The Automation tab is a fixed per-chat page with nowhere to
             // navigate, so it shows without the browser address bar.
+            aside={pageComments.rail}
             toolbar={cocPage?.page.kind === 'automation' ? null : toolbar}
         >
             {cookieDialogOpen && bridge && <BrowserCookieImportDialog bridge={bridge} viewId={opened ? viewId : null} relatedEngine={engine ?? relatedEngine}

@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { BROWSER_STREAM_OFF, BrowserStreamClientMessage, BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
+import { isValidPinsCommand, type BrowserAnnotationTab } from '../../browser-control';
 import type { ServerBrowser } from './server-browser';
 import { serverBrowserChatKey, signedInWindowKey } from './server-browser-runtime';
 import { SignedInWindows, type SignedInWindowLimits } from './signed-in-windows';
@@ -27,6 +28,8 @@ interface Viewer {
     signedIn?: string;
     alive: boolean;
     watching?: { tab: ServerBrowserTab; frames: FrameViewer; titles: ReturnType<typeof setInterval> };
+    /** The comment mode this viewer opened. */
+    comments?: { requestId: string; mode: BrowserAnnotationTab };
     tabsTimer?: ReturnType<typeof setTimeout>;
 }
 
@@ -43,8 +46,8 @@ export class BrowserStreamServer {
     private readonly signedIn: SignedInWindows;
 
     constructor(
-        private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser,
-        private readonly enabled: () => boolean, private readonly sharing: () => boolean = () => false, limits?: SignedInWindowLimits,
+        private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser, private readonly enabled: () => boolean,
+        private readonly commentsEnabled: () => boolean = () => true, private readonly sharing: () => boolean = () => false, limits?: SignedInWindowLimits,
     ) {
         this.signedIn = new SignedInWindows(browser, limits);
         this.offChange = browser.onChange(chat => {
@@ -87,13 +90,14 @@ export class BrowserStreamServer {
         const process = await this.store.getProcess(processId, workspaceId).catch(() => undefined);
         if (process?.metadata?.workspaceId !== workspaceId) { socket.close(4001, 'Unknown chat'); return; }
         if (socket.readyState !== WebSocket.OPEN) return;
-        const connected = viewer = { socket, chat: serverBrowserChatKey(workspaceId, processId), alive: true };
+        const connected: Viewer = viewer = { socket, chat: serverBrowserChatKey(workspaceId, processId), alive: true };
         this.viewers.add(connected);
         socket.on('pong', () => { connected.alive = true; });
         socket.on('close', () => {
             this.viewers.delete(connected);
             this.unwatch(connected);
             this.leaveSignedIn(connected);
+            void connected.comments?.mode.stop().catch(() => {});
         });
         this.sendTabs(connected);
         for (const data of early) this.receive(connected, data);
@@ -164,8 +168,34 @@ export class BrowserStreamServer {
             case 'navigate': await tab.navigate(message.url); break;
             case 'nav': await tab.nav(message.action); break;
             case 'input': await tab.input(message.input); break;
+            case 'annotate': await this.annotate(viewer, tab, message); break;
+            case 'pins': {
+                if (!isValidPinsCommand(message.command)) throw new Error('Invalid page pins');
+                const report = await tab.showPins(message.command).catch(() => undefined);
+                this.send(viewer, { type: 'pins', tab: message.tab, report });
+                break;
+            }
             case 'close': await this.browser.closeTab(tab.id); break;
         }
+    }
+
+    private async annotate(viewer: Viewer, tab: ServerBrowserTab, message: Extract<BrowserStreamClientMessage, { type: 'annotate' }>): Promise<void> {
+        const { requestId } = message;
+        const current = viewer.comments?.requestId === requestId ? viewer.comments.mode : undefined;
+        if (message.action === 'stop') return current?.stop();
+        if (message.action === 'remove') return current?.remove(message.id);
+        const answer = (event: Extract<BrowserStreamServerMessage, { type: 'annotation' }>['event']) => this.send(viewer, { type: 'annotation', tab: message.tab, requestId, event });
+        if (!this.commentsEnabled()) { answer({ type: 'started', active: false }); return; }
+        await viewer.comments?.mode.stop().catch(() => {});
+        const { mode, started } = tab.annotate({
+            events: events => answer({ type: 'events', events }),
+            ended: (reason, error) => {
+                if (viewer.comments?.mode === mode) viewer.comments = undefined;
+                answer({ type: 'ended', reason, ...(error === undefined ? {} : { error: error instanceof Error ? error.message : String(error) }) });
+            },
+        }, message.pick === true);
+        viewer.comments = { requestId, mode };
+        answer({ type: 'started', active: await started.catch(() => false) });
     }
 
     private unwatch(viewer: Viewer): void {
@@ -204,7 +234,7 @@ export class BrowserStreamServer {
         viewer.tabsTimer = undefined;
         // A page that is still opening has no address yet.
         const tabs = this.tabs(viewer).map(tab => tab.state()).filter(tab => tab.url !== 'about:blank');
-        this.send(viewer, { type: 'tabs', tabs });
+        this.send(viewer, { type: 'tabs', tabs, comments: this.commentsEnabled() });
     }
 
     private send(viewer: Viewer, message: BrowserStreamServerMessage): void {

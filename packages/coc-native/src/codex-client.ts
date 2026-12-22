@@ -40,6 +40,10 @@ export interface CodexAppServerThreadOptions {
     sandboxMode?: 'read-only' | 'workspace-write' | 'danger-full-access';
     approvalPolicy?: 'never' | 'on-request' | 'on-failure' | 'untrusted';
     modelReasoningEffort?: string;
+    /** A new thread's instructions, in place of Codex's own. */
+    baseInstructions?: string;
+    /** Start a thread Codex does not save. */
+    ephemeral?: boolean;
     [key: string]: unknown;
 }
 
@@ -205,6 +209,8 @@ export class CodexAppServerClient {
                 sandboxMode: options.sandboxMode,
                 approvalPolicy: options.approvalPolicy,
                 modelReasoningEffort: options.modelReasoningEffort,
+                baseInstructions: options.baseInstructions,
+                ephemeral: options.ephemeral,
             },
             JSON.stringify(input),
             batch => {

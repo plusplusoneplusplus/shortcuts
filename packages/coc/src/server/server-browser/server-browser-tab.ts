@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
-import { BrowserControlQueue, createCdpBrowserControl, type BrowserCdpEventListener, type BrowserCdpTransport, type BrowserCommandView } from '../../browser-control';
-import type { BrowserStreamInput, BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
+import { BrowserAnnotationTab, BrowserControlQueue, createCdpBrowserControl, showBrowserPins, type BrowserAnnotationTabSink, type BrowserAnnotationView, type BrowserCdpEventListener, type BrowserCdpTransport, type BrowserCommandView } from '../../browser-control';
+import type { BrowserAnnotationImage, BrowserAnnotationRect, BrowserPinsCommand, BrowserPinsReport, BrowserStreamInput, BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChromiumProcess } from './chromium-process';
 import { browserInputCall } from './tab-input';
 import { TabScreencast } from './tab-screencast';
@@ -38,8 +38,9 @@ function isStep(entry: { url: string } | undefined): boolean {
 }
 
 /** One page of the server's Chromium. Its top-level document is always one its window's policy allows (or blank). */
-export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport {
-    readonly queue: BrowserControlQueue;
+export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport, BrowserAnnotationView {
+    readonly control = createCdpBrowserControl(this);
+    readonly queue = new BrowserControlQueue(this.control);
     readonly screencast: TabScreencast;
     /** The panel view this page shows in, when a viewer opened it; other pages go by their own id. */
     view: string;
@@ -51,6 +52,7 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     private loading = false;
     private navigations = 0;
     private blockedUrl?: string;
+    private annotation?: BrowserAnnotationTab;
     private readonly listeners = new Set<BrowserCdpEventListener>();
     /** Sessions of the page's out-of-process frames; other sessions are not this tab's. */
     private readonly frameSessions = new Set<string>();
@@ -58,7 +60,6 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     constructor(private readonly chromium: ChromiumProcess, readonly id: string, private readonly session: string, private readonly changed: () => void = () => {}, private readonly policy = new PagePolicy()) {
         this.view = id;
         this.screencast = new TabScreencast(this);
-        this.queue = new BrowserControlQueue(createCdpBrowserControl(this));
     }
 
     /** Sets up the paused page, then lets it load. */
@@ -110,6 +111,33 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     async input(input: BrowserStreamInput): Promise<void> {
         await this.cdp(...browserInputCall(input, this.viewport));
     }
+
+    /** A user is commenting on the page, so nothing else may use it. */
+    get commenting(): boolean { return this.annotation !== undefined; }
+
+    /** Enters comment mode after the running command, ending the mode another viewer has open. */
+    annotate(sink: BrowserAnnotationTabSink, pick?: boolean): { mode: BrowserAnnotationTab; started: Promise<boolean> } {
+        const previous = this.annotation;
+        const mode: BrowserAnnotationTab = this.annotation = new BrowserAnnotationTab(this, {
+            events: events => sink.events(events),
+            ended: (reason, error) => {
+                if (this.annotation === mode) this.annotation = undefined;
+                sink.ended(reason, error);
+            },
+        }, undefined, undefined, pick);
+        const stopped = previous?.stop().catch(() => {});
+        return { mode, started: this.queue.run(async () => { await stopped; return mode.start(); }) };
+    }
+
+    async captureAnnotation(rect: BrowserAnnotationRect): Promise<BrowserAnnotationImage> {
+        const { cssLayoutViewport } = await this.cdp('Page.getLayoutMetrics') as { cssLayoutViewport: { pageX: number; pageY: number } };
+        const data = await this.control.screenshot({ format: 'png', clip: { ...rect, x: rect.x + cssLayoutViewport.pageX, y: rect.y + cssLayoutViewport.pageY, scale: 1 } });
+        const header = Buffer.from(data.slice(0, 32), 'base64');
+        return { dataUrl: `data:image/png;base64,${data}`, width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+    }
+
+    /** Draws the saved comments' pins. */
+    showPins(command: BrowserPinsCommand): Promise<BrowserPinsReport> { return showBrowserPins(this.control, command); }
 
     /** Looks for a new title or address, and tells viewers. */
     async follow(): Promise<void> {
@@ -168,6 +196,7 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     }
 
     close(reason: Error): void {
+        void this.annotation?.stop('unavailable').catch(() => {});
         this.queue.cancel(reason);
         this.screencast.dispose();
         this.listeners.clear();
