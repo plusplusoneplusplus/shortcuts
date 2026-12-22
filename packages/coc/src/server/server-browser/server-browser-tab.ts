@@ -167,9 +167,11 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
         for (let waited = 0; this.navigations === before && waited < 2000; waited += 25) await delay(25);
     }
 
-    /** Gives a navigation started by the last input time to begin, then reports one that was blocked. */
+    /** Gives a navigation started by the last input time to begin and end, then reports one that was blocked. */
     async waitForControlReady(signal: AbortSignal): Promise<void> {
         await delay(50, undefined, { signal });
+        // A redirect outside is only blocked once the first server has answered, which can take any time.
+        while (this.loading) await delay(25, undefined, { signal });
         this.throwIfBlocked();
     }
 
