@@ -3,8 +3,10 @@
 import type { ReactNode } from 'react';
 import { highlightSettingsTerms, matchesSettingsTerms, nodeText, useAdminSettingsSearch } from './adminSettingsSearch';
 
+/** Where a value comes from; shown only once it is no longer the plain built-in default. */
 export function SourceBadge({ source, isDefault }: { source?: string; isDefault?: boolean }) {
     const s = source || 'default';
+    if (s === 'default' && isDefault !== false) return null;
     const variant =
         s === 'cli' ? 'ar-src-cli' :
             s === 'env' ? 'ar-src-env' :
@@ -16,6 +18,18 @@ export function SourceBadge({ source, isDefault }: { source?: string; isDefault?
         ? `Value differs from the built-in default (source: ${s})`
         : `Source: ${s}`;
     return <span className={`ar-src ${variant}${modifiedClass}`.trim()} title={title}>{label}</span>;
+}
+
+/** Closed-by-default block for a page's rarely needed settings; search shows its rows directly. */
+export function AdminAdvanced({ children, 'data-testid': dataTestId }: { children: ReactNode; 'data-testid'?: string }) {
+    const { terms } = useAdminSettingsSearch();
+    if (terms.length > 0) return <>{children}</>;
+    return (
+        <details className="ar-advanced" data-testid={dataTestId}>
+            <summary>Advanced</summary>
+            {children}
+        </details>
+    );
 }
 
 export interface AdminRowProps {

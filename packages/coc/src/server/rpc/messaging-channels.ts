@@ -36,13 +36,13 @@ export function channelConversationId(teamId: string, channelId: string): string
 export function channelError(error: unknown): ConnectError {
     if (error instanceof ConnectError) {return error;}
     if (error instanceof TeamsChannelsOffError) {
-        return new ConnectError('Teams messages are turned off in Admin > Messaging', Code.FailedPrecondition);
+        return new ConnectError('Teams messages are turned off in Admin > Teams', Code.FailedPrecondition);
     }
     if (error instanceof RangeError) {
-        return new ConnectError('Teams channels are not set up: add the tenant ID in Admin > Messaging and sign in', Code.FailedPrecondition);
+        return new ConnectError('Teams channels are not set up: add the tenant ID in Admin > Teams and sign in', Code.FailedPrecondition);
     }
     if (error instanceof GraphHttpError) {
-        if (error.status === 401) {return new ConnectError('Teams sign-in was rejected; sign in again in Admin > Messaging', Code.Unauthenticated);}
+        if (error.status === 401) {return new ConnectError('Teams sign-in was rejected; sign in again in Admin > Teams', Code.Unauthenticated);}
         if (error.status === 403) {return new ConnectError('Teams refused access to this team or channel', Code.PermissionDenied);}
         if (error.status === 404) {return new ConnectError('Team, channel or post not found', Code.NotFound);}
         if (error.status === 429) {return new ConnectError('Teams is rate limiting requests; try again shortly', Code.ResourceExhausted);}
@@ -51,7 +51,7 @@ export function channelError(error: unknown): ConnectError {
     }
     if (error instanceof GraphProtocolError) {return new ConnectError('Teams returned an unexpected response', Code.Internal);}
     if (error instanceof Error && error.name === 'AuthError') {
-        return new ConnectError('Sign in to Teams in Admin > Messaging to use channels', Code.Unauthenticated);
+        return new ConnectError('Sign in to Teams in Admin > Teams to use channels', Code.Unauthenticated);
     }
     if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
         return new ConnectError('Teams request timed out', Code.DeadlineExceeded);
