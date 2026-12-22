@@ -8,13 +8,13 @@
 
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { CronStore } from '../cron/cron-store';
+import { NativeCronStore, NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
 import { CronExecutor } from '../cron/cron-executor';
 import type { CronEventEmit } from '../cron/cron-executor';
-import { WakeupStore } from '../cron/wakeup-store';
+import type { CronEntry, CronStore } from '../cron/cron-types';
 import { WakeupExecutor, WAKEUP_TIMER_KEY_PREFIX } from '../cron/wakeup-executor';
 import type { WakeupEventEmit, WakeupExecuteFollowUp } from '../cron/wakeup-executor';
-import { WAKEUP_RETENTION_MS } from '../cron/wakeup-types';
+import { WAKEUP_RETENTION_MS, type WakeupEntry, type WakeupStore } from '../cron/wakeup-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
 
 // ============================================================================
@@ -70,7 +70,7 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
 
     const db = store.getDatabase();
 
-    const cronStore = new CronStore(db);
+    const cronStore: CronStore = new NativeCronStore<CronEntry>(db);
     const scheduler = options.scheduler ?? new BackgroundScheduler();
     const cronExecutor = new CronExecutor({
         store: cronStore,
@@ -87,7 +87,7 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
     // Durable one-shot wakeups. Prune stale terminal rows, then re-arm all
     // pending wakeups from persisted `firesAt` (overdue ones fire immediately)
     // so a restart recovers them instead of dropping in-memory timers.
-    const wakeupStore = new WakeupStore(db);
+    const wakeupStore: WakeupStore = new NativeWakeupStore<WakeupEntry>(db);
     const wakeupExecutor = new WakeupExecutor({
         store: wakeupStore,
         processStore: store,

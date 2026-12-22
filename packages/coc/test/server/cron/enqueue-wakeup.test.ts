@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
-import { WakeupStore } from '../../../src/server/cron/wakeup-store';
+import { NativeWakeupStore as WakeupStore } from '@plusplusoneplusplus/coc-native';
 import { WakeupExecutor } from '../../../src/server/cron/wakeup-executor';
 import { createEnqueueWakeup } from '../../../src/server/cron/enqueue-wakeup';
 import { createMockProcessStore } from '../helpers/mock-process-store';

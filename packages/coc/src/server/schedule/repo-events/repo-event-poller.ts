@@ -21,13 +21,14 @@
  */
 
 import { type RepoEvent, type RepoEventKind, type RepoEventSkip, type RepoEventSkipReason, type RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { matchesRepoEventTrigger, repoEventItemKey, summarizeRepoEvent } from '@plusplusoneplusplus/coc-native';
+import {
+    diffRepoItems, matchesRepoEventTrigger, REPO_EVENT_SNAPSHOT_RETENTION_MS, repoEventItemKey, summarizeRepoEvent,
+} from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../logging/server-logger';
 import type { BackgroundScheduler } from '../background-scheduler';
 import type { ScheduleFire } from '../schedule-fire';
 import type { ScheduleEntry } from '../schedule-manager-types';
 import { ScheduleFireError, type ScheduleFireResult } from '../schedule-manager';
-import { diffRepoItems, SNAPSHOT_RETENTION_MS } from './repo-event-diff';
 import { fetchGitHubRepoItems } from './github-repo-event-source';
 import { fetchAdoPullRequests } from './ado-repo-event-source';
 import {
@@ -242,7 +243,7 @@ export class RepoEventPoller {
             return [];
         }
 
-        const retentionStart = new Date(now - SNAPSHOT_RETENTION_MS).toISOString();
+        const retentionStart = new Date(now - REPO_EVENT_SNAPSHOT_RETENTION_MS).toISOString();
         const newSince = cursor.baselineAt > retentionStart ? cursor.baselineAt : retentionStart;
         const { events, snapshot } = diffRepoItems({ kind, repo, previous: cursor.items, page: page.items, newSince, nowMs: now });
         this.deps.store.putCursor(repoId, key, { ...cursor, etag: page.etag, lastPolledAt: nowIso, items: snapshot });

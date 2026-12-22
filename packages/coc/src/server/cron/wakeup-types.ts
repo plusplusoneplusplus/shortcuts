@@ -9,6 +9,8 @@
  * executor so recurrence/failure-count policy never leaks between the two.
  */
 
+import type { NativeWakeupStore } from '@plusplusoneplusplus/coc-native';
+
 // ============================================================================
 // Status
 // ============================================================================
@@ -85,3 +87,6 @@ export interface WakeupChangeEvent {
  * 7 days.
  */
 export const WAKEUP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Wakeups in the shared `processes.db` (coc-native's store). */
+export type WakeupStore = NativeWakeupStore<WakeupEntry>;

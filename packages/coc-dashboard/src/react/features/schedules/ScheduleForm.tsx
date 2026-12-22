@@ -1,12 +1,13 @@
 /** ScheduleForm — create or edit a schedule: a recurring AI prompt (the default) or a shell command (Script). */
 
-import { listProviderModels } from '../../api/providerModels';
+import { listProviderModels, providerTargetFor } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
 import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { useCocClient } from '../../repos/cloneRouting';
+import { getCocClientFor } from '../../api/cocClient';
 import { getActiveProvider } from '../../utils/config';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
@@ -79,8 +80,10 @@ function hasNonDefaultOptions(vals: ScheduleFormValues | undefined, workspaceId:
     );
 }
 
-export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode = 'create', scheduleId, initialValues, storePicker = false, onDirtyChange }: {
+export function ScheduleForm({ workspaceId, baseUrl, onCreated, onCancel, mode: formMode = 'create', scheduleId, initialValues, storePicker = false, onDirtyChange }: {
     workspaceId: string;
+    /** Explicit owner server for schedules opened from the cross-server Scheduled page. */
+    baseUrl?: string;
     /** Called after a successful create or edit. */
     onCreated: (created?: { id?: string; source?: 'user' | 'repo' }) => void;
     onCancel: () => void;
@@ -99,7 +102,8 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
     onDirtyChange?: (dirty: boolean) => void;
 }) {
     // Schedule create/update/disable target the selected clone's server.
-    const cloneClient = useCocClient(workspaceId);
+    const workspaceClient = useCocClient(workspaceId);
+    const cloneClient = baseUrl ? getCocClientFor(baseUrl) : workspaceClient;
     const serverZone = useServerTimeZone(cloneClient);
     // Infer preset from the existing cron on edit; an edited schedule without one is 'manual'.
     const inferred = initialValues?.cron
@@ -205,7 +209,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
     // the Model dropdown always matches the provider the routine will actually run under.
     useEffect(() => {
         let cancelled = false;
-        listProviderModels(provider || getActiveProvider())
+        listProviderModels(provider || getActiveProvider(), baseUrl ? providerTargetFor(baseUrl) : undefined)
             .then(data => {
                 if (!cancelled) setModels(Array.isArray(data.models) ? data.models.map((m: any) => m.id ?? m) : []);
             })
@@ -327,10 +331,12 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" data-testid="prompt-schedule-form">
             {/* Local-only notice */}
-            <div className="flex items-start gap-2 px-3 py-2 rounded bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300" data-testid="local-notice">
-                <span className="flex-shrink-0 mt-0.5">🕐</span>
-                <span>Local schedules only run while this CoC server is awake.</span>
-            </div>
+            {!baseUrl && (
+                <div className="flex items-start gap-2 px-3 py-2 rounded bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300" data-testid="local-notice">
+                    <span className="flex-shrink-0 mt-0.5">🕐</span>
+                    <span>Local schedules only run while this CoC server is awake.</span>
+                </div>
+            )}
 
             {/* Store picker (create-in-slide only) */}
             {storePicker && formMode === 'create' && (

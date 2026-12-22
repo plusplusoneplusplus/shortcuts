@@ -611,6 +611,22 @@ export declare class NativeCopilotTurn {
   fail(message: string): Array<CopilotTurnOutput>
 }
 
+/**
+ * The cron store over one shared `NativeDatabaseHandle`. Creating it
+ * creates the `crons` table, its indexes and the `workspace_id` column.
+ */
+export declare class NativeCronStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a cron; an active one past the server-wide limit (50) throws. */
+  insert(cron: NativeCronEntry): void
+  update(cron: NativeCronEntry): void
+  getById(id: string): NativeCronEntry | null
+  getByProcess(processId: string): Array<NativeCronEntry>
+  getByWorkspace(workspaceId: string): Array<NativeCronEntry>
+  getActive(): Array<NativeCronEntry>
+  getAll(): Array<NativeCronEntry>
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -686,6 +702,43 @@ export declare class NativeDevTunnelHostRecovery {
   disconnected(): boolean
   nextDelay(random: number): DevTunnelReconnectDelay
   probeResult(hosts?: number | undefined | null): boolean
+}
+
+/** A running language server. Dropping it kills the process tree. */
+export declare class NativeLanguageServerConnection {
+  /**
+   * Start the server. Events arrive in batches through `onEvents`, held
+   * until `exit`. Throws `<code>
+  <message>` (Node's spawn error code,
+   * possibly empty, and message) when the program can't start.
+   */
+  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
+  get pid(): number
+  /**
+   * Send a request (`params` as JSON text). Returns its id, or 0 when the
+   * connection is closed. `timeoutMs` overrides the default deadline.
+   */
+  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
+  /** Send a notification; false once closed. */
+  notify(method: string, params?: string | undefined | null): boolean
+  /**
+   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
+   * was still pending.
+   */
+  cancel(id: number): boolean
+  /** Answer a server `request` with `result` (JSON text). */
+  respond(requestId: string, result: string): void
+  /** Answer a server `request` with an error. */
+  respondError(requestId: string, code: number, message: string): void
+  /** Pause or resume the deadlines of suspendable requests. */
+  setRequestTimeoutsSuspended(suspended: boolean): void
+  get pendingRequestCount(): number
+  /** Stop delivering messages; the `exit` event still follows. */
+  close(): void
+  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
+  kill(force: boolean): void
+  /** The last 4000 characters of stderr so far. */
+  stderrTail(): string
 }
 
 /** One result per config file path, kept until invalidated. */
@@ -907,6 +960,19 @@ export declare class NativeRepoQueueKeysHandle {
   remove(cwd: string, repoPath: string): QueueRegistryKey | null
   entries(): Array<QueueRegistryKey>
   clear(): Array<QueueRegistryKey>
+}
+
+/**
+ * Schedule run history over one shared `NativeDatabaseHandle`, trimmed to
+ * `maxRuns` (default 100) per repository.
+ */
+export declare class NativeScheduleRunStoreHandle {
+  constructor(database: NativeDatabaseHandle, maxRuns?: number | undefined | null)
+  upsert(run: NativeScheduleRun): void
+  /** Every run grouped by repository and schedule, newest first. */
+  loadAll(): Array<NativeScheduleRunGroup>
+  /** Drop a repository's oldest finished runs past the limit. */
+  trim(repoId: string): void
 }
 
 export declare class NativeSshConnectorCore {
@@ -1218,6 +1284,45 @@ export declare class NativeTaskQueueStateHandle {
   stats(now: number): QueueStateStats
 }
 
+/** The session map. Timestamps (`now`) are the caller's `Date.now()`. */
+export declare class NativeTerminalRegistry {
+  /** `dataDir` enables persistence under `<dataDir>/repos/<id>/terminals`. */
+  constructor(dataDir?: string | undefined | null, maxSessions?: number | undefined | null, maxClosedSessions?: number | undefined | null)
+  get persistenceEnabled(): boolean
+  get size(): number
+  get liveSize(): number
+  sessionIds(): Array<string>
+  /** The error message for one more live session, if the cap is reached. */
+  capacityError(): string | null
+  /** Register a spawned PTY's session, persist it, and return its new id. */
+  create(workspaceId: string, shell: string, cwd: string, cols: number, rows: number, now: number): string
+  /** `false` when the session is gone: schedule no flush. */
+  recordOutput(id: string, data: string, now: number): boolean
+  /**
+   * `false` when the exit was ignored (destroyed, flushed at shutdown, or
+   * already exited).
+   */
+  recordExit(id: string, exitCode: number, now: number): boolean
+  /** `"live"` (activity stamped), `"not-found"` or `"exited"`. */
+  touchLive(id: string, now: number): string
+  setSize(id: string, cols: number, rows: number): void
+  setTitle(id: string, title: string): void
+  session(id: string): NativeTerminalSession | null
+  scrollback(id: string): NativeTerminalScrollback | null
+  /** Ids of a workspace's sessions (hydrating it first), in map order. */
+  sessionIdsByWorkspace(workspaceId: string): Array<string>
+  hydrate(workspaceId: string): void
+  planRestart(id: string, fallbackCwd: string): NativeTerminalRestartPlan
+  finishRestart(oldId: string, newId: string, now: number): boolean
+  destroy(id: string): boolean
+  /**
+   * Flush running sessions as shut down, forget all; returns the ids that
+   * were running.
+   */
+  destroyAll(now: number): Array<string>
+  flush(id: string): void
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -1270,6 +1375,24 @@ export declare class NativeTurnTimers {
    * suppressed (a fresh window started) or the timers are disposed.
    */
   idleFired(now: number, suppressed: boolean): boolean
+}
+
+/**
+ * The wakeup store over one shared `NativeDatabaseHandle`. Creating it
+ * creates the `wakeups` table and its indexes.
+ */
+export declare class NativeWakeupStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  insert(wakeup: NativeWakeupEntry): void
+  getById(id: string): NativeWakeupEntry | null
+  getByProcess(processId: string): Array<NativeWakeupEntry>
+  getByWorkspace(workspaceId: string): Array<NativeWakeupEntry>
+  getPending(): Array<NativeWakeupEntry>
+  getAll(): Array<NativeWakeupEntry>
+  markFired(id: string, firedAt: string): boolean
+  markFailed(id: string, failureReason: string, firedAt: string): boolean
+  cancel(id: string): boolean
+  pruneTerminalBefore(cutoffIso: string): number
 }
 
 /**
@@ -1924,6 +2047,8 @@ export declare function buildWslCommandArgs(context: WslExecutionContext, argv: 
 
 export declare function calculateSimilarity(a: string, b: string): number
 
+export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
+
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 export interface CanonicalOriginIdentity {
@@ -2542,6 +2667,9 @@ export interface CommitChatContext {
 
 export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
 
+/** Count a finished tick: outcome `ignored`, `paused` or `reschedule`. */
+export declare function completeCronTick(cron: NativeCronEntry, success: boolean, nowMs: number): NativeCronChange
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 export declare function composeRefreshScope(originalScope?: string | undefined | null): string
@@ -2771,6 +2899,8 @@ export interface CostTurnInput {
   tokenUsage?: PartialTokenUsage
 }
 
+export declare function countScheduleRuns(database: NativeDatabaseHandle): number
+
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
 /**
@@ -2778,6 +2908,9 @@ export declare function createAnchorData(content: string, startLine: number, end
  * `page`; a page gets `.md` appended when it is missing.
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
+
+/** What a tick of a cron in this state does. */
+export declare function cronTickAction(input: NativeCronTickInput): NativeCronTickAction
 
 /** The verdict on one shell command. */
 export interface DangerousCommandVerdict {
@@ -2815,8 +2948,16 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
+
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
+
+/** Delete every `*.yaml` in `dir`, then `dir` unless other files remain. */
+export declare function deleteRepoScheduleYamls(dir: string): Promise<void>
+
+/** Delete `<dir>/<id>.yaml`; a missing file is fine. */
+export declare function deleteScheduleYaml(dir: string, id: string): Promise<void>
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
@@ -2991,6 +3132,12 @@ export interface DiffCommentSelection {
   endColumn: number
 }
 
+/**
+ * `{ events, snapshot }` (JSON text) for one poll. `previousJson` is the
+ * snapshot map and `pageJson` the items, as JSON text.
+ */
+export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
+
 /** A staged "effective skills" folder (`core::skills::effective`). */
 export interface EffectiveSkillsFolder {
   /** The staged folder: one subfolder per winning skill. */
@@ -3034,6 +3181,8 @@ export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFi
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
+
+export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext
 
@@ -4059,6 +4208,12 @@ export declare function imageDownloadErrorMessage(code: string): string | null
 export declare function imageFileDataUrl(filePath: string): string | null
 
 /**
+ * Restore a snapshot's runs (JSON text) for a repository, replacing rows
+ * with the same id.
+ */
+export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandle, repoId: string, runsJson: string): void
+
+/**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
@@ -4160,8 +4315,47 @@ export interface LanguageServerEnvEntry {
   value?: string
 }
 
+/**
+ * One thing that happened, in wire order:
+ *
+ * - `notification`: `method`, `params` (JSON text, absent when none).
+ * - `request`: `requestId` (JSON text), `method`, `params`; answer with
+ *   `respond` or `respondError`.
+ * - `result`: `id`, `result` (JSON text, absent when none).
+ * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
+ *   `code` and `data` (JSON text, when the server sent them).
+ * - `report`: `message`, a framing problem for the log.
+ * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
+ */
+export interface LanguageServerEvent {
+  kind: string
+  id?: number
+  requestId?: string
+  method?: string
+  params?: string
+  result?: string
+  failure?: string
+  message?: string
+  code?: string
+  data?: string
+  how?: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * How to start the server. `env` is the whole environment; omitted, the
+ * server inherits this process's.
+ */
+export interface LanguageServerLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+  /** Deadline for requests that name none; none when `<= 0`. */
+  requestTimeoutMs: number
+}
 
 /**
  * The `PATH` entry a server environment sets, or undefined when the
@@ -4215,10 +4409,73 @@ export interface LineColumn {
 }
 
 /**
+ * The overrides file's value as JSON text; `{}` when it is missing or
+ * unreadable.
+ */
+export declare function loadRepoScheduleOverrides(path: string): string
+
+/**
  * Find `rollout-*-<threadId>.jsonl` under `sessionsRoot` (`YYYY/MM/DD`,
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
+
+export interface LspBrowserDocument {
+  workspaceId: string
+  relativePath: string
+}
+
+export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
+
+export declare function lspCollectUris(valueJson: string): Array<string>
+
+/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
+export interface LspDocumentResolution {
+  ok: boolean
+  relativePath?: string
+  absolutePath?: string
+  uri?: string
+  reason?: string
+}
+
+export interface LspExternalResource {
+  resourceId: string
+  displayName: string
+}
+
+export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
+
+/**
+ * `windows` picks `path.win32` rules (or POSIX when false) instead of this
+ * host's.
+ */
+export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
+
+export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
+
+export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
+
+export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
+
+export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
+
+/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
+export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
+
+/**
+ * The payload with workspace files as browser URIs; a URI left as it was
+ * is replaced from `external` when it names one there.
+ */
+export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
+
+export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
+
+/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
+export interface LspTranslation {
+  ok: boolean
+  valueJson?: string
+  uri?: string
+}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -4647,6 +4904,51 @@ export interface NativeConversationSearchPage {
   total: number
 }
 
+/** A cron after a change, what the change did, and the error to report. */
+export interface NativeCronChange {
+  cron: NativeCronEntry
+  outcome: string
+  error?: string
+}
+
+/** A `crons` row. Absent optional fields are `null` in the database. */
+export interface NativeCronEntry {
+  id: string
+  processId: string
+  description: string
+  intervalMs: number
+  status: string
+  createdAt: string
+  lastTickAt?: string
+  nextTickAt?: string
+  tickCount: number
+  consecutiveFailures: number
+  expiresAt: string
+  pausedReason?: string
+  prompt: string
+  model?: string
+  workspaceId?: string
+}
+
+/**
+ * `skip-inactive`, `expire`, `pause` (with `reason`), `skip-inflight`,
+ * `skip-running` or `enqueue`.
+ */
+export interface NativeCronTickAction {
+  action: string
+  reason?: string
+}
+
+export interface NativeCronTickInput {
+  status: string
+  /** `Date.parse(expiresAt)`; `NaN` never expires. */
+  expiresAtMs: number
+  nowMs: number
+  wakeupCount: number
+  inflight: boolean
+  processStatus?: string
+}
+
 export interface NativeDatabaseOptions {
   readonly?: boolean
 }
@@ -4703,6 +5005,12 @@ export interface NativeHelpSegment {
    * leaving the text as is.
    */
   escapeFallback: boolean
+}
+
+export interface NativeLoadedTerminalSession {
+  meta: NativeTerminalMeta
+  /** Raw scrollback bytes; empty when the `.log` is missing. */
+  scrollback: Buffer
 }
 
 export interface NativeMaskVerdict {
@@ -4893,6 +5201,21 @@ export interface NativeRelayProjection {
   failure?: NativeRelayFailure
 }
 
+export interface NativeRepoEventSnapshotLimits {
+  retentionMs: number
+  maxItems: number
+}
+
+/**
+ * `kind` is `entry` (with `entryJson`), `ignored`, `top-level-triggers` or
+ * `invalid-on` (with `error`).
+ */
+export interface NativeRepoScheduleFile {
+  kind: string
+  entryJson?: string
+  error?: string
+}
+
 export interface NativeResetStart {
   provider: string
   model?: string
@@ -5081,6 +5404,28 @@ export interface NativeSandboxWorktrees {
   mine: string
 }
 
+export interface NativeScheduleRun {
+  id: string
+  scheduleId: string
+  repoId: string
+  startedAt: string
+  completedAt?: string
+  status: string
+  trigger: string
+  summary?: string
+  error?: string
+  durationMs?: number
+  processId?: string
+  taskId?: string
+}
+
+/** One schedule's runs, newest first. */
+export interface NativeScheduleRunGroup {
+  repoId: string
+  scheduleId: string
+  runs: Array<NativeScheduleRun>
+}
+
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -5119,6 +5464,56 @@ export interface NativeTaskGroupMembership {
   groupId: string
 }
 
+/** A session's `.json` record. */
+export interface NativeTerminalMeta {
+  id: string
+  workspaceId: string
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  /** `"running"` or `"exited"`. */
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  truncated: boolean
+}
+
+/**
+ * `kind` is `"ok"` (with `workspaceId`, `cwd`, `cwdFallback`),
+ * `"not-found"` or `"running"`.
+ */
+export interface NativeTerminalRestartPlan {
+  kind: string
+  workspaceId?: string
+  cwd?: string
+  cwdFallback?: boolean
+}
+
+export interface NativeTerminalScrollback {
+  data: string
+  truncated: boolean
+}
+
+/** One session's state, without its scrollback. */
+export interface NativeTerminalSession {
+  id: string
+  workspaceId: string
+  cols: number
+  rows: number
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  bufferBytes: number
+  truncated: boolean
+}
+
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
 export interface NativeTriggerRecord {
   id: string
@@ -5138,6 +5533,24 @@ export interface NativeTriggerRecord {
   outcome?: string
   outcomeReason?: string
   delivery?: string
+}
+
+export interface NativeWakeupEntry {
+  id: string
+  processId: string
+  prompt: string
+  model?: string
+  status: string
+  createdAt: string
+  firesAt: string
+  firedAt?: string
+  failureReason?: string
+  workspaceId?: string
+}
+
+export interface NativeWakeupTimes {
+  createdAt: string
+  firesAt: string
 }
 
 /** What a feed-driven Watch stream does next. */
@@ -5515,6 +5928,12 @@ export declare function parseMessagingCommand(text: string, platformName?: strin
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
 
 /**
+ * Parse an `on:` block given as JSON text: `{ ok: true, value: { cron?,
+ * events } }` or `{ ok: false, error }`, as JSON text.
+ */
+export declare function parseRepoScheduleOnBlock(rawJson: string): string
+
+/**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
  * variables?, output?, promptBody? }`.
  */
@@ -5533,6 +5952,12 @@ export declare function parseTableRow(line: string): Array<string>
 export declare function parseTables(content: string): Array<ParsedTable>
 
 export declare function parseWslUncPath(p: string): WslUncPath | null
+
+/**
+ * Pause a cron (outcome `paused`). With `requireActive`, a cron that is not
+ * active is left as is (outcome `refused`, with the error).
+ */
+export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
 export interface PendingMcpOAuth {
   id: string
@@ -6097,6 +6522,9 @@ export declare function releasePrepareSlot(slots: NativePrepareSlots, max: numbe
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
 
+/** Drop a schedule's override. */
+export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
@@ -6133,6 +6561,8 @@ export interface RepoEventFilter {
   op: 'equals' | 'contains' | 'starts_with' | 'one_of' | 'not_one_of' | 'matches'
   value: string | string[]
 }
+
+export declare function repoEventSnapshotLimits(): NativeRepoEventSnapshotLimits
 
 export interface RepoEventTrigger {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
@@ -6215,6 +6645,21 @@ export interface RepoReplaceOptions {
   regex?: boolean
   preserveCase?: boolean
 }
+
+/**
+ * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
+ * the override status as JSON text (`null` for none).
+ */
+export declare function repoScheduleFromFile(file: string, parsedJson: string, statusJson: string, nowMs: number): NativeRepoScheduleFile
+
+/** The id of the schedule a `.github/schedules/` file defines. */
+export declare function repoScheduleId(file: string): string
+
+/**
+ * Why a repo schedule file can't hold these event triggers (JSON text), or
+ * `null`.
+ */
+export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
 
 export interface ResidualTask {
   type?: string
@@ -6319,6 +6764,12 @@ export interface RestartResumeState {
   wakeupId: string
   fired?: boolean
 }
+
+/**
+ * Resume a paused cron: outcome `resumed`, `expired` (with an error) or
+ * `refused` (not paused; with an error).
+ */
+export declare function resumeCronEntry(cron: NativeCronEntry, nowMs: number, expiresAtMs: number): NativeCronChange
 
 export interface RewrittenPastePrompt {
   rewrittenPrompt: string
@@ -6529,6 +6980,18 @@ export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpar
 
 export declare function sanitizeRequestScope(scope: string): string
 
+/** Write the overrides (JSON text) atomically. */
+export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
+
+/**
+ * Write every entry of a repo and delete the other `*.yaml` files in `dir`;
+ * an empty list removes the YAML files and the directory.
+ */
+export declare function saveRepoScheduleYamls(dir: string, entriesJson: string): Promise<void>
+
+/** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
+export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -6582,6 +7045,9 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  */
 export declare function serializeToolResultWithImages(value: string): string | null
 
+/** Set (or clear, with `null`) a schedule's `status` or `api` override. */
+export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
+
 export declare function sharedChatConstants(): SharedChatConstants
 
 export interface SharedChatConstants {
@@ -6598,6 +7064,12 @@ export declare function sharedHelperData(): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
+
+/**
+ * Every run as the storage snapshot exports it, as JSON text:
+ * `[[repoId, runs], ...]` in the order each repo's newest run appears.
+ */
+export declare function snapshotScheduleRuns(database: NativeDatabaseHandle): string
 
 /**
  * The Claude media type (`image/png`, `image/jpeg`, `image/gif`,
@@ -6664,6 +7136,62 @@ export declare function stripWhatsAppGlobalPrefix(text: string): string | null
 
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
+
+/** An AI answer checked: the resolved text, or the error to throw. */
+export interface SyncAiResolution {
+  resolved?: string
+  error?: string
+}
+
+/** Wrap two versions of a text in add/add conflict markers. */
+export declare function syncBuildConflictBlob(localText: string, remoteText: string): string
+
+/** The prompt the AI resolver is sent for one file. */
+export declare function syncConflictPrompt(fileName: string, content: string): string
+
+export declare function syncFinishAiResolution(success: boolean, response?: string | undefined | null, error?: string | undefined | null): SyncAiResolution
+
+export interface SyncFlaggedBinary {
+  path: string
+  localVariantPath: string
+}
+
+/** What a sync git operation answered; only its field is set. */
+export interface SyncGitAnswer {
+  flag?: boolean
+  text?: string
+  /** `ensureRemote`: `unchanged`, `updated` or `added`. */
+  remoteChange?: string
+  files?: Array<string>
+  tree?: Array<SyncTreeFile>
+}
+
+/**
+ * One sync git operation. `op` names it (`isUsable`, `ensureRemote`,
+ * `clone`, `hasRemoteCommits`, `hasRemoteChanges`, `stageAll`, `commit`,
+ * `pull`, `push`, `pushTag`, `tag`, `headSha`, `fetchHeadSha`, `readTree`,
+ * `defaultBranch`, `setHeadToBranch`, `resetMixed`, `conflictedFiles`,
+ * `add`, `checkoutTheirs`); the other fields are its arguments.
+ */
+export interface SyncGitOp {
+  op: string
+  remote?: string
+  message?: string
+  name?: string
+  rev?: string
+  branch?: string
+  file?: string
+  ignore?: Array<string>
+}
+
+/** Run one sync git operation in the mirror at `dir`. */
+export declare function syncGitRun(dir: string, op: SyncGitOp): Promise<SyncGitAnswer>
+
+/** Whether `dir` holds a non-ignored, non-directory entry at any depth. */
+export declare function syncIsNotesTreeNonEmpty(dir: string, ignore: Array<string>): Promise<boolean>
+
+/** Whether a failed pull is git refusing to merge unrelated histories. */
+export declare function syncIsUnrelatedHistoriesError(message: string): boolean
 
 /** How many paths landed in each outcome. */
 export interface SyncMergeCounts {
@@ -6740,6 +7268,86 @@ export interface SyncNameFolding {
   normalizeUnicode: boolean
 }
 
+/**
+ * Read the reconcile marker: its validated JSON text (`{ version,
+ * mergedCommit, reconciledAt, report? }`, the report's lists passed through
+ * as stored), or `null` when absent, unreadable or untrustworthy.
+ */
+export declare function syncReadReconcileMarker(syncRepoDir: string): Promise<string | null>
+
+/** Read the last-resolution marker, or `null`. */
+export declare function syncReadResolutionMarker(syncRepoDir: string): Promise<SyncResolutionReport | null>
+
+/** The message for the reconcile's squashed commit. */
+export declare function syncReconcileCommitMessage(localCount: number, remoteCount: number, plan: SyncMergePlan): string
+
+/** A reconcile marker to write. */
+export interface SyncReconcileMarker {
+  version: number
+  mergedCommit: string
+  reconciledAt: string
+  report?: SyncReconcileSummary
+}
+
+/** What the union merge did, as reported. */
+export interface SyncReconcileSummary {
+  counts: SyncSummaryCounts
+  total: number
+  combined: Array<string>
+  flagged: Array<SyncFlaggedBinary>
+  /** Absent (`null`) when nothing was pushed. */
+  backupTag?: string
+}
+
+/** The steady-state resolution commit's message. */
+export declare function syncResolutionCommitMessage(files: Array<SyncResolvedFile>): string
+
+/** A steady-state tick's resolution record. */
+export interface SyncResolutionReport {
+  resolvedAt: string
+  files: Array<SyncResolvedFile>
+  commit: string
+}
+
+/** How a strategy reads in the commit body and the UI. */
+export declare function syncResolutionStrategyLabel(strategy: string): string
+
+/** Keep both sides of every conflict region. */
+export declare function syncResolveConflictSimple(content: string): string
+
+/**
+ * One conflicted note and how it was resolved: `ai`, `simple` or
+ * `keptRemoteFallback`.
+ */
+export interface SyncResolvedFile {
+  path: string
+  strategy: string
+}
+
+/** The resolved text of one `combined` path. */
+export interface SyncResolvedText {
+  path: string
+  text: string
+}
+
+/** Every regular file under `dir`, `/`-keyed, ignored names skipped. */
+export declare function syncScanTree(dir: string, ignore: Array<string>): Promise<Array<SyncTreeFile>>
+
+/** Whether a tick enters reconcile instead of the copy/stage/push flow. */
+export declare function syncShouldReconcile(markerPresent: boolean, localTreeNonEmpty: boolean, remoteHasCommits: boolean): boolean
+
+/** Boil a plan down to what gets reported. */
+export declare function syncSummarizeMergePlan(plan: SyncMergePlan, backupTag?: string | undefined | null): SyncReconcileSummary
+
+/** Per-outcome numbers of a stored summary. */
+export interface SyncSummaryCounts {
+  identical: number
+  addedFromLocal: number
+  keptFromRemote: number
+  combined: number
+  keptBothBinary: number
+}
+
 /** One directory entry of a snapshot, in readdir order. */
 export interface SyncTreeEntry {
   name: string
@@ -6758,6 +7366,18 @@ export interface SyncTreeFile {
   path: string
   bytes: Buffer
 }
+
+/**
+ * Write plan entries into `destDir` (never deleting); the paths written,
+ * sorted.
+ */
+export declare function syncWriteMergePlan(destDir: string, entries: Array<SyncMergeEntry>, local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>, resolved: Array<SyncResolvedText>): Promise<Array<string>>
+
+/** Write the reconcile marker (temp file + rename, `.git` created). */
+export declare function syncWriteReconcileMarker(syncRepoDir: string, marker: SyncReconcileMarker): Promise<void>
+
+/** Write the last-resolution marker (temp file + rename, `.git` created). */
+export declare function syncWriteResolutionMarker(syncRepoDir: string, report: SyncResolutionReport): Promise<void>
 
 export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string | null
 
@@ -6781,6 +7401,25 @@ export interface TemplateResult {
   /** Set instead of `text` when strict mode hit a variable without a value. */
   missingVariable?: string
 }
+
+/** `<dataDir>/repos/<workspaceId>/terminals`. */
+export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string
+
+/** Every persisted session of a workspace, as `exited`; corrupt entries skipped. */
+export declare function terminalPersistenceLoad(dataDir: string, workspaceId: string): Array<NativeLoadedTerminalSession>
+
+export declare function terminalPersistenceLogPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+export declare function terminalPersistenceMetaPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** Delete both files of a session; missing files are fine. */
+export declare function terminalPersistenceRemove(dataDir: string, workspaceId: string, sessionId: string): void
+
+/** Write a session's metadata and scrollback atomically. Throws on IO errors. */
+export declare function terminalPersistenceSave(dataDir: string, meta: NativeTerminalMeta, scrollback: Buffer): void
+
+/** The dim rule a restarted session's scrollback gets, for `Date` `atMs`. */
+export declare function terminalRestartSeparator(atMs: number): string
 
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
@@ -6820,6 +7459,12 @@ export interface ToolCallLike {
   result?: unknown
   status?: string
 }
+
+/**
+ * The `on:` block (JSON text) for a timer and event triggers, or `null`
+ * when there are neither.
+ */
+export declare function toRepoScheduleOnBlock(cron?: string | undefined | null, eventsJson?: string | undefined | null): string | null
 
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
@@ -7007,6 +7652,12 @@ export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, m
 
 export declare function visiblePromptText(text?: string | undefined | null): string
 
+/** Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative. */
+export declare function wakeupDelayMs(firesAtMs: number, nowMs: number): number
+
+/** A new wakeup's `createdAt` (now) and `firesAt` (now plus the delay). */
+export declare function wakeupTimes(nowMs: number, delayMs: number): NativeWakeupTimes
+
 /** How an acquire gets its client. */
 export interface WarmAcquire {
   /** The key's generation; pass it back with the start's result. */
@@ -7095,6 +7746,18 @@ export declare function writePreferencesFile(filePath: string, dataJson: string)
 
 /** Validates and writes a repo's preferences; returns what was written. */
 export declare function writeRepoPreferencesFile(filePath: string, dataJson: string, policyIn: PreferencesToolPolicy): string
+
+/**
+ * Write a repo schedule's `.github/schedules/<stem>.yaml` into
+ * `scheduleDir`; rejects with the `on:` block error for invalid triggers.
+ */
+export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string, entryJson: string, repoId: string): Promise<void>
+
+/**
+ * Restore a snapshot's schedule files into `dir` (js-yaml output, no
+ * folding). With `existingIds` (a merge import) those ids are skipped.
+ */
+export declare function writeSnapshotScheduleYamls(dir: string, schedulesJson: string, existingIds?: Array<string> | undefined | null): void
 
 export interface WslExecutionContext {
   kind: 'wsl'

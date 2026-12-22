@@ -1,14 +1,43 @@
-//! N-API bindings for the notes sync planners.
+//! N-API bindings for the notes sync engine's native kernels.
 //!
-//! Synchronous: both planners are pure CPU over inputs TypeScript already
-//! read (tree snapshots, file bytes), so there is no filesystem work to move
-//! off the event loop. TypeScript applies the plans.
+//! The planners and text helpers are synchronous: pure CPU over inputs
+//! TypeScript already holds. Marker files, tree reads, the merge write-back
+//! and git run on a blocking worker. Failures reject with the core's text
+//! (Node-style `fs` messages, `git <args> failed: <stderr>`).
 
-use coc_native_core::notes_sync::{
-    self as core, MergeOutcome, MirrorOp, MirrorOptions, NameFolding, TreeEntry,
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
+use coc_native_core::git::commit::file_bytes_at_commit;
+use coc_native_core::notes_sync::conflict;
+use coc_native_core::notes_sync::git::{
+    run_request, SyncGitRequest, SyncGitResponse, SyncGitRunner, COMMAND_TIMEOUT_MS,
+    TEXT_MAX_BUFFER,
 };
-use napi::bindgen_prelude::Buffer;
+use coc_native_core::notes_sync::reconcile::{
+    self, FlaggedBinary, MergeWrite, ReconcileMarker, ReconcileSummary, ResolutionReport,
+    ResolutionStrategy, ResolvedFile,
+};
+use coc_native_core::notes_sync::{
+    self as core, MergeEntry, MergeOutcome, MergePlan, MirrorOp, MirrorOptions, NameFolding,
+    TreeEntry,
+};
+use napi::bindgen_prelude::{Buffer, Error, Result, Status};
 use napi_derive::napi;
+
+use crate::forge_git_repo::with_repo;
+
+fn failure(message: impl ToString) -> Error {
+    Error::new(Status::GenericFailure, message.to_string())
+}
+
+/// Run blocking filesystem work off the event loop.
+async fn blocking<T: Send + 'static>(
+    job: impl FnOnce() -> std::result::Result<T, String> + Send + 'static,
+) -> Result<T> {
+    napi::tokio::task::spawn_blocking(job).await.map_err(failure)?.map_err(failure)
+}
 
 /// How one volume compares names.
 #[napi(object)]
@@ -194,4 +223,474 @@ pub fn plan_sync_union_merge(local: Vec<SyncTreeFile>, remote: Vec<SyncTreeFile>
         combined: plan.combined,
         flagged: plan.flagged,
     }
+}
+
+// ── Reconcile: markers ──────────────────────────────────────────────────────
+
+/// Read the reconcile marker: its validated JSON text (`{ version,
+/// mergedCommit, reconciledAt, report? }`, the report's lists passed through
+/// as stored), or `null` when absent, unreadable or untrustworthy.
+#[napi]
+pub async fn sync_read_reconcile_marker(sync_repo_dir: String) -> Result<Option<String>> {
+    blocking(move || {
+        Ok(reconcile::read_reconcile_marker(&PathBuf::from(sync_repo_dir)).map(|m| m.stringify()))
+    })
+    .await
+}
+
+/// Per-outcome numbers of a stored summary.
+#[napi(object)]
+pub struct SyncSummaryCounts {
+    pub identical: f64,
+    pub added_from_local: f64,
+    pub kept_from_remote: f64,
+    pub combined: f64,
+    pub kept_both_binary: f64,
+}
+
+#[napi(object)]
+pub struct SyncFlaggedBinary {
+    pub path: String,
+    pub local_variant_path: String,
+}
+
+/// What the union merge did, as reported.
+#[napi(object)]
+pub struct SyncReconcileSummary {
+    pub counts: SyncSummaryCounts,
+    pub total: f64,
+    pub combined: Vec<String>,
+    pub flagged: Vec<SyncFlaggedBinary>,
+    /// Absent (`null`) when nothing was pushed.
+    pub backup_tag: Option<String>,
+}
+
+/// A reconcile marker to write.
+#[napi(object)]
+pub struct SyncReconcileMarker {
+    pub version: f64,
+    pub merged_commit: String,
+    pub reconciled_at: String,
+    pub report: Option<SyncReconcileSummary>,
+}
+
+impl From<SyncReconcileSummary> for ReconcileSummary {
+    fn from(s: SyncReconcileSummary) -> Self {
+        let c = s.counts;
+        ReconcileSummary {
+            counts: [
+                c.identical,
+                c.added_from_local,
+                c.kept_from_remote,
+                c.combined,
+                c.kept_both_binary,
+            ],
+            total: s.total,
+            combined: s.combined,
+            flagged: s
+                .flagged
+                .into_iter()
+                .map(|f| FlaggedBinary { path: f.path, local_variant_path: f.local_variant_path })
+                .collect(),
+            backup_tag: s.backup_tag,
+        }
+    }
+}
+
+impl From<ReconcileSummary> for SyncReconcileSummary {
+    fn from(s: ReconcileSummary) -> Self {
+        let [identical, added_from_local, kept_from_remote, combined, kept_both_binary] = s.counts;
+        SyncReconcileSummary {
+            counts: SyncSummaryCounts {
+                identical,
+                added_from_local,
+                kept_from_remote,
+                combined,
+                kept_both_binary,
+            },
+            total: s.total,
+            combined: s.combined,
+            flagged: s
+                .flagged
+                .into_iter()
+                .map(|f| SyncFlaggedBinary {
+                    path: f.path,
+                    local_variant_path: f.local_variant_path,
+                })
+                .collect(),
+            backup_tag: s.backup_tag,
+        }
+    }
+}
+
+/// Write the reconcile marker (temp file + rename, `.git` created).
+#[napi]
+pub async fn sync_write_reconcile_marker(
+    sync_repo_dir: String,
+    marker: SyncReconcileMarker,
+) -> Result<()> {
+    let marker = ReconcileMarker {
+        version: marker.version,
+        merged_commit: marker.merged_commit,
+        reconciled_at: marker.reconciled_at,
+        report: marker.report.map(ReconcileSummary::from),
+    };
+    blocking(move || reconcile::write_reconcile_marker(&PathBuf::from(sync_repo_dir), &marker))
+        .await
+}
+
+/// One conflicted note and how it was resolved: `ai`, `simple` or
+/// `keptRemoteFallback`.
+#[napi(object)]
+pub struct SyncResolvedFile {
+    pub path: String,
+    pub strategy: String,
+}
+
+/// A steady-state tick's resolution record.
+#[napi(object)]
+pub struct SyncResolutionReport {
+    pub resolved_at: String,
+    pub files: Vec<SyncResolvedFile>,
+    pub commit: String,
+}
+
+fn resolved_files(files: Vec<SyncResolvedFile>) -> Result<Vec<ResolvedFile>> {
+    files
+        .into_iter()
+        .map(|f| {
+            let strategy = ResolutionStrategy::parse(&f.strategy)
+                .ok_or_else(|| failure(format!("unknown resolution strategy: {}", f.strategy)))?;
+            Ok(ResolvedFile { path: f.path, strategy })
+        })
+        .collect()
+}
+
+/// Read the last-resolution marker, or `null`.
+#[napi]
+pub async fn sync_read_resolution_marker(
+    sync_repo_dir: String,
+) -> Result<Option<SyncResolutionReport>> {
+    blocking(move || {
+        Ok(reconcile::read_resolution_marker(&PathBuf::from(sync_repo_dir)).map(|r| {
+            SyncResolutionReport {
+                resolved_at: r.resolved_at,
+                files: r
+                    .files
+                    .into_iter()
+                    .map(|f| SyncResolvedFile {
+                        path: f.path,
+                        strategy: f.strategy.as_str().to_owned(),
+                    })
+                    .collect(),
+                commit: r.commit,
+            }
+        }))
+    })
+    .await
+}
+
+/// Write the last-resolution marker (temp file + rename, `.git` created).
+#[napi]
+pub async fn sync_write_resolution_marker(
+    sync_repo_dir: String,
+    report: SyncResolutionReport,
+) -> Result<()> {
+    let report = ResolutionReport {
+        resolved_at: report.resolved_at,
+        files: resolved_files(report.files)?,
+        commit: report.commit,
+    };
+    blocking(move || reconcile::write_resolution_marker(&PathBuf::from(sync_repo_dir), &report))
+        .await
+}
+
+// ── Reconcile: decisions and texts ──────────────────────────────────────────
+
+/// Whether a failed pull is git refusing to merge unrelated histories.
+#[napi]
+pub fn sync_is_unrelated_histories_error(message: String) -> bool {
+    reconcile::is_unrelated_histories_error(&message)
+}
+
+/// Whether a tick enters reconcile instead of the copy/stage/push flow.
+#[napi]
+pub fn sync_should_reconcile(
+    marker_present: bool,
+    local_tree_non_empty: bool,
+    remote_has_commits: bool,
+) -> bool {
+    reconcile::should_reconcile(marker_present, local_tree_non_empty, remote_has_commits)
+}
+
+fn merge_plan(plan: SyncMergePlan) -> Result<MergePlan> {
+    let entries = plan
+        .entries
+        .into_iter()
+        .map(|e| {
+            let outcome = MergeOutcome::ALL
+                .into_iter()
+                .find(|o| o.as_str() == e.outcome)
+                .ok_or_else(|| failure(format!("unknown merge outcome: {}", e.outcome)))?;
+            Ok(MergeEntry { path: e.path, outcome, local_variant_path: e.local_variant_path })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(MergePlan { entries, combined: plan.combined, flagged: plan.flagged })
+}
+
+/// The message for the reconcile's squashed commit.
+#[napi]
+pub fn sync_reconcile_commit_message(
+    local_count: f64,
+    remote_count: f64,
+    plan: SyncMergePlan,
+) -> Result<String> {
+    Ok(reconcile::reconcile_commit_message(local_count, remote_count, &merge_plan(plan)?))
+}
+
+/// Boil a plan down to what gets reported.
+#[napi]
+pub fn sync_summarize_merge_plan(
+    plan: SyncMergePlan,
+    backup_tag: Option<String>,
+) -> Result<SyncReconcileSummary> {
+    Ok(reconcile::summarize_merge_plan(&merge_plan(plan)?, backup_tag).into())
+}
+
+/// The steady-state resolution commit's message.
+#[napi]
+pub fn sync_resolution_commit_message(files: Vec<SyncResolvedFile>) -> Result<String> {
+    Ok(reconcile::resolution_commit_message(&resolved_files(files)?))
+}
+
+/// How a strategy reads in the commit body and the UI.
+#[napi]
+pub fn sync_resolution_strategy_label(strategy: String) -> Result<String> {
+    let parsed = ResolutionStrategy::parse(&strategy)
+        .ok_or_else(|| failure(format!("unknown resolution strategy: {strategy}")))?;
+    Ok(parsed.label().to_owned())
+}
+
+/// Wrap two versions of a text in add/add conflict markers.
+#[napi]
+pub fn sync_build_conflict_blob(local_text: String, remote_text: String) -> String {
+    reconcile::build_conflict_blob(&local_text, &remote_text)
+}
+
+// ── Reconcile: trees ────────────────────────────────────────────────────────
+
+/// Whether `dir` holds a non-ignored, non-directory entry at any depth.
+#[napi]
+pub async fn sync_is_notes_tree_non_empty(dir: String, ignore: Vec<String>) -> Result<bool> {
+    blocking(move || Ok(reconcile::is_notes_tree_non_empty(&PathBuf::from(dir), &ignore))).await
+}
+
+/// Every regular file under `dir`, `/`-keyed, ignored names skipped.
+#[napi]
+pub async fn sync_scan_tree(dir: String, ignore: Vec<String>) -> Result<Vec<SyncTreeFile>> {
+    blocking(move || reconcile::scan_tree(&PathBuf::from(dir), &ignore)).await.map(|files| {
+        files.into_iter().map(|(path, bytes)| SyncTreeFile { path, bytes: bytes.into() }).collect()
+    })
+}
+
+/// The resolved text of one `combined` path.
+#[napi(object)]
+pub struct SyncResolvedText {
+    pub path: String,
+    pub text: String,
+}
+
+/// Write plan entries into `destDir` (never deleting); the paths written,
+/// sorted.
+#[napi]
+pub async fn sync_write_merge_plan(
+    dest_dir: String,
+    entries: Vec<SyncMergeEntry>,
+    local: Vec<SyncTreeFile>,
+    remote: Vec<SyncTreeFile>,
+    resolved: Vec<SyncResolvedText>,
+) -> Result<Vec<String>> {
+    let plan = merge_plan(SyncMergePlan {
+        entries,
+        counts: SyncMergeCounts {
+            identical: 0,
+            added_from_local: 0,
+            kept_from_remote: 0,
+            combined: 0,
+            kept_both_binary: 0,
+        },
+        combined: Vec::new(),
+        flagged: Vec::new(),
+    })?;
+    let owned = |files: Vec<SyncTreeFile>| -> HashMap<String, Vec<u8>> {
+        files.into_iter().map(|f| (f.path, f.bytes.to_vec())).collect()
+    };
+    let local = owned(local);
+    let remote = owned(remote);
+    let resolved: HashMap<String, String> =
+        resolved.into_iter().map(|r| (r.path, r.text)).collect();
+    blocking(move || {
+        let sources = MergeWrite { local: &local, remote: &remote, resolved: &resolved };
+        reconcile::write_merge_plan(&PathBuf::from(dest_dir), &plan.entries, &sources)
+    })
+    .await
+}
+
+// ── Conflicts ───────────────────────────────────────────────────────────────
+
+/// Keep both sides of every conflict region.
+#[napi]
+pub fn sync_resolve_conflict_simple(content: String) -> String {
+    conflict::resolve_conflict_simple(&content)
+}
+
+/// The prompt the AI resolver is sent for one file.
+#[napi]
+pub fn sync_conflict_prompt(file_name: String, content: String) -> String {
+    conflict::conflict_resolution_prompt(&file_name, &content)
+}
+
+/// An AI answer checked: the resolved text, or the error to throw.
+#[napi(object)]
+pub struct SyncAiResolution {
+    pub resolved: Option<String>,
+    pub error: Option<String>,
+}
+
+#[napi]
+pub fn sync_finish_ai_resolution(
+    success: bool,
+    response: Option<String>,
+    error: Option<String>,
+) -> SyncAiResolution {
+    match conflict::finish_ai_resolution(success, response.as_deref(), error.as_deref()) {
+        Ok(resolved) => SyncAiResolution { resolved: Some(resolved), error: None },
+        Err(error) => SyncAiResolution { resolved: None, error: Some(error) },
+    }
+}
+
+// ── Git ─────────────────────────────────────────────────────────────────────
+
+/// One sync git operation. `op` names it (`isUsable`, `ensureRemote`,
+/// `clone`, `hasRemoteCommits`, `hasRemoteChanges`, `stageAll`, `commit`,
+/// `pull`, `push`, `pushTag`, `tag`, `headSha`, `fetchHeadSha`, `readTree`,
+/// `defaultBranch`, `setHeadToBranch`, `resetMixed`, `conflictedFiles`,
+/// `add`, `checkoutTheirs`); the other fields are its arguments.
+#[napi(object)]
+pub struct SyncGitOp {
+    pub op: String,
+    pub remote: Option<String>,
+    pub message: Option<String>,
+    pub name: Option<String>,
+    pub rev: Option<String>,
+    pub branch: Option<String>,
+    pub file: Option<String>,
+    pub ignore: Option<Vec<String>>,
+}
+
+/// What a sync git operation answered; only its field is set.
+#[napi(object)]
+pub struct SyncGitAnswer {
+    pub flag: Option<bool>,
+    pub text: Option<String>,
+    /// `ensureRemote`: `unchanged`, `updated` or `added`.
+    pub remote_change: Option<String>,
+    pub files: Option<Vec<String>>,
+    pub tree: Option<Vec<SyncTreeFile>>,
+}
+
+fn sync_git_request(op: SyncGitOp) -> Result<SyncGitRequest> {
+    fn need(value: Option<String>, field: &str, op: &str) -> Result<String> {
+        value.ok_or_else(|| failure(format!("sync git {op}: missing {field}")))
+    }
+    let name = op.op.as_str();
+    Ok(match name {
+        "isUsable" => SyncGitRequest::IsUsable,
+        "ensureRemote" => SyncGitRequest::EnsureRemote { remote: need(op.remote, "remote", name)? },
+        "clone" => SyncGitRequest::Clone { remote: need(op.remote, "remote", name)? },
+        "hasRemoteCommits" => SyncGitRequest::HasRemoteCommits,
+        "hasRemoteChanges" => SyncGitRequest::HasRemoteChanges,
+        "stageAll" => SyncGitRequest::StageAll { ignore: op.ignore.unwrap_or_default() },
+        "commit" => SyncGitRequest::Commit { message: need(op.message, "message", name)? },
+        "pull" => SyncGitRequest::Pull,
+        "push" => SyncGitRequest::Push,
+        "pushTag" => SyncGitRequest::PushTag { tag: need(op.name, "name", name)? },
+        "tag" => SyncGitRequest::Tag {
+            name: need(op.name, "name", name)?,
+            rev: need(op.rev, "rev", name)?,
+        },
+        "headSha" => SyncGitRequest::HeadSha,
+        "fetchHeadSha" => SyncGitRequest::FetchHeadSha,
+        "readTree" => SyncGitRequest::ReadTree {
+            rev: need(op.rev, "rev", name)?,
+            ignore: op.ignore.unwrap_or_default(),
+        },
+        "defaultBranch" => SyncGitRequest::DefaultBranch,
+        "setHeadToBranch" => {
+            SyncGitRequest::SetHeadToBranch { branch: need(op.branch, "branch", name)? }
+        }
+        "resetMixed" => SyncGitRequest::ResetMixed { rev: need(op.rev, "rev", name)? },
+        "conflictedFiles" => SyncGitRequest::ConflictedFiles,
+        "add" => SyncGitRequest::Add { file: need(op.file, "file", name)? },
+        "checkoutTheirs" => SyncGitRequest::CheckoutTheirs { file: need(op.file, "file", name)? },
+        other => return Err(failure(format!("unknown sync git op: {other}"))),
+    })
+}
+
+/// `execGitAsync`'s route for the mirror, with the sync budget per command.
+struct MirrorRunner<'a> {
+    repo: &'a RepoGit<'a>,
+    dir: PathBuf,
+    options: ExecOptions,
+}
+
+impl SyncGitRunner for MirrorRunner<'_> {
+    fn run(&mut self, args: &[String]) -> std::result::Result<String, String> {
+        self.repo.exec(args, &self.options).map_err(|e| e.to_string())
+    }
+
+    fn file_bytes(
+        &mut self,
+        rev: &str,
+        path: &str,
+    ) -> std::result::Result<Option<Vec<u8>>, String> {
+        file_bytes_at_commit(&self.dir, rev, path).map_err(|e| e.to_string())
+    }
+}
+
+fn answer(response: SyncGitResponse) -> SyncGitAnswer {
+    let mut out =
+        SyncGitAnswer { flag: None, text: None, remote_change: None, files: None, tree: None };
+    match response {
+        SyncGitResponse::Done => {}
+        SyncGitResponse::Flag(flag) => out.flag = Some(flag),
+        SyncGitResponse::Text(text) => out.text = text,
+        SyncGitResponse::Remote(change) => out.remote_change = Some(change.as_str().to_owned()),
+        SyncGitResponse::Files(files) => out.files = Some(files),
+        SyncGitResponse::Tree(tree) => {
+            out.tree = Some(
+                tree.into_iter()
+                    .map(|(path, bytes)| SyncTreeFile { path, bytes: bytes.into() })
+                    .collect(),
+            )
+        }
+    }
+    out
+}
+
+/// Run one sync git operation in the mirror at `dir`.
+#[napi]
+pub async fn sync_git_run(dir: String, op: SyncGitOp) -> Result<SyncGitAnswer> {
+    let request = sync_git_request(op)?;
+    let path = PathBuf::from(&dir);
+    with_repo(dir, move |repo| {
+        let options = ExecOptions {
+            timeout_ms: COMMAND_TIMEOUT_MS,
+            max_buffer: Some(TEXT_MAX_BUFFER),
+            ..ExecOptions::exec()
+        };
+        let mut runner = MirrorRunner { repo, dir: path, options };
+        run_request(&mut runner, &request).map(answer).map_err(failure)
+    })
+    .await
 }

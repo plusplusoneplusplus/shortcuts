@@ -4,10 +4,10 @@
  * open, `completed` is closed and merged, `abandoned` is closed.
  *
  * The list has no "last updated" field, so items carry no `updatedAt`;
- * `repo-event-diff` dates a change by when a poll first sees it.
+ * coc-native's `diffRepoItems` dates a change by when a poll first sees it.
  */
 
-import type { RepoItem } from './repo-event-diff';
+import type { RepoItem } from '@plusplusoneplusplus/coc-native';
 import {
     MAX_BODY_CHARS,
     MAX_TITLE_CHARS,

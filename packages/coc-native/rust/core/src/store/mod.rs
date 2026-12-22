@@ -3,7 +3,8 @@
 //! `schema` owns the process database's tables, indexes, triggers and
 //! migrations. `process`, `conversation`, `workspace`, `prompt_history` and
 //! `relay` own the process store's row queries; `queue`, `task_group` and
-//! `trigger` own the queue, task-group and trigger stores'. All run on the
+//! `trigger` own the queue, task-group and trigger stores'; `cron` and
+//! `schedule_run` own the cron, wakeup and schedule-run rows. All run on the
 //! database's writer connection, synchronously, so a TypeScript
 //! `db.transaction` around them
 //! keeps its atomicity. `tool_output` packs each turn's shared tool args and
@@ -14,6 +15,7 @@
 //! the change event bus stay in TypeScript.
 
 pub mod conversation;
+pub mod cron;
 pub mod domain;
 pub mod process;
 pub mod process_ops;
@@ -22,6 +24,7 @@ pub mod queue;
 pub mod queue_domain;
 mod raw_json;
 pub mod relay;
+pub mod schedule_run;
 pub mod schema;
 mod schema_sql;
 mod search_index;

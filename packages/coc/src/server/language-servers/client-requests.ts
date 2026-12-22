@@ -11,8 +11,7 @@
  * no server-specific branch ever reaches this module.
  */
 
-import type { LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
-import type { ServerRequestHandler } from './connection';
+import type { LanguageServerJsonValue as JsonValue, ServerRequestHandler } from '@plusplusoneplusplus/coc-native';
 
 /** A capability the server registered after initialization. */
 export interface DynamicRegistration {

@@ -57,6 +57,17 @@ describe('resolveSandboxInboxHref', () => {
 describe('InboxView', () => {
     const items = [{ key: 'queue_1', title: 'Chat queue_1', summary: summary('queue_1', 'sandbox-gone'), state: 'failed' as const }];
 
+    it('keeps the time in the thread link and reveals Resolve without hover or on keyboard focus', () => {
+        render(<InboxView items={[{ ...items[0], activityAt: new Date().toISOString() }]} projects={[coc]} />);
+        const time = screen.getByTestId('projects-inbox-time');
+        const button = screen.getByTestId('projects-inbox-resolve');
+        expect(time.closest('a')).toBe(screen.getByTestId('projects-inbox-item'));
+        expect(button).toHaveClass('[@media(hover:none)]:static', '[@media(pointer:coarse)]:static', '[@media(hover:none)]:min-h-9', '[@media(pointer:coarse)]:min-h-9');
+        expect(button).toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', '[@media(hover:hover)_and_(pointer:fine)]:opacity-0', 'group-hover:pointer-events-auto', 'focus:pointer-events-auto', 'focus:opacity-100');
+        fireEvent.click(time);
+        expect(mockResolve).not.toHaveBeenCalled();
+    });
+
     it('opens a traced sandbox chat in its project', async () => {
         mockListSandboxThreads.mockResolvedValue([{ id: 'link1', sandboxId: 'gone', workspaceId: 'sandbox-gone', chatId: 'queue_1' }]);
         render(<InboxView items={items} projects={[coc]} />);
@@ -71,6 +82,7 @@ describe('InboxView', () => {
         fireEvent.click(screen.getByTestId('projects-inbox-item'));
         await screen.findByTestId('projects-inbox-untraceable');
         expect(window.location.hash).toBe('');
+        expect(screen.getByTestId('projects-inbox-resolve')).not.toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none');
 
         await act(async () => { fireEvent.click(screen.getByTestId('projects-inbox-resolve')); });
         expect(mockResolve).toHaveBeenCalledWith('queue_1', true);

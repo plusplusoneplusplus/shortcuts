@@ -235,6 +235,15 @@ export type {
     NativePtyProcess,
     NativePtySpawnOptions,
 } from './pty';
+export {
+    loadNativeTerminalSessions, TerminalSessionManager, TerminalPersistence, TerminalSessionRunningError,
+    toSessionInfo, restartSeparator, MAX_LIVE_SESSIONS, MAX_CLOSED_SESSIONS, SCROLLBACK_MAX_BYTES,
+    PERSIST_DEBOUNCE_MS, SERVER_SHUTDOWN_EXIT_CODE, TERMINALS_DIR_NAME,
+} from './terminal-sessions';
+export type {
+    IPty, LoadedTerminalSession, NativeTerminalSessionsAddon, PersistedTerminalMeta, TerminalSession,
+    TerminalSessionInfo, TerminalSessionManagerOptions,
+} from './terminal-sessions';
 export { loadNativeDevTunnel, nativeDevTunnelStatus } from './devtunnel';
 export type {
     NativeDevTunnelAddon,
@@ -388,6 +397,64 @@ export {
 export type { NativeCronAddon } from './cron';
 
 export {
+    cancelCron,
+    completeCronTick,
+    cronTickAction,
+    expireCron,
+    loadNativeSchedules,
+    NativeCronStore,
+    NativeRepoScheduleOverrideStore,
+    NativeScheduleRunStore,
+    NativeWakeupStore,
+    parseRepoScheduleOnBlock,
+    pauseCron,
+    repoScheduleFromFile,
+    repoScheduleId,
+    repoScheduleOnBlockError,
+    resumeCron,
+    toRepoScheduleOnBlock,
+    wakeupDelayMs,
+    wakeupTimes,
+} from './schedules';
+export type {
+    NativeCronRecord,
+    NativeCronTickAction,
+    NativeCronTickState,
+    NativeRepoEventTrigger,
+    NativeRepoScheduleEntry,
+    NativeRepoScheduleFile,
+    NativeRepoScheduleOverride,
+    NativeRepoScheduleOverrides,
+    NativeScheduleRunGroup,
+    NativeScheduleRunRecord,
+    NativeSchedulesAddon,
+    NativeWakeupRecord,
+} from './schedules';
+export {
+    countScheduleRuns,
+    deleteAllScheduleRuns,
+    deleteRepoScheduleYamls,
+    deleteScheduleYaml,
+    diffRepoItems,
+    importSnapshotScheduleRuns,
+    loadNativeScheduleStore,
+    MAX_REPO_EVENT_SNAPSHOT_ITEMS,
+    REPO_EVENT_SNAPSHOT_RETENTION_MS,
+    saveRepoScheduleYamls,
+    saveScheduleYaml,
+    snapshotScheduleRuns,
+    writeRepoScheduleYaml,
+    writeSnapshotScheduleYamls,
+} from './schedule-store';
+export type {
+    NativeScheduleStoreAddon,
+    RepoItem,
+    RepoItemDiffInput,
+    RepoItemDiffResult,
+    RepoItemSnapshot,
+} from './schedule-store';
+
+export {
     loadNativeDangerousCommandGuard,
     nativeDangerousCommandGuardStatus,
     tryMatchDangerousCommand,
@@ -505,15 +572,57 @@ export {
     toNotesFsError,
 } from './notes-fs';
 
-export { loadNativeNotesSync, nativeNotesSyncStatus, planSyncMirror, planSyncUnionMerge } from './notes-sync';
+export {
+    applySyncMergePlan,
+    buildSyncConflictBlob,
+    isNotesTreeNonEmpty,
+    isUnrelatedHistoriesError,
+    loadNativeNotesSync,
+    nativeNotesSyncStatus,
+    planSyncMirror,
+    planSyncUnionMerge,
+    readSyncReconcileMarker,
+    readSyncResolutionMarker,
+    resolveSyncConflictSimple,
+    resolveSyncConflictWithAI,
+    runSyncGit,
+    scanSyncTree,
+    shouldReconcileSync,
+    summarizeSyncMergePlan,
+    SYNC_LOCAL_CONFLICT_LABEL,
+    SYNC_RECONCILE_MARKER_NAME,
+    SYNC_RECONCILE_MARKER_VERSION,
+    SYNC_REMOTE_CONFLICT_LABEL,
+    SYNC_RESOLUTION_MARKER_NAME,
+    syncReconcileCommitMessage,
+    syncReconcileMarkerPath,
+    syncReconcileReport,
+    syncResolutionCommitMessage,
+    syncResolutionMarkerPath,
+    syncResolutionStrategyLabel,
+    writeSyncReconcileMarker,
+    writeSyncResolutionMarker,
+} from './notes-sync';
 export type {
+    ApplySyncMergePlanOptions,
     NativeNotesSyncAddon,
+    NativeSyncAiResult,
+    NativeSyncConflictResolver,
+    NativeSyncFlaggedBinary,
+    NativeSyncGitAnswer,
+    NativeSyncGitOp,
     NativeSyncMergeEntry,
     NativeSyncMergeOutcome,
     NativeSyncMergePlan,
     NativeSyncMirrorOp,
     NativeSyncMirrorPlanInput,
     NativeSyncNameFolding,
+    NativeSyncReconcileMarker,
+    NativeSyncReconcileReport,
+    NativeSyncReconcileSummary,
+    NativeSyncResolutionReport,
+    NativeSyncResolutionStrategy,
+    NativeSyncResolvedFile,
     NativeSyncTreeEntry,
     NativeSyncTreeFile,
 } from './notes-sync';
@@ -806,6 +915,46 @@ export {
     validateLanguageServerDefinitions,
     validateSearchPaths,
 } from './language-servers';
+export {
+    JSON_RPC_ERROR_CODES,
+    LanguageServerConnection,
+    LanguageServerRequestError,
+    LanguageServerSpawnError,
+    loadNativeLanguageServerConnection,
+} from './language-server-connection';
+export type {
+    JsonRpcErrorBody,
+    LanguageServerConnectionOptions,
+    LanguageServerRequestFailure,
+    NativeLanguageServerConnectionAddon,
+    SendRequestOptions,
+    ServerNotificationHandler,
+    ServerRequestHandler,
+} from './language-server-connection';
+export {
+    BROWSER_URI_SCHEME,
+    EXTERNAL_URI_SCHEME,
+    browserDocumentUri,
+    collectUris,
+    externalResourceUri,
+    isInsideRoot,
+    loadNativeLanguageServerUris,
+    parseBrowserDocumentUri,
+    parseExternalResourceUri,
+    resolveWorkspaceDocument,
+    textDocumentUri,
+    toBrowserUri,
+    toServerUri,
+    translateUrisToBrowser,
+    translateUrisToServer,
+} from './language-server-uris';
+export type {
+    DocumentResolution,
+    NativeLanguageServerUrisAddon,
+    ResolvedDocument,
+    UriMappingFailure,
+    UriTranslation,
+} from './language-server-uris';
 export type {
     DetectLanguagesOptions,
     LanguageServerDefinition,

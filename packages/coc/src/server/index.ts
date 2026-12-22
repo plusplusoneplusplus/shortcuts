@@ -117,7 +117,6 @@ import { onRepoPreferencesChanged } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
-import { CronStore } from './cron/cron-store';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
 import { PageCommentStore } from './comments/page-comments';
@@ -1326,8 +1325,9 @@ export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';
-export { TerminalSessionManager, toSessionInfo } from './terminal/index';
-export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo, TerminalClientMessage, TerminalServerMessage } from './terminal/index';
+export { TerminalSessionManager, toSessionInfo } from '@plusplusoneplusplus/coc-native';
+export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
+export type { TerminalClientMessage, TerminalServerMessage } from './terminal/index';
 export { createTerminalOps } from './terminal/terminal-ops';
 export { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
@@ -1382,12 +1382,12 @@ export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { SqliteScheduleRunPersistence } from './schedule/sqlite-schedule-run-persistence';
 export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
-export { CronStore, CronExecutor } from './cron';
+export { CronExecutor } from './cron';
+export type { CronStore } from './cron';
 export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';

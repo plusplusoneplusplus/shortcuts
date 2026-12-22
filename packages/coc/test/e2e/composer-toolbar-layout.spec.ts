@@ -129,6 +129,25 @@ async function expectSendInside(card: Locator) {
     })).toEqual({ insideBox: true, clipped: false, hittable: true });
 }
 
+test('restored two-line draft has no placeholder', async ({ page }) => {
+    await page.exposeFunction('captureComposerOverflow', async () => {});
+    await open(page, '#repos/group-test/chats/queue_thread', 1024);
+    const input = page.getByTestId('activity-chat-input');
+    await expect(input).toBeVisible();
+    await expect.poll(() => input.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Reply');
+    await input.click();
+    await page.keyboard.type('one');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('two');
+    await expect(input).toHaveJSProperty('innerText', 'one\ntwo');
+    await page.reload();
+    await expect(input).toHaveJSProperty('innerText', 'one\ntwo');
+    await expect(input).toHaveJSProperty('innerHTML', 'one<br>two');
+    expect(await input.evaluate(el => el.matches(':has(> br:only-child)'))).toBe(true);
+    await expect.poll(() => input.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
+    await page.screenshot({ path: test.info().outputPath('restored-draft.png') });
+});
+
 for (const scenario of [
     { name: 'idle thread with sidebar and right panel', hash: '#repos/group-test/chats/queue_thread', width: 1024 },
     { name: 'project chat with sidebar and right panel', hash: '#repos/group-test', width: 1024 },

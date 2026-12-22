@@ -15,12 +15,11 @@
 
 import type { ProcessStore, TurnSource } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { readPendingRestartResume, RESTART_RESUME_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-native';
+import { readPendingRestartResume, RESTART_RESUME_WAKEUP_PREFIX, wakeupDelayMs } from '@plusplusoneplusplus/coc-native';
 import type { ChatMode } from '../tasks/task-types';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
-import type { WakeupStore } from './wakeup-store';
-import type { WakeupEntry, WakeupChangeEvent } from './wakeup-types';
+import type { WakeupEntry, WakeupChangeEvent, WakeupStore } from './wakeup-types';
 
 // ============================================================================
 // Timer key
@@ -175,10 +174,7 @@ export class WakeupExecutor {
      * `0` for overdue (or unparseable) values. Pure — reads only the clock.
      */
     private delayFor(wakeup: WakeupEntry): number {
-        const target = new Date(wakeup.firesAt).getTime();
-        if (Number.isNaN(target)) return 0;
-        const delayMs = target - this.now();
-        return delayMs < 0 ? 0 : delayMs;
+        return wakeupDelayMs(wakeup.firesAt, this.now());
     }
 
     /**

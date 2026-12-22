@@ -43,6 +43,11 @@ describe('ProjectSidebar repo chats', () => {
         renderSidebar();
         expect(screen.queryByTestId('projects-repo-chats')).toBeNull();
         expect(summaries).not.toHaveBeenCalled();
+        const row = repo('alpha');
+        const button = within(row).getByTestId('projects-repo-expand');
+        expect(button).toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', 'group-hover:pointer-events-auto', 'focus-visible:pointer-events-auto');
+        expect(button).toHaveClass('[@media(hover:none)]:h-9', '[@media(pointer:coarse)]:w-9');
+        expect(within(row).getByTestId('projects-repo-row')).toHaveClass('[@media(hover:none)]:pr-12', '[@media(pointer:coarse)]:pr-12');
     });
 
     it('shows the newest five chats under the repo, then Show more to the repo page', async () => {
@@ -50,6 +55,7 @@ describe('ProjectSidebar repo chats', () => {
         renderSidebar({ kind: 'chat', selectionId: 'ws-a', taskId: 'c1' });
         fireEvent.click(within(repo('alpha')).getByTestId('projects-repo-expand'));
         await waitFor(() => expect(within(repo('alpha')).getAllByTestId('projects-repo-chat-row')).toHaveLength(5));
+        expect(within(repo('alpha')).getByTestId('projects-repo-expand')).not.toHaveClass('[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none');
         const rows = within(repo('alpha')).getAllByTestId('projects-repo-chat-row');
         expect(rows.map(r => r.textContent)).toEqual(['Chat 0', 'Chat 1', 'Chat 2', 'Chat 3', 'Chat 4']);
         expect(rows[1].getAttribute('href')).toBe('#repos/ws-a/chats/c1');

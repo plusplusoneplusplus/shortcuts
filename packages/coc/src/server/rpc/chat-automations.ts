@@ -20,7 +20,7 @@ import {
     type TriggerOpsContext,
 } from '../triggers/trigger-ops';
 import type { ConditionMonitorEvent, Trigger } from '../triggers/trigger-types';
-import type { WakeupStore } from '../cron/wakeup-store';
+import type { WakeupStore } from '../cron/wakeup-types';
 import type { WakeupExecutor } from '../cron/wakeup-executor';
 import type { WakeupEntry } from '../cron/wakeup-types';
 
