@@ -1703,6 +1703,15 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
+export declare class NativeThreadRunReporter {
+  constructor()
+  /** Hands one finished run to the chat that started the thread. */
+  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+  /** Posts the held results that are ready. */
+  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -3877,6 +3886,12 @@ export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array
  * excerpt. Never rejects: a failing run is skipped and named in `debug`.
  */
 export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
+
+/**
+ * Whether a file is an image, text, or opaque bytes. Without a MIME type the
+ * name decides.
+ */
+export declare function fileCategory(fileName: string, mimeType?: string | undefined | null): 'image' | 'text' | 'binary'
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -8929,6 +8944,15 @@ export declare function runLlmTool(tool: string, argsJson: string, contextJson: 
 export declare function runLlmToolSync(tool: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
+
+/** Run one sandbox operation; the host function may answer later. */
+export declare function runSandboxOp(op: string, argsJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+
+/**
+ * Run one sandbox operation to its end on the calling thread; every host
+ * operation answers at once.
+ */
+export declare function runSandboxOpSync(op: string, argsJson: string, contextJson: string, host: (request: string) => string): string
 
 /** Required lifecycle helpers. JSON is the host's record transport, not executable code. */
 export declare function runtimeHelper(operation: string, argsJson: string): string
