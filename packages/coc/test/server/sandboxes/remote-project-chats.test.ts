@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { PullRequestSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -36,6 +38,7 @@ import { DocumentCollection } from '../../../src/server/storage/document-collect
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
+import { resolveRequestedThreads, ThreadResolveRequests } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 
 function git(cwd: string, ...args: string[]): string {
@@ -939,9 +942,11 @@ describe('remote project chats', () => {
     describe('results back to the chat that started the thread', () => {
         let reportRun: ReturnType<typeof vi.fn>;
         let reporting: RemoteProjectChats;
+        let discardHeldReports: ReturnType<typeof vi.fn>;
         const ORCHESTRATOR = 'queue_orchestrator';
 
         let readPrState: ((url: string) => Promise<'open' | 'draft' | 'merged' | 'closed'>) | undefined;
+        let reportNow: (() => Date) | undefined;
 
         function createReporting(fetchImpl: typeof fetch = remoteFetch) {
             return new RemoteProjectChats({
@@ -952,8 +957,10 @@ describe('remote project chats', () => {
                 directory: { startRemoteChat },
                 serverIdentity: 'local-identity',
                 reportRun,
+                discardHeldReports,
                 fetchImpl,
                 ...(readPrState ? { pullRequestState: readPrState } : {}),
+                ...(reportNow ? { now: reportNow } : {}),
             });
         }
 
@@ -969,7 +976,9 @@ describe('remote project chats', () => {
 
         beforeEach(() => {
             readPrState = undefined;
+            reportNow = undefined;
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
+            discardHeldReports = vi.fn();
             reporting = createReporting();
         });
 
@@ -1347,6 +1356,61 @@ describe('remote project chats', () => {
                 });
                 await reporting.report();
                 expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@merged`)).toHaveLength(3);
+            });
+
+            it('waits for the listing to catch up when a fresh merge resolves the thread', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+
+                const now = Date.now();
+                ThreadResolveRequests.of(hostStore)!.request('queue_task-1', new Date(now - 60_000).toISOString());
+                const freshPrs = vi.fn(async () => [create(PullRequestSchema, { url: PR, number: 12, state: PullRequestState.MERGED })]);
+                expect(await resolveRequestedThreads({ store: hostStore, pullRequests: freshPrs, now: () => now })).toBe(1);
+                expect(freshPrs).toHaveBeenCalledWith('queue_task-1');
+                // The independent sandbox listing has not observed the merge yet.
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+                expect(discardHeldReports).toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, true);
+                expect(discardHeldReports).not.toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, false);
+
+                reporting = createReporting();
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                expect(discardHeldReports).toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, false);
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+            });
+
+            it('stops watching five minutes after resolution if the reported PR stays open', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                const at = Date.now();
+                resolvedAt = new Date(at).toISOString();
+                reportNow = () => new Date(at + 5 * 60_000 - 1);
+                reporting = createReporting();
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
+                expect(reportRun).toHaveBeenCalledOnce();
+
+                reportNow = () => new Date(at + 5 * 60_000);
+                reporting = createReporting();
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                    state: 'stopped', reason: 'The thread was resolved.',
+                });
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
             });
 
             it('does not report a new open PR when a user resolves the thread by hand', async () => {

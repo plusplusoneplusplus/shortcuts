@@ -485,6 +485,39 @@ describe('batched thread run reports', () => {
             const entries = threadResultEntries(parseThreadResultPayload(tasks[0].payload.prompt as string));
             expect(entries.map(entry => [entry.title, entry.outcome])).toEqual([['Add dark mode', 'completed'], ['Fix login', 'running']]);
         });
+
+        it('discards held open events on resolution without affecting other threads', async () => {
+            await report(opened());
+            await report(second());
+            report.discardHeld(PROJECT, ORCHESTRATOR, opened().link.id, true);
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(1);
+            expect(orchestratorTasks()[0].id).toBe(threadRunReceipt(second()));
+        });
+
+        it('keeps held terminal PR events on resolution', async () => {
+            await report(merged());
+            report.discardHeld(PROJECT, ORCHESTRATOR, merged().link.id, true);
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(1);
+            expect(orchestratorTasks()[0].id).toBe(threadRunReceipt(merged()));
+        });
+
+        it('discards held run results on resolution', async () => {
+            const pending = run({ key: 'run:completed:pending' });
+            await report(pending);
+            report.discardHeld(PROJECT, ORCHESTRATOR, pending.link.id, true);
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(0);
+        });
+
+        it('discards held results for a stopped thread', async () => {
+            const pending = run({ key: 'run:completed:pending' });
+            await report(pending);
+            report.discardHeld(PROJECT, ORCHESTRATOR, pending.link.id, false);
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(0);
+        });
     });
 
     it('finds a batched result after a restart instead of posting it again', async () => {

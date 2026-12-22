@@ -182,6 +182,7 @@ export interface ThreadRunReporterDeps {
 export interface ThreadRunReporter {
     (report: ThreadRunReport): Promise<ThreadRunReportOutcome>;
     endPass(runningParents: ReadonlySet<string>): Promise<void>;
+    discardHeld(projectId: string, parentProcessId: string, threadId: string, preserveTerminalPrEvents: boolean): void;
 }
 
 /** Key of a parent chat in `endPass`'s running set. */
@@ -363,6 +364,18 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
         for (const [key, batch] of [...held]) {
             if (await ready(batch, runningParents.has(key), settings)) await flush(batch);
         }
+    };
+    reporter.discardHeld = (projectId, parentProcessId, threadId, preserveTerminalPrEvents) => {
+        const key = threadParentKey(projectId, parentProcessId);
+        const batch = held.get(key);
+        if (!batch) return;
+        for (const [receipt, item] of batch.items) {
+            if (item.result.thread.threadId !== threadId) continue;
+            if (preserveTerminalPrEvents && item.result.outcome === 'running'
+                && item.result.pullRequests?.some(pr => !pr.known && (pr.state === 'merged' || pr.state === 'closed'))) continue;
+            batch.items.delete(receipt);
+        }
+        if (batch.items.size === 0) held.delete(key);
     };
     return reporter;
 }

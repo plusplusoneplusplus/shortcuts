@@ -77,6 +77,8 @@ const PENDING = Symbol('listing pending');
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 /** Why reporting stops once a thread is resolved; a follow-up from its parent chat starts it again. */
 const RESOLVED_REASON = 'The thread was resolved.';
+/** Allow the sandbox's PR-state poll to catch up with the state that resolved a thread. */
+const RESOLVED_PR_GRACE_MS = 5 * 60_000;
 
 interface PendingStart {
     autoCompact?: StartRemoteProjectChatRequest['autoCompact'];
@@ -194,6 +196,8 @@ export interface RemoteProjectChatsOptions {
      * that still have a thread running or starting, so held results can be posted.
      */
     endReportPass?: (runningParents: ReadonlySet<string>) => Promise<void>;
+    /** Discard undelivered held results when resolution makes them ineligible. */
+    discardHeldReports?: (projectId: string, parentProcessId: string, threadId: string, preserveTerminalPrEvents: boolean) => void;
     /** Each listing of a remote thread's chat (notifications diff them); local sandboxes are left out. */
     onRemoteChat?: (link: Pick<RemoteProjectChat, 'projectId' | 'id' | 'serverId'>, chat: SandboxChat) => void;
     /**
@@ -834,8 +838,17 @@ export class RemoteProjectChats {
         this.noteRemoteChat(link, chat);
         // A resolve mark from before a follow-up reopened the thread lasts only until that follow-up runs.
         if (chat.resolvedAt && !(link.reopenedAt && Date.parse(chat.resolvedAt) <= Date.parse(link.reopenedAt))) {
-            // A merge or close that is already visible must reach the parent before the resolved thread stops.
+            this.options.discardHeldReports?.(link.projectId, link.parentProcessId!, link.id, true);
+            // Deliver visible terminal changes even after the grace window, including while the parent is busy.
             if (await this.reportPullRequestEvent(link, sandbox, host.serverIdentity, true) === 'pending') return;
+            const current = this.links.get(link.projectId, link.id);
+            const listed = pullRequestsOf(sandbox).pullRequests ?? [];
+            if (this.now().getTime() < Date.parse(chat.resolvedAt) + RESOLVED_PR_GRACE_MS
+                && current?.reportPullRequests?.some(known =>
+                    (known.state === undefined || known.state === 'open' || known.state === 'draft')
+                    && listed.some(pr => pr.url === known.url
+                        && (pr.state === undefined || pr.state === 'open' || pr.state === 'draft')))) return;
+            this.options.discardHeldReports?.(link.projectId, link.parentProcessId!, link.id, false);
             return this.stopWatching(link, RESOLVED_REASON);
         }
         // A thread waiting on the user's answer is reported once per question set, and

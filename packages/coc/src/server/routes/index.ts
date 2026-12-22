@@ -1476,6 +1476,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // several close together as one message (one reply).
             reportRun: threadRunReporter,
             endReportPass: running => threadRunReporter.endPass(running),
+            discardHeldReports: (projectId, parentProcessId, threadId, preserveTerminalPrEvents) =>
+                threadRunReporter.discardHeld(projectId, parentProcessId, threadId, preserveTerminalPrEvents),
             // A new thread lists at once (preparing), not only when its chat starts.
             onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
