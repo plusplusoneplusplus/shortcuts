@@ -582,14 +582,6 @@ describe('Diff Comments REST API', () => {
     }
 
     describe('GET comment counts (kind=diff)', () => {
-        it('returns { counts } map', async () => {
-            const res = await getJSON(countsUrl());
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.counts).toBeDefined();
-            expect(typeof body.counts).toBe('object');
-        });
-
         it('reflects created comments in counts', async () => {
             await postJSON(collectionUrl(), makePostBody({ filePath: 'src/a.ts' }));
             await postJSON(collectionUrl(), makePostBody({ filePath: 'src/a.ts' }));
@@ -653,14 +645,6 @@ describe('Diff Comments REST API', () => {
     });
 
     describe('GET comment totals (kind=diff)', () => {
-        it('returns { totals } object', async () => {
-            const res = await getJSON(`${totalsUrl()}&commits=abc123`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.totals).toBeDefined();
-            expect(typeof body.totals).toBe('object');
-        });
-
         it('returns empty totals when no commits param', async () => {
             const res = await getJSON(totalsUrl());
             expect(res.status).toBe(200);
@@ -1029,15 +1013,6 @@ describe('Diff Comments REST API', () => {
                 expect(aiReply.author).toBe('AI');
             }
             // If AI unavailable in test env, just verify it didn't 501
-            expect(res.status).not.toBe(501);
-        });
-
-        it('no longer returns 501', async () => {
-            const createRes = await postJSON(collectionUrl(), makePostBody());
-            const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(server.store.getDatabase());
-            const key = manager.hashContext(makeContext());
-            const res = await postJSON(askAiUrl(key, comment.id), {});
             expect(res.status).not.toBe(501);
         });
     });

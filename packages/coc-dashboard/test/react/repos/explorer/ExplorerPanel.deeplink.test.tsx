@@ -13,8 +13,6 @@ import '../../language-servers/fileIdentityMock';
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 
 const treeSpy = vi.fn();
 const searchSpy = vi.fn();
@@ -96,26 +94,5 @@ describe('ExplorerPanel deep-link ownership', () => {
 
         expect(screen.getByTestId('breadcrumb-segment-0').textContent).toBe('READ ME.md');
         expect(location.hash).toBe('');
-    });
-
-    // The Quick Open (Ctrl+P) handler writes the same hash on its own path, so it
-    // has to be guarded too — asserted against the source because driving Quick
-    // Open's debounced search adds nothing to what the tree click already proves.
-    it('guards every hash write behind the deepLink flag', () => {
-        const source = readFileSync(
-            join(
-                __dirname,
-                '../../../../src/react/features/repo-detail/explorer/ExplorerPanel.tsx',
-            ),
-            'utf-8',
-        );
-        // One helper sets the hash and reports it to the host; every caller is guarded.
-        expect(source.split('\n').filter(line => line.includes('location.hash = '))).toHaveLength(1);
-        const writes = source.split('\n').filter(line => line.includes('writeRoute(`'));
-        expect(writes).toHaveLength(3);
-        for (const write of writes) {
-            const idx = source.indexOf(write);
-            expect(source.slice(0, idx)).toMatch(/if \(deepLink\) \{\s*$/);
-        }
     });
 });

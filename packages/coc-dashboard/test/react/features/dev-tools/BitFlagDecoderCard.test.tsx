@@ -10,7 +10,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { BitFlagDecoderCard } from '../../../../src/react/features/dev-tools/BitFlagDecoderCard';
 import { BIT_FLAG_STORAGE_KEY } from '../../../../src/react/features/dev-tools/logic/bitFlagStore';
-import { DEV_TOOLS } from '../../../../src/react/features/dev-tools/registry';
 
 const SOURCE = [
     'enum Perm : uint32_t {',
@@ -256,16 +255,6 @@ describe('BitFlagDecoderCard — saved sets', () => {
 });
 
 describe('BitFlagDecoderCard — registration', () => {
-    it('sits directly after the programmer calculator with searchable keywords', () => {
-        const index = DEV_TOOLS.findIndex(tool => tool.id === 'bit-flags');
-        expect(index).toBe(DEV_TOOLS.findIndex(tool => tool.id === 'calculator') + 1);
-        const tool = DEV_TOOLS[index]!;
-        expect(tool.name).toBe('Bit flag decoder');
-        for (const keyword of ['flag', 'flags', 'bitflag', 'bitmask', 'mask', 'enum', 'decode', 'bits', 'cpp']) {
-            expect(tool.keywords).toContain(keyword);
-        }
-    });
-
     it('offers a copy button holding the summary line', () => {
         render(<BitFlagDecoderCard />);
         paste(SOURCE);

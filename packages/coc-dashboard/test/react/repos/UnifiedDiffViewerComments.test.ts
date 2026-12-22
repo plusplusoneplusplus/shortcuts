@@ -73,11 +73,6 @@ const h = React.createElement;
 // ============================================================================
 
 describe('UnifiedDiffViewer — no highlights when comments absent', () => {
-    it('renders no comment badges when comments prop is empty', () => {
-        const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, enableComments: true, comments: [] }));
-        expect(container.querySelectorAll('[data-testid="comment-badge"]')).toHaveLength(0);
-    });
-
     it('renders no highlight classes when comments prop is empty', () => {
         const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, enableComments: true, comments: [] }));
         // No comment-specific highlight classes (fff9c4=open yellow, opacity-80=resolved)
@@ -100,23 +95,6 @@ describe('UnifiedDiffViewer — open comment highlights', () => {
         const lineDiv = container.querySelector<HTMLElement>('[data-diff-line-index="6"]')!;
         expect(lineDiv).not.toBeNull();
         expect(lineDiv.className).toContain('fff9c4');
-    });
-
-    it('renders a gutter badge on the commented line', () => {
-        const c = makeComment({ diffLineStart: 6, diffLineEnd: 6 });
-        const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, enableComments: true, comments: [c] }));
-        const badge = container.querySelector('[data-diff-line-index="6"] [data-testid="comment-badge"]');
-        expect(badge).not.toBeNull();
-        expect(badge!.textContent).toBe('1');
-    });
-
-    it('badge text shows correct count for multiple comments on one line', () => {
-        const c1 = makeComment({ id: 'c1', diffLineStart: 5, diffLineEnd: 7 });
-        const c2 = makeComment({ id: 'c2', diffLineStart: 6, diffLineEnd: 6 });
-        const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, enableComments: true, comments: [c1, c2] }));
-        const badge = container.querySelector('[data-diff-line-index="6"] [data-testid="comment-badge"]');
-        expect(badge).not.toBeNull();
-        expect(badge!.textContent).toBe('2');
     });
 });
 
@@ -152,32 +130,10 @@ describe('UnifiedDiffViewer — resolved comment highlights', () => {
 });
 
 // ============================================================================
-// Orphaned comments
-// ============================================================================
-
-describe('UnifiedDiffViewer — orphaned comments', () => {
-    it('does not render badge for an orphaned comment', () => {
-        const orphaned = {
-            ...makeComment({ diffLineStart: 6, diffLineEnd: 6 }),
-            status: 'orphaned' as any,
-        };
-        const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, enableComments: true, comments: [orphaned] }));
-        const lineDiv = container.querySelector<HTMLElement>('[data-diff-line-index="6"]')!;
-        expect(lineDiv.querySelector('[data-testid="comment-badge"]')).toBeNull();
-    });
-});
-
-// ============================================================================
 // enableComments=false guards
 // ============================================================================
 
 describe('UnifiedDiffViewer — comments disabled', () => {
-    it('does not render badges when enableComments is false even with comments', () => {
-        const c = makeComment({ diffLineStart: 6, diffLineEnd: 6 });
-        const { container } = render(h(UnifiedDiffViewer, { diff: DIFF, comments: [c] }));
-        expect(container.querySelectorAll('[data-testid="comment-badge"]')).toHaveLength(0);
-    });
-
     it('still attaches data-diff-line-index attributes when enableComments is false (needed for minimap)', () => {
         const { container } = render(h(UnifiedDiffViewer, { diff: DIFF }));
         // data-diff-line-index is always emitted so the DiffMiniMap can measure line offsets

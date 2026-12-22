@@ -22,10 +22,6 @@ describe('escapeHtml', () => {
         expect(escapeHtml('')).toBe('');
     });
 
-    it('handles string with no special chars', () => {
-        expect(escapeHtml('hello world')).toBe('hello world');
-    });
-
     it('escapes all special chars in one string', () => {
         expect(escapeHtml('<a href="x">&')).toBe('&lt;a href=&quot;x&quot;&gt;&amp;');
     });

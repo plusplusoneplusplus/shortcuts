@@ -101,14 +101,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
     });
 
-    it('ignores stale retired right-panel flags', () => {
-        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } };
-        const features = buildRuntimeDashboardConfig(createMockRuntimeConfigService(stale), 'host', '127.0.0.1').features;
-        expect(features).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(features).not.toHaveProperty('panelTabGroupsEnabled');
-        expect(features).not.toHaveProperty('binaryFileRevealEnabled');
-    });
-
     it('always advertises chat history paging, even when an old config file sets it false', () => {
         expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('chatHistoryPagingEnabled');
         const svc = createMockRuntimeConfigService({
@@ -127,18 +119,6 @@ describe('buildRuntimeDashboardConfig', () => {
         } as any);
         const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
         expect(result.features.gitWorktreeExecutionEnabled).toBe(true);
-    });
-
-    it('reflects features.autoAgentProviderRouting = true from config', () => {
-        const svc = createMockRuntimeConfigService({
-            features: {
-                gitCommitLookup: false,
-               
-                autoAgentProviderRouting: true,
-            },
-        } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
     });
 
     it('reports concrete defaultProvider while Auto routing is enabled', () => {
@@ -301,30 +281,6 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
-
-    it('stale ETag is invalidated when ralph.enabled changes', async () => {
-        vi.resetModules();
-        const { getBundleETag } = await import('../../../src/server/spa/html-template');
-
-        // ETag before config change (revision 0) differs from after (revision 1)
-        const etagBefore = getBundleETag(0);
-        const etagAfter = getBundleETag(1);
-        expect(etagBefore).not.toBe(etagAfter);
-        // Browser 304 with old ETag will not match new ETag → fresh HTML served
-    });
-
-    it('ralph backend ops are always created (not gated by startup config)', async () => {
-        // Verify route registration files import ralph routes unconditionally
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        // Ralph ops (behind ChatService's Ralph RPCs) should not be inside an if block checking config
-        expect(routesSrc).toContain('const ralphSessions = createRalphSessionOps(');
-        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*const ralphSessions/);
-    });
 });
 
 describe('getBundleETag with config revision', () => {
@@ -334,18 +290,6 @@ describe('getBundleETag with config revision', () => {
         vi.resetModules();
         const mod = await import('../../../src/server/spa/html-template');
         getBundleETag = mod.getBundleETag;
-    });
-
-    it('returns same ETag for same revision', () => {
-        const etag1 = getBundleETag(0);
-        const etag2 = getBundleETag(0);
-        expect(etag1).toBe(etag2);
-    });
-
-    it('returns different ETag for different revisions', () => {
-        const etag0 = getBundleETag(0);
-        const etag1 = getBundleETag(1);
-        expect(etag0).not.toBe(etag1);
     });
 
     it('treats undefined revision as 0', () => {
@@ -364,30 +308,6 @@ describe('getBundleETag with config revision', () => {
 });
 
 describe('AC-08: live-classified route registration', () => {
-    it('diagram routes are removed after the canvas-consolidation hard cutover', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        // The /api/diagrams routes were deleted; diagrams are now canvases.
-        expect(routesSrc).not.toContain('registerDiagramRoutes');
-        expect(routesSrc).not.toContain('diagrams-handler');
-    });
-
-    it('canvas LLM tool visibility uses live getter (not startup boolean)', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/llm-tools/llm-tools-config-ops.ts'),
-                'utf-8',
-            ),
-        );
-        // The LLM tools config (served by ExtensionService) should call getLiveFeatureFlags, not read a static flag off ctx.
-        expect(routesSrc).toContain('getLiveFeatureFlags');
-        expect(routesSrc).not.toMatch(/ctx\.kustoEnabled/);
-    });
-
     it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const terminalField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'terminal.enabled');

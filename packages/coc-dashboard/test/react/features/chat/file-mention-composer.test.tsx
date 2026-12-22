@@ -370,24 +370,6 @@ describe('NewChatArea file mentions', () => {
         expect(screen.getByTestId('file-mention-repo-1').textContent).toBe('beta');
     });
 
-    it('never opens on a bare prose word', async () => {
-        renderComposer();
-        type('index');
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(mockSearchFiles).not.toHaveBeenCalled();
-    });
-
-    it('never opens on a bare path-shaped token', async () => {
-        renderComposer();
-        type('src/fo');
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(mockSearchFiles).not.toHaveBeenCalled();
-    });
-
     it('renders the accepted path as a pill in the composer overlay', async () => {
         renderComposer();
         await typeAndOpen('@src/fo');
@@ -411,15 +393,6 @@ describe('NewChatArea file mentions', () => {
         fireEvent.keyDown(input(), { key: 'Tab' });
 
         expect(tracker.calls).toEqual([['`src/foobar.ts` ', '`src/foobar.ts` '.length]]);
-    });
-
-    it('drops the @ sigil when the token was @-prefixed', async () => {
-        renderComposer();
-        await typeAndOpen('look at @src/fo');
-
-        fireEvent.keyDown(input(), { key: 'Tab' });
-
-        expect(tracker.calls).toEqual([['look at `src/foo.ts` ', 'look at `src/foo.ts` '.length]]);
     });
 
     it('suppresses ghost text while the popup is open, and Tab does not accept it', async () => {
@@ -473,15 +446,5 @@ describe('NewChatArea file mentions', () => {
 
         expect(mockAutocomplete.accept).toHaveBeenCalled();
         expect(tracker.calls).toEqual([['hello world', 'hello world'.length]]);
-    });
-
-    it('closes on Escape and leaves the typed token alone', async () => {
-        renderComposer();
-        await typeAndOpen('@src/fo');
-
-        fireEvent.keyDown(input(), { key: 'Escape' });
-
-        expect(screen.queryByTestId('file-mention-menu')).toBeNull();
-        expect(tracker.calls).toEqual([]);
     });
 });

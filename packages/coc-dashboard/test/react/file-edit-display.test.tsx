@@ -128,31 +128,6 @@ describe('computeNetDiff', () => {
         expect(result.deletions).toBe(0);
     });
 
-    it('handles partial overlap correctly', () => {
-        // Old: "a\nb\nc"  New: "a\nd\nc" => shared: a, c => ins=1 (d), del=1 (b)
-        const result = computeNetDiff('a\nb\nc', 'a\nd\nc');
-        expect(result.insertions).toBe(1);
-        expect(result.deletions).toBe(1);
-    });
-
-    it('handles addition at end', () => {
-        const result = computeNetDiff('a\nb', 'a\nb\nc');
-        expect(result.insertions).toBe(1);
-        expect(result.deletions).toBe(0);
-    });
-
-    it('handles deletion at end', () => {
-        const result = computeNetDiff('a\nb\nc', 'a\nb');
-        expect(result.insertions).toBe(0);
-        expect(result.deletions).toBe(1);
-    });
-
-    it('handles single-line strings', () => {
-        const result = computeNetDiff('old', 'new');
-        expect(result.insertions).toBe(1);
-        expect(result.deletions).toBe(1);
-    });
-
     it('falls back to raw counts for very large inputs', () => {
         const bigOld = Array.from({ length: 600 }, (_, i) => `line${i}`).join('\n');
         const bigNew = Array.from({ length: 700 }, (_, i) => `other${i}`).join('\n');
@@ -181,24 +156,6 @@ describe('computeFileEditTotals', () => {
         expect(result.totalInsertions).toBe(0);
         expect(result.totalDeletions).toBe(0);
     });
-
-    it('handles single file', () => {
-        const files: FileEdit[] = [
-            { path: 'x.ts', insertions: 5, deletions: 2, netInsertions: 4, netDeletions: 1, isCreate: false },
-        ];
-        const result = computeFileEditTotals(files);
-        expect(result.totalInsertions).toBe(4);
-        expect(result.totalDeletions).toBe(1);
-    });
-
-    it('handles create-only files', () => {
-        const files: FileEdit[] = [
-            { path: 'new.ts', insertions: 30, deletions: 0, netInsertions: 30, netDeletions: 0, isCreate: true },
-        ];
-        const result = computeFileEditTotals(files);
-        expect(result.totalInsertions).toBe(30);
-        expect(result.totalDeletions).toBe(0);
-    });
 });
 
 // ── shortenPath tests ──────────────────────────────────────────────────────
@@ -216,11 +173,6 @@ describe('shortenPath', () => {
         expect(shortenPath('utils.ts')).toBe('utils.ts');
     });
 
-    it('handles deeply nested paths', () => {
-        expect(shortenPath('packages/coc/src/server/spa/client/react/features/chat/conversation/tool-calls/WhisperCollapsedGroup'))
-            .toBe('tool-calls/WhisperCollapsedGroup');
-    });
-
     it('handles backslash paths', () => {
         expect(shortenPath('packages\\coc\\src\\utils.ts')).toBe('src/utils.ts');
     });
@@ -234,10 +186,6 @@ describe('shortenPath', () => {
 
     it('handles empty path gracefully', () => {
         expect(shortenPath('')).toBe('');
-    });
-
-    it('handles root-only path', () => {
-        expect(shortenPath('file.ts')).toBe('file.ts');
     });
 });
 

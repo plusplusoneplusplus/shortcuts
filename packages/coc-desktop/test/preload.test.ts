@@ -433,15 +433,6 @@ describe('preload bridge', () => {
         expect(send).toHaveBeenCalledWith(REPORT_ISSUE_CANCEL_CHANNEL);
     });
 
-    it('the report-issue channel literals in preload.ts match report-issue.ts', () => {
-        const source = readFileSync(
-            path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/preload.ts'),
-            'utf8',
-        );
-        expect(source).toContain(`'${REPORT_ISSUE_SUBMIT_CHANNEL}'`);
-        expect(source).toContain(`'${REPORT_ISSUE_CANCEL_CHANNEL}'`);
-    });
-
     it('screenshot.crop / cancel send on the real screenshot channels', () => {
         const api = exposedApi();
         const rect = { x: 1, y: 2, width: 3, height: 4 };

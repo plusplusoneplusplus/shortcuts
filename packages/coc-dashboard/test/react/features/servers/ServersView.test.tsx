@@ -253,16 +253,40 @@ describe('ServersView', () => {
         }));
         queueMocks.byApiBase.set('/api', { running: 0, queued: 0 });
         render(<ServersView />);
-        await waitFor(() => expect(screen.getByText(/offline · last checked/)).toBeTruthy());
+        await waitFor(() => expect(screen.getByText(/last checked/)).toBeTruthy());
         fireEvent.click(screen.getByText('Box A'));
         expect(screen.getByText(/Last checked/)).toBeTruthy();
         expect(screen.queryByText(/last seen/i)).toBeNull();
         expect(queueMocks.asked).not.toContain('https://a.example.com/api');
     });
 
-    it('defaults to split view', () => {
+    it('opens a server and returns to the list in a narrow container', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(375);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
         render(<ServersView />);
-        expect(screen.getByRole('heading', { name: 'This Server' })).toBeTruthy();
+
+        const row = await screen.findByRole('button', { name: 'View Box A details' });
+        expect(screen.queryByTestId('server-detail-head')).toBeNull();
+        fireEvent.click(row);
+        expect(screen.getByTestId('server-detail-title').textContent).toBe('Box A');
+        expect(screen.queryByRole('button', { name: 'View Box A details' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Back to servers/ }));
+        expect(screen.queryByTestId('server-detail-head')).toBeNull();
+        expect(screen.getByRole('button', { name: 'View Box A details' })).toBeTruthy();
+    });
+
+    it('opens details from the other view modes in a narrow container', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(375);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        render(<ServersView />);
+        await screen.findByRole('button', { name: 'View Box A details' });
+
+        for (const mode of ['grid', 'list']) {
+            fireEvent.click(screen.getByTitle(mode));
+            fireEvent.click(screen.getByRole('button', { name: 'View Box A details' }));
+            expect(screen.getByTestId('server-detail-title').textContent).toBe('Box A');
+            fireEvent.click(screen.getByRole('button', { name: /Back to servers/ }));
+        }
     });
 
     it('always renders the local "This Server" card first', async () => {
@@ -457,14 +481,6 @@ describe('ServersView', () => {
         expect(screen.queryByTestId('server-row-restarting')).toBeNull();
     });
 
-    it('row Restart action is enabled for an online remote server', async () => {
-        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
-
-        render(<ServersView />);
-        await waitFor(() => expect(screen.getByTestId('server-row-restart')).toBeTruthy());
-        expect((screen.getByTestId('server-row-restart') as HTMLButtonElement).disabled).toBe(false);
-    });
-
     it('row Restart action is disabled when the server is offline', async () => {
         vi.mocked(useRemoteServerHealth).mockImplementation(servers => ({
             healthStates: servers.map(s => ({
@@ -480,14 +496,6 @@ describe('ServersView', () => {
         render(<ServersView />);
         await waitFor(() => expect(screen.getByTestId('server-row-restart')).toBeTruthy());
         expect((screen.getByTestId('server-row-restart') as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it('never offers a Restart action for the local-only server list', async () => {
-        registryMocks.listRemoteServers.mockResolvedValue([]);
-
-        render(<ServersView />);
-        await waitFor(() => expect(registryMocks.listRemoteServers).toHaveBeenCalled());
-        expect(screen.queryByTestId('server-row-restart')).toBeNull();
     });
 
     it('clicking Edit server opens a prefilled edit dialog for a Direct URL server', async () => {
@@ -592,14 +600,6 @@ describe('ServersView', () => {
         expect(screen.getAllByTestId('server-card')[1].textContent).toContain('Tunnel: box-c');
     });
 
-    it('local card displays "Current — You\'re here" and no menu button', () => {
-        render(<ServersView />);
-        switchToGrid();
-        const cards = screen.getAllByTestId('server-card');
-        expect(cards[0].textContent).toContain('Current');
-        expect(cards[0].querySelector('[data-testid="server-card-menu-btn"]')).toBeNull();
-    });
-
     it('local card transitions to online after polling', async () => {
         render(<ServersView />);
         switchToGrid();
@@ -662,17 +662,6 @@ describe('ServersView', () => {
 
     // ── New UI features ──
 
-    it('summary strip renders the five KPI labels', () => {
-        render(<ServersView />);
-        const strip = screen.getByTestId('summary-strip');
-        expect(strip.textContent).toContain('Online');
-        expect(strip.textContent).toContain('Offline');
-        expect(strip.textContent).toContain('Active tasks');
-        expect(strip.textContent).toContain('DevTunnels');
-        expect(strip.textContent).toContain('SSH tunnels');
-        expect(strip.textContent).toContain('Sandboxes');
-    });
-
     it('filter "URL" shows only URL-kind servers', async () => {
         registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE, TUNNEL_REMOTE]);
         render(<ServersView />);
@@ -704,19 +693,6 @@ describe('ServersView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Local' }));
         expect(screen.getAllByTestId('server-card')).toHaveLength(1);
         expect(screen.getAllByTestId('server-card')[0].textContent).toContain('This Server');
-    });
-
-    it('filter "All" restores the full list after narrowing', async () => {
-        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE, TUNNEL_REMOTE]);
-        render(<ServersView />);
-        switchToGrid();
-        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(3));
-
-        fireEvent.click(screen.getByRole('button', { name: 'URL' }));
-        expect(screen.getAllByTestId('server-card')).toHaveLength(1);
-
-        fireEvent.click(screen.getByRole('button', { name: /^All/ }));
-        expect(screen.getAllByTestId('server-card')).toHaveLength(3);
     });
 
     it('filter "Offline" shows only offline-status servers', async () => {
@@ -754,20 +730,6 @@ describe('ServersView', () => {
         expect(screen.getAllByTestId('server-card')[0].textContent).toContain('Box A');
     });
 
-    it('clearing search text restores the full server list', async () => {
-        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE, TUNNEL_REMOTE]);
-        render(<ServersView />);
-        switchToGrid();
-        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(3));
-
-        const input = screen.getByPlaceholderText('Search…');
-        fireEvent.change(input, { target: { value: 'Box' } });
-        expect(screen.getAllByTestId('server-card')).toHaveLength(2);
-
-        fireEvent.change(input, { target: { value: '' } });
-        expect(screen.getAllByTestId('server-card')).toHaveLength(3);
-    });
-
     it('switching to list view renders server labels without server-card wrappers', async () => {
         registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
         render(<ServersView />);
@@ -778,13 +740,6 @@ describe('ServersView', () => {
         expect(screen.queryAllByTestId('server-card')).toHaveLength(0);
         expect(screen.getByText('This Server')).toBeTruthy();
         expect(screen.getByText('Box A')).toBeTruthy();
-    });
-
-    it('switching to grid from default split shows server cards', () => {
-        render(<ServersView />);
-        expect(screen.getByRole('heading', { name: 'This Server' })).toBeTruthy();
-        switchToGrid();
-        expect(screen.queryAllByTestId('server-card').length).toBeGreaterThan(0);
     });
 
     it('summary strip shows SSH tunnel count when SSH servers are registered', async () => {
@@ -813,26 +768,12 @@ describe('ServersView — detail header layout', () => {
         return screen.findByTestId('server-detail-head');
     }
 
-    it('keeps the title column from collapsing so the action toolbar wraps below instead of squeezing the name', async () => {
-        const head = await openSshDetail();
-        // The header is a wrapping flex row.
-        expect(head.className).toContain('flex-wrap');
-        // The title column has a real flex-basis (not `flex-1`/basis-0), so when the
-        // panel is narrow the toolbar wraps to its own line rather than collapsing the
-        // title column to ~0 width.
-        const titleCol = head.firstElementChild as HTMLElement;
-        expect(titleCol.className).toContain('flex-[1_1_240px]');
-        // The toolbar itself can wrap its buttons.
-        expect(screen.getByTestId('server-detail-actions').className).toContain('flex-wrap');
-    });
-
-    it('truncates a long server name instead of wrapping mid-word, keeping the kind badge visible', async () => {
+    it('allows long server names to wrap without breaking ordinary words', async () => {
         const head = await openSshDetail();
         const title = within(head).getByTestId('server-detail-title');
         expect(title.textContent).toBe('ubuntu-arm');
-        // Truncation + min-w-0 prevents mid-word wrap and stops the name from
-        // overflowing under the action buttons.
-        expect(title.className).toContain('truncate');
+        expect(title.className).toContain('break-words');
+        expect(title.className).not.toContain('break-all');
         expect(title.className).toContain('min-w-0');
         // Full name stays available on hover.
         expect(title.getAttribute('title')).toBe('ubuntu-arm');

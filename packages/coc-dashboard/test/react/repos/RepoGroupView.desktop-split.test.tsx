@@ -345,14 +345,6 @@ describe('RepoGroupView — desktop split Workspace panel', () => {
             .querySelector('[data-testid="stub-status-actions"]')?.getAttribute('data-variant')).toBe('sidebar');
     });
 
-    it('removes the desktop Git header tab and leaves only the embedded Git host', () => {
-        render(<RepoGroupView workspaceId={GROUP_ID} />);
-
-        expect(screen.queryByTestId('repo-group-tab-git')).toBeNull();
-        expect(screen.queryByTestId('repo-group-header-tabs')).toBeNull();
-        expect(screen.getAllByTestId('stub-group-git-tab')).toHaveLength(1);
-    });
-
     it('opens a member commit address in the far-right panel without replacing chat detail', () => {
         openPanelGitCommit(mockDispatch, { routeWorkspaceId: GROUP_ID, workspaceId: 'r1', sourceSelectionId: 'r1' }, 'abc1234');
         render(<RepoGroupView workspaceId={GROUP_ID} />);

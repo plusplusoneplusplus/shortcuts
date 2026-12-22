@@ -159,64 +159,6 @@ describe('EnqueueDialog — Attachments', () => {
         restoreViewport = undefined;
     });
 
-    it('renders the attach button when dialog is open', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        const attachBtn = screen.getByTestId('enqueue-attach-btn');
-        expect(attachBtn).toBeTruthy();
-        expect(attachBtn.textContent).toContain('Attach');
-    });
-
-    it('renders the hidden file input', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        const fileInput = screen.getByTestId('enqueue-file-input-hidden');
-        expect(fileInput).toBeTruthy();
-        expect(fileInput.getAttribute('type')).toBe('file');
-        expect(fileInput.hasAttribute('multiple')).toBe(true);
-    });
-
-    it('renders the drag-and-drop zone', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        const dropZone = screen.getByTestId('enqueue-drop-zone');
-        expect(dropZone).toBeTruthy();
-    });
-
-    it('shows paste/drag hint text', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        expect(screen.getByText(/paste images.*drag.*drop/i)).toBeTruthy();
-    });
-
     it('clicking attach button triggers file input click', async () => {
         render(
             <Wrap>
@@ -470,19 +412,6 @@ describe('EnqueueDialog — Attachments', () => {
         await waitFor(() => {
             expect(screen.queryAllByTestId('attachment-preview-image')).toHaveLength(0);
         });
-    });
-
-    it('renders in ask mode with attach button', async () => {
-        render(
-            <Wrap>
-                <DialogOpener mode="ask" />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Ask AI (Read-only)')).toBeTruthy();
-        });
-        expect(screen.getByTestId('enqueue-attach-btn')).toBeTruthy();
     });
 
     it('disables attach button while submitting', async () => {

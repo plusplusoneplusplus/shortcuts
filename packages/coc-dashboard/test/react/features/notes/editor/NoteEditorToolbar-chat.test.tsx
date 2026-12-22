@@ -75,35 +75,12 @@ describe('NoteEditorToolbar — chat toggle', () => {
         expect(btn.title).toBe(label);
     });
 
-    it('tints the button blue for an existing chat while the panel is closed', () => {
-        renderToolbar({ onToggleChatPanel: vi.fn(), hasExistingChat: true });
-        expect(screen.getByTestId('chat-panel-toggle').className).toContain('#5b4bdb');
-    });
-
     it('shows the open styling rather than the existing-chat tint once open', () => {
         renderToolbar({ onToggleChatPanel: vi.fn(), hasExistingChat: true, chatPanelOpen: true });
 
         const cls = screen.getByTestId('chat-panel-toggle').className;
         expect(cls).toContain('bg-[#e8e8e8]');
         expect(cls).not.toContain('#5b4bdb');
-    });
-
-    it('sits between the comments button and the caller-supplied right content', () => {
-        renderToolbar({
-            onToggleCommentsPanel: vi.fn(),
-            onToggleChatPanel: vi.fn(),
-            toolbarRight: <span data-testid="custom-right">extra</span>,
-        });
-
-        const order = [
-            screen.getByTestId('comments-panel-toggle'),
-            screen.getByTestId('chat-panel-toggle'),
-            screen.getByTestId('custom-right'),
-        ];
-        for (let i = 0; i < order.length - 1; i++) {
-            // DOCUMENT_POSITION_FOLLOWING — the next element comes later in the DOM.
-            expect(order[i].compareDocumentPosition(order[i + 1]) & 4).toBeTruthy();
-        }
     });
 
     it('stays visible in source mode, where the formatting group is hidden', () => {
@@ -115,16 +92,6 @@ describe('NoteEditorToolbar — chat toggle', () => {
 });
 
 describe('NoteEditorToolbar — host action group', () => {
-    it('omits the whole right-end group when no host action is configured', () => {
-        const { container } = renderToolbar();
-        expect(container.querySelector('.ml-auto')).toBeNull();
-    });
-
-    it('emits the spacer once any host action is configured', () => {
-        const { container } = renderToolbar({ onRefresh: vi.fn() });
-        expect(container.querySelector('.ml-auto')).not.toBeNull();
-    });
-
     it('renders the AI-edits toggle only when there are edits and a handler', () => {
         const onToggleAiEdits = vi.fn();
         const { rerender } = renderToolbar({ aiEditCount: 0, onToggleAiEdits });

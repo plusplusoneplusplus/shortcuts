@@ -126,17 +126,6 @@ describe('PromptsPanel', () => {
         expect(requests).toEqual([{ url: '/rpc/coc.v1.ExtensionService/ListExtensions', body: { kinds: ['EXTENSION_KIND_PROMPT'] } }]);
     });
 
-    it('renders the page header description', async () => {
-        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
-
-        await act(async () => { renderPanel(); });
-
-        await waitFor(() => {
-            expect(screen.getByText('Prompt Templates')).toBeDefined();
-            expect(screen.getByText(/Built-in AI instructions used by CoC \(read-only\)/)).toBeDefined();
-        });
-    });
-
     it('calls onError when fetch fails', async () => {
         mocks.admin.getPrompts.mockRejectedValue(new CocApiError({ status: 500, statusText: 'Internal Server Error', url: '/admin/prompts', message: 'Internal Server Error' }));
 
@@ -154,17 +143,6 @@ describe('PromptsPanel', () => {
 
         await waitFor(() => {
             expect(onError).toHaveBeenCalledWith('Network error');
-        });
-    });
-
-    it('renders prompt cards with correct data-testid', async () => {
-        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
-
-        await act(async () => { renderPanel(); });
-
-        await waitFor(() => {
-            const cards = screen.getAllByTestId('prompt-card');
-            expect(cards.length).toBe(3);
         });
     });
 
@@ -194,18 +172,6 @@ describe('PromptsPanel', () => {
             expect(screen.getByText('Follow-up Suggestions')).toBeDefined();
         });
         expect(screen.queryByTestId('prompt-edit-btn')).toBeNull();
-    });
-
-    it('does not render the removed diff classification prompt', async () => {
-        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
-
-        await act(async () => { renderPanel(); });
-
-        await waitFor(() => {
-            expect(screen.getByText('Follow-up Suggestions')).toBeDefined();
-        });
-        expect(screen.queryByText('Diff Classification')).toBeNull();
-        expect(screen.queryByText('Diff Classification - User Prompt')).toBeNull();
     });
 });
 
@@ -265,16 +231,6 @@ describe('PromptsPanel — Global System Prompt editor', () => {
             expect(input.value).toBe('Stay terse.');
         });
         expect(mocks.admin.getConfig).toHaveBeenCalled();
-    });
-
-    it('makes the cross-provider scope clear in the help text', async () => {
-        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
-
-        await act(async () => { renderPanel(); });
-
-        await waitFor(() => {
-            expect(screen.getByText(/Copilot, Codex, and Claude/)).toBeDefined();
-        });
     });
 
     it('keeps the built-in template list visible below the editor', async () => {

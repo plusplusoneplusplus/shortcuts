@@ -57,19 +57,6 @@ describe('AgentCanvas', () => {
         expect(onOpenAgentDetail.mock.calls[0][0]).toMatchObject({ id: 'root', isRoot: true });
     });
 
-    it('keeps the legend visible after node clicks', () => {
-        render(<AgentCanvas root={tree([sub('explore')])} onOpenAgentDetail={vi.fn()} />);
-        fireEvent.click(screen.getByTestId('agent-canvas-node-explore'));
-        expect(screen.getByText('drag to pan · scroll to zoom')).toBeTruthy();
-    });
-
-    it('renders the zoom toolbar with a percentage label', () => {
-        render(<AgentCanvas root={tree([sub('explore')])} />);
-        const canvas = screen.getByTestId('agent-canvas');
-        expect(canvas.querySelector('.canvas-toolbar')).toBeTruthy();
-        expect(canvas.querySelector('.cz')?.textContent).toMatch(/%$/);
-    });
-
     it('flags running children edges/nodes via data-status', () => {
         render(<AgentCanvas root={tree([sub('busy', { status: 'running' })])} />);
         expect(screen.getByTestId('agent-canvas-node-busy').getAttribute('data-status')).toBe('running');

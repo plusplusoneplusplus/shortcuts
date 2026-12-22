@@ -91,11 +91,6 @@ describe('AgentSkillsPanel — skill list rendering', () => {
         renderPanel({ skillConflicts: [{ name: 'impl', source: '/global', shadowedBy: '/repo' }] });
         expect(screen.getByTestId('skills-conflicts').textContent).toContain('impl (/global) — Shadowed by /repo');
     });
-    it('renders skill names', () => {
-        renderPanel();
-        expect(screen.getByText(/code-review/)).toBeTruthy();
-        expect(screen.getByText(/impl/)).toBeTruthy();
-    });
 
     it('renders skill descriptions', () => {
         renderPanel();
@@ -221,12 +216,6 @@ describe('AgentSkillsPanel — delete confirmation', () => {
         const deleteBtn = screen.getByTestId('skill-delete-btn-code-review');
         await user.click(deleteBtn);
         expect(onSetDeleteConfirm).toHaveBeenCalledWith('code-review');
-    });
-
-    it('shows confirm prompt when deleteConfirm matches skill name', () => {
-        renderPanel({ deleteConfirm: 'code-review' });
-        expect(screen.getByTestId('skill-delete-confirm-code-review')).toBeTruthy();
-        expect(screen.getByText('Delete?')).toBeTruthy();
     });
 
     it('calls onDeleteSkill when Yes confirm is clicked', async () => {

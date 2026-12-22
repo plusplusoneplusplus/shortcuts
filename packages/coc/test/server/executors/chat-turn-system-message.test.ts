@@ -16,8 +16,6 @@ import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../s
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildChatTurnSystemMessage,
-    buildCodexAskUserDiscoveryBlock,
-    buildCodexDecisionToolsDiscoveryBlock,
     type ChatTurnSystemMessageInput,
 } from '../../../src/server/executors/chat-turn-system-message';
 
@@ -118,22 +116,6 @@ describe('buildChatTurnSystemMessage', () => {
 
         const content = result!.content;
         expect(content.indexOf('Notes/a.md')).toBeGreaterThan(content.indexOf('TOOL-GUIDANCE'));
-    });
-
-    it('accepts no plan-folder input and never advertises a plan destination', async () => {
-        // The destination is workspace state that changes when a folder is
-        // created or renamed; keeping it out of the (cached) system prefix is
-        // the whole point of moving it onto the ask-mode user directive.
-        expect(Object.keys(input())).not.toContain('autoFolderContext');
-
-        const result = await buildChatTurnSystemMessage(input({
-            toolGuidance: 'TOOL-GUIDANCE',
-            notePath: 'Notes/a.md',
-        }));
-
-        expect(result!.content).not.toContain('notes/Plans');
-        expect(result!.content).not.toContain('Save location:');
-        expect(result!.content).not.toContain('Existing folder options:');
     });
 
     it('omits the global prompt block when the admin setting is unset or blank', async () => {
@@ -244,30 +226,6 @@ describe('Codex ask_user discovery block', () => {
         expect(content.indexOf(MARKER)).toBeGreaterThan(content.indexOf('TOOL-GUIDANCE'));
         expect(content.indexOf(MARKER)).toBeLessThan(content.indexOf('Notes/a.md'));
     });
-
-    it('exposes the same block from the helper regardless of caller', () => {
-        expect(buildCodexAskUserDiscoveryBlock('codex', true)).toContain(MARKER);
-        expect(buildCodexAskUserDiscoveryBlock('codex', false)).toBeUndefined();
-        expect(buildCodexAskUserDiscoveryBlock('claude', true)).toBeUndefined();
-        expect(buildCodexAskUserDiscoveryBlock(undefined, true)).toBeUndefined();
-    });
-
-    it('sends byte-identical discovery text on ask and autopilot turns', async () => {
-        // The input type carries no `mode`, so the only way the two first-turn
-        // builders can differ is by passing different tool availability — both
-        // register the same CoC interaction tools, so both get the same bytes.
-        const shared = input({
-            provider: 'codex',
-            toolGuidance: 'TOOL-GUIDANCE',
-            askUserAvailable: true,
-            decisionToolsAvailable: true,
-        });
-
-        const askTurn = await buildChatTurnSystemMessage(shared);
-        const autopilotTurn = await buildChatTurnSystemMessage({ ...shared });
-
-        expect(askTurn!.content).toBe(autopilotTurn!.content);
-    });
 });
 
 // ============================================================================
@@ -321,13 +279,6 @@ describe('Codex decision-card discovery block', () => {
         const content = result!.content;
         expect(content.indexOf(MARKER)).toBeGreaterThan(content.indexOf('TOOL-GUIDANCE'));
         expect(content.indexOf(MARKER)).toBeLessThan(content.indexOf('Notes/a.md'));
-    });
-
-    it('exposes the block from the helper only for Codex with the tools available', () => {
-        expect(buildCodexDecisionToolsDiscoveryBlock('codex', true)).toContain(MARKER);
-        expect(buildCodexDecisionToolsDiscoveryBlock('codex', false)).toBeUndefined();
-        expect(buildCodexDecisionToolsDiscoveryBlock('claude', true)).toBeUndefined();
-        expect(buildCodexDecisionToolsDiscoveryBlock(undefined, true)).toBeUndefined();
     });
 });
 

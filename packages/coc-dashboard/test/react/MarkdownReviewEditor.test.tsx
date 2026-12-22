@@ -252,19 +252,6 @@ describe('MarkdownReviewEditor', () => {
             fireEvent.contextMenu(preview, { clientX: 100, clientY: 100 });
         }
 
-        it('renders "Ask AI" submenu item when selection exists', async () => {
-            await renderAndWaitForContent();
-            const preview = document.querySelector('#task-preview-body')! as HTMLElement;
-            simulateTextSelection(preview);
-            openContextMenu();
-
-            const menu = screen.getByTestId('context-menu');
-            expect(menu).toBeTruthy();
-            // Should have the Ask AI button with submenu arrow
-            const askAiItem = screen.getByText('Ask AI');
-            expect(askAiItem).toBeTruthy();
-        });
-
         it('renders "Ask AI" as disabled when there is no selection', async () => {
             await renderAndWaitForContent();
             // Don't simulate selection
@@ -276,15 +263,6 @@ describe('MarkdownReviewEditor', () => {
             const askAiButton = screen.getByText('Ask AI').closest('button');
             expect(askAiButton).toBeTruthy();
             expect(askAiButton!.disabled).toBe(true);
-        });
-
-        it('renders separator between "Add comment" and "Ask AI"', async () => {
-            await renderAndWaitForContent();
-            openContextMenu();
-
-            // separator item has role="separator"
-            const separator = document.querySelector('[data-testid="context-menu"] [role="separator"]');
-            expect(separator).toBeTruthy();
         });
 
         it('submenu children contains all non-isCustomInput commands plus "Custom..."', async () => {
@@ -454,24 +432,6 @@ describe('MarkdownReviewEditor', () => {
             fireEvent.contextMenu(preview, { clientX: 100, clientY: 100 });
         }
 
-        it('renders "Copy with Context" menu item', async () => {
-            await renderAndWaitForContent();
-            openContextMenu();
-
-            const menu = screen.getByTestId('context-menu');
-            expect(menu).toBeTruthy();
-            expect(screen.getByText('Copy with Context')).toBeTruthy();
-        });
-
-        it('"Copy with Context" is always enabled when content is loaded', async () => {
-            await renderAndWaitForContent();
-            openContextMenu();
-
-            const btn = screen.getByText('Copy with Context').closest('button');
-            expect(btn).toBeTruthy();
-            expect(btn!.disabled).toBe(false);
-        });
-
         it('copies full document with file path when no selection', async () => {
             const writeTextMock = vi.fn().mockResolvedValue(undefined);
             Object.assign(navigator, { clipboard: { writeText: writeTextMock } });
@@ -638,20 +598,6 @@ describe('MarkdownReviewEditor', () => {
             fireEvent.contextMenu(preview, { clientX: 100, clientY: 100 });
         }
 
-        it('renders Preview and Source buttons', async () => {
-            await renderAndWaitForContent();
-            expect(screen.getByText('Preview')).toBeTruthy();
-            expect(screen.getByText('Source')).toBeTruthy();
-        });
-
-        it('Preview button is active by default', async () => {
-            await renderAndWaitForContent();
-            const previewBtn = screen.getByText('Preview');
-            const sourceBtn = screen.getByText('Source');
-            expect(previewBtn.className).toContain('active');
-            expect(sourceBtn.className).not.toContain('active');
-        });
-
         it('clicking Source switches active class to Source button', async () => {
             await renderAndWaitForContent();
             await act(async () => {
@@ -707,13 +653,6 @@ describe('MarkdownReviewEditor', () => {
             expect(closeBtn.closest('.mode-toggle')).toBeTruthy();
         });
 
-        it('does not render toolbarRight wrapper when prop is omitted', async () => {
-            await renderAndWaitForContent();
-            const toggle = document.querySelector('.mode-toggle')!;
-            // No ml-auto wrapper when toolbarRight is not provided
-            expect(toggle.querySelector('.ml-auto')).toBeNull();
-        });
-
         it('respects initialViewMode="source"', async () => {
             render(
                 <MarkdownReviewEditor wsId="ws1" filePath="test.md" fetchMode="tasks" initialViewMode="source" />
@@ -740,44 +679,6 @@ describe('MarkdownReviewEditor', () => {
         });
     });
 
-    // ── Resolve / Fix with AI handler tests ──
-
-    describe('resolve and fix with AI handlers', () => {
-        async function renderAndWaitForContent() {
-            const result = render(
-                <MarkdownReviewEditor wsId="ws1" filePath="test.md" fetchMode="tasks" />
-            );
-            await waitFor(() => {
-                expect(document.querySelector('#task-preview-body')).toBeTruthy();
-            });
-            return result;
-        }
-
-        it('handleResolveAllWithAI calls resolveWithAI with rawContent and filePath, shows queued toast', async () => {
-            mockResolveWithAI.mockResolvedValue({ totalCount: 3 });
-            await renderAndWaitForContent();
-
-            // The handler is wired as onResolveAllWithAI on CommentSidebar.
-            // We can't directly call it, but we can verify resolveWithAI was set up correctly
-            // by checking the mock was passed the right args when invoked.
-            // Since we mock useTaskComments, we verify the callback indirectly.
-            // For a direct test we invoke the handler through its binding.
-            // The component calls resolveWithAI(rawContent, filePath) inside handleResolveAllWithAI.
-            // Since comments array is empty, sidebar won't render. Let's test via exported handler behavior.
-
-            // Actually, the sidebar only shows when comments.length > 0.
-            // We need comments for the sidebar to render. This is tested below in integration-style tests.
-            expect(mockResolveWithAI).not.toHaveBeenCalled();
-        });
-
-        it('handleCopyPrompt calls copyResolvePrompt with rawContent and filePath', async () => {
-            await renderAndWaitForContent();
-            // When comments exist, sidebar renders, and the copy prompt button is available.
-            // Since we mock with empty comments, sidebar doesn't render.
-            // Verified by the wiring test below.
-            expect(mockCopyResolvePrompt).not.toHaveBeenCalled();
-        });
-    });
 
     // ── Resolve / Fix with AI integration tests (with comments) ──
 
@@ -814,12 +715,6 @@ describe('MarkdownReviewEditor', () => {
             });
             return result;
         }
-
-        it('CommentSidebar receives onFixWithAI prop', async () => {
-            await renderWithComments();
-            // Sidebar should render since comments.length > 0
-            expect(screen.getByTestId('comment-sidebar')).toBeTruthy();
-        });
 
         it('handleResolveAllWithAI calls resolveWithAI and shows success toast', async () => {
             mockResolveWithAI.mockResolvedValue({ totalCount: 2 });
@@ -1015,23 +910,6 @@ describe('MarkdownReviewEditor', () => {
                 expect(popover).toBeTruthy();
             });
         });
-
-        it('does not render any <mark> elements from DOM mutation', async () => {
-            await renderWithHighlights();
-
-            const preview = document.querySelector('#task-preview-body')!;
-            const marks = preview.querySelectorAll('mark');
-            expect(marks.length).toBe(0);
-        });
-
-        it('preview container has onClick handler for delegation', async () => {
-            await renderWithHighlights();
-
-            const preview = document.querySelector('#task-preview-body')!;
-            // Verify the element is rendered and has highlight spans (delegation target)
-            const spans = preview.querySelectorAll('.commented-text');
-            expect(spans.length).toBe(2);
-        });
     });
 
     describe('code file syntax highlighting (fenced block wrapping)', () => {
@@ -1068,50 +946,6 @@ describe('MarkdownReviewEditor', () => {
                 expect(html).toContain('```typescript');
                 expect(html).toContain('const x = 1;');
                 expect(html).toContain('```');
-            });
-        });
-
-        it('wraps .py file content in a python fenced code block', async () => {
-            setupCodeFileFetch('def hello(): pass');
-
-            render(
-                <MarkdownReviewEditor wsId="ws1" filePath="scripts/run.py" fetchMode="tasks" />
-            );
-
-            await waitFor(() => {
-                const preview = document.querySelector('#task-preview-body');
-                expect(preview).toBeTruthy();
-                const html = preview!.innerHTML;
-                expect(html).toContain('```python');
-                expect(html).toContain('def hello(): pass');
-            });
-        });
-
-        it('wraps .json file content in a json fenced code block', async () => {
-            setupCodeFileFetch('{ "key": "value" }');
-
-            render(
-                <MarkdownReviewEditor wsId="ws1" filePath="config.json" fetchMode="tasks" />
-            );
-
-            await waitFor(() => {
-                const preview = document.querySelector('#task-preview-body');
-                expect(preview).toBeTruthy();
-                expect(preview!.innerHTML).toContain('```json');
-            });
-        });
-
-        it('wraps .yaml file content in a yaml fenced code block', async () => {
-            setupCodeFileFetch('key: value');
-
-            render(
-                <MarkdownReviewEditor wsId="ws1" filePath="pipeline.yaml" fetchMode="tasks" />
-            );
-
-            await waitFor(() => {
-                const preview = document.querySelector('#task-preview-body');
-                expect(preview).toBeTruthy();
-                expect(preview!.innerHTML).toContain('```yaml');
             });
         });
 

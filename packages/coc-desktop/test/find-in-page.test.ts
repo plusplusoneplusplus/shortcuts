@@ -1,8 +1,8 @@
 /**
  * Unit tests for find-in-page (Ctrl+F / Cmd+F) support.
  *
- * The module is electron-free, so we can assert the pure count formatter and
- * the IPC channel names directly, and drive both generated scripts against
+ * The module is electron-free, so we can assert the pure count formatter
+ * directly, and drive both generated scripts against
  * minimal DOM/window stubs:
  *   - the SPA-side shortcut script: opens the bar ONLY when the keydown wasn't
  *     already handled (defaultPrevented) by the SPA's own search;
@@ -22,13 +22,6 @@ import {
     buildFindShortcutScript,
     buildFindBarPageScript,
     buildFindBarHtml,
-    FIND_IN_PAGE_CHANNEL,
-    STOP_FIND_IN_PAGE_CHANNEL,
-    FIND_RESULT_CHANNEL,
-    OPEN_FIND_BAR_CHANNEL,
-    CLOSE_FIND_BAR_CHANNEL,
-    FIND_BAR_MARGIN,
-    FIND_BAR_TOP,
 } from '../src/find-in-page';
 
 describe('formatFindCount', () => {
@@ -44,32 +37,6 @@ describe('formatFindCount', () => {
     it('treats missing/negative totals as no results', () => {
         expect(formatFindCount(0, undefined as unknown as number)).toBe('No results');
         expect(formatFindCount(0, -1)).toBe('No results');
-    });
-});
-
-describe('find-bar geometry', () => {
-    it('clears the SPA top bar (40px drag-region header) plus the margin', () => {
-        // The SPA header is 40px tall (`h-10`) and draggable; Electron resolves
-        // drag regions at the window level, ABOVE child WebContentsViews, so a
-        // bar overlapping the header loses clicks to window-drag. See the
-        // FIND_BAR_TOP comment in find-in-page.ts.
-        expect(FIND_BAR_TOP).toBeGreaterThanOrEqual(40 + FIND_BAR_MARGIN);
-    });
-});
-
-describe('IPC channel names', () => {
-    it('are distinct and namespaced', () => {
-        const channels = [
-            FIND_IN_PAGE_CHANNEL,
-            STOP_FIND_IN_PAGE_CHANNEL,
-            FIND_RESULT_CHANNEL,
-            OPEN_FIND_BAR_CHANNEL,
-            CLOSE_FIND_BAR_CHANNEL,
-        ];
-        expect(new Set(channels).size).toBe(channels.length);
-        for (const c of channels) {
-            expect(c.startsWith('coc-desktop:')).toBe(true);
-        }
     });
 });
 

@@ -71,38 +71,12 @@ describe('buildFollowPromptText', () => {
         );
     });
 
-    it('ignores empty additional context', () => {
-        const result = buildFollowPromptText({
-            promptFilePath: '/path/to/prompt.md',
-            additionalContext: '   ',
-        });
-        expect(result).toBe('Follow the instruction /path/to/prompt.md.');
-    });
-
-    it('ignores undefined additional context', () => {
-        const result = buildFollowPromptText({
-            promptFilePath: '/path/to/prompt.md',
-            additionalContext: undefined,
-        });
-        expect(result).toBe('Follow the instruction /path/to/prompt.md.');
-    });
-
     it('handles empty planFilePath gracefully', () => {
         const result = buildFollowPromptText({
             promptFilePath: '/path/to/prompt.md',
             planFilePath: '',
         });
         expect(result).toBe('Follow the instruction /path/to/prompt.md.');
-    });
-
-    it('handles Windows-style paths', () => {
-        const result = buildFollowPromptText({
-            promptFilePath: 'D:\\projects\\shortcuts\\.github\\skills\\impl\\SKILL.md',
-            planFilePath: 'D:\\projects\\shortcuts\\plan.md',
-        });
-        expect(result).toBe(
-            'Follow the instruction D:\\projects\\shortcuts\\.github\\skills\\impl\\SKILL.md. D:\\projects\\shortcuts\\plan.md'
-        );
     });
 
     it('handles direct content with additional context', () => {

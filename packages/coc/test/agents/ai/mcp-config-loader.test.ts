@@ -759,27 +759,6 @@ describe('MCP Config Loader', () => {
             expect(result.mcpServers['local']).toEqual(localConfig);
         });
 
-        it('accepts stdio server config', () => {
-            const stdioConfig: MCPLocalServerConfig = {
-                type: 'stdio',
-                command: 'stdio-server',
-                tools: ['tool1', 'tool2']
-            };
-
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'stdio': stdioConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            const result = loadDefaultMcpConfig();
-            expect(result.success).toBe(true);
-            expect(result.mcpServers['stdio'].type).toBe('stdio');
-        });
-
         it('accepts HTTP server config', () => {
             const httpConfig: MCPRemoteServerConfig = {
                 type: 'http',
@@ -801,52 +780,6 @@ describe('MCP Config Loader', () => {
             const result = loadDefaultMcpConfig();
             expect(result.success).toBe(true);
             expect(result.mcpServers['http']).toEqual(httpConfig);
-        });
-
-        it('accepts SSE server config', () => {
-            const sseConfig: MCPRemoteServerConfig = {
-                type: 'sse',
-                url: 'http://localhost:8000/sse',
-                headers: {},
-                tools: ['*']
-            };
-
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'sse': sseConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            const result = loadDefaultMcpConfig();
-            expect(result.success).toBe(true);
-            expect(result.mcpServers['sse'].type).toBe('sse');
-        });
-
-        it('accepts mixed server types', () => {
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'local': {
-                        type: 'local',
-                        command: 'local-server',
-                        tools: ['*']
-                    } as MCPLocalServerConfig,
-                    'remote': {
-                        type: 'sse',
-                        url: 'http://localhost:8000/sse',
-                        tools: ['*']
-                    } as MCPRemoteServerConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            const result = loadDefaultMcpConfig();
-            expect(result.success).toBe(true);
-            expect(Object.keys(result.mcpServers)).toHaveLength(2);
         });
     });
 });

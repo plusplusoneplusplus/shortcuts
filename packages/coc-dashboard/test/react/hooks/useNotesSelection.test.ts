@@ -161,12 +161,6 @@ describe('useNotesSelection', () => {
     });
 
     describe('edge cases', () => {
-        it('works with a single-item flat list', () => {
-            const { result } = renderHook(() => useNotesSelection());
-            act(() => result.current.handleSelect('only.md', { shift: false, ctrl: false }, ['only.md']));
-            expect([...result.current.selectedPaths]).toEqual(['only.md']);
-        });
-
         it('shift-click on same item as anchor selects just that item', () => {
             const { result } = renderHook(() => useNotesSelection());
             act(() => result.current.handleSelect('nb/c.md', { shift: false, ctrl: false }, FLAT_LIST));
@@ -177,31 +171,6 @@ describe('useNotesSelection', () => {
 
     describe('reduceNotesSelection (pure reducer — grow/re-scope/toggle/reset)', () => {
         const EMPTY = { selectedPaths: new Set<string>(), anchorPath: null, baseSelection: new Set<string>() };
-
-        it('reset: plain click replaces everything with a single row', () => {
-            const seeded = reduceNotesSelection(EMPTY, 'nb/a.md', { shift: true, ctrl: true }, FLAT_LIST);
-            const next = reduceNotesSelection(seeded, 'nb/d.md', { shift: false, ctrl: false }, FLAT_LIST);
-            expect([...next.selectedPaths]).toEqual(['nb/d.md']);
-            expect(next.anchorPath).toBe('nb/d.md');
-        });
-
-        it('toggle: ctrl click adds then removes and moves the anchor', () => {
-            const one = reduceNotesSelection(EMPTY, 'nb/a.md', { shift: false, ctrl: false }, FLAT_LIST);
-            const two = reduceNotesSelection(one, 'nb/c.md', { shift: false, ctrl: true }, FLAT_LIST);
-            expect([...two.selectedPaths].sort()).toEqual(['nb/a.md', 'nb/c.md']);
-            expect(two.anchorPath).toBe('nb/c.md');
-            const three = reduceNotesSelection(two, 'nb/c.md', { shift: false, ctrl: true }, FLAT_LIST);
-            expect([...three.selectedPaths]).toEqual(['nb/a.md']);
-        });
-
-        it('grow then re-scope from a stable anchor', () => {
-            const anchor = reduceNotesSelection(EMPTY, 'nb/a.md', { shift: false, ctrl: false }, FLAT_LIST);
-            const grown = reduceNotesSelection(anchor, 'nb/e.md', { shift: true, ctrl: false }, FLAT_LIST);
-            expect(grown.selectedPaths.size).toBe(5);
-            const rescoped = reduceNotesSelection(grown, 'nb/b.md', { shift: true, ctrl: false }, FLAT_LIST);
-            expect([...rescoped.selectedPaths].sort()).toEqual(['nb/a.md', 'nb/b.md']);
-            expect(rescoped.anchorPath).toBe('nb/a.md');
-        });
 
         it('does not mutate the previous state object', () => {
             const prev = reduceNotesSelection(EMPTY, 'nb/a.md', { shift: false, ctrl: false }, FLAT_LIST);

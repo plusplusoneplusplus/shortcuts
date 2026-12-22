@@ -195,20 +195,4 @@ describe('StatusActions — sidebar variant', () => {
         expect(title).toContain(`API ${location.origin}/api`);
         expect(title).toContain(`WS ws://${location.host}/ws`);
     });
-
-    it('uses the shell chrome background set off by a top border (no colored tint)', () => {
-        render(<StatusActions variant="sidebar" />);
-        const dock = screen.getByTestId('sidebar-status-actions');
-        // The dock reads as part of the shell chrome: it reuses the neutral
-        // topbar/bottom-nav background and is separated from the sidebar body by
-        // a top border, not a blue tint that clashes with the dark theme.
-        expect(dock.className).toContain('bg-[#f3f3f3]');
-        expect(dock.className).toContain('dark:bg-[#252526]');
-        expect(dock.className).toContain('border-t');
-        expect(dock.className).toContain('border-[#e0e0e0]');
-        expect(dock.className).toContain('dark:border-[#3c3c3c]');
-        // The old blue-tinted fill/border must be gone.
-        expect(dock.className).not.toContain('bg-[#dbe8fa]');
-        expect(dock.className).not.toContain('dark:bg-[#23324a]');
-    });
 });

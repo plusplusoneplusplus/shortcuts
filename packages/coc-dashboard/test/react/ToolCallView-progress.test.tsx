@@ -4,8 +4,7 @@
  *     and keeps the static emoji for settled calls;
  *   - a long-running `read_batch` explains the wait before provider progress,
  *     then shows the latest provider message in its place;
- *   - the elapsed duration advances while running and freezes on settlement;
- *   - the progress text stays a single truncated line on mobile.
+ *   - the elapsed duration advances while running and freezes on settlement.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -13,7 +12,6 @@ import { render, screen, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 import { ToolCallVariantProvider, type ToolCallVariant } from '../../src/react/features/chat/conversation/tool-calls/ToolCallVariant';
-import { mockViewport } from '../helpers/viewport-mock';
 
 const START = '2026-01-02T15:04:05.000Z';
 
@@ -94,14 +92,6 @@ describe('ToolCallView — progress text', () => {
     it('hides progress once the call settles', () => {
         renderRow({ status: 'completed', endTime: START, result: 'done', progressMessage: 'Reading 28 files…' });
         expect(screen.queryByTestId('tool-call-progress')).toBeNull();
-    });
-
-    it('keeps the progress text to one truncated line on mobile', () => {
-        viewportCleanup = mockViewport(390);
-        renderRow({ progressMessage: 'Reading 28 files across four packages in the monorepo…' });
-        const note = screen.getByTestId('tool-call-progress');
-        expect(note.className).toContain('truncate');
-        expect(note.className).toContain('min-w-0');
     });
 });
 

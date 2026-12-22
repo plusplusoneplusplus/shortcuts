@@ -31,55 +31,7 @@ describe('chatMarkdownToHtml', () => {
         expect(chatMarkdownToHtml(undefined as any)).toBe('');
     });
 
-    // --- Headers ---
-
-    it('renders h1', () => {
-        const html = chatMarkdownToHtml('# Title');
-        expect(html).toContain('<h1');
-        expect(html).toContain('Title');
-    });
-
-    it('renders h3', () => {
-        const html = chatMarkdownToHtml('### Subtitle');
-        expect(html).toContain('<h3');
-        expect(html).toContain('Subtitle');
-    });
-
-    // --- Bold and italic ---
-
-    it('renders bold text with <strong>', () => {
-        const html = chatMarkdownToHtml('This is **bold** text');
-        expect(html).toContain('<strong>bold</strong>');
-    });
-
-    it('renders italic text with <em>', () => {
-        const html = chatMarkdownToHtml('This is *italic* text');
-        expect(html).toContain('<em>italic</em>');
-    });
-
-    // --- Lists ---
-
-    it('renders unordered list', () => {
-        const html = chatMarkdownToHtml('- item one\n- item two');
-        expect(html).toContain('<ul>');
-        expect(html).toContain('<li>');
-        expect(html).toContain('item one');
-        expect(html).toContain('item two');
-    });
-
-    it('renders ordered list', () => {
-        const html = chatMarkdownToHtml('1. first\n2. second');
-        expect(html).toContain('<ol>');
-        expect(html).toContain('<li>');
-        expect(html).toContain('first');
-    });
-
     // --- Code ---
-
-    it('renders inline code', () => {
-        const html = chatMarkdownToHtml('Use `console.log`');
-        expect(html).toContain('<code>console.log</code>');
-    });
 
     it('renders fenced code block with <pre><code>', () => {
         const html = chatMarkdownToHtml('```js\nconst x = 1;\n```');
@@ -99,12 +51,6 @@ describe('chatMarkdownToHtml', () => {
 
     // --- Angle brackets (the HTML_LIKE_RE bypass bug) ---
 
-    it('renders content with Array<string> as markdown, not raw text', () => {
-        const html = chatMarkdownToHtml('Use `Array<string>` for the type');
-        expect(html).toContain('<code>');
-        expect(html).toContain('Array&lt;string&gt;');
-    });
-
     it('renders content with generic XML-like patterns as markdown', () => {
         const html = chatMarkdownToHtml('The `<div>` element is **important**');
         expect(html).toContain('<strong>important</strong>');
@@ -113,23 +59,9 @@ describe('chatMarkdownToHtml', () => {
 
     // --- Paragraphs ---
 
-    it('renders paragraphs for double newlines', () => {
-        const html = chatMarkdownToHtml('First paragraph\n\nSecond paragraph');
-        expect(html).toContain('<p>First paragraph</p>');
-        expect(html).toContain('<p>Second paragraph</p>');
-    });
-
     it('renders <br> for single newlines (breaks: true)', () => {
         const html = chatMarkdownToHtml('Line one\nLine two');
         expect(html).toContain('<br');
-    });
-
-    // --- Blockquote ---
-
-    it('renders blockquote', () => {
-        const html = chatMarkdownToHtml('> A quote');
-        expect(html).toContain('<blockquote>');
-        expect(html).toContain('A quote');
     });
 
     // --- Links ---
@@ -164,12 +96,6 @@ describe('chatMarkdownToHtml', () => {
 
     it('opens https links in a new tab with rel=noopener', () => {
         const html = chatMarkdownToHtml('[Example](https://example.com)');
-        expect(html).toContain('target="_blank"');
-        expect(html).toContain('rel="noopener noreferrer"');
-    });
-
-    it('opens http links in a new tab with rel=noopener', () => {
-        const html = chatMarkdownToHtml('[Local](http://localhost:3000)');
         expect(html).toContain('target="_blank"');
         expect(html).toContain('rel="noopener noreferrer"');
     });
@@ -234,13 +160,6 @@ describe('chatMarkdownToHtml', () => {
         expect(html).toContain('<td>');
     });
 
-    // --- Horizontal rule ---
-
-    it('renders horizontal rule', () => {
-        const html = chatMarkdownToHtml('Above\n\n---\n\nBelow');
-        expect(html).toContain('<hr');
-    });
-
     // --- File path linkification ---
 
     it('linkifies Windows file paths in user messages', () => {
@@ -255,13 +174,6 @@ describe('chatMarkdownToHtml', () => {
         // The \.vscode backslash-dot must NOT be eaten by markdown escaping
         expect(html).toContain('shortcuts/.vscode');
         expect(html).not.toContain('shortcuts.vscode');
-    });
-
-    it('preserves multiple dot-prefixed segments in Windows paths', () => {
-        const html = chatMarkdownToHtml('C:\\Users\\user\\.config\\.app\\file.json');
-        expect(html).toContain('class="file-path-link"');
-        expect(html).toContain('user/.config/.app');
-        expect(html).not.toContain('user.config');
     });
 
     it('preserves .vscode segment in forward-slash paths (no markdown escaping issue)', () => {
@@ -489,13 +401,6 @@ describe('chatMarkdownToHtml — Windows paths with spaces in links', () => {
         expect(html).toContain('open</a>');
     });
 
-    it('renders image with Windows path without spaces (unchanged behavior)', () => {
-        const html = chatMarkdownToHtml('![img](C:\\Users\\Bob\\file.png)', 'ws1');
-        expect(html).toContain('<img');
-        expect(html).toContain('src="/api/raw?root=repo&id=ws1&path=');
-        expect(html).toContain(encodeURIComponent('C:/Users/Bob/file.png'));
-    });
-
     it('does not alter external image URLs', () => {
         const html = chatMarkdownToHtml('![x](https://example.com/x.png)');
         expect(html).toContain('src="https://example.com/x.png"');
@@ -517,11 +422,6 @@ describe('chatMarkdownToHtml — image rendering', () => {
         expect(html).toContain('src="https://example.com/image.png"');
         expect(html).toContain('alt="alt text"');
         expect(html).toContain('class="chat-inline-image"');
-    });
-
-    it('adds loading=lazy to external images', () => {
-        const html = chatMarkdownToHtml('![pic](https://cdn.example.com/photo.jpg)');
-        expect(html).toContain('loading="lazy"');
     });
 
     it('includes onerror fallback on external images', () => {

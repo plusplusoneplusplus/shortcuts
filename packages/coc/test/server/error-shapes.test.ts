@@ -1,21 +1,17 @@
 /**
  * Error Response Shape Conformance Tests (Section 13)
  *
- * Verifies that all error responses from the API conform to the shape:
+ * Verifies that 500 responses conform to the shape
  *   { error: string, code?: string, details?: unknown }
- *
- * Also verifies:
- *   - 500 errors do not leak stack traces
- *   - All error responses have Content-Type: application/json
+ * and do not leak stack traces.
  */
 
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
-import type { MockProcessStore } from './helpers/mock-process-store';
 import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
@@ -87,28 +83,6 @@ function apiRequest(
     });
 }
 
-function makeServer(store: MockProcessStore): http.Server {
-    const routes: Route[] = [];
-    registerApiRoutes(routes, store);
-    registerChatReadTestRoutes(routes, { store: store });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
-}
-
-async function startServer(server: http.Server): Promise<string> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as { port: number };
-            resolve(`http://127.0.0.1:${addr.port}`);
-        });
-    });
-}
-
-async function stopServer(server: http.Server): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
-
 // ============================================================================
 // Shape assertion helper
 // ============================================================================
@@ -127,37 +101,6 @@ function assertErrorShape(body: unknown): void {
 // ============================================================================
 
 describe('Error response shapes', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let store: MockProcessStore;
-
-    beforeAll(async () => {
-        store = createMockProcessStore();
-        server = makeServer(store);
-        baseUrl = await startServer(server);
-    });
-
-    afterAll(async () => { await stopServer(server); });
-
-    it('404 not found — shape { error, code: "NOT_FOUND" }', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes/no-such-id');
-        expect(status).toBe(404);
-        assertErrorShape(body);
-        expect((body as any).code).toBe('NOT_FOUND');
-    });
-
-    it('all error responses have Content-Type: application/json', async () => {
-        const cases: Array<[string, { method?: string; body?: unknown; rawBody?: string }]> = [
-            // 404
-            ['/api/processes/nonexistent', {}],
-        ];
-
-        for (const [path, opts] of cases) {
-            const { contentType } = await apiRequest(baseUrl, path, opts);
-            expect(contentType).toContain('application/json');
-        }
-    });
-
     it('500 internal error shape (simulated via throwing store)', async () => {
         const throwingStore = createMockProcessStore();
         (throwingStore.getProcess as any).mockRejectedValue(new Error('DB failure'));

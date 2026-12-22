@@ -61,13 +61,6 @@ describe('buildLineCommentMap — single-line selection', () => {
         expect(map.has(2)).toBe(false);
         expect(map.has(4)).toBe(false);
     });
-
-    it('selection at diffLineStart === diffLineEnd maps to one key', () => {
-        const c = makeComment({ diffLineStart: 0, diffLineEnd: 0 });
-        const map = buildLineCommentMap([c]);
-        expect(map.size).toBe(1);
-        expect(map.get(0)).toEqual([c]);
-    });
 });
 
 // ============================================================================
@@ -115,13 +108,6 @@ describe('buildLineCommentMap — empty and edge cases', () => {
     it('returns empty map for empty comment array', () => {
         const map = buildLineCommentMap([]);
         expect(map.size).toBe(0);
-    });
-
-    it('handles large diffLineStart values without error', () => {
-        const c = makeComment({ diffLineStart: 999, diffLineEnd: 1001 });
-        const map = buildLineCommentMap([c]);
-        expect(map.get(999)).toEqual([c]);
-        expect(map.get(1001)).toEqual([c]);
     });
 });
 

@@ -549,23 +549,6 @@ export interface ParsedRemote {
     provider: 'github' | 'ado';
 }
 
-export interface GitHubDeviceCode {
-    deviceCode: string;
-    userCode: string;
-    verificationUri: string;
-    /** Seconds until the code expires. */
-    expiresIn: number;
-    /** Minimum seconds between polls. */
-    interval: number;
-}
-
-export type GitHubDevicePoll =
-    | { state: 'pending'; interval?: number }
-    | { state: 'approved'; token: string; scopes: string[] }
-    | { state: 'expired' }
-    | { state: 'denied' }
-    | { state: 'error'; message: string };
-
 export interface GitHubAccountUser {
     login: string;
     name?: string;
@@ -621,31 +604,6 @@ function hostFetch(fetchImpl: AccountsFetch | undefined): (request: string) => P
         }
         return JSON.stringify({ status: response.status, headers, body: typeof response.text === 'function' ? await response.text() : JSON.stringify(await response.json().catch(() => ({}))) });
     };
-}
-
-export async function startGitHubDeviceFlow(options: {
-    clientId: string;
-    host?: string;
-    scopes?: string[];
-    fetch?: AccountsFetch;
-}): Promise<GitHubDeviceCode> {
-    const { fetch: fetchImpl, ...rest } = options;
-    return unwrapGitHubAuth(
-        await loadNativeProviders().providersCall('startGitHubDeviceFlow', JSON.stringify([rest]), hostFetch(fetchImpl)),
-    ) as GitHubDeviceCode;
-}
-
-/** Ask once whether the user approved the code. Callers wait `interval` seconds between polls. */
-export async function pollGitHubDeviceFlow(options: {
-    clientId: string;
-    deviceCode: string;
-    host?: string;
-    fetch?: AccountsFetch;
-}): Promise<GitHubDevicePoll> {
-    const { fetch: fetchImpl, ...rest } = options;
-    return unwrap(
-        await loadNativeProviders().providersCall('pollGitHubDeviceFlow', JSON.stringify([rest]), hostFetch(fetchImpl)),
-    ) as GitHubDevicePoll;
 }
 
 /** Who a token belongs to. Throws `GitHubAuthError` with status 401 for a revoked or bad token. */

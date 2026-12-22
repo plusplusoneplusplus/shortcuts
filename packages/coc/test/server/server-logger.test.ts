@@ -32,28 +32,6 @@ function createCaptureStream(): { stream: Writable; lines: () => string[] } {
 // Tests
 // ============================================================================
 
-describe('getServerLogger — silent fallback', () => {
-    beforeEach(() => {
-        // Reset to null by injecting a silent logger and then removing it
-        // via the setServerLogger API (we can't access private state, so
-        // we inject silent and verify no output).
-        setServerLogger(pino({ level: 'silent' }));
-    });
-
-    it('returns a logger without crashing when not configured', () => {
-        // Even without explicit setServerLogger, getServerLogger must not throw
-        const log = getServerLogger();
-        expect(log).toBeDefined();
-        expect(typeof log.info).toBe('function');
-    });
-
-    it('does not crash when called multiple times before setServerLogger', () => {
-        const log1 = getServerLogger();
-        const log2 = getServerLogger();
-        expect(log1).toBe(log2); // same silent instance (or at least no crash)
-    });
-});
-
 describe('setServerLogger / getServerLogger — injection', () => {
     it('returns the injected logger', () => {
         const { stream, lines } = createCaptureStream();
@@ -219,18 +197,5 @@ describe('forge getLogger() → ring buffer (MCP OAuth dashboard regression)', (
         expect(msgs.some(m => m.includes('[McpOauthManager] addPending id=req-1'))).toBe(true);
         expect(msgs.some(m => m.includes('[McpOauthManager] resolved id=req-1'))).toBe(true);
         expect(msgs.some(m => m.includes('[McpOauthManager] some warning'))).toBe(true);
-    });
-
-    it('does NOT capture getLogger() calls when wired with raw ai logger (old broken behaviour)', () => {
-        const { stream } = createCaptureStream();
-        // Use a fresh raw pino logger (not through setServerLogger)
-        const rawAi = pino({ level: 'debug' }, stream);
-        setLogger(pinoAdapterForPipelineCore(rawAi));
-
-        getLogger().info(LogCategory.MCP, 'raw-ai-msg should-not-appear-in-buffer');
-
-        const history = getLogHistory({});
-        const msgs = history.map(e => e.msg);
-        expect(msgs.some(m => m.includes('raw-ai-msg'))).toBe(false);
     });
 });

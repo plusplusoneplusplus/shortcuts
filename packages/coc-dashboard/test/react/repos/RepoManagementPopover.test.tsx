@@ -25,14 +25,6 @@ describe('RepoManagementPopover', () => {
         expect(screen.queryByTestId('repo-management-popover')).toBeNull();
     });
 
-    it('renders popover with ReposGrid when open=true', () => {
-        render(
-            <RepoManagementPopover open={true} onClose={vi.fn()} repos={[]} onRefresh={vi.fn()} />
-        );
-        expect(screen.getByTestId('repo-management-popover')).toBeDefined();
-        expect(screen.getByTestId('repos-grid')).toBeDefined();
-    });
-
     it('passes repos to ReposGrid', () => {
         const repos = [
             { workspace: { id: 'r1', name: 'Alpha', rootPath: '/r1', color: '#f00' }, stats: {}, workflows: [], taskCount: 0 },

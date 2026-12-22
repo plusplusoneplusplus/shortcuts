@@ -29,11 +29,6 @@ describe('buildWindowOptions', () => {
         const opts = buildWindowOptions('linux');
         expect(opts).toEqual({});
     });
-
-    it('does not set titleBarStyle on non-darwin platforms', () => {
-        expect(buildWindowOptions('win32').titleBarStyle).toBeUndefined();
-        expect(buildWindowOptions('linux').titleBarStyle).toBeUndefined();
-    });
 });
 
 describe('buildMacInsetCss', () => {

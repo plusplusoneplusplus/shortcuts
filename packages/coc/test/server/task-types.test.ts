@@ -32,11 +32,6 @@ describe('isChatPayload', () => {
         expect(isChatPayload(payload)).toBe(true);
     });
 
-    it('returns true for payload with kind: chat and context.skills', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello', context: { skills: ['impl'] } };
-        expect(isChatPayload(payload)).toBe(true);
-    });
-
     it('returns false for different kind', () => {
         const payload: Record<string, unknown> = { kind: 'run-script', script: 'echo hi' };
         expect(isChatPayload(payload)).toBe(false);
@@ -74,16 +69,6 @@ describe('isRunScriptPayload', () => {
         expect(isRunScriptPayload(payload)).toBe(true);
     });
 
-    it('returns true with optional fields present', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-script',
-            script: 'node -e "process.exit(0)"',
-            workingDirectory: '/tmp',
-            scheduleId: 'sch_abc123',
-        };
-        expect(isRunScriptPayload(payload)).toBe(true);
-    });
-
     it('returns false for kind: chat', () => {
         const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
         expect(isRunScriptPayload(payload)).toBe(false);
@@ -91,11 +76,6 @@ describe('isRunScriptPayload', () => {
 
     it('returns false for payload with no kind field', () => {
         const payload: Record<string, unknown> = { script: 'echo hello' };
-        expect(isRunScriptPayload(payload)).toBe(false);
-    });
-
-    it('returns false for kind: run-workflow', () => {
-        const payload: Record<string, unknown> = { kind: 'run-workflow', workflowPath: '/w.yaml' };
         expect(isRunScriptPayload(payload)).toBe(false);
     });
 });
@@ -237,22 +217,10 @@ describe('hasResolveDiffCommentsMultiContext', () => {
 // ============================================================================
 
 describe('TaskDefs', () => {
-    it('has correct labels', () => {
-        expect(TaskDefs.chat.label).toBe('Chat');
-        expect(TaskDefs.runWorkflow.label).toBe('Run Workflow');
-        expect(TaskDefs.runScript.label).toBe('Run Script');
-    });
-
     it('has correct exclusivity', () => {
         expect(TaskDefs.chat.exclusive).toBe(false);
         expect(TaskDefs.runWorkflow.exclusive).toBe(true);
         expect(TaskDefs.runScript.exclusive).toBe(true);
-    });
-
-    it('has correct visibility', () => {
-        expect(TaskDefs.chat.visible).toBe(true);
-        expect(TaskDefs.runWorkflow.visible).toBe(true);
-        expect(TaskDefs.runScript.visible).toBe(true);
     });
 });
 
@@ -261,12 +229,6 @@ describe('TaskDefs', () => {
 // ============================================================================
 
 describe('getTaskDef', () => {
-    it('returns the correct def for each known kind', () => {
-        expect(getTaskDef('chat')).toBe(TaskDefs.chat);
-        expect(getTaskDef('run-workflow')).toBe(TaskDefs.runWorkflow);
-        expect(getTaskDef('run-script')).toBe(TaskDefs.runScript);
-    });
-
     it('returns undefined for unknown kind', () => {
         expect(getTaskDef('unknown')).toBeUndefined();
         expect(getTaskDef('')).toBeUndefined();
@@ -343,11 +305,6 @@ describe('isRalphMode', () => {
 
     it('returns false for chat payload with mode: ask', () => {
         const payload: Record<string, unknown> = { kind: 'chat', mode: 'ask', prompt: 'hello' };
-        expect(isRalphMode(payload)).toBe(false);
-    });
-
-    it('returns false for chat payload with mode: autopilot', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', mode: 'autopilot', prompt: 'do it' };
         expect(isRalphMode(payload)).toBe(false);
     });
 

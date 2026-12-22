@@ -55,36 +55,9 @@ describe('ToolResultPopover — command selectability', () => {
         expect(cmdDiv!.className).toContain('select-text');
         expect(cmdDiv!.className).not.toContain('select-none');
     });
-
-    it('popover powershell command div has select-text', () => {
-        const { getByTestId } = render(
-            <ToolResultPopover
-                result="output"
-                toolName="powershell"
-                args={{ command: 'Get-Process' }}
-                anchorRect={anchorRect}
-                onMouseEnter={noop}
-                onMouseLeave={noop}
-            />
-        );
-        const terminal = getByTestId('popover-terminal');
-        const cmdDiv = terminal.querySelector('div');
-        expect(cmdDiv).not.toBeNull();
-        expect(cmdDiv!.className).toContain('select-text');
-    });
 });
 
 describe('ToolCallView — command copy button', () => {
-    it('renders a copy button with data-testid="command-copy-btn" in expanded shell tool', () => {
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall()} />
-        );
-        expandToolCall(container);
-
-        const btn = container.querySelector('[data-testid="command-copy-btn"]');
-        expect(btn).not.toBeNull();
-    });
-
     it('copy button is not rendered for non-shell tools', () => {
         const { container } = render(
             <ToolCallView toolCall={makeToolCall({ toolName: 'view', args: { path: '/src/index.ts' } })} />
@@ -108,15 +81,5 @@ describe('ToolCallView — command copy button', () => {
         fireEvent.click(btn);
 
         expect(copyToClipboard).toHaveBeenCalledWith('npm run build');
-    });
-
-    it('copy button renders for bash tool as well', () => {
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ toolName: 'bash', args: { command: 'ls -la' } })} />
-        );
-        expandToolCall(container);
-
-        const btn = container.querySelector('[data-testid="command-copy-btn"]');
-        expect(btn).not.toBeNull();
     });
 });

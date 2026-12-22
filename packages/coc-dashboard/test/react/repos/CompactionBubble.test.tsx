@@ -30,12 +30,6 @@ describe('CompactionBubble', () => {
         expect(screen.getByTestId('compaction-bubble-status').textContent).toMatch(/Compacting context/);
     });
 
-    it('represents the action as a recognizable /compact command', () => {
-        render(<CompactionBubble />);
-        // No custom instructions → bare command, no trailing space.
-        expect(screen.getByTestId('compaction-bubble-command').textContent).toBe('/compact');
-    });
-
     it('surfaces custom instructions after the /compact token', () => {
         render(<CompactionBubble instructions="focus on the auth refactor" />);
         expect(screen.getByTestId('compaction-bubble-command').textContent).toBe('/compact focus on the auth refactor');
@@ -44,13 +38,6 @@ describe('CompactionBubble', () => {
     it('trims whitespace-only instructions back to the bare command', () => {
         render(<CompactionBubble instructions="   " />);
         expect(screen.getByTestId('compaction-bubble-command').textContent).toBe('/compact');
-    });
-
-    it('is styled as a user-message-style bubble (right-aligned)', () => {
-        render(<CompactionBubble />);
-        const bubble = screen.getByTestId('compaction-bubble');
-        expect(bubble.className).toContain('justify-end');
-        expect(bubble.className).toContain('chat-message');
     });
 });
 

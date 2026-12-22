@@ -23,6 +23,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
 - **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
+- **Voice:** dictation text fixes and the learned-fix store, the AI pass's prompt and edit checks (the model call stays in `packages/coc/src/server/voice/dictation-ai-fixes.ts`), whisper.cpp model downloads and one-click install, the warm `whisper-server` pool, whisper-cli and Foundry Local transcription (`voice`). `rust/core/tests/fixtures/voice/golden.json` pins the TypeScript it replaced.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
 
 ## Rules
@@ -79,6 +80,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `notes_sync` holds the notes sync engine's decisions (`packages/coc/src/server/sync`): the mirror and union-merge planners, the reconcile and last-resolution markers in the mirror's `.git` (read collapses anything untrustworthy to `null`; write is `JSON.stringify(v, null, 2)` + newline through a temp file), the reconcile predicates, the tree reads, the merge write-back, the commit messages, the textual conflict merge, the AI prompt and answer checks, and every git command the mirror runs (`runSyncGit`, one operation per crossing, on `execGitAsync`'s route with 120 s and 10 MiB per command).
 - coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
 - `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
+
+### Dreams
+
+- `dreams` holds the non-AI half of coc's dream runs (`packages/coc/src/server/dreams`): the `dreams` documents collection (each workspace's `cards` and `runs` lists in the shared `documents` table) with every card and run transition, its validation and error texts (`DreamStore` in `src/dreams.ts`); the candidate prefilter and dedup fingerprint; the analyzer and critic prompts and the parsing of their answers; the conversation selection decisions; the idle check and the run and scheduler limits.
+- Each store operation reads, changes and writes its list in one transaction on the writer connection; stored records keep their key order and unknown fields. Values cross as JSON; failures come back as envelopes the wrapper throws as the old errors (`DreamCandidatePrefilterError` with its reasons).
+- coc keeps the AI steps, the queue enqueue, the process-store reads and the idle scheduler's timer. `rust/core/tests/fixtures/dreams/golden.json` pins the TypeScript it replaced (pinned clock and id suffixes per store operation); `tests/dreams.rs`, `test/dreams-boundary.test.ts` and coc's `dream-parity.test.ts` replay it.
 
 ### Notes git
 

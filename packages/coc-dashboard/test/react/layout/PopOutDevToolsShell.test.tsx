@@ -14,7 +14,6 @@ import {
     PopOutDevToolsShell,
     isPopOutDevToolsRoute,
     devToolsPopOutUrl,
-    DEV_TOOLS_POPOUT_WINDOW_NAME,
 } from '../../../src/react/layout/PopOutDevToolsShell';
 import { DEV_TOOLS } from '../../../src/react/features/dev-tools/registry';
 
@@ -39,10 +38,6 @@ describe('devToolsPopOutUrl', () => {
         expect(url.endsWith('#popout/dev-tools')).toBe(true);
         // No query string is needed — the tools are pure client-side widgets.
         expect(url).not.toContain('?');
-    });
-
-    it('exposes a stable window name so re-popping focuses the same window', () => {
-        expect(DEV_TOOLS_POPOUT_WINDOW_NAME).toBe('coc-dev-tools');
     });
 });
 

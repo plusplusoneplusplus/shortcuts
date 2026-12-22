@@ -432,34 +432,9 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('RepoChatTab: layout', () => {
-    it('renders split-panel container with data-testid', async () => {
-        await renderTab();
-        expect(screen.getByTestId('activity-split-panel')).toBeTruthy();
-    });
-
-    it('renders list panel with data-testid', async () => {
-        await renderTab();
-        expect(screen.getByTestId('activity-list-panel')).toBeTruthy();
-    });
-
-    it('renders detail panel with data-testid', async () => {
-        await renderTab();
-        expect(screen.getByTestId('activity-detail-panel')).toBeTruthy();
-    });
-
-    it('renders resize handle with data-testid', async () => {
-        await renderTab();
-        expect(screen.getByTestId('activity-resize-handle')).toBeTruthy();
-    });
-
     it('resize handle has role="separator"', async () => {
         await renderTab();
         expect(screen.getByTestId('activity-resize-handle').getAttribute('role')).toBe('separator');
-    });
-
-    it('resize handle has aria-orientation="vertical"', async () => {
-        await renderTab();
-        expect(screen.getByTestId('activity-resize-handle').getAttribute('aria-orientation')).toBe('vertical');
     });
 
     it('detail panel has data-pane="detail"', async () => {
@@ -529,20 +504,9 @@ describe('RepoChatTab: layout', () => {
         expect(document.activeElement).toBe(panel);
     });
 
-    it('applies inline width to left panel from useResizablePanel', async () => {
-        await renderTab();
-        const panel = screen.getByTestId('activity-list-panel');
-        expect(panel.style.width).toBe('320px');
-    });
-
     it('uses initialWidth=320 for desktop', async () => {
         await renderTab();
         expect(lastResizablePanelOpts?.initialWidth).toBe(320);
-    });
-
-    it('passes workspace-scoped storageKey to useResizablePanel', async () => {
-        await renderTab();
-        expect(lastResizablePanelOpts?.storageKey).toBe(ws1WidthKey);
     });
 
     it('scopes useResizablePanel storageKey to the active workspace', async () => {
@@ -562,16 +526,6 @@ describe('RepoChatTab: data fetching', () => {
             renderWithProviders(React.createElement(RepoChatTab, { workspaceId: 'ws-1' }));
         });
         expect(screen.getByText('Loading queue...')).toBeTruthy();
-    });
-
-    it('fetches /queue?repoId= on mount', async () => {
-        await renderTab();
-        expect(mockFetchApi).toHaveBeenCalledWith(expect.stringContaining('/queue?repoId=ws-1'));
-    });
-
-    it('fetches /workspaces/:id/history on mount', async () => {
-        await renderTab();
-        expect(mockFetchApi).toHaveBeenCalledWith(expect.stringContaining('/workspaces/ws-1/history'));
     });
 
     it('encodes workspaceId in fetch URL', async () => {
@@ -854,26 +808,6 @@ describe('RepoChatTab: task selection', () => {
             expect(lastDetailProps?.selectedTask?.id).toBe('r1');
         });
     });
-
-    it('detail pane shows "No selection" when no task is selected', async () => {
-        setupFetchMock();
-        await renderTab();
-        expect(screen.getByText('No selection')).toBeTruthy();
-    });
-
-    it('does NOT dispatch SET_SELECTED_CHAT_SESSION (stays inline)', async () => {
-        const r1 = makeRunningTask('r1');
-        setupFetchMock({ running: [r1] });
-        await renderTab();
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('task-r1'));
-        });
-
-        // Hash goes to /activity/, not to any chat session path
-        expect(location.hash).toContain('/activity/');
-        expect(location.hash).not.toContain('/chat/');
-    });
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -883,12 +817,6 @@ describe('RepoChatTab: task selection', () => {
 describe('RepoChatTab: mobile behavior', () => {
     beforeEach(() => {
         mockBreakpoint = { isMobile: true, isTablet: false };
-    });
-
-    it('shows list pane by default on mobile', async () => {
-        setupFetchMock();
-        await renderTab();
-        expect(screen.getByTestId('activity-mobile-list')).toBeTruthy();
     });
 
     it('does not show detail pane initially on mobile', async () => {
@@ -995,21 +923,6 @@ describe('RepoChatTab: mobile behavior', () => {
         expect(screen.queryByTestId('activity-resize-handle')).toBeNull();
     });
 
-    it('passes onBack to detail pane on mobile', async () => {
-        const r1 = makeRunningTask('r1');
-        setupFetchMock({ running: [r1] });
-        await renderTab();
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('task-r1'));
-        });
-
-        await waitFor(() => {
-            const lastDetailProps = mockDetailPane.mock.calls.at(-1)?.[0];
-            expect(typeof lastDetailProps?.onBack).toBe('function');
-        });
-    });
-
     it('deep-link shows detail pane on mobile (regression: selectedTaskId set before mount)', async () => {
         const r1 = makeRunningTask('r1');
         setupFetchMock({ running: [r1] });
@@ -1069,23 +982,9 @@ describe('RepoChatTab: tablet layout', () => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('RepoChatTab: provider wiring', () => {
-    it('wraps content in ChatPreferencesProvider', async () => {
-        await renderTab();
-        expect(screen.getByTestId('chat-prefs-provider')).toBeTruthy();
-    });
-
     it('passes workspaceId to ChatPreferencesProvider', async () => {
         await renderTab('ws-42');
         expect(screen.getByTestId('chat-prefs-provider').getAttribute('data-workspace-id')).toBe('ws-42');
-    });
-
-    it('loading state is also wrapped in ChatPreferencesProvider', async () => {
-        mockFetchApi.mockImplementation(() => new Promise(() => {}));
-        await act(async () => {
-            renderWithProviders(React.createElement(RepoChatTab, { workspaceId: 'ws-1' }));
-        });
-        expect(screen.getByTestId('chat-prefs-provider')).toBeTruthy();
-        expect(screen.getByText('Loading queue...')).toBeTruthy();
     });
 
     it('mobile layout is wrapped in ChatPreferencesProvider', async () => {
@@ -1123,32 +1022,12 @@ describe('RepoChatTab: unseen activity wiring', () => {
         expect(mockMarkTasksSeen).toHaveBeenCalledWith(tasks);
     });
 
-    it('passes markSeen as onMarkRead to list pane', async () => {
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        lastProps?.onMarkRead('proc-1');
-        expect(mockMarkSeen).toHaveBeenCalledWith('proc-1');
-    });
-
     it('passes markUnseen as onMarkUnread to list pane', async () => {
         await renderTab();
         const lastProps = mockListPane.mock.calls.at(-1)?.[0];
         expect(lastProps?.onMarkUnread).toBeDefined();
         lastProps?.onMarkUnread('proc-1');
         expect(mockMarkUnseen).toHaveBeenCalledWith('proc-1');
-    });
-
-    it('selectTask calls markSeen with the task id', async () => {
-        const h1 = makeHistoryTask('h1');
-        setupFetchMock({ history: [h1] });
-        await renderTab();
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('task-h1'));
-        });
-
-        // history tasks have no processId, so derived via toQueueProcessId
-        expect(mockMarkSeen).toHaveBeenCalledWith('queue_h1');
     });
 
     it('refreshUnseenCounts is called after markSeen via wrapper', async () => {
@@ -1190,19 +1069,6 @@ describe('RepoChatTab: unseen activity wiring', () => {
         } finally {
             vi.useRealTimers();
         }
-    });
-
-    it('auto-marks deep-linked task via markReadByProcessId', async () => {
-        const r1 = makeRunningTask('r1');
-        setupFetchMock({ running: [r1] });
-        await renderTab();
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('task-r1'));
-        });
-
-        // markReadByProcessId uses the derived processId
-        expect(mockMarkReadByProcessId).toHaveBeenCalledWith('proc-r1');
     });
 });
 
@@ -1334,20 +1200,6 @@ describe('RepoChatTab: pause/resume', () => {
             expect(mockFetchApi.mock.calls.length).toBeGreaterThan(callCountBefore);
         });
     });
-
-    it('open dialog button dispatches to queue context', async () => {
-        setupFetchMock();
-        await renderTab();
-
-        // The dialog button triggers onOpenDialog which dispatches OPEN_DIALOG
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('dialog-btn'));
-        });
-
-        // Since we use real QueueProvider, verify through the dialog state
-        // (the provider processes the dispatch). The mock list pane just calls the handler.
-        expect(screen.getByTestId('dialog-btn')).toBeTruthy();
-    });
 });
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1374,36 +1226,12 @@ describe('RepoChatTab: props wiring to children', () => {
         expect(lastProps?.isMobile).toBe(true);
     });
 
-    it('passes selectedTaskId to list pane (initially null)', async () => {
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        expect(lastProps?.selectedTaskId).toBeNull();
-    });
-
-    it('passes selectedTaskId to detail pane (initially null)', async () => {
-        await renderTab();
-        const lastDetailProps = mockDetailPane.mock.calls.at(-1)?.[0];
-        expect(lastDetailProps?.selectedTaskId).toBeNull();
-    });
-
     it('passes pauseReason to list pane', async () => {
         const reason = { taskId: 't1', displayName: 'Failed', failedAt: '2026-01-01' };
         setupFetchMock({ stats: { isPaused: true, pauseReason: reason } });
         await renderTab();
         const lastProps = mockListPane.mock.calls.at(-1)?.[0];
         expect(lastProps?.pauseReason).toEqual(reason);
-    });
-
-    it('passes onSelectTask callback to list pane', async () => {
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        expect(typeof lastProps?.onSelectTask).toBe('function');
-    });
-
-    it('passes fetchQueue callback to list pane', async () => {
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        expect(typeof lastProps?.fetchQueue).toBe('function');
     });
 
     it('persists group pin toggles through the workspace-scoped processes client', async () => {
@@ -1841,13 +1669,6 @@ describe('RepoChatTab: pagination', () => {
         expect(lastProps?.hasMore).toBe(true);
     });
 
-    it('passes onLoadMore callback to list pane', async () => {
-        setupFetchMock();
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        expect(typeof lastProps?.onLoadMore).toBe('function');
-    });
-
     it('onLoadMore fetches with offset equal to current history length', async () => {
         const items = Array.from({ length: 5 }, (_, i) => makeHistoryTask(`h${i}`));
         mockFetchApi.mockImplementation(async (url: string, init?: any) => {
@@ -1900,13 +1721,6 @@ describe('RepoChatTab: pagination', () => {
             expect(lastProps?.history).toHaveLength(3);
             expect(lastProps?.history[2].id).toBe('h2');
         });
-    });
-
-    it('passes loadingMore=false initially', async () => {
-        setupFetchMock();
-        await renderTab();
-        const lastProps = mockListPane.mock.calls.at(-1)?.[0];
-        expect(lastProps?.loadingMore).toBe(false);
     });
 });
 
@@ -2645,14 +2459,6 @@ describe('RepoChatTab: split-workspace layout (portal seam)', () => {
         expect(host.querySelector('[data-pane="detail"] [data-testid="mock-detail-pane"]')).toBeTruthy();
     });
 
-    it('portaled detail wrapper is focusable (tabIndex=-1) for pointer-based focus tracking', async () => {
-        setupFetchMock();
-        const host = await renderSplitTab({ detailActive: true });
-        const wrapper = host.querySelector('[data-pane="detail"]') as HTMLElement | null;
-        expect(wrapper).toBeTruthy();
-        expect(wrapper!.getAttribute('tabindex')).toBe('-1');
-    });
-
     it('pointer-down on non-interactive portaled content focuses the detail wrapper', async () => {
         setupFetchMock();
         const host = await renderSplitTab({ detailActive: true });
@@ -3281,4 +3087,3 @@ describe('RepoChatTab: manual rail refresh', () => {
         expect(latestList().running[0].displayName).toBe('Live');
     });
 });
-

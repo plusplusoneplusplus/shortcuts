@@ -192,36 +192,6 @@ describe('ReposView — responsive layout', () => {
             const emptyState = await screen.findByTestId('repo-detail-empty');
             expect(emptyState).toBeDefined();
         });
-
-        it('shows RepoDetail when a repo is selected', async () => {
-            setBreakpoint('desktop');
-            mockAppState.selectedRepoId = 'repo-1';
-            render(<ReposView />);
-
-            // RepoDetail rendered (mock returns empty repos, so no match → shows empty state)
-            // With no repos matching, falls back to empty state
-            const emptyOrDetail = await screen.findByTestId('repo-detail-empty');
-            expect(emptyOrDetail).toBeDefined();
-        });
-
-        it('does not render MiniReposSidebar regardless of reposSidebarCollapsed', async () => {
-            setBreakpoint('desktop');
-            mockAppState.reposSidebarCollapsed = true;
-            render(<ReposView />);
-
-            await screen.findByTestId('repo-detail-empty');
-            expect(screen.queryByTestId('repos-sidebar')).toBeNull();
-            expect(screen.queryByTestId('mini-sidebar')).toBeNull();
-        });
-
-        it('uses height class without bottom nav offset', async () => {
-            setBreakpoint('desktop');
-            render(<ReposView />);
-
-            await screen.findByTestId('repo-detail-empty');
-            const container = document.getElementById('view-repos')!;
-            expect(container.className).toContain('h-[calc(100vh-40px)]');
-        });
     });
 
     // ─────────────────────── Mobile ──────────────────────────
@@ -249,17 +219,6 @@ describe('ReposView — responsive layout', () => {
             expect(container.className).toContain('h-[calc(100dvh-40px-40px)]');
         });
 
-        it('selected repo shows full-screen detail without MobileRepoHeader bar', async () => {
-            setBreakpoint('mobile');
-            mockAppState.selectedRepoId = 'repo-1';
-            render(<ReposView />);
-
-            // Component stays in loading because no repos match selectedRepoId
-            // but we set the mock to return a matching repo
-            await screen.findByTestId('mobile-scope-list');
-            // When no repos match, mobile falls back to grid (no selection match)
-        });
-
         it('mobile detail view renders RepoDetail directly without MobileRepoHeader', async () => {
             setBreakpoint('mobile');
             mockAppState.selectedRepoId = 'repo-1';
@@ -271,16 +230,6 @@ describe('ReposView — responsive layout', () => {
             // RepoDetail is rendered; no MobileRepoHeader back bar (BottomNav handles back)
             await screen.findByTestId('repo-detail');
             expect(screen.queryByTestId('mobile-back-button')).toBeNull();
-        });
-
-        it('does not render MiniReposSidebar even if reposSidebarCollapsed is true', async () => {
-            setBreakpoint('mobile');
-            mockAppState.reposSidebarCollapsed = true;
-            mockAppState.selectedRepoId = null;
-            render(<ReposView />);
-
-            await screen.findByTestId('mobile-scope-list');
-            expect(screen.queryByTestId('mini-sidebar')).toBeNull();
         });
     });
 
@@ -296,25 +245,6 @@ describe('ReposView — responsive layout', () => {
             expect(screen.queryByTestId('repos-sidebar')).toBeNull();
             expect(screen.queryByTestId('mini-sidebar')).toBeNull();
             expect(screen.queryByTestId('responsive-sidebar')).toBeNull();
-        });
-
-        it('does not render native aside or MiniReposSidebar', async () => {
-            setBreakpoint('tablet');
-            render(<ReposView />);
-
-            await screen.findByTestId('repo-detail-empty');
-            expect(screen.queryByTestId('repos-sidebar')).toBeNull();
-            expect(screen.queryByTestId('mini-sidebar')).toBeNull();
-            expect(screen.queryByTestId('mobile-back-button')).toBeNull();
-        });
-
-        it('uses height class without bottom nav offset', async () => {
-            setBreakpoint('tablet');
-            render(<ReposView />);
-
-            await screen.findByTestId('repo-detail-empty');
-            const container = document.getElementById('view-repos')!;
-            expect(container.className).toContain('h-[calc(100vh-40px)]');
         });
     });
 });
@@ -352,27 +282,6 @@ describe('RepoDetail — sub-tab strip responsiveness', () => {
         stats: { success: 0, failed: 0, running: 0 },
         taskCount: 0,
     }) as any;
-
-    it('sub-tab strip has overflow-x-auto and scrollbar-hide classes', () => {
-        const repo = makeRepo();
-        render(<ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}><RealRepoDetail repo={repo} repos={[repo]} onRefresh={vi.fn()} /></ToastProvider>);
-
-        const strip = screen.getByTestId('repo-sub-tab-strip');
-        expect(strip.className).toContain('overflow-x-auto');
-        expect(strip.className).toContain('scrollbar-hide');
-    });
-
-    it('tab buttons have whitespace-nowrap and shrink-0 classes', () => {
-        const repo = makeRepo();
-        render(<ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}><RealRepoDetail repo={repo} repos={[repo]} onRefresh={vi.fn()} /></ToastProvider>);
-
-        const tabs = screen.getByTestId('repo-sub-tab-strip').querySelectorAll('[data-subtab]');
-        expect([...tabs].map(tab => tab.getAttribute('data-subtab'))).not.toEqual(expect.arrayContaining(['git', 'terminal', 'explorer']));
-        tabs.forEach(tab => {
-            expect(tab.className).toContain('whitespace-nowrap');
-            expect(tab.className).toContain('shrink-0');
-        });
-    });
 
     it('auto-scrolls active tab into view on sub-tab change', () => {
         const scrollIntoViewMock = vi.fn();

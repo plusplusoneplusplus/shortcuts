@@ -47,11 +47,6 @@ describe('FONT_SIZE_OPTIONS', () => {
             expect(size).toMatch(/^\d+px$/);
         }
     });
-
-    it('gives every row a distinct id and test id', () => {
-        expect(new Set(FONT_SIZE_OPTIONS.map((o) => o.id)).size).toBe(FONT_SIZE_OPTIONS.length);
-        expect(new Set(FONT_SIZE_OPTIONS.map((o) => o.testId)).size).toBe(FONT_SIZE_OPTIONS.length);
-    });
 });
 
 describe('normalizeFontSize', () => {

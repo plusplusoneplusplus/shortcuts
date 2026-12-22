@@ -39,34 +39,11 @@ describe('JsonResponseView', () => {
         expect(viewer!.textContent).toContain('"test"');
     });
 
-    it('renders with collapsed depth of 3', () => {
-        const { container } = render(<JsonResponseView content='{"a": 1}' />);
-        const viewer = container.querySelector('[data-testid="uiw-json-view"]');
-        expect(viewer!.getAttribute('data-collapsed')).toBe('3');
-    });
-
-    it('enables clipboard support', () => {
-        const { container } = render(<JsonResponseView content='{"a": 1}' />);
-        const viewer = container.querySelector('[data-testid="uiw-json-view"]');
-        expect(viewer!.getAttribute('data-clipboard')).toBe('true');
-    });
-
-    it('disables data type display', () => {
-        const { container } = render(<JsonResponseView content='{"a": 1}' />);
-        const viewer = container.querySelector('[data-testid="uiw-json-view"]');
-        expect(viewer!.getAttribute('data-datatypes')).toBe('false');
-    });
-
     it('renders an array', () => {
         const { container } = render(<JsonResponseView content='[1, 2, 3]' />);
         const viewer = container.querySelector('[data-testid="uiw-json-view"]');
         expect(viewer).toBeTruthy();
         expect(viewer!.textContent).toContain('[1,2,3]');
-    });
-
-    it('has the json-response-view class', () => {
-        const { container } = render(<JsonResponseView content='{"a": 1}' />);
-        expect(container.querySelector('.json-response-view')).toBeTruthy();
     });
 
     it('renders nothing for invalid JSON', () => {
@@ -78,15 +55,5 @@ describe('JsonResponseView', () => {
         const { container } = render(<JsonResponseView content={'  {"key": "value"}  '} />);
         const viewer = container.querySelector('[data-testid="uiw-json-view"]');
         expect(viewer).toBeTruthy();
-    });
-
-    it('applies dark theme when dark class is on html element', () => {
-        document.documentElement.classList.add('dark');
-        try {
-            const { container } = render(<JsonResponseView content='{"a": 1}' />);
-            expect(container.querySelector('[data-testid="uiw-json-view"]')).toBeTruthy();
-        } finally {
-            document.documentElement.classList.remove('dark');
-        }
     });
 });

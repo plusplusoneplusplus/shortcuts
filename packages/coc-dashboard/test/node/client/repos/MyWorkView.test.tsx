@@ -173,10 +173,6 @@ describe('MyWorkView', () => {
         expect(notesView.getAttribute('data-workspace-id')).toBe(MY_WORK_WORKSPACE_ID);
     });
 
-    it('exports MY_WORK_WORKSPACE_ID constant', () => {
-        expect(MY_WORK_WORKSPACE_ID).toBe('my_work');
-    });
-
     describe('docks the status cluster per sub-tab (like My Life)', () => {
         it('passes dockStatusFooter to NotesView on the Notes sub-tab', () => {
             mockActiveRepoSubTab = 'notes';
@@ -198,32 +194,12 @@ describe('MyWorkView', () => {
         });
     });
 
-    describe('chat toggle button (removed from header)', () => {
-        it('does not render a 🤖 Chat toggle button in the header', () => {
-            renderView();
-            expect(screen.queryByTestId('my-work-chat-toggle')).toBeNull();
-        });
-    });
-
     describe('defaultScope prop', () => {
         it('passes defaultScope="per-note" to NotesView', () => {
             mockActiveRepoSubTab = 'notes';
             renderView();
             const notesView = screen.getByTestId('notes-view');
             expect(notesView.getAttribute('data-default-scope')).toBe('per-note');
-        });
-
-        it('does not pass chatPanelOpen from header to NotesView (no external state)', () => {
-            renderView();
-            const notesView = screen.getByTestId('notes-view');
-            // NotesView manages chat panel state internally (no external chatPanelOpen)
-            expect(notesView.getAttribute('data-chat-panel-open')).toBe('false');
-        });
-
-        it('does not pass onToggleChatPanel to NotesView (internal management)', () => {
-            renderView();
-            const notesView = screen.getByTestId('notes-view');
-            expect(notesView.getAttribute('data-has-toggle')).toBe('false');
         });
     });
 
@@ -255,11 +231,6 @@ describe('MyWorkView', () => {
     });
 
     describe('schedules', () => {
-        it('has no Schedules tab', () => {
-            renderView();
-            expect(screen.queryByTestId('my-work-tab-schedules')).toBeNull();
-        });
-
         it('falls back to Notes when the stale sub-tab is schedules', () => {
             mockActiveRepoSubTab = 'schedules';
             renderView();

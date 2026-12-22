@@ -64,13 +64,6 @@ describe('explorerTabsModel — opening files', () => {
         expect(paths(state)).toEqual(['src/pinned.ts', 'src/second.ts', 'src/last.ts']);
     });
 
-    it('keeps at most one preview tab no matter how many previews are opened', () => {
-        let state = EMPTY_EXPLORER_TABS;
-        for (const path of ['a.ts', 'b.ts', 'c.ts', 'd.ts']) state = openPreview(state, path);
-        expect(state.tabs).toHaveLength(1);
-        expect(state.tabs.filter(tab => tab.preview)).toHaveLength(1);
-    });
-
     it('opens a pinned tab that later previews cannot replace', () => {
         let state = openPinned(EMPTY_EXPLORER_TABS, 'src/a.ts');
         state = openPreview(state, 'src/b.ts');

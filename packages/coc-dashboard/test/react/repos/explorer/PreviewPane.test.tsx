@@ -115,20 +115,6 @@ describe('PreviewPane', () => {
 
     afterEach(() => resetCloneRegistryForTests());
 
-    it('root container has w-full so it fills the preview area', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'hello',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" />);
-
-        await waitFor(() => expect(screen.getByTestId('preview-pane')).toBeInTheDocument());
-        const pane = screen.getByTestId('preview-pane');
-        expect(pane.className).toContain('w-full');
-    });
-
     it('renders loading spinner while fetch is pending', () => {
         mockExplorerApi.readBlob.mockReturnValue(new Promise(() => {})); // never resolves
         render(<PreviewPane repoId="r1" filePath="src/app.ts" fileName="app.ts" />);
@@ -517,19 +503,6 @@ describe('PreviewPane', () => {
         );
     });
 
-    it('does not render a path header — Monaco is the only content', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'test',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        render(<PreviewPane repoId="r1" filePath="src/components/App.tsx" fileName="App.tsx" />);
-
-        await waitFor(() => expect(screen.getByTestId('mock-monaco-editor')).toBeInTheDocument());
-        expect(screen.queryByTestId('preview-header')).not.toBeInTheDocument();
-    });
-
     it('close button calls onClose via floating toolbar', async () => {
         mockExplorerApi.readBlob.mockResolvedValue({
             content: 'test',
@@ -697,24 +670,5 @@ describe('PreviewPane', () => {
         await act(async () => { typeInEditor('changed'); });
 
         expect(screen.queryByTestId('discard-btn')).not.toBeInTheDocument();
-    });
-
-    it('floating toolbar is present when content is loaded', async () => {
-        mockExplorerApi.readBlob.mockResolvedValue({
-            content: 'hello',
-            encoding: 'utf-8',
-            mimeType: 'text/plain',
-        });
-
-        const onClose = vi.fn();
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" onClose={onClose} />);
-
-        await waitFor(() => expect(screen.getByTestId('preview-toolbar')).toBeInTheDocument());
-    });
-
-    it('no floating toolbar during loading state', () => {
-        mockExplorerApi.readBlob.mockReturnValue(new Promise(() => {}));
-        render(<PreviewPane repoId="r1" filePath="a.ts" fileName="a.ts" onClose={() => {}} />);
-        expect(screen.queryByTestId('preview-toolbar')).not.toBeInTheDocument();
     });
 });

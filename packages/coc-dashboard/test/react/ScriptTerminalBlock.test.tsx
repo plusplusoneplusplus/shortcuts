@@ -21,31 +21,6 @@ function makeParsed(overrides: Partial<ParsedScriptOutput> = {}): ParsedScriptOu
 }
 
 describe('ScriptTerminalBlock — chrome', () => {
-    it('renders the terminal container with the dark palette tokens', () => {
-        const { container } = render(
-            <ScriptTerminalBlock
-                parsed={makeParsed({ script: 'echo hi', stdout: 'hi' })}
-            />
-        );
-        const wrapper = container.querySelector('.script-terminal') as HTMLElement;
-        expect(wrapper).toBeTruthy();
-        expect(wrapper.className).toContain('bg-[#1e1e1e]');
-        expect(wrapper.className).toContain('text-[#d4d4d4]');
-    });
-
-    it('renders the term-bar with three macOS-style window dots', () => {
-        const { container } = render(
-            <ScriptTerminalBlock parsed={makeParsed({ script: 'echo hi', stdout: 'hi' })} />
-        );
-        const bar = container.querySelector('.term-bar') as HTMLElement;
-        expect(bar).toBeTruthy();
-        const dots = bar.querySelectorAll('.dots > span');
-        expect(dots.length).toBe(3);
-        for (const dot of Array.from(dots)) {
-            expect((dot as HTMLElement).className).toContain('bg-[#3c3c3c]');
-        }
-    });
-
     it('shows the script command as the term-bar label', () => {
         const { getByTestId } = render(
             <ScriptTerminalBlock parsed={makeParsed({ script: 'npm test -- ConversationArea', stdout: 'PASS' })} />

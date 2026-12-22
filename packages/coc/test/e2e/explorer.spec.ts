@@ -200,20 +200,6 @@ test.describe('ExplorerPanel – Initial render', () => {
             safeRmSync(tmpDir);
         }
     });
-
-    test('E.3 refresh button is visible', async ({ page, serverUrl }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-explorer-'));
-        try {
-            const repoDir = createExplorerRepoFixture(tmpDir);
-            await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-
-            await gotoExplorer(page, serverUrl);
-
-            await expect(explorerPanel(page).locator('[data-testid="explorer-refresh-btn"]')).toBeVisible({ timeout: 5_000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
 });
 
 // ---------------------------------------------------------------------------

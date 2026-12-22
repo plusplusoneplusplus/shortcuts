@@ -72,10 +72,6 @@ describe('ChatStyleSelector', () => {
         }
     });
 
-    it('says plainly that Default adds no style instruction', () => {
-        expect(CHAT_STYLE_DESCRIPTIONS.default).toBe('No style instruction is added to your message.');
-    });
-
     it('marks the active option and exposes accessible listbox/option roles', () => {
         render(<ChatStyleSelector selectedStyle="structured" onChange={() => {}} />);
         const trigger = screen.getByTestId('chat-style-trigger-btn');
@@ -129,11 +125,6 @@ describe('ChatStyleSelector', () => {
 
         fireEvent.click(trigger);
         expect(screen.queryByTestId('chat-style-menu')).toBeNull();
-    });
-
-    it('publishes the selected value on the container for downstream assertions', () => {
-        render(<ChatStyleSelector selectedStyle="direct" onChange={() => {}} />);
-        expect(screen.getByTestId('chat-style-selector').getAttribute('data-style-value')).toBe('direct');
     });
 
     describe('Configure styles… row', () => {

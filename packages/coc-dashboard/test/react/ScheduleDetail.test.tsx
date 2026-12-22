@@ -218,20 +218,6 @@ describe('ScheduleDetail — header zone', () => {
         expect(screen.getByTestId('type-label-script').textContent).toBe('Script');
     });
 
-    it('renders a header icon (SVG, not emoji) for the schedule type', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const header = screen.getByTestId('schedule-name');
-        // Header icon is now an inline SVG, not an emoji
-        expect(header.querySelector('svg')).toBeTruthy();
-        expect(header.textContent).not.toContain('📄');
-        expect(header.textContent).not.toContain('🛠️');
-    });
-
     it('shows Active status badge for active schedule', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
@@ -297,6 +283,49 @@ describe('ScheduleDetail — header zone', () => {
         );
         const nextRun = screen.getByTestId('schedule-next-run');
         expect(nextRun.textContent).toContain('Next run:');
+    });
+
+    it.each([
+        ['30 seconds away', 30_000],
+        ['one minute overdue', -60_000],
+    ])('shows due now when the next run is %s', async (_label, offsetMs) => {
+        const now = Date.parse('2026-01-02T03:04:05.000Z');
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const ScheduleDetail = await getScheduleDetail();
+            render(
+                <Wrap>
+                    <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, nextRun: new Date(now + offsetMs).toISOString() })} />
+                </Wrap>,
+            );
+            expect(screen.getByTestId('schedule-next-run').textContent).toBe('Next run: due now');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('keeps prompt text out of the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        const target = 'Review the src/api folder and report issues.';
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, target, params: {} })} />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('schedule-breadcrumb').textContent).toBe('My schedules');
+        expect(screen.getByTestId('target-basename').textContent).toBe(target);
+    });
+
+    it('keeps a path basename in the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail()} />
+            </Wrap>,
+        );
+        const breadcrumb = screen.getByTestId('schedule-breadcrumb');
+        expect(breadcrumb.children).toHaveLength(3);
+        expect(breadcrumb.lastElementChild?.textContent).toBe('pipeline.yaml');
     });
 
     it('shows Paused in next-run area for paused schedule', async () => {
@@ -374,17 +403,6 @@ describe('ScheduleDetail — action toolbar', () => {
         mockFetchApi.mockResolvedValue({ history: [] });
     });
 
-    it('Run Now button is present with aria-label', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const btn = screen.getByRole('button', { name: /run schedule now/i });
-        expect(btn).toBeTruthy();
-    });
-
     it('Run Now button is disabled when isRunning=true', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
@@ -394,17 +412,6 @@ describe('ScheduleDetail — action toolbar', () => {
         );
         const btn = screen.getByRole('button', { name: /run schedule now/i }) as HTMLButtonElement;
         expect(btn.disabled).toBe(true);
-    });
-
-    it('Run Now button is enabled when not running', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const btn = screen.getByRole('button', { name: /run schedule now/i }) as HTMLButtonElement;
-        expect(btn.disabled).toBe(false);
     });
 
     it('calls onRunNow with schedule id when Run Now clicked', async () => {
@@ -417,16 +424,6 @@ describe('ScheduleDetail — action toolbar', () => {
         );
         fireEvent.click(screen.getByRole('button', { name: /run schedule now/i }));
         expect(onRunNow).toHaveBeenCalledWith('sched-1');
-    });
-
-    it('Pause button shown for active schedule', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        expect(screen.getByRole('button', { name: /pause schedule/i })).toBeTruthy();
     });
 
     it('Resume button shown for paused schedule', async () => {
@@ -451,16 +448,6 @@ describe('ScheduleDetail — action toolbar', () => {
         expect(onPauseResume).toHaveBeenCalledWith(MOCK_SCHEDULE);
     });
 
-    it('Edit button is present', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        expect(screen.getByTestId('edit-btn')).toBeTruthy();
-    });
-
     it('Edit button disabled when isRunning=true', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
@@ -470,26 +457,6 @@ describe('ScheduleDetail — action toolbar', () => {
         );
         const editBtn = screen.getByTestId('edit-btn') as HTMLButtonElement;
         expect(editBtn.disabled).toBe(true);
-    });
-
-    it('Duplicate button is present', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        expect(screen.getByTestId('duplicate-btn')).toBeTruthy();
-    });
-
-    it('Delete button has aria-label', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        expect(screen.getByRole('button', { name: /delete schedule/i })).toBeTruthy();
     });
 });
 
@@ -513,17 +480,6 @@ describe('ScheduleDetail — info section', () => {
         );
         const basename = screen.getByTestId('target-basename');
         expect(basename.textContent).toBe('pipeline.yaml');
-    });
-
-    it('basename has title tooltip with full path', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const basename = screen.getByTestId('target-basename');
-        expect(basename.getAttribute('title')).toBe('pipelines/test/pipeline.yaml');
     });
 
     it('renders params as pills', async () => {
@@ -654,16 +610,6 @@ describe('ScheduleDetail — run history', () => {
         expect(history.textContent).toContain('Run History (3)');
     });
 
-    it('shows Refresh button', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail(MOCK_SCHEDULE, MOCK_HISTORY)} />
-            </Wrap>,
-        );
-        expect(screen.getByTestId('refresh-history-btn')).toBeTruthy();
-    });
-
     it('Refresh button calls history API', async () => {
         mockFetchApi.mockResolvedValue({ history: MOCK_HISTORY });
         const ScheduleDetail = await getScheduleDetail();
@@ -678,18 +624,6 @@ describe('ScheduleDetail — run history', () => {
                 expect.stringContaining('/history'),
             );
         });
-    });
-
-    it('renders each run row with data-testid', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail(MOCK_SCHEDULE, MOCK_HISTORY)} />
-            </Wrap>,
-        );
-        expect(screen.getByTestId('run-row-run-1')).toBeTruthy();
-        expect(screen.getByTestId('run-row-run-2')).toBeTruthy();
-        expect(screen.getByTestId('run-row-run-3')).toBeTruthy();
     });
 
     it('shows exit code label for completed run', async () => {

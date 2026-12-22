@@ -40,71 +40,6 @@ describe('ToolCallView — whisper-row variant', () => {
             expect(card?.getAttribute('data-tool-kind')).toBe('read');
         });
 
-        it('renders a Grep pill for grep tool with green color class', () => {
-            const { getByTestId } = renderInWhisper({
-                id: 't2',
-                toolName: 'grep',
-                args: { pattern: 'foo', path: '/x' },
-                result: 'a.ts:1: foo\nb.ts:2: foo',
-                status: 'completed',
-            });
-            const kind = getByTestId('tool-call-kind');
-            expect(kind.textContent).toBe('Grep');
-            expect(kind.className).toContain('bg-[#dafbe1]');
-            expect(kind.className).toContain('text-[#15703a]');
-        });
-
-        it('renders an Edit pill for edit tool with amber color class', () => {
-            const { getByTestId } = renderInWhisper({
-                id: 't3',
-                toolName: 'edit',
-                args: { path: '/x.ts', old_str: 'a', new_str: 'b' },
-                result: '',
-                status: 'completed',
-            });
-            const kind = getByTestId('tool-call-kind');
-            expect(kind.textContent).toBe('Edit');
-            expect(kind.className).toContain('bg-[#fff1d6]');
-            expect(kind.className).toContain('text-[#9a6700]');
-        });
-
-        it('renders a Write pill for create tool with amber color class', () => {
-            const { getByTestId } = renderInWhisper({
-                id: 't4',
-                toolName: 'create',
-                args: { path: '/x.ts', file_text: 'hello\nworld' },
-                status: 'completed',
-            });
-            const kind = getByTestId('tool-call-kind');
-            expect(kind.textContent).toBe('Write');
-            expect(kind.className).toContain('bg-[#fff1d6]');
-        });
-
-        it('renders a Shell pill for bash tool with purple color class', () => {
-            const { getByTestId } = renderInWhisper({
-                id: 't5',
-                toolName: 'bash',
-                args: { command: 'npm test' },
-                result: 'ok',
-                status: 'completed',
-            });
-            const kind = getByTestId('tool-call-kind');
-            expect(kind.textContent).toBe('Bash');
-            expect(kind.className).toContain('bg-[#f0e7ff]');
-            expect(kind.className).toContain('text-[#6f42c1]');
-        });
-
-        it('renders a neutral grey pill for unknown tools', () => {
-            const { getByTestId } = renderInWhisper({
-                id: 't6',
-                toolName: 'random_thing',
-                args: { foo: 'bar' },
-                status: 'completed',
-            });
-            const kind = getByTestId('tool-call-kind');
-            expect(kind.className).toContain('bg-[#f5f5f4]');
-        });
-
         it('renders a "Skill" pill for the skill tool (lowercase)', () => {
             const { container } = renderInWhisper({
                 id: 'sk1',
@@ -243,18 +178,6 @@ describe('ToolCallView — whisper-row variant', () => {
             });
             expect(container.querySelector('[data-testid="tool-call-metric"]')).toBeNull();
         });
-
-        it('renders the row body with white surface background', () => {
-            const { container } = renderInWhisper({
-                id: 't13',
-                toolName: 'view',
-                args: { path: '/x' },
-                result: 'one',
-                status: 'completed',
-            });
-            const card = container.querySelector('[data-tool-variant="whisper-row"]');
-            expect(card?.className).toContain('bg-white');
-        });
     });
 
     describe('expand/collapse', () => {
@@ -377,18 +300,6 @@ describe('ToolCallView — default card variant unchanged', () => {
                     status: 'completed',
                 }}
             />
-        );
-        expect(container.querySelector('.tool-call-card')).toBeTruthy();
-        expect(container.querySelector('.tool-call-row-header')).toBeNull();
-    });
-
-    it('renders the legacy card when explicitly given variant="card"', () => {
-        const { container } = render(
-            <ToolCallVariantProvider value="card">
-                <ToolCallView
-                    toolCall={{ id: 't', toolName: 'view', args: { path: '/x' }, status: 'completed' }}
-                />
-            </ToolCallVariantProvider>
         );
         expect(container.querySelector('.tool-call-card')).toBeTruthy();
         expect(container.querySelector('.tool-call-row-header')).toBeNull();

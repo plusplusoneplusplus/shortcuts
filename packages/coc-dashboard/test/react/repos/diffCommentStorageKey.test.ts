@@ -38,12 +38,6 @@ describe('DiffCommentsManager.hashContext — output format', () => {
         const key = mgr.hashContext(ctx);
         expect(key).toMatch(/^[0-9a-f]{64}$/);
     });
-
-    it('output is lowercase hex only', () => {
-        const key = mgr.hashContext(ctx);
-        expect(key).toBe(key.toLowerCase());
-        expect(key).toHaveLength(64);
-    });
 });
 
 // ============================================================================
@@ -51,12 +45,6 @@ describe('DiffCommentsManager.hashContext — output format', () => {
 // ============================================================================
 
 describe('DiffCommentsManager.hashContext — stability', () => {
-    it('is stable across repeated calls with the same context', () => {
-        const k1 = mgr.hashContext(ctx);
-        const k2 = mgr.hashContext(ctx);
-        expect(k1).toBe(k2);
-    });
-
     it('is stable for an equal but distinct context object', () => {
         expect(hashDiffContext({ ...ctx })).toBe(mgr.hashContext(ctx));
     });

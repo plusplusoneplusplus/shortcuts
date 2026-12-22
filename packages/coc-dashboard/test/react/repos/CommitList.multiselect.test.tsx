@@ -14,10 +14,7 @@
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import * as fs from 'fs';
-import * as path from 'path';
 import { mockViewport } from '../../helpers/viewport-mock';
-import { readCommitListSource } from '../../helpers/commit-list-source';
 
 // --- Module mocks (same pattern as CommitList.comment.test.tsx) ---
 
@@ -131,13 +128,6 @@ function fireTouchMove(element: Element, x = 30, y = 10): void {
     fireEvent.touchMove(element, { touches: [{ clientX: x, clientY: y }] });
 }
 
-function longPress(element: Element): void {
-    fireTouchStart(element);
-    act(() => {
-        vi.advanceTimersByTime(500);
-    });
-}
-
 interface ControlledCommitListProps {
     onMultiSelect?: (commits: GitCommitItem[]) => void;
     onSelect?: (commit: GitCommitItem) => void;
@@ -163,51 +153,6 @@ function ControlledCommitList({ onMultiSelect, onSelect, onCommitContextMenu }: 
         />
     );
 }
-
-// ---------------------------------------------------------------------------
-// Source code shape checks
-// ---------------------------------------------------------------------------
-
-describe('CommitList — source shape (multi-select)', () => {
-    let source: string;
-
-    beforeEach(() => {
-        source = readCommitListSource();
-    });
-
-    it('accepts selectedHashes prop', () => {
-        expect(source).toContain('selectedHashes?: ReadonlySet<string>');
-    });
-
-    it('accepts onMultiSelect prop', () => {
-        expect(source).toContain('onMultiSelect?: (commits: GitCommitItem[]) => void');
-    });
-
-    it('tracks anchorHash state', () => {
-        expect(source).toContain('anchorHash');
-        expect(source).toContain('setAnchorHash');
-    });
-
-    it('derives isSelected from selectedHashes when provided', () => {
-        expect(source).toContain('selectedHashes.has(commit.hash)');
-    });
-
-    it('passes mouse event to handleCommitClick', () => {
-        expect(source).toContain('onClick={(e) => handleCommitClick(commit, e)');
-    });
-
-    it('checks ctrlKey or metaKey for Ctrl/Cmd toggle', () => {
-        expect(source).toContain('e.ctrlKey || e.metaKey');
-    });
-
-    it('checks shiftKey for range selection', () => {
-        expect(source).toContain('e.shiftKey');
-    });
-
-    it('handles Shift+Arrow keyboard range extension', () => {
-        expect(source).toContain('e.shiftKey && onMultiSelect');
-    });
-});
 
 // ---------------------------------------------------------------------------
 // Ctrl+click — toggle individual commits
@@ -415,26 +360,6 @@ describe('CommitList — mobile touch multi-select', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('long-press opens context menu instead of entering multi-select mode', () => {
-        const restoreTouch = mockTouchOnly(true);
-        const onMultiSelect = vi.fn();
-        const onCommitContextMenu = vi.fn();
-        try {
-            render(<ControlledCommitList onMultiSelect={onMultiSelect} onCommitContextMenu={onCommitContextMenu} />);
-
-            longPress(screen.getByTestId(`commit-row-${COMMIT_A.shortHash}`));
-
-            // Long-press now opens context menu
-            expect(onCommitContextMenu).toHaveBeenCalledOnce();
-            expect(onCommitContextMenu.mock.calls[0][1]).toBe(COMMIT_A.hash);
-            // Should NOT enter multi-select
-            expect(onMultiSelect).not.toHaveBeenCalled();
-            expect(screen.queryByTestId('commit-mobile-selection-bar')).toBeNull();
-        } finally {
-            restoreTouch();
-        }
     });
 
     it('toggles additional commits while in multi-select mode (entered externally)', () => {

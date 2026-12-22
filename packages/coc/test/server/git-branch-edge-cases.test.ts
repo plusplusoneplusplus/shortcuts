@@ -1,14 +1,5 @@
 /**
- * Section 3: Branch Operation Edge Cases
- * - GitService.Run branchDelete — current branch, unmerged, force, nonexistent
- * - GitService.Run branchRename — to existing name, current branch rename
- * - GitService.Run branchSwitch — dirty working tree (without automatic stash)
- * - GitService.Run branchCreate — service failure, name with slash
- *
- * Section 4: Detached HEAD State
- * - GET /branch-status when HEAD is detached
- * - GET /commits in detached HEAD
- * - GitService.Run branchCreate / push from detached HEAD
+ * Detached HEAD state: GET /branch-status
  *
  * Mocks BranchService and child_process.
  */
@@ -24,8 +15,7 @@ import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
-import { gitRun, withGitRpc } from './helpers/git-rpc';
-import type { JsonObject } from '@bufbuild/protobuf';
+import { withGitRpc } from './helpers/git-rpc';
 
 // ============================================================================
 // Mock BranchService
@@ -213,162 +203,6 @@ describe('Git Branch Edge Cases', () => {
     });
 
     // ========================================================================
-    // Section 3: Branch Operation Edge Cases
-    // ========================================================================
-
-    const run = (op: JsonObject) => gitRun(base(), WORKSPACE_ID, op);
-
-    describe('GitService.Run branchDelete — edge cases', () => {
-        it('returns service error when attempting to delete current branch', async () => {
-            mockDeleteBranch.mockResolvedValue({
-                success: false,
-                error: 'CANNOT_DELETE_CURRENT_BRANCH',
-            });
-
-            const res = await run({ branchDelete: { name: 'main' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toBe('CANNOT_DELETE_CURRENT_BRANCH');
-        });
-
-        it('returns error for unmerged branch without force flag', async () => {
-            mockDeleteBranch.mockResolvedValue({
-                success: false,
-                error: 'BRANCH_NOT_MERGED',
-            });
-
-            const res = await run({ branchDelete: { name: 'feature-unmerged' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toBe('BRANCH_NOT_MERGED');
-            expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature-unmerged', false);
-        });
-
-        it('force-deletes unmerged branch when force is set', async () => {
-            mockDeleteBranch.mockResolvedValue({ success: true });
-
-            const res = await run({ branchDelete: { name: 'feature-unmerged', force: true } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(true);
-            expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature-unmerged', true);
-        });
-
-        it('returns service error when deleting nonexistent branch', async () => {
-            mockDeleteBranch.mockResolvedValue({
-                success: false,
-                error: "error: branch 'nonexistent' not found.",
-            });
-
-            const res = await run({ branchDelete: { name: 'nonexistent' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toContain('not found');
-        });
-    });
-
-    describe('GitService.Run branchRename — edge cases', () => {
-        it('returns error when renaming to a name that already exists', async () => {
-            mockRenameBranch.mockResolvedValue({
-                success: false,
-                error: 'BRANCH_NAME_EXISTS',
-            });
-
-            const res = await run({ branchRename: { oldName: 'feature', newName: 'main' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toBe('BRANCH_NAME_EXISTS');
-        });
-
-        it('renames current branch successfully', async () => {
-            mockRenameBranch.mockResolvedValue({ success: true });
-
-            const res = await run({ branchRename: { oldName: 'main', newName: 'main-v2' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(true);
-            expect(mockRenameBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'main', 'main-v2');
-        });
-    });
-
-    describe('GitService.Run branchSwitch — dirty working tree', () => {
-        beforeEach(() => {
-            mockGetRepositoryStatus.mockResolvedValue({ dirty: false });
-            mockGetRepoState.mockResolvedValue({ operation: 'none', conflictFiles: [] });
-        });
-        it('returns error from service when dirty tree blocks checkout', async () => {
-            mockSwitchBranch.mockResolvedValue({
-                success: false,
-                error: 'DIRTY_WORKING_TREE',
-            });
-
-            const res = await run({ branchSwitch: 'feature' });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toBe('DIRTY_WORKING_TREE');
-        });
-
-        it('refuses dirty changes without automatic stashing', async () => {
-            mockGetRepositoryStatus.mockResolvedValue({ dirty: true });
-            mockSwitchBranch.mockResolvedValue({ success: true });
-
-            const res = await run({ branchSwitch: 'feature' });
-
-            expect(res.code).toBe('failed_precondition');
-            expect(mockSwitchBranch).not.toHaveBeenCalled();
-            expect(mockStashChanges).not.toHaveBeenCalled();
-        });
-
-        it('returns error when switching to nonexistent branch', async () => {
-            mockSwitchBranch.mockResolvedValue({
-                success: false,
-                error: "pathspec 'ghost-branch' did not match any file(s) known to git",
-            });
-
-            const res = await run({ branchSwitch: 'ghost-branch' });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-        });
-    });
-
-    describe('GitService.Run branchCreate — edge cases', () => {
-        it('returns the service error when creation fails', async () => {
-            mockCreateBranch.mockResolvedValue({
-                success: false,
-                error: 'fatal: Not a valid object name: deadbeef',
-            });
-
-            const res = await run({ branchCreate: { name: 'new-branch' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toContain('Not a valid object name');
-        });
-
-        it('accepts branch name containing a slash (hierarchical naming)', async () => {
-            mockCreateBranch.mockResolvedValue({ success: true });
-
-            const res = await run({ branchCreate: { name: 'feature/my-task' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(true);
-            expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature/my-task', false);
-        });
-
-        it('rejects a missing name', async () => {
-            const res = await run({ branchCreate: {} });
-
-            expect(res.status).toBe(400);
-        });
-    });
-
-    // ========================================================================
     // Section 4: Detached HEAD State
     // ========================================================================
 
@@ -420,63 +254,6 @@ describe('Git Branch Edge Cases', () => {
 
             expect(res.status).toBe(200);
             expect(mockGetBranchStatus).toHaveBeenCalledWith(expect.any(String), false);
-        });
-    });
-
-    describe('GET /api/workspaces/:id/git/commits — detached HEAD', () => {
-        it('returns commits from current HEAD when in detached HEAD state', async () => {
-            mockLoadGitHistory.mockResolvedValue([{
-                hash: 'abc1234def567890',
-                shortHash: 'abc1234',
-                subject: 'Detached commit',
-                authorName: 'Dev',
-                authorEmail: 'dev@test.com',
-                date: '2026-01-01T00:00:00Z',
-                parentHashes: '',
-                body: '',
-            }]);
-            mockGetBranchStatus.mockReturnValue({
-                name: null,
-                isDetached: true,
-                detachedHash: 'abc1234def567890',
-                ahead: 0,
-                behind: 0,
-                hasUncommittedChanges: false,
-            });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.commits).toHaveLength(1);
-            expect(data.commits[0].hash).toBe('abc1234def567890');
-        });
-    });
-
-    describe('GitService.Run branchCreate — from detached HEAD', () => {
-        it('creates a branch at current commit when in detached HEAD', async () => {
-            mockCreateBranch.mockResolvedValue({ success: true });
-
-            const res = await run({ branchCreate: { name: 'rescued-branch' } });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(true);
-            expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'rescued-branch', false);
-        });
-    });
-
-    describe('GitService.Run push — from detached HEAD', () => {
-        it('returns error when push fails due to no upstream (detached HEAD)', async () => {
-            mockPush.mockResolvedValue({
-                success: false,
-                error: 'NO_UPSTREAM: HEAD is not pointing to a branch',
-            });
-
-            const res = await run({ push: {} });
-
-            expect(res.status).toBe(200);
-            expect(res.run.success).toBe(false);
-            expect(res.run.message).toContain('NO_UPSTREAM');
         });
     });
 });

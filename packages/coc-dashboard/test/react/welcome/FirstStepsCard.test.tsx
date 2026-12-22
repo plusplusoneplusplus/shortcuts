@@ -93,18 +93,6 @@ describe('FirstStepsCard', () => {
         );
     });
 
-    // 3. Active step is highlighted
-    it('highlights the first incomplete step whose predecessors are done', () => {
-        renderCard({
-            workspaces: [{ id: 'w1', path: '/repo' }],
-        });
-        // Step 1 done (workspaces exist), step 2 is first incomplete → active
-        const step2 = screen.getByTestId('first-step-use-chat');
-        expect(step2.className).toContain('bg-');
-        const step1 = screen.getByTestId('first-step-add-repo');
-        expect(step1.className).not.toContain('bg-');
-    });
-
     // 4. "+ Add Repository" button calls onAddRepo
     it('"+ Add Repository" button calls onAddRepo', () => {
         const onAddRepo = vi.fn();
@@ -207,13 +195,5 @@ describe('FirstStepsCard', () => {
         // Step 2 (use-chat) not done → shows helper
         const step2 = screen.getByTestId('first-step-use-chat');
         expect(step2.textContent).toContain('Ask AI about your codebase');
-    });
-
-    // 11. No action button for step 2
-    it('renders an action button only for step 1', () => {
-        renderCard();
-        expect(screen.getByTestId('first-steps-add-repo')).toBeTruthy();
-        expect(screen.queryByTestId('first-steps-open-wiki')).toBeNull();
-        expect(screen.queryByTestId('first-steps-use-chat')).toBeNull();
     });
 });

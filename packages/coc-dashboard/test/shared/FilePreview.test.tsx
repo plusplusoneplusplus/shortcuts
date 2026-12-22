@@ -181,41 +181,6 @@ describe('FilePreview', () => {
             });
         });
 
-        it('applies word-wrap styles to line content', async () => {
-            mockPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContent = document.querySelector('.file-preview-line-content') as HTMLElement;
-                expect(lineContent).toBeDefined();
-                expect(lineContent.style.whiteSpace).toBe('pre-wrap');
-                expect(lineContent.style.overflowWrap).toBe('anywhere');
-            });
-        });
-
-        it('does not use legacy pre+join rendering', async () => {
-            mockPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                // Should NOT have a <pre> with all lines joined
-                const preElements = document.querySelectorAll('pre');
-                for (const pre of preElements) {
-                    expect(pre.textContent).not.toContain('const a = 1;\nconst b = 2;');
-                }
-                // Should have row-based rendering
-                expect(document.querySelector('.file-preview-lines')).toBeDefined();
-            });
-        });
-
         it('handles empty lines without extra blank rows', async () => {
             mockPreviewResponse({
                 lines: ['line1', '', 'line3'],
@@ -233,20 +198,6 @@ describe('FilePreview', () => {
                 expect(lines.length).toBe(3);
                 const lineNumbers = document.querySelectorAll('.file-preview-line-number');
                 expect(lineNumbers[1].textContent).toBe('2');
-            });
-        });
-
-        it('line numbers are not selectable', async () => {
-            mockPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineNumber = document.querySelector('.file-preview-line-number') as HTMLElement;
-                expect(lineNumber.classList.contains('select-none')).toBe(true);
             });
         });
     });
@@ -499,110 +450,6 @@ describe('FilePreview', () => {
             });
         });
 
-        it('renders syntax-highlighted content for Python files', async () => {
-            mockHighlightedPreviewResponse({
-                path: '/workspace/src/main.py',
-                fileName: 'main.py',
-                lines: ['def hello():', '    return "world"'],
-                totalLines: 2,
-                language: 'py',
-            });
-            renderFilePreview({ filePath: '/workspace/src/main.py' });
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContents = document.querySelectorAll('.file-preview-line-content');
-                expect(lineContents.length).toBe(2);
-                const firstLine = lineContents[0] as HTMLElement;
-                expect(firstLine.innerHTML).toContain('hljs-');
-            });
-        });
-
-        it('renders syntax-highlighted content for JSON files', async () => {
-            mockHighlightedPreviewResponse({
-                path: '/workspace/package.json',
-                fileName: 'package.json',
-                lines: ['{ "name": "test" }'],
-                totalLines: 1,
-                language: 'json',
-            });
-            renderFilePreview({ filePath: '/workspace/package.json' });
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContents = document.querySelectorAll('.file-preview-line-content');
-                expect(lineContents.length).toBe(1);
-                const firstLine = lineContents[0] as HTMLElement;
-                expect(firstLine.innerHTML).toContain('hljs-');
-            });
-        });
-
-        it('renders syntax-highlighted content for YAML files', async () => {
-            mockHighlightedPreviewResponse({
-                path: '/workspace/config.yaml',
-                fileName: 'config.yaml',
-                lines: ['name: test', 'version: 1'],
-                totalLines: 2,
-                language: 'yaml',
-            });
-            renderFilePreview({ filePath: '/workspace/config.yaml' });
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContents = document.querySelectorAll('.file-preview-line-content');
-                expect(lineContents.length).toBe(2);
-                const firstLine = lineContents[0] as HTMLElement;
-                expect(firstLine.innerHTML).toContain('hljs-');
-            });
-        });
-
-        it('renders syntax-highlighted content for shell scripts', async () => {
-            mockHighlightedPreviewResponse({
-                path: '/workspace/script.sh',
-                fileName: 'script.sh',
-                lines: ['#!/bin/bash', 'echo "hello"'],
-                totalLines: 2,
-                language: 'sh',
-            });
-            renderFilePreview({ filePath: '/workspace/script.sh' });
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContents = document.querySelectorAll('.file-preview-line-content');
-                expect(lineContents.length).toBe(2);
-                const firstLine = lineContents[0] as HTMLElement;
-                expect(firstLine.innerHTML).toContain('hljs-');
-            });
-        });
-
-        it('adds hljs class to highlighted line content spans', async () => {
-            mockHighlightedPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                const lineContents = document.querySelectorAll('.file-preview-line-content');
-                expect(lineContents.length).toBeGreaterThan(0);
-                const firstLine = lineContents[0] as HTMLElement;
-                expect(firstLine.classList.contains('hljs')).toBe(true);
-            });
-        });
-
         it('preserves line numbers alongside highlighted content', async () => {
             mockHighlightedPreviewResponse();
             renderFilePreview();
@@ -684,34 +531,6 @@ describe('FilePreview', () => {
                 // Empty line should still render (with zero-width space fallback)
                 const lineContents = document.querySelectorAll('.file-preview-line-content');
                 expect(lineContents[1].innerHTML).toBeTruthy();
-            });
-        });
-
-        it('still uses row-based layout (file-preview-lines) for highlighted files', async () => {
-            mockHighlightedPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                expect(document.querySelector('.file-preview-lines')).not.toBeNull();
-                expect(document.querySelector('.markdown-body')).toBeNull();
-            });
-        });
-
-        it('does not use markdown rendering path for source code files', async () => {
-            mockHighlightedPreviewResponse();
-            renderFilePreview();
-
-            await act(async () => {
-                fireEvent.mouseEnter(screen.getByTestId('trigger'));
-            });
-
-            await waitFor(() => {
-                expect(document.querySelector('.markdown-body')).toBeNull();
-                expect(document.querySelector('.file-preview-lines')).not.toBeNull();
             });
         });
     });

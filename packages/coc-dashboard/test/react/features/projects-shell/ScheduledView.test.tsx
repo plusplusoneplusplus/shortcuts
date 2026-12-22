@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatWakeup } from '../../../../src/react/api/chatAutomations';
+import { timeUntil } from '../../../../src/react/features/schedules/scheduleClock';
 
 const list = vi.fn();
 const run = vi.fn();
@@ -32,7 +33,7 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
-import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, timeUntil, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
+import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
 
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
@@ -123,7 +124,17 @@ describe('ScheduledView', () => {
         expect(timeUntil('2026-01-01T05:00:00Z', now)).toBe('in 5h');
         expect(timeUntil('2026-01-05T00:00:00Z', now)).toBe('in 4d');
         expect(timeUntil('2025-12-31T00:00:00Z', now)).toBe('due now');
+        expect(timeUntil('2026-01-01T00:00:30Z', now)).toBe('due now');
+        expect(timeUntil('2026-01-01T00:00:31Z', now)).toBe('in 1m');
         expect(timeUntil(null, now)).toBe('');
+    });
+
+    it('uses the shared countdown for a schedule row next run', async () => {
+        const nextRun = new Date(Date.now() + 20 * 60 * 60_000 + 30 * 60_000).toISOString();
+        list.mockResolvedValue([schedule('s1', { nextRun })]);
+        render(<ScheduledView sources={[repo]} />);
+
+        await waitFor(() => expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toBe('in 21h'));
     });
 
     it('sorts active first, then by next run, then by name', () => {

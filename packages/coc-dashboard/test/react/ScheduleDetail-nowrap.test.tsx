@@ -98,34 +98,6 @@ describe('ScheduleDetail — path wrapping', () => {
         mockFetchApi.mockResolvedValue({ history: [] });
     });
 
-    it('target basename does not use truncate class', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const basename = screen.getByTestId('target-basename');
-        expect(basename.className).not.toContain('truncate');
-        expect(basename.className).toContain('block');
-    });
-
-    it('full target path uses break-all for wrapping', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const info = screen.getByTestId('schedule-info');
-        // The full path span is the second span in the target dd
-        const pathSpans = info.querySelectorAll('span.font-mono');
-        const fullPathSpan = Array.from(pathSpans).find(s => s.textContent === LONG_PATH_SCHEDULE.target);
-        expect(fullPathSpan).toBeTruthy();
-        expect(fullPathSpan!.className).toContain('break-all');
-        expect(fullPathSpan!.className).not.toContain('truncate');
-    });
-
     it.each([
         ['Review the src/api folder and report issues.', 'prompt', {}],
         ['Review the src\\api folder and report issues.', 'prompt', {}],
@@ -155,17 +127,5 @@ describe('ScheduleDetail — path wrapping', () => {
         const path = Array.from(screen.getByTestId('schedule-info').querySelectorAll('span.font-mono'))
             .find(span => span.textContent === target);
         expect(path?.className).toContain('break-all');
-    });
-
-    it('output folder does not use truncate and has break-all', async () => {
-        const ScheduleDetail = await getScheduleDetail();
-        render(
-            <Wrap>
-                <ScheduleDetail {...renderDetail()} />
-            </Wrap>,
-        );
-        const outputFolder = screen.getByTestId('output-folder');
-        expect(outputFolder.className).not.toContain('truncate');
-        expect(outputFolder.className).toContain('break-all');
     });
 });

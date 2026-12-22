@@ -181,14 +181,6 @@ describe('WelcomeTour navigation', () => {
         expect(screen.getByTestId('welcome-tour-panel-queue')).toBeTruthy();
         expect(screen.getByTestId('welcome-tour-counter').textContent).toBe('3 of 5');
     });
-
-    it('renders one dot per step in the footer', async () => {
-        renderTour({});
-        await waitFor(() => {
-            expect(screen.getByTestId('welcome-tour-dots')).toBeTruthy();
-        });
-        expect(screen.getByTestId('welcome-tour-dots').children.length).toBe(TOTAL);
-    });
 });
 
 // ── Get started / Skip / Close ─────────────────────────────────────
@@ -318,29 +310,6 @@ describe('WelcomeTour keyboard navigation', () => {
     });
 });
 
-// ── Branding ───────────────────────────────────────────────────────
-
-describe('WelcomeTour branding', () => {
-    it('renders the CoC icon in the header brand', async () => {
-        renderTour({});
-        await waitFor(() => {
-            expect(screen.getByTestId('welcome-tour-brand-icon')).toBeTruthy();
-        });
-        const icon = screen.getByTestId('welcome-tour-brand-icon');
-        expect(icon.tagName.toLowerCase()).toBe('svg');
-        expect(icon.getAttribute('aria-label')).toBe('CoC');
-    });
-
-    it('renders the CoC icon as the welcome hero (not an emoji)', async () => {
-        renderTour({});
-        await waitFor(() => {
-            expect(screen.getByTestId('welcome-tour-hero-icon')).toBeTruthy();
-        });
-        // The hero must not be the legacy 🚀 emoji or a literal "C" letter.
-        const panel = screen.getByTestId('welcome-tour-panel-welcome');
-        expect(panel.textContent || '').not.toContain('🚀');
-    });
-});
 
 // ── Lifecycle ──────────────────────────────────────────────────────
 

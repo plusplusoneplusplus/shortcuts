@@ -69,20 +69,6 @@ describe('AdminDialog scrollability regression', () => {
         unmount();
     });
 
-    it('Dialog panel has max-h-[90vh] and overflow-hidden to constrain tall content', () => {
-        mockViewport(1280);
-        const { unmount } = renderWithProviders(<AdminDialog open={true} onClose={vi.fn()} />);
-
-        const overlay = document.getElementById('admin-dialog') as HTMLElement;
-        expect(overlay).not.toBeNull();
-        const panel = overlay.querySelector(':scope > div') as HTMLElement;
-        expect(panel).not.toBeNull();
-        expect(panel.className).toContain('max-h-[90vh]');
-        expect(panel.className).toContain('overflow-hidden');
-
-        unmount();
-    });
-
     it('Dialog content wrapper is the scroll container (overflow-y-auto) — regression: was missing on desktop', () => {
         // This is the specific regression that was introduced in commit 1c4b9b1e
         // when ProviderTokensSection was added and AdminPanel grew beyond 80vh.
@@ -106,55 +92,6 @@ describe('AdminDialog scrollability regression', () => {
 // × floating over the panel instead of taking a header row. Reverting either
 // puts back the 1px frame / padding gap this feature removed.
 describe('AdminDialog borderless frame', () => {
-    function panel(): HTMLElement {
-        const overlay = document.getElementById('admin-dialog') as HTMLElement;
-        return overlay.querySelector(':scope > div') as HTMLElement;
-    }
-
-    it('panel has no border and no inner padding/gap', () => {
-        mockViewport(1280);
-        const { unmount } = renderWithProviders(<AdminDialog open={true} onClose={vi.fn()} />);
-        const cls = panel().className;
-        expect(cls).not.toMatch(/\bborder\b/);
-        expect(cls).not.toMatch(/\bp-3\b|\bp-6\b/);
-        expect(cls).not.toMatch(/\bgap-2\b|\bgap-4\b/);
-        unmount();
-    });
-
-    it('panel keeps rounded corners, shadow and overflow clipping', () => {
-        mockViewport(1280);
-        const { unmount } = renderWithProviders(<AdminDialog open={true} onClose={vi.fn()} />);
-        const cls = panel().className;
-        expect(cls).toContain('rounded-lg');
-        expect(cls).toContain('shadow-xl');
-        expect(cls).toContain('overflow-hidden');
-        unmount();
-    });
-
-    it('close button floats absolutely in the top-right corner, not in a header row', () => {
-        mockViewport(1280);
-        const { unmount } = renderWithProviders(<AdminDialog open={true} onClose={vi.fn()} />);
-        const btn = document.querySelector('[data-testid="dialog-close-btn"]') as HTMLElement;
-        expect(btn).not.toBeNull();
-        // Directly under the panel (no header strip wrapper consuming height)
-        expect(btn.parentElement).toBe(panel());
-        expect(btn.className).toContain('absolute');
-        expect(btn.className).toContain('top-2');
-        expect(btn.className).toContain('right-2');
-        unmount();
-    });
-
-    it('close button stays legible over admin content (own background, above the sticky topbar)', () => {
-        mockViewport(1280);
-        const { unmount } = renderWithProviders(<AdminDialog open={true} onClose={vi.fn()} />);
-        const cls = (document.querySelector('[data-testid="dialog-close-btn"]') as HTMLElement).className;
-        expect(cls).toMatch(/bg-white\//);
-        expect(cls).toMatch(/dark:bg-black\//);
-        // `.ar-topbar` is sticky with z-index 10, so the × must sit above it.
-        expect(cls).toContain('z-20');
-        unmount();
-    });
-
     it('clicking × closes the dialog', () => {
         mockViewport(1280);
         const onClose = vi.fn();

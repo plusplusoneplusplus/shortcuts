@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, SUGGESTED_MARKETPLACES, suggestedMarketplaces, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
+import { catalogCategories, componentGroups, componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, SUGGESTED_MARKETPLACES, suggestedMarketplaces, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
 import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView } from '../../../../src/react/admin/plugins/pluginsApi';
 
 const none: PluginComponentsView = { skills: [], agents: [], commands: [], mcpServers: [], hooks: false, lspServers: false, bin: false };
@@ -39,10 +39,29 @@ describe('pluginsModel', () => {
         const e = (name: string, extra: Partial<CatalogEntryView> = {}): CatalogEntryView =>
             ({ id: `${name}@m`, name, marketplace: 'm', installed: false, supported: true, ...extra });
         const all = [e('formatter', { description: 'Formats code' }), e('review', { category: 'Quality' }), e('x', { marketplace: 'team' })];
-        expect(filterCatalog(all, '  ')).toHaveLength(3);
-        expect(filterCatalog(all, 'FORMAT').map(x => x.name)).toEqual(['formatter']);
-        expect(filterCatalog(all, 'quality').map(x => x.name)).toEqual(['review']);
-        expect(filterCatalog(all, 'team').map(x => x.name)).toEqual(['x']);
+        expect(filterCatalog(all, { query: '  ' })).toHaveLength(3);
+        expect(filterCatalog(all, { query: 'FORMAT' }).map(x => x.name)).toEqual(['formatter']);
+        expect(filterCatalog(all, { query: 'quality' }).map(x => x.name)).toEqual(['review']);
+        expect(filterCatalog(all, { query: 'team' }).map(x => x.name)).toEqual(['x']);
+        expect(filterCatalog(all, { marketplace: 'm', category: 'quality' }).map(x => x.name)).toEqual(['review']);
+    });
+
+    it('puts name matches first and ignores spaces, dashes and case', () => {
+        const e = (name: string, extra: Partial<CatalogEntryView> = {}): CatalogEntryView =>
+            ({ id: `${name}@m`, name, marketplace: 'm', installed: false, supported: true, ...extra });
+        const all = [e('notes', { description: 'Works with Work IQ' }), e('work-iq'), e('ado', { displayName: 'WorkIQ boards' })];
+        expect(filterCatalog(all, { query: 'work iq' }).map(x => x.name)).toEqual(['work-iq', 'ado', 'notes']);
+    });
+
+    it('lists categories by size, whatever their case', () => {
+        expect(catalogCategories([{ category: 'Testing' }, { category: 'data' }, { category: 'testing' }, {}])).toEqual(['testing', 'data']);
+    });
+
+    it('groups what a plugin adds, leaving out empty groups', () => {
+        expect(componentGroups(none)).toEqual([]);
+        expect(componentGroups({ ...none, skills: ['a'], hooks: true, bin: true })).toEqual([
+            { title: 'Skills', names: ['a'] }, { title: 'Also runs', names: ['Hooks', 'Programs'] },
+        ]);
     });
 });
 

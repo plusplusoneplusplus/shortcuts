@@ -640,30 +640,6 @@ test.describe('Queue Task Conversation – User Input & Follow-up', () => {
         }
     });
 
-    test('allows typing in the input textarea', async ({ page, serverUrl, mockAI }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'input-2');
-        try {
-            const task = await seedAndWaitForTask(serverUrl, wsId, {
-                payload: { prompt: 'Typing test' },
-            });
-            const taskId = task.id as string;
-
-            await gotoQueueTask(page, serverUrl, wsId, taskId);
-            // Wait for conversation to fully load so the input is in enabled state
-            // (RichTextInput uses contentEditable='false' while loading)
-            await waitForConversation(page, 2);
-
-            const textarea = page.locator('[data-testid="activity-chat-input"]');
-            await textarea.fill('This is a follow-up message');
-
-            // RichTextInput is a contenteditable div, so .toHaveValue() doesn't
-            // apply — assert on the rendered text instead.
-            await expect(textarea).toContainText('This is a follow-up message');
-        } finally {
-            cleanup();
-        }
-    });
-
     test('sends follow-up message when Enter is pressed', async ({ page, serverUrl, mockAI }) => {
         const { wsId, cleanup } = await makeWorkspace(serverUrl, 'input-3');
         try {

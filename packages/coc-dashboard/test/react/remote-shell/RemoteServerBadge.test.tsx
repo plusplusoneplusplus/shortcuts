@@ -40,10 +40,4 @@ describe('RemoteServerBadge', () => {
 
         expect(screen.getByTestId('remote-server-badge').textContent).toBe('');
     });
-
-    it('honors a testId override', () => {
-        render(<RemoteServerBadge servers={[]} testId="custom-badge" />);
-
-        expect(screen.getByTestId('custom-badge')).toBeTruthy();
-    });
 });

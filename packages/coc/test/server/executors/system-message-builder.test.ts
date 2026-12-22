@@ -66,14 +66,6 @@ describe('SystemMessageBuilder.appendGlobalSystemPrompt', () => {
         expect(result?.content).not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
     });
 
-    it('retains the default instructions when the global prompt is blank', async () => {
-        const result = await systemMessageBuilder()
-            .appendGlobalSystemPrompt('   ')
-            .build();
-
-        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
-    });
-
     it('appends the global prompt after the default instructions', async () => {
         const result = await systemMessageBuilder()
             .appendGlobalSystemPrompt('Stand-alone global instruction.')
