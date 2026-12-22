@@ -12,7 +12,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { languageServerPreset } from '../src/language-servers';
 import * as runtimes from '../src/language-server-runtimes';
@@ -209,6 +209,15 @@ describe('language server runtimes capability', () => {
 });
 
 describe('golden replay through the wrapper', () => {
+    // The golden was recorded with a fixed cwd; the wrapper passes `process.cwd()`,
+    // which relative PATH entries resolve against.
+    beforeAll(() => {
+        vi.spyOn(process, 'cwd').mockReturnValue((golden as any).flavours[flavour].cwd);
+    });
+    afterAll(() => {
+        vi.restoreAllMocks();
+    });
+
     for (const fn of [...new Set(cases.map((entry) => entry.fn as string))]) {
         it(fn, () => {
             for (const entry of cases.filter((c) => c.fn === fn)) {
