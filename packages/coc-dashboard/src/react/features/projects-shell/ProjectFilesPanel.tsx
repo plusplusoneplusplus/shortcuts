@@ -300,7 +300,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                         <div key={entry.path} data-testid="projects-file-row" data-path={entry.path}
                             draggable={!entry.isDir && canEdit}
                             onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
-                            className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
+                            className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] [@media(hover:none)]:relative [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:pr-12 dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
                                 onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
                                 <span aria-hidden="true" className="w-4 flex-none text-center">{entry.isDir ? '📁' : '📄'}</span>
