@@ -1141,6 +1141,52 @@ export declare class NativeTaskQueueStateHandle {
   planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueOrderAdmission
   /** The key of the queued task whose chain takes `repoId`'s released gate. */
   queuedGateSuccessor(repoId: string, releasedChain: string): number | null
+  /** Whether nothing is queued (markers aside) or running. */
+  isIdle(): boolean
+  /**
+   * The queued item with `key` starts running with `item` (its current
+   * fields), marking its conversation busy. Whether it was queued.
+   */
+  startQueued(key: number, item: QueueSchedulerEntry): boolean
+  /**
+   * The history entry with `key` runs again with `item`. Whether it was
+   * in the history.
+   */
+  startFromHistory(key: number, item: QueueSchedulerEntry): boolean
+  /**
+   * Running task `id`, of conversation `processId` (the task's current
+   * one), ended at `now` with `status`: it leaves the running set, frees
+   * the conversation, goes to the history and starts the cooldown clocks
+   * (the autopilot one only for `exclusive` work). The history entry, or
+   * `null` when history is off.
+   */
+  finishRunning(id: string, processId: string | undefined | null, status: string, now: number, exclusive: boolean): QueueHistoryAdd | null
+  /**
+   * Running task `id` goes back to the queue in priority order with
+   * `item`, freeing conversation `processId`. Its queue key.
+   */
+  requeueRunning(id: string, processId: string | undefined | null, item: QueueSchedulerEntry): number
+  /**
+   * The history entry with `key` is queued again with `item`, routed as
+   * an admission. Its queue key, or `null` when it was not in history.
+   */
+  requeueFromHistory(key: number, item: QueueSchedulerEntry): number | null
+  /**
+   * The queued item with `key` (task `id`) goes to the history with
+   * `status`. The history entry, or `null` when it was not queued or
+   * history is off.
+   */
+  finishQueued(key: number, id: string, status: string): QueueHistoryAdd | null
+  /** The keys of queued tasks that wait for task `id`, in queue order. */
+  queuedSuccessors(id: string): Array<number>
+  /**
+   * Undo a failed admission: the queued item with `key` (if still queued) leaves, and
+   * `repoId`'s gate goes when that admission of `taskId` opened it.
+   * Whether the gate was released.
+   */
+  rollbackAdmission(key: number | undefined | null, repoId: string | undefined | null, taskId: string, hadGate: boolean): boolean
+  /** What `getStats()` reports at `now`; sweep expiries first. */
+  stats(now: number): QueueStateStats
 }
 
 /**
@@ -5445,6 +5491,30 @@ export interface QueueStateSnapshot {
   /** Conversations of running tasks, in start order. */
   runningProcessIds: Array<string>
   executionReservations: Array<QueueStateReservation>
+}
+
+/** `getStats()`: counts, pauses, cooldowns and the first pause reason. */
+export interface QueueStateStats {
+  queued: number
+  running: number
+  completed: number
+  failed: number
+  cancelled: number
+  total: number
+  isPaused: boolean
+  pausedUntil?: number
+  isDraining: boolean
+  pausedRepos: Array<string>
+  isAutopilotPaused: boolean
+  autopilotPausedUntil?: number
+  /** The `all` cooldown when one is set. */
+  taskDelayMinutes?: number
+  /** When it elapses, when it holds anything back. */
+  taskDelayUntil?: number
+  autopilotTaskDelayMinutes?: number
+  autopilotTaskDelayUntil?: number
+  /** The first pause reason, as the caller's JSON. */
+  pauseReason?: string
 }
 
 export interface RalphContext {

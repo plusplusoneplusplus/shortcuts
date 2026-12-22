@@ -306,6 +306,31 @@ impl From<RepoGateUpdateRecord> for RepoGateUpdate {
     }
 }
 
+/// `getStats()`: counts, pauses, cooldowns and the first pause reason.
+#[napi(object, js_name = "QueueStateStats")]
+pub struct QueueStatsDto {
+    pub queued: u32,
+    pub running: u32,
+    pub completed: u32,
+    pub failed: u32,
+    pub cancelled: u32,
+    pub total: u32,
+    pub is_paused: bool,
+    pub paused_until: Option<f64>,
+    pub is_draining: bool,
+    pub paused_repos: Vec<String>,
+    pub is_autopilot_paused: bool,
+    pub autopilot_paused_until: Option<f64>,
+    /// The `all` cooldown when one is set.
+    pub task_delay_minutes: Option<f64>,
+    /// When it elapses, when it holds anything back.
+    pub task_delay_until: Option<f64>,
+    pub autopilot_task_delay_minutes: Option<f64>,
+    pub autopilot_task_delay_until: Option<f64>,
+    /// The first pause reason, as the caller's JSON.
+    pub pause_reason: Option<String>,
+}
+
 /// The scheduling state of one task queue: pauses, cooldowns, drain mode,
 /// paused repositories and their pause reasons, busy conversations,
 /// repository gates, the queue order and running set, and the history.
@@ -834,5 +859,131 @@ impl NativeTaskQueueStateHandle {
     pub fn queued_gate_successor(&self, repo_id: String, released_chain: String) -> Option<u32> {
         let index = self.inner.queued_gate_successor(&repo_id, &released_chain)?;
         self.inner.order().key_at(index)
+    }
+
+    // ---- moves between the queue, the running set and the history --------
+
+    /// Whether nothing is queued (markers aside) or running.
+    #[napi]
+    pub fn is_idle(&self) -> bool {
+        self.inner.is_idle()
+    }
+
+    /// The queued item with `key` starts running with `item` (its current
+    /// fields), marking its conversation busy. Whether it was queued.
+    #[napi]
+    pub fn start_queued(&mut self, key: u32, item: QueueSchedulerEntry) -> bool {
+        self.inner.start_queued(key, entry(item))
+    }
+
+    /// The history entry with `key` runs again with `item`. Whether it was
+    /// in the history.
+    #[napi]
+    pub fn start_from_history(&mut self, key: u32, item: QueueSchedulerEntry) -> bool {
+        self.inner.start_from_history(key, entry(item))
+    }
+
+    /// Running task `id`, of conversation `processId` (the task's current
+    /// one), ended at `now` with `status`: it leaves the running set, frees
+    /// the conversation, goes to the history and starts the cooldown clocks
+    /// (the autopilot one only for `exclusive` work). The history entry, or
+    /// `null` when history is off.
+    #[napi]
+    pub fn finish_running(
+        &mut self,
+        id: String,
+        process_id: Option<String>,
+        status: String,
+        now: f64,
+        exclusive: bool,
+    ) -> Option<QueueHistoryAdd> {
+        let added =
+            self.inner.finish_running(&id, process_id.as_deref(), &status, now, exclusive)?;
+        Some(QueueHistoryAdd { key: added.key, trimmed: added.trimmed })
+    }
+
+    /// Running task `id` goes back to the queue in priority order with
+    /// `item`, freeing conversation `processId`. Its queue key.
+    #[napi]
+    pub fn requeue_running(
+        &mut self,
+        id: String,
+        process_id: Option<String>,
+        item: QueueSchedulerEntry,
+    ) -> u32 {
+        self.inner.requeue_running(&id, process_id.as_deref(), entry(item))
+    }
+
+    /// The history entry with `key` is queued again with `item`, routed as
+    /// an admission. Its queue key, or `null` when it was not in history.
+    #[napi]
+    pub fn requeue_from_history(&mut self, key: u32, item: QueueSchedulerEntry) -> Option<u32> {
+        self.inner.requeue_from_history(key, entry(item))
+    }
+
+    /// The queued item with `key` (task `id`) goes to the history with
+    /// `status`. The history entry, or `null` when it was not queued or
+    /// history is off.
+    #[napi]
+    pub fn finish_queued(
+        &mut self,
+        key: u32,
+        id: String,
+        status: String,
+    ) -> Option<QueueHistoryAdd> {
+        let added = self.inner.finish_queued(key, &id, &status)?;
+        Some(QueueHistoryAdd { key: added.key, trimmed: added.trimmed })
+    }
+
+    /// The keys of queued tasks that wait for task `id`, in queue order.
+    #[napi]
+    pub fn queued_successors(&self, id: String) -> Vec<u32> {
+        self.inner.queued_successors(&id)
+    }
+
+    /// Undo a failed admission: the queued item with `key` (if still queued) leaves, and
+    /// `repoId`'s gate goes when that admission of `taskId` opened it.
+    /// Whether the gate was released.
+    #[napi]
+    pub fn rollback_admission(
+        &mut self,
+        key: Option<u32>,
+        repo_id: Option<String>,
+        task_id: String,
+        had_gate: bool,
+    ) -> bool {
+        self.inner.rollback_admission(key, repo_id.as_deref(), &task_id, had_gate)
+    }
+
+    /// What `getStats()` reports at `now`; sweep expiries first.
+    #[napi]
+    pub fn stats(&self, now: f64) -> QueueStatsDto {
+        let s = self.inner.stats(now);
+        let split = |delay: Option<(f64, Option<f64>)>| match delay {
+            Some((minutes, until)) => (Some(minutes), until),
+            None => (None, None),
+        };
+        let (task_delay_minutes, task_delay_until) = split(s.task_delay);
+        let (autopilot_task_delay_minutes, autopilot_task_delay_until) =
+            split(s.autopilot_task_delay);
+        QueueStatsDto {
+            queued: s.queued as u32,
+            running: s.running as u32,
+            completed: s.completed as u32,
+            failed: s.failed as u32,
+            cancelled: s.cancelled as u32,
+            total: s.total as u32,
+            is_paused: s.paused,
+            paused_until: s.paused_until,
+            is_draining: s.draining,
+            paused_repos: s.paused_repos,
+            is_autopilot_paused: s.autopilot_paused,
+            autopilot_paused_until: s.autopilot_paused_until,
+            task_delay_minutes,
+            task_delay_until,
+            autopilot_task_delay_minutes,
+            autopilot_task_delay_until,
+            pause_reason: s.pause_reason,
+        }
     }
 }
