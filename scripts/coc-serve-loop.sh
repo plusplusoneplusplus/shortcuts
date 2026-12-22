@@ -8,11 +8,18 @@
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
 # 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
 #
-# --prebuild does the slow Rust build only and exits, without touching dist or
-# starting a server. Run it while the old server is still up, and restart only
-# if it exits 0; the loop's own ensure:native then finds a fresh addon and
-# costs a few stat() calls:
-#   ./scripts/coc-serve-loop.sh --prebuild && systemctl restart coc   # or POST /api/admin/restart
+# Updating without a long outage: send the loop SIGUSR1 (POST /api/admin/restart
+# does this automatically when the loop manages the server, and
+# `systemctl reload coc` does with the ExecReload line in coc.service.template).
+# The loop then builds the slow Rust part while the old server keeps serving.
+# Only if that succeeds does it stop the server, run the TypeScript build and
+# start again. If the Rust build fails the old server keeps running.
+# The TypeScript build (`coc:link` deletes and rewrites each package's dist) still
+# runs after the stop: replacing dist under a live server breaks lazy imports and
+# dashboard files. A failure there leaves the server down until the retry works.
+#
+# --prebuild runs just the Rust step and exits (safe while a server is running):
+#   ./scripts/coc-serve-loop.sh --prebuild
 #
 # In tunnel mode (--tunnel-id), hosts the Microsoft Dev Tunnel configured by
 # config-devtunnel.sh and serves on its configured HTTP port. Run
@@ -22,7 +29,7 @@
 #   ./scripts/coc-serve-loop.sh
 #   ./scripts/coc-serve-loop.sh -p 8080
 #   ./scripts/coc-serve-loop.sh --skip-initial-build
-#   ./scripts/coc-serve-loop.sh --prebuild   # while the old server is still serving
+#   ./scripts/coc-serve-loop.sh --prebuild
 #   ./scripts/config-devtunnel.sh --tunnel-id my-remote-coc
 #   ./scripts/coc-serve-loop.sh --tunnel-id my-remote-coc
 
@@ -104,7 +111,7 @@ prebuild_native() {
     echo -e "\033[36m=== Prebuilding native addon ===\033[0m"
     npm run ensure:native || {
         status=$?
-        echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched.\033[0m"
+        echo -e "\033[31mNative prebuild failed with exit code $status. The running server was not touched. If dependencies changed, restart normally (e.g. systemctl restart) to build with the server stopped.\033[0m"
         popd > /dev/null
         return 1
     }
@@ -362,9 +369,25 @@ stop_devtunnel_watchdog() {
     DEVTUNNEL_WATCHDOG_PID=""
 }
 
-trap 'stop_devtunnel_watchdog; stop_devtunnel_host' EXIT
-trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT
-trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM
+# The server runs as a background child so the loop can build while it serves.
+# Background jobs of a non-interactive shell ignore SIGINT, so forward a TERM.
+SERVER_PID=""
+stop_server() {
+    if [[ -n "$SERVER_PID" ]] && kill -0 "$SERVER_PID" 2>/dev/null; then
+        kill -TERM "$SERVER_PID" 2>/dev/null || true
+        wait "$SERVER_PID" 2>/dev/null || true
+    fi
+    SERVER_PID=""
+}
+
+# Set by SIGUSR1: build first, then restart the server (see header).
+UPDATE_REQUESTED=false
+trap 'UPDATE_REQUESTED=true' USR1
+export COC_SERVE_LOOP_PID=$$
+
+trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host' EXIT
+trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT
+trap 'stop_server; stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM
 
 # ── Main loop ────────────────────────────────────────────────────────────────────
 
@@ -423,22 +446,51 @@ while true; do
     echo -e "\033[90mPOST /api/admin/restart to rebuild & restart.\033[0m"
     echo ""
 
-    set +e
+    UPDATE_REQUESTED=false
+    update_stop=false
     if $tunnel_enabled; then
         # Tells the server which tunnel shares it, so phone pairing can mint
         # connect tokens for it (Admin > Server > Phones).
         COC_DEVTUNNEL_ID="$TUNNEL_ID" COC_DEVTUNNEL_URL="$DEVTUNNEL_URL" \
-            coc serve --no-open --port "$PORT" --host "$HOST"
+            coc serve --no-open --port "$PORT" --host "$HOST" &
     else
-        coc serve --no-open --port "$PORT" --host "$HOST"
+        coc serve --no-open --port "$PORT" --host "$HOST" &
     fi
-    exit_code=$?
-    set -e
+    SERVER_PID=$!
+
+    while :; do
+        # Polling (not a bare `wait`) so a SIGUSR1 that lands before this point
+        # is still seen; the signal also cuts the sleep short.
+        while kill -0 "$SERVER_PID" 2>/dev/null && ! $UPDATE_REQUESTED; do
+            sleep 1 & wait $! || true
+        done
+        set +e
+        if kill -0 "$SERVER_PID" 2>/dev/null; then exit_code=0; else wait "$SERVER_PID"; exit_code=$?; fi
+        set -e
+        if $UPDATE_REQUESTED && kill -0 "$SERVER_PID" 2>/dev/null; then
+            UPDATE_REQUESTED=false
+            echo -e "\n\033[33mUpdate requested. Building while the server keeps serving...\033[0m"
+            if prebuild_native; then
+                echo -e "\033[33mStopping the server for the rest of the build...\033[0m"
+                kill -TERM "$SERVER_PID" 2>/dev/null || true
+                set +e
+                wait "$SERVER_PID"
+                exit_code=$?
+                set -e
+                update_stop=true
+                break
+            fi
+            echo -e "\033[33mUpdate aborted; the current server keeps running.\033[0m"
+            continue
+        fi
+        break
+    done
+    SERVER_PID=""
 
     stop_devtunnel_watchdog
     stop_devtunnel_host
 
-    if [[ $exit_code -eq $RESTART_EXIT_CODE ]]; then
+    if $update_stop || [[ $exit_code -eq $RESTART_EXIT_CODE ]]; then
         echo -e "\n\033[33mRestart requested (exit code $RESTART_EXIT_CODE). Rebuilding...\033[0m"
         continue
     fi

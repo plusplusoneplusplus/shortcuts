@@ -22,7 +22,7 @@ export interface AdminDataOps {
     stats(): Promise<AdminDataStats>;
     /** Deletes all runtime data and tells connected dashboards. */
     wipe(): Promise<WipeResult>;
-    /** Exits with the restart code shortly after the caller has answered. */
+    /** Asks the serve loop to build and restart, or exits with the restart code shortly after the caller has answered. */
     restart(): void;
     /** Broadcasts an admin data event to every WebSocket client. */
     broadcast(event: Record<string, unknown>): void;
@@ -50,6 +50,17 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
             return result;
         },
         restart() {
+            // Under coc-serve-loop.sh: let the loop build first and stop this server only
+            // once the build works. If the build fails this server keeps running.
+            const loopPid = Number(process.env.COC_SERVE_LOOP_PID);
+            if (process.platform !== 'win32' && Number.isInteger(loopPid) && loopPid > 1) {
+                try {
+                    process.kill(loopPid, 'SIGUSR1');
+                    return;
+                } catch {
+                    // The loop is gone: fall back to exiting with the restart code.
+                }
+            }
             const exitCode = options.restartExitCode ?? 75;
             // Before anything stops: the runs this restart cuts off resume after startup.
             const intent = recordRestartIntent(dataDir, options.getQueueManager?.(), 'restart', Date.now(), options.getLiveTurns);

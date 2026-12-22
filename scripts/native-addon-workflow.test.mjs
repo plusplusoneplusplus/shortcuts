@@ -430,6 +430,16 @@ for (const [label, npmStatus] of [['succeeds', 0], ['fails', 31]]) {
     });
 }
 
+test('the loop builds the addon before stopping the server it was asked to update', () => {
+    const loop = serveLoopScript.slice(serveLoopScript.indexOf('Update requested'));
+    const prebuild = loop.indexOf('prebuild_native');
+    const stop = loop.indexOf('kill -TERM "$SERVER_PID"');
+    assert.ok(prebuild !== -1 && stop !== -1 && prebuild < stop, 'prebuild must run before the server is stopped');
+    assert.ok(!loop.slice(0, stop).includes('npm run coc:link'), 'dist must not be rebuilt under the running server');
+    const template = readFileSync(new URL('./coc.service.template', import.meta.url), 'utf8');
+    assert.ok(template.includes('ExecReload=/bin/kill -USR1 $MAINPID'));
+});
+
 test('the Windows service installer builds the addon before registering a build-skipping task', () => {
     const script = readFileSync(new URL('./Manage-CoCService.ps1', import.meta.url), 'utf8');
     const initialBuild = script.indexOf('=== Running initial build ===');
