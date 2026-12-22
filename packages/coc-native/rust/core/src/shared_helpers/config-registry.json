@@ -1131,6 +1131,23 @@
       "hasDefault": true
     },
     {
+      "key": "voice.aiFixes",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "voice",
+        "hint": "After you stop dictating, a small AI model fixes misheard words and typos. Sends the dictated text and recent chat messages to Copilot, never audio. Applies to the phone apps too.",
+        "label": "Fix misheard words with AI",
+        "order": 17,
+        "tab": "voice",
+        "testId": "toggle-voice-ai-fixes-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "voice.engine",
       "default": "whisper-cpp",
       "runtime": "live",
