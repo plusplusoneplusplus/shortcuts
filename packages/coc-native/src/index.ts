@@ -769,6 +769,46 @@ export {
     validateLanguageServerDefinitions,
     validateSearchPaths,
 } from './language-servers';
+export {
+    JSON_RPC_ERROR_CODES,
+    LanguageServerConnection,
+    LanguageServerRequestError,
+    LanguageServerSpawnError,
+    loadNativeLanguageServerConnection,
+} from './language-server-connection';
+export type {
+    JsonRpcErrorBody,
+    LanguageServerConnectionOptions,
+    LanguageServerRequestFailure,
+    NativeLanguageServerConnectionAddon,
+    SendRequestOptions,
+    ServerNotificationHandler,
+    ServerRequestHandler,
+} from './language-server-connection';
+export {
+    BROWSER_URI_SCHEME,
+    EXTERNAL_URI_SCHEME,
+    browserDocumentUri,
+    collectUris,
+    externalResourceUri,
+    isInsideRoot,
+    loadNativeLanguageServerUris,
+    parseBrowserDocumentUri,
+    parseExternalResourceUri,
+    resolveWorkspaceDocument,
+    textDocumentUri,
+    toBrowserUri,
+    toServerUri,
+    translateUrisToBrowser,
+    translateUrisToServer,
+} from './language-server-uris';
+export type {
+    DocumentResolution,
+    NativeLanguageServerUrisAddon,
+    ResolvedDocument,
+    UriMappingFailure,
+    UriTranslation,
+} from './language-server-uris';
 export type {
     DetectLanguagesOptions,
     LanguageServerDefinition,

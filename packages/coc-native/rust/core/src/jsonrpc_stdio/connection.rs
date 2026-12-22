@@ -21,7 +21,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use super::wire::{self, ContentLengthSplitter, Framing, LineSplitter, ReadlineSplitter};
+use super::wire::{
+    self, ContentLengthSplitter, Framing, LineSplitter, LspSplitter, ReadlineSplitter,
+};
 use crate::child_process::{self, exit_code_and_signal, Supervised};
 use crate::pty::Utf8StreamDecoder;
 
@@ -309,6 +311,12 @@ impl<P: Protocol> Connection<P> {
                             }
                             inner.on_lines(splitter.finish());
                         }
+                        Framing::Lsp => {
+                            let mut splitter = LspSplitter::new();
+                            while let Ok(read @ 1..) = stdout.read(&mut chunk) {
+                                inner.on_lines(splitter.push(&chunk[..read]));
+                            }
+                        }
                         Framing::ContentLength => {
                             let mut splitter = ContentLengthSplitter::new();
                             while let Ok(read @ 1..) = stdout.read(&mut chunk) {
@@ -403,6 +411,17 @@ impl<P: Protocol> Connection<P> {
     /// Answer a peer→client request with an error; a no-op once closed.
     pub fn respond_error(&self, id: &str, code: f64, message: &str) {
         send(&lock(&self.inner.state), P::error_line(id, code, message));
+    }
+
+    /// What stderr holds so far, as [`Protocol::STDERR`] keeps it.
+    pub fn stderr(&self) -> String {
+        lock(&self.inner.stderr).clone()
+    }
+
+    /// Signal the child's tree without closing the connection: its exit
+    /// still arrives as the closed event. A no-op once it exited.
+    pub fn kill(&self, signal: i32) {
+        self.child.kill(signal);
     }
 
     /// Close the child's stdin (EOF) without closing the connection: a

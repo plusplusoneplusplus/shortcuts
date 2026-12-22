@@ -89,7 +89,6 @@ export interface LanguageServerManagerOptions {
     /** Grace a stopping process gets before it is killed outright. */
     killGraceMs?: number;
     requestTimeoutMs?: number;
-    maxMessageBytes?: number;
     clientCapabilities?: JsonValue;
     onError?: (error: Error) => void;
     /** Injectable for tests: existence check used to find a project root. */
@@ -437,7 +436,6 @@ export class LanguageServerManager {
             clientCapabilities: this.options.clientCapabilities,
             startTimeoutMs: this.options.startTimeoutMs,
             requestTimeoutMs: definition.requestTimeoutMs ?? this.options.requestTimeoutMs,
-            maxMessageBytes: this.options.maxMessageBytes,
             idleTimeoutMs: definition.idleTimeoutMs ?? this.options.idleTimeoutMs,
             killGraceMs: this.options.killGraceMs,
             onError: this.options.onError,

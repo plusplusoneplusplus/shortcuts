@@ -76,6 +76,9 @@ uuid = { version = "1", features = ["v4"] }
 # Dev Tunnels public URLs are parsed the way `new URL` parses them (WHATWG);
 # already in the tree under reqwest.
 url = "2"
+# `url.fileURLToPath` shows a UNC host as Unicode (`domainToUnicode`); already
+# in the tree under url.
+idna = "1"
 psl = "2"
 # Provider adapters run their independent reads together and honour a caller's
 # cancellation token (`coc-base` re-exports tokio-util's).

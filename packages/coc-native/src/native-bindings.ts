@@ -688,6 +688,43 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** A running language server. Dropping it kills the process tree. */
+export declare class NativeLanguageServerConnection {
+  /**
+   * Start the server. Events arrive in batches through `onEvents`, held
+   * until `exit`. Throws `<code>
+  <message>` (Node's spawn error code,
+   * possibly empty, and message) when the program can't start.
+   */
+  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
+  get pid(): number
+  /**
+   * Send a request (`params` as JSON text). Returns its id, or 0 when the
+   * connection is closed. `timeoutMs` overrides the default deadline.
+   */
+  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
+  /** Send a notification; false once closed. */
+  notify(method: string, params?: string | undefined | null): boolean
+  /**
+   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
+   * was still pending.
+   */
+  cancel(id: number): boolean
+  /** Answer a server `request` with `result` (JSON text). */
+  respond(requestId: string, result: string): void
+  /** Answer a server `request` with an error. */
+  respondError(requestId: string, code: number, message: string): void
+  /** Pause or resume the deadlines of suspendable requests. */
+  setRequestTimeoutsSuspended(suspended: boolean): void
+  get pendingRequestCount(): number
+  /** Stop delivering messages; the `exit` event still follows. */
+  close(): void
+  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
+  kill(force: boolean): void
+  /** The last 4000 characters of stderr so far. */
+  stderrTail(): string
+}
+
 /** One result per config file path, kept until invalidated. */
 export declare class NativeMcpConfigCache {
   constructor()
@@ -4150,8 +4187,47 @@ export interface LanguageServerEnvEntry {
   value?: string
 }
 
+/**
+ * One thing that happened, in wire order:
+ *
+ * - `notification`: `method`, `params` (JSON text, absent when none).
+ * - `request`: `requestId` (JSON text), `method`, `params`; answer with
+ *   `respond` or `respondError`.
+ * - `result`: `id`, `result` (JSON text, absent when none).
+ * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
+ *   `code` and `data` (JSON text, when the server sent them).
+ * - `report`: `message`, a framing problem for the log.
+ * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
+ */
+export interface LanguageServerEvent {
+  kind: string
+  id?: number
+  requestId?: string
+  method?: string
+  params?: string
+  result?: string
+  failure?: string
+  message?: string
+  code?: string
+  data?: string
+  how?: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * How to start the server. `env` is the whole environment; omitted, the
+ * server inherits this process's.
+ */
+export interface LanguageServerLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+  /** Deadline for requests that name none; none when `<= 0`. */
+  requestTimeoutMs: number
+}
 
 /**
  * The `PATH` entry a server environment sets, or undefined when the
@@ -4209,6 +4285,63 @@ export interface LineColumn {
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
+
+export interface LspBrowserDocument {
+  workspaceId: string
+  relativePath: string
+}
+
+export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
+
+export declare function lspCollectUris(valueJson: string): Array<string>
+
+/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
+export interface LspDocumentResolution {
+  ok: boolean
+  relativePath?: string
+  absolutePath?: string
+  uri?: string
+  reason?: string
+}
+
+export interface LspExternalResource {
+  resourceId: string
+  displayName: string
+}
+
+export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
+
+/**
+ * `windows` picks `path.win32` rules (or POSIX when false) instead of this
+ * host's.
+ */
+export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
+
+export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
+
+export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
+
+export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
+
+export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
+
+/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
+export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
+
+/**
+ * The payload with workspace files as browser URIs; a URI left as it was
+ * is replaced from `external` when it names one there.
+ */
+export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
+
+export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
+
+/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
+export interface LspTranslation {
+  ok: boolean
+  valueJson?: string
+  uri?: string
+}
 
 export interface MaintenanceDedupResult {
   groups: number
