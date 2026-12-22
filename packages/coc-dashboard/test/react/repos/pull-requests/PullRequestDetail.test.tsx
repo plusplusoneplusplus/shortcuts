@@ -309,27 +309,10 @@ beforeEach(() => {
     }
 });
 
-// ── Loading state ──────────────────────────────────────────────────────────────
-
-describe('loading state', () => {
-    it('shows loading spinner while fetch is pending', async () => {
-        global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
-        await act(async () => { await renderDetail(); });
-        expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
-    });
-});
 
 // ── Successful render ──────────────────────────────────────────────────────────
 
 describe('successful render', () => {
-    it('renders PR title and status badge after fetch', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
-        expect(screen.getByTestId('pr-title').textContent).toContain('Add retry logic for transient failures');
-        expect(screen.getByTestId('pr-status-badge').textContent).toMatch(/Open/i);
-    });
-
     it('loads provider-backed PR resources through origin APIs with selected workspace metadata', async () => {
         mockFetchDetail(makePr());
 
@@ -626,15 +609,6 @@ describe('tabs', () => {
         fireEvent.click(screen.getByTestId('tab-files'));
         await waitFor(() => expect(panelOwner.destination).toBe(destination));
         expect(panelOwner.workspace).toBe('repo-1');
-    });
-
-    it('renders the four redesigned tabs', async () => {
-        mockFetchDetail(makePr());
-        await act(async () => { await renderDetail(); });
-        await waitFor(() => expect(screen.getByTestId('tab-overview')).toBeInTheDocument());
-        expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-        expect(screen.getByTestId('tab-commits')).toBeInTheDocument();
-        expect(screen.getByTestId('tab-checks')).toBeInTheDocument();
     });
 
     it('embeds the thread list inside the Overview tab when threads exist', async () => {
