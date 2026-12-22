@@ -2825,15 +2825,6 @@ export declare function forgeGitBranchService(repoRoot: string, op: string, inpu
 /** `clearGitSafeDirectoryCache`. */
 export declare function forgeGitClearSafeDirectoryCache(): void
 
-/** Commits `headRef` has that `baseRef` does not. */
-export declare function forgeGitCountAhead(repoRoot: string, baseRef: string, headRef: string): Promise<number>
-
-/** The checked-out branch; `null` for a detached or unborn HEAD. */
-export declare function forgeGitCurrentBranch(repoRoot: string): Promise<string | null>
-
-/** The repository's default branch and whether a remote ref named it. */
-export declare function forgeGitDefaultBranch(repoRoot: string): Promise<GitRangeDefaultBranch | null>
-
 /** `detectRemoteUrl`: `origin`, else the first remote; `null` for none. */
 export declare function forgeGitDetectRemoteUrl(repoRoot: string): Promise<string | null>
 
@@ -2863,9 +2854,6 @@ export interface ForgeGitExecOptions {
 /** A host path as git for `repoRoot` sees it (`worktreeExecutionPath`). */
 export declare function forgeGitExecutionPath(repoRoot: string, path: string): string
 
-/** A file's text at `rev`; `null` when the path names nothing there. */
-export declare function forgeGitFileAtRef(repoRoot: string, rev: string, path: string): Promise<string | null>
-
 /**
  * `loadGitHistory`: history with the shared format; a missing single
  * revision is an empty list.
@@ -2881,14 +2869,6 @@ export declare function forgeGitIsMergeTreeConflict(message: string): boolean
 export declare function forgeGitIsPushUpToDate(text: string): boolean
 
 export declare function forgeGitIsValidCommitHash(text: string): boolean
-
-/** One commit, `null` when the revision names none. */
-export declare function forgeGitLogCommit(repoRoot: string, rev: string): Promise<GitLogCommit | null>
-
-/** One page of history, newest first, unpushed commits marked. */
-export declare function forgeGitLogCommits(repoRoot: string, options: GitLogOptions): Promise<GitLogPage>
-
-export declare function forgeGitMergeBase(repoRoot: string, one: string, two: string): Promise<string | null>
 
 export declare function forgeGitParseBehindAhead(output: string): Array<number>
 
@@ -2915,25 +2895,23 @@ export declare function forgeGitReadBlob(repoRoot: string, sha: string, maxBytes
 /** `getRemoteUrl`: `null` when the remote is missing or anything fails. */
 export declare function forgeGitRemoteUrl(repoRoot: string, remote: string): Promise<string | null>
 
-/** The ref a range is measured against for `baseMode`. */
-export declare function forgeGitResolveBaseRef(repoRoot: string, baseMode: string): Promise<GitRangeBaseRef>
-
 /** `resolveGitSafeDirectory`. */
 export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
 
-export declare function forgeGitSplitTokens(text: string): Array<string>
+/**
+ * Run one `wt.*`, `range.*` or `patch.*` operation for `repoRoot`, with
+ * `inputJson` its arguments. Resolves with `{"result"|"error", "logs"}`
+ * JSON; `cancellation` stops range and patch reads.
+ */
+export declare function forgeGitServices(repoRoot: string, op: string, inputJson: string, cancellation?: ForgeGitCancellation | undefined | null): Promise<string>
 
-/** The working tree's change list (paths as git printed them), 15 s deadline. */
-export declare function forgeGitStatusEntries(repoRoot: string): Promise<Array<GitStatusEntry>>
+export declare function forgeGitSplitTokens(text: string): Array<string>
 
 /**
  * `submodule update --init --recursive` when `checkoutPath` has a
  * `.gitmodules`; `null` otherwise.
  */
 export declare function forgeGitSubmoduleUpdateArgs(checkoutPath: string): Array<string> | null
-
-/** The current branch's upstream; `null` when it has none. */
-export declare function forgeGitUpstreamBranch(repoRoot: string): Promise<string | null>
 
 /** `git worktree add` arguments: a new `branch`, or detached when absent. */
 export declare function forgeGitWorktreeAddArgs(target: string, base: string, branch?: string | undefined | null): Array<string>

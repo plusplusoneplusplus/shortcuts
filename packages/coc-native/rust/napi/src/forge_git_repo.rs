@@ -14,17 +14,13 @@ use coc_native_core::forge_git::repo::{
     submodule_update_args, worktree_add_args, worktree_remove_args, ExecOptions, RepoGit,
 };
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
-use coc_native_core::git::range::BaseMode;
 use coc_native_core::git::GitErrorKind;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Buffer, Env, Error, PromiseRaw, Result, Status};
 use napi_derive::napi;
 
 use crate::forge_git::safe_directory_entry;
-use crate::git::{
-    now_seconds, run_status, GitLogCommit, GitLogOptions, GitLogPage, GitRangeBaseRef,
-    GitRangeDefaultBranch, GitStatusEntry,
-};
+use crate::git::{GitLogCommit, GitLogOptions};
 
 fn failure(message: impl ToString) -> Error {
     Error::new(Status::GenericFailure, message.to_string())
@@ -44,7 +40,7 @@ fn pairs(env: Option<Vec<Vec<String>>>) -> Pairs {
 
 /// Resolve the route and `safe.directory` entry, then run `job` with the
 /// repository on a blocking worker.
-async fn with_repo<T: Send + 'static>(
+pub(crate) async fn with_repo<T: Send + 'static>(
     repo_root: String,
     job: impl FnOnce(&RepoGit) -> Result<T> + Send + 'static,
 ) -> Result<T> {
@@ -54,8 +50,7 @@ async fn with_repo<T: Send + 'static>(
     let system_root = std::env::var("SystemRoot").ok();
     let route = Route::from_context(context, system_root.as_deref());
     napi::tokio::task::spawn_blocking(move || {
-        let repo =
-            RepoGit::new(repo_root, route, &ProcessSpawner, safe_directory, host, now_seconds());
+        let repo = RepoGit::new(repo_root, route, &ProcessSpawner, safe_directory, host);
         job(&repo)
     })
     .await
@@ -65,7 +60,7 @@ async fn with_repo<T: Send + 'static>(
 /// Cancels one `forgeGitExec` (its `AbortSignal`).
 #[napi]
 pub struct ForgeGitCancellation {
-    flag: Arc<AtomicBool>,
+    pub(crate) flag: Arc<AtomicBool>,
 }
 
 #[napi]
@@ -114,7 +109,7 @@ pub fn forge_git_exec<'env>(
         env: pairs(options.env),
         safe_directory: options.safe_directory,
         translate_args: options.translate_args,
-        cancellation: cancellation.map(|c| c.flag.clone()),
+        cancellation: cancellation.map(|c| c.flag.clone()).into_iter().collect(),
     };
     env.spawn_future(async move {
         with_repo(repo_root, move |repo| repo.exec(&args, &exec).map_err(failure)).await
@@ -135,24 +130,6 @@ pub async fn forge_git_read_blob(
             Err(error) if error.kind == GitErrorKind::BlobTooLarge => Ok(None),
             Err(error) => Err(failure(error)),
         }
-    })
-    .await
-}
-
-/// The working tree's change list (paths as git printed them), 15 s deadline.
-#[napi]
-pub async fn forge_git_status_entries(repo_root: String) -> Result<Vec<GitStatusEntry>> {
-    let safe_directory = safe_directory_entry(&repo_root).await;
-    let host = Host::current();
-    let route = Route::from_context(
-        host.resolve_context(Some(&repo_root)),
-        std::env::var("SystemRoot").ok().as_deref(),
-    );
-    run_status(move || {
-        let repo = RepoGit::new(repo_root, route, &ProcessSpawner, safe_directory, host, 0);
-        repo.status_entries()
-            .map(|entries| entries.into_iter().map(GitStatusEntry::from).collect())
-            .map_err(failure)
     })
     .await
 }
@@ -193,110 +170,12 @@ pub async fn forge_git_history(
     .await
 }
 
-/// One page of history, newest first, unpushed commits marked.
-#[napi]
-pub async fn forge_git_log_commits(
-    repo_root: String,
-    options: GitLogOptions,
-) -> Result<GitLogPage> {
-    with_repo(repo_root, move |repo| {
-        repo.log_commits(options.max_count, options.skip, options.search.as_deref())
-            .map(|page| GitLogPage {
-                commits: page.commits.into_iter().map(GitLogCommit::from).collect(),
-                has_more: page.has_more,
-            })
-            .map_err(failure)
-    })
-    .await
-}
-
-/// One commit, `null` when the revision names none.
-#[napi]
-pub async fn forge_git_log_commit(repo_root: String, rev: String) -> Result<Option<GitLogCommit>> {
-    with_repo(repo_root, move |repo| {
-        repo.log_commit(&rev).map(|commit| commit.map(GitLogCommit::from)).map_err(failure)
-    })
-    .await
-}
-
-/// The checked-out branch; `null` for a detached or unborn HEAD.
-#[napi]
-pub async fn forge_git_current_branch(repo_root: String) -> Result<Option<String>> {
-    with_repo(repo_root, |repo| repo.current_branch().map_err(failure)).await
-}
-
-/// The repository's default branch and whether a remote ref named it.
-#[napi]
-pub async fn forge_git_default_branch(repo_root: String) -> Result<Option<GitRangeDefaultBranch>> {
-    with_repo(repo_root, |repo| {
-        repo.default_branch()
-            .map(|found| {
-                found.map(|b| GitRangeDefaultBranch { name: b.name, from_remote: b.from_remote })
-            })
-            .map_err(failure)
-    })
-    .await
-}
-
-/// The current branch's upstream; `null` when it has none.
-#[napi]
-pub async fn forge_git_upstream_branch(repo_root: String) -> Result<Option<String>> {
-    with_repo(repo_root, |repo| repo.upstream_branch().map_err(failure)).await
-}
-
-#[napi]
-pub async fn forge_git_merge_base(
-    repo_root: String,
-    one: String,
-    two: String,
-) -> Result<Option<String>> {
-    with_repo(repo_root, move |repo| repo.merge_base(&one, &two).map_err(failure)).await
-}
-
-/// Commits `headRef` has that `baseRef` does not.
-#[napi]
-pub async fn forge_git_count_ahead(
-    repo_root: String,
-    base_ref: String,
-    head_ref: String,
-) -> Result<f64> {
-    with_repo(repo_root, move |repo| repo.count_ahead(&base_ref, &head_ref).map_err(failure)).await
-}
-
-/// The ref a range is measured against for `baseMode`.
-#[napi]
-pub async fn forge_git_resolve_base_ref(
-    repo_root: String,
-    base_mode: String,
-) -> Result<GitRangeBaseRef> {
-    with_repo(repo_root, move |repo| {
-        repo.resolve_base_ref(BaseMode::from_name(&base_mode))
-            .map(|resolved| GitRangeBaseRef {
-                base_ref: resolved.base_ref,
-                base_mode: resolved.base_mode.as_str().to_owned(),
-                base_mode_fallback: resolved.base_mode_fallback,
-            })
-            .map_err(failure)
-    })
-    .await
-}
-
-/// A file's text at `rev`; `null` when the path names nothing there.
-#[napi]
-pub async fn forge_git_file_at_ref(
-    repo_root: String,
-    rev: String,
-    path: String,
-) -> Result<Option<String>> {
-    with_repo(repo_root, move |repo| repo.file_at_ref(&rev, &path).map_err(failure)).await
-}
-
 /// A host path as git for `repoRoot` sees it (`worktreeExecutionPath`).
 #[napi]
 pub fn forge_git_execution_path(repo_root: String, path: String) -> Result<String> {
     let host = Host::current();
     let route = Route::from_context(host.resolve_context(Some(&repo_root)), None);
-    RepoGit::new(repo_root, route, &ProcessSpawner, None, host, 0)
+    RepoGit::new(repo_root, route, &ProcessSpawner, None, host)
         .execution_path(&path)
         .map_err(failure)
 }

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { loadCommitShowPatch, loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { withGitRpc } from './helpers/git-rpc';
 import type { Route } from '../../src/server/types';
@@ -75,32 +75,18 @@ const timer = setInterval(() => {
         const quote = (value: string) => `'${value.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`;
         git(repo.root, 'config', 'diff.block.textconv', `${quote(process.execPath)} ${quote(helper)} ${quote(repo.root)}`);
         fs.writeFileSync(path.join(repo.root, '.gitattributes'), '*.txt diff=block\n');
-        const addon = loadNativeGit();
-        const store = addon.openGitPatchStore(repo.root, repo.root);
-        const open = vi.spyOn(addon, 'openGitPatchStore').mockReturnValue(store);
-        const originalBegin = store.beginTransport.bind(store);
-        let nativeWork: Promise<unknown> | undefined;
-        const begin = vi.spyOn(store, 'beginTransport').mockImplementation(() => {
-            const ticket = originalBegin();
-            const method = mode === 'combined' || mode === 'file' ? 'revisionPatch' : 'workingTreePatch';
-            if (method === 'revisionPatch') {
-                const submit = ticket.revisionPatch.bind(ticket);
-                vi.spyOn(ticket, method).mockImplementation((...args) => {
-                    const pending = submit(...args);
-                    nativeWork = pending;
-                    void nativeWork.catch(() => undefined);
-                    return pending;
-                });
-            } else {
-                const submit = ticket.workingTreePatch.bind(ticket);
-                vi.spyOn(ticket, method).mockImplementation((...args) => {
-                    const pending = submit(...args);
-                    nativeWork = pending;
-                    void nativeWork.catch(() => undefined);
-                    return pending;
-                });
+        // The route's patch read is one `forgeGitServices` crossing; keep its
+        // promise to see how the native work ends.
+        const addon = loadNativeGit() as unknown as { forgeGitServices: (...args: unknown[]) => Promise<string> };
+        const original = addon.forgeGitServices.bind(addon);
+        let nativeWork: Promise<string> | undefined;
+        const spy = vi.spyOn(addon, 'forgeGitServices').mockImplementation((...args: unknown[]) => {
+            const pending = original(...args);
+            if (String(args[1]).startsWith('patch.')) {
+                nativeWork = pending;
+                void nativeWork.catch(() => undefined);
             }
-            return ticket;
+            return pending;
         });
         const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
         const server = http.createServer(withGitRpc(createRouter({ routes: [], spaHtml: '<html></html>' }), { store: workspaces }));
@@ -119,21 +105,21 @@ const timer = setInterval(() => {
             await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true), { timeout: 10000 });
             client.destroy();
             expect(nativeWork).toBeDefined();
-            await expect(nativeWork).rejects.toThrow('Cancelled');
+            // Git (blocked in the textconv helper) is stopped before release.
+            expect(JSON.parse(await nativeWork!).error).toMatch(/aborted|Cancelled/);
             expect(fs.existsSync(release)).toBe(false);
             expect(fs.existsSync(finished)).toBe(false);
-            begin.mockRestore();
+            spy.mockRestore();
             fs.writeFileSync(release, 'done');
             await vi.waitFor(() => expect(fs.existsSync(finished)).toBe(true), { timeout: 10000 });
-            // Cancelling the RPC must not dispose its shared native store.
-            expect((await store.revisionPatch('show', repo.head)).files).toHaveLength(2);
+            // Cancelling the RPC must not dispose the shared native store.
+            fs.rmSync(path.join(repo.root, '.gitattributes'));
+            expect((await loadCommitShowPatch(repo.root, repo.head)).files).toHaveLength(2);
         } finally {
             client.destroy();
             fs.writeFileSync(release, 'done');
             await nativeWork?.catch(() => undefined);
-            begin.mockRestore();
-            open.mockRestore();
-            store.dispose();
+            spy.mockRestore();
         }
     });
 

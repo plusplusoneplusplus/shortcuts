@@ -13,10 +13,9 @@
  *    in front of the user at 500, so the message naming the rebuild reaches
  *    them without a guard, exactly as `WorkingTreeService.stageFile` does.
  *
- * These three import `execGitAsync`/`getRemoteUrl` from the `@plusplusoneplusplus/forge`
- * root barrel, so that is the specifier mocked here — mocking
- * `@plusplusoneplusplus/forge/git` would leave the barrel's own copy untouched
- * and every assertion would pass straight through to real git. The stub spreads
+ * These three import `execGitAsync`/`getRemoteUrl`/`loadComparisonPatch` from
+ * the `@plusplusoneplusplus/coc-native` root barrel, so that is the specifier
+ * mocked here. The stub spreads
  * the real module and rejects with a real `NativeAddonLoadError`, because every
  * caller narrows with `instanceof`.
  */
@@ -24,21 +23,17 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return { ...actual, loadComparisonPatch: vi.fn() };
-});
-
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        loadComparisonPatch: vi.fn(),
         execGitAsync: vi.fn(),
         getRemoteUrl: vi.fn(),
     };
 });
 
-import { loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { loadComparisonPatch } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync, getRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { readGitOriginRemote } from '../../src/server/git/github-remote';
 import { cloneRepository } from '../../src/server/git/git-clone';
