@@ -12,6 +12,8 @@
  * previous good value next to the message.
  */
 
+import { tr } from '../../../../i18n';
+
 export type CalcWidth = 8 | 16 | 32 | 64;
 
 export const CALC_WIDTHS: readonly CalcWidth[] = [8, 16, 32, 64];
@@ -113,8 +115,8 @@ class CalcError extends Error {}
 
 /** Wrap a double, refusing to let NaN or Infinity travel any further. */
 function real(value: number): { kind: 'real'; value: number } {
-    if (Number.isNaN(value)) throw new CalcError('Result is not a number');
-    if (!Number.isFinite(value)) throw new CalcError('Result is out of range');
+    if (Number.isNaN(value)) throw new CalcError(tr('devTools.resultIsNotANumber'));
+    if (!Number.isFinite(value)) throw new CalcError(tr('devTools.resultIsOutOfRange'));
     return { kind: 'real', value };
 }
 
@@ -149,7 +151,7 @@ function tokenize(input: string): Token[] {
             continue;
         }
         if (ch === '<' || ch === '>') {
-            if (input[i + 1] !== ch) throw new CalcError(`Unexpected character "${ch}"`);
+            if (input[i + 1] !== ch) throw new CalcError(tr('devTools.unexpectedCharacterCh', { ch }));
             tokens.push({ kind: 'op', value: ch + ch });
             i += 2;
             continue;
@@ -183,7 +185,7 @@ function tokenize(input: string): Token[] {
                 const allowed = DIGITS[prefix]!;
                 let j = i + 2;
                 while (j < input.length && allowed.includes(input[j]!.toLowerCase())) j++;
-                if (j === i + 2) throw new CalcError(`Malformed literal "${input.slice(i, i + 2)}"`);
+                if (j === i + 2) throw new CalcError(tr('devTools.malformedLiteralInput', { input: input.slice(i, i + 2) }));
                 const text = input.slice(i, j);
                 const radix = prefix === 'x' ? 16 : prefix === 'b' ? 2 : 8;
                 tokens.push({ kind: 'num', value: parseDigits(text.slice(2), radix, text), text });
@@ -198,7 +200,7 @@ function tokenize(input: string): Token[] {
             tokens.push(/[.eE]/.test(text) ? realToken(text) : { kind: 'num', value: BigInt(text), text });
             continue;
         }
-        throw new CalcError(`Unexpected character "${ch}"`);
+        throw new CalcError(tr('devTools.unexpectedCharacterCh', { ch }));
     }
     return tokens;
 }
@@ -225,7 +227,7 @@ function scanRealTail(input: string, start: number): number {
 
 function realToken(text: string): Token {
     const value = Number(text);
-    if (!Number.isFinite(value)) throw new CalcError(`Literal "${text}" is out of range`);
+    if (!Number.isFinite(value)) throw new CalcError(tr('devTools.literalTextIsOutOfRange', { text }));
     return { kind: 'real', value, text };
 }
 
@@ -234,7 +236,7 @@ function parseDigits(digits: string, radix: number, original: string): bigint {
     const big = BigInt(radix);
     for (const d of digits.toLowerCase()) {
         const v = parseInt(d, radix);
-        if (Number.isNaN(v)) throw new CalcError(`Malformed literal "${original}"`);
+        if (Number.isNaN(v)) throw new CalcError(tr('devTools.malformedLiteralOriginal', { original }));
         out = out * big + BigInt(v);
     }
     return out;
@@ -297,13 +299,13 @@ class Parser {
 
     private describeUnexpected(): string {
         const t = this.tokens[this.pos];
-        if (!t) return 'Unexpected end of expression';
+        if (!t) return tr('devTools.unexpectedEndOfExpression');
         if (t.kind === 'num' || t.kind === 'real' || t.kind === 'name') {
-            return `Unexpected token "${t.text}"`;
+            return tr('devTools.unexpectedTokenText', { text: t.text });
         }
-        if (t.kind === 'op') return `Unexpected token "${t.value}"`;
-        if (t.kind === 'comma') return 'Unexpected token ","';
-        return `Unexpected token "${t.kind === 'lparen' ? '(' : ')'}"`;
+        if (t.kind === 'op') return tr('devTools.unexpectedTokenValue', { value: t.value });
+        if (t.kind === 'comma') return tr('devTools.unexpectedToken');
+        return t.kind === 'lparen' ? tr('devTools.unexpectedToken2') : tr('devTools.unexpectedToken3');
     }
 
     private peekOp(...ops: string[]): string | null {
@@ -342,7 +344,7 @@ class Parser {
                 if (operand.kind === 'real') return real(-operand.value);
                 return { kind: 'int', value: -operand.value };
             }
-            if (operand.kind === 'real') throw new CalcError('Bitwise "~" needs an integer operand');
+            if (operand.kind === 'real') throw new CalcError(tr('devTools.bitwiseNeedsAnIntegerOperand'));
             return { kind: 'int', value: ~operand.value };
         }
         return this.parsePower();
@@ -360,11 +362,11 @@ class Parser {
 
     private parsePrimary(): Val {
         const t = this.tokens[this.pos];
-        if (!t) throw new CalcError('Unexpected end of expression');
+        if (!t) throw new CalcError(tr('devTools.unexpectedEndOfExpression'));
         if (t.kind === 'num') {
             this.pos++;
             if (t.value > maskFor(this.opts.width)) {
-                throw new CalcError(`Literal "${t.text}" does not fit in ${this.opts.width} bits`);
+                throw new CalcError(tr('devTools.literalTextDoesNotFitIn', { text: t.text, width: this.opts.width }));
             }
             return { kind: 'int', value: t.value };
         }
@@ -380,7 +382,7 @@ class Parser {
             this.pos++;
             const inner = this.parseOr();
             const close = this.tokens[this.pos];
-            if (!close || close.kind !== 'rparen') throw new CalcError('Missing ")"');
+            if (!close || close.kind !== 'rparen') throw new CalcError(tr('devTools.missing'));
             this.pos++;
             return inner;
         }
@@ -393,11 +395,11 @@ class Parser {
         const next = this.tokens[this.pos];
         if (!next || next.kind !== 'lparen') {
             const constant = lookup(CONSTANTS, name);
-            if (constant === undefined) throw new CalcError(`Unknown name "${text}"`);
+            if (constant === undefined) throw new CalcError(tr('devTools.unknownNameText', { text }));
             return { kind: 'real', value: constant };
         }
         const fn = lookup(FUNCTIONS, name);
-        if (!fn) throw new CalcError(`Unknown function "${text}"`);
+        if (!fn) throw new CalcError(tr('devTools.unknownFunctionText', { text }));
         this.pos++;
         const args: number[] = [];
         if (this.tokens[this.pos]?.kind === 'rparen') {
@@ -410,16 +412,15 @@ class Parser {
                     this.pos++;
                     continue;
                 }
-                if (!sep || sep.kind !== 'rparen') throw new CalcError('Missing ")"');
+                if (!sep || sep.kind !== 'rparen') throw new CalcError(tr('devTools.missing'));
                 this.pos++;
                 break;
             }
         }
         if (fn.arity === null) {
-            if (args.length < 1) throw new CalcError(`"${name}" needs at least 1 argument`);
+            if (args.length < 1) throw new CalcError(tr('devTools.nameNeedsAtLeast1Argument', { name }));
         } else if (args.length !== fn.arity) {
-            const plural = fn.arity === 1 ? 'argument' : 'arguments';
-            throw new CalcError(`"${name}" takes ${fn.arity} ${plural}, got ${args.length}`);
+            throw new CalcError(tr('devTools.nameTakesCountArguments', { name, count: fn.arity, actual: args.length }));
         }
         return real(fn.apply(args));
     }
@@ -440,7 +441,7 @@ class Parser {
 
     private apply(op: string, left: Val, right: Val): Val {
         if (BITWISE.has(op) && (left.kind === 'real' || right.kind === 'real')) {
-            throw new CalcError(`Bitwise "${op}" needs integer operands`);
+            throw new CalcError(tr('devTools.bitwiseOpNeedsIntegerOperands', { op }));
         }
         if (left.kind === 'int' && right.kind === 'int') {
             return { kind: 'int', value: this.applyInt(op, left.value, right.value) };
@@ -457,13 +458,13 @@ class Parser {
             case '*':
                 return real(a * b);
             case '/':
-                if (b === 0) throw new CalcError('Divide by zero');
+                if (b === 0) throw new CalcError(tr('devTools.divideByZero'));
                 return real(a / b);
             case '%':
-                if (b === 0) throw new CalcError('Modulo by zero');
+                if (b === 0) throw new CalcError(tr('devTools.moduloByZero'));
                 return real(a % b);
             default:
-                throw new CalcError(`Unexpected token "${op}"`);
+                throw new CalcError(tr('devTools.unexpectedTokenOp', { op }));
         }
     }
 
@@ -482,13 +483,13 @@ class Parser {
             case '/': {
                 const a = signed ? toSigned(left, width) : left;
                 const b = signed ? toSigned(right, width) : right;
-                if (b === 0n) throw new CalcError('Divide by zero');
+                if (b === 0n) throw new CalcError(tr('devTools.divideByZero'));
                 return this.fit(a / b);
             }
             case '%': {
                 const a = signed ? toSigned(left, width) : left;
                 const b = signed ? toSigned(right, width) : right;
-                if (b === 0n) throw new CalcError('Modulo by zero');
+                if (b === 0n) throw new CalcError(tr('devTools.moduloByZero'));
                 return this.fit(a % b);
             }
             case '<<': {
@@ -507,14 +508,14 @@ class Parser {
             case '^':
                 return this.fit(left ^ right);
             default:
-                throw new CalcError(`Unexpected token "${op}"`);
+                throw new CalcError(tr('devTools.unexpectedTokenOp', { op }));
         }
     }
 }
 
 /** Evaluate an expression at the given width and signedness. */
 export function evaluate(input: string, opts: CalcOptions): CalcResult {
-    if (!input.trim()) return { ok: false, error: 'Empty expression' };
+    if (!input.trim()) return { ok: false, error: tr('devTools.emptyExpression') };
     try {
         const tokens = tokenize(input);
         // A negative shift count is undefined in C; reject it rather than letting
@@ -524,7 +525,7 @@ export function evaluate(input: string, opts: CalcOptions): CalcResult {
             if (t.kind === 'op' && (t.value === '<<' || t.value === '>>')) {
                 const next = tokens[i + 1];
                 if (next && next.kind === 'op' && next.value === '-') {
-                    return { ok: false, error: 'Negative shift count' };
+                    return { ok: false, error: tr('devTools.negativeShiftCount') };
                 }
             }
         }
@@ -534,6 +535,6 @@ export function evaluate(input: string, opts: CalcOptions): CalcResult {
             : { ok: true, kind: 'real', value: result.value };
     } catch (err) {
         if (err instanceof CalcError) return { ok: false, error: err.message };
-        return { ok: false, error: 'Invalid expression' };
+        return { ok: false, error: tr('devTools.invalidExpression') };
     }
 }

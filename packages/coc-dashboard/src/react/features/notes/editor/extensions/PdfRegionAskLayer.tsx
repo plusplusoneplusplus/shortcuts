@@ -16,6 +16,7 @@ import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
 import type { ClientSideNote } from '../../../chat/quick-ask/types';
 import { captureRegion, type RegionCapture, type RegionViewportBox } from './paperRegionCapture';
+import { tr } from '../../../../../i18n';
 
 export interface PdfRegionAskLayerProps {
     /** The pdf.js render container whose page canvases the box is cropped from. */
@@ -89,14 +90,14 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
         })
             .then((data: { answer?: string; model?: string }) => {
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
-                if (!answer) {throw new Error('Malformed response');}
+                if (!answer) {throw new Error(tr('notes.malformedResponse'));}
                 setOpen(prev => (prev && prev.note.id === noteId
                     ? { ...prev, note: { ...prev.note, status: 'ready', answer, model: data.model } }
                     : prev));
             })
             .catch(() => {
                 setOpen(prev => (prev && prev.note.id === noteId
-                    ? { ...prev, note: { ...prev.note, status: 'error', error: 'Lookup failed' } }
+                    ? { ...prev, note: { ...prev.note, status: 'error', error: tr('notes.lookupFailed') } }
                     : prev));
             });
     }, [workspaceId]);
@@ -163,7 +164,7 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
             anchor: { selectedText: '', contextBefore: '', contextAfter: '', fingerprint: '' },
             question: trimmed,
             answer: '',
-            label: trimmed ? labelFor(trimmed) : 'Figure region',
+            label: trimmed ? labelFor(trimmed) : tr('notes.figureRegion'),
             createdAt: new Date().toISOString(),
             status: 'asking',
         };
@@ -207,12 +208,12 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
                 data-testid="pdf-region-ask-toggle"
                 aria-pressed={armed}
                 title={armed
-                    ? 'Cancel — click, or press Esc'
-                    : 'Ask about a figure or equation (drag a box over it)'}
-                aria-label="Ask about a figure region"
+                    ? tr('notes.cancelClickOrPressEsc')
+                    : tr('notes.askAboutAFigureOrEquation')}
+                aria-label={tr('notes.askAboutAFigureRegion')}
                 onClick={() => setArmed(a => !a)}
             >
-                ▢ {armed ? 'Drag a box…' : 'Ask a figure'}
+                ▢ {armed ? tr('notes.dragABox') : tr('notes.askAFigure')}
             </button>
 
             {armed && (

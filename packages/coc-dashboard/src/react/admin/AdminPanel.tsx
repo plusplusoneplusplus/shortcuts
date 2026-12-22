@@ -781,7 +781,7 @@ export function AdminPanel() {
                                 data-testid="sidebar-restart-btn"
                                 title={serverRuntime.restarting ? serverRuntime.restartStatus : tr('admin.rebuildRestartTheCoCServer')}
                             >
-                                {serverRuntime.restarting ? <><Spinner size="sm" />{' '}{tr('admin.restarting')}</> : '↻ Restart Server'}
+                                {serverRuntime.restarting ? <><Spinner size="sm" />{' '}{tr('admin.restarting')}</> : tr('admin.restartServerButton')}
                             </button>
                         )}
                     </div>

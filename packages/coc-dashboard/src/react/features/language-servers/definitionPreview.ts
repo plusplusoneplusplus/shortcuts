@@ -14,11 +14,12 @@ import {
     registerExternalSemanticTokens,
     type ExternalSemanticTokensMonaco,
 } from './externalSemanticTokens';
+import { tr } from '../../../i18n';
 
 const ORPHAN_MODEL_TIMEOUT_MS = 30_000;
 
 /** Shown when a read failed without saying anything more useful. */
-const UNAVAILABLE_MESSAGE = 'Definition source unavailable.';
+const UNAVAILABLE_MESSAGE = tr('languageServers.definitionSourceUnavailable');
 
 /**
  * The host answers a failed external read with a sentence that names the cause — expired capability, missing file,
@@ -342,7 +343,7 @@ export function registerDefinitionPreviewSource(options: {
             const model = createModel(
                 `${'\n'.repeat(Math.max(0, position.lineNumber - 1))}${
                     ' '.repeat(Math.max(0, position.column - 1))
-                }${load ? 'Loading definition source...' : UNAVAILABLE_MESSAGE}`,
+                }${load ? tr('languageServers.loadingDefinitionSource') : UNAVAILABLE_MESSAGE}`,
                 undefined,
                 resource,
             );

@@ -10,9 +10,11 @@
  */
 
 /** Hover + accessible label for the pill. */
+import { tr } from '../../../i18n';
+
 export function wslBadgeLabel(distro?: string | null): string {
     const name = distro?.trim();
-    return name ? `Hosted in WSL (${name})` : 'Hosted in WSL';
+    return name ? tr('layout.hostedInWslName', { name }) : tr('layout.hostedInWsl');
 }
 
 export interface WslBadgeProps {
@@ -31,7 +33,7 @@ export function WslBadge({ distro, testId = 'wsl-badge' }: WslBadgeProps) {
             aria-label={label}
             className="inline-flex items-center h-[16px] px-1.5 rounded-full text-[9.5px] font-bold uppercase tracking-[0.06em] leading-none flex-shrink-0 bg-black/[0.06] dark:bg-white/[0.10] text-[#555] dark:text-[#bbb]"
         >
-            WSL
+            {tr('layout.wsl')}
         </span>
     );
 }

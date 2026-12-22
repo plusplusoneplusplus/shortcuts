@@ -16,6 +16,7 @@ import {
     buildViewerInitialData,
     type ExcalidrawScene,
 } from '../features/diagrams/diagram-scene';
+import { tr } from '../../i18n';
 
 interface ExcalidrawApiLike {
     scrollToContent?: (target?: readonly any[], opts?: { fitToContent?: boolean }) => void;
@@ -95,7 +96,7 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
 
         if (canvas) {
             if (canvasTypeOf(canvas) !== 'excalidraw') {
-                setErrorMsg('This canvas is not an Excalidraw diagram');
+                setErrorMsg(tr('shared.thisCanvasIsNotAnExcalidraw'));
                 setState('error');
                 return;
             }
@@ -114,7 +115,7 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
             })
             .catch((err) => {
                 if (cancelled) return;
-                setErrorMsg(recordErrorMessage(err, 'Failed to load diagram'));
+                setErrorMsg(recordErrorMessage(err, tr('shared.failedToLoadDiagram')));
                 setState('error');
             });
 
@@ -123,7 +124,7 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
 
     if (!enabled) return null;
 
-    const name = title || 'Diagram';
+    const name = title || tr('shared.diagram');
 
     return (
         <div className="md-excalidraw-preview" ref={containerRef} data-canvas-id={canvasId}>
@@ -139,11 +140,11 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
                 style={{ height: `${height}px` }}
             >
                 {state === 'loading' && (
-                    <div className="md-excalidraw-preview-loading">Loading diagram…</div>
+                    <div className="md-excalidraw-preview-loading">{tr('shared.loadingDiagram')}</div>
                 )}
                 {state === 'error' && (
                     <div className="md-excalidraw-preview-error">
-                        ⚠️ {errorMsg || 'Failed to load diagram'}
+                        ⚠️ {errorMsg || tr('shared.failedToLoadDiagram')}
                     </div>
                 )}
                 {state === 'loaded' && initialData && (

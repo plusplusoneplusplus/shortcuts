@@ -12,6 +12,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
+import { tr } from '../../../i18n';
 
 interface ScheduledSlideSchedulesProps {
     workspaceId: string;
@@ -80,8 +81,8 @@ function ScheduledSlideRow({
             <span className="mt-[2px]" style={{ gridArea: 'dot' }}>
                 <span
                     className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${DOT_BG[dotClass(schedule.status, schedule.isRunning)]}`}
-                    aria-label={schedule.isRunning ? 'Running' : schedule.status}
-                    title={schedule.isRunning ? 'Running' : schedule.status}
+                    aria-label={schedule.isRunning ? tr('schedules.running') : schedule.status}
+                    title={schedule.isRunning ? tr('schedules.running') : schedule.status}
                 />
             </span>
             <span
@@ -94,14 +95,14 @@ function ScheduledSlideRow({
                         className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border border-[#cdc7f8] dark:border-[#316dca]"
                         data-testid="scheduled-slide-source-repo"
                     >
-                        Repo
+                        {tr('schedules.repo')}
                     </span>
                 ) : (
                     <span
                         className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border border-[#d8dee4] dark:border-[#3c3c3c]"
                         data-testid="scheduled-slide-source-my"
                     >
-                        My
+                        {tr('schedules.my')}
                     </span>
                 )}
                 {isScript && (
@@ -109,7 +110,7 @@ function ScheduledSlideRow({
                         className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#fff8c5] dark:bg-amber-900/40 text-[#9a6700] dark:text-amber-300 border border-[#d4a72c] dark:border-amber-700/60"
                         data-testid="scheduled-slide-type-script"
                     >
-                        Script
+                        {tr('schedules.script')}
                     </span>
                 )}
                 {showModePill && (
@@ -195,7 +196,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
             {/* Header: title + count + "+ New schedule" */}
             <div className="flex items-center gap-2 px-3 pt-2 pb-1">
                 <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#656d76] dark:text-[#848484]">
-                    Schedules
+                    {tr('schedules.schedules2')}
                     {!loading && !error && (
                         <span className="tabular-nums" data-testid="scheduled-slide-schedules-count">
                             {sorted.length}
@@ -209,7 +210,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                     onClick={openNew}
                     data-testid="scheduled-slide-new-schedule-btn"
                 >
-                    + New schedule
+                    {tr('schedules.newSchedule2')}
                 </Button>
             </div>
 
@@ -218,21 +219,21 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                     className="px-3 py-3 text-center text-xs text-[#656d76] dark:text-[#848484]"
                     data-testid="scheduled-slide-schedules-loading"
                 >
-                    Loading schedules…
+                    {tr('schedules.loadingSchedules')}
                 </div>
             ) : error ? (
                 <div
                     className="mx-3 my-1 px-3 py-2.5 text-center text-xs text-[#656d76] dark:text-[#848484] rounded-md"
                     data-testid="scheduled-slide-schedules-error"
                 >
-                    Couldn't load schedules —{' '}
+                    {tr('schedules.couldntLoadSchedules')}{' '}
                     <button
                         type="button"
                         className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                         onClick={() => { setLoading(true); setError(false); fetchSchedules(); }}
                         data-testid="scheduled-slide-schedules-retry"
                     >
-                        retry
+                        {tr('schedules.retry')}
                     </button>
                 </div>
             ) : sorted.length === 0 ? (
@@ -240,13 +241,13 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                     className="mx-3 my-1 px-3 py-3 text-center text-xs text-[#656d76] dark:text-[#848484] rounded-md"
                     data-testid="scheduled-slide-schedules-empty"
                 >
-                    No schedules yet.
+                    {tr('schedules.noSchedulesYet')}
                 </div>
             ) : (
                 <ul
                     className="flex flex-col gap-0.5 py-0.5"
                     role="listbox"
-                    aria-label="Automations"
+                    aria-label={tr('schedules.automations')}
                     data-testid="scheduled-slide-schedules-list"
                 >
                     {sorted.map(schedule => (

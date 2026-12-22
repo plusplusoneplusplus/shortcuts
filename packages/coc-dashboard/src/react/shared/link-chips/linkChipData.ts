@@ -31,6 +31,7 @@ import { summarizeCheckRows, type CheckStatusSummary } from '../../features/pull
 import { prMergeInfo, type PrMergeInfo, type PrReviewerLike } from './prStatusModel';
 import { chatReads } from '../../api/chatReads';
 import { prReads } from '../../api/pullRequests';
+import { tr } from '../../../i18n';
 
 export const LINK_CHIP_TTL_MS = 60_000;
 
@@ -127,7 +128,7 @@ export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
         exclude: ['conversation', 'toolCalls'],
     }, { priority: 'low' });
     const process = result?.process as unknown as ChatChipProcess | undefined;
-    if (!process) {throw new Error('Chat not found');}
+    if (!process) {throw new Error(tr('shared.chatNotFound'));}
     return {
         info: chatChipInfo(process),
         process,
@@ -185,7 +186,7 @@ export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChip
         .getForOrigin(originId, String(ref.number), { workspaceId });
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
-    if (!pr || !state) {throw new Error('Pull request details unavailable');}
+    if (!pr || !state) {throw new Error(tr('shared.pullRequestDetailsUnavailable'));}
     const createdAt = readCreatedAt(detail);
     return { pr, state, ...(createdAt ? { createdAt } : {}), merge: prMergeInfo(detail, ref.provider) };
 }

@@ -22,6 +22,7 @@ import {
 import { Spinner } from '../ui';
 import { cn } from '../ui/cn';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 export { AGENT_PROVIDER_QUOTA_POLL_MS };
 
@@ -34,25 +35,25 @@ export const PROVIDER_LABELS: Record<AgentProviderId, string> = {
 
 function formatLastUpdated(lastUpdated: string | null | undefined): string {
     if (!lastUpdated) {
-        return 'Last updated: not yet';
+        return tr('shared.lastUpdatedNotYet');
     }
     const timestamp = Date.parse(lastUpdated);
     if (!Number.isFinite(timestamp)) {
-        return 'Last updated: unknown';
+        return tr('shared.lastUpdatedUnknown');
     }
     const diffSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
     if (diffSeconds < 60) {
-        return `Last updated ${diffSeconds}s ago`;
+        return tr('shared.lastUpdatedDiffSecondsSAgo', { diffSeconds });
     }
     const minutes = Math.floor(diffSeconds / 60);
     if (minutes < 60) {
-        return `Last updated ${minutes}m ago`;
+        return tr('shared.lastUpdatedMinutesMAgo', { minutes });
     }
     const hours = Math.floor(minutes / 60);
     if (hours < 24) {
-        return `Last updated ${hours}h ago`;
+        return tr('shared.lastUpdatedHoursHAgo', { hours });
     }
-    return `Last updated ${Math.floor(hours / 24)}d ago`;
+    return tr('shared.lastUpdatedHoursDAgo', { hours: Math.floor(hours / 24) });
 }
 
 function formatTimeRemaining(deltaMs: number): string {
@@ -64,23 +65,23 @@ function formatTimeRemaining(deltaMs: number): string {
     const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
     const minutes = totalMinutes % 60;
     if (days > 0) {
-        return `${days}d ${hours}h left`;
+        return tr('shared.daysDHoursHLeft', { days, hours });
     }
-    return `${hours}h ${minutes}m left`;
+    return tr('shared.hoursHMinutesMLeft', { hours, minutes });
 }
 
 export function formatResetDate(resetDate: string | undefined, now: number = Date.now()): string {
     if (!resetDate) {
-        return 'Reset not reported';
+        return tr('shared.resetNotReported');
     }
     const timestamp = Date.parse(resetDate);
     if (!Number.isFinite(timestamp)) {
-        return 'Reset not reported';
+        return tr('shared.resetNotReported');
     }
     // Minute-level UTC timestamp (YYYY-MM-DD HH:MM) keeps the absolute reset
     // unambiguous and deterministic across timezones.
     const absolute = new Date(timestamp).toISOString().slice(0, 16).replace('T', ' ');
-    return `Reset ${absolute} · ${formatTimeRemaining(timestamp - now)}`;
+    return tr('shared.resetAbsoluteTimestamp', { absolute, timestamp: formatTimeRemaining(timestamp - now) });
 }
 
 function getGaugeColor(remainingPercent: number | null): string {
@@ -129,7 +130,7 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
                     <span className="rounded-full border border-[#ffd7d5] dark:border-[#5a1e1e] bg-[#fff1f0] dark:bg-[#2a1215] px-2 py-0.5 text-[10px] font-semibold text-[#cf222e] dark:text-[#ff938a]">
-                        Error
+                        {tr('common.error')}
                     </span>
                 </div>
                 <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{provider.quota.error}</div>
@@ -159,7 +160,7 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
                             >
                                 <div className="flex items-center justify-between gap-2 text-xs">
                                     <span className="font-medium text-[#57606a] dark:text-[#adbac7]">{formatQuotaTypeLabel(quotaType.type)}</span>
-                                    <span className="text-[#6e6e6e] dark:text-[#999]">{quotaType.usedRequests} / {quotaType.entitlementRequests} used</span>
+                                    <span className="text-[#6e6e6e] dark:text-[#999]">{tr('shared.usedRequestsEntitlementRequestsUsed', { usedRequests: quotaType.usedRequests, entitlementRequests: quotaType.entitlementRequests })}</span>
                                 </div>
                                 <div className="mt-0.5 text-[11px] text-[#6e6e6e] dark:text-[#999]">{formatResetDate(quotaType.resetDate)}</div>
                             </div>
@@ -176,11 +177,11 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
                     <span className="rounded-full border border-[#aceebb] dark:border-[#315f3a] bg-[#dafbe1] dark:bg-[#15331d] px-2 py-0.5 text-[10px] font-semibold text-[#1a7f37] dark:text-[#7ee787]">
-                        Unlimited
+                        {tr('shared.unlimited')}
                     </span>
                 </div>
                 <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">
-                    {unlimitedTypes.length} unlimited pool{unlimitedTypes.length !== 1 ? 's' : ''}
+                    {tr('shared.countUnlimitedPools', { count: unlimitedTypes.length })}
                 </div>
             </div>
         );
@@ -191,10 +192,10 @@ function renderProviderQuotaRow(provider: ProviderQuotaEntry) {
             <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{label}</span>
                 <span className="rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] px-2 py-0.5 text-[10px] font-semibold text-[#6e6e6e] dark:text-[#999]">
-                    No data
+                    {tr('shared.noData')}
                 </span>
             </div>
-            <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">Provider returned no quota snapshots</div>
+            <div className="mt-1 text-xs text-[#6e6e6e] dark:text-[#999]">{tr('shared.providerReturnedNoQuotaSnapshots')}</div>
         </div>
     );
 }
@@ -262,12 +263,12 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                     ? 'loading'
                     : 'neutral';
     const title = constrainedQuota
-        ? `${PROVIDER_LABELS[constrainedQuota.provider.id] ?? constrainedQuota.provider.id} ${formatQuotaTypeLabel(constrainedQuota.quotaType.type)} quota: ${usedPercent}% used`
+        ? tr('shared.providerLabelsTypeQuotaUsedPercentUsed', { PROVIDER_LABELS: PROVIDER_LABELS[constrainedQuota.provider.id] ?? constrainedQuota.provider.id, type: formatQuotaTypeLabel(constrainedQuota.quotaType.type), usedPercent })
         : unlimitedCount > 0
-            ? 'Agent provider quota: unlimited'
+            ? tr('shared.agentProviderQuotaUnlimited')
             : error
-                ? `Agent provider quota: ${error}`
-                : 'Agent provider quota';
+                ? tr('shared.agentProviderQuotaError', { error })
+                : tr('shared.agentProviderQuota');
 
     return (
         <div className="relative hidden md:block" data-testid="agent-provider-quota-container">
@@ -279,7 +280,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                         ? 'bg-[#5b4bdb] text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
-                aria-label="Agent provider quota"
+                aria-label={tr('shared.agentProviderQuota')}
                 title={title}
                 data-testid="agent-provider-quota-indicator"
                 data-state={state}
@@ -300,7 +301,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                                 ? 'bg-[#5b4bdb] text-white'
                                 : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
                         )}
-                        aria-label="Agent provider quota"
+                        aria-label={tr('shared.agentProviderQuota')}
                         aria-haspopup="dialog"
                         aria-expanded={open && fromRail}
                         title={title}
@@ -323,10 +324,10 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                     data-testid="agent-provider-quota-panel"
                     data-placement={panelPlacement}
                     role="dialog"
-                    aria-label="Agent provider quota details"
+                    aria-label={tr('shared.agentProviderQuotaDetails')}
                 >
                     <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Provider quota</span>
+                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('shared.providerQuota')}</span>
                         <button
                             type="button"
                             className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] hover:underline disabled:opacity-60 disabled:hover:no-underline"
@@ -334,14 +335,14 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                             disabled={loading || refreshing}
                             data-testid="agent-provider-quota-refresh"
                         >
-                            {refreshing ? <Spinner size="sm" /> : '↻'} Refresh now
+                            {refreshing ? <Spinner size="sm" /> : '↻'}{' '}{tr('shared.refreshNow')}
                         </button>
                     </div>
 
                     <div className="flex-1 overflow-y-auto">
                         {loading && !quotaData ? (
                             <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-loading">
-                                Loading quota…
+                                {tr('shared.loadingQuota')}
                             </div>
                         ) : error && !quotaData ? (
                             <div className="px-3 py-4 text-sm text-[#cf222e] dark:text-[#ff938a]" data-testid="agent-provider-quota-error">
@@ -351,7 +352,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                             providerQuotas(quotaData).map(renderProviderQuotaRow)
                         ) : (
                             <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="agent-provider-quota-empty">
-                                No provider quota data
+                                {tr('shared.noProviderQuotaData')}
                             </div>
                         )}
                     </div>
@@ -372,7 +373,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                             onClick={() => setOpen(false)}
                             data-testid="agent-provider-quota-admin-link"
                         >
-                            Admin → AI providers
+                            {tr('shared.adminAiProviders')}
                         </a>
                     </div>
                 </div>,

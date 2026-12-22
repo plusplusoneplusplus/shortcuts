@@ -960,5 +960,6 @@
     "language": "Language",
     "languageHint": "For this dashboard and the desktop app. System follows the device. The page reloads when you save a change.",
     "languageSystem": "System",
-    "themeLanguageChatDisplay": "Theme, language & chat display"
+    "themeLanguageChatDisplay": "Theme, language & chat display",
+    "restartServerButton": "↻ Restart Server"
 }

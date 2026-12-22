@@ -6,9 +6,10 @@ import type { RepoData } from '../repos/repoGrouping';
 import { parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { getApiBase } from '../utils/config';
+import { tr } from '../../i18n';
 
 const LOCAL_SERVER_ID = 'local';
-const LOCAL_SERVER_LABEL = 'Current CoC';
+const LOCAL_SERVER_LABEL = tr('shared.currentCoC');
 
 export interface RalphExecutionRepoTarget {
     key: string;
@@ -280,11 +281,11 @@ export function RalphExecutionRepoSelector({
     return (
         <div data-testid={`${testIdPrefix}-execution-repo-selector`}>
             <label className="block text-xs text-[#848484] mb-1" htmlFor={`${testIdPrefix}-execution-repo-select`}>
-                Run Ralph in:
+                {tr('shared.runRalphIn')}
             </label>
             {loading ? (
                 <div className="text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1f1f1f] px-2 py-1 text-[#5a5a5a] dark:text-[#cccccc]">
-                    Loading repositories...
+                    {tr('shared.loadingRepositories')}
                 </div>
             ) : loadError ? (
                 <p className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-execution-repo-error`}>
@@ -302,7 +303,7 @@ export function RalphExecutionRepoSelector({
                     >
                         {!selectedKey && (
                             <option value="" disabled>
-                                Choose a repository…
+                                {tr('shared.chooseARepository')}
                             </option>
                         )}
                         {groups.map(group => (
@@ -317,13 +318,13 @@ export function RalphExecutionRepoSelector({
                     </select>
                     {selectedTarget && (
                         <p className="mt-1 text-[11px] text-[#848484]" data-testid={`${testIdPrefix}-execution-repo-summary`}>
-                            Ralph will run in {selectedTarget.workspaceName || selectedTarget.workspaceId} on {selectedTarget.serverLabel}.
+                            {tr('shared.ralphWillRunInWorkspaceNameOn', { workspaceName: selectedTarget.workspaceName || selectedTarget.workspaceId, serverLabel: selectedTarget.serverLabel })}
                         </p>
                     )}
                 </>
             ) : (
                 <p className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-execution-repo-empty`}>
-                    Register a workspace or bring a remote CoC server online before starting Ralph.
+                    {tr('shared.registerAWorkspaceOrBringA')}
                 </p>
             )}
             {sourceWarning && (
@@ -333,7 +334,7 @@ export function RalphExecutionRepoSelector({
             )}
             {warnings.length > 0 && (
                 <p className="mt-1 text-xs text-amber-600 dark:text-amber-400" data-testid={`${testIdPrefix}-execution-repo-warning`}>
-                    Some remote CoC workspaces were skipped: {warnings.join('; ')}
+                    {tr('shared.someRemoteCoCWorkspacesWereSkipped', { warnings: warnings.join('; ') })}
                 </p>
             )}
         </div>
@@ -448,10 +449,10 @@ function getRalphExecutionRepoSourceWarning(
         return null;
     }
     if (loading) {
-        return 'Loading the source workspace…';
+        return tr('shared.loadingTheSourceWorkspace');
     }
     if (resolution.status === 'ambiguous') {
-        return 'The source workspace matches multiple repositories. Choose a repository explicitly.';
+        return tr('shared.theSourceWorkspaceMatchesMultipleRepositories');
     }
 
     const offlineSource = findOfflineSourceRepo(source, repos);
@@ -459,14 +460,14 @@ function getRalphExecutionRepoSourceWarning(
     if (offlineSource && isRemoteWorkspace(offlineSource.workspace)) {
         const { serverLabel, connection } = offlineSource.workspace.remote;
         if (connection === 'connecting' || connection === 'idle') {
-            return `The source workspace on ${serverLabel} is connecting. Wait for it or choose another repository.`;
+            return tr('shared.theSourceWorkspaceOnServerLabelIs', { serverLabel });
         }
-        return `The source workspace on ${serverLabel} is offline. Reconnect it or choose another repository.`;
+        return tr('shared.theSourceWorkspaceOnServerLabelIs2', { serverLabel });
     }
     if (parsedSelection) {
-        return `The source workspace on ${parsedSelection.serverId} is unavailable. Reconnect it or choose another repository.`;
+        return tr('shared.theSourceWorkspaceOnServerIdIs', { serverId: parsedSelection.serverId });
     }
-    return 'The source workspace is unavailable. Refresh repositories or choose another repository.';
+    return tr('shared.theSourceWorkspaceIsUnavailableRefresh');
 }
 
 function findOfflineSourceRepo(

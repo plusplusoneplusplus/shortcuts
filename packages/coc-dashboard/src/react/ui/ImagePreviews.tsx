@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cn } from './cn';
 import { ImageLightbox } from './ImageLightbox';
+import { tr } from '../../i18n';
 
 export interface ImagePreviewsProps {
     /** Base64 data URL strings to show as thumbnails */
@@ -30,13 +31,13 @@ export function ImagePreviews({ images, onRemove, showHint, className, ...props 
                     >
                         <img
                             src={dataUrl}
-                            alt={`Pasted image ${index + 1}`}
+                            alt={tr('ui.pastedImageIndex', { index: index + 1 })}
                             className="w-full h-full object-cover cursor-zoom-in"
                             onClick={() => setViewIndex(index)}
                         />
                         <button
                             onClick={(e) => { e.stopPropagation(); onRemove(index); }}
-                            title="Remove image"
+                            title={tr('ui.removeImage')}
                             data-testid={`remove-image-${index}`}
                             className="absolute top-0 right-0 w-8 h-8 rounded-bl-md bg-black/60 text-white text-xs flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity cursor-pointer border-none"
                         >
@@ -46,13 +47,13 @@ export function ImagePreviews({ images, onRemove, showHint, className, ...props 
                 ))}
                 {images.length === 0 && showHint && (
                     <span className="text-[11px] text-[#a0a0a0] dark:text-[#666]">
-                        💡 Paste images (Ctrl+V)
+                        {tr('ui.pasteImagesCtrlV')}
                     </span>
                 )}
             </div>
             <ImageLightbox
                 src={viewIndex !== null ? images[viewIndex] : null}
-                alt={viewIndex !== null ? `Pasted image ${viewIndex + 1}` : undefined}
+                alt={viewIndex !== null ? tr('ui.pastedImageViewIndex', { viewIndex: viewIndex + 1 }) : undefined}
                 onClose={() => setViewIndex(null)}
             />
         </>

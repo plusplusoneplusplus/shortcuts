@@ -119,7 +119,7 @@ const STATUS_TEXT: Record<string, string> = {
 export function machineStatusText(server: RemoteServer): string {
     // Direct URLs have no managed connection; an unprobed one is just unchecked.
     if (server.kind === 'url' && (server.status ?? 'idle') === 'idle') return tr('admin.notChecked');
-    return STATUS_TEXT[server.status ?? 'idle'] ?? 'Unknown';
+    return STATUS_TEXT[server.status ?? 'idle'] ?? tr('common.unknown');
 }
 
 export function connectedMachine(): AdminMachine {
@@ -603,7 +603,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
 /** The machine's name; its status only when it is not plainly reachable. */
 export function machineOptionText(machine: AdminMachine, duplicate: boolean): string {
     const name = duplicate ? `${machine.label} (${machine.hint})` : machine.label;
-    if (machine.connected || machine.statusText === 'Online') return name;
+    if (machine.connected || machine.statusText === tr('admin.online')) return name;
     return `${name} — ${machine.statusText}`;
 }
 

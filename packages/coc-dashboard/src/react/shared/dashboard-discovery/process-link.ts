@@ -4,6 +4,7 @@ import { chatReads } from '../../api/chatReads';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { decodeSegment, encodeSegment, repoHashBase, stripHash } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
+import { tr } from '../../../i18n';
 
 /** A `#process/<id>[?server=<identity>]` link: one chat by id, on the link's server or this one. */
 export interface ProcessLinkRef {
@@ -71,10 +72,10 @@ export async function resolveProcessLink(ref: ProcessLinkRef, signal: AbortSigna
     let serverLabel: string | undefined;
     if (ref.serverIdentity) {
         const server = snapshot.servers.find(s => s.serverIdentity === ref.serverIdentity);
-        if (!server) throw new ProcessLinkError('server-unknown', 'The server of this chat is not known to this dashboard.');
+        if (!server) throw new ProcessLinkError('server-unknown', tr('shared.theServerOfThisChatIs'));
         serverLabel = server.serverLabel;
         if (!server.online || (server.serverKind !== 'local' && !server.baseUrl)) {
-            throw new ProcessLinkError('server-unreachable', `${server.serverLabel} is not reachable.`, server.serverLabel);
+            throw new ProcessLinkError('server-unreachable', tr('shared.serverLabelIsNotReachable', { serverLabel: server.serverLabel }), server.serverLabel);
         }
         baseUrl = server.serverKind === 'local' ? undefined : server.baseUrl;
     }
@@ -84,25 +85,25 @@ export async function resolveProcessLink(ref: ProcessLinkRef, signal: AbortSigna
         if (ref.serverIdentity) {
             const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
             if (server?.identity !== ref.serverIdentity) {
-                throw new ProcessLinkError('server-unreachable', 'That address now belongs to a different server.', serverLabel);
+                throw new ProcessLinkError('server-unreachable', tr('shared.thatAddressNowBelongsToA'), serverLabel);
             }
         }
         const { process } = await chatReads(client).get(ref.processId, { exclude: ['conversation', 'toolCalls'] }, { signal });
         workspaceId = String((process?.metadata as { workspaceId?: unknown } | undefined)?.workspaceId
             ?? (process as { workspaceId?: unknown } | undefined)?.workspaceId ?? '');
-        if (process?.id !== ref.processId) throw new ProcessLinkError('not-found', 'No such chat.', serverLabel);
+        if (process?.id !== ref.processId) throw new ProcessLinkError('not-found', tr('shared.noSuchChat'), serverLabel);
     } catch (error) {
         signal.throwIfAborted();
         if (error instanceof ProcessLinkError) throw error;
-        if ((error as { status?: number })?.status === 404) throw new ProcessLinkError('not-found', 'No such chat.', serverLabel);
-        throw new ProcessLinkError('server-unreachable', 'The server did not answer.', serverLabel);
+        if ((error as { status?: number })?.status === 404) throw new ProcessLinkError('not-found', tr('shared.noSuchChat'), serverLabel);
+        throw new ProcessLinkError('server-unreachable', tr('shared.theServerDidNotAnswer'), serverLabel);
     }
-    if (!workspaceId) throw new ProcessLinkError('unavailable', 'The chat has no workspace.', serverLabel);
+    if (!workspaceId) throw new ProcessLinkError('unavailable', tr('shared.theChatHasNoWorkspace'), serverLabel);
     const route = getDashboardTopology().routes.find(({ row }) => row.workspaceId === workspaceId
         && (ref.serverIdentity ? row.serverIdentity === ref.serverIdentity : row.serverKind === 'local'));
     // Without a listed workspace only this server's own ids are usable as a selection.
     const selectionId = route?.selectionId ?? (ref.serverIdentity && baseUrl ? '' : workspaceId);
-    if (!selectionId) throw new ProcessLinkError('unavailable', 'The chat\'s workspace is not listed.', serverLabel);
+    if (!selectionId) throw new ProcessLinkError('unavailable', tr('shared.theChatsWorkspaceIsNotListed'), serverLabel);
     return {
         processId: ref.processId, workspaceId, selectionId,
         ...(ref.serverIdentity ? { serverIdentity: ref.serverIdentity } : {}),

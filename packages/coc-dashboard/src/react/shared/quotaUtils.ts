@@ -1,5 +1,6 @@
 import type { ListExtensionsResponse, ProviderQuota, QuotaSnapshot } from '@plusplusoneplusplus/coc-api';
 import type { AgentProviderId } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../i18n';
 
 /**
  * Provider quota as ExtensionService.ListExtensions answers it with
@@ -69,7 +70,7 @@ export function getMostConstrainedProviderQuota(
 
 const QUOTA_TYPE_LABELS: Record<string, string> = {
     five_hour: '5h',
-    seven_day: 'Weekly',
+    seven_day: tr('shared.weekly'),
 };
 
 export interface QuotaRiskClasses {
@@ -83,7 +84,7 @@ export function formatQuotaTypeLabel(type: string): string {
     const knownLabel = QUOTA_TYPE_LABELS[normalized];
     if (knownLabel) return knownLabel;
     const readable = normalized.replace(/[_-]+/g, ' ').trim();
-    if (!readable) return 'Quota';
+    if (!readable) return tr('shared.quota');
     return readable.charAt(0).toUpperCase() + readable.slice(1);
 }
 
@@ -91,7 +92,7 @@ export function getQuotaRiskClasses(pct: number): QuotaRiskClasses {
     return {
         barClass: pct < 25 ? 'aip-bar-danger' : pct < 50 ? 'aip-bar-warning' : '',
         badgeClass: pct < 25 ? 'ar-badge-danger' : pct < 50 ? 'ar-badge-warning' : 'ar-badge-success',
-        badgeLabel: pct < 25 ? 'Risk' : pct < 50 ? 'Watch' : 'OK',
+        badgeLabel: pct < 25 ? tr('shared.risk') : pct < 50 ? tr('shared.watch') : tr('shared.ok'),
     };
 }
 

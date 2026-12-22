@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getSpaCocClient } from '../api/cocClient';
 import { ImageGallery, FilePathLink } from '../ui';
 import { readQueueImages } from '../queue/queueRpc';
+import { tr } from '../../i18n';
 
 export function MetaRow({ label, value, breakAll }: { label: string; value: string; breakAll?: boolean }) {
     return (
@@ -60,14 +61,14 @@ export function PendingTaskPayload({ task }: { task: any }) {
                 <div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Follow-up Message</h3>
+                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.followUpMessage')}</h3>
                             <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
                                 {payload.prompt}
                             </pre>
                         </>
                     )}
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mt-3">
-                        <MetaRow label="Parent Process" value={String(payload.processId)} />
+                        <MetaRow label={tr('tasks.parentProcess')} value={String(payload.processId)} />
                     </div>
                     {imagesSection}
                 </div>
@@ -78,17 +79,17 @@ export function PendingTaskPayload({ task }: { task: any }) {
             const tg = ctx.taskGeneration;
             return (
                 <div>
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Task Generation Details</h3>
+                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.taskGenerationDetails')}</h3>
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mb-3">
-                        {tg.name && <MetaRow label="Task Name" value={tg.name} />}
-                        {tg.targetFolder && <FilePathValue label="Target Folder" value={tg.targetFolder} />}
-                        {tg.depth && <MetaRow label="Depth" value={tg.depth} />}
-                        {tg.mode && <MetaRow label="Mode" value={tg.mode} />}
-                        {payload.model && <MetaRow label="Model" value={payload.model} />}
+                        {tg.name && <MetaRow label={tr('tasks.taskName')} value={tg.name} />}
+                        {tg.targetFolder && <FilePathValue label={tr('tasks.targetFolder')} value={tg.targetFolder} />}
+                        {tg.depth && <MetaRow label={tr('tasks.depth')} value={tg.depth} />}
+                        {tg.mode && <MetaRow label={tr('tasks.mode')} value={tg.mode} />}
+                        {payload.model && <MetaRow label={tr('common.model')} value={payload.model} />}
                     </div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Prompt</h3>
+                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.prompt')}</h3>
                             <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
                                 {payload.prompt}
                             </pre>
@@ -104,13 +105,13 @@ export function PendingTaskPayload({ task }: { task: any }) {
             const commentIds = Array.isArray(rc.commentIds) ? rc.commentIds : [];
             return (
                 <div>
-                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Resolve Comments Details</h3>
+                    <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.resolveCommentsDetails')}</h3>
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mb-3">
-                        {rc.filePath && <FilePathValue label="Document" value={rc.filePath} />}
-                        {!rc.filePath && rc.documentUri && <MetaRow label="Document" value={rc.documentUri} breakAll />}
+                        {rc.filePath && <FilePathValue label={tr('tasks.document')} value={rc.filePath} />}
+                        {!rc.filePath && rc.documentUri && <MetaRow label={tr('tasks.document')} value={rc.documentUri} breakAll />}
                         {commentIds.length > 0 && (
                             <MetaRow
-                                label="Comments"
+                                label={tr('tasks.comments')}
                                 value={`${commentIds.length} (${commentIds.join(', ')})`}
                                 breakAll
                             />
@@ -118,7 +119,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
                     </div>
                     {payload.prompt && (
                         <>
-                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Full Prompt</h3>
+                            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.fullPrompt')}</h3>
                             <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mb-3">
                                 {payload.prompt}
                             </pre>
@@ -126,7 +127,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
                     )}
                     {rc.documentContent && (
                         <details className="mt-2">
-                            <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Document Snapshot</summary>
+                            <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('tasks.documentSnapshot')}</summary>
                             <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-2">
                                 {rc.documentContent}
                             </pre>
@@ -142,14 +143,14 @@ export function PendingTaskPayload({ task }: { task: any }) {
             <div>
                 {hasMeta && (
                     <div className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-sm mb-3">
-                        {mode !== 'autopilot' && <MetaRow label="Mode" value={mode} />}
-                        {ctx.skills?.length > 0 && <MetaRow label="Skills" value={ctx.skills.join(', ')} />}
-                        {ctx.files?.map((f: string, i: number) => <FilePathValue key={i} label={i === 0 ? 'File' : 'Context'} value={f} />)}
+                        {mode !== 'autopilot' && <MetaRow label={tr('tasks.mode')} value={mode} />}
+                        {ctx.skills?.length > 0 && <MetaRow label={tr('tasks.skills')} value={ctx.skills.join(', ')} />}
+                        {ctx.files?.map((f: string, i: number) => <FilePathValue key={i} label={i === 0 ? tr('tasks.file') : tr('tasks.context')} value={f} />)}
                     </div>
                 )}
                 {payload.prompt && (
                     <>
-                        <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Prompt</h3>
+                        <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.prompt')}</h3>
                         <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
                             {payload.prompt}
                         </pre>
@@ -157,7 +158,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
                 )}
                 {ctx.blocks?.map((b: any, i: number) => (
                     <details key={i} className="mt-3">
-                        <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{b.label || 'Context'}</summary>
+                        <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{b.label || tr('tasks.context')}</summary>
                         <pre className="max-h-72 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] mt-2">
                             {b.content}
                         </pre>
@@ -171,7 +172,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
     if (Object.keys(payload).length > 0) {
         return (
             <div>
-                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Payload</h3>
+                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">{tr('tasks.payload')}</h3>
                 <pre className="max-h-96 overflow-auto p-3 rounded-md text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
                     {JSON.stringify(payload, null, 2)}
                 </pre>

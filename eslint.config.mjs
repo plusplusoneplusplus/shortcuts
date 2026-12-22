@@ -10,17 +10,8 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
     'packages/coc/src/server/git/github-remote.ts',
 ];
 
-// Dashboard code whose text has moved to src/i18n/locales. New text there goes in the language files too.
-const TRANSLATED_DASHBOARD_FILES = [
-    'packages/coc-dashboard/src/react/admin/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/chat/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/git/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/projects-shell/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/pull-requests/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/repo-detail/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/features/repo-settings/**/*.{ts,tsx}',
-    'packages/coc-dashboard/src/react/repos/**/*.{ts,tsx}',
-];
+// The dashboard shows its text through src/i18n/locales.
+const DASHBOARD_FILES = ['packages/coc-dashboard/src/**/*.{ts,tsx}'];
 const UI_TEXT_MESSAGE = "Text people read belongs in src/i18n/locales/<language>/<area>.json. Use tr('area.key') or <Tr>.";
 
 export default [
@@ -70,7 +61,7 @@ export default [
         },
     },
     {
-        files: TRANSLATED_DASHBOARD_FILES,
+        files: DASHBOARD_FILES,
         rules: {
             'no-restricted-syntax': [
                 'error',

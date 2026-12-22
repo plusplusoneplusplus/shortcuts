@@ -44,6 +44,7 @@ import {
     updateSet,
     type BitFlagStore,
 } from './logic/bitFlagStore';
+import { tr } from '../../../i18n';
 
 const INITIAL_WIDTH: CalcWidth = 32;
 
@@ -125,7 +126,7 @@ export function BitFlagDecoderCard() {
     const onDelete = () => {
         if (!current) return;
         // eslint-disable-next-line no-alert
-        if (typeof confirm === 'function' && !confirm(`Delete the flag set "${current.name}"?`)) return;
+        if (typeof confirm === 'function' && !confirm(tr('devTools.deleteTheFlagSetName', { name: current.name }))) return;
         const next = commit(deleteSet(store, current.id));
         loadSet(next);
     };
@@ -154,7 +155,7 @@ export function BitFlagDecoderCard() {
         } else {
             // Keep the last good value on screen, wrapped to the current width.
             setValue(prev => truncate(prev, nextWidth));
-            setError(result.ok ? 'expected an integer value' : result.error);
+            setError(result.ok ? tr('devTools.expectedAnIntegerValue') : result.error);
         }
     };
 
@@ -175,11 +176,11 @@ export function BitFlagDecoderCard() {
                 <select
                     value={current?.id ?? ''}
                     onChange={e => onSelect(e.target.value)}
-                    aria-label="Saved flag set"
+                    aria-label={tr('devTools.savedFlagSet')}
                     data-testid="bitflags-set-select"
                     className={`${inputClass} min-w-[120px]`}
                 >
-                    {!current && <option value="">(unsaved)</option>}
+                    {!current && <option value="">{tr('devTools.unsaved')}</option>}
                     {store.sets.map(set => (
                         <option key={set.id} value={set.id}>
                             {set.name}
@@ -190,31 +191,30 @@ export function BitFlagDecoderCard() {
                     type="text"
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    placeholder="Set name"
-                    aria-label="Set name"
+                    placeholder={tr('devTools.setName')}
+                    aria-label={tr('devTools.setName')}
                     data-testid="bitflags-set-name"
                     className={`${inputClass} flex-1 min-w-[120px]`}
                 />
-                <ToolbarButton testId="bitflags-new" onClick={onNew} label="New" />
-                <ToolbarButton testId="bitflags-save" onClick={onSave} label={dirty ? 'Save *' : 'Save'} />
-                <ToolbarButton testId="bitflags-rename" onClick={onRename} label="Rename" disabled={!current} />
-                <ToolbarButton testId="bitflags-delete" onClick={onDelete} label="Delete" disabled={!current} />
+                <ToolbarButton testId="bitflags-new" onClick={onNew} label={tr('devTools.new')} />
+                <ToolbarButton testId="bitflags-save" onClick={onSave} label={dirty ? tr('devTools.save') : tr('common.save')} />
+                <ToolbarButton testId="bitflags-rename" onClick={onRename} label={tr('common.rename')} disabled={!current} />
+                <ToolbarButton testId="bitflags-delete" onClick={onDelete} label={tr('common.delete')} disabled={!current} />
             </div>
 
             <textarea
                 value={source}
                 onChange={e => setSource(e.target.value)}
                 spellCheck={false}
-                placeholder={'enum Perm : uint32_t {\n  READ = 1 << 0,\n  WRITE = 1 << 1,\n  ALL = READ | WRITE,\n};'}
-                aria-label="C++ flag definitions"
+                placeholder={tr('devTools.enumPermUint32TRead1')}
+                aria-label={tr('devTools.cFlagDefinitions')}
                 data-testid="bitflags-source"
                 className={`${textareaClass} min-h-[110px]`}
             />
 
             {source.trim() !== '' && (
                 <p className={mutedClass} data-testid="bitflags-parse-status">
-                    {parsed.parsedLines} of {parsed.totalLines} lines parsed
-                    {parsed.skipped.length > 0 ? `, ${parsed.skipped.length} skipped` : ''}
+                    {tr('devTools.parsedLinesOfTotalLinesLinesParsedValue', { parsedLines: parsed.parsedLines, totalLines: parsed.totalLines, value: parsed.skipped.length > 0 ? tr('devTools.countSkipped', { count: parsed.skipped.length }) : '' })}
                 </p>
             )}
 
@@ -228,7 +228,7 @@ export function BitFlagDecoderCard() {
                 <ul className={errorClass} data-testid="bitflags-skipped">
                     {parsed.skipped.map(skip => (
                         <li key={`${skip.line}:${skip.text}`} className="font-mono break-all">
-                            line {skip.line}: {skip.text} — {skip.reason}
+                            {tr('devTools.lineLineTextReason', { line: skip.line, text: skip.text, reason: skip.reason })}
                         </li>
                     ))}
                 </ul>
@@ -257,7 +257,7 @@ export function BitFlagDecoderCard() {
                                             min={0}
                                             value={String(selection.fields?.[entry.name] ?? 0n)}
                                             onChange={e => onField(entry, e.target.value)}
-                                            aria-label={`${entry.name} value`}
+                                            aria-label={tr('devTools.nameValue', { name: entry.name })}
                                             data-testid={`bitflags-field-${entry.name}`}
                                             className={`${inputClass} w-14 h-6 px-1`}
                                         />
@@ -287,23 +287,23 @@ export function BitFlagDecoderCard() {
                     value={expression}
                     onChange={e => onExpression(e.target.value, width, signed)}
                     spellCheck={false}
-                    placeholder="e.g. 0x85 or 0x30 | 4"
-                    aria-label="Value"
+                    placeholder={tr('devTools.eG0x85Or0x304')}
+                    aria-label={tr('devTools.value')}
                     data-testid="bitflags-value"
                     className={`${inputClass} flex-1 min-w-[160px] font-mono`}
                 />
                 <label className={labelClass}>
-                    Width
+                    {tr('devTools.width')}
                     <select
                         value={width}
                         onChange={e => onExpression(expression, Number(e.target.value) as CalcWidth, signed)}
-                        aria-label="Width"
+                        aria-label={tr('devTools.width')}
                         data-testid="bitflags-width"
                         className={inputClass}
                     >
                         {CALC_WIDTHS.map(w => (
                             <option key={w} value={w}>
-                                {w}-bit
+                                {tr('devTools.countBit', { count: w })}
                             </option>
                         ))}
                     </select>
@@ -313,10 +313,10 @@ export function BitFlagDecoderCard() {
                         type="checkbox"
                         checked={signed}
                         onChange={e => onExpression(expression, width, e.target.checked)}
-                        aria-label="Signed"
+                        aria-label={tr('devTools.signed')}
                         data-testid="bitflags-signed"
                     />
-                    Signed
+                    {tr('devTools.signed')}
                 </label>
             </div>
 
@@ -332,25 +332,25 @@ export function BitFlagDecoderCard() {
                 </code>
                 <CopyButton
                     text={decoded.summary}
-                    label="Copy decoded flags"
+                    label={tr('devTools.copyDecodedFlags')}
                     testId="bitflags-copy"
                 />
             </div>
 
             {decoded.empty ? (
                 <p className={mutedClass} data-testid="bitflags-empty">
-                    no flags set
+                    {tr('devTools.noFlagsSet')}
                 </p>
             ) : (
                 <div className="flex flex-col gap-0.5 text-xs font-mono" data-testid="bitflags-decoded">
                     {decoded.flags.map(flag => (
                         <span key={flag.name} data-testid={`bitflags-decoded-flag-${flag.name}`}>
-                            {flag.name} — {toHexLiteral(flag.value, width)} (bit {flag.bit})
+                            {tr('devTools.nameValueBitBit', { name: flag.name, value: toHexLiteral(flag.value, width), bit: flag.bit })}
                         </span>
                     ))}
                     {decoded.aliases.map(alias => (
                         <span key={alias.name} data-testid={`bitflags-decoded-alias-${alias.name}`}>
-                            {alias.name} — {toHexLiteral(alias.value, width)} (alias)
+                            {tr('devTools.nameValueAlias', { name: alias.name, value: toHexLiteral(alias.value, width) })}
                         </span>
                     ))}
                     {decoded.fields.map(field => (
@@ -360,8 +360,7 @@ export function BitFlagDecoderCard() {
                     ))}
                     {decoded.unknown !== 0n && (
                         <span data-testid="bitflags-decoded-unknown">
-                            unknown: {toHexLiteral(decoded.unknown, width)} (bit
-                            {decoded.unknownBits.length > 1 ? 's' : ''} {decoded.unknownBits.join(', ')})
+                            {tr('devTools.unknownUnknownBitsUnknownBits', { count: decoded.unknownBits.length, unknown: toHexLiteral(decoded.unknown, width), unknownBits: decoded.unknownBits.join(', ') })}
                         </span>
                     )}
                 </div>

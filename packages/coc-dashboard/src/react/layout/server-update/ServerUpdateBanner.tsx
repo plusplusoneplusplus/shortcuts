@@ -3,6 +3,9 @@
  * serves newer dashboard code than this tab runs. It never reloads by itself.
  */
 
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
+
 export interface ServerUpdateBannerProps {
     visible: boolean;
     onReload: () => void;
@@ -22,9 +25,7 @@ export function ServerUpdateBanner({ visible, onReload, onDismiss }: ServerUpdat
         >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm leading-snug">
-                    <span className="font-semibold">CoC was updated.</span>{' '}
-                    This tab runs the older version, so some parts may not load. Reload to update; unsent chat drafts are kept.
-                </div>
+                    <Tr k="layout.coCWasUpdatedThisTabRuns" tags={{ span: <span className="font-semibold" /> }} /></div>
                 <div className="flex shrink-0 items-center gap-2">
                     <button
                         type="button"
@@ -32,7 +33,7 @@ export function ServerUpdateBanner({ visible, onReload, onDismiss }: ServerUpdat
                         data-testid="server-update-dismiss"
                         className="rounded px-2 py-1 text-xs font-medium text-[#5b4bdb] hover:bg-[#5b4bdb]/10 dark:text-[#8577f5] dark:hover:bg-[#8577f5]/10"
                     >
-                        Later
+                        {tr('layout.later')}
                     </button>
                     <button
                         type="button"
@@ -40,7 +41,7 @@ export function ServerUpdateBanner({ visible, onReload, onDismiss }: ServerUpdat
                         data-testid="server-update-reload"
                         className="rounded bg-[#5b4bdb] px-2 py-1 text-xs font-medium text-white hover:bg-[#4a3bcc] dark:bg-[#8577f5] dark:text-[#1e1e1e] dark:hover:bg-[#5aa7ff]"
                     >
-                        Reload
+                        {tr('layout.reload')}
                     </button>
                 </div>
             </div>

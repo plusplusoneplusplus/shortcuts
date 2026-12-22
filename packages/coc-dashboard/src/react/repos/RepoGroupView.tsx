@@ -375,7 +375,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                 queuedCount={aggregatedChats && chatFeed.model ? chatFeed.model.counts.queued : queueQueuedCount}
                                 jobPreview={{
                                     ...queueJobs,
-                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project queue`,
+                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectQueueScope')}`,
                                     routeId: selectionId,
                                     scopeKey: `${selectionId}:${workspaceReadSource(queueClient)}:chats`,
                                 }}
@@ -387,7 +387,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         client={queueClient}
                                         members={members}
                                         status={railGitStatus}
-                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
+                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectScope')}`}
                                     />
                                 ) : undefined}
                                 chatHeaderExtra={
@@ -414,7 +414,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         layout="split-workspace"
                                         detailContainer={splitDetailNode}
                                         railShortcutContainer={splitRailShortcutNode}
-                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
+                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / ${tr('repos.projectScope')}`}
                                         detailActive={true}
                                         onActivateDetail={() => setSplitLastClicked('chat')}
                                         renderList={aggregatedChats ? renderAggregatedList : undefined}

@@ -16,6 +16,7 @@ import {
     parseJson,
 } from './logic/jsonFormatter';
 import { cardBodyClass, errorClass, inputClass, labelClass, mutedClass, textareaClass } from './styles';
+import { tr } from '../../../i18n';
 
 const SAMPLE = '{"name":"coc","tags":["dev","tools"],"nested":{"ok":true}}';
 
@@ -34,8 +35,8 @@ export function JsonFormatterCard() {
                 value={text}
                 onChange={e => setText(e.target.value)}
                 spellCheck={false}
-                placeholder="Paste JSON"
-                aria-label="JSON input"
+                placeholder={tr('devTools.pasteJson')}
+                aria-label={tr('devTools.jsonInput')}
                 data-testid="json-input"
                 className={textareaClass}
             />
@@ -48,7 +49,7 @@ export function JsonFormatterCard() {
                     data-testid="json-mode-format"
                     className={`${inputClass} px-2 cursor-pointer ${mode === 'format' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
                 >
-                    Format
+                    {tr('devTools.format')}
                 </button>
                 <button
                     type="button"
@@ -57,24 +58,24 @@ export function JsonFormatterCard() {
                     data-testid="json-mode-minify"
                     className={`${inputClass} px-2 cursor-pointer ${mode === 'minify' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
                 >
-                    Minify
+                    {tr('devTools.minify')}
                 </button>
                 {mode === 'format' && (
                     <label className={labelClass}>
-                        Indent
+                        {tr('devTools.indent')}
                         <input
                             type="number"
                             min={MIN_JSON_INDENT}
                             max={MAX_JSON_INDENT}
                             value={indent}
                             onChange={e => setIndent(Number(e.target.value))}
-                            aria-label="Indent width"
+                            aria-label={tr('devTools.indentWidth')}
                             data-testid="json-indent"
                             className={`${inputClass} w-16`}
                         />
                     </label>
                 )}
-                {result.ok && <CopyButton text={result.value} label="Copy JSON output" testId="json-copy" />}
+                {result.ok && <CopyButton text={result.value} label={tr('devTools.copyJsonOutput')} testId="json-copy" />}
             </div>
 
             {!result.ok ? (
@@ -91,7 +92,7 @@ export function JsonFormatterCard() {
                     </pre>
                     {stats && (
                         <p className={mutedClass} data-testid="json-stats">
-                            {stats.bytes} bytes · {stats.keys} keys · depth {stats.depth}
+                            {tr('devTools.bytesBytesKeysKeysDepthDepth', { bytes: stats.bytes, keys: stats.keys, depth: stats.depth })}
                         </p>
                     )}
                 </>

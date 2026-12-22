@@ -36,6 +36,8 @@ import {
     type QuickSwitcherResult,
 } from './quickSwitcherModel';
 import { chatReads } from '../../api/chatReads';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 const RECENT_CHAT_LIMIT = 200;
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -87,7 +89,7 @@ export function useLocalProjectChats(projectIds: readonly string[]): ReadonlyMap
 
 /** Where a sandbox thread runs, for its row's second line. */
 function sandboxWhere(link: Pick<SandboxThread, 'serverId' | 'serverLabel'>): string {
-    return `Sandbox on ${link.serverId === LOCAL_SANDBOX_SERVER_ID ? 'this computer' : link.serverLabel || link.serverId}`;
+    return tr('layout.sandboxOnValue', { value: link.serverId === LOCAL_SANDBOX_SERVER_ID ? tr('layout.thisComputer') : link.serverLabel || link.serverId });
 }
 
 /** A project's sandbox thread links as search rows: each link's chat and the other chats in its sandbox. */
@@ -99,7 +101,7 @@ export function sandboxThreadInputs(project: ShellProject, links: readonly Sandb
         const chatId = thread.processId || link.chatId;
         return [{
             projectSelectionId: project.selectionId, projectName: project.name, where: sandboxWhere(link),
-            threadId: thread.id, ...(chatId ? { chatId } : {}), title: thread.title || 'Untitled thread',
+            threadId: thread.id, ...(chatId ? { chatId } : {}), title: thread.title || tr('layout.untitledThread'),
             activityAt: thread.activityAt, state: thread.state, resolved: thread.resolved,
         }];
     });
@@ -138,7 +140,7 @@ function isWideLayout(): boolean {
     return !!window.matchMedia?.('(min-width: 1024px)')?.matches;
 }
 
-const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Action' };
+const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: tr('layout.workspace'), chat: tr('common.chat'), page: tr('layout.action') };
 
 /** Global Ctrl/Cmd+K handler plus the dialog. */
 export function QuickSwitcher() {
@@ -193,7 +195,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         const controller = new AbortController();
         chatReads(getSpaCocClient()).summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
             .then(res => { if (!controller.signal.aborted) setChats(Array.isArray(res?.summaries) ? res.summaries.map(toChatInput).filter((c): c is QuickSwitcherChatInput => c !== null) : []); })
-            .catch(err => { if (!controller.signal.aborted) setSummaryError(getSpaCocClientErrorMessage(err, 'Recent chats could not be loaded.')); })
+            .catch(err => { if (!controller.signal.aborted) setSummaryError(getSpaCocClientErrorMessage(err, tr('layout.recentChatsCouldNotBeLoaded'))); })
             .finally(() => { if (!controller.signal.aborted) setSummaryLoading(false); });
         return () => controller.abort();
     }, []);
@@ -207,7 +209,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: onePerChat(page.results) });
                 })
                 .catch(err => {
-                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: [], error: getSpaCocClientErrorMessage(err, 'Chat search failed.') });
+                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: [], error: getSpaCocClientErrorMessage(err, tr('layout.chatSearchFailed')) });
                 });
         }, 250);
         return () => { window.clearTimeout(timer); controller.abort(); };
@@ -243,9 +245,9 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     snippet: hit.snippet,
                     // A chat outside the recent list: only its start time is known.
                     item: asProjectChat({
-                        key: `chat:${hit.processId}`, kind: 'chat', label: hit.processTitle || hit.promptPreview || 'Untitled chat',
+                        key: `chat:${hit.processId}`, kind: 'chat', label: hit.processTitle || hit.promptPreview || tr('layout.untitledChat'),
                         hash: chatHash(hit.workspaceId, hit.processId),
-                        detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? 'No project' : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
+                        detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? tr('layout.noProject') : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
                         ...(Number.isFinite(started) ? { recency: started, recencyIsStart: true } : {}),
                     }, hit.workspaceId, projectChats, localProjects.get(hit.workspaceId), projectsShell),
                 });
@@ -277,34 +279,34 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     };
 
     return (
-        <Dialog open onClose={onClose} title="Search CoC" id="quick-switcher" className="max-w-[760px] rounded-2xl" trapFocus borderless
+        <Dialog open onClose={onClose} title={tr('layout.searchCoC')} id="quick-switcher" className="max-w-[760px] rounded-2xl" trapFocus borderless
             renderHeader={() => <div className="flex items-center gap-3 border-b border-[#e5e5e5] px-5 py-4 dark:border-[#3c3c3c]">
                 <PaletteIcon kind="search" />
                 <input ref={inputRef} data-dialog-initial-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
                     value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKeyDown}
-                    placeholder="Search chats, projects, or jump to…" aria-label="Search CoC" aria-controls="quick-switcher-results"
+                    placeholder={tr('layout.searchChatsProjectsOrJumpTo')} aria-label={tr('layout.searchCoC')} aria-controls="quick-switcher-results"
                     aria-activedescendant={results[selectedIndex] ? `quick-switcher-item-${selectedIndex}` : undefined}
                     data-testid="quick-switcher-input"
                     className="min-w-0 flex-1 bg-transparent py-1 text-[17px] text-[#1e1e1e] outline-none dark:text-[#e0e0e0]" />
-                <button type="button" onClick={onClose} aria-label="Close search" className="rounded-md px-2 py-1 text-xl text-[#848484] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10">×</button>
+                <button type="button" onClick={onClose} aria-label={tr('layout.closeSearch')} className="rounded-md px-2 py-1 text-xl text-[#848484] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10">×</button>
             </div>}>
             <div className="flex h-full flex-col md:h-auto" data-testid="global-search-palette">
-                <div role="group" aria-label="Search categories" className="flex gap-1 overflow-x-auto border-b border-[#e5e5e5] px-4 py-2 dark:border-[#3c3c3c]">
-                    {([['all', 'All'], ['chat', 'Chats'], ['workspace', 'Projects & repos'], ['page', 'Actions']] as const).map(([value, label]) => (
+                <div role="group" aria-label={tr('layout.searchCategories')} className="flex gap-1 overflow-x-auto border-b border-[#e5e5e5] px-4 py-2 dark:border-[#3c3c3c]">
+                    {([['all', tr('common.all')], ['chat', tr('layout.chats')], ['workspace', tr('layout.projectsRepos')], ['page', tr('layout.actions')]] as const).map(([value, label]) => (
                         <button key={value} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); inputRef.current?.focus(); }}
                             className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] focus-visible:outline focus-visible:outline-2', category === value ? 'bg-[#e9e9e9] font-semibold dark:bg-[#3c3c3c]' : 'text-[#848484] hover:bg-black/5 dark:hover:bg-white/5')}>{label}</button>
                     ))}
                 </div>
                 <div role="status" aria-live="polite" className="px-5 text-xs text-[#848484]">
-                    {(summaryLoading || searching) && <p className="my-2">{searching ? 'Searching chats…' : 'Loading recent chats…'}</p>}
-                    {!searching && !summaryLoading && <span className="sr-only">{results.length} results</span>}
-                    {trimmedQuery.length === 1 && (category === 'all' || category === 'chat') && <p className="my-2">Type one more character to search chat messages.</p>}
+                    {(summaryLoading || searching) && <p className="my-2">{searching ? tr('layout.searchingChats') : tr('layout.loadingRecentChats')}</p>}
+                    {!searching && !summaryLoading && <span className="sr-only">{tr('layout.countResults', { count: results.length })}</span>}
+                    {trimmedQuery.length === 1 && (category === 'all' || category === 'chat') && <p className="my-2">{tr('layout.typeOneMoreCharacterToSearch')}</p>}
                 </div>
                 {(summaryError || (fullText && searchState?.query === trimmedQuery && searchState.error)) &&
-                    <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-[#f48771]">{summaryError || searchState?.error} Projects and actions are still available.</div>}
-                <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label="Search results" aria-busy={summaryLoading || searching}
+                    <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-[#f48771]">{tr('layout.summaryErrorProjectsAndActionsAreStill', { summaryError: summaryError || searchState?.error })}</div>}
+                <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label={tr('layout.searchResults')} aria-busy={summaryLoading || searching}
                     className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2 md:max-h-[min(52vh,480px)] md:min-h-[200px]" data-testid="quick-switcher-results">
-                    {results.length === 0 && !searching && !summaryLoading && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">No matches. Try another search or category.</li>}
+                    {results.length === 0 && !searching && !summaryLoading && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
                     {results.map(({ item, section }, i) => (
                         <Fragment key={item.key}>
                             {section && section !== results[i - 1]?.section && <li role="presentation" data-testid="quick-switcher-section" className="px-3 pb-1 pt-3 text-[11px] font-medium text-[#848484]">{section}</li>}
@@ -319,15 +321,15 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                                 </span>
                                 <span className="hidden shrink-0 text-[11px] text-[#848484] sm:inline">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
                                 {item.kind === 'chat' && item.recency !== undefined
-                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? 'Started' : 'Last activity'} className="shrink-0 text-[11px] text-[#848484]">{item.recencyIsStart ? 'started ' : ''}{formatLastUsed(item.recency, now)}</span>
+                                    ? <span data-testid="quick-switcher-activity" title={item.recencyIsStart ? tr('layout.started') : tr('layout.lastActivity')} className="shrink-0 text-[11px] text-[#848484]">{item.recencyIsStart ? `${tr('layout.started2')} ` : ''}{formatLastUsed(item.recency, now)}</span>
                                     : item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-[#848484]">{formatLastUsed(item.lastUsed, now)}</span>}
                             </li>
                         </Fragment>
                     ))}
                 </ul>
                 <div className="flex flex-wrap items-center gap-4 border-t border-[#e5e5e5] px-5 py-3 text-[11px] text-[#848484] dark:border-[#3c3c3c]">
-                    <span><kbd>↑ ↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span>
-                    <span className="ml-auto">Chat messages on this server</span>
+                    <span><Tr k="layout.navigate" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.open" tags={{ kbd: <kbd /> }} /></span><span><Tr k="layout.escClose" tags={{ kbd: <kbd /> }} /></span>
+                    <span className="ml-auto">{tr('layout.chatMessagesOnThisServer')}</span>
                 </div>
             </div>
         </Dialog>

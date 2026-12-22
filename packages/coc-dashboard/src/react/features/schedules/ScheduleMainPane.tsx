@@ -20,9 +20,10 @@ import { ScheduleDetail } from './ScheduleDetail';
 import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
+import { tr } from '../../../i18n';
 
 /** Confirm text shown when navigating away from a form with unsaved edits. */
-const DISCARD_CONFIRM = 'Discard changes? Your unsaved edits will be lost.';
+const DISCARD_CONFIRM = tr('schedules.discardChangesYourUnsavedEditsWill');
 
 /**
  * Parsed schedule main-pane route:
@@ -172,8 +173,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
         const schedule = schedules.find(s => s.id === scheduleId);
         const slug = scheduleId.replace(/^repo:/, '');
         const message = schedule?.source === 'repo'
-            ? `This will permanently delete .github/schedules/${slug}.yaml. This cannot be undone. Continue?`
-            : 'Delete this schedule?';
+            ? tr('schedules.thisWillPermanentlyDeleteGithubSchedules', { slug })
+            : tr('schedules.deleteThisSchedule');
         if (!confirm(message)) return;
         await schedulesApi(client).delete(workspaceId, scheduleId);
         fetchSchedules();
@@ -225,7 +226,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                 data-testid="schedule-main-pane"
                 data-schedule-pane-mode="new"
             >
-                <ScheduleMainPaneHeader title="New schedule" onClose={closeToSlide} />
+                <ScheduleMainPaneHeader title={tr('schedules.newSchedule')} onClose={closeToSlide} />
                 <div className="px-4 py-3 max-w-3xl w-full">
                     <ScheduleForm
                         workspaceId={workspaceId}
@@ -260,7 +261,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
             data-testid="schedule-main-pane"
             data-schedule-pane-mode="detail"
         >
-            <ScheduleMainPaneHeader title="Schedule" onClose={closeToSlide} />
+            <ScheduleMainPaneHeader title={tr('schedules.schedule')} onClose={closeToSlide} />
             <div className="max-w-3xl w-full">
                 {commitReminderId != null && commitReminderId === selectedId && (
                     <div
@@ -268,13 +269,13 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         data-testid="schedule-main-pane-commit-reminder"
                     >
                         <span className="flex-1">
-                            Schedule saved to <code className="font-mono">.github/schedules/</code> — commit to share with your team.
+                            {tr('schedules.scheduleSavedTo')}{' '}<code className="font-mono">{tr('schedules.githubSchedules')}</code>{' '}{tr('schedules.commitToShareWithYourTeam')}
                         </span>
                         <button
                             type="button"
                             className="text-teal-500 hover:text-teal-700 dark:hover:text-teal-200 font-bold leading-none flex-shrink-0"
                             onClick={() => setCommitReminderId(null)}
-                            aria-label="Dismiss reminder"
+                            aria-label={tr('schedules.dismissReminder')}
                             data-testid="schedule-main-pane-commit-reminder-dismiss"
                         >
                             ×
@@ -299,18 +300,18 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                     />
                 ) : !loaded ? (
                     <div className="p-6 text-sm text-[#656d76] dark:text-[#848484]" data-testid="schedule-main-pane-loading">
-                        Loading schedule…
+                        {tr('schedules.loadingSchedule')}
                     </div>
                 ) : (
                     <div className="p-6 text-sm text-[#656d76] dark:text-[#848484]" data-testid="schedule-main-pane-not-found">
-                        Schedule not found.{' '}
+                        {tr('schedules.scheduleNotFound')}{' '}
                         <button
                             type="button"
                             className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                             onClick={closeToSlide}
                             data-testid="schedule-main-pane-back"
                         >
-                            Back to schedules
+                            {tr('schedules.backToSchedules')}
                         </button>
                     </div>
                 )}
@@ -328,7 +329,7 @@ function ScheduleMainPaneHeader({ title, onClose }: { title: string; onClose: ()
                 onClick={onClose}
                 data-testid="schedule-main-pane-close"
             >
-                ← Schedules
+                {tr('schedules.schedules')}
             </button>
             <span className="text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] truncate">{title}</span>
         </div>
