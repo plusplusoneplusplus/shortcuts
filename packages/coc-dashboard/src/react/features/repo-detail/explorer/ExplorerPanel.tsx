@@ -1,8 +1,7 @@
 import { useFileIdentityOpen } from '../../language-servers/useFileIdentityOpen';
 /**
- * ExplorerPanel — top-level panel for the Explorer sub-tab.
- * Left/right split: FileTree sidebar + preview pane.
- * On mobile, shows either the file tree OR the preview pane (not both).
+ * ExplorerPanel — top-level panel for the Explorer sub-tab. On mobile, shows either the file tree OR the preview pane
+ * (not both).
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo, useId, type Dispatch, type SetStateAction } from 'react';
@@ -57,33 +56,28 @@ import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymb
 /**
  * How much of the Explorer this mount renders.
  *
- * - `editor` — the whole thing: tree, resize handle, editor area and (behind
- *   `features.explorerEditorTabs`) its own tab strip. The Explorer sub-tab.
- * - `navigator` — tree only; every file open is handed to `onOpenFile` so the
- *   host's tab strip is the only place a file appears.
- * - `sidebar` — `navigator` minus the internal Files / Search switch and
- *   breadcrumb row, because the unified right panel owns both mode selection
- *   and breadcrumbs.
+ * - `editor` — the whole thing: tree, resize handle, editor area and (behind `features.explorerEditorTabs`) its own
+ *   tab strip. The Explorer sub-tab.
+ * - `navigator` — tree only; every file open is handed to `onOpenFile` so the host's tab strip is the only place a
+ *   file appears.
+ * - `sidebar` — `navigator` minus the internal Files / Search switch and breadcrumb row, because the unified right
+ *   panel owns both mode selection and breadcrumbs.
  */
 export type ExplorerPanelMode = 'editor' | 'navigator' | 'sidebar';
 
 export interface ExplorerPanelProps {
     workspaceId: string;
     /**
-     * Concrete clone identity for live file/language operations and Explorer
-     * state. Local owners pass null so their existing workspace-scoped keys stay
-     * unchanged.
+     * Concrete clone identity for live file/language operations and Explorer state. Local owners pass null so their
+     * existing workspace-scoped keys stay unchanged.
      */
     routingRef?: string | null;
     /**
-     * Whether this mount owns the global `#repos/:id/explorer/:path` route.
-     * Selecting a file writes that hash, which the router reads as "switch to
-     * workspace :id and show its Explorer sub-tab" — correct for the Explorer
-     * sub-tab itself, but wrong for a mount whose workspace is not the one the
-     * app is showing. A repo group's dock points at a MEMBER repo, so the write
-     * would navigate the user out of the group entirely; such a mount passes
-     * `false` and keeps its selection purely local (it still persists through
-     * explorerStateStore). Defaults to `true`.
+     * Whether this mount owns the global `#repos/:id/explorer/:path` route. Selecting a file writes that hash, which
+     * the router reads as "switch to workspace :id and show its Explorer sub-tab" — correct for the Explorer sub-tab
+     * itself, but wrong for a mount whose workspace is not the one the app is showing. A repo group's dock points at
+     * a MEMBER repo, so the write would navigate the user out of the group entirely; such a mount passes `false` and
+     * keeps its selection purely local (it still persists through explorerStateStore). Defaults to `true`.
      */
     deepLink?: boolean;
     /**
@@ -92,38 +86,32 @@ export interface ExplorerPanelProps {
      */
     onRouteWrite?: (hash: string) => void;
     /**
-     * Where a file open goes in `navigator` and `sidebar` mode: this Explorer
-     * owns no editor there, so every open is handed to this callback and the
-     * host's tab strip is the only place a file appears. An `editor` mount
-     * shows the file itself and leaves this unset.
+     * Where a file open goes in `navigator` and `sidebar` mode: this Explorer owns no editor there, so every open is
+     * handed to this callback and the host's tab strip is the only place a file appears.
      */
     onOpenFile?: (
         file: { path: string; name: string; line?: number; column?: number; symbolCandidate?: true },
         options: { preview: boolean },
     ) => void;
     /**
-     * Which parts of the Explorer to render. Every mount states it: `sidebar`
-     * and `navigator` both hand their opens to the host and differ only in
-     * whether the breadcrumb row is this panel's or the host's, so nothing
-     * about `onOpenFile` can tell them apart.
+     * Which parts of the Explorer to render. Every mount states it: `sidebar` and `navigator` both hand their opens
+     * to the host and differ only in whether the breadcrumb row is this panel's or the host's, so nothing about
+     * `onOpenFile` can tell them apart.
      */
     mode: ExplorerPanelMode;
     /**
-     * The file the *host* is currently showing, for a tree that follows the
-     * host's active tab (the unified right panel's column). Three values:
+     * The file the *host* is currently showing, for a tree that follows the host's active tab (the unified right
+     * panel's column). Three values:
      *
-     *  - a repo-relative path — highlight it, expand its ancestors (lazy-loading
-     *    each level) and centre its row;
-     *  - `null` — the host has a file open that has no row in this tree (another
-     *    clone, or a `__trusted__:` absolute path): drop the highlight and leave
-     *    the scroll position alone;
+     *  - a repo-relative path — highlight it, expand its ancestors (lazy-loading each level) and centre its row;
+     *  - `null` — the host has a file open that has no row in this tree (another clone, or a `__trusted__:` absolute
+     *    path): drop the highlight and leave the scroll position alone;
      *  - omitted — this host does not track; the tree keeps whatever it shows.
      */
     activeFilePath?: string | null;
     /**
-     * An explicit "Reveal in Explorer" from the host. Unlike `activeFilePath`,
-     * which only reveals when the tracked path changes, every new `nonce`
-     * reveals and selects `path` again — even if it is already tracked.
+     * An explicit "Reveal in Explorer" from the host. Unlike `activeFilePath`, which only reveals when the tracked
+     * path changes, every new `nonce` reveals and selects `path` again — even if it is already tracked.
      */
     revealRequest?: { path: string; nonce: number; directory?: boolean };
 }
@@ -138,10 +126,7 @@ export function seedFromEntries(entries: TreeEntry[], map: Map<string, TreeEntry
     }
 }
 
-/**
- * Returns every ancestor directory prefix of a repo-relative file path.
- * E.g. "src/components/Button/index.ts" → ["src", "src/components", "src/components/Button"]
- */
+/** Returns every ancestor directory prefix of a repo-relative file path. */
 export function getAncestorPaths(filePath: string): string[] {
     const parts = filePath.split('/').filter(Boolean);
     const ancestors: string[] = [];
@@ -152,9 +137,8 @@ export function getAncestorPaths(filePath: string): string[] {
 }
 
 /**
- * For each path in `paths`, resolves ancestor directories not already in `childrenMap`,
- * fetches their tree data in parallel, then merges into `childrenMap` in a single update.
- * Returns the full set of ancestor directory paths across all input paths.
+ * For each path in `paths`, resolves ancestor directories not already in `childrenMap`, fetches their tree data in
+ * parallel, then merges into `childrenMap` in a single update.
  */
 export async function mergeServerResultsIntoChildrenMap(
     paths: string[],
@@ -196,11 +180,10 @@ export async function mergeServerResultsIntoChildrenMap(
 }
 
 /**
- * True when a tree request failed because the directory no longer exists.
- * The tree route answers a missing path with HTTP 404 ("Path not found: … does
- * not exist"), which the CoC client surfaces as a `CocApiError` carrying
- * `status`. Anything not recognisable as not-found is treated as a transient
- * failure by the caller, so this check stays deliberately narrow.
+ * True when a tree request failed because the directory no longer exists. The tree route answers a missing path with
+ * HTTP 404 ("Path not found: … does not exist"), which the CoC client surfaces as a `CocApiError` carrying `status`.
+ * Anything not recognisable as not-found is treated as a transient failure by the caller, so this check stays
+ * deliberately narrow.
  */
 export function isMissingDirError(err: unknown): boolean {
     if (!err || typeof err !== 'object') return false;
@@ -218,12 +201,8 @@ function errorMessage(reason: unknown): string {
 }
 
 /**
- * Scroll offset that puts a row at the vertical middle of the tree's scroll
- * container, clamped to the scrollable range. Split out from the DOM so the
- * centring maths can be checked without laying out a real tree.
- *
- * `rowOffset` is the row's top measured against the container's *content* box
- * (i.e. already including the container's current scrollTop).
+ * Scroll offset that puts a row at the vertical middle of the tree's scroll container, clamped to the scrollable
+ * range. Split out from the DOM so the centring maths can be checked without laying out a real tree.
  */
 export function computeCenterScrollTop(
     rowOffset: number,
@@ -327,11 +306,7 @@ export function explorerDeleteProtection(path: string): string | undefined {
     return undefined;
 }
 
-/**
- * Below this measured panel width the Search view switches to its narrow layout.
- * The header toolbar shares the row with the Files / Search tabs, so its usable
- * width is substantially less than the full sidebar width.
- */
+/** Below this measured panel width the Search view switches to its narrow layout. */
 export const NARROW_SIDEBAR_WIDTH = 420;
 
 /** True when the Search view has to fold at the supplied measured width. */
@@ -369,17 +344,14 @@ export function ExplorerPanel({
     const sidebarRef = useRef<HTMLElement>(null);
     const { width: measuredSidebarWidth } = useContainerWidth(sidebarRef);
     const narrowSidebar = isNarrowSidebar(measuredSidebarWidth || sidebarWidth);
-    // The Search view's action strip is rendered by ContentSearchPanel (which
-    // owns the handlers) but lives in this header, so the panel is handed the
-    // element to portal into. State, not a ref, because the panel has to re-run
+    // The Search view's action strip is rendered by ContentSearchPanel (which owns the handlers) but lives in this
+    // header, so the panel is handed the element to portal into. State, not a ref, because the panel has to re-run
     // once the node exists.
     const [searchToolbarSlot, setSearchToolbarSlot] = useState<HTMLDivElement | null>(null);
 
-    // Fetched tree data — cached in-memory per workspace so a switch-back reuses
-    // already-loaded directory listings instead of re-fetching (AC-02). These
-    // survive the clone-owner remount because they live in explorerTreeCache,
-    // not in this component's React state. Cache is in-memory only; a page reload
-    // starts empty and re-fetches.
+    // Fetched tree data — cached in-memory per workspace so a switch-back reuses already-loaded directory listings
+    // instead of re-fetching. These survive the clone-owner remount because they live in explorerTreeCache, not in
+    // this component's React state. Cache is in-memory only; a page reload starts empty and re-fetches.
     const [rootEntries, setRootEntries] = useExplorerRootEntries(ownerKey);
     const [childrenMap, setChildrenMap] = useExplorerChildrenMap(ownerKey);
     const [rootLoaded, setRootLoaded] = useExplorerRootLoaded(ownerKey);
@@ -396,10 +368,9 @@ export function ExplorerPanel({
     const [refreshing, setRefreshing] = useState(false);
     const refreshRunIdRef = useRef(0);
 
-    // Per-workspace persisted UI state (localStorage). Because ExplorerPanel is
-    // remounted on every clone-owner switch, these must survive
-    // outside React state so expanded folders + the open file are restored when
-    // the user switches back (and across a page reload). See explorerStateStore.
+    // Per-workspace persisted UI state (localStorage). Because ExplorerPanel is remounted on every clone-owner
+    // switch, these must survive outside React state so expanded folders + the open file are restored when the user
+    // switches back (and across a page reload).
     const [selectedPath, setSelectedPath] = useExplorerSelectedPath(ownerKey);
     const [expandedPaths, setExpandedPaths] = useExplorerExpandedPaths(ownerKey);
     const [previewFile, setPreviewFile] = useExplorerPreviewFile(ownerKey);
@@ -414,11 +385,8 @@ export function ExplorerPanel({
     // result set, and a stale one restored after a reload would be a lie.
     const [searchEditor, setSearchEditor] = useState<{ text: string; query: string } | null>(null);
 
-    // VS Code-style editor tabs (`features.explorerEditorTabs`, on by default).
-    // With the flag off nothing below runs: every open still writes the single
-    // `previewFile`/`searchEditor` pair above. With it on the same opens go
-    // through the persisted per-workspace tab session and the editor area
-    // renders one buffer per tab, each owning its own loading/error/dirty state.
+    // VS Code-style editor tabs (`features.explorerEditorTabs`, on by default). With the flag off nothing below runs:
+    // every open still writes the single `previewFile`/`searchEditor` pair above.
     const tabsEnabled = useExplorerEditorTabsEnabled();
     const tabs = useExplorerTabs(ownerKey);
     const fileIdentity = useFileIdentityOpen(JSON.stringify([ownerKey, routingRef]));
@@ -428,25 +396,21 @@ export function ExplorerPanel({
     // that listener depend on (and re-register on) every tab change.
     const tabsRef = useRef(tabsState);
     tabsRef.current = tabsState;
-    // The in-progress Ctrl+Tab walk: the MRU order as it was when the user
-    // first pressed Tab, plus the step currently highlighted. Null when no
-    // walk is running.
+    // The in-progress Ctrl+Tab walk: the MRU order as it was when the user first pressed Tab, plus the step currently
+    // highlighted. Null when no walk is running.
     const tabWalkRef = useRef<{ mru: readonly string[]; at: string | null } | null>(null);
-    // The Explorer's root element, used to tell whether this panel owns the
-    // keyboard before it claims Ctrl/Cmd+W.
+    // The Explorer's root element, used to tell whether this panel owns the keyboard before it claims Ctrl/Cmd+W.
     const rootRef = useRef<HTMLDivElement>(null);
     // Search-tab texts: in memory, shared by both mounts of this workspace, and
     // deliberately never persisted (see explorerStateStore).
     const [searchBuffers, setSearchBuffers] = useExplorerSearchBuffers(ownerKey);
     const [dirtyTabIds, setDirtyTabIds] = useState<ReadonlySet<string>>(NO_TAB_IDS);
-    // Mobile only: the Files back action hides the editor without closing the
-    // active tab, so a trip back to the tree keeps the whole tab set (AC-06).
+    // Mobile only: the Files back action hides the editor without closing the active tab, so a trip back to the tree
+    // keeps the whole tab set.
     const [mobileTreeVisible, setMobileTreeVisible] = useState(false);
 
-    // Report the preview editor's unsaved-edits state into the per-workspace dirty
-    // store so the workspace-switch guard (nav hooks) can prompt before discarding
-    // it (AC-03). A stable per-mount id keeps sibling mounts (RepoDetail tab +
-    // dock) independent; the flag is cleared when this panel unmounts.
+    // Report the preview editor's unsaved-edits state into the per-workspace dirty store so the workspace-switch
+    // guard (nav hooks) can prompt before discarding it.
     const dirtyInstanceId = useId();
     const reportPreviewDirty = useCallback((isDirty: boolean) => {
         setExplorerInstanceDirty(ownerKey, dirtyInstanceId, isDirty);
@@ -456,16 +420,15 @@ export function ExplorerPanel({
         [ownerKey, dirtyInstanceId],
     );
 
-    // With tabs on, dirtiness is per buffer, so the guard sees the aggregate:
-    // this mount is dirty while ANY of its tabs has unsaved edits (AC-02).
+    // With tabs on, dirtiness is per buffer, so the guard sees the aggregate: this mount is dirty while ANY of its
+    // tabs has unsaved edits.
     const dirtyHandlers = useRef(new Map<string, (isDirty: boolean) => void>());
     const dirtyHandlerFor = useCallback((tabId: string) => {
         const cached = dirtyHandlers.current.get(tabId);
         if (cached) return cached;
         const handler = (isDirty: boolean) => {
-            // "An edit promotes a preview tab before it becomes dirty": the pin
-            // is applied with the same event that reports the first edit, so a
-            // tab is never both replaceable and unsaved.
+            // "An edit promotes a preview tab before it becomes dirty": the pin is applied with the same event that
+            // reports the first edit, so a tab is never both replaceable and unsaved.
             if (isDirty) pinTabById(tabId);
             setDirtyTabIds(prev => {
                 if (prev.has(tabId) === isDirty) return prev;
@@ -483,9 +446,8 @@ export function ExplorerPanel({
         setExplorerInstanceDirty(ownerKey, dirtyInstanceId, dirtyTabIds.size > 0);
     }, [tabsEnabled, dirtyTabIds, ownerKey, dirtyInstanceId]);
 
-    // Per-tab load/error, so the strip can show a spinner or a warning for a
-    // buffer the user is not looking at (AC-05/AC-06). Like the dirty handlers,
-    // the callbacks are memoized per tab id so a buffer never re-registers.
+    // Per-tab load/error, so the strip can show a spinner or a warning for a buffer the user is not looking at. Like
+    // the dirty handlers, the callbacks are memoized per tab id so a buffer never re-registers.
     const [loadingTabIds, setLoadingTabIds] = useState<ReadonlySet<string>>(NO_TAB_IDS);
     const [errorTabIds, setErrorTabIds] = useState<ReadonlySet<string>>(NO_TAB_IDS);
     const statusHandlers = useRef(new Map<string, (status: PreviewStatus) => void>());
@@ -507,16 +469,14 @@ export function ExplorerPanel({
         return handler;
     }, []);
 
-    // The freshest dirty set, read by the close path (which must stay
-    // referentially stable so the strip rows and the keyboard listener do not
-    // re-create on every edit).
+    // The freshest dirty set, read by the close path (which must stay referentially stable so the strip rows and the
+    // keyboard listener do not re-create on every edit).
     const dirtyTabIdsRef = useRef(dirtyTabIds);
     dirtyTabIdsRef.current = dirtyTabIds;
 
-    // Each editable buffer registers a save function here, so a close prompt can
-    // write the file without the user visiting the tab first (AC-04). Read-only
-    // and trusted buffers register nothing, which is what makes it impossible for
-    // a close to attempt a write on them.
+    // Each editable buffer registers a save function here, so a close prompt can write the file without the user
+    // visiting the tab first. Read-only and trusted buffers register nothing, which is what makes it impossible for a
+    // close to attempt a write on them.
     const saveHandlers = useRef(new Map<string, () => Promise<boolean>>());
     const saveRegistrars = useRef(new Map<string, (save: (() => Promise<boolean>) | null) => void>());
     const saveRegistrarFor = useCallback((tabId: string) => {
@@ -530,18 +490,16 @@ export function ExplorerPanel({
         return registrar;
     }, []);
 
-    // The close that is waiting on the Save / Don't Save / Cancel prompt: the
-    // whole batch the user asked to close, plus the subset that is dirty and
-    // writable. Null while no prompt is up.
+    // The close that is waiting on the Save / Don't Save / Cancel prompt: the whole batch the user asked to close,
+    // plus the subset that is dirty and writable. Null while no prompt is up.
     const [pendingClose, setPendingClose] = useState<{ ids: readonly string[]; dirtyIds: readonly string[] } | null>(null);
     const pendingCloseRef = useRef(pendingClose);
     pendingCloseRef.current = pendingClose;
     const [closeSaving, setCloseSaving] = useState(false);
     const [closeError, setCloseError] = useState<string | null>(null);
 
-    // A reload/navigation cannot prompt per tab, and dirty buffers are
-    // deliberately never persisted, so warn while any tab holds unsaved edits
-    // (AC-02).
+    // A reload/navigation cannot prompt per tab, and dirty buffers are deliberately never persisted, so warn while
+    // any tab holds unsaved edits.
     useEffect(() => {
         if (!tabsEnabled || dirtyTabIds.size === 0) return;
         const handler = (event: BeforeUnloadEvent) => {
@@ -552,11 +510,7 @@ export function ExplorerPanel({
         return () => window.removeEventListener('beforeunload', handler);
     }, [tabsEnabled, dirtyTabIds]);
 
-    /**
-     * The file the editor area is showing, for "Reveal open file". With tabs on
-     * that is the active tab (search tabs have no row to reveal); with tabs off
-     * it is the single preview file.
-     */
+    /** The file the editor area is showing, for "Reveal open file". */
     const openFilePath = tabsEnabled
         ? (tabs.active?.kind === 'file' ? tabs.active.path : null)
         : previewFile?.path ?? null;
@@ -571,21 +525,18 @@ export function ExplorerPanel({
     // Bumped by "Find in Folder" to move focus into the Search panel's query box.
     const [searchFocusToken, setSearchFocusToken] = useState(0);
 
-    // Search state
     const [searchInput, setSearchInput] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
     const debounceRef = useRef<ReturnType<typeof setTimeout>>();
     const searchInputRef = useRef<HTMLInputElement>(null);
     const preFilterExpandedRef = useRef<Set<string> | null>(null);
 
-    // Server search state
     const [serverSearchLoading, setServerSearchLoading] = useState(false);
     const [trustedSearch, setTrustedSearch] = useState<{ query: string; owner: string } | null>(null);
     const serverSearchTimerRef = useRef<ReturnType<typeof setTimeout>>();
     const hideUnfetchedDirs = !!searchQuery && !serverSearchLoading && searchInput === searchQuery
         && trustedSearch?.query === searchQuery && trustedSearch.owner === ownerKey;
 
-    // Context menu state
     const [contextMenu, setContextMenu] = useState<{
         position: { x: number; y: number };
         entry: TreeEntry;
@@ -661,7 +612,6 @@ export function ExplorerPanel({
         }
     };
 
-    // Quick Open state (Ctrl+P)
     const [quickOpenVisible, setQuickOpenVisible] = useState(false);
     /** Which question the palette opens on: Ctrl+P files, Ctrl+, symbols. */
     const [paletteMode, setPaletteMode] = useState<PaletteMode>('files');
@@ -669,15 +619,13 @@ export function ExplorerPanel({
     // Exact Open state (Ctrl+O)
     const [exactOpenVisible, setExactOpenVisible] = useState(false);
 
-    // Reveal Open File: the handler expands ancestors, then hands the path that
-    // should end up centred to the effect below. Centring has to wait for the
-    // newly expanded rows to commit, so it cannot happen inside the handler.
+    // Reveal Open File: the handler expands ancestors, then hands the path that should end up centred to the effect
+    // below. Centring has to wait for the newly expanded rows to commit, so it cannot happen inside the handler.
     const [revealTarget, setRevealTarget] = useState<string | null>(null);
     const treeScrollRef = useRef<HTMLDivElement>(null);
 
-    // Fetch root entries on mount — but skip it when the root listing is already
-    // cached in-memory for this workspace (AC-02): a switch-back reuses the cache
-    // instead of issuing a new tree-listing request.
+    // Fetch root entries on mount — but skip it when the root listing is already cached in-memory for this workspace:
+    // a switch-back reuses the cache instead of issuing a new tree-listing request.
     useEffect(() => {
         if (rootLoaded) {
             setLoading(false);
@@ -706,11 +654,10 @@ export function ExplorerPanel({
         return () => { cancelled = true; };
     }, [workspaceId, routingRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Deep-link: read hash on mount to restore selected path and open file preview.
-    // An explicit hash deep-link for THIS workspace wins over the persisted state
-    // (per the feature decision). The owner-key guard ensures a same-id clone
-    // stale hash left over from another workspace does not clobber this
-    // workspace's restored state — each workspace's explorer stays independent.
+    // Deep-link: read hash on mount to restore selected path and open file preview. An explicit hash deep-link for
+    // THIS workspace wins over the persisted state (per the feature decision). The owner-key guard ensures a same-id
+    // clone stale hash left over from another workspace does not clobber this workspace's restored state — each
+    // workspace's explorer stays independent.
     useEffect(() => {
         const hash = location.hash.replace(/^#/, '');
         const parts = hash.split('/');
@@ -732,18 +679,16 @@ export function ExplorerPanel({
     }, [ownerKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
-     * Show a file in the editor area. With tabs on this opens — or re-activates,
-     * never duplicates — a tab, where `preview` decides whether it takes the
-     * single replaceable slot; with tabs off it replaces the one preview file,
+     * Show a file in the editor area. With tabs on this opens — or re-activates, never duplicates — a tab, where
+     * `preview` decides whether it takes the single replaceable slot; with tabs off it replaces the one preview file,
      * exactly as the Explorer has always done.
      */
     const openFileInEditor = useCallback((
         file: { path: string; name: string; line?: number; column?: number; symbolCandidate?: true },
         options: { preview: boolean },
     ) => {
-        // Navigator mode hands the open to the host and keeps no buffer of its
-        // own — neither a tab nor the preview file — so the host's tab strip is
-        // the only place this file appears.
+        // Navigator mode hands the open to the host and keeps no buffer of its own — neither a tab nor the preview
+        // file — so the host's tab strip is the only place this file appears.
         if (onOpenFile) {
             onOpenFile(file, options);
             return;
@@ -763,10 +708,9 @@ export function ExplorerPanel({
     }, [onOpenFile, tabsEnabled, openFileTab, setPreviewFile, workspaceId, routingRef, fileIdentity.open]);
 
     /**
-     * A language-server jump into another file. It goes through the same opener
-     * a double click uses, so the target lands in THIS surface's strip — pinned,
-     * because a navigation is a deliberate move and must not be evicted from the
-     * preview slot by the next tree click.
+     * A language-server jump into another file. It goes through the same opener a double click uses, so the target
+     * lands in THIS surface's strip — pinned, because a navigation is a deliberate move and must not be evicted from
+     * the preview slot by the next tree click.
      */
     const navigateToFile = useCallback((target: {
         path: string; name: string; line: number; column: number; symbolCandidate?: true;
@@ -775,11 +719,9 @@ export function ExplorerPanel({
     }, [openFileInEditor]);
 
     /**
-     * A language-server jump into a file outside every workspace — a
-     * standard-library header, a dependency source. It opens read-only, keyed
-     * by the capability the owning host issued rather than by a path, so there
-     * is nothing here the file tree or the file API could act on. With tabs off
-     * it takes over the single preview slot, the same way a file open does.
+     * A language-server jump into a file outside every workspace — a standard-library header, a dependency source. It
+     * opens read-only, keyed by the capability the owning host issued rather than by a path, so there is nothing here
+     * the file tree or the file API could act on.
      */
     const navigateToExternal = useCallback((source: {
         resourceId: string; name: string; line: number; column: number;
@@ -797,14 +739,12 @@ export function ExplorerPanel({
         if (ids.length === 0) return;
         if (ids.length === 1) closeTabById(ids[0]);
         else closeTabsByIds(ids);
-        // The registrars stay keyed by tab id (a reopened tab gets the same one,
-        // so a late unmount cannot unregister a fresh buffer); only the live save
-        // functions are dropped.
+        // The registrars stay keyed by tab id (a reopened tab gets the same one, so a late unmount cannot unregister
+        // a fresh buffer); only the live save functions are dropped.
         for (const id of ids) saveHandlers.current.delete(id);
-        // A closed buffer is gone, so it can no longer be dirty, loading or
-        // errored. Drop the flags here rather than waiting for each PreviewPane's
-        // unmount cleanup, so the aggregate the switch/unload guards read is
-        // correct in the same commit as the close.
+        // A closed buffer is gone, so it can no longer be dirty, loading or errored. Drop the flags here rather than
+        // waiting for each PreviewPane's unmount cleanup, so the aggregate the switch/unload guards read is correct
+        // in the same commit as the close.
         const drop = (prev: ReadonlySet<string>) => {
             if (!ids.some(id => prev.has(id))) return prev;
             const next = new Set(prev);
@@ -823,9 +763,8 @@ export function ExplorerPanel({
     }, [closeTabById, closeTabsByIds, setSearchBuffers]);
 
     /**
-     * Which of these tabs would lose unsaved work if they closed now. Only file
-     * buffers qualify; trusted files and search-result tabs cannot become dirty,
-     * so they never enter this set (AC-04).
+     * Which of these tabs would lose unsaved work if they closed now. Only file buffers qualify; trusted files and
+     * search-result tabs cannot become dirty, so they never enter this set.
      */
     const dirtyClosableIds = useCallback((ids: readonly string[]) => ids.filter(id => {
         if (!dirtyTabIdsRef.current.has(id)) return false;
@@ -834,9 +773,8 @@ export function ExplorerPanel({
     }), []);
 
     /**
-     * Ask to close one or more tabs. Clean tabs go immediately; a batch holding
-     * unsaved edits raises the Save / Don't Save / Cancel prompt first (AC-04),
-     * so every close path — the close button, middle click, Ctrl/Cmd+W and each
+     * Ask to close one or more tabs. Clean tabs go immediately; a batch holding unsaved edits raises the Save / Don't
+     * Save / Cancel prompt first, so every close path — the close button, middle click, Ctrl/Cmd+W and each
      * context-menu action — inherits the same guard.
      */
     const requestCloseTabs = useCallback((ids: readonly string[]) => {
@@ -868,9 +806,8 @@ export function ExplorerPanel({
     }, [closeTabsNow]);
 
     /**
-     * Save: write every dirty file in the batch, then close. A file whose write
-     * fails stays open and dirty and the prompt stays up carrying the error, so
-     * a partly-failed batch is never reported as a successful close (AC-04).
+     * Save: write every dirty file in the batch, then close. A file whose write fails stays open and dirty and the
+     * prompt stays up carrying the error, so a partly-failed batch is never reported as a successful close.
      */
     const handleSaveAndClose = useCallback(async () => {
         const pending = pendingCloseRef.current;
@@ -947,34 +884,29 @@ export function ExplorerPanel({
     }, [openFileInEditor]);
 
     /**
-     * Open a content-search hit: show the file in the preview pane scrolled to
-     * the matching line, and move the tree selection to it so switching back to
-     * the tree lands on the same file.
+     * Open a content-search hit: show the file in the preview pane scrolled to the matching line, and move the tree
+     * selection to it so switching back to the tree lands on the same file.
      */
     const handleOpenMatch = useCallback((filePath: string, line: number) => {
         const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath;
         setSelectedPath(filePath);
-        // Opening a hit is a request to see the file, so the search buffer that
-        // was covering the preview pane steps aside. With tabs on there is
-        // nothing to step aside: the hit gets its own preview tab beside the
-        // search buffer's.
+        // Opening a hit is a request to see the file, so the search buffer that was covering the preview pane steps
+        // aside.
         if (!tabsEnabled) setSearchEditor(null);
         openFileInEditor({ path: filePath, name, line }, { preview: true });
     }, [tabsEnabled, openFileInEditor]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
-     * "Open in Editor": park the rendered result set in the preview pane as a
-     * read-only buffer. It sits *over* the preview rather than replacing it, so
-     * closing the buffer returns to the file that was open.
+     * "Open in Editor": park the rendered result set in the preview pane as a read-only buffer. It sits *over* the
+     * preview rather than replacing it, so closing the buffer returns to the file that was open.
      */
     const handleOpenSearchInEditor = useCallback((text: string, query: string) => {
         if (!tabsEnabled) {
             setSearchEditor({ text, query });
             return;
         }
-        // With tabs on the buffer is a read-only tab of its own, so it coexists
-        // with the open files instead of covering them. The text is written
-        // before the tab so the panel never renders an empty buffer.
+        // With tabs on the buffer is a read-only tab of its own, so it coexists with the open files instead of
+        // covering them. The text is written before the tab so the panel never renders an empty buffer.
         const id = searchTabId(query);
         setSearchBuffers(prev => new Map(prev).set(id, text));
         setMobileTreeVisible(false);
@@ -982,9 +914,8 @@ export function ExplorerPanel({
     }, [tabsEnabled, setSearchBuffers, openSearchTab]);
 
     /**
-     * A symbol picked in the palette. It goes through the same opener a
-     * language-server jump uses, so the target lands pinned at `line:col`
-     * rather than in the preview slot a tree click would take.
+     * A symbol picked in the palette. It goes through the same opener a language-server jump uses, so the target
+     * lands pinned at `line:col` rather than in the preview slot a tree click would take.
      */
     const handleSymbolSelect = useCallback((result: WorkspaceSymbolResult) => {
         setSelectedPath(result.path);
@@ -1032,10 +963,9 @@ export function ExplorerPanel({
     }, []);
 
     /**
-     * VS Code's "Find in Folder": switch to the Search view and express the
-     * scope as an *include* glob rather than a hidden request field, so it is
-     * visible and the user can edit or clear it. Replaces the include box
-     * outright — two folder scopes at once is never what the click meant.
+     * VS Code's "Find in Folder": switch to the Search view and express the scope as an *include* glob rather than a
+     * hidden request field, so it is visible and the user can edit or clear it. Replaces the include box outright —
+     * two folder scopes at once is never what the click meant.
      */
     const handleFindInFolder = useCallback((dirPath: string) => {
         setContentFilters(prev => ({ ...prev, include: `${dirPath}/**` }));
@@ -1060,9 +990,8 @@ export function ExplorerPanel({
                 onClick: () => handleFindInFolder(entry.path),
             });
         } else {
-            // "Open" is the permanent-open affordance a keyboard user reaches
-            // for: Enter on a tree row previews, and the context menu (Menu key
-            // or Shift+F10) is how that preview is made to stay (AC-04).
+            // "Open" is the permanent-open affordance a keyboard user reaches for: Enter on a tree row previews, and
+            // the context menu (Menu key or Shift+F10) is how that preview is made to stay.
             items.push({
                 label: 'Open',
                 icon: '📄',
@@ -1131,14 +1060,10 @@ export function ExplorerPanel({
     }, []);
 
     /**
-     * Reveal Open File — expand every ancestor of the file in the preview pane and
-     * centre its row. The tree is lazy-loaded, so each ancestor whose children are
-     * not cached yet is fetched here and merged through `handleChildrenLoaded`,
-     * which both keeps the shared cache authoritative and stops TreeNode from
-     * re-fetching the same directory as it renders.
-     *
-     * Distinct from `explorerApi.reveal`, which reveals a path in the OS file
-     * manager; this is purely client-side tree navigation.
+     * Reveal Open File — expand every ancestor of the file in the preview pane and centre its row. The tree is
+     * lazy-loaded, so each ancestor whose children are not cached yet is fetched here and merged through
+     * `handleChildrenLoaded`, which both keeps the shared cache authoritative and stops TreeNode from re-fetching the
+     * same directory as it renders.
      */
     const revealPath = useCallback(async (target: string | null, options?: { silent?: boolean; directory?: boolean }) => {
         // A trusted absolute path is outside the repo tree — it has no row to reveal.
@@ -1191,14 +1116,11 @@ export function ExplorerPanel({
     }, [revealPath, openFilePath]);
 
     /**
-     * Track the host's active file (AC-06). `activeFilePath` is a tri-state: a
-     * path to reveal, `null` for "the host has a file open that this tree cannot
-     * show" (a different clone, a trusted absolute path) which clears the
-     * highlight without moving the scroll, and `undefined` for "not tracking" —
-     * a terminal/canvas/note/diff tab leaves the last file highlighted where it
-     * is. Guarded on the *value* changing rather than on the render, so the tree
-     * only re-centres when the host's active file actually moves and an ordinary
-     * scroll or expansion is never yanked back.
+     * Track the host's active file. `activeFilePath` is a tri-state: a path to reveal, `null` for "the host has a
+     * file open that this tree cannot show" (a different clone, a trusted absolute path) which clears the highlight
+     * without moving the scroll, and `undefined` for "not tracking" — a terminal/canvas/note/diff tab leaves the last
+     * file highlighted where it is. Guarded on the *value* changing rather than on the render, so the tree only
+     * re-centres when the host's active file actually moves and an ordinary scroll or expansion is never yanked back.
      */
     const trackedFileRef = useRef<string | undefined>(undefined);
     useEffect(() => {
@@ -1248,11 +1170,10 @@ export function ExplorerPanel({
     }, [revealTarget]);
 
     /**
-     * Refresh re-fetches the root listing plus every currently expanded directory
-     * in parallel and swaps the results in atomically, so the open hierarchy,
-     * selection and preview survive (AC-01). Nothing is blanked up-front: the tree
-     * keeps rendering the previous data until fresh data for all of it has arrived,
-     * which also means no open folder falls back to a loading spinner.
+     * Refresh re-fetches the root listing plus every currently expanded directory in parallel and swaps the results
+     * in atomically, so the open hierarchy, selection and preview survive. Nothing is blanked up-front: the tree
+     * keeps rendering the previous data until fresh data for all of it has arrived, which also means no open folder
+     * falls back to a loading spinner.
      */
     const refreshTree = useCallback((quiet: boolean): Promise<void> => {
         const runId = ++refreshRunIdRef.current;
@@ -1275,9 +1196,8 @@ export function ExplorerPanel({
                 return;
             }
 
-            // A directory that vanished from disk is pruned silently (AC-02); any
-            // other failure aborts the whole swap so a transient error can never
-            // collapse the tree (AC-03).
+            // A directory that vanished from disk is pruned silently; any other failure aborts the whole swap so a
+            // transient error can never collapse the tree.
             const vanished: string[] = [];
             for (const [i, result] of childResults.entries()) {
                 if (result.status !== 'rejected') continue;
@@ -1330,10 +1250,7 @@ export function ExplorerPanel({
         setGitTick(tick => tick + 1);
     }, [refreshTree]);
 
-    /**
-     * Live update for named directories: re-read only those already loaded and
-     * merge them in. A full refresh started meanwhile supersedes this one.
-     */
+    /** Live update for named directories: re-read only those already loaded and merge them in. */
     const childrenMapRef = useRef(childrenMap);
     childrenMapRef.current = childrenMap;
     const refreshDirs = useCallback(async (dirs: string[]): Promise<void> => {
@@ -1500,10 +1417,9 @@ export function ExplorerPanel({
     }, [searchQuery, workspaceId, routingRef, ownerKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
-     * Announce this mount to the Ctrl+P router. Only the Explorer *sub-tab*
-     * registers: a navigator/sidebar mount is somebody else's column, and its
-     * host owns the shortcut on its behalf — registering it here is what used
-     * to stack two Quick Open dialogs on one keypress.
+     * Announce this mount to the Ctrl+P router. Only the Explorer *sub-tab* registers: a navigator/sidebar mount is
+     * somebody else's column, and its host owns the shortcut on its behalf — registering it here is what used to
+     * stack two Quick Open dialogs on one keypress.
      */
     useEffect(() => {
         if (navigatorMode) return;
@@ -1519,11 +1435,9 @@ export function ExplorerPanel({
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
             if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
-            // Quick Open / Exact Open. The unified right panel listens in the
-            // capture phase and stops the event when it wins the routing
-            // decision, so reaching this listener already means the Explorer
-            // sub-tab is the owner — no second check needed here. Navigator and
-            // sidebar mounts never take it at all.
+            // Quick Open / Exact Open. The unified right panel listens in the capture phase and stops the event when
+            // it wins the routing decision, so reaching this listener already means the Explorer sub-tab is the owner
+            // — no second check needed here. Navigator and sidebar mounts never take it at all.
             const shortcut = navigatorMode ? null : quickOpenShortcut(e);
             if (shortcut !== null) {
                 e.preventDefault();
@@ -1548,10 +1462,9 @@ export function ExplorerPanel({
         return () => document.removeEventListener('keydown', handler);
     }, [searchInput, onSearchClear, navigatorMode]);
 
-    // A search tab's text lives in memory only, so a page reload restores the
-    // tab with nothing behind it. Close those once, on mount, rather than
-    // showing an empty buffer. A second mount for the same workspace finds the
-    // text still in the shared store and closes nothing.
+    // A search tab's text lives in memory only, so a page reload restores the tab with nothing behind it. Close those
+    // once, on mount, rather than showing an empty buffer. A second mount for the same workspace finds the text still
+    // in the shared store and closes nothing.
     const prunedSearchTabsRef = useRef(false);
     useEffect(() => {
         if (!tabsEnabled || prunedSearchTabsRef.current) return;
@@ -1560,11 +1473,9 @@ export function ExplorerPanel({
         if (orphaned.length > 0) closeTabsByIds(orphaned);
     }, [tabsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Tab keyboard shortcuts (AC-03). Unlike '/' , Ctrl+P and Ctrl+O above,
-    // these are scoped: Ctrl/Cmd+W is a browser shortcut, so the Explorer may
-    // only take it while it actually owns the keyboard — focus inside this
-    // panel (the tree, the strip, a Monaco buffer). With focus anywhere else on
-    // the dashboard, or nowhere at all, the browser keeps its shortcut.
+    // Tab keyboard shortcuts. Unlike '/' , Ctrl+P and Ctrl+O above, these are scoped: Ctrl/Cmd+W is a browser
+    // shortcut, so the Explorer may only take it while it actually owns the keyboard — focus inside this panel (the
+    // tree, the strip, a Monaco buffer).
     useEffect(() => {
         if (!tabsEnabled) return;
 
@@ -1580,10 +1491,9 @@ export function ExplorerPanel({
             const { tabs: openTabs, activeId, mru } = tabsRef.current;
 
             if (e.key === 'Tab' && (e.ctrlKey || e.metaKey)) {
-                // A held Ctrl walks further down the list on every Tab. Each
-                // step is activated so the user sees where they are, which
-                // rewrites the MRU — so the walk steps through the list as it
-                // was when the walk began, and only a modifier release ends it.
+                // A held Ctrl walks further down the list on every Tab. Each step is activated so the user sees where
+                // they are, which rewrites the MRU — so the walk steps through the list as it was when the walk
+                // began, and only a modifier release ends it.
                 const walk = tabWalkRef.current ?? { mru, at: activeId };
                 const next = cycleTabsWithin(walk.mru, walk.at, e.shiftKey ? 'backward' : 'forward');
                 if (next === null) return;
@@ -1647,9 +1557,8 @@ export function ExplorerPanel({
         );
     }
 
-    // A failed mount fetch has nothing to show but the error. Once the root has
-    // loaded, an error (from Refresh) is shown as a banner above the tree instead,
-    // so a failed refresh never blanks the hierarchy (AC-03).
+    // A failed mount fetch has nothing to show but the error. Once the root has loaded, an error (from Refresh) is
+    // shown as a banner above the tree instead, so a failed refresh never blanks the hierarchy.
     if (error && !hasRootSnapshot) {
         return (
             <div className="p-4 text-sm text-[#d32f2f]" data-testid="explorer-error">
@@ -1680,9 +1589,8 @@ export function ExplorerPanel({
                 // column beside the host's tabs it needs a name of its own.
                 aria-label={sidebarMode ? 'File tree' : undefined}
             >
-                {/* The persisted sidebar width only means something beside an
-                    editor; in navigator mode the tree IS the panel and takes
-                    the host's full width. */}
+                {/* The persisted sidebar width only means something beside an editor; in navigator mode the tree IS
+                    the panel and takes the host's full width. */}
                 {!navigatorMode && (
                     <style>{`@media (min-width: 1024px) { [data-testid="explorer-sidebar"] { width: ${sidebarWidth}px !important; } }`}</style>
                 )}
@@ -1707,11 +1615,9 @@ export function ExplorerPanel({
                             ))}
                         </div>
                     )}
-                    {/* One header row, two strips: collapsing, revealing and
-                        refreshing the tree say nothing in Search, which fills the
-                        same corner with ContentSearchToolbar instead — rendered
-                        into this slot by ContentSearchPanel, which owns the
-                        handlers. */}
+                    {/* One header row, two strips: collapsing, revealing and refreshing the tree say nothing in
+                        Search, which fills the same corner with ContentSearchToolbar instead — rendered into this slot
+                        by ContentSearchPanel, which owns the handlers. */}
                     <div className="flex items-center gap-0.5">
                         {view === 'search' && (
                             <div
@@ -1783,9 +1689,8 @@ export function ExplorerPanel({
                     />
                 ) : (
                     <>
-                        {/* Sidebar mode: the host renders one breadcrumb row
-                            above the whole panel, so a second one inside the
-                            tree column would say the same thing twice. */}
+                        {/* Sidebar mode: the host renders one breadcrumb row above the whole panel, so a second one
+                            inside the tree column would say the same thing twice. */}
                         {!sidebarMode && (
                             <Breadcrumbs
                                 segments={breadcrumbSegments}
@@ -1814,9 +1719,8 @@ export function ExplorerPanel({
                             onSelect={handleSelect}
                             onToggle={handleToggle}
                             onFileOpen={handleFileOpen}
-                            // Pinning needs somewhere for a permanent tab to
-                            // live: this panel's own strip, or a host that
-                            // takes the opens (navigator/sidebar mode).
+                            // Pinning needs somewhere for a permanent tab to live: this panel's own strip, or a host
+                            // that takes the opens (navigator/sidebar mode).
                             onFilePin={tabsEnabled || onOpenFile ? handleFilePin : undefined}
                             onChildrenLoaded={handleChildrenLoaded}
                             onContextMenu={handleTreeContextMenu}
@@ -1830,9 +1734,8 @@ export function ExplorerPanel({
                 )}
             </aside>
 
-            {/* The resize handle and the editor area belong to the editor:
-                in navigator mode the host renders the file, so neither is
-                mounted here (no second tab strip, no duplicate buffer). */}
+            {/* The resize handle and the editor area belong to the editor: in navigator mode the host renders the
+                file, so neither is mounted here (no second tab strip, no duplicate buffer). */}
             {!navigatorMode && (<>
             {/* Resize handle — desktop only */}
             <div
@@ -1854,7 +1757,7 @@ export function ExplorerPanel({
             >
                 {tabsEnabled ? (
                     <div className="flex flex-col w-full h-full" data-testid="explorer-tabbed-editor">
-                        {/* Mobile back bar — leaves every tab open (AC-06). */}
+                        {/* Mobile back bar — leaves every tab open. */}
                         {isMobile && (
                             <div
                                 className="flex items-center gap-2 h-10 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0"
@@ -1894,9 +1797,8 @@ export function ExplorerPanel({
                                     <p className="text-[#848484] text-sm">Click a file to preview</p>
                                 </div>
                             ) : tabsState.tabs.map(tab => {
-                                // Every tab stays mounted: its buffer owns its own
-                                // loading, error, content, dirty and editor state, so
-                                // switching tabs cannot reset another one (AC-05).
+                                // Every tab stays mounted: its buffer owns its own loading, error, content, dirty and
+                                // editor state, so switching tabs cannot reset another one.
                                 const isActive = tab.id === tabsState.activeId;
                                 const searchText = tab.kind === 'search' ? searchBuffers.get(tab.id) : undefined;
                                 return (

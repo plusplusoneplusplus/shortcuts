@@ -1,9 +1,6 @@
 /**
- * useBrowserTabShortcuts — the unified right panel's browser-style keys:
- * Ctrl/Cmd+T opens a web tab, Ctrl/Cmd+1–9 picks one (with hints while the
- * modifier is held), and Ctrl/Cmd+Shift+T
- * reopens the newest closed web tab. Native browser views forward the same
- * keys through the desktop bridge.
+ * useBrowserTabShortcuts — the unified right panel's browser-style keys: Ctrl/Cmd+T opens a web tab, Ctrl/Cmd+1–9
+ * picks one (with hints while the modifier is held), and Ctrl/Cmd+Shift+T reopens the newest closed web tab.
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
@@ -78,11 +75,8 @@ export function useBrowserTabShortcuts({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [ownsBrowserTabShortcut, openBrowserFromShortcut]);
 
-    // Ctrl/Cmd+1–9: the digit picks a web tab
-    // by the number its strip hint shows (9 is the last), read from the
+    // Ctrl/Cmd+1–9: the digit picks a web tab by the number its strip hint shows (9 is the last), read from the
     // rendered strip so reorder, close and folded groups never disagree with it.
-    // Holding the modifier alone reveals the hints; release, another chord,
-    // blur, a hidden page and any owner change hide them again.
     const [tabHintsVisible, setTabHintsVisible] = useState(false);
     const selectBrowserTabByDigit = useCallback((digit: number): boolean => {
         const browserTabs = Array.from(panelRootRef.current?.querySelectorAll<HTMLElement>(
@@ -200,9 +194,8 @@ export function useBrowserTabShortcuts({
         document.addEventListener('keydown', onKeyDown, true);
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [isOpen, reopenClosedBrowserTab]);
-    // A focused native page cannot bubble keys here; only the event naming this
-    // panel's active browser view is honoured. A restore makes that view
-    // inactive, so `restored` drops requests that land before the re-render.
+    // A focused native page cannot bubble keys here; only the event naming this panel's active browser view is
+    // honoured. A restore makes that view inactive, so `restored` drops requests that land before the re-render.
     useEffect(() => {
         let restored = false;
         return desktopBrowserBridge()?.onReopenClosedRequested?.(({ viewId }) => {

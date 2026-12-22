@@ -1,7 +1,6 @@
 /**
- * Note comments over the shared comment route (`kind=note`), shown in the
- * notes editor as threads: a thread is one comment, its first message is the
- * comment text and the rest are its replies.
+ * Note comments over the shared comment route (`kind=note`), shown in the notes editor as threads: a thread is one
+ * comment, its first message is the comment text and the rest are its replies.
  */
 
 import type { NoteComment, TextAnchor } from '@plusplusoneplusplus/coc-shared/coc';

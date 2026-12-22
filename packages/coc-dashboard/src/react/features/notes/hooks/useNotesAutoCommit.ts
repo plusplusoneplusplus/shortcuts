@@ -1,9 +1,8 @@
 /**
- * useNotesAutoCommit — custom hook encapsulating auto-commit timer
- * state and actions for the notes git feature.
+ * useNotesAutoCommit — custom hook encapsulating auto-commit timer state and actions for the notes git feature.
  *
- * Single source of truth: reads GitService.GetStatus (notes) `autoCommit`
- * rather than parsing local state; writes go to the notesGit workspace setting.
+ * Single source of truth: reads GitService.GetStatus (notes) `autoCommit` rather than parsing local state; writes go
+ * to the notesGit workspace setting.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';

@@ -34,7 +34,7 @@ interface RunHistoryListProps {
 }
 
 export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, isRunning }: RunHistoryListProps) {
-    // AC-07: schedule run history loads from the selected clone's server.
+    // Schedule run history loads from the selected clone's server.
     const cloneClient = useCocClient(wsId);
     const [showOutputId, setShowOutputId] = useState<string | null>(null);
     const [history, setHistory] = useState<RunRecord[]>(initialRuns);
@@ -113,7 +113,6 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                                     ? <span className="inline-block w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" aria-label="Running" />
                                                     : <span className="inline-block w-2 h-2 rounded-full bg-[#9a6700] dark:bg-amber-300" />}
                                     </span>
-                                    {/* Start time */}
                                     <span className="min-w-0 flex-1 leading-tight" title={run.startedAt}>
                                         <span className="block text-[12px] text-[#1f2328] dark:text-[#cccccc]">{formatRelativeTime(run.startedAt)} · <span className="text-[#656d76] dark:text-[#848484]" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span></span>
                                         <span className="block mt-0.5 truncate" title={run.summary}>
@@ -126,11 +125,9 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                             {run.summary && <span data-testid={`run-summary-${run.id}`}>{run.summary}</span>}
                                         </span>
                                     </span>
-                                    {/* Duration */}
                                     <span className="text-right font-mono text-[11px] text-[#656d76] dark:text-[#848484] flex-shrink-0 mt-[2px] tabular-nums">
                                         {run.durationMs != null ? formatDuration(run.durationMs) : '—'}
                                     </span>
-                                    {/* Exit code */}
                                     <span className="text-right flex-shrink-0 mt-[2px] min-w-[44px]">
                                         {run.exitCode != null ? (
                                             <span className={cn(

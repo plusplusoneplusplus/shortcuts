@@ -1,9 +1,8 @@
 /**
- * useCreateKustoCanvas (AC-07) — create a blank Kusto canvas, prefilling
- * cluster/database from the workspace's most recent Kusto canvas.
+ * useCreateKustoCanvas — create a blank Kusto canvas, prefilling cluster/database from the workspace's most recent
+ * Kusto canvas.
  *
- * The prefill is best-effort: a failed list/get falls back to an empty seed
- * rather than blocking creation.
+ * The prefill is best-effort: a failed list/get falls back to an empty seed rather than blocking creation.
  */
 
 import { useCallback, useState } from 'react';

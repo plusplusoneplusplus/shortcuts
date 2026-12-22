@@ -1,8 +1,7 @@
 /**
- * Short tones for voice dictation, like Siri or the ChatGPT app: two notes
- * going up when the mic starts listening, the same notes going down when it
- * stops, and two low notes when dictation fails. Synthesized with Web Audio,
- * so there are no sound files to ship. Turned off by `voice.sounds`.
+ * Short tones for voice dictation, like Siri or the ChatGPT app: two notes going up when the mic starts listening,
+ * the same notes going down when it stops, and two low notes when dictation fails. Synthesized with Web Audio, so
+ * there are no sound files to ship.
  */
 
 import { isVoiceSoundsEnabled } from '../../../utils/config';
@@ -20,9 +19,8 @@ export const CUE_NOTES: Record<DictationCue, Note[]> = { start: START, stop: STO
 const CUE_VOLUME: Record<DictationCue, number> = { start: 0.18, stop: 0.18, error: 0.22 };
 
 /**
- * After the start tone the microphone may still hear it through the speakers;
- * audio this long after recording starts is treated as silence so the tone is
- * never transcribed or taken for speech.
+ * After the start tone the microphone may still hear it through the speakers; audio this long after recording starts
+ * is treated as silence so the tone is never transcribed or taken for speech.
  */
 export const START_CUE_GUARD_MS = 300;
 

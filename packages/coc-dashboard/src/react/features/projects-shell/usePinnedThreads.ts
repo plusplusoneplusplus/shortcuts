@@ -1,12 +1,9 @@
 /**
- * usePinnedThreads — the sidebar's pinned threads, like the Claude app's
- * Pinned list: chats pinned on this server (in any project, or none) and the
- * pinned sandbox threads of this server's projects, newest pin first.
+ * usePinnedThreads — the sidebar's pinned threads, like the Claude app's Pinned list: chats pinned on this server (in
+ * any project, or none) and the pinned sandbox threads of this server's projects, newest pin first.
  *
- * Chats come from ListChats (all projects, pinned only, with row detail) and
- * re-read when the server signals a chat change or a pin changes here.
- * Sandbox threads come from the Inbox's sandbox listings, which carry each
- * thread's project pin (`SandboxThread.pinned_at`).
+ * Chats come from ListChats (all projects, pinned only, with row detail) and re-read when the server signals a chat
+ * change or a pin changes here.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,9 +57,8 @@ function pinTime(iso: string | undefined): number {
 }
 
 /**
- * Merge pinned chats and pinned sandbox threads into the sidebar's list,
- * newest pin first. A chat in a project this dashboard doesn't list (one on
- * another server, or since deleted) opens full width in its workspace.
+ * Merge pinned chats and pinned sandbox threads into the sidebar's list, newest pin first. A chat in a project this
+ * dashboard doesn't list (one on another server, or since deleted) opens full width in its workspace.
  */
 export function buildPinnedThreads(
     chats: readonly PinnedChatRow[],

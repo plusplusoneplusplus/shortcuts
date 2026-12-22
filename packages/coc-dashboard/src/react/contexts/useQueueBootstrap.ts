@@ -1,9 +1,8 @@
 /**
  * useQueueBootstrap — shared one-shot queue fetch-and-dispatch.
  *
- * Fetches the current queue snapshot and dispatches it into the surrounding
- * QueueProvider. Used by both the main App (on connect / WS reconnect) and the
- * popped-out chat window, which mounts its own empty QueueProvider and would
+ * Fetches the current queue snapshot and dispatches it into the surrounding QueueProvider. Used by both the main App
+ * (on connect / WS reconnect) and the popped-out chat window, which mounts its own empty QueueProvider and would
  * otherwise resolve every recorded implementation run to 'unknown'.
  */
 

@@ -56,10 +56,7 @@ export interface ReviewFilesProps {
     renderEmpty?: ReactNode;
     rowDetails?: (file: ReviewFile) => ReactNode;
     rowDrag?: (file: ReviewFile) => GitFileContextDragPayload | null;
-    /**
-     * Right-click (or Menu key / Shift+F10) actions for the clicked row; selection is unchanged.
-     * `anchor` is where the menu opens and the row to return focus to.
-     */
+    /** Right-click (or Menu key / Shift+F10) actions for the clicked row; selection is unchanged. */
     rowMenu?: (file: ReviewFile, anchor: ReviewRowMenuAnchor) => ContextMenuItem[];
 }
 

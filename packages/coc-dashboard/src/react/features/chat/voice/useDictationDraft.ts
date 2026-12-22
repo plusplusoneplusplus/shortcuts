@@ -1,19 +1,14 @@
 /**
- * useDictationDraft — wire live dictation into a composer draft. The live
- * preview of the phrase being spoken sits at the end of the draft and is
- * replaced by each newer preview and finally by the phrase's transcript.
+ * useDictationDraft — wire live dictation into a composer draft.
  *
- * While a recording runs, `phantomStart` is where the dictated text begins in
- * the draft, so the composer can paint it in the "phantom" style. `stop()`
- * ends dictation at once (the composer calls it when the message is sent).
+ * While a recording runs, `phantomStart` is where the dictated text begins in the draft, so the composer can paint it
+ * in the "phantom" style.
  *
- * `getContext` is the draft before the dictation, sent to the speech engine
- * as context. `onFinal` swaps the recording's phrase-by-phrase text for the
- * whole-recording transcript, unless the user edited the draft meanwhile.
- * Once a recording ended, the server fixes misheard words in its text; the fix
- * is dropped if the draft changed or the message was sent meanwhile.
- * When the message is sent (`stop`), words the user corrected since the last
- * recording are reported so the server can learn them.
+ * `getContext` is the draft before the dictation, sent to the speech engine as context. `onFinal` swaps the
+ * recording's phrase-by-phrase text for the whole-recording transcript, unless the user edited the draft meanwhile.
+ * Once a recording ended, the server fixes misheard words in its text, unless the draft changed or was sent meanwhile.
+ * When the message is sent (`stop`), words the user corrected since the last recording are reported so the server can
+ * learn them.
  */
 
 import { useCallback, useRef, useState } from 'react';

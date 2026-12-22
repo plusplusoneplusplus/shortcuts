@@ -1,18 +1,14 @@
 /**
- * serverUpdateMonitor — tells an open tab when the server it talks to now
- * serves different dashboard code than the tab loaded.
+ * serverUpdateMonitor — tells an open tab when the server it talks to now serves different dashboard code than the
+ * tab loaded.
  *
- * The page carries the build id of its own bundle (`__DASHBOARD_CONFIG__.buildId`)
- * and `/api/health` reports the build id the server serves now. Both are
- * content hashes of the bundle, so a restart with the same code keeps the same
- * id and shows nothing.
+ * The page carries the build id of its own bundle (`__DASHBOARD_CONFIG__.buildId`) and `/api/health` reports the
+ * build id the server serves now. Both are content hashes of the bundle, so a restart with the same code keeps the
+ * same id and shows nothing.
  *
- * Only a successful read that names a different build counts as an update. A
- * failed read, a missing field (older server) or a page without a build id
- * leaves the state as it is: a 404 or network error is never proof of a new
- * version. A read that names the page's own build clears the notice (the
- * server went back to this code). Dismissing hides the notice for that build
- * only; a later, different build shows it again.
+ * Only a successful read that names a different build counts as an update. A failed read, a missing field (older
+ * server) or a page without a build id leaves the state as it is: a 404 or network error is never proof of a new
+ * version. Dismissing hides the notice for that build only; a later, different build shows it again.
  */
 
 export interface ServerUpdateState {
@@ -33,9 +29,8 @@ export interface ServerUpdateMonitorOptions {
 
 export interface ServerUpdateMonitor {
     /**
-     * Read the server's build id and update the state. Calls made while a read
-     * runs are folded into one more read after it, so the last caller always
-     * sees a read that started after its call.
+     * Read the server's build id and update the state. Calls made while a read runs are folded into one more read
+     * after it, so the last caller always sees a read that started after its call.
      */
     check(): Promise<void>;
     /** Hide the notice for the build it shows now. */

@@ -1,23 +1,15 @@
 /**
- * diffLanguageEligibility — which side of a working-tree diff may talk to a
- * language server (AC-06).
+ * diffLanguageEligibility — which side of a working-tree diff may talk to a language server.
  *
- * Only a real modified working-copy model qualifies: an unstaged diff, a staged
- * index matching disk, or a server-confirmed disk-matching commit/branch head. It carries
- * the explorer's `coc-file:` URI. Base sides, nonmatching staged files, PRs, and
- * ineligible commit or branch heads stay synthetic `coc-diff-ref:` models.
- *
- * Pure: no Monaco, no React, no store. The editor adapter repeats the URI check
- * against the model Monaco actually holds (see `attachModifiedLanguage`).
+ * Only a real modified working-copy model qualifies: an unstaged diff, a staged index matching disk, or a
+ * server-confirmed disk-matching commit/branch head.
  */
 
 import { browserDocumentUri } from '../../language-servers/documentStore';
 import { normalizeLanguageDocumentPath as normalizePath } from '../../language-servers/documentPath';
 import { isDiffRefUri, type DiffModelsInput, type MonacoDiffStage } from './monacoDiffOptions';
 
-/**
- * Independent character limit for language features on working-tree diffs.
- */
+/** Independent character limit for language features on working-tree diffs. */
 export const DIFF_LANGUAGE_MAX_CHARS = 512 * 1024;
 
 export type DiffLanguageIneligibleReason =

@@ -67,6 +67,12 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         executePipeline: (...args: any[]) => mockExecutePipeline(...args),
+    };
+});
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });

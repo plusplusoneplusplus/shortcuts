@@ -1,15 +1,9 @@
 /**
  * Five-field cron parsing: plain-English description plus the next run times.
  *
- * Standard `minute hour day-of-month month day-of-week` fields, with `*`,
- * ranges, lists, star-slash-step, and the usual three-letter month/day names. Seconds
- * and the Quartz-style sixth field are not supported — the card documents that.
+ * Seconds and the Quartz-style sixth field are not supported — the card documents that.
  *
- * "Now" is always an injected `nowMs`, never a bare `Date.now()`, so the
- * next-run list is deterministic under test. All arithmetic runs in the host's
- * local time zone, which is what a cron table on this machine would do.
- *
- * React-free; every entry point returns `{ ok } | { ok: false, error }`.
+ * "Now" is always an injected `nowMs`, never a bare `Date.now()`, so the next-run list is deterministic under test.
  */
 
 export type CronResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -239,9 +233,8 @@ const MAX_MINUTE_STEPS = 5 * 366 * 24 * 60;
 /**
  * The next `count` run times at or after `nowMs`, in epoch milliseconds.
  *
- * Walks forward in local time, skipping a whole month/day/hour whenever the
- * coarser field cannot match, so an hourly schedule costs a few hundred steps
- * rather than a year of minutes.
+ * Walks forward in local time, skipping a whole month/day/hour whenever the coarser field cannot match, so an hourly
+ * schedule costs a few hundred steps rather than a year of minutes.
  */
 export function nextRuns(schedule: CronSchedule, nowMs: number, count: number): number[] {
     const runs: number[] = [];

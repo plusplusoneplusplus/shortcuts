@@ -1,11 +1,4 @@
-/**
- * FilePreview — hover tooltip that shows file content on mouse enter.
- * Wraps children and renders a portal tooltip with cached file preview.
- *
- * For markdown files, renders using the shared markdown pipeline.
- * For known source/config files, applies syntax highlighting via highlight.js.
- * For unknown/plain files, uses row-based line rendering with word wrap.
- */
+/** FilePreview — hover tooltip that shows file content on mouse enter. */
 
 import { workspaceImageResolver } from './file-viewer/workspacePreview';
 import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
@@ -175,7 +168,6 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
     const renderContent = () => {
         if (!preview) return null;
 
-        // Image preview
         if (preview.kind === PreviewKind.IMAGE) {
             const img = preview;
             return (
@@ -201,7 +193,6 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
             );
         }
 
-        // Image too large
         if (preview.kind === PreviewKind.IMAGE_TOO_LARGE) {
             const data = preview;
             return (

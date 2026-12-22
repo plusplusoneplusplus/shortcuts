@@ -8,10 +8,8 @@ export type PrStatusCardItemState = 'loading' | 'ready' | 'error';
 export type PrReviewerStatusState = 'loading' | 'ready' | 'error';
 
 /**
- * Provider-agnostic auto-merge / auto-complete status (AC-04). A read-only,
- * UI-side mirror of the canonical forge `PullRequestAutoMerge` shape surfaced via
- * the PR-detail endpoint. GitHub maps it from REST `pulls.get`; ADO from
- * `autoCompleteSetBy` / `completionOptions` / `mergeStatus`.
+ * Provider-agnostic auto-merge / auto-complete status. A read-only, UI-side mirror of the canonical forge
+ * `PullRequestAutoMerge` shape surfaced via the PR-detail endpoint.
  */
 export interface PrAutoMergeInfo {
     /** Whether auto-merge (GitHub) / auto-complete (ADO) is enabled. */
@@ -41,7 +39,7 @@ export interface PrStatusCardPr {
     url?: string;
     /** PR author identity, when surfaced by the detail (rendered as `by <alias>` in the composer chip). */
     author?: PrIdentity;
-    /** Auto-merge / auto-complete status (AC-04), when surfaced by the detail. */
+    /** Auto-merge / auto-complete status, when surfaced by the detail. */
     autoMerge?: PrAutoMergeInfo;
     /** Real diff stats (additions / deletions / changed files), when the detail carries them. */
     diffStats?: PullRequestDiffStats;
@@ -68,7 +66,7 @@ export interface PrStatusCardItem {
     url?: string;
     /** Sort key — newer sorts first. ISO string or epoch number. */
     createdAt?: string | number;
-    /** Per-PR CI-checks fetch lifecycle (AC-03) — undefined until first expanded. */
+    /** Per-PR CI-checks fetch lifecycle — undefined until first expanded. */
     checksState?: PrStatusCardItemState;
     /** Loaded check rows (present when `checksState === 'ready'`). */
     checks?: PrCheckRow[];
@@ -81,9 +79,8 @@ export interface PrStatusCardItem {
     /** Error message kept for diagnostics when `reviewersState === 'error'`. */
     reviewersError?: string;
     /**
-     * Where the association came from. An item sourced only from `authored` has
-     * no binding row of its own, so dismissing it must not issue a binding
-     * DELETE (that would unbind the chat that actually opened the PR).
+     * Where the association came from. An item sourced only from `authored` has no binding row of its own, so
+     * dismissing it must not issue a binding DELETE (that would unbind the chat that actually opened the PR).
      */
     sources?: PrAssociationSource[];
     /**

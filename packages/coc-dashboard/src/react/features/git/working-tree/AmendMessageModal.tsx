@@ -1,9 +1,4 @@
-/**
- * AmendMessageModal — inline editor modal for amending the HEAD commit message.
- *
- * Pre-populates from the existing commit subject/body, validates that the
- * title is non-empty, and calls onConfirm with the edited title and body.
- */
+/** AmendMessageModal — inline editor modal for amending the HEAD commit message. */
 
 import { useState, useEffect, useRef } from 'react';
 import type { GitCommitItem } from '../commits/CommitList';

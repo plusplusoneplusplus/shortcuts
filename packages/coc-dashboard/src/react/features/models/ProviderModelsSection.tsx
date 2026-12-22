@@ -1,10 +1,4 @@
-/**
- * ProviderModelsSection — provider-scoped model catalog and query UI.
- * Embedded inside the Agent Provider page for each provider tab.
- *
- * Uses the admin-redesign `.aip-*` class system for consistent styling
- * with the rest of the AI Provider page.
- */
+/** ProviderModelsSection — provider-scoped model catalog and query UI. */
 import React, { useState, useMemo } from 'react';
 import { agentProvidersApi } from '../../api/agentProviders';
 import { useProviderModelConfig, type ProviderModelInfo, type AgentProvider } from '../../hooks/useProviderModels';
@@ -166,7 +160,6 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                 </span>
             </header>
 
-            {/* Toolbar */}
             <div className={`aip-toolbar ${allProviders ? 'aip-toolbar-5col' : ''}`} aria-label="Model controls">
                 {allProviders && onProviderChange && (
                     <div className="aip-seg" role="tablist" aria-label="Provider">

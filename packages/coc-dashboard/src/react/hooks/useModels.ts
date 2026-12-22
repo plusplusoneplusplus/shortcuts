@@ -1,11 +1,8 @@
 /**
  * useModels — fetches available models from a provider's model endpoint.
  *
- * Delegates to the provider-scoped GET /api/agent-providers/:provider/models
- * endpoint. Consumers may pass an explicit provider; otherwise the dashboard's
- * active/default provider is used for backwards compatibility.
- *
- * Returns ModelInfo[] for interface compatibility with consumers.
+ * Delegates to the provider-scoped GET /api/agent-providers/:provider/models endpoint. Consumers may pass an explicit
+ * provider; otherwise the dashboard's active/default provider is used for backwards compatibility.
  */
 import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
@@ -37,7 +34,7 @@ export interface ModelInfo {
     supportedReasoningEfforts: string[];
     /** Default reasoning effort the model picks when none is requested. */
     defaultReasoningEffort?: string;
-    /** Billing metadata, including long-context tier support. Preserved verbatim from the catalog. */
+    /** Billing metadata, including long-context tier support. */
     billing?: ModelBillingInfo;
 }
 
@@ -104,9 +101,8 @@ function mapModelsResponse(data: unknown): ModelInfo[] {
 }
 
 /**
- * Fetches models from the active provider's catalog.
- * All model consumers (chat picker, queue dialogs, etc.) use this hook
- * so they automatically reflect the active provider's model list.
+ * Fetches models from the active provider's catalog. All model consumers (chat picker, queue dialogs, etc.) use this
+ * hook so they automatically reflect the active provider's model list.
  */
 export function useModels(providerOverride?: string, baseUrl?: string, enabled = true): { models: ModelInfo[]; loading: boolean; error: string | null; reload: () => void } {
     const provider = providerOverride ?? getActiveProvider();
@@ -215,8 +211,8 @@ export function useModelConfig(): {
             const updated = localModels.map(m => m.id === modelId ? { ...m, enabled } : m);
             const enabledModels = updated.filter(m => m.id === modelId ? enabled : m.enabled).map(m => m.id);
             await setEnabledModels(provider, enabledModels);
-            // Enabled-model set changed — drop the cached catalog so the next
-            // read (e.g. the chat model picker) refetches (AC-05).
+            // Enabled-model set changed — drop the cached catalog so the next read (e.g. the chat model picker)
+            // refetches.
             invalidateConfig(configCacheKey.models(provider));
         } catch {
             // Revert optimistic update on error
@@ -238,8 +234,7 @@ export function useModelConfig(): {
         }
         try {
             await setModelEffort(provider, modelId, effort);
-            // Reasoning-effort map changed — drop the cached map so the next
-            // read refetches (AC-05).
+            // Reasoning-effort map changed — drop the cached map so the next read refetches.
             invalidateConfig(configCacheKey.reasoningEfforts(provider));
         } catch {
             setReasoningEfforts(prev);

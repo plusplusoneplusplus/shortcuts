@@ -1,13 +1,11 @@
 /**
  * AdminDialog — hosts AdminPanel in a centered overlay dialog.
  *
- * Admin is a dialog rather than a page, so opening the gear leaves the chat /
- * notes / repo view mounted underneath and dims it instead of navigating away.
- * Open/close is driven by the hash via `useAdminDialogRoute`.
+ * Admin is a dialog rather than a page, so opening the gear leaves the chat / notes / repo view mounted underneath
+ * and dims it instead of navigating away.
  *
- * `AdminPanel` brings its own chrome (brand, nav rail, breadcrumb), so the
- * dialog opts into `borderless`: no frame, no inner padding, and the ×
- * floats over the top-right corner instead of taking a header row.
+ * `AdminPanel` brings its own chrome (brand, nav rail, breadcrumb), so the dialog opts into `borderless`: no frame,
+ * no inner padding, and the × floats over the top-right corner instead of taking a header row.
  */
 
 import { Dialog } from '../ui/Dialog';

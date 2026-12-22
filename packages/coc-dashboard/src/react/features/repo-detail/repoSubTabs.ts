@@ -1,9 +1,7 @@
 /**
  * repoSubTabs — pure definitions and visibility logic for the repo sub-tab strip.
  *
- * Extracted from RepoDetail so the same tab taxonomy and feature-flag/layout
- * filtering can be reused by the remote-first shell (WorkspaceTabsCluster) without duplicating logic. Keeping it pure also makes
- * it unit-testable.
+ * Keeping it pure also makes it unit-testable.
  */
 
 import type { RepoSubTab } from '../../types/dashboard';
@@ -27,9 +25,8 @@ export const SUB_TABS: SubTabDef[] = [
 export const VISIBLE_SUB_TABS: SubTabDef[] = SUB_TABS;
 
 /**
- * Logical group buckets for the desktop tab strip — used to render thin
- * vertical dividers between adjacent tabs that belong to different groups.
- * Group identity is purely visual and does not affect functionality.
+ * Logical group buckets for the desktop tab strip — used to render thin vertical dividers between adjacent tabs that
+ * belong to different groups. Group identity is purely visual and does not affect functionality.
  */
 export const TAB_GROUP_INDEX: Record<string, number> = {
     'chats': 1, 'activity': 1, 'git': 1, 'terminal': 1,
@@ -42,28 +39,18 @@ export interface VisibleSubTabOptions {
     terminalEnabled: boolean;
     dreamsEnabled: boolean;
     /**
-     * When true (feature flag `schedulesInScheduledSlide`, default off), the
-     * standalone `schedules` sub-tab is hidden. Schedule management moves into
-     * the chat-list "Scheduled" slide + main pane (AC-01/02/03), so keeping the
-     * tab would leave two entry points. The old `RepoSchedulesTab` code is NOT
-     * deleted (deferred follow-up) — it is simply unreachable from the strip
-     * while the flag is ON, and schedule deep-links keep the chat surface
-     * mounted instead (Router). The remote-first shell hosts the Scheduled slide
-     * too — its content is a chromeless `RepoDetail` whose `RepoChatTab` carries
-     * the slide — so `WorkspaceTabsCluster` passes this flag as well. Optional
-     * only because `WorkspaceIdentityChip` never renders the clone-scoped
-     * `schedules` tab, so the flag is a no-op there.
+     * When true (feature flag `schedulesInScheduledSlide`, default off), the standalone `schedules` sub-tab is
+     * hidden. Schedule management moves into the chat-list "Scheduled" slide + main pane, so keeping the tab would
+     * leave two entry points. The old `RepoSchedulesTab` code is NOT deleted (deferred follow-up) — it is simply
+     * unreachable from the strip while the flag is ON, and schedule deep-links keep the chat surface mounted instead
+     * (Router). The remote-first shell hosts the Scheduled slide too — its content is a chromeless `RepoDetail` whose
+     * `RepoChatTab` carries the slide — so `WorkspaceTabsCluster` passes this flag as well. Optional only because
+     * `WorkspaceIdentityChip` never renders the clone-scoped `schedules` tab, so the flag is a no-op there.
      */
     schedulesInScheduledSlideEnabled?: boolean;
 }
 
-/**
- * Compute the visible sub-tabs for a repo, applying feature-flag gating,
- * git-repo gating, and classic tab labels.
- *
- * This is a verbatim extraction of the logic previously inlined in RepoDetail
- * so the two stay behaviorally identical.
- */
+/** Compute the visible sub-tabs for a repo, applying feature-flag gating, git-repo gating, and classic tab labels. */
 export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     const {
         isGitRepo, terminalEnabled,
@@ -75,8 +62,7 @@ export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     if (!isGitRepo) tabs = tabs.filter(t => t.key !== 'git');
     if (!terminalEnabled) tabs = tabs.filter(t => t.key !== 'terminal');
     if (!dreamsEnabled) tabs = tabs.filter(t => t.key !== 'dreams');
-    // Schedules tab retirement (AC-04): when the schedules-in-slide flag is ON,
-    // hide the standalone `schedules` sub-tab.
+    // Schedules tab retirement: when the schedules-in-slide flag is ON, hide the standalone `schedules` sub-tab.
     if (schedulesInScheduledSlideEnabled) tabs = tabs.filter(t => t.key !== 'schedules');
 
     tabs = tabs.map(t => t.key === 'chats' ? { ...t, key: 'activity' as RepoSubTab } : t);
@@ -95,10 +81,7 @@ export function isWorkspaceSubTab(tab: RepoSubTab | null | undefined): boolean {
     return tab === 'chats' || tab === 'activity';
 }
 
-/**
- * Where a header sub-tab click goes. The desktop header has no Workspace tab,
- * so clicking the active tab again returns to the workspace.
- */
+/** Where a header sub-tab click goes. */
 export function subTabClickTarget(activeTab: RepoSubTab | null | undefined, tab: RepoSubTab): RepoSubTab {
     return activeTab === tab ? 'activity' : tab;
 }

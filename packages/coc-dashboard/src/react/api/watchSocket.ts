@@ -1,18 +1,15 @@
 /**
- * EventService.Watch over a WebSocket (`/ws/rpc`), with the HTTP stream as
- * the fallback.
+ * EventService.Watch over a WebSocket (`/ws/rpc`), with the HTTP stream as the fallback.
  *
- * A browser sends at most 6 HTTP/1.1 requests at a time to one server, shared
- * by every tab and window of the app. Each page keeps its Watch streams open
- * for good, so with a few tabs open they took every connection and all other
- * calls queued in the browser. WebSockets have their own, much larger pool.
+ * A browser sends at most 6 HTTP/1.1 requests at a time to one server, shared by every tab and window of the app.
+ * Each page keeps its Watch streams open for good, so with a few tabs open they took every connection and all other
+ * calls queued in the browser.
  *
- * A server that has no `/ws/rpc` (older builds, relays that don't pass it)
- * refuses the upgrade before it opens; the stream then runs over HTTP, and
- * this page stops trying sockets for that server.
+ * A server that has no `/ws/rpc` (older builds, relays that don't pass it) refuses the upgrade before it opens; the
+ * stream then runs over HTTP, and this page stops trying sockets for that server.
  *
- * `globalThis.__COC_RPC_WS__ = false` keeps every Watch on HTTP: end-to-end
- * tests that fake Watch with request routes set it.
+ * `globalThis.__COC_RPC_WS__ = false` keeps every Watch on HTTP: end-to-end tests that fake Watch with request routes
+ * set it.
  */
 
 import { create, fromJsonString, toJsonString, type MessageInitShape } from '@bufbuild/protobuf';

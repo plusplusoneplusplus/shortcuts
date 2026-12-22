@@ -1,7 +1,6 @@
 /**
- * CommitMobileSelectionBar — sticky header shown while mobile multi-select is
- * active: a cancel button, the selected count, and an overflow that opens the
- * commit context menu for the selection.
+ * CommitMobileSelectionBar — sticky header shown while mobile multi-select is active: a cancel button, the selected
+ * count, and an overflow that opens the commit context menu for the selection.
  */
 
 export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: {

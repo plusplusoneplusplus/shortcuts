@@ -1,17 +1,9 @@
 /**
- * ScheduledSlideSchedules — the schedule-definitions section shown at the top of
- * the chat-list "Scheduled" slide (Activity scope `loops`).
+ * ScheduledSlideSchedules — the schedule-definitions section shown at the top of the chat-list "Scheduled" slide
+ * (Activity scope `loops`).
  *
- * Renders one row per schedule definition (status dot, name, type / source /
- * mode pills, cadence, next-run) with a "+ New schedule" header button. The
- * existing scheduled run instances continue to render below this section as the
- * "Recent runs" (Running / Queued / History) lists owned by ChatListPane.
- *
- * Self-gates on the `schedulesInScheduledSlide` feature flag: when the flag is
- * OFF the component renders nothing (and never fetches), so the slide stays
- * runs-only — today's behavior. Clicking "+ New schedule" or a row navigates the
- * main pane via the `#repos/{ws}/schedules/...` hash (the main-pane mount lands
- * in a later slice); the sidebar stays on the Scheduled slide.
+ * Self-gates on the `schedulesInScheduledSlide` feature flag: when the flag is OFF the component renders nothing (and
+ * never fetches), so the slide stays runs-only — today's behavior.
  */
 
 import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';

@@ -35,8 +35,8 @@ export interface CommitPickerOptions {
     /** Other views of the same repository, listed above the recent commits. */
     views?: readonly CommitPickerView[];
     /**
-     * Resolved upstream comparison of `commits` (unfiltered HEAD history): the first `localCount` are
-     * not on `name` yet, the rest are. Absent when unknown, so no commit is marked local or pushed.
+     * Resolved upstream comparison of `commits` (unfiltered HEAD history): the first `localCount` are not on `name`
+     * yet, the rest are.
      */
     upstream?: { name: string; localCount: number };
     /** Session-context payload for a recent-commit row, owned by the commits' workspace/server; null leaves the row click-only. */

@@ -29,9 +29,8 @@ const button = 'rounded-lg border border-black/10 dark:border-white/15 px-2 py-1
 const field = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-[#555]';
 
 /**
- * Review a stopped demo before anything leaves this window: remove steps, add notes and
- * made-up example values, preview the exact attachment, then Send it to the owning chat
- * or Discard it. Only Send talks to a server.
+ * Review a stopped demo before anything leaves this window: remove steps, add notes and made-up example values,
+ * preview the exact attachment, then Send it to the owning chat or Discard it. Only Send talks to a server.
  */
 export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReviewProps) {
     const titleId = useId();

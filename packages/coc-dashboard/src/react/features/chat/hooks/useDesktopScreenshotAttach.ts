@@ -1,15 +1,13 @@
 /**
  * useDesktopScreenshotAttach — receive desktop-pushed screenshots into the composer.
  *
- * When the SPA runs inside the CoC desktop shell, the main process pushes a
- * finished screenshot PNG (AC-04 chat-attach sink) over the preload bridge's
- * `cocDesktop.screenshot.onScreenshotAttach` channel. This hook subscribes while
- * mounted and hands each pushed data URL to `onScreenshot` (typically
- * `useFileAttachments().addScreenshotDataUrl`, which enforces the attachment
- * limits). Outside the desktop shell the bridge is absent and the hook is inert.
+ * When the SPA runs inside the CoC desktop shell, the main process pushes a finished screenshot PNG (AC-04
+ * chat-attach sink) over the preload bridge's `cocDesktop.screenshot.onScreenshotAttach` channel. This hook
+ * subscribes while mounted and hands each pushed data URL to `onScreenshot` (typically
+ * `useFileAttachments().addScreenshotDataUrl`, which enforces the attachment limits).
  *
- * `onScreenshot` MUST be a stable reference (e.g. the memoized
- * `addScreenshotDataUrl`); the effect re-subscribes whenever it changes.
+ * `onScreenshot` MUST be a stable reference (e.g. the memoized `addScreenshotDataUrl`); the effect re-subscribes
+ * whenever it changes.
  */
 
 import { useEffect } from 'react';

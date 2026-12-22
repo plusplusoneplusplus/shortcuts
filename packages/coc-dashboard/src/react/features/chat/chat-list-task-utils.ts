@@ -1,6 +1,4 @@
-/**
- * Pure task helpers for the chat list: type and mode labels, scope and search matching, previews.
- */
+/** Pure task helpers for the chat list: type and mode labels, scope and search matching, previews. */
 
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isRalphTask } from '@plusplusoneplusplus/coc-shared/coc';
@@ -26,8 +24,7 @@ export const CHAT_MODE_LABELS: Record<string, string> = {
 };
 
 /**
- * Remaining time on a timed freeze, rounded for a badge ("3h", "45m").
- * Computed at render — the badge does not tick.
+ * Remaining time on a timed freeze, rounded for a badge ("3h", "45m"). Computed at render — the badge does not tick.
  */
 export function formatFrozenRemaining(frozenUntil: unknown): string | undefined {
     if (typeof frozenUntil !== 'number' || !Number.isFinite(frozenUntil)) {return undefined;}
@@ -55,11 +52,10 @@ export function isAutomationTask(task: any): boolean {
 }
 export const isAutomation = isAutomationTask;
 
-/** Returns true if a task is a scheduled-job run — i.e. it carries a
- *  `scheduleId` (on `payload.scheduleId` or top-level `task.scheduleId`).
- *  Mirrors the 📅 icon check in {@link getTaskTypeIcon}. The Activity-tab
- *  "Scheduled" scope (internal id `'loops'`) groups these runs together with
- *  chats that have an attached `/cron`. */
+/**
+ * Returns true if a task is a scheduled-job run — i.e. it carries a `scheduleId` (on `payload.scheduleId` or
+ * top-level `task.scheduleId`).
+ */
 export function isScheduledTask(task: any): boolean {
     return Boolean(task?.payload?.scheduleId || task?.scheduleId);
 }
@@ -123,9 +119,7 @@ export function getTaskTypeIcon(task: any): string {
 
 /**
  * Resolve the AI execution mode pill label for any task.
- * Mirrors the activity-compact reference: ASK / AUTO / SCRP.
  *
- * Chat tasks expose the mode via `payload.mode` (or `task.mode`).
  * Non-chat tasks fall back to category-based labels:
  *   - run-script → SCRP (scheduled / one-shot script)
  *   - run-workflow / replicate-template / memory-promote / generate / default → AUTO

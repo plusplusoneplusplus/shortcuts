@@ -1,8 +1,4 @@
-/**
- * BranchRangeAllComments — right-panel view showing all comments across all
- * branch-range files, grouped by file. Range file comments are stored under
- * the `branch-base`/`branch-head` refs (see `createBranchRangeDiffSource`).
- */
+/** BranchRangeAllComments — right-panel view showing all comments across all branch-range files, grouped by file. */
 
 import { ReviewAllComments } from '../diff/ReviewAllComments';
 

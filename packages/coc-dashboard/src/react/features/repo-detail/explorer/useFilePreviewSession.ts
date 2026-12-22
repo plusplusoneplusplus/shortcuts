@@ -1,15 +1,7 @@
 /**
  * useFilePreviewSession — one `PreviewPane` file's transaction owner.
  *
- * It owns the transport for the exact `FilePreviewIdentity`, the
- * `useFileContent` buffer, editability, Explorer dirty publication, the clean
- * baseline the language document sees, save/discard/reload transitions, the
- * Markdown raw/rendered mode and reveal retirement, and the owner's
- * dirty/status/save/reload registrations. A new identity is the only session
- * boundary: it restarts the buffer and resets every per-file transient here.
- *
- * Model-attached resources (providers, definition preview, navigation capture)
- * live in `usePreviewModelAttachment`; this hook hands it the refs it needs.
+ * A new identity is the only session boundary: it restarts the buffer and resets every per-file transient here.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -55,11 +47,7 @@ export interface PreviewExternalNavigateTarget {
     column: number;
 }
 
-/**
- * Everything a pane reports to, or registers with, its owner. Each handle is
- * released on unmount or when the pane stops offering it; see `PreviewPaneProps`
- * for the per-callback contract.
- */
+/** Everything a pane reports to, or registers with, its owner. */
 export interface FilePreviewHostBridge {
     onDirtyChange?: (isDirty: boolean) => void;
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
@@ -119,18 +107,15 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
     useEffect(() => () => setExplorerFileDirty(ownerKey, fileInstanceId, path, false),
         [ownerKey, fileInstanceId, path]);
 
-    // What the file holds on disk, as far as this pane knows. It starts as the
-    // blob that was read and moves forward only when a write succeeds, because
-    // `useFileContent` keeps serving the original `blob` after a save. Feeding
-    // the stale original to the document store would let a clean buffer be
-    // reset to pre-save text.
+    // What the file holds on disk, as far as this pane knows. It starts as the blob that was read and moves forward
+    // only when a write succeeds, because `useFileContent` keeps serving the original `blob` after a save. Feeding
+    // the stale original to the document store would let a clean buffer be reset to pre-save text.
     const diskText = blob?.encoding === 'utf-8' ? blob.content : '';
     const [savedText, setSavedText] = useState<string | null>(null);
     useEffect(() => { setSavedText(null); }, [blob]);
 
-    // A live repo document, or not. A trusted absolute path belongs to no
-    // workspace, an oversize file is shown truncated and must never be sent as
-    // if it were complete, and a binary blob has no text to synchronize.
+    // A live repo document, or not. A trusted absolute path belongs to no workspace, an oversize file is shown
+    // truncated and must never be sent as if it were complete, and a binary blob has no text to synchronize.
     const languageEnabled = !readOnly && !loading && !error
         && blob?.encoding === 'utf-8' && !isOversized;
     const languageDocument = useLanguageDocument({
@@ -153,9 +138,8 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         && displayBlob?.encoding === 'utf-8' && /\.(md|markdown)$/i.test(fileName);
     const startsRaw = reveal.line !== undefined || rawSource !== undefined;
     const [rawMarkdown, setRawMarkdownState] = useState(startsRaw);
-    // The mode the pane is heading to, set before React renders it. A model
-    // mount that React flushes while the raw editor is being left must not
-    // spend the snapshot saved for the way back.
+    // The mode the pane is heading to, set before React renders it. A model mount that React flushes while the raw
+    // editor is being left must not spend the snapshot saved for the way back.
     const rawMarkdownRef = useRef(rawMarkdown);
     const setRawMarkdown = useCallback((raw: boolean) => {
         rawMarkdownRef.current = raw;
@@ -203,9 +187,8 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         return () => onNavigationMount(null);
     }, [showRendered, onNavigationMount, renderedNavigationController]);
 
-    // A reload keeps the reader where they were, so the opening reveal and its
-    // highlight must not re-run over the new text. The next navigation here
-    // brings them back.
+    // A reload keeps the reader where they were, so the opening reveal and its highlight must not re-run over the new
+    // text. The next navigation here brings them back.
     const [revealRetired, setRevealRetired] = useState(false);
     useEffect(() => { setRevealRetired(false); },
         [reveal.line, reveal.endLine, reveal.column, reveal.nonce, workspaceId, routingRef, path]);
@@ -227,10 +210,9 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         recordLanguageEdit(value, changes && changes.length > 0 ? toContentChanges(changes) : undefined);
     }, [recordEdit, recordLanguageEdit, readOnly, isOversized, ownerKey, path, fileInstanceId]);
 
-    // `didSave` goes out only after the write actually succeeded — a failed
-    // save leaves the buffer dirty and the server's copy unchanged. Only the
-    // written text becomes the clean baseline; an edit made during the write
-    // stays dirty.
+    // `didSave` goes out only after the write actually succeeded — a failed save leaves the buffer dirty and the
+    // server's copy unchanged. Only the written text becomes the clean baseline; an edit made during the write stays
+    // dirty.
     const handleSave = useCallback(async (): Promise<boolean> => {
         const written = latestEditRef.current;
         const ok = await writeFile();
@@ -242,8 +224,7 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         return ok;
     }, [writeFile, markSaved, ownerKey, fileInstanceId, path]);
 
-    // Monaco applies the restored `value` without firing onChange, so the
-    // language document gets the full text here.
+    // Monaco applies the restored `value` without firing onChange, so the language document gets the full text here.
     const handleDiscard = useCallback(() => {
         setExplorerFileDirty(ownerKey, fileInstanceId, path, false);
         recordLanguageEdit(discardEdits(), undefined);
@@ -309,26 +290,21 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
     }, [requestReload, reloadBusy]);
     useEffect(() => () => reloadControlRef.current?.(null), [hostedReload]);
 
-    // Surface unsaved-edits state to the owner so a workspace switch can prompt
-    // before discarding the buffer (AC-03). Report the current value whenever it
-    // flips, and report clean on unmount (file closed / panel torn down).
+    // Surface unsaved-edits state to the owner so a workspace switch can prompt before discarding the buffer. Report
+    // the current value whenever it flips, and report clean on unmount (file closed / panel torn down).
     useEffect(() => {
         onDirtyChange?.(isDirty);
     }, [isDirty, onDirtyChange]);
     useEffect(() => () => { onDirtyChange?.(false); }, [onDirtyChange]);
 
-    // Same contract for load/error, so the tab strip can show a spinner or a
-    // warning for a buffer the user is not currently looking at (AC-05). A
-    // closed buffer is neither loading nor errored, hence 'ready' on unmount.
+    // Same contract for load/error, so the tab strip can show a spinner or a warning for a buffer the user is not
+    // currently looking at. A closed buffer is neither loading nor errored, hence 'ready' on unmount.
     useEffect(() => {
         onStatusChange?.(status);
     }, [status, onStatusChange]);
     useEffect(() => () => { onStatusChange?.('ready'); }, [onStatusChange]);
 
-    // Publish the save entry point to the owner. The registered function is a
-    // stable wrapper around a ref, so re-registering on every keystroke (the
-    // handler closes over the edited text) is avoided — the owner keeps one
-    // callback per buffer for the whole life of the tab.
+    // Publish the save entry point to the owner.
     const saveRef = useRef(handleSave);
     saveRef.current = handleSave;
     useEffect(() => {

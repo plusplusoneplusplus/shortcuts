@@ -1,22 +1,18 @@
 /**
- * UnifiedPanelToolbar — the breadcrumb row under the tab strip (AC-02).
+ * UnifiedPanelToolbar — the breadcrumb row under the tab strip.
  *
- * Rendered only while a file tab is active; every other kind brings its own
- * toolbar inside its own view, and the panel does not stack two of them. It
- * reuses the Explorer's own `Breadcrumbs` so the two surfaces read identically
- * and hosts the active file's History toggle (`features.fileHistory`) and
- * "Reload from disk" button (registered by its `PreviewPane`) beside the
- * shared navigator toggle at its right edge.
+ * Rendered only while a file tab is active; every other kind brings its own toolbar inside its own view, and the
+ * panel does not stack two of them. It reuses the Explorer's own `Breadcrumbs` so the two surfaces read identically
+ * and hosts the active file's History toggle (`features.fileHistory`) and "Reload from disk" button (registered by
+ * its `PreviewPane`) beside the shared navigator toggle at its right edge.
  *
- * A segment click opens a directory picker listing that folder's files and
- * subfolders. The picker uses the active file tab's owner, so it remains correct
- * when the Explorer column points at another repo. Trusted absolute paths cannot
- * be listed through the repo API and degrade to a plain path label.
+ * A segment click opens a directory picker listing that folder's files and subfolders. The picker uses the active
+ * file tab's owner, so it remains correct when the Explorer column points at another repo. Trusted absolute paths
+ * cannot be listed through the repo API and degrade to a plain path label.
  *
- * Long paths truncate from the *left*: the row scrolls itself to the end when
- * the path changes, so the file name — the part you are looking at — stays
- * visible while the leading directories run off, with the whole path in the
- * row's tooltip.
+ * Long paths truncate from the *left*: the row scrolls itself to the end when the path changes, so the file name —
+ * the part you are looking at — stays visible while the leading directories run off, with the whole path in the row's
+ * tooltip.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';

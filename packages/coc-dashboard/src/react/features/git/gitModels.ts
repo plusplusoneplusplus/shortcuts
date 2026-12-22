@@ -1,7 +1,6 @@
 /**
- * GitService answers as the git UI's row models: commit rows
- * (`GitCommitItem`), changed-file rows with one-letter statuses, working-tree
- * rows with absolute paths, and a file's two full-text sides.
+ * GitService answers as the git UI's row models: commit rows (`GitCommitItem`), changed-file rows with one-letter
+ * statuses, working-tree rows with absolute paths, and a file's two full-text sides.
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';

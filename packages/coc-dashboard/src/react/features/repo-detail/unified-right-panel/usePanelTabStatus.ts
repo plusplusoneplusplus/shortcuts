@@ -1,15 +1,13 @@
 /**
  * Per-tab state that views report up to the unified right panel.
  *
- * - Dirty / error ids live here rather than in each view because the strip has
- *   to show them for tabs that are not the visible one: an unsaved buffer or a
- *   failed read behind another tab is exactly the state a user cannot otherwise
- *   find. Typing into a preview promotes it (AC-04).
- * - Each file tab's "Reload from disk" control; the toolbar shows the active
- *   tab's, and a tab unregisters itself when it unmounts.
- * - Git blame (`features.fileBlame`) is a per-tab view choice kept in memory
- *   only: every file view starts without it. A view reports whether its file
- *   can carry blame (repo-relative text shown in the code editor).
+ * - Dirty / error ids live here rather than in each view because the strip has to show them for tabs that are not the
+ *   visible one: an unsaved buffer or a failed read behind another tab is exactly the state a user cannot otherwise
+ *   find. Typing into a preview promotes it.
+ * - Each file tab's "Reload from disk" control; the toolbar shows the active tab's, and a tab unregisters itself when
+ *   it unmounts.
+ * - Git blame (`features.fileBlame`) is a per-tab view choice kept in memory only: every file view starts without it.
+ *   A view reports whether its file can carry blame (repo-relative text shown in the code editor).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

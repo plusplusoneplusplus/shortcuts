@@ -1,17 +1,11 @@
 /**
- * VirtualWorkspaceShellHeader — the single-row remote-first TopBar header for a
- * virtual workspace (My Work / My Life). Mirrors `RemoteShellHeader`'s visual
- * shell (identity chip · divider · tabs) but, since a virtual workspace has no
- * repo/git context, renders its own identity + sub-tab set and action buttons
- * (none today) instead of the repo-picker / clone-switcher clusters.
+ * VirtualWorkspaceShellHeader — the single-row remote-first TopBar header for a virtual workspace (My Work / My
+ * Life). Mirrors `RemoteShellHeader`'s visual shell (identity chip · divider · tabs) but, since a virtual workspace
+ * has no repo/git context, renders its own identity + sub-tab set and action buttons (none today) instead of the
+ * repo-picker / clone-switcher clusters.
  *
- * The identity chip doubles as a repository picker: clicking it opens a compact
- * dropdown of all available real repositories so the user can switch without
- * visiting the hamburger manager. Both My Work and My Life share the same picker
- * logic; the blue shortcut buttons in TopBar retain their direct-navigation role.
- *
- * Rendered by `TopBar` in the remote-first desktop shell; the matching in-body
- * header (`VirtualWorkspaceInlineHeader`) covers classic shell / mobile.
+ * The identity chip doubles as a repository picker: clicking it opens a compact dropdown of all available real
+ * repositories so the user can switch without visiting the hamburger manager.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useVirtualWorkspaceHeader } from './useVirtualWorkspaceHeader';
@@ -109,8 +103,7 @@ export function VirtualWorkspaceShellHeader({ config, repos, onSelectRepo, hideI
             data-testid="virtual-workspace-shell-header"
             data-workspace={config.workspaceId}
         >
-            {/* Identity chip — repo picker trigger. Suppressed when the
-                ScopeSlideSwitcher owns scope identity. */}
+            {/* Identity chip — repo picker trigger. Suppressed when the ScopeSlideSwitcher owns scope identity. */}
             {!hideIdentity && (
             <>
             <div className="relative flex-shrink-0" ref={rootRef}>

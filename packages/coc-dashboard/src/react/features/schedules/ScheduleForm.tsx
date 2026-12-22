@@ -1,8 +1,4 @@
-/**
- * ScheduleForm — create or edit a schedule: a recurring AI prompt (the default)
- * or a shell command (Script). Every host (Repo ▸ Schedules, the Scheduled slide,
- * the Projects Scheduled page, schedule detail edit) uses this one form.
- */
+/** ScheduleForm — create or edit a schedule: a recurring AI prompt (the default) or a shell command (Script). */
 
 import { listProviderModels } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
@@ -85,35 +81,24 @@ function hasNonDefaultOptions(vals: ScheduleFormValues | undefined, workspaceId:
 
 export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode = 'create', scheduleId, initialValues, storePicker = false, onDirtyChange }: {
     workspaceId: string;
-    /**
-     * Called after a successful create or edit. On create the newly-created
-     * schedule (`{ id, source }`) is passed so callers can navigate to its
-     * detail and react to the chosen store; on edit it is called with no
-     * argument. The optional parameter keeps the existing `() => void` callers
-     * (Repo ▸ Schedules tab, ScheduleDetail edit) source-compatible.
-     */
+    /** Called after a successful create or edit. */
     onCreated: (created?: { id?: string; source?: 'user' | 'repo' }) => void;
     onCancel: () => void;
     mode?: 'create' | 'edit';
     scheduleId?: string;
     initialValues?: ScheduleFormValues;
     /**
-     * When `true` (create mode only), render a "Store in: My / Repo" picker.
-     * Choosing Repo creates the schedule in the user store and then moves it to
-     * `.github/schedules/`. Defaults to `false` so the classic Repo ▸ Schedules
-     * tab (which manages the My/Repo split at the list level) is unchanged.
+     * When `true` (create mode only), render a "Store in: My / Repo" picker. Defaults to `false` so the classic Repo
+     * ▸ Schedules tab (which manages the My/Repo split at the list level) is unchanged.
      */
     storePicker?: boolean;
     /**
-     * Notified whenever the form's dirty state changes — `true` once any field
-     * differs from its initial value, `false` when it matches (and once on
-     * unmount). Lets a host (the Scheduled-slide main pane) guard navigate-away
-     * with a "Discard changes?" prompt. Optional, so the classic Repo ▸
-     * Schedules tab is unaffected.
+     * Notified whenever the form's dirty state changes — `true` once any field differs from its initial value,
+     * `false` when it matches (and once on unmount). Optional, so the classic Repo ▸ Schedules tab is unaffected.
      */
     onDirtyChange?: (dirty: boolean) => void;
 }) {
-    // AC-07: schedule create/update/disable target the selected clone's server.
+    // Schedule create/update/disable target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const serverZone = useServerTimeZone(cloneClient);
     // Infer preset from the existing cron on edit; an edited schedule without one is 'manual'.
@@ -154,9 +139,8 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
     // only). 'user' → schedules.json; 'repo' → .github/schedules/ via a move.
     const [store, setStore] = useState<'user' | 'repo'>('user');
 
-    // Baseline snapshot of every editable field (mirrors the useState
-    // initializers above). The form is "dirty" when any current value diverges
-    // from this — used to gate a "Discard changes?" prompt on navigate-away.
+    // Baseline snapshot of every editable field (mirrors the useState initializers above). The form is "dirty" when
+    // any current value diverges from this — used to gate a "Discard changes?" prompt on navigate-away.
     const initial = {
         kind: initialValues?.targetType === 'script' ? 'script' : 'prompt',
         workingDirectory: initialValues?.params?.workingDirectory ?? '',
@@ -206,9 +190,8 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
     useEffect(() => { onDirtyChangeRef.current?.(dirty); }, [dirty]);
     useEffect(() => () => { onDirtyChangeRef.current?.(false); }, []);
 
-    // Ask AI to rewrite the rough instructions into a clearer prompt. Routed to
-    // the selected clone's server and scoped to this workspace; respects the
-    // model selected in the form.
+    // Ask AI to rewrite the rough instructions into a clearer prompt. Routed to the selected clone's server and
+    // scoped to this workspace; respects the model selected in the form.
     const handleRefineInstructions = (hint: string, signal: AbortSignal): Promise<string> =>
         schedulesApi(cloneClient)
             .refine(
@@ -218,9 +201,8 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
             )
             .then(result => result.refined);
 
-    // Load available models for the selected provider (or the server default when
-    // no provider override is chosen), so the Model dropdown always matches the
-    // provider the routine will actually run under.
+    // Load available models for the selected provider (or the server default when no provider override is chosen), so
+    // the Model dropdown always matches the provider the routine will actually run under.
     useEffect(() => {
         let cancelled = false;
         listProviderModels(provider || getActiveProvider())
@@ -323,13 +305,11 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                     ...(events.length ? { events } : {}),
                     ...(events.length && chatPolicy ? { chatPolicy } : {}),
                 });
-                // `create` resolves to `{ schedule }`, so the new id lives at
-                // `result.schedule.id` (not `result.id`).
+                // `create` resolves to `{ schedule }`, so the new id lives at `result.schedule.id` (not `result.id`).
                 let createdId = result?.schedule?.id;
                 let createdSource: 'user' | 'repo' = 'user';
-                // Store=Repo: create lands in the user store, then move it to
-                // `.github/schedules/`. The move re-keys the schedule (repo ids
-                // are `repo:<slug>`), so navigate to the moved id.
+                // Store=Repo: create lands in the user store, then move it to `.github/schedules/`. The move re-keys
+                // the schedule (repo ids are `repo:<slug>`), so navigate to the moved id.
                 if (store === 'repo' && createdId) {
                     const moved = await schedulesApi(cloneClient).move(workspaceId, createdId, 'repo');
                     createdId = moved?.schedule?.id ?? createdId;
@@ -425,7 +405,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                 </div>
             )}
 
-            {/* Name */}
             <label className="flex flex-col gap-1">
                 <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Name</span>
                 <input
@@ -509,7 +488,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                 )}
             </div>
 
-            {/* Schedule */}
             <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Schedule</span>
                 <div className="flex flex-wrap gap-1.5" data-testid="prompt-schedule-chips">
@@ -531,7 +509,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                     ))}
                 </div>
 
-                {/* Time picker */}
                 {showTimePicker && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-time-picker">
                         <span className="text-[#616161] dark:text-[#999]">At</span>
@@ -560,7 +537,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                     </div>
                 )}
 
-                {/* Hourly minute picker */}
                 {preset === 'hourly' && (
                     <div className="flex items-center gap-2 text-xs" data-testid="prompt-minute-picker">
                         <span className="text-[#616161] dark:text-[#999]">At minute</span>
@@ -616,7 +592,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                     </div>
                 )}
 
-                {/* Summary */}
                 <div className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="prompt-schedule-summary">
                     {scheduleSummary} {modeSummary}
                 </div>
@@ -663,7 +638,6 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                 )}
             </div>
 
-            {/* Error */}
             {error && <div className="text-[10px] text-red-500" data-testid="prompt-form-error">{error}</div>}
 
             {/* Actions */}

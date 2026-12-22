@@ -1,8 +1,4 @@
-/**
- * ThemeProvider — replicates legacy theme.ts behaviour inside React.
- * Reads/writes localStorage['ai-dash-theme'], toggles dark class on <html>.
- * Also persists theme to server for cross-session persistence.
- */
+/** ThemeProvider — replicates legacy theme.ts behaviour inside React. */
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
@@ -115,10 +111,9 @@ export function useTheme() {
 }
 
 /**
- * Like {@link useTheme} but returns `null` instead of throwing when no
- * `ThemeProvider` is mounted. Used by app-shell chrome (e.g. the docked status
- * footer) that must degrade to a no-op when rendered outside the full provider
- * tree, such as in isolated component tests.
+ * Like {@link useTheme} but returns `null` instead of throwing when no `ThemeProvider` is mounted. Used by app-shell
+ * chrome (e.g. the docked status footer) that must degrade to a no-op when rendered outside the full provider tree,
+ * such as in isolated component tests.
  */
 export function useThemeOptional(): ThemeContextValue | null {
     return useContext(ThemeContext);

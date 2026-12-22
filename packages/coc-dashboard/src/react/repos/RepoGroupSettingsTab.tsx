@@ -1,23 +1,14 @@
 /**
- * RepoGroupSettingsTab — the Settings page of a repo-group virtual workspace,
- * shown in the group's right-panel Settings tab.
+ * RepoGroupSettingsTab — the Settings page of a repo-group virtual workspace, shown in the group's right-panel
+ * Settings tab.
  *
- * A group gets the same split-panel settings surface a real repo gets: the
- * shared `SettingsNavSidebar` on the left and a card content surface on the
- * right. Section navigation stays inside the page. Only the nav entries
- * differ - a group has "Group" (Member repos) and "Agent" (MCP Servers, Agent
- * Skills, LLM Tools); it has no git checkout, so Info / Plans Folder / Notes /
- * Instructions / Memory stay off the list.
+ * Only the nav entries differ - a group has "Group" (Member repos) and "Agent" (MCP Servers, Agent Skills, LLM
+ * Tools); it has no git checkout, so Info / Plans Folder / Notes / Instructions / Memory stay off the list.
  *
- * Agent settings here apply to chats run in the GROUP workspace only. They are
- * stored against the `group-` workspace id like any other workspace — enabled
- * MCP servers on the workspace record, tools and LLM-tool opt-outs in
- * `~/.coc/repos/<groupId>/preferences.json` — and nothing is written into, or
- * read back out of, the member repos.
+ * Agent settings here apply to chats run in the GROUP workspace only.
  *
- * Membership itself (add / remove / rename the group) stays in `RepoGroupDialog`;
- * the Member repos section only edits descriptions and the read-only policy,
- * against the same `PATCH /api/repo-groups/:id`.
+ * Membership itself (add / remove / rename the group) stays in `RepoGroupDialog`; the Member repos section only edits
+ * descriptions and the read-only policy, against the same `PATCH /api/repo-groups/:id`.
  */
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { useAppOptional } from '../contexts/AppContext';

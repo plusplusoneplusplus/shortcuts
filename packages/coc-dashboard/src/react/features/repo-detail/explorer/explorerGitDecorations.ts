@@ -1,12 +1,9 @@
 /**
- * Git status decorations for the File Explorer, VS Code style: a coloured name
- * and a status letter on changed files, and a coloured dot on every folder that
- * contains a change.
+ * Git status decorations for the File Explorer, VS Code style: a coloured name and a status letter on changed files,
+ * and a coloured dot on every folder that contains a change.
  *
- * The working-tree change list reports absolute paths per repository; the tree
- * speaks repo-relative paths. The outermost repository root reported is taken as
- * the workspace root, so changes inside nested repositories (submodules) still
- * land on the right rows.
+ * The outermost repository root reported is taken as the workspace root, so changes inside nested repositories
+ * (submodules) still land on the right rows.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -92,9 +89,8 @@ export function buildGitDecorations(changes: readonly GitWorkingTreeChange[]): G
 const GIT_REFRESH_DEBOUNCE_MS = 400;
 
 /**
- * Reads the workspace's working-tree changes from its owning server and keeps
- * them current: re-read (debounced) whenever `refreshKey` changes. Failures
- * (not a Git repository, server unavailable) leave the tree undecorated.
+ * Reads the workspace's working-tree changes from its owning server and keeps them current: re-read (debounced)
+ * whenever `refreshKey` changes. Failures (not a Git repository, server unavailable) leave the tree undecorated.
  */
 export function useExplorerGitDecorations(
     workspaceId: string,

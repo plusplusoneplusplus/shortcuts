@@ -1,28 +1,20 @@
 /**
- * WhisperDiffPanel — the read-only review surface for a chat's captured file
- * changes, shared by the chat's docked panel and the unified panel's
- * "N files changed" / Changes tabs.
+ * WhisperDiffPanel — the read-only review surface for a chat's captured file changes, shared by the chat's docked
+ * panel and the unified panel's "N files changed" / Changes tabs.
  *
- * It reuses the Git/PR review shell rather than drawing its own: `ReviewFiles`
- * supplies the changed-files tree, selection, filters, resize separator and
- * narrow drawer, and each captured diff renders in `MonacoFileDiffViewer`.
+ * It reuses the Git/PR review shell rather than drawing its own: `ReviewFiles` supplies the changed-files tree,
+ * selection, filters, resize separator and narrow drawer, and each captured diff renders in `MonacoFileDiffViewer`.
  *
- * The data is the snapshot replayed from the chat's tool calls
- * (`useWhisperDiffState`) — never the current disk, Git HEAD or another turn —
- * so the panel shows only what those calls captured (see
- * `whisperReviewModel`): a created file opens against an empty original;
- * snippet edits open as their captured snippets only, under a notice, with
- * line numbers only where the patch anchored them; deleted and
- * non-reconstructable files say that no diff was captured. Editor failures
- * fall back to the reconstructed patch.
+ * The data is the snapshot replayed from the chat's tool calls (`useWhisperDiffState`) — never the current disk, Git
+ * HEAD or another turn — so the panel shows only what those calls captured (see `whisperReviewModel`): a created file
+ * opens against an empty original; snippet edits open as their captured snippets only, under a notice, with line
+ * numbers only where the patch anchored them; deleted and non-reconstructable files say that no diff was captured.
+ * Editor failures fall back to the reconstructed patch.
  *
- * Selection starts at the entry point's `focusPath` (a popover file row) or the
- * first file in tree order (the "N files" footer), and resets when a new open
- * replaces the context. A live source (a chat's Changes tab) passes a stable
- * `selectionKey`, so its rebuilds keep the user's selection.
+ * A live source (a chat's Changes tab) passes a stable `selectionKey`, so its rebuilds keep the user's selection.
  *
- * There is no I/O, so nothing here can reach another workspace or server; the
- * owning workspace scopes the editor's synthetic models and the review state.
+ * There is no I/O, so nothing here can reach another workspace or server; the owning workspace scopes the editor's
+ * synthetic models and the review state.
  */
 import { useMemo, useState } from 'react';
 import { ReviewFiles, type ReviewFileRenderContext } from '../../git/diff/ReviewFiles';

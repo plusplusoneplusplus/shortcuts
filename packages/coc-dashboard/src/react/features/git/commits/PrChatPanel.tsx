@@ -1,9 +1,4 @@
-/**
- * PrChatPanel — AI chat panel for pull request review in the pop-out window.
- *
- * Sends (workspaceId, prId, currentFilePath) as context identifiers.
- * The AI determines what to read — no diff content in the prompt.
- */
+/** PrChatPanel — AI chat panel for pull request review in the pop-out window. */
 
 import { usePrChatBinding } from '../hooks/usePrChatBinding';
 import { ChatDetail } from '../../chat/ChatDetail';
@@ -53,7 +48,6 @@ export function PrChatPanel({ workspaceId, sourceSelectionId, newChatSeedDestina
         <div className="flex flex-col bg-[#f8f8f8] dark:bg-[#1e1e1e] overflow-hidden h-full w-full"
              data-testid="pr-chat-panel">
 
-            {/* Header */}
             {!hideEmptyHeader && !taskId && (
                 <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <div className="flex items-center gap-2">

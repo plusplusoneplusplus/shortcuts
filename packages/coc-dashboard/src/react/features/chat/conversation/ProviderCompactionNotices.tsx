@@ -10,9 +10,8 @@ export interface ProviderCompactionNoticesProps {
 }
 
 /**
- * Slim notices for compactions the provider ran on its own during this reply
- * (Copilot infinite sessions, Claude Code, Codex, Freehand). Live while the
- * reply streams, then kept on the turn.
+ * Slim notices for compactions the provider ran on its own during this reply (Copilot infinite sessions, Claude Code,
+ * Codex, Freehand).
  */
 export function ProviderCompactionNotices({ timeline, streaming }: ProviderCompactionNoticesProps) {
     const compactions = providerCompactions(timeline);

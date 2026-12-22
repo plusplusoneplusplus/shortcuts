@@ -13,9 +13,8 @@ import type { ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
  */
 export function getConversationTurns(data: any, task?: any): ClientConversationTurn[] {
     const turns = readConversationTurns(data, task);
-    // A stopped or finished run streams nothing more. A turn read while the
-    // server was still settling it can carry `streaming`, which would keep
-    // "Responding…" on screen until the next reload.
+    // A stopped or finished run streams nothing more. A turn read while the server was still settling it can carry
+    // `streaming`, which would keep "Responding…" on screen until the next reload.
     return STOPPED_STATUSES.has(String(data?.process?.status)) && turns.some(t => t.streaming)
         ? turns.map(t => (t.streaming ? { ...t, streaming: false } : t))
         : turns;
@@ -72,9 +71,8 @@ export function getRetryProvider(
 const STOP_SETTLE_WINDOW_MS = 30_000;
 
 /**
- * True while a Stop is still being saved: the run is 'cancelling', or it was
- * cancelled moments ago and its reply has not been written yet. Such a chat
- * gets no more stream events, so the caller re-reads it until this is false.
+ * True while a Stop is still being saved: the run is 'cancelling', or it was cancelled moments ago and its reply has
+ * not been written yet. Such a chat gets no more stream events, so the caller re-reads it until this is false.
  */
 export function isStopSettling(
     status: string | undefined,
@@ -92,12 +90,10 @@ export function isStopSettling(
 }
 
 /**
- * Merge a read of the stored conversation into the turns on screen without
- * losing text. A stored assistant turn that is only a shorter start of the
- * same turn on screen (a throttled streaming write that stopped early) keeps
- * the longer copy; a copy that differs in any other way is a real rewrite
- * and wins. `stale` lists the turn indexes that kept the screen copy, so the
- * caller can read again until the store catches up.
+ * Merge a read of the stored conversation into the turns on screen without losing text. A stored assistant turn that
+ * is only a shorter start of the same turn on screen (a throttled streaming write that stopped early) keeps the
+ * longer copy; a copy that differs in any other way is a real rewrite and wins. `stale` lists the turn indexes that
+ * kept the screen copy, so the caller can read again until the store catches up.
  */
 export function keepLongerTurns(
     onScreen: readonly ClientConversationTurn[],

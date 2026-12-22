@@ -1,15 +1,10 @@
 /**
  * ChatStyleSettingsCard — the "Chat Style" card on the Chat settings tab.
  *
- * Chat styles get their own card rather than a slot on the Features card:
- * the per-style prompt text is multiline free text, which the registry-driven
- * `AdminSettingUiSpec.control` shapes cannot express. The card is only
- * rendered while `features.chatStyleSelector` is on (AdminPanel hides it
- * otherwise), so nothing here re-checks that flag — it is mirrored
- * read-only just so the dependency is discoverable from here.
- *
- * Pure presentation; state and the save payload live in
- * `useAdminChatStyleSettings`.
+ * Chat styles get their own card rather than a slot on the Features card: the per-style prompt text is multiline free
+ * text, which the registry-driven `AdminSettingUiSpec.control` shapes cannot express. The card is only rendered while
+ * `features.chatStyleSelector` is on (AdminPanel hides it otherwise), so nothing here re-checks that flag — it is
+ * mirrored read-only just so the dependency is discoverable from here.
  */
 import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';

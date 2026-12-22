@@ -1,16 +1,10 @@
 /**
- * ProjectView — the Projects shell's main area, laid out like the Claude app:
- * the conversation in the middle and a side panel on the right with two tabs.
+ * ProjectView — the Projects shell's main area, laid out like the Claude app: the conversation in the middle and a
+ * side panel on the right with two tabs.
  *
- *   - Threads: the project's chats (or, for a global chat, the sessions it
- *     started). A thread opens inside the panel, so the main chat stays put.
- *   - Context: what the chats work on: the project's repos and folders, with
- *     Attach/Detach for local projects.
- *
- * With no chat selected, a project shows its landing page: name, a composer to
- * start a chat in it, and its recent chats. A new chat in no project is a
- * global chat; the project chip above the composer moves the draft into a
- * project before the first send.
+ *   - Threads: the project's chats (or, for a global chat, the sessions it started). A thread opens inside the panel,
+ *     so the main chat stays put.
+ *   - Context: what the chats work on: the project's repos and folders, with Attach/Detach for local projects.
  */
 
 import { useProjectListStatus } from './ProjectListStatus';
@@ -177,10 +171,8 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         window.addEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
         return () => window.removeEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
     }, [groupId]);
-    // A new project starts empty; a refetch of the same one keeps what is shown
-    // until it lands, so the Threads tab's Resolved stage never flickers. The
-    // reset happens during render: an effect would let one render pair the new
-    // project (and its server) with the old project's member and chat ids.
+    // A new project starts empty; a refetch of the same one keeps what is shown until it lands, so the Threads tab's
+    // Resolved stage never flickers.
     const owner = `${baseUrl ?? ''}|${groupId ?? ''}`;
     const [loadedFor, setLoadedFor] = useState(owner);
     if (loadedFor !== owner) {
@@ -382,9 +374,8 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
 }
 
 /**
- * A chat's state from a sandbox listing: its status, Needs you while it waits
- * on a question or decision, or Still running when its reply is done but
- * background work it started still runs.
+ * A chat's state from a sandbox listing: its status, Needs you while it waits on a question or decision, or Still
+ * running when its reply is done but background work it started still runs.
  */
 export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
@@ -538,9 +529,8 @@ export interface PanelThreadsOptions {
 }
 
 /**
- * The panel's thread list: every chat in a project and the threads they
- * started (the orchestrator itself excluded, its sandbox threads added), or,
- * for a repo or a global chat, the threads the open chat started.
+ * The panel's thread list: every chat in a project and the threads they started (the orchestrator itself excluded,
+ * its sandbox threads added), or, for a repo or a global chat, the threads the open chat started.
  */
 export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, taskId: string | null, options: PanelThreadsOptions = {}): ThreadItem[] {
     const group = scopeHasThreads(scope);
@@ -646,9 +636,8 @@ function latestResolution(a: ThreadResolution | undefined, b: ThreadResolution |
 }
 
 /**
- * The thread open in the panel lives in the hash, so Back (and the title bar's
- * ‹) closes it and a reload or shared link reopens it. Opening pushes a history
- * entry; the panel's own ‹ steps back over that entry when it made it.
+ * The thread open in the panel lives in the hash, so Back (and the title bar's ‹) closes it and a reload or shared
+ * link reopens it.
  */
 function usePanelThread(): [string | null, (id: string | null) => void] {
     const [openId, setOpenIdState] = useState(() => panelThreadFromHash(window.location.hash));
@@ -843,9 +832,8 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         setOpenArtifact({ id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}), source: { workspaceId: wsId, ...route } });
         return true;
     }, []);
-    // The opened thread, Claude-app style: one header row, then the live
-    // transcript and composer. The list stays mounted underneath (hidden), so
-    // going back lands where the user left it.
+    // The opened thread, Claude-app style: one header row, then the live transcript and composer. The list stays
+    // mounted underneath (hidden), so going back lands where the user left it.
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
@@ -952,9 +940,8 @@ export function scopeHasThreads(scope: ChatScope): boolean {
 }
 
 /**
- * The classic right panel, with Threads and Context as its first two tabs
- * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
- * chat, "+" is the classic resource menu, and the left edge is its resize handle.
+ * The classic right panel, with Threads and Context as its first two tabs (local and remote projects alike: a remote
+ * one routes through its server).
  */
 function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0 }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
@@ -972,9 +959,8 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
         if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, project.selectionId,
             path => /^\/?files\//.test(path) || path.startsWith(WORKSPACE_PREVIEW_PREFIX));}
     }, [project?.kind, project?.selectionId, workspaceId]);
-    // Wide enough for Threads, Context and a few resource tabs side by side.
-    // Dragging it wider stops where the chat on the left would get narrower
-    // than its minimum, measured against the real row, not the classic layout.
+    // Wide enough for Threads, Context and a few resource tabs side by side. Dragging it wider stops where the chat
+    // on the left would get narrower than its minimum, measured against the real row, not the classic layout.
     const viewportWidth = useViewportWidth();
     const dock = useWorkspaceDock(workspaceId, targets, withThreadsPanelWidth(scope, viewportWidth), layoutWidth);
     const withThreads = scopeHasThreads(scope);
@@ -1295,10 +1281,7 @@ export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
     );
 }
 
-/**
- * The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right.
- * On phones it also holds the navigation menu button, in place of the shell's top bar.
- */
+/** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
 function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
     const navMenu = useHostedNavMenu();
     return (
@@ -1325,9 +1308,8 @@ function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellPr
 }
 
 /**
- * A project's main area, in the project chat look: the header, then its one
- * orchestrator chat (which plans and starts threads but never changes anything
- * itself), or a greeting with ways to begin above the unchanged composer.
+ * A project's main area, in the project chat look: the header, then its one orchestrator chat (which plans and starts
+ * threads but never changes anything itself), or a greeting with ways to begin above the unchanged composer.
  */
 /** The orchestrator header's Pause / Resume and Restart items (pure, for tests). */
 export function projectRunMenuItems(paused: boolean, hasProjectChat: boolean): ProjectMenuExtra['items'] {
@@ -1390,9 +1372,8 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
     if (members === null && !error) {
         body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
     } else if (members === null) {
-        // The details never loaded, so whether an orchestrator exists is
-        // unknown. Offering the new-orchestrator composer here would start a
-        // second one for a project that already has one.
+        // The details never loaded, so whether an orchestrator exists is unknown. Offering the new-orchestrator
+        // composer here would start a second one for a project that already has one.
         body = (
             <div className="flex flex-col items-start gap-2 p-6" data-testid="projects-orchestrator-error">
                 <div role="alert" className="text-[13px] text-[#dc2626]">{error}</div>
@@ -1556,8 +1537,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         ?? (findChatForTask(chats, chatId) ? chatId : null)
         ?? projectThreadIdForChat(chatId, [], sandboxLinks ?? []);
     /**
-     * Opens a chat in the side panel (the orchestrator: the project chat); false when it can't, so the link opens the chat itself.
-     * The panel is hidden on narrow screens: there the thread's full page opens, as from the Inbox, and its bar leads back here.
+     * Opens a chat in the side panel (the orchestrator: the project chat); false when it can't, so the link opens the
+     * chat itself.
      */
     const openChatInPanel = (chatId: string, href?: string | null): boolean => {
         if (!hasThreads) return false;

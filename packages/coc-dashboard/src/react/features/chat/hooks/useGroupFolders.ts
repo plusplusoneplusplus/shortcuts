@@ -1,18 +1,16 @@
 /**
- * useGroupFolders — the `"<type>:<groupId>" -> folderId` map for a workspace,
- * plus the write that files a whole chat group into a folder (AC-01/AC-03).
+ * useGroupFolders — the `"<type>:<groupId>" -> folderId` map for a workspace, plus the write that files a whole chat
+ * group into a folder.
  *
- * Group membership is stored server-side in a sidecar keyed on the group, not
- * on its children, so this map is a single small fetch rather than something
- * derivable from the process summaries. Like `useChatFolderMembership` it must
- * read through the clone registry: a remote SSH clone's groups only exist on
- * the server that owns the workspace.
+ * Group membership is stored server-side in a sidecar keyed on the group, not on its children, so this map is a
+ * single small fetch rather than something derivable from the process summaries. Like `useChatFolderMembership` it
+ * must read through the clone registry: a remote SSH clone's groups only exist on the server that owns the workspace.
  *
- * Read and write live in one hook on purpose — a rollback has to restore the
- * exact folder the group came from, which only this map knows.
+ * Read and write live in one hook on purpose — a rollback has to restore the exact folder the group came from, which
+ * only this map knows.
  *
- * There are no WebSocket events for folder changes (by decision), so writes are
- * applied optimistically and reconciled by `refresh()`.
+ * There are no WebSocket events for folder changes (by decision), so writes are applied optimistically and reconciled
+ * by `refresh()`.
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -32,11 +30,7 @@ export interface UseGroupFoldersResult {
     refresh: () => void;
     /** Apply an optimistic move (`null` unfiles) ahead of the server round-trip. */
     applyOverride: (type: ProcessGroupFolderType, groupId: string, folderId: string | null) => void;
-    /**
-     * File a group into `folderId`, or unfile it with `null`. A no-op when the
-     * group is already there; rolls the row back to its previous folder if the
-     * request fails.
-     */
+    /** File a group into `folderId`, or unfile it with `null`. */
     moveGroupToFolder: (
         type: ProcessGroupFolderType,
         groupId: string,
@@ -54,8 +48,7 @@ export function useGroupFolders(
 ): UseGroupFoldersResult {
     const { onError } = options;
     const [baseMap, setBaseMap] = useState<ReadonlyMap<string, string>>(EMPTY_MAP);
-    // `null` means "optimistically unfiled" — it must mask a base entry, which a
-    // plain merged map could not express.
+    // `null` means "optimistically unfiled" — it must mask a base entry, which a plain merged map could not express.
     const [overrides, setOverrides] = useState<ReadonlyMap<string, string | null>>(EMPTY_OVERRIDES);
     const mountedRef = useRef(true);
     // Bumped on every override; a fetch only clears the overrides it can vouch

@@ -1,13 +1,8 @@
 /**
  * useDraftStore — localStorage-backed draft persistence for chat input.
  *
- * Key: `coc-chat-drafts` → `{ [taskId]: { text, mode, updatedAt, modelOverride? } }`
- * Provides `getDraft`, `setDraft`, `clearDraft`, and `pruneExpired`.
- * All operations are wrapped in try/catch to gracefully handle quota
- * errors or disabled storage.
- *
- * Also used by NewChatArea with a synthetic key `new-chat:<workspaceId>`
- * so unsent new-chat drafts survive page refreshes.
+ * Also used by NewChatArea with a synthetic key `new-chat:<workspaceId>` so unsent new-chat drafts survive page
+ * refreshes.
  */
 
 import { recoverPendingSends } from './pendingSendStore';
@@ -19,9 +14,8 @@ export interface Draft {
     /** Optional model override persisted alongside the draft. */
     modelOverride?: string | null;
     /**
-     * Optional reasoning-effort override persisted alongside the draft.
-     * One of `'low' | 'medium' | 'high' | 'xhigh'`. When unset, the executor falls
-     * back to the per-model persisted preference, then the SDK default.
+     * Optional reasoning-effort override persisted alongside the draft. When unset, the executor falls back to the
+     * per-model persisted preference, then the SDK default.
      */
     effortOverride?: 'low' | 'medium' | 'high' | 'xhigh' | null;
 }

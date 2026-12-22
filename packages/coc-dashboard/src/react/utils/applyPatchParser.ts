@@ -31,12 +31,11 @@ const GIT_METADATA_RE = /^(index |similarity index |rename from |rename to |old 
 /**
  * Parse a unified-diff section header line (`diff --git <old> b/<new>`).
  *
- * Handles both the normal git form (`a/<path> b/<path>`) and the Codex
- * new-file form where the old side is `/dev/null` (`diff --git /dev/null b/<path>`).
- * Returns `null` for any line that is not a diff header.
+ * Handles both the normal git form (`a/<path> b/<path>`) and the Codex new-file form where the old side is
+ * `/dev/null` (`diff --git /dev/null b/<path>`). Returns `null` for any line that is not a diff header.
  *
- * `isCreate`/`isDelete` are seeded from `/dev/null` on either side; inner
- * `new file mode` / `--- /dev/null` / `+++ /dev/null` lines still refine them.
+ * `isCreate`/`isDelete` are seeded from `/dev/null` on either side; inner `new file mode` / `--- /dev/null` / `+++
+ * /dev/null` lines still refine them.
  */
 export function parseUnifiedDiffHeader(
     line: string,

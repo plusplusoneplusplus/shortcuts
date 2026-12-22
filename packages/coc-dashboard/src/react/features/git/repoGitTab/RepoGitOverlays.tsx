@@ -1,9 +1,8 @@
 /**
  * RepoGitOverlays — the Git tab's modals, toast and context menu.
  *
- * Everything here is portaled or fixed-positioned, so it is layout-agnostic and
- * renders identically in the standalone and split-workspace layouts. Keeping
- * them in one component means the split branch can't accidentally drop a modal
+ * Everything here is portaled or fixed-positioned, so it is layout-agnostic and renders identically in the standalone
+ * and split-workspace layouts. Keeping them in one component means the split branch can't accidentally drop a modal
  * that the standalone branch renders.
  */
 
@@ -22,12 +21,10 @@ export interface RepoGitOverlaysProps {
     workspaceId: string;
     branchName: string;
 
-    // Context menu
     contextMenu: GitContextMenuState | null;
     contextMenuItems: ContextMenuItem[];
     onCloseContextMenu: () => void;
 
-    // Toast
     toast: string | null;
     onDismissToast: () => void;
 

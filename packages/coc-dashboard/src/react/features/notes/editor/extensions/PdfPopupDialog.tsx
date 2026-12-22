@@ -1,22 +1,14 @@
 /**
- * PdfPopupDialog — the ⛶ full-window overlay for PDF note embeds (AC-02/AC-03).
+ * PdfPopupDialog — the ⛶ full-window overlay for PDF note embeds.
  *
- * Bridges the PdfBlock node view to the React world, mirroring
- * {@link YouTubePopupDialog}: RichEditorCore holds a `popupPdf` state, the
- * embed's ⛶ button (via the PdfBlock `onRequestFullWindow` option) sets it, and
- * this component renders the shared {@link Dialog} with the PDF filling the app
- * window's width and height.
+ * Rendering is fully gated on `pdf`: when it is `null` the component returns `null`, so closing the dialog unmounts
+ * the reader.
  *
- * Rendering is fully gated on `pdf`: when it is `null` the component returns
- * `null`, so closing the dialog unmounts the reader.
- *
- * Goal 0 AC-03: the full-window view renders through {@link PdfJsRenderer}
- * (pdf.js canvas + transparent text layer) exactly like the inline embed, so the
- * text layer stays host-selectable at full size — dragging across a passage
- * still yields a real `window.getSelection()` Range for Quick Ask. The native
- * `<iframe>` is kept only as a fallback for PDFs pdf.js cannot render (also the
- * cross-origin / blocked-embedding case), alongside a persistent
- * "Open in a new tab" link.
+ * Goal 0 AC-03: the full-window view renders through {@link PdfJsRenderer} (pdf.js canvas + transparent text layer)
+ * exactly like the inline embed, so the text layer stays host-selectable at full size — dragging across a passage
+ * still yields a real `window.getSelection()` Range for Quick Ask. The native `<iframe>` is kept only as a fallback
+ * for PDFs pdf.js cannot render (also the cross-origin / blocked-embedding case), alongside a persistent "Open in a
+ * new tab" link.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,9 +52,8 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
     const [pdfJsFailed, setPdfJsFailed] = useState(false);
     const handlePdfJsError = useCallback(() => setPdfJsFailed(true), []);
 
-    // User zoom for the pdf.js render. Re-rendering at a new scale keeps the text
-    // layer crisp (vs. a CSS transform, which would blur the canvas and desync
-    // the selectable text layer / annotation overlays).
+    // User zoom for the pdf.js render. Re-rendering at a new scale keeps the text layer crisp (vs. a CSS transform,
+    // which would blur the canvas and desync the selectable text layer / annotation overlays).
     const [scale, setScale] = useState(DEFAULT_PDF_SCALE);
     const zoomBy = useCallback(
         (delta: number) => setScale((s) => clampPdfScale(s + delta)),
@@ -70,11 +61,10 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
     );
     const resetZoom = useCallback(() => setScale(DEFAULT_PDF_SCALE), []);
 
-    // Reset the fallback state when the target PDF *changes*, so a failure on one
-    // paper does not force the iframe when a different paper is later opened. We
-    // guard on a prev-url ref rather than resetting in the effect body directly:
-    // child effects (PdfJsRenderer's onError) run before this parent effect, so
-    // an unconditional reset on mount would clobber a same-render failure.
+    // Reset the fallback state when the target PDF *changes*, so a failure on one paper does not force the iframe
+    // when a different paper is later opened. We guard on a prev-url ref rather than resetting in the effect body
+    // directly: child effects (PdfJsRenderer's onError) run before this parent effect, so an unconditional reset on
+    // mount would clobber a same-render failure.
     const url = pdf?.url;
     const prevUrlRef = useRef(url);
     useEffect(() => {
@@ -94,9 +84,8 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
             onClose={onClose}
             dense
             title={pdf.label}
-            // Wide/landscape fill (AC-02): near-full app-window width and height,
-            // not a narrow centered panel. The `max-w-[` token routes Dialog to
-            // its width-override branch.
+            // Wide/landscape fill: near-full app-window width and height, not a narrow centered panel. The `max-w-[`
+            // token routes Dialog to its width-override branch.
             className="max-w-[96vw] h-[90vh]"
         >
             <div className="md-pdf-popup-frame-wrap" data-testid="pdf-popup-frame-wrap" ref={frameWrapRef}>
@@ -109,9 +98,8 @@ export function PdfPopupDialog({ pdf, onClose, workspaceId }: PdfPopupDialogProp
                     />
                 ) : (
                     <>
-                        {/* Zoom controls for the pdf.js render. Kept out of the
-                            iframe-fallback branch: a native <iframe> PDF has its
-                            own viewer chrome and no host-controllable scale. */}
+                        {/* Zoom controls for the pdf.js render. Kept out of the iframe-fallback branch: a native
+                            <iframe> PDF has its own viewer chrome and no host-controllable scale. */}
                         <div
                             className="pdf-popup-zoom-controls"
                             data-testid="pdf-popup-zoom-controls"

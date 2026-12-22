@@ -1,13 +1,4 @@
-/**
- * FileTree — shared file-list components for commit, branch, and working-tree views.
- *
- * Exports:
- * - `buildFileTree` / `compactFolders` — tree builder utilities
- * - `FileTreeView` — collapsible folder tree (with optional renderActions slot)
- * - `FlatFileList` — flat file list (with optional renderActions slot)
- * - `FilesViewToggle` — flat/tree toggle button group
- * - Status helpers: `normalizeStatus`, `STATUS_COLORS`, `STATUS_LABELS`
- */
+/** FileTree — shared file-list components for commit, branch, and working-tree views. */
 
 import React, { useState, useCallback } from 'react';
 import { TruncatedPath } from '../../../ui';
@@ -52,9 +43,8 @@ export type TreeNode = DirNode | FileNode;
 // ----- Tree builder -----
 
 /**
- * Collapses single-child directory chains into one node whose name is the
- * combined path (e.g. `packages/coc/src`).  Directories with more than one
- * child, or whose only child is a file, are left untouched.
+ * Collapses single-child directory chains into one node whose name is the combined path (e.g. `packages/coc/src`).
+ * Directories with more than one child, or whose only child is a file, are left untouched.
  */
 export function compactFolders(nodes: TreeNode[]): TreeNode[] {
     return nodes.map((node) => {

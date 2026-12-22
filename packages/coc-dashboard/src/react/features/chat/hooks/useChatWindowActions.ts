@@ -35,10 +35,9 @@ export interface OpenChatPopOutOptions {
 }
 
 /**
- * Open a chat as a pop-out window. Shared by the chat-header pop-out button
- * (via useChatWindowActions) and the left-panel double-click handler in
- * ChatListPane, so the URL build + blocked-popup toast + markPoppedOut logic
- * lives in exactly one place.
+ * Open a chat as a pop-out window. Shared by the chat-header pop-out button (via useChatWindowActions) and the
+ * left-panel double-click handler in ChatListPane, so the URL build + blocked-popup toast + markPoppedOut logic lives
+ * in exactly one place.
  */
 export function openChatPopOut({ taskId, workspaceId, sourceSelectionId, sourceBaseUrl, markPoppedOut, addToast, stateKey }: OpenChatPopOutOptions): void {
     const base = window.location.origin + window.location.pathname;

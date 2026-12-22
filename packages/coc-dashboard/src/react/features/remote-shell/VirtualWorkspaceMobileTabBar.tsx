@@ -1,15 +1,12 @@
 /**
- * VirtualWorkspaceMobileTabBar — the mobile header for a virtual workspace
- * (repo group / My Work / My Life).
+ * VirtualWorkspaceMobileTabBar — the mobile header for a virtual workspace (repo group / My Work / My Life).
  *
- * Repos have had `MobileTabBar` with a back-to-list leading slot for a while;
- * virtual workspaces rendered `VirtualWorkspaceInlineHeader` instead, which has
- * no back affordance at all — so a mobile user who landed on a repo group was
- * stuck there. This gives every workspace kind the same mobile skin: three
- * pinned tabs plus `···`, and a leading slot that returns to the scope list.
+ * Repos have had `MobileTabBar` with a back-to-list leading slot for a while; virtual workspaces rendered
+ * `VirtualWorkspaceInlineHeader` instead, which has no back affordance at all — so a mobile user who landed on a repo
+ * group was stuck there.
  *
- * Tabs and actions still come from the shared `VirtualWorkspaceHeaderConfig`, so
- * the mobile and desktop headers cannot list different tabs.
+ * Tabs and actions still come from the shared `VirtualWorkspaceHeaderConfig`, so the mobile and desktop headers
+ * cannot list different tabs.
  */
 import { useMemo } from 'react';
 import { useApp } from '../../contexts/AppContext';
@@ -38,9 +35,8 @@ export function VirtualWorkspaceMobileTabBar({ config, pinnedTabs }: VirtualWork
         [pinnedTabs, visibleTabs],
     );
 
-    // Header actions (Sync / Generate) have no room of their own at this width,
-    // so they join the `···` sheet above the overflow tabs. A running action
-    // shows its busy label rather than being hidden, matching the desktop button.
+    // Header actions (Sync / Generate) have no room of their own at this width, so they join the `···` sheet above
+    // the overflow tabs. A running action shows its busy label rather than being hidden, matching the desktop button.
     const actions = useMemo<MobileTabBarAction[]>(
         () => config.actions.map(action => ({
             label: isActionRunning(action.key) ? action.busyLabel : action.idleLabel,

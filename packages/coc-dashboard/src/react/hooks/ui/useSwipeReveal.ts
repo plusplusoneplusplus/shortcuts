@@ -1,9 +1,6 @@
 /**
  * useSwipeReveal — bidirectional swipe gesture hook for commit rows.
  *
- * Swipe left: reveals action buttons on the right side of the row.
- * Swipe right: triggers a callback (e.g. toggle selection).
- *
  * Features:
  * - Spring-back animation below threshold, snap-open above threshold
  * - Only one row can be swiped open at a time (managed via activeRowId)

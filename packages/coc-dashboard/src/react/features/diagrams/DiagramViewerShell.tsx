@@ -1,14 +1,9 @@
 /**
  * DiagramViewerShell — full-page view-only Excalidraw viewer.
  *
- * Rendered when `window.location.pathname` starts with `/diagram/`.
- * URL format: `/diagram/<workspaceId>/<canvasId>`
- *
- * Excalidraw diagrams are canvases, so this reads the scene straight from the
- * canvas store (FileService `GetFile` on an artifacts root) — the legacy
- * `/api/diagrams` endpoint was removed in the canvas cutover. It renders a
- * full-viewport read-only Excalidraw canvas with pan/zoom; a top bar shows the
- * canvas title and a back button.
+ * Excalidraw diagrams are canvases, so this reads the scene straight from the canvas store (FileService `GetFile` on
+ * an artifacts root) — the legacy `/api/diagrams` endpoint was removed in the canvas cutover. It renders a
+ * full-viewport read-only Excalidraw canvas with pan/zoom; a top bar shows the canvas title and a back button.
  */
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -21,9 +16,8 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
 
-// Minimal subset of Excalidraw's imperative API that we actually consume.
-// Avoids pulling the real (extremely heavy) type into the module signature,
-// which is also what the test-time stub of `@excalidraw/excalidraw` exposes.
+// Minimal subset of Excalidraw's imperative API that we actually consume. Avoids pulling the real (extremely heavy)
+// type into the module signature, which is also what the test-time stub of `@excalidraw/excalidraw` exposes.
 interface ExcalidrawApiLike {
     scrollToContent?: (target?: readonly any[], opts?: { fitToContent?: boolean }) => void;
 }
@@ -36,10 +30,9 @@ export interface DiagramViewerParams {
 }
 
 /**
- * Parse `/diagram/:wsId/:canvasId` from `window.location.pathname`.
- * Returns null if the pathname doesn't match. Both segments are single path
- * components — canvas IDs are slugs (no slashes), so filename-style nested
- * paths no longer match (filename addressing was dropped in the cutover).
+ * Parse `/diagram/:wsId/:canvasId` from `window.location.pathname`. Returns null if the pathname doesn't match. Both
+ * segments are single path components — canvas IDs are slugs (no slashes), so filename-style nested paths no longer
+ * match (filename addressing was dropped in the cutover).
  */
 export function parseDiagramViewerRoute(pathname: string): DiagramViewerParams | null {
     const match = pathname.match(/^\/diagram\/([^/]+)\/([^/]+)$/);
@@ -71,11 +64,10 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
         [sceneData],
     );
 
-    // After the scene mounts, ask Excalidraw to fit the content into the
-    // viewport. Without this, view-mode canvases stay parked at scroll (0,0)
-    // and elements positioned well off the origin (which the LLM happily
-    // does) appear as a blank canvas. We retry a couple of animation frames
-    // because the API ref is set before the canvas is fully sized.
+    // After the scene mounts, ask Excalidraw to fit the content into the viewport. Without this, view-mode canvases
+    // stay parked at scroll (0,0) and elements positioned well off the origin (which the LLM happily does) appear as
+    // a blank canvas. We retry a couple of animation frames because the API ref is set before the canvas is fully
+    // sized.
     useEffect(() => {
         if (state !== 'loaded' || !initialData) return;
         const elements = initialData.elements as readonly any[];
@@ -203,9 +195,8 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
 export function DiagramViewerShell() {
     const params = parseDiagramViewerRoute(window.location.pathname);
 
-    // Feature flag off → show 404. Excalidraw diagrams are now canvases, so the
-    // viewer is reachable whenever either the canvas feature or the vestigial
-    // excalidraw flag is on (matches the inline-render call-site gate).
+    // Feature flag off → show 404. Excalidraw diagrams are now canvases, so the viewer is reachable whenever either
+    // the canvas feature or the vestigial excalidraw flag is on (matches the inline-render call-site gate).
     if (!SHOW_EXCALIDRAW_DIAGRAMS || !(isExcalidrawEnabled() || isCanvasEnabled())) {
         return (
             <ThemeProvider>

@@ -1,20 +1,14 @@
 /**
- * The loaded text behind an external definition, shared between Peek and the
- * read-only tab that Peek's result opens.
+ * The loaded text behind an external definition, shared between Peek and the read-only tab that Peek's result opens.
  *
- * A capability belongs to the attachment that received the definition response.
- * Navigating to the result unmounts the pane holding that attachment, which
- * would revoke the capability before the new tab could use it — so the content
- * is handed over instead of re-fetched. Peek publishes what it loaded, the
- * navigation handler retains it while the opener still runs, and the tab holds
- * the retain until it closes.
+ * A capability belongs to the attachment that received the definition response. Navigating to the result unmounts the
+ * pane holding that attachment, which would revoke the capability before the new tab could use it — so the content is
+ * handed over instead of re-fetched. Peek publishes what it loaded, the navigation handler retains it while the
+ * opener still runs, and the tab holds the retain until it closes.
  *
- * A published record nobody retains is kept briefly and then dropped, which
- * covers the gap between Peek loading a source and the user choosing it.
- *
- * Semantic tokens ride on the same record for the same reason: they are asked
- * for through the attachment that is about to go away, so the tab colors from
- * what Peek received, and falls back to basic syntax colors when nothing came.
+ * Semantic tokens ride on the same record for the same reason: they are asked for through the attachment that is
+ * about to go away, so the tab colors from what Peek received, and falls back to basic syntax colors when nothing
+ * came.
  */
 
 import type { ExternalSourceContent } from './externalSource';
@@ -25,9 +19,8 @@ export const EXTERNAL_SOURCE_ORPHAN_TIMEOUT_MS = 60_000;
 export interface ExternalSourceRecord extends ExternalSourceContent {
     resourceId: string;
     /**
-     * Why the read failed, in the host's own words. A failed read is published
-     * too, because the reason is the only thing the tab can show that helps.
-     * `content` carries the same text for the Peek model.
+     * Why the read failed, in the host's own words. A failed read is published too, because the reason is the only
+     * thing the tab can show that helps.
      */
     failure?: string;
     /** Semantic tokens for `content`, already in CoC's legend. */

@@ -1,10 +1,8 @@
 /**
- * fileBlameModel — maps a file's `HEAD` blame onto the live editor buffer
- * (`features.fileBlame`).
+ * fileBlameModel — maps a file's `HEAD` blame onto the live editor buffer (`features.fileBlame`).
  *
- * Blame is always read from `HEAD`. A buffer line keeps its commit only when
- * it is an unchanged `HEAD` line matched by a line diff; every changed, added,
- * or otherwise unmappable line is "not committed yet" (`null`), so an edit is
+ * Blame is always read from `HEAD`. A buffer line keeps its commit only when it is an unchanged `HEAD` line matched
+ * by a line diff; every changed, added, or otherwise unmappable line is "not committed yet" (`null`), so an edit is
  * never attributed to an obsolete commit.
  */
 

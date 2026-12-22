@@ -86,7 +86,6 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                 </span>
             </div>
 
-            {/* Steps list */}
             <ol className="space-y-3 list-none p-0 m-0">
                 {STEPS.map((step, idx) => {
                     const done = isStepDone(step);

@@ -1,30 +1,24 @@
 /**
- * unifiedPanelTree — the file-tree column's own state: one open bit and one
- * width per panel scope (AC-01).
+ * unifiedPanelTree — the file-tree column's own state: one open bit and one width per panel scope.
  *
- * The tree is a *panel-level* affordance, not a tab and not a per-tab setting.
- * It stays put across tab switches, chat switches, collapse/reopen, and reload,
- * and it renders for every tab kind — including no tabs at all. That is exactly
- * the lifetime `unifiedPanelStore` already gives the tab set, so this module
- * copies its shape: one localStorage entry per panel workspace, read through
- * `useSyncExternalStore`, snapshots cached by raw string so an unchanged store
- * hands back a referentially stable value.
+ * The tree is a *panel-level* affordance, not a tab and not a per-tab setting. It stays put across tab switches, chat
+ * switches, collapse/reopen, and reload, and it renders for every tab kind — including no tabs at all. That is
+ * exactly the lifetime `unifiedPanelStore` already gives the tab set, so this module copies its shape: one
+ * localStorage entry per panel workspace, read through `useSyncExternalStore`, snapshots cached by raw string so an
+ * unchanged store hands back a referentially stable value.
  *
- * It is a separate entry from the tab set on purpose. The tab codec rejects a
- * payload it cannot version-match, and losing the tree's width because a tab
- * descriptor went stale would be a strange coupling — the column is chrome, the
+ * It is a separate entry from the tab set on purpose. The tab codec rejects a payload it cannot version-match, and
+ * losing the tree's width because a tab descriptor went stale would be a strange coupling — the column is chrome, the
  * tabs are content.
  *
  * Two width rules live here rather than in the view:
  *
- *  - **Clamp.** The tree may never squeeze the file view below
- *    `UNIFIED_PANEL_VIEW_MIN_WIDTH`, so the usable range depends on the panel's
- *    current width, which is why `clampUnifiedTreeWidth` takes both.
- *  - **Auto-collapse.** When the whole panel is dragged below
- *    `UNIFIED_TREE_MIN_WIDTH + UNIFIED_PANEL_VIEW_MIN_WIDTH` there is no honest
- *    way to show both, so the column hides. The persisted open bit is *not*
- *    flipped — widening the panel brings the tree back, because the user never
- *    asked for it to close. `isUnifiedTreeVisible` is that distinction.
+ *  - **Clamp.** The tree may never squeeze the file view below `UNIFIED_PANEL_VIEW_MIN_WIDTH`, so the usable range
+ *    depends on the panel's current width, which is why `clampUnifiedTreeWidth` takes both.
+ *  - **Auto-collapse.** When the whole panel is dragged below `UNIFIED_TREE_MIN_WIDTH + UNIFIED_PANEL_VIEW_MIN_WIDTH`
+ *    there is no honest way to show both, so the column hides. The persisted open bit is *not* flipped — widening the
+ *    panel brings the tree back, because the user never asked for it to close. `isUnifiedTreeVisible` is that
+ *    distinction.
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
@@ -38,11 +32,7 @@ export const UNIFIED_TREE_MAX_WIDTH = 480;
 /** The tree's width before the user has ever dragged it, in px. */
 export const UNIFIED_TREE_DEFAULT_WIDTH = 220;
 
-/**
- * The narrowest the active tab's view may become. The tree gives up space
- * before the view does — a two-column panel where neither column works is worse
- * than a one-column panel that does.
- */
+/** The narrowest the active tab's view may become. */
 export const UNIFIED_PANEL_VIEW_MIN_WIDTH = 220;
 
 /** Panel width below which the tree cannot be shown at all. */
@@ -67,14 +57,11 @@ export function unifiedPanelTreeStorageKey(workspaceId: string): string {
     return `unified-right-panel:${workspaceId}:tree`;
 }
 
-// ---------------------------------------------------------------------------
-// Width rules
-// ---------------------------------------------------------------------------
+// ── Width rules ──
 
 /**
- * The widest the tree may be inside a panel of `panelWidth`, i.e. whatever is
- * left once the view keeps its minimum — floored at `UNIFIED_TREE_MIN_WIDTH` so
- * the range never inverts on a panel too narrow to hold both. Callers gate on
+ * The widest the tree may be inside a panel of `panelWidth`, i.e. whatever is left once the view keeps its minimum —
+ * floored at `UNIFIED_TREE_MIN_WIDTH` so the range never inverts on a panel too narrow to hold both. Callers gate on
  * `isUnifiedTreeVisible` for that case rather than reading a bogus max.
  */
 export function maxUnifiedTreeWidth(panelWidth: number): number {
@@ -83,9 +70,8 @@ export function maxUnifiedTreeWidth(panelWidth: number): number {
 }
 
 /**
- * The width the tree actually renders at: the requested width clamped into the
- * range this panel width allows. A non-finite request degrades to the default
- * rather than to `NaN` pixels.
+ * The width the tree actually renders at: the requested width clamped into the range this panel width allows. A
+ * non-finite request degrades to the default rather than to `NaN` pixels.
  */
 export function clampUnifiedTreeWidth(width: number, panelWidth: number): number {
     const requested = Number.isFinite(width) ? width : UNIFIED_TREE_DEFAULT_WIDTH;
@@ -93,17 +79,14 @@ export function clampUnifiedTreeWidth(width: number, panelWidth: number): number
 }
 
 /**
- * Whether the column is on screen right now: the user has it open AND the panel
- * is wide enough to hold it beside a usable view. A panel dragged too narrow
- * hides the tree without touching the stored bit, so widening restores it.
+ * Whether the column is on screen right now: the user has it open AND the panel is wide enough to hold it beside a
+ * usable view. A panel dragged too narrow hides the tree without touching the stored bit, so widening restores it.
  */
 export function isUnifiedTreeVisible(state: UnifiedPanelTreeState, panelWidth: number): boolean {
     return state.open && panelWidth >= UNIFIED_TREE_MIN_PANEL_WIDTH;
 }
 
-// ---------------------------------------------------------------------------
-// Codec
-// ---------------------------------------------------------------------------
+// ── Codec ──
 
 /** Serialize the column state. Chrome only — no tabs, no paths, no content. */
 export function serializeUnifiedTreeState(state: UnifiedPanelTreeState): string {
@@ -111,11 +94,10 @@ export function serializeUnifiedTreeState(state: UnifiedPanelTreeState): string 
 }
 
 /**
- * Restore the column state. Anything unreadable degrades field-by-field to the
- * default rather than to nothing: a corrupt width should not also forget that
- * the user had the tree open. The width is stored unclamped (the clamp depends
- * on the live panel width) but is still bounded to the absolute range, so a
- * hand-edited entry cannot persist a 10000px column.
+ * Restore the column state. Anything unreadable degrades field-by-field to the default rather than to nothing: a
+ * corrupt width should not also forget that the user had the tree open. The width is stored unclamped (the clamp
+ * depends on the live panel width) but is still bounded to the absolute range, so a hand-edited entry cannot persist
+ * a 10000px column.
  */
 export function parseUnifiedTreeState(raw: string | null): UnifiedPanelTreeState {
     if (!raw) return DEFAULT_UNIFIED_TREE_STATE;
@@ -137,9 +119,7 @@ export function parseUnifiedTreeState(raw: string | null): UnifiedPanelTreeState
     return { open, width };
 }
 
-// ---------------------------------------------------------------------------
-// Store
-// ---------------------------------------------------------------------------
+// ── Store ──
 
 const listeners = new Map<string, Set<() => void>>();
 
@@ -205,9 +185,8 @@ export interface UnifiedPanelTreeApi {
 }
 
 /**
- * The React face of the tree column state. Every consumer of a panel scope —
- * the column itself, the toolbar toggle, the tab-strip fallback toggle — shares
- * one value, because the toggle and the column are in different subtrees.
+ * The React face of the tree column state. Every consumer of a panel scope — the column itself, the toolbar toggle,
+ * the tab-strip fallback toggle — shares one value, because the toggle and the column are in different subtrees.
  */
 export function useUnifiedPanelTree(workspaceId: string): UnifiedPanelTreeApi {
     const storageKey = unifiedPanelTreeStorageKey(workspaceId);

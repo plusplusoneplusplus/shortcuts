@@ -1,10 +1,8 @@
 /**
  * HtmlArtifactView: an HTML page artifact, rendered in a sandboxed iframe.
  *
- * The page may run its own inline scripts, but `sandbox="allow-scripts"`
- * without `allow-same-origin` gives it an opaque origin (no CoC cookies, API or
- * parent DOM), and the injected CSP blocks every network request. This matches
- * the CSP the server sends on the artifact's raw route.
+ * The page may run its own inline scripts, but `sandbox="allow-scripts"` without `allow-same-origin` gives it an
+ * opaque origin (no CoC cookies, API or parent DOM), and the injected CSP blocks every network request.
  */
 
 import { useState } from 'react';
@@ -23,9 +21,8 @@ export const HTML_ARTIFACT_CSP = [
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_ARTIFACT_CSP}">`;
 
 /**
- * The page with the CSP meta placed before any of its own content, so it
- * applies to every script and resource. It goes inside `<head>` (or right
- * after `<html>`) so a leading doctype keeps the page in standards mode.
+ * The page with the CSP meta placed before any of its own content, so it applies to every script and resource. It
+ * goes inside `<head>` (or right after `<html>`) so a leading doctype keeps the page in standards mode.
  */
 export function withArtifactCsp(html: string): string {
     const head = /<head(\s[^>]*)?>/i.exec(html);

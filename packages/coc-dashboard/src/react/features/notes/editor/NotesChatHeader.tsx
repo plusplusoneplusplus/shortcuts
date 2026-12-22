@@ -1,12 +1,4 @@
-/**
- * NotesChatHeader — the single compact header for the Notes Chat surface.
- *
- * Replaces the previously duplicated headers (ReviewChatPlacementFrame's
- * generic title row, NoteChatPanel's own per-state header rows, and
- * ChatDetail's nested floating-chat header) with one 32px header shown in
- * both the empty and active conversation states. See
- * notes/Plans/note-canvas/notes-chat-compact-header.plan.md.
- */
+/** NotesChatHeader — the single compact header for the Notes Chat surface. */
 
 import { useMemo } from 'react';
 import { ChatHeaderOverflowMenu, type OverflowMenuItem } from '../../chat/ChatHeaderOverflowMenu';
@@ -22,10 +14,7 @@ export interface NotesChatHeaderProps {
     contextLabel: string;
     scope: ChatScope;
     onScopeChange: (scope: ChatScope) => void;
-    /**
-     * Whether the selected note sits in a folder. False disables the Section
-     * segment — a note at the notes root has no section to scope a chat to.
-     */
+    /** Whether the selected note sits in a folder. */
     sectionAvailable?: boolean;
     windowMode: NotesChatWindowMode;
     onClose: () => void;
@@ -37,25 +26,13 @@ export interface NotesChatHeaderProps {
     onUnpin?: () => void;
     /** Starts a new chat, keeping the current conversation recoverable in history. Surfaced via the overflow menu. */
     onNewChat?: () => void;
-    /**
-     * Workspace-relative path of the note the active chat is bound to. When set,
-     * a compact 📎 path-reference button appears in the right control cluster; its
-     * tooltip reveals the full path that was prepended to the first message.
-     */
+    /** Workspace-relative path of the note the active chat is bound to. */
     chatNotePath?: string | null;
     /** Title of the note the active chat is bound to — used in the switched-state tooltip. */
     chatNoteTitle?: string | null;
-    /**
-     * True when the currently selected note differs from the note the chat is
-     * bound to. Tints the 📎 button amber and swaps its tooltip to the
-     * "attached to a different note" warning.
-     */
+    /** True when the currently selected note differs from the note the chat is bound to. */
     isSwitched?: boolean;
-    /**
-     * Conversation metadata published by the hidden ChatDetail header. When
-     * present the shared "i" button is rendered in the right control cluster;
-     * the button itself decides whether there is anything to show.
-     */
+    /** Conversation metadata published by the hidden ChatDetail header. */
     chatMetadata?: ChatHeaderMetadata | null;
 }
 
@@ -246,12 +223,10 @@ export interface NotesChatScopeToggleProps {
 }
 
 /**
- * `This note | Section | Workspace` — Section sits in the middle so the control
- * reads as widening scope.
+ * `This note | Section | Workspace` — Section sits in the middle so the control reads as widening scope.
  *
- * The Section label stays static rather than naming the folder: the pill is
- * `text-[10px]` and a folder like `MultiModal` would blow the layout. The folder
- * name is already carried by the adjacent context label.
+ * The Section label stays static rather than naming the folder: the pill is `text-[10px]` and a folder like
+ * `MultiModal` would blow the layout.
  */
 export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = false }: NotesChatScopeToggleProps) {
     const segmentClass = (active: boolean, disabled = false): string =>

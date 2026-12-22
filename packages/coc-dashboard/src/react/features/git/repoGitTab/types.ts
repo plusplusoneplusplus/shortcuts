@@ -1,9 +1,8 @@
 /**
  * Shared types for the RepoGitTab controller family.
  *
- * The Git tab is assembled from focused hooks (data, selection, operations,
- * auto-pull, skills) plus presentational panes. These types are the contract
- * between them, so no hook has to import the shell component.
+ * The Git tab is assembled from focused hooks (data, selection, operations, auto-pull, skills) plus presentational
+ * panes. These types are the contract between them, so no hook has to import the shell component.
  */
 
 import type { GitCommitItem } from '../commits/CommitList';
@@ -24,9 +23,8 @@ export type RightPanelView =
     | { type: 'multi-commit'; commits: GitCommitItem[] };
 
 /**
- * The serializable part of a `RightPanelView` — what a host may persist and
- * hand back to restore the detail after a reload. Commits are named by hash
- * only; their data (and every diff) is refetched on restore.
+ * The serializable part of a `RightPanelView` — what a host may persist and hand back to restore the detail after a
+ * reload. Commits are named by hash only; their data (and every diff) is refetched on restore.
  */
 export type PersistedGitView =
     | { type: 'commit'; hash: string }

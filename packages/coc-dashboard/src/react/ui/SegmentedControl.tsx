@@ -12,11 +12,7 @@ export interface SegmentedControlProps<T extends string> {
     onChange: (value: T) => void;
     /** Short label rendered before the buttons. */
     label?: string;
-    /**
-     * `'sm'` (default) is the compact 10px pill row used across the schedule
-     * forms. `'touch'` grows the buttons to a full-width 44px bar for mobile
-     * tap targets.
-     */
+    /** `'sm'` (default) is the compact 10px pill row used across the schedule forms. */
     size?: 'sm' | 'touch';
     'data-testid'?: string;
     /** Accessible name for the group; used with the `touch` (tablist) variant. */
@@ -24,10 +20,7 @@ export interface SegmentedControlProps<T extends string> {
     className?: string;
 }
 
-/**
- * Compact pill-button toggle for a small fixed set of string options.
- * Replaces the repeated inline pill-button pattern used throughout schedule forms.
- */
+/** Compact pill-button toggle for a small fixed set of string options. */
 export function SegmentedControl<T extends string>({
     options,
     value,

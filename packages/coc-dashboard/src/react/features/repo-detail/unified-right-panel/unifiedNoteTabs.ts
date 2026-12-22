@@ -1,30 +1,24 @@
 /**
- * unifiedNoteTabs — what a recognized note link opens in the unified right
- * panel, and how that note's identity survives a reload (AC-04).
+ * unifiedNoteTabs — what a recognized note link opens in the unified right panel, and how that note's identity
+ * survives a reload.
  *
- * A note is not a file as far as the panel is concerned. The file view reads
- * bytes through a repo's blob API; a note is edited through `NoteEditor`, which
- * needs three things the path alone does not carry: the workspace to edit in,
- * an IO adapter (the tasks-backed one for files under `.vscode/tasks/`, the
- * workspace-file one otherwise), and the notes root when it is known. All of
- * that resolution already exists — `resolveMarkdownReviewTarget`, shared by the
- * floating markdown review dialog and the docked source canvas's note editor —
- * so this module reuses it and only decides how the answer is stored.
+ * A note is not a file as far as the panel is concerned. The file view reads bytes through a repo's blob API; a note
+ * is edited through `NoteEditor`, which needs three things the path alone does not carry: the workspace to edit in,
+ * an IO adapter (the tasks-backed one for files under `.vscode/tasks/`, the workspace-file one otherwise), and the
+ * notes root when it is known. All of that resolution already exists — `resolveMarkdownReviewTarget`, shared by the
+ * floating markdown review dialog and the docked source canvas's note editor — so this module reuses it and only
+ * decides how the answer is stored.
  *
- * A tab descriptor has exactly one identity field, so the fetch mode and the
- * notes root travel INSIDE `resourceId` (`<fetchMode>|<root>|<path>`). That is
- * what the goal means by "note root identity": two notes with the same relative
- * path under different roots are different resources and must not collapse onto
- * one tab, and a restored descriptor has to be able to rebuild the editor's
- * wiring without re-running a resolution whose inputs (the clicked link, the
- * source file it appeared in) are long gone.
+ * A tab descriptor has exactly one identity field, so the fetch mode and the notes root travel INSIDE `resourceId`
+ * (`<fetchMode>|<root>|<path>`). That is what the goal means by "note root identity": two notes with the same
+ * relative path under different roots are different resources and must not collapse onto one tab, and a restored
+ * descriptor has to be able to rebuild the editor's wiring without re-running a resolution whose inputs (the clicked
+ * link, the source file it appeared in) are long gone.
  *
- * Note tabs are workspace-owned: a note belongs to the workspace, not to the
- * chat that happened to link it, so it stays visible across chat switches.
- * They are editable, because the surfaces this replaces are — an editable plan
- * note reached through a chat link stays editable here. That is a property of
- * the note *view*, not a widening of a source link: `sourceLinkTabInput` still
- * declines note refs, and code refs still open read-only.
+ * Note tabs are workspace-owned: a note belongs to the workspace, not to the chat that happened to link it, so it
+ * stays visible across chat switches. They are editable, because the surfaces this replaces are — an editable plan
+ * note reached through a chat link stays editable here. That is a property of the note *view*, not a widening of a
+ * source link: `sourceLinkTabInput` still declines note refs, and code refs still open read-only.
  */
 
 import {
@@ -50,9 +44,8 @@ export interface UnifiedNoteResource {
 }
 
 /**
- * `<fetchMode>|<root>|<path>`. Only the first two separators are structural;
- * everything after them is the path, so a path containing `|` round-trips. The
- * strip's tab id escapes `|` independently, so this cannot forge another tab's
+ * `<fetchMode>|<root>|<path>`. Only the first two separators are structural; everything after them is the path, so a
+ * path containing `|` round-trips. The strip's tab id escapes `|` independently, so this cannot forge another tab's
  * identity.
  */
 export function noteResourceId(resource: UnifiedNoteResource): string {
@@ -128,9 +121,8 @@ export function noteTabInput(args: NoteTabInputArgs): OpenUnifiedTabInput | null
         // the clicked container's hint (a group member's root wins).
         ownerWorkspaceId: target.wsId,
         ownerRoutingRef: getRemoteCloneKey(workspace) ?? null,
-        // A note tab stays workspace-owned (`openTab` drops the chat from its
-        // identity), but the clicking chat is the scope it becomes active in;
-        // without it a hosted chat would keep showing its previous tab.
+        // A note tab stays workspace-owned (`openTab` drops the chat from its identity), but the clicking chat is the
+        // scope it becomes active in; without it a hosted chat would keep showing its previous tab.
         chatId: args.chatId,
         resourceId: noteResourceId({
             fetchMode: target.fetchMode,

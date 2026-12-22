@@ -1,15 +1,12 @@
 /**
- * SourceCanvasPanel — docked viewer chrome for a single source file, with two
- * body modes in one slot:
- *  - `kind: 'code'` (default) → read-only syntax-highlighted / rendered-markdown
- *    viewer (`SourceCanvasBody`) over content loaded by `useSourceCanvasContent`.
- *  - `kind: 'note'` (AC-02) → the editable `SourceCanvasNoteEditor` (full
- *    `NoteEditor`, inline edit + auto-save), which loads/saves its own content.
+ * SourceCanvasPanel — docked viewer chrome for a single source file, with two body modes in one slot:
+ *  - `kind: 'code'` (default) → read-only syntax-highlighted / rendered-markdown viewer (`SourceCanvasBody`) over
+ *    content loaded by `useSourceCanvasContent`.
+ *  - `kind: 'note'` → the editable `SourceCanvasNoteEditor` (full `NoteEditor`, inline edit + auto-save), which
+ *    loads/saves its own content.
  *
- * Renders the panel header (repo chip in repo-group chats, file name + full path,
- * copy-path, reveal-in-explorer, close) and the body region. Layout (docked column vs mobile BottomSheet) and
- * resizing are owned by the host (`ChatDetail`); this component is the inner
- * chrome only.
+ * Layout (docked column vs mobile BottomSheet) and resizing are owned by the host (`ChatDetail`); this component is
+ * the inner chrome only.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { repoFiles } from '../../repo-detail/explorer/repoFiles';
@@ -49,9 +46,8 @@ function basename(p: string): string {
 /**
  * True when the user has an active, non-empty text selection inside `node`.
  *
- * The switcher rows are buttons whose labels are selectable, so a drag to copy a
- * path ends in a click on that row. Without this guard the copy would silently
- * navigate the panel to a different file.
+ * The switcher rows are buttons whose labels are selectable, so a drag to copy a path ends in a click on that row.
+ * Without this guard the copy would silently navigate the panel to a different file.
  */
 function hasTextSelectionWithin(node: Node | null): boolean {
     if (!node) return false;
@@ -268,9 +264,8 @@ function SourceCanvasFileSwitcher({
                             {group.files.map((sourceFile) => {
                                 const sourceKey = getConversationSourceFileKey(sourceFile.wsId, sourceFile.fullPath);
                                 const selected = sourceKey === activeKey;
-                                // Only a server-reported owner shortens the path: a
-                                // path-inferred owner regroups the row without
-                                // changing the text it already showed.
+                                // Only a server-reported owner shortens the path: a path-inferred owner regroups the
+                                // row without changing the text it already showed.
                                 const sourcePath = getSourceFileDisplayPath(
                                     sourceFile,
                                     getExplicitRepoOwner(sourceFile, openedRepoByFileKey),
@@ -329,7 +324,7 @@ export interface SourceCanvasPanelProps {
     wsId?: string | null;
     /** Current workspace root, used to show project-relative paths in the header. */
     workspaceRootPath?: string | null;
-    /** Loaded content + load/error state (AC-06). Loading when omitted. */
+    /** Loaded content + load/error state. Loading when omitted. */
     content?: SourceCanvasContentState;
     /** Expandable-tree state for `kind: 'dir'` refs. Loading when omitted. */
     tree?: SourceCanvasTreeState;
@@ -374,10 +369,9 @@ export function SourceCanvasPanel({
         && fileRef.kind !== 'dir'
         && sourceFiles.length > 1;
 
-    // Repo attribution (repo-group chats only). A conversation source file carries
-    // the GROUP workspace id, so the owning member is unknown until the preview
-    // endpoint probes the members; remember each answer per file key so the
-    // switcher can group already-opened files without a batch round trip.
+    // Repo attribution (repo-group chats only). A conversation source file carries the GROUP workspace id, so the
+    // owning member is unknown until the preview endpoint probes the members; remember each answer per file key so
+    // the switcher can group already-opened files without a batch round trip.
     const workspaces = useWorkspacesWithRemoteOptional();
     const [repoByFileKey, setRepoByFileKey] = useState<ReadonlyMap<string, string>>(
         () => new Map(),
@@ -470,11 +464,8 @@ export function SourceCanvasPanel({
                         >
                             {fileName}
                         </span>
-                        {/* Truncate from the FRONT (dir=rtl) so the low-signal
-                            `packages/coc/src/...` prefix is dropped and the meaningful
-                            tail (parent folders + file) stays visible. `<bdi>` keeps the
-                            path itself in normal left-to-right order. The full path is
-                            preserved in the DOM for the tooltip + copy-path action. */}
+                        {/* Truncate from the FRONT (dir=rtl) so the low-signal `packages/coc/src/...` prefix is
+                            dropped and the meaningful tail (parent folders + file) stays visible. */}
                         <span
                             className="text-[11px] text-[#848484] truncate min-w-0 text-left"
                             dir="rtl"

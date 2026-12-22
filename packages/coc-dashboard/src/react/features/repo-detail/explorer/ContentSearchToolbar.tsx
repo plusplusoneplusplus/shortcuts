@@ -1,18 +1,15 @@
 /**
- * ContentSearchToolbar — the Search view's own header buttons, VS Code's
- * Refresh / Clear / Collapse All / View as Tree strip.
+ * ContentSearchToolbar — the Search view's own header buttons, VS Code's Refresh / Clear / Collapse All / View as
+ * Tree strip.
  *
- * The Files view's toolbar (collapse all, reveal, refresh) is about the tree and
- * says nothing useful in Search, so ExplorerPanel hides it there and this strip
- * takes its place in the same header row — a strip of its own would cost the
- * panel a whole row while the header sat empty.
+ * The Files view's toolbar (collapse all, reveal, refresh) is about the tree and says nothing useful in Search, so
+ * ExplorerPanel hides it there and this strip takes its place in the same header row — a strip of its own would cost
+ * the panel a whole row while the header sat empty.
  *
- * Purely presentational: the panel owns the query and the result state and
- * decides what each action means. Every button is disabled without a query —
- * there is nothing to refresh, clear, or collapse until one exists.
+ * Every button is disabled without a query — there is nothing to refresh, clear, or collapse until one exists.
  *
- * `narrow` keeps only the three most-used actions inline and folds the rest
- * behind `⋯`; six glyphs do not fit beside the Files / Search tabs at 250px.
+ * `narrow` keeps only the three most-used actions inline and folds the rest behind `⋯`; six glyphs do not fit beside
+ * the Files / Search tabs at 250px.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -34,24 +31,20 @@ export interface ContentSearchToolbarProps {
     /** Switch between the flat list and the directory tree. */
     onToggleResultView: () => void;
     /**
-     * Render the result set as a read-only text buffer. Gated on `hasResults`
-     * as well as `enabled`: a query with nothing to show would export a header
-     * and no body, which is not worth a pane.
+     * Render the result set as a read-only text buffer. Gated on `hasResults` as well as `enabled`: a query with
+     * nothing to show would export a header and no body, which is not worth a pane.
      */
     onOpenInEditor: () => void;
     /** True when the current result set has at least one match. */
     hasResults?: boolean;
     /**
-     * Rewrite every match on screen with the current replacement. The panel
-     * confirms first — this is the only Explorer control that writes to disk
-     * without opening a file.
+     * Rewrite every match on screen with the current replacement. The panel confirms first — this is the only
+     * Explorer control that writes to disk without opening a file.
      */
     onReplaceAll: () => void;
     /**
-     * True when a replace is possible: the replace row is showing, the query is
-     * one the endpoint accepts, and there is at least one match on screen. The
-     * panel decides all three — the last of them is §2.2's "disabled at 0
-     * results" — and this button asks nothing else.
+     * True when a replace is possible: the replace row is showing, the query is one the endpoint accepts, and there
+     * is at least one match on screen.
      */
     canReplaceAll?: boolean;
     /**
@@ -110,8 +103,7 @@ export function ContentSearchToolbar({
         if (!narrow || !enabled) setMenuOpen(false);
     }, [narrow, enabled]);
 
-    // The button names the layout it switches *to*, as VS Code's does: showing a
-    // list, it offers "View as Tree".
+    // The button names the layout it switches *to*, as VS Code's does: showing a list, it offers "View as Tree".
     const treeShowing = resultView === 'tree';
     const actions: ToolbarAction[] = [
         { id: 'refresh', label: '↻', title: 'Refresh', onClick: onRefresh },

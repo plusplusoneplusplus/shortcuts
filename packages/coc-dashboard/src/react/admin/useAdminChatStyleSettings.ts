@@ -1,16 +1,13 @@
 /**
  * useAdminChatStyleSettings — controller for the "Chat Style" settings card.
  *
- * The Chat Style section owns settings that do not fit the registry-driven
- * Features card: `features.defaultChatStyle` (a select the Features card no
- * longer renders) and `features.chatStylePrompts` (multiline per-style prompt
- * text). State, dirty tracking, and the `updateServerConfig` payload all
- * live here so the card stays presentational.
+ * The Chat Style section owns settings that do not fit the registry-driven Features card: `features.defaultChatStyle`
+ * (a select the Features card no longer renders) and `features.chatStylePrompts` (multiline per-style prompt text).
+ * State, dirty tracking, and the `updateServerConfig` payload all live here so the card stays presentational.
  *
- * Textareas always hold the *effective* text — the override when one is set,
- * otherwise the built-in default. An override is only sent for a style whose
- * text differs from its built-in default, so "Reset to default" is just
- * "put the built-in text back" and saving drops the key.
+ * Textareas always hold the *effective* text — the override when one is set, otherwise the built-in default. An
+ * override is only sent for a style whose text differs from its built-in default, so "Reset to default" is just "put
+ * the built-in text back" and saving drops the key.
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';

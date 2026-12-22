@@ -1,13 +1,8 @@
 /**
  * usePromptAutocompleteEnabled — global preference for inline autocomplete.
  *
- * Mirrors the pattern of `useLinkHandlers`:
- *   - Module-level shared state.
- *   - Reads the user preferences (SettingService) exactly once at startup.
- *   - All hook instances stay in sync.
- *
- * Default is disabled (false). Server-side preference `promptAutocomplete.enabled`
- * must be set to true to enable suggestions across the relevant inputs.
+ * Default is disabled (false). Server-side preference `promptAutocomplete.enabled` must be set to true to enable
+ * suggestions across the relevant inputs.
  */
 
 import { useEffect, useSyncExternalStore } from 'react';

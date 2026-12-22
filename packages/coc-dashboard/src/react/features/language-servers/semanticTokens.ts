@@ -1,27 +1,18 @@
 /**
  * Semantic tokens from a language server, translated for Monaco.
  *
- * A server describes its tokens with its own legend: clangd's index 2 is not
- * pyright's index 2. Monaco also styles *every* token it is handed — a type the
- * theme has no rule for falls back to the plain foreground and would wipe out
- * the Monarch colors underneath. So the server's data is never passed through.
- * It is decoded against the server's legend and re-encoded against one fixed
- * CoC legend that contains only the types the themes below color. Anything else
- * (operators, brackets, inactive-code comments, unknown types) is dropped and
- * keeps its basic syntax color.
+ * A server describes its tokens with its own legend: clangd's index 2 is not pyright's index 2. Monaco also styles
+ * *every* token it is handed — a type the theme has no rule for falls back to the plain foreground and would wipe out
+ * the Monarch colors underneath. So the server's data is never passed through. It is decoded against the server's
+ * legend and re-encoded against one fixed CoC legend that contains only the types the themes below color.
  *
- * The CoC legend names are prefixed (`lsp.class`, not `class`) so the theme
- * rules cannot match a Monarch token such as `type.identifier` and recolor
- * editors that have no language server at all.
- *
- * Runtime-Monaco-free: the theme installer takes the namespace structurally.
+ * The CoC legend names are prefixed (`lsp.class`, not `class`) so the theme rules cannot match a Monarch token such
+ * as `type.identifier` and recolor editors that have no language server at all.
  */
 
 import type { LanguageServerSessionStateView } from './languageServerClient';
 
-// ============================================================================
-// Legends
-// ============================================================================
+// ── Legends ──
 
 export interface SemanticTokensLegend {
     tokenTypes: string[];
@@ -70,9 +61,7 @@ export const LSP_SEMANTIC_TOKEN_TYPES = [
     'modifier', 'comment', 'string', 'number', 'regexp', 'operator', 'decorator',
 ];
 
-// ============================================================================
-// Capability
-// ============================================================================
+// ── Capability ──
 
 export interface SemanticTokensSupport {
     legend: SemanticTokensLegend;
@@ -153,19 +142,16 @@ export function semanticTokensFingerprint(support: SemanticTokensSupport | null)
     ].join(';');
 }
 
-// ============================================================================
-// Data translation
-// ============================================================================
+// ── Data translation ──
 
 const MAX_UINT32 = 0xffffffff;
 
 /**
- * Decodes the server's relative five-integer encoding against its legend and
- * re-encodes the styled tokens against `COC_SEMANTIC_TOKENS_LEGEND`.
+ * Decodes the server's relative five-integer encoding against its legend and re-encodes the styled tokens against
+ * `COC_SEMANTIC_TOKENS_LEGEND`.
  *
- * Returns null for data that is not a well-formed token array, so a malformed
- * reply clears semantic colors instead of painting garbage. Tokens of a type
- * outside the CoC legend, out-of-range indices and empty tokens are skipped.
+ * Returns null for data that is not a well-formed token array, so a malformed reply clears semantic colors instead of
+ * painting garbage.
  */
 export function translateSemanticTokens(data: unknown, legend: SemanticTokensLegend): Uint32Array | null {
     if (!Array.isArray(data) && !(data instanceof Uint32Array)) {
@@ -227,9 +213,7 @@ export function translateSemanticTokens(data: unknown, legend: SemanticTokensLeg
     return Uint32Array.from(out);
 }
 
-// ============================================================================
-// Theme
-// ============================================================================
+// ── Theme ──
 
 export interface SemanticThemeRule {
     token: string;
@@ -269,9 +253,8 @@ export interface SemanticThemeMonaco {
 }
 
 /**
- * Adds the semantic rules to the built-in `vs` and `vs-dark` themes in place.
- * Every editor keeps naming the same theme, and the prefixed rules only ever
- * match tokens produced by `translateSemanticTokens`.
+ * Adds the semantic rules to the built-in `vs` and `vs-dark` themes in place. Every editor keeps naming the same
+ * theme, and the prefixed rules only ever match tokens produced by `translateSemanticTokens`.
  */
 export function installSemanticTokenThemes(monaco: SemanticThemeMonaco): void {
     for (const base of ['vs', 'vs-dark'] as const) {

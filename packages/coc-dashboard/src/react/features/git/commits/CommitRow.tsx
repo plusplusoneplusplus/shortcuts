@@ -1,11 +1,7 @@
 /**
- * CommitRow — one commit in the list, plus the swipe wrapper and touch-only
- * overflow button that ride along with it.
+ * CommitRow — one commit in the list, plus the swipe wrapper and touch-only overflow button that ride along with it.
  *
- * All behavior arrives as props from the CommitList interaction kernel: the
- * derived view model, the two mutually exclusive drag bundles (reorder handle
- * vs. session-context row drag), the gesture handlers, and the selection
- * click handler. The row itself only decides what to paint.
+ * The row itself only decides what to paint.
  */
 
 import { formatRelativeTime } from '../../../utils/format';

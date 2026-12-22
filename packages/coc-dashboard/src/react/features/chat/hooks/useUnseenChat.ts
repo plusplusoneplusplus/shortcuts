@@ -1,11 +1,8 @@
 /**
  * useUnseenChat — tracks which completed tasks the user has viewed.
  *
- * Tasks that complete while the user is viewing another task are "unseen"
- * and surfaced via bold styling + dot indicator in the activity list.
- *
- * State is persisted server-side (SQLite `seen_at` column on `processes`).
- * On first load, existing localStorage data is migrated to the server.
+ * Tasks that complete while the user is viewing another task are "unseen" and surfaced via bold styling + dot
+ * indicator in the activity list.
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -30,24 +27,17 @@ export interface useUnseenChatResult {
     /** Number of tasks with unseen activity. */
     unseenCount: number;
     /**
-     * Mark a process as seen (call when user selects a task).
-     * Returns `true` when the seen-state actually changed (a real transition),
-     * `false` when it was already seen — callers gate workspace-scoped side
-     * effects (e.g. the unseen-count refetch) on this so a warm reopen of an
-     * already-seen conversation does not re-fire the count request.
+     * Mark a process as seen (call when user selects a task). Returns `true` when the seen-state actually changed (a
+     * real transition), `false` when it was already seen — callers gate workspace-scoped side effects (e.g. the
+     * unseen-count refetch) on this so a warm reopen of an already-seen conversation does not re-fire the count
+     * request.
      */
     markSeen: (processId: string) => boolean;
     /** Mark all history tasks as seen. Returns `true` if anything changed. */
     markAllSeen: () => boolean;
-    /**
-     * Mark a specific subset of tasks as seen (e.g. the currently filtered list).
-     * Returns `true` if anything changed.
-     */
+    /** Mark a specific subset of tasks as seen (e.g. the currently filtered list). */
     markTasksSeen: (tasks: any[]) => boolean;
-    /**
-     * Mark a process as unseen/unread (removes it from the seen map).
-     * Returns `true` if an entry was actually removed.
-     */
+    /** Mark a process as unseen/unread (removes it from the seen map). */
     markUnseen: (processId: string) => boolean;
 }
 
@@ -58,12 +48,9 @@ export function useUnseenChat(
 ): useUnseenChatResult {
     const baseUrl = useCloneBaseUrl(workspaceId);
     const [seenMap, setSeenMap] = useState<Record<string, string>>({});
-    // Synchronous mirror of seenMap. The mutators below run inside event
-    // handlers and must report whether they actually changed state *before* the
-    // next render commits, so they read/update this ref instead of relying on
-    // the async `setSeenMap` updater closure. Kept in sync with `seenMap` after
-    // every commit (incl. async effects) and eagerly updated inside each mutator
-    // so back-to-back synchronous calls in one tick stay correct.
+    // Synchronous mirror of seenMap. The mutators below run inside event handlers and must report whether they
+    // actually changed state *before* the next render commits, so they read/update this ref instead of relying on the
+    // async `setSeenMap` updater closure.
     const seenMapRef = useRef<Record<string, string>>({});
     useEffect(() => { seenMapRef.current = seenMap; }, [seenMap]);
     const initializedRef = useRef(false);
@@ -274,8 +261,7 @@ export function useUnseenChat(
         return true;
     }, [history, schedulePatch]);
 
-    // Mark a specific subset of tasks as seen (e.g. the currently filtered list).
-    // Returns whether anything changed.
+    // Mark a specific subset of tasks as seen (e.g. the currently filtered list). Returns whether anything changed.
     const markTasksSeen = useCallback((tasks: any[]): boolean => {
         const updated = { ...seenMapRef.current };
         const entries: Array<{ processId: string; seenAt: string }> = [];

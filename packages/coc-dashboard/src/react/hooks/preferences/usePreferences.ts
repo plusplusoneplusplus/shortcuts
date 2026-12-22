@@ -1,7 +1,6 @@
 /**
- * usePreferences — fetches and persists the user's per-mode AI models, depth, effort, and per-mode skills.
- * When repoId is provided, uses per-repo preferences at /api/workspaces/:id/preferences.
- * When repoId is empty/undefined, returns empty defaults immediately (loaded = true).
+ * usePreferences — fetches and persists the user's per-mode AI models, depth, effort, and per-mode skills. When
+ * repoId is empty/undefined, returns empty defaults immediately (loaded = true).
  */
 
 import { useState, useEffect, useCallback } from 'react';

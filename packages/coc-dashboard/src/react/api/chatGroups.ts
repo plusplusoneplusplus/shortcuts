@@ -1,8 +1,6 @@
 /**
- * Chat groups (Ralph loops, dreams, ... that tie chats together) and the
- * composer's recent first prompts, over ChatService, aimed at the same server
- * (and through the same fetch) as the `CocClient` the caller holds. Answers
- * keep the old REST shapes (`TaskGroupSummary`, `{ items }`).
+ * Chat groups (Ralph loops, dreams, ... that tie chats together) and the composer's recent first prompts, over
+ * ChatService, aimed at the same server (and through the same fetch) as the `CocClient` the caller holds.
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';

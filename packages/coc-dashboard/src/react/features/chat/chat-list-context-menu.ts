@@ -33,7 +33,7 @@ export interface ChatListContextMenuState {
     bulkIds?: string[];
     ralphSession?: RalphSession;
     groupPin?: GroupPinMenuTarget;
-    /** Present when the row is a filable group; "Move to folder" then files the group (AC-03). */
+    /** Present when the row is a filable group; "Move to folder" then files the group. */
     groupFolder?: GroupFolderTarget;
 }
 

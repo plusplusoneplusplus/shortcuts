@@ -1,9 +1,4 @@
-/**
- * RalphWorkflowPane — right-pane visualization of a Ralph session journal.
- *
- * Renders the iteration timeline alongside the raw session file browser. Data
- * fetching and URL routing stay in the container/router layers.
- */
+/** RalphWorkflowPane — right-pane visualization of a Ralph session journal. */
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -37,11 +32,9 @@ export interface RalphSessionView {
 export interface RalphWorkflowPaneProps {
     workspaceId: string;
     sessionId: string;
-    /** When undefined the pane shows a loading state. When `null` an empty
-     *  state ("session not found"). */
+    /** When undefined the pane shows a loading state. When `null` an empty state ("session not found"). */
     view: RalphSessionView | null | undefined;
-    /** Click handler for an iteration node — wired to the chat detail
-     *  switch in commit 7. */
+    /** Click handler for an iteration node — wired to the chat detail switch in commit 7. */
     onSelectIteration?: (iteration: number) => void;
     /** The iteration whose chat the main pane shows; highlighted in the list. */
     selectedIteration?: number | null;
@@ -72,15 +65,9 @@ export interface RalphWorkflowPaneProps {
     selectedFileName?: string;
     /** Called when the user selects a session file. Router wiring is owned by the deep-link slice. */
     onSelectFile?: (fileName: string) => void;
-    /**
-     * Override the worktree cleanup handler (used by tests). When omitted, the
-     * pane calls `git.cleanupWorktree` on the selected clone's server directly.
-     */
+    /** Override the worktree cleanup handler (used by tests). */
     onCleanupWorktree?: (worktreeId: string) => Promise<CleanupWorktreeResponse>;
-    /**
-     * Override the awaiting-input answer handler (used by tests / the
-     * container). When omitted, calls `ralphSessions(client).submitRalphInput` directly.
-     */
+    /** Override the awaiting-input answer handler (used by tests / the container). */
     onSubmitInput?: (answers: RalphInputAnswer[], note: string | undefined) => Promise<void>;
     /** Override the "Stop session" handler. When omitted, calls `ralphSessions(client).stopRalphSession`. */
     onStopSession?: () => Promise<void>;
@@ -196,9 +183,8 @@ interface RalphSessionFileBrowserProps {
 function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.ReactElement {
     const { sessionId, files, selectedFileName: selectedFileNameProp, onSelectFile } = props;
     const [localSelectedFileName, setLocalSelectedFileName] = useState<string | null>(selectedFileNameProp ?? null);
-    // `null` means "follow the layout default" (expanded); a click pins it.
-    // Collapsing only takes effect while stacked — side by side the files have
-    // their own column and are never in the timeline's way.
+    // `null` means "follow the layout default" (expanded); a click pins it. Collapsing only takes effect while
+    // stacked — side by side the files have their own column and are never in the timeline's way.
     const [filesOpen, setFilesOpen] = useState<boolean | null>(null);
     const filesExpanded = filesOpen ?? true;
 
@@ -219,9 +205,8 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
     return (
         <section
             className={cn(
-                // Stacked under the timeline the files get a height budget so a
-                // long file cannot push the timeline off screen; side by side
-                // they take a fixed share of the pane instead.
+                // Stacked under the timeline the files get a height budget so a long file cannot push the timeline
+                // off screen; side by side they take a fixed share of the pane instead.
                 'flex min-h-0 max-h-[45%] w-full flex-col border-t border-zinc-200 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950',
                 '[@container_ralph-pane_(min-width:900px)]:max-h-none [@container_ralph-pane_(min-width:900px)]:w-[58%] [@container_ralph-pane_(min-width:900px)]:border-l [@container_ralph-pane_(min-width:900px)]:border-t-0',
             )}
@@ -264,9 +249,8 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                 <div className="flex min-h-0 flex-1 flex-col [@container_ralph-pane_(min-width:560px)]:flex-row">
                     <nav
                         className={cn(
-                            // Narrow, the list is a horizontal strip so file
-                            // switching stays one click away without spending
-                            // half the pane on a sidebar.
+                            // Narrow, the list is a horizontal strip so file switching stays one click away without
+                            // spending half the pane on a sidebar.
                             'shrink-0 overflow-x-auto border-b border-zinc-200 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950',
                             '[@container_ralph-pane_(min-width:560px)]:max-h-none [@container_ralph-pane_(min-width:560px)]:w-40 [@container_ralph-pane_(min-width:560px)]:overflow-x-hidden [@container_ralph-pane_(min-width:560px)]:overflow-y-auto [@container_ralph-pane_(min-width:560px)]:border-b-0 [@container_ralph-pane_(min-width:560px)]:border-r',
                             '[@container_ralph-pane_(min-width:900px)]:w-48',
@@ -353,15 +337,14 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         onStopSession,
     } = props;
 
-    // AC-07: Ralph continue/new-loop/resume target the selected clone's server.
+    // Ralph continue/new-loop/resume target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     const [continueState, setContinueState] = useState<'idle' | 'confirm' | 'submitting'>('idle');
     const [continueError, setContinueError] = useState<string | null>(null);
 
-    // AC-06: worktree cleanup from the run-visibility chip. `worktreeCleaned`
-    // holds the updated record after a successful cleanup so the chip flips to
-    // `cleaned` without a refetch.
+    // Worktree cleanup from the run-visibility chip. `worktreeCleaned` holds the updated record after a successful
+    // cleanup so the chip flips to `cleaned` without a refetch.
     const [worktreeCleaned, setWorktreeCleaned] = useState<WorktreeMetadata | null>(null);
     const [cleaningWorktree, setCleaningWorktree] = useState(false);
     const [worktreeCleanupError, setWorktreeCleanupError] = useState<string | null>(null);
@@ -376,14 +359,11 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
     const [submitPrPending, setSubmitPrPending] = useState(false);
     const [submitPrError, setSubmitPrError] = useState<string | null>(null);
 
-    // AC-03: inline, session-scoped edit of the total iteration cap.
-    //  - `capDraft` is the raw input text (kept as a string so a half-typed
-    //    value isn't coerced mid-keystroke).
-    //  - `capPending` holds a value parked behind the "this stops the loop"
-    //    confirmation.
-    //  - `capOverride` holds the cap returned by a successful POST so the
-    //    header updates without waiting for a journal refetch; the effect
-    //    below drops it once the fetched record catches up.
+    // inline, session-scoped edit of the total iteration cap.
+    //  - `capDraft` is the raw input text (kept as a string so a half-typed value isn't coerced mid-keystroke).
+    //  - `capPending` holds a value parked behind the "this stops the loop" confirmation.
+    //  - `capOverride` holds the cap returned by a successful POST so the header updates without waiting for a
+    //    journal refetch; the effect below drops it once the fetched record catches up.
     const [capState, setCapState] = useState<'idle' | 'editing' | 'confirming' | 'submitting'>('idle');
     const [capDraft, setCapDraft] = useState('');
     const [capPending, setCapPending] = useState<number | null>(null);
@@ -456,9 +436,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
     const isRalphComplete = record.phase === 'complete'
         && record.terminalReason === 'RALPH_COMPLETE';
 
-    // Submit PR is offered for ANY completed session regardless of terminal
-    // reason. The button locks while a submit is queued/running (server also
-    // guards with a 409) or while the request itself is in flight.
+    // Submit PR is offered for ANY completed session regardless of terminal reason. The button locks while a submit
+    // is queued/running (server also guards with a 409) or while the request itself is in flight.
     const submits = record.submits ?? [];
     const hasActiveSubmit = submits.some(
         (s) => s.status === 'queued' || s.status === 'running',
@@ -526,8 +505,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             || value < 1
             || value > RALPH_MAX_ITERATIONS_CAP
         ) {
-            // Client guard mirrors the route: stay in edit mode so the value can
-            // be corrected, and fire no request.
+            // Client guard mirrors the route: stay in edit mode so the value can be corrected, and fire no request.
             setCapError(`Iteration cap must be a whole number between 1 and ${RALPH_MAX_ITERATIONS_CAP}`);
             setCapState('editing');
             return;
@@ -564,13 +542,11 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         void requestCapChange(capDraft);
     };
 
-    // Stuck = still in the executing phase but no queued/running task backs it
-    // (the iteration was cancelled, or the server crashed mid-loop). Gate on the
-    // server-computed in-flight signal rather than the iteration counter: a
-    // freshly launched first iteration also has currentIteration=0 /
-    // iterations=[] and must NOT be offered Resume while it is genuinely
-    // running. `=== false` keeps Resume hidden when an older/remote server omits
-    // the field, preserving prior behavior (no false positives).
+    // Stuck = still in the executing phase but no queued/running task backs it (the iteration was cancelled, or the
+    // server crashed mid-loop). Gate on the server-computed in-flight signal rather than the iteration counter: a
+    // freshly launched first iteration also has currentIteration=0 / iterations=[] and must NOT be offered Resume
+    // while it is genuinely running. `=== false` keeps Resume hidden when an older/remote server omits the field,
+    // preserving prior behavior (no false positives).
     const isStuckExecuting = record.phase === 'executing'
         && view.hasInFlightTask === false;
 
@@ -660,9 +636,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         }
     };
 
-    // Build a map of loop-start iterations → loop record for generic
-    // multi-loop dividers. Only populated when multi-loop is enabled and there
-    // are multiple loops (preserves the existing RALPH_MULTI_LOOP semantics).
+    // Build a map of loop-start iterations → loop record for generic multi-loop dividers. Only populated when
+    // multi-loop is enabled and there are multiple loops (preserves the existing RALPH_MULTI_LOOP semantics).
     const loopStartMap = new Map<number, RalphLoopRecord>();
     if (RALPH_MULTI_LOOP && record.loops && record.loops.length > 1) {
         for (const loop of record.loops) {
@@ -670,9 +645,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         }
     }
 
-    // Identify gap-fix loops from final-check metadata. These dividers are not
-    // gated behind RALPH_MULTI_LOOP — a gap-fix loop is the visible outcome of
-    // a final check, so its divider follows final-check visibility. Maps the
+    // Identify gap-fix loops from final-check metadata. These dividers are not gated behind RALPH_MULTI_LOOP — a
+    // gap-fix loop is the visible outcome of a final check, so its divider follows final-check visibility. Maps the
     // loop's start iteration → loop record so the divider can render in place.
     const finalChecks = record.finalChecks ?? [];
     const gapFixLoopIndexes = new Set<number>();
@@ -688,9 +662,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         }
     }
 
-    // Group final checks by the iteration they validate so each renders right
-    // after its source iteration (and therefore before the first iteration of
-    // any gap-fix loop it starts).
+    // Group final checks by the iteration they validate so each renders right after its source iteration (and
+    // therefore before the first iteration of any gap-fix loop it starts).
     const finalChecksBySource = new Map<number, RalphFinalCheckRecord[]>();
     for (const check of finalChecks) {
         const list = finalChecksBySource.get(check.sourceIteration);
@@ -701,9 +674,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         list.sort((a, b) => a.checkIndex - b.checkIndex);
     }
 
-    // Unified, ordered task list: each iteration node followed by the
-    // final-check nodes that validate it. Orphan final checks (whose source
-    // iteration is unknown) are appended at the end so nothing is dropped.
+    // Unified, ordered task list: each iteration node followed by the final-check nodes that validate it. Orphan
+    // final checks (whose source iteration is unknown) are appended at the end so nothing is dropped.
     type TimelineItem =
         | { kind: 'iteration'; iter: number }
         | { kind: 'finalCheck'; check: RalphFinalCheckRecord }
@@ -740,9 +712,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         timelineItems.push({ kind: 'submit', submit });
     }
 
-    // The pane sits in the middle column of the workspace shell, so its own
-    // inline size — not the viewport's — decides the layout. Naming the
-    // container keeps nested queries from binding to a closer one.
+    // The pane sits in the middle column of the workspace shell, so its own inline size — not the viewport's —
+    // decides the layout. Naming the container keeps nested queries from binding to a closer one.
     return (
         <div
             data-testid="ralph-workflow-pane"
@@ -765,9 +736,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             {phase.label}
                         </span>
                     </div>
-                    {/* Facts and actions share a line once the pane is wide
-                        enough; narrow, the buttons drop to their own row so
-                        they stop interleaving with the timestamps. */}
+                    {/* Facts and actions share a line once the pane is wide enough; narrow, the buttons drop to their
+                        own row so they stop interleaving with the timestamps. */}
                     <div className="mt-1 flex flex-col gap-1 [@container_ralph-pane_(min-width:560px)]:flex-row [@container_ralph-pane_(min-width:560px)]:flex-wrap [@container_ralph-pane_(min-width:560px)]:items-center [@container_ralph-pane_(min-width:560px)]:gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                             <span data-testid="ralph-workflow-iteration-count" className="inline-flex items-center gap-1">
@@ -901,9 +871,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                     </div>
                     {record.worktree && (() => {
                         const worktree = worktreeCleaned ?? record.worktree;
-                        // Mirror the server's cleanup guard: a session is still
-                        // "running" (so cleanup is refused) while it has an
-                        // in-flight task or has not reached a terminal state.
+                        // Mirror the server's cleanup guard: a session is still "running" (so cleanup is refused)
+                        // while it has an in-flight task or has not reached a terminal state.
                         const worktreeRunning =
                             view.hasInFlightTask === true ||
                             (record.phase !== 'complete' && !record.terminalReason);
@@ -962,7 +931,6 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col [@container_ralph-pane_(min-width:900px)]:flex-row" data-testid="ralph-workflow-body">
-                {/* Timeline */}
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="ralph-workflow-timeline">
                     {isStuckExecuting && resumeState !== 'idle' && (
                         <div
@@ -1148,9 +1116,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     );
                                 }
                                 const iter = item.iter;
-                                // Gap-fix dividers (from final-check metadata) take
-                                // precedence over generic multi-loop dividers and use
-                                // explicit gap-fix wording.
+                                // Gap-fix dividers (from final-check metadata) take precedence over generic
+                                // multi-loop dividers and use explicit gap-fix wording.
                                 const gapFixDivider = gapFixDividerMap.get(iter);
                                 const loopDivider = gapFixDivider ?? loopStartMap.get(iter);
                                 const isGapFixDivider = Boolean(gapFixDivider);

@@ -1,25 +1,13 @@
 /**
  * RepoGroupView — landing page for a repo-group virtual workspace (`group-<slug>`).
  *
- * A repo group is a virtual workspace (own root under `~/.coc/repos/<groupId>/`,
- * no git) that knows about a set of registered repo workspaces; chats started
- * here get the member repos injected server-side. The view is the Workspace
- * split (chat + member Git) and nothing else; Notes and Settings open as tabs in
- * the group's right panel.
+ * `RepoGroupGitTab` hosts ONE member repo inside the split Workspace panel. The group's root is never treated as a
+ * git repo.
  *
- * `RepoGroupGitTab` hosts ONE member repo inside the split Workspace panel. The group's root is never treated as a git repo.
- *
- * In the remote-first desktop shell the header (identity) lives in the global
- * TopBar (`VirtualWorkspaceShellHeader`); on mobile it renders here as
- * `VirtualWorkspaceMobileTabBar`.
- *
- * On desktop the group also gets the workspace
- * right dock. The dock's own state scopes to the group, while its Terminal and
- * Explorer point at a target picked in the panel's open menu: the group root, or any
- * live member repo. Notes and Settings stay on the group. Members come from
- * `GET /api/repo-groups/:id`; stale ones are listed but not selectable.
- *
- * Member descriptions are edited in the panel's Settings tab (`RepoGroupSettingsTab`).
+ * On desktop the group also gets the workspace right dock. The dock's own state scopes to the group, while its
+ * Terminal and Explorer point at a target picked in the panel's open menu: the group root, or any live member repo.
+ * Notes and Settings stay on the group. Members come from `GET /api/repo-groups/:id`; stale ones are listed but not
+ * selectable.
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -75,10 +63,9 @@ import { WorkspaceOwnerContext } from './workspaceOwnerContext';
 import type { RepoChatTabListContext } from '../features/chat/RepoChatTab';
 
 /**
- * Header identity for a repo-group virtual workspace, shared by the TopBar
- * (`VirtualWorkspaceShellHeader`) and mobile header variants. A group has no
- * sub-tabs: the Workspace split is its only view. Unlike My Work / My Life the
- * config is per-group (id + name), so it is built on demand.
+ * Header identity for a repo-group virtual workspace, shared by the TopBar (`VirtualWorkspaceShellHeader`) and mobile
+ * header variants. A group has no sub-tabs: the Workspace split is its only view. Unlike My Work / My Life the config
+ * is per-group (id + name), so it is built on demand.
  */
 export function getRepoGroupHeaderConfig(
     workspaceId: string,
@@ -115,32 +102,24 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     const { breakpoint } = useBreakpoint();
     const isMobile = breakpoint === 'mobile';
 
-    // Group name comes from the registered workspace — the local list for a local
-    // group, the aggregated remote groups for one that lives on a remote server.
-    // The id is a readable fallback while those lists are still loading.
+    // Group name comes from the registered workspace — the local list for a local group, the aggregated remote groups
+    // for one that lives on a remote server. The id is a readable fallback while those lists are still loading.
     const remoteGroups = useReposOptional()?.remoteGroupWorkspaces;
     const groupName = useMemo(
         () => resolveRepoGroupName(selectionId, state.workspaces, remoteGroups),
         [state.workspaces, remoteGroups, selectionId]
     );
-    // Split Workspace panel: the group's chat and
-    // git share the Chats tab through the same `SplitWorkspacePanel` shell a repo
-    // uses — chat list on top and member git list below. Desktop keeps chat
-    // detail in the middle and opens Git detail in the far-right panel; mobile
-    // uses a segmented control with a full-screen detail push.
-    // Mobile pins only the merged Workspace tab; with the flag on neither
-    // layout exposes a second, standalone Git tab.
+    // Split Workspace panel: the group's chat and git share the Chats tab through the same `SplitWorkspacePanel`
+    // shell a repo uses — chat list on top and member git list below. Mobile pins only the merged Workspace tab; with
+    // the flag on neither layout exposes a second, standalone Git tab.
     const headerConfig = useMemo(
         () => getRepoGroupHeaderConfig(selectionId,
             resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)),
         [selectionId, state.workspaces, remoteGroups],
     );
 
-    // Right dock (Terminal / Explorer / Notes / Settings) — same gate as RepoDetail. Its
-    // state scopes to the GROUP, so switching member repos never closes or
-    // resizes it; only the terminal/explorer content follows the picker. The
-    // group detail read goes to whichever server owns the group — local for a
-    // local group, the remote's baseUrl for one aggregated from a remote server.
+    // Right dock (Terminal / Explorer / Notes / Settings) — same gate as RepoDetail. Its state scopes to the GROUP,
+    // so switching member repos never closes or resizes it; only the terminal/explorer content follows the picker.
     const remoteGroup = useMemo(
         () => (remoteGroups ?? []).find(ws => getWorkspaceSelectionId(ws) === selectionId),
         [remoteGroups, selectionId],
@@ -159,9 +138,8 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
         rootPath: remoteGroup?.rootPath ?? (!parseRemoteCloneKey(selectionId)
             ? state.workspaces.find(workspace => workspace.id === workspaceId)?.rootPath : undefined),
     }), [workspaceId, selectionId, groupBaseUrl, remoteGroup, state.workspaces]);
-    // Aggregated chat list (flag `repoGroupAggregatedChats`): the group's own
-    // chats plus every member's, read from the group's owning server. Row keys
-    // carry that server's identity so equal ids on two servers never collide.
+    // Aggregated chat list (flag `repoGroupAggregatedChats`): the group's own chats plus every member's, read from
+    // the group's owning server. Row keys carry that server's identity so equal ids on two servers never collide.
     const aggregatedChats = useRepoGroupAggregatedChatsEnabled();
     const remoteMarker = remoteGroup?.remote;
     const groupOwnerAvailable = !parseRemoteCloneKey(selectionId)
@@ -187,10 +165,9 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     const memberRow = chatFeed.model && memberChat.selectedKey
         ? allRepoGroupChatRows(chatFeed.model).find(row => row.key === memberChat.selectedKey)
         : undefined;
-    // Member repos, for the dock's target picker and the Git tab's host. The
-    // Settings page does its own read — it needs the descriptions too.
-    // The split panel mounts the git list with the Chats tab, so it needs the
-    // members straight away rather than on first Git-tab visit.
+    // Member repos, for the dock's target picker and the Git tab's host. The Settings page does its own read — it
+    // needs the descriptions too. The split panel mounts the git list with the Chats tab, so it needs the members
+    // straight away rather than on first Git-tab visit.
     const members = useRepoGroupMembers(workspaceId, groupBaseUrl,
         !aggregatedChats || !parseRemoteCloneKey(selectionId) || !!groupBaseUrl);
     const splitGitAvailable = isMobile || members === undefined || members.some(member => !member.missing);
@@ -221,10 +198,9 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     useEffect(() => {
         if (isMobile) setWorkspaceDockExpanded(workspaceId, false);
     }, [isMobile, workspaceId]);
-    // Slots for the split Workspace panel: mobile's last-clicked detail,
-    // the middle chat detail, and the shared Git toolbar. State-backed
-    // (not refs) so the portals mount once the nodes exist — same shape as
-    // RepoDetail's split wiring.
+    // Slots for the split Workspace panel: mobile's last-clicked detail, the middle chat detail, and the shared Git
+    // toolbar. State-backed (not refs) so the portals mount once the nodes exist — same shape as RepoDetail's split
+    // wiring.
     const [splitLastClicked, setSplitLastClicked] = useState<'chat' | 'git'>('chat');
     const [splitDetailNode, setSplitDetailNode] = useState<HTMLDivElement | null>(null);
     const [splitRailShortcutNode, setSplitRailShortcutNode] = useState<HTMLDivElement | null>(null);
@@ -299,9 +275,8 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                 } : undefined,
             }))} />
     ), [chatFeed.model, chatFeed.status, chatFeed.refresh, selectionId, groupBaseUrl, chatServerLabel, chatServerKey, chatFilters, groupOwnerAvailable, workspaceId, memberChat.clearSelection, memberChat.selectMember]);
-    // An external open (a chat commit link, Sync preview, etc.) that lands a
-    // member and a view on this group's `coc://git` page tab should flip
-    // mobile onto the Git pane, the same way a routed commit used to.
+    // An external open (a chat commit link, Sync preview, etc.) that lands a member and a view on this group's
+    // `coc://git` page tab should flip mobile onto the Git pane, the same way a routed commit used to.
     const gitPageAddress = useGitPageTabAddress(workspaceId, groupRoutingRef);
     const showingRoutedGitDetail = !!gitPageAddress?.gitMemberId && !!gitPageAddress?.view;
     useEffect(() => {
@@ -309,17 +284,14 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
             setSplitLastClicked('git');
         }
     }, [isMobile, showingRoutedGitDetail]);
-    // The group's selected chat owns the panel's chat-scoped tabs. `RepoChatTab`
-    // below runs against the group workspace id, so that is the key its
-    // selection is filed under; the per-repo entry only, never the global
-    // fallback, so another workspace's chat cannot claim these tabs.
-    // `useQueueOptional` because this read is cosmetic to the group view: with
-    // no provider (a focused test host) the panel simply has no chat scope.
+    // The group's selected chat owns the panel's chat-scoped tabs. `RepoChatTab` below runs against the group
+    // workspace id, so that is the key its selection is filed under; the per-repo entry only, never the global
+    // fallback, so another workspace's chat cannot claim these tabs. `useQueueOptional` because this read is cosmetic
+    // to the group view: with no provider (a focused test host) the panel simply has no chat scope.
     const panelChatId = useQueueOptional()?.state.selectedTaskIdByRepo[selectionId] ?? null;
-    // Desktop: a member's Ralph chat opens (or focuses) that session's Ralph
-    // tab in the group panel, owned by the member. Group-owned Ralph chats go
-    // through RepoChatTab. Remote groups keep the chat only: the tab would
-    // resolve the member's raw id against the registry, not the group's server.
+    // Desktop: a member's Ralph chat opens (or focuses) that session's Ralph tab in the group panel, owned by the
+    // member. Remote groups keep the chat only: the tab would resolve the member's raw id against the registry, not
+    // the group's server.
     const memberRalphTabsEnabled = !isMobile && aggregatedChats && !parseRemoteCloneKey(selectionId);
     const memberRalphTabForRef = useRef<string | null>(null);
     const memberSelection = memberChat.selection;

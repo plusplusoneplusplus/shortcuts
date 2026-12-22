@@ -34,9 +34,8 @@ export interface ParsedScriptOutput {
     /** High-level outcome — derived from the **Status:** line. */
     status: ScriptStatus;
     /**
-     * Process exit code (when known). `null` for timed-out runs (matching
-     * `ShellExecutionResult.result.exitCode`). `undefined` when the format
-     * could not be parsed.
+     * Process exit code (when known). `null` for timed-out runs (matching `ShellExecutionResult.result.exitCode`).
+     * `undefined` when the format could not be parsed.
      */
     exitCode?: number | null;
     /** Wall-clock duration in ms. */
@@ -46,9 +45,8 @@ export interface ParsedScriptOutput {
     /** Captured stderr — trailing whitespace preserved as emitted. */
     stderr?: string;
     /**
-     * True when the content matches the formatScriptResponse shape (i.e. it
-     * starts with a `**Script:**` line). Consumers should fall back to plain
-     * markdown rendering when this is false.
+     * True when the content matches the formatScriptResponse shape (i.e. it starts with a `**Script:**` line).
+     * Consumers should fall back to plain markdown rendering when this is false.
      */
     recognised: boolean;
 }
@@ -101,12 +99,11 @@ function statusFromLabel(label: string): { status: ScriptStatus; exitCode?: numb
 /**
  * Parse a `run-script` turn body produced by `formatScriptResponse`.
  *
- * Returns `recognised: false` (with `status: 'unknown'`) when the body does not
- * begin with `**Script:**` so the caller can fall back to plain rendering.
+ * Returns `recognised: false` (with `status: 'unknown'`) when the body does not begin with `**Script:**` so the
+ * caller can fall back to plain rendering.
  *
- * The parser is lenient: section ordering may vary, fenced blocks may use any
- * fence info string, and the closing fence may be omitted (everything until
- * the next recognised header is consumed).
+ * The parser is lenient: section ordering may vary, fenced blocks may use any fence info string, and the closing
+ * fence may be omitted (everything until the next recognised header is consumed).
  */
 export function parseScriptOutput(content: string): ParsedScriptOutput {
     const state: ParseState = {
@@ -196,9 +193,8 @@ export function parseScriptOutput(content: string): ParsedScriptOutput {
 }
 
 /**
- * Render the exit code as the design's `exit N` / `timed out` summary suffix
- * shown in the script turn header. Returns `undefined` when there is nothing
- * worth showing.
+ * Render the exit code as the design's `exit N` / `timed out` summary suffix shown in the script turn header. Returns
+ * `undefined` when there is nothing worth showing.
  */
 export function describeScriptExit(parsed: ParsedScriptOutput): string | undefined {
     if (parsed.status === 'timeout') return 'timed out';

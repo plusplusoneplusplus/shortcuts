@@ -27,8 +27,7 @@
  */
 
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
-import { loadInstructions } from '@plusplusoneplusplus/forge';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { loadInstructions, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatMode, ChatPayload, LegacyChatMode } from '../tasks/task-types';
 import {

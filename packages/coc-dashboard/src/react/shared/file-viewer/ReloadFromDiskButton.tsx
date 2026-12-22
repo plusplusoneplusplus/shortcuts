@@ -1,9 +1,8 @@
 /**
  * ReloadFromDiskButton — the file editor's "Reload from disk" icon control.
  *
- * One control for every host of `PreviewPane`: the unified panel's breadcrumb
- * toolbar and the floating toolbar of hosts without one. It re-reads the open
- * file's source text, never the page or the server.
+ * One control for every host of `PreviewPane`: the unified panel's breadcrumb toolbar and the floating toolbar of
+ * hosts without one. It re-reads the open file's source text, never the page or the server.
  */
 
 import { cn } from '../../ui/cn';

@@ -1,10 +1,8 @@
 /**
- * CoC brand icon. Inline SVG mirror of `assets/icons/coc-icon.svg`.
+ * CoC brand icon.
  *
- * Inlining keeps the markup self-contained for tests (jsdom does not
- * load image assets) and lets each consumer pick a unique gradient id
- * via the `idPrefix` prop so multiple icons on the same page do not
- * collide on `<defs>` ids.
+ * Inlining keeps the markup self-contained for tests (jsdom does not load image assets) and lets each consumer pick a
+ * unique gradient id via the `idPrefix` prop so multiple icons on the same page do not collide on `<defs>` ids.
  */
 
 export interface CocIconProps {

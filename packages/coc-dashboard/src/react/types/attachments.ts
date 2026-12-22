@@ -1,9 +1,4 @@
-/**
- * ChatAttachment — unified attachment type for chat messages.
- *
- * Covers images, text files, code files, and binary files.
- * Used by useFileAttachments hook and the server message API.
- */
+/** ChatAttachment — unified attachment type for chat messages. */
 
 /** Attachment category determines how the file is handled by the AI */
 export type AttachmentCategory = 'image' | 'text' | 'binary';

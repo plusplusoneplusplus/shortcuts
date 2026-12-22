@@ -1,13 +1,8 @@
 /**
- * ThreadBatchRow — several thread results posted to a chat as one message,
- * shown in the relay row style (see RelayRow):
+ * ThreadBatchRow — several thread results posted to a chat as one message, shown in the relay row style (see
+ * RelayRow):
  *
- *   ●●● Results from [💬 3 threads ▾] ›
- *
- * The violet "N threads" chip opens a list of the threads (status dot, title,
- * first pull request); each row opens its thread, including results that
- * steered into the reply later. The chevron opens this message's results on
- * the accent rail, as a folded RelayRow does.
+ * ●●● Results from [💬 3 threads ▾] ›
  */
 
 import { useState } from 'react';

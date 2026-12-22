@@ -1,13 +1,9 @@
 /**
  * useDiffFind — state hook for the in-diff Ctrl+F find widget.
  *
- * Owns the ephemeral find UI state (open, query, case-sensitivity, active match)
- * and derives the match set from the *full* diff model via `diffFindModel`, so it
- * finds off-screen matches in virtualized diffs (files over VIRTUALIZE_THRESHOLD
- * lines) that the native browser find cannot see. It is deliberately decoupled
- * from the viewers: scrolling the active match into view is delegated to the
- * injected `onScrollToLine` callback (wired to the viewer's imperative handle),
- * and highlighting is exposed as `matchRangesByLine` for the row renderer.
+ * Owns the ephemeral find UI state (open, query, case-sensitivity, active match) and derives the match set from the
+ * *full* diff model via `diffFindModel`, so it finds off-screen matches in virtualized diffs (files over
+ * VIRTUALIZE_THRESHOLD lines) that the native browser find cannot see.
  *
  * No persistent state is written — the query and options live only in memory.
  */
@@ -53,10 +49,9 @@ export interface UseDiffFindResult {
 
 /**
  * @param diffLines The full parsed diff model (all files of the current review).
- * @param onScrollToLine Called with the diff-line index of the active match
- *   whenever it changes, so the host can scroll it into view (drives the
- *   virtualizer for off-screen rows). Kept in a ref so callers may pass an
- *   inline closure without churning the scroll effect.
+ * @param onScrollToLine Called with the diff-line index of the active match whenever it changes, so the host can
+ *   scroll it into view (drives the virtualizer for off-screen rows). Kept in a ref so callers may pass an inline
+ *   closure without churning the scroll effect.
  */
 export function useDiffFind(
     diffLines: DiffLine[],
@@ -72,9 +67,8 @@ export function useDiffFind(
         [diffLines, query, caseSensitive],
     );
 
-    // Reset the active match to the first hit whenever the match set changes
-    // (new query, case toggle, or a reloaded diff). Next/prev change activeIndex
-    // without changing `matches`, so they do not trigger this reset.
+    // Reset the active match to the first hit whenever the match set changes (new query, case toggle, or a reloaded
+    // diff). Next/prev change activeIndex without changing `matches`, so they do not trigger this reset.
     useEffect(() => {
         setActiveIndex(matches.length > 0 ? 0 : -1);
     }, [matches]);
@@ -99,7 +93,7 @@ export function useDiffFind(
 
     const closeFind = useCallback(() => {
         setOpen(false);
-        // Clear the query so match highlights disappear on Esc (AC-01).
+        // Clear the query so match highlights disappear on Esc.
         setQueryState('');
         setActiveIndex(-1);
     }, []);

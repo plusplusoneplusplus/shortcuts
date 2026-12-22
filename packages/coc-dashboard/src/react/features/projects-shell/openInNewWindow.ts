@@ -1,11 +1,4 @@
-/**
- * "Open in new window" for a project (the project ⋯ menu), like the Claude app.
- *
- * In the desktop app the SPA asks for a full app window by opening the
- * project's URL under {@link APP_WINDOW_NAME}; the desktop's window-open
- * handler answers that name with a new CoC window (see `isNewAppWindowOpen`
- * in packages/coc-desktop/src/lifecycle.ts). In a browser it opens a new tab.
- */
+/** "Open in new window" for a project (the project ⋯ menu), like the Claude app. */
 
 import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { projectHash } from './projectsModel';

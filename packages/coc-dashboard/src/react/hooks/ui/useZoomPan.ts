@@ -18,9 +18,8 @@ export interface UseZoomPanOptions {
     /** Intrinsic content height (for fit-to-view calculation). */
     contentHeight: number;
     /**
-     * CSS selector for content the user should be able to select with the
-     * mouse (e.g. `'text, tspan'` in an SVG). A drag that starts on a match is
-     * left to the browser as a native text selection instead of panning.
+     * CSS selector for content the user should be able to select with the mouse (e.g. `'text, tspan'` in an SVG). A
+     * drag that starts on a match is left to the browser as a native text selection instead of panning.
      */
     selectableSelector?: string;
 }
@@ -58,12 +57,7 @@ export interface UseZoomPanReturn {
     zoomLabel: string;
 }
 
-/**
- * The deepest element the event actually hit. `event.target` is retargeted to
- * the shadow host for anything inside a shadow root (the SVG canvas renders its
- * content that way), which would hide `[data-no-drag]` opt-outs and inner nodes
- * from `closest()`; `composedPath()[0]` pierces the boundary.
- */
+/** The deepest element the event actually hit. */
 function composedTarget(e: Event): HTMLElement | null {
     const first = e.composedPath?.()[0] ?? e.target;
     return first instanceof Element ? (first as HTMLElement) : null;
@@ -103,10 +97,9 @@ export function useZoomPan(options: UseZoomPanOptions): UseZoomPanReturn {
 
         const onWheel = (e: WheelEvent) => {
             if (requireModifierKey && !e.ctrlKey && !e.metaKey) return;
-            // Don't hijack the wheel over interactive overlays (toolbars,
-            // legends, etc.). They opt out with [data-no-drag] —
-            // the same marker the pan-drag handler honors — so their own
-            // content can scroll natively instead of zooming the canvas behind.
+            // Don't hijack the wheel over interactive overlays (toolbars, legends, etc.). They opt out with
+            // [data-no-drag] — the same marker the pan-drag handler honors — so their own content can scroll natively
+            // instead of zooming the canvas behind.
             const target = composedTarget(e);
             if (target?.closest('[data-no-drag]')) return;
             e.preventDefault();

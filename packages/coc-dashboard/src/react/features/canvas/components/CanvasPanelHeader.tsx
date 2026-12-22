@@ -1,11 +1,9 @@
 /**
- * CanvasPanelHeader — the panel's top chrome: title (with the multi-canvas
- * switcher), type badge, version stepper, save status, Preview/Edit toggle,
- * Export menu, "New Kusto query" (Kusto canvases only), the Comments toggle,
+ * CanvasPanelHeader — the panel's top chrome: title (with the multi-canvas switcher), type badge, version stepper,
+ * save status, Preview/Edit toggle, Export menu, "New Kusto query" (Kusto canvases only), the Comments toggle,
  * pop-out, fullscreen, and close.
  *
- * Presentational: every action is a prop. The only local state is the
- * open/closed state of the two menus it owns.
+ * The only local state is the open/closed state of the two menus it owns.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';

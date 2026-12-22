@@ -1,15 +1,8 @@
 /**
- * useDropdownPopover — shared interaction plumbing for the remote repo-picker
- * dropdowns. Owns the `open` state plus the three behaviors that used to be
- * duplicated (and had drifted) across WorkspaceIdentityChip and the virtual
- * workspace header:
- *   • outside-click closes the popover
- *   • Escape closes the popover AND refocuses the trigger
- *   • the search input auto-focuses once the popover has rendered
+ * useDropdownPopover — shared interaction plumbing for the remote repo-picker dropdowns.
  *
- * The caller owns the popover chrome; it wires `rootRef` to the popover root
- * (for outside-click), `triggerRef` to the button that toggles it (for Escape
- * refocus), and the returned `searchRef` to the search input (for auto-focus).
+ * The caller owns the popover chrome; it wires `rootRef` to the popover root (for outside-click), `triggerRef` to the
+ * button that toggles it (for Escape refocus), and the returned `searchRef` to the search input (for auto-focus).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useDismiss } from '../../hooks/ui/useDismiss';

@@ -1,10 +1,4 @@
-/**
- * useFileNavigationHistory — the panel's file location history (Back/Forward).
- *
- * Records where each file tab's editor was when the user leaves it, and
- * restores a replayed entry once its editor mounts. History persists per
- * panel scope; a scope change starts from that scope's stored history.
- */
+/** useFileNavigationHistory — the panel's file location history (Back/Forward). */
 
 import { useCallback, useEffect, useRef } from 'react';
 import type {
@@ -43,9 +37,8 @@ export function useFileNavigationHistory(
     // recorded as its tab closes still carries what reopening it needs.
     const navigationFiles = useRef(new Map<string, UnifiedPanelNavigationFile>());
     const pendingNavigationReason = useRef<{ tabId: string; reason: EditorNavigationReason } | null>(null);
-    // The entry a Back/Forward is bringing up, until its editor restores it.
-    // `reopened` marks a tab the replay itself opened, so a missing file's
-    // tab is closed again when the entry is skipped.
+    // The entry a Back/Forward is bringing up, until its editor restores it. `reopened` marks a tab the replay itself
+    // opened, so a missing file's tab is closed again when the entry is skipped.
     const pendingReplay = useRef<PendingNavigationReplay | null>(null);
     const navigationScope = useRef(workspaceId);
     if (navigationScope.current !== workspaceId) {

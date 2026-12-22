@@ -31,9 +31,8 @@ export interface RalphExecutionRepoTargetGroup {
 }
 
 /**
- * Transient identity for the workspace that opened a Ralph launch surface.
- * `selectionId` is clone-qualified when the source belongs to a registered
- * remote server; `baseUrl` is a pop-out/legacy fallback and is never persisted.
+ * Transient identity for the workspace that opened a Ralph launch surface. `selectionId` is clone-qualified when the
+ * source belongs to a registered remote server; `baseUrl` is a pop-out/legacy fallback and is never persisted.
  */
 export interface RalphExecutionRepoSource {
     workspaceId?: string;
@@ -166,9 +165,8 @@ export function resolveRalphExecutionRepoSource(
                 : { status: 'unresolved', target: null };
         }
 
-        // A bare dashboard selection id is local only when that exact local
-        // workspace is currently registered. Never fall through to a remote
-        // target that happens to share the same physical workspace id.
+        // A bare dashboard selection id is local only when that exact local workspace is currently registered. Never
+        // fall through to a remote target that happens to share the same physical workspace id.
         const localMatch = targets.find(target => (
             target.serverId === LOCAL_SERVER_ID
             && target.workspaceId === selectionId

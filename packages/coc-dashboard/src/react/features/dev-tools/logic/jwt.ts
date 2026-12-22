@@ -1,15 +1,11 @@
 /**
  * JWT decoder — header and payload only.
  *
- * The signature is **never verified**: doing so needs the issuer's key, which
- * this panel has no way to obtain without a network call. The card states that
- * plainly, and this module only ever reports the signature segment's presence.
+ * The signature is **never verified**: doing so needs the issuer's key, which this panel has no way to obtain without
+ * a network call. The card states that plainly, and this module only ever reports the signature segment's presence.
  *
- * base64url decoding reuses `encoders.base64ToBytes`, which already accepts the
- * URL-safe alphabet and unpadded input. `exp` / `iat` / `nbf` are resolved
- * against an injected `nowMs` so expiry is deterministic under test.
- *
- * React-free; malformed tokens come back as errors.
+ * base64url decoding reuses `encoders.base64ToBytes`, which already accepts the URL-safe alphabet and unpadded input.
+ * `exp` / `iat` / `nbf` are resolved against an injected `nowMs` so expiry is deterministic under test.
  */
 
 import { base64ToBytes } from './encoders';

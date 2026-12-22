@@ -1,11 +1,8 @@
 /**
  * UUID v4 and random-token generation.
  *
- * The randomness is injected rather than reached for directly, so the tests can
- * feed a counting source and assert exact output. The card passes
- * `cryptoRandomSource`, which is `crypto.getRandomValues`.
- *
- * React-free; every entry point returns `{ ok } | { ok: false, error }`.
+ * The randomness is injected rather than reached for directly, so the tests can feed a counting source and assert
+ * exact output.
  */
 
 import { bytesToBase64 } from './encoders';
@@ -35,9 +32,8 @@ function toHex(bytes: Uint8Array): string {
 /**
  * A RFC 4122 version-4 UUID built from 16 random bytes.
  *
- * Hand-rolled rather than calling `crypto.randomUUID` so the version/variant
- * bits are set over the *injected* source — `randomUUID` takes no seed, and
- * jsdom does not always provide it.
+ * Hand-rolled rather than calling `crypto.randomUUID` so the version/variant bits are set over the *injected* source
+ * — `randomUUID` takes no seed, and jsdom does not always provide it.
  */
 export function generateUuidV4(random: RandomSource): string {
     const bytes = randomBytes(16, random);

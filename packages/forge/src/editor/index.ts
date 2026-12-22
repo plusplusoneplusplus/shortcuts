@@ -5,8 +5,6 @@
 
 // Message protocol
 export {
-    // Re-exported reference types
-    PromptFileInfo,
     // Message-specific types
     SkillInfo,
     SerializedPredefinedComment,

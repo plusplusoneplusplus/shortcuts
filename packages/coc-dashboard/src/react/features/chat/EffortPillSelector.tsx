@@ -1,18 +1,12 @@
 /**
- * EffortPillSelector — dropdown chip for picking the per-turn reasoning
- * effort applied to the next chat message.
+ * EffortPillSelector — dropdown chip for picking the per-turn reasoning effort applied to the next chat message.
  *
- * Visual style mirrors `AgentSelectorChip`: a single ghost button (icon +
- * label + chevron) in the toolbar that opens a popover with all options.
- * Selection semantics: `value === null` means "no override" — the executor
- * falls back to the persisted per-model effort, then the SDK default. The
- * popover surfaces this as an explicit "Auto" option so the user can
- * always return to the unset state without guessing.
+ * Selection semantics: `value === null` means "no override" — the executor falls back to the persisted per-model
+ * effort, then the SDK default. The popover surfaces this as an explicit "Auto" option so the user can always return
+ * to the unset state without guessing.
  *
- * Options are derived from the active model's `supportedReasoningEfforts`
- * so only valid per-model efforts are selectable. Pass the result of
- * `buildEffortOptionsForModel(model.supportedReasoningEfforts)` as the
- * `options` prop; omit it to show all four known options.
+ * Options are derived from the active model's `supportedReasoningEfforts` so only valid per-model efforts are
+ * selectable.
  */
 
 import { useRef, useState } from 'react';
@@ -39,9 +33,8 @@ export interface EffortPillSelectorProps {
     /** Current override. `null` = no override (use model default). */
     value: EffortLevel | null;
     /**
-     * Called when the user picks a level. Picking the "Auto" entry in the
-     * dropdown — or clicking the currently-selected level — passes `null`
-     * (toggles the override off).
+     * Called when the user picks a level. Picking the "Auto" entry in the dropdown — or clicking the
+     * currently-selected level — passes `null` (toggles the override off).
      */
     onChange: (value: EffortLevel | null) => void;
     /** When true, the chip is rendered but greyed out and not interactive. */
@@ -89,9 +82,8 @@ export const DEFAULT_EFFORT_PILL_OPTIONS: readonly EffortPillOption[] = ALL_EFFO
 /**
  * Build the effort options for the active model.
  *
- * Only options whose `value` appears in `supportedEfforts` are returned,
- * preserving canonical ordering (low → medium → high → xhigh).
- * Returns all four options when `supportedEfforts` is empty or undefined.
+ * Only options whose `value` appears in `supportedEfforts` are returned, preserving canonical ordering (low → medium
+ * → high → xhigh). Returns all four options when `supportedEfforts` is empty or undefined.
  */
 export function buildEffortOptionsForModel(supportedEfforts: readonly string[] | undefined): readonly EffortPillOption[] {
     if (!supportedEfforts || supportedEfforts.length === 0) {
@@ -190,10 +182,8 @@ export function EffortPillSelector({
                     aria-label="Select reasoning effort"
                     data-testid="effort-pill-menu"
                 >
-                    {/* "Auto" entry — clears the override so the executor
-                         falls back to the persisted per-model effort and
-                         then the SDK default. Listed first so it reads as
-                         the no-op / default choice. */}
+                    {/* "Auto" entry — clears the override so the executor falls back to the persisted per-model effort
+                        and then the SDK default. Listed first so it reads as the no-op / default choice. */}
                     <button
                         key="auto"
                         type="button"

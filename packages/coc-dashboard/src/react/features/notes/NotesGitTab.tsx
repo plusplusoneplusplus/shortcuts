@@ -1,10 +1,6 @@
 /**
  * NotesGitTab — Notes-git tab with left/right split layout.
  *
- * Used by My Work / My Life virtual workspaces to show notes version history.
- *
- * Left panel: status summary + scrollable commit history.
- * Right panel: commit detail with metadata and unified diff viewer.
  * Falls back to stacked vertical layout on narrow viewports (<1024px).
  *
  * When notes git is not initialized, shows an init prompt instead.
@@ -24,11 +20,11 @@ interface NotesGitTabProps {
     workspaceId: string;
     /** Whether the current root is the default managed root. Defaults to true. */
     isDefaultRoot?: boolean;
-    /** Dock the shared status/action cluster at the bottom of this tab's own
-     *  left sidebar (remote-first desktop shell), so the content pane keeps full
-     *  height instead of the app-wide `GlobalStatusDock` painting a partial-width
-     *  band beneath it. No-ops in classic / mobile via `DockedStatusFooter`'s own
-     *  gate. */
+    /**
+     * Dock the shared status/action cluster at the bottom of this tab's own left sidebar (remote-first desktop
+     * shell), so the content pane keeps full height instead of the app-wide `GlobalStatusDock` painting a
+     * partial-width band beneath it.
+     */
     dockStatusFooter?: boolean;
 }
 
@@ -133,21 +129,15 @@ function NotesGitStatusSection({
 }
 
 /**
- * Sync line: whether committed changes have reached `origin/<branch>`.
- * Orthogonal to working-tree state, so it renders for both clean and dirty
- * trees. `ahead` is always accurate; `behind` reflects the last fetch/sync
- * and may be stale.
+ * Sync line: whether committed changes have reached `origin/<branch>`. Orthogonal to working-tree state, so it
+ * renders for both clean and dirty trees. `ahead` is always accurate; `behind` reflects the last fetch/sync and may
+ * be stale.
  *
- * Hidden entirely when no `notesGit.remoteUrl` is configured, which is the
- * same condition that gates the Sync / Reset buttons. A notes repo can hold a
- * stale local `origin/<branch>` ref (left by an earlier config or a past reset
- * from origin) long after the remote URL is cleared; without this gate the tab
- * would report "N commits not pushed" while hiding every control that could
- * push them, and the sync route would reject the call anyway. Local-history-only
+ * Hidden entirely when no `notesGit.remoteUrl` is configured, which is the same condition that gates the Sync / Reset
+ * buttons. A notes repo can hold a stale local `origin/<branch>` ref (left by an earlier config or a past reset from
+ * origin) long after the remote URL is cleared; without this gate the tab would report "N commits not pushed" while
+ * hiding every control that could push them, and the sync route would reject the call anyway. Local-history-only
  * notes are a valid, healthy setup — say nothing about push state at all.
- *
- * Also hidden when there is no local upstream tracking ref (`hasUpstream`
- * false) — sync state is unknown then.
  */
 function NotesGitSyncStatus({
     hasRemote,
@@ -565,9 +555,8 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
         return <NotesGitInitPrompt onInit={initialize} />;
     }
 
-    // Single source of truth for "this notes repo pushes somewhere": gates the
-    // Sync / Reset actions *and* the ahead/behind readout, so the tab can never
-    // report unpushed commits while offering no way to push them.
+    // Single source of truth for "this notes repo pushes somewhere": gates the Sync / Reset actions *and* the
+    // ahead/behind readout, so the tab can never report unpushed commits while offering no way to push them.
     const hasRemote = remoteUrl.trim().length > 0;
 
     // Commit button + optional message input

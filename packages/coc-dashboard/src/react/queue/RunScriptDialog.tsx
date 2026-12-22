@@ -1,9 +1,4 @@
-/**
- * RunScriptDialog — form to enqueue a run-script task.
- * Enqueues (CreateChat task) with type 'run-script'.
- * On desktop: renders as a draggable/resizable FloatingDialog with minimize-to-tray.
- * On mobile: falls back to a full-screen modal Dialog.
- */
+/** RunScriptDialog — form to enqueue a run-script task. On mobile: falls back to a full-screen modal Dialog. */
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useQueue } from '../contexts/QueueContext';
@@ -180,7 +175,6 @@ export function RunScriptDialog() {
 
             {activeTab === 'form' && (
                 <div className="flex flex-col gap-3">
-                    {/* Script / Command */}
                     <label className="text-xs">
                         <span className="font-medium">Script / Command</span>
                         <input
@@ -194,7 +188,6 @@ export function RunScriptDialog() {
                         />
                     </label>
 
-                    {/* Args */}
                     <label className="text-xs">
                         <span className="font-medium">Args (optional)</span>
                         <input
@@ -207,7 +200,6 @@ export function RunScriptDialog() {
                         />
                     </label>
 
-                    {/* Working Directory */}
                     <label className="text-xs">
                         <span className="font-medium">Working Directory (optional)</span>
                         <input
@@ -220,7 +212,6 @@ export function RunScriptDialog() {
                         />
                     </label>
 
-                    {/* Model */}
                     <label className="text-xs">
                         <span className="font-medium">Model</span>
                         <select

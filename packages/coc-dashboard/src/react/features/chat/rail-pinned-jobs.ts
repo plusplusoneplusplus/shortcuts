@@ -1,8 +1,7 @@
 /**
- * rail-pinned-jobs — the collapsed-rail pinned preview's rows. The workspace's
- * full pinned set (`GET /workspaces/:id/pinned`, independent of history paging)
- * is overlaid with the chat list's live pin/archive state and loaded rows, so
- * sidebar pins, unpins, archives and deletes apply before the next refetch.
+ * rail-pinned-jobs — the collapsed-rail pinned preview's rows. The workspace's full pinned set (`GET
+ * /workspaces/:id/pinned`, independent of history paging) is overlaid with the chat list's live pin/archive state and
+ * loaded rows, so sidebar pins, unpins, archives and deletes apply before the next refetch.
  */
 
 import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-shared/coc';

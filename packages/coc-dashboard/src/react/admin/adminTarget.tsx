@@ -1,18 +1,14 @@
 /**
  * adminTarget — the machine whose server-owned settings Desktop Admin edits.
  *
- * In the desktop shell, `AdminTargetProvider` keeps an in-memory selection that starts on the
- * connected server every time the Admin dialog mounts. Server-owned Admin
- * code reads its transport from `useAdminServer()`; each selection gets its
- * own scoped `CocClient` whose reads are aborted when the selection changes
- * and whose writes are counted so a switch never races an uncertain outcome.
- * `AdminTargetGate` remounts the Admin content per selection, so drafts,
+ * In the desktop shell, `AdminTargetProvider` keeps an in-memory selection that starts on the connected server every
+ * time the Admin dialog mounts. Server-owned Admin code reads its transport from `useAdminServer()`; each selection
+ * gets its own scoped `CocClient` whose reads are aborted when the selection changes and whose writes are counted so
+ * a switch never races an uncertain outcome. `AdminTargetGate` remounts the Admin content per selection, so drafts,
  * polling and subscriptions never cross machines.
  *
- * Without the provider (flag set false, browser dashboard)
- * `useAdminServer()` returns the page-origin defaults, byte-for-byte the
- * previous behavior. Nothing here persists the selection or mutates the
- * shared SPA client.
+ * Without the provider (flag set false, browser dashboard) `useAdminServer()` returns the page-origin defaults,
+ * byte-for-byte the previous behavior.
  */
 
 import {
@@ -344,10 +340,7 @@ function unavailableAccess(label: string): AdminServerAccess {
     };
 }
 
-/**
- * Provides the Admin machine selection. Mount it inside the Admin dialog so
- * every genuine open starts on the connected server.
- */
+/** Provides the Admin machine selection. */
 export function AdminTargetProvider({ children }: { children: ReactNode }) {
     // Anchored to the connected server and read once per open, so selecting a
     // remote (or saving its features) cannot remove the selector mid-session.
@@ -710,9 +703,8 @@ export function useAdminLocalBadge(fallback: string): string {
 }
 
 /**
- * Mounts the Admin content for the ready selection only, remounting it per
- * selection. Loading and unavailable targets get a placeholder that keeps
- * the selector reachable but never shows another machine's content.
+ * Mounts the Admin content for the ready selection only, remounting it per selection. Loading and unavailable targets
+ * get a placeholder that keeps the selector reachable but never shows another machine's content.
  */
 export function AdminTargetGate({ children }: { children: ReactNode }) {
     const ctx = useContext(AdminTargetContext);

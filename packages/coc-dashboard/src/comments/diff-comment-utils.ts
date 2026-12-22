@@ -1,6 +1,4 @@
-/**
- * Browser-compatible helpers for diff comments.
- */
+/** Browser-compatible helpers for diff comments. */
 
 /**
  * Compute the SHA-256 storage key for a diff context.

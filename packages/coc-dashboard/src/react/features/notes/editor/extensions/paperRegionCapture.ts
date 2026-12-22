@@ -1,20 +1,18 @@
 /**
- * paperRegionCapture — turn a drag-a-box over the pdf.js canvas into a
- * figure/equation region capture (Goal 4 AC-01, client capture half).
+ * paperRegionCapture — turn a drag-a-box over the pdf.js canvas into a figure/equation region capture (Goal 4 AC-01,
+ * client capture half).
  *
- * The text-selection Quick Ask path ({@link extractPaperRectAnchor}) can only
- * anchor to real glyphs, so a figure or an equation image has nothing to grab.
- * This module handles the other half: the reader rubber-bands a rectangle over a
- * page, and we
+ * The text-selection Quick Ask path ({@link extractPaperRectAnchor}) can only anchor to real glyphs, so a figure or
+ * an equation image has nothing to grab. This module handles the other half: the reader rubber-bands a rectangle over
+ * a page, and we
  *
  *   1. locate the {@link findPageElement rendered page} under the box,
- *   2. normalize the box to 0..1 page fractions (the same {@link PaperRegionAnchor}
- *      shape the sidecar persists and {@link regionToRectAnchor} re-paints), and
- *   3. rasterize just that sub-region of the page's `<canvas>` to a PNG data URL
- *      so it can be attached to a vision-capable model at ask time.
+ *   2. normalize the box to 0..1 page fractions (the same {@link PaperRegionAnchor} shape the sidecar persists and
+ *      {@link regionToRectAnchor} re-paints), and
+ *   3. rasterize just that sub-region of the page's `<canvas>` to a PNG data URL so it can be attached to a
+ *      vision-capable model at ask time.
  *
- * Pure DOM + canvas (no React), so the geometry and crop are unit-testable with a
- * mocked canvas context under jsdom.
+ * Pure DOM + canvas (no React), so the geometry and crop are unit-testable with a mocked canvas context under jsdom.
  */
 
 /** A box on one PDF page, as 0..1 fractions of the page size. */
@@ -52,9 +50,8 @@ export interface RegionCapture {
 }
 
 /**
- * Smallest drag (viewport px, in each dimension) that counts as a deliberate
- * region select rather than a stray click — both for the raw drag and for the
- * portion that actually falls on the page.
+ * Smallest drag (viewport px, in each dimension) that counts as a deliberate region select rather than a stray click
+ * — both for the raw drag and for the portion that actually falls on the page.
  */
 export const MIN_REGION_PX = 8;
 
@@ -78,10 +75,9 @@ function findPageAtPoint(container: HTMLElement, x: number, y: number): HTMLElem
 }
 
 /**
- * Crop the sub-region `rect` (normalized 0..1 of the page) out of a page canvas
- * into a fresh canvas and return it as a PNG data URL. Returns `null` when the
- * region is empty or the 2D context / encode is unavailable (e.g. jsdom without
- * a canvas mock), so the caller can decline the ask rather than send junk.
+ * Crop the sub-region `rect` (normalized 0..1 of the page) out of a page canvas into a fresh canvas and return it as
+ * a PNG data URL. Returns `null` when the region is empty or the 2D context / encode is unavailable (e.g. jsdom
+ * without a canvas mock), so the caller can decline the ask rather than send junk.
  */
 function cropPageCanvas(canvas: HTMLCanvasElement, rect: PaperRect): string | null {
     const doc = canvas.ownerDocument;
@@ -108,13 +104,12 @@ function cropPageCanvas(canvas: HTMLCanvasElement, rect: PaperRect): string | nu
 }
 
 /**
- * Capture the figure/equation region described by `box` (a viewport-coordinate
- * drag rectangle) inside a pdf.js render `container`. Returns the normalized
- * anchor + a cropped PNG + the page text under it, or `null` when the box is too
+ * Capture the figure/equation region described by `box` (a viewport-coordinate drag rectangle) inside a pdf.js render
+ * `container`. Returns the normalized anchor + a cropped PNG + the page text under it, or `null` when the box is too
  * small, falls outside every rendered page, or the crop cannot be produced.
  *
- * The box is clipped to the page it centres on, so a drag that overshoots the
- * page edge still yields a clean on-page region rather than a mis-normalized one.
+ * The box is clipped to the page it centres on, so a drag that overshoots the page edge still yields a clean on-page
+ * region rather than a mis-normalized one.
  */
 export function captureRegion(
     container: HTMLElement | null,

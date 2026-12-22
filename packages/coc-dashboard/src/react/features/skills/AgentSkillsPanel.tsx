@@ -34,12 +34,7 @@ export interface AgentSkillsPanelProps {
     controller: WorkspaceSkillsController;
     resolveClient: WorkspaceSkillsClientResolver;
     allRepos?: RepoData[];
-    /**
-     * Repo-group mode. A group is a virtual workspace with no git checkout, so there is
-     * no `.github/skills/` folder to install into, edit, or delete from. The panel keeps
-     * exactly what a group can change — the per-skill enable/disable toggle — and drops
-     * every write affordance behind a short inline hint.
-     */
+    /** Repo-group mode. */
     groupMode?: boolean;
 }
 

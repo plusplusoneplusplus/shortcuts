@@ -1,13 +1,10 @@
 /**
- * useServerUpdateNotice — React wrapper around the server update monitor for
- * the main dashboard window.
+ * useServerUpdateNotice — React wrapper around the server update monitor for the main dashboard window.
  *
- * The caller runs `check()` each time the event socket (re)connects, which is
- * when a restarted server becomes reachable again. The hook also checks when
- * the tab becomes visible again (at most once per {@link VISIBLE_CHECK_MIN_MS}),
- * which covers a rebuilt bundle on a server that never restarted. Reloading is
- * always the user's choice; composers save their drafts on `pagehide`, so a
- * reload keeps unsent input.
+ * The caller runs `check()` each time the event socket (re)connects, which is when a restarted server becomes
+ * reachable again. The hook also checks when the tab becomes visible again (at most once per {@link
+ * VISIBLE_CHECK_MIN_MS}), which covers a rebuilt bundle on a server that never restarted. Reloading is always the
+ * user's choice; composers save their drafts on `pagehide`, so a reload keeps unsent input.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

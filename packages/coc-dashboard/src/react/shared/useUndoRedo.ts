@@ -9,9 +9,7 @@ export interface HistorySnapshot {
 /**
  * Custom undo/redo stack for the source-mode textarea.
  *
- * Native browser undo is broken by React's controlled-value prop, so we
- * maintain our own history.  Each push saves the state *before* a change;
- * undo/redo swap between past and future stacks.
+ * Native browser undo is broken by React's controlled-value prop, so we maintain our own history.
  */
 export function useUndoRedo() {
     const past = useRef<HistorySnapshot[]>([]);

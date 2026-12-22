@@ -1,9 +1,4 @@
-/**
- * Path resolution utilities for md-link click handling.
- *
- * Used by the App-level event handler to resolve relative file references
- * (e.g. `./other-file.md`, `../sibling.md`) against the currently viewed file.
- */
+/** Path resolution utilities for md-link click handling. */
 
 /**
  * Check whether a path is absolute: Unix `/...`, Windows `C:/...` / `C:\...`,
@@ -15,9 +10,8 @@ export function isAbsolutePath(p: string): boolean {
 }
 
 /**
- * Leading UNC prefix of a `/`-normalized path (`//server`), which must survive
- * segment-based resolution — collapsing it to a single `/` turns a WSL path
- * like `//wsl$/Ubuntu/home/u/repo` into the nonexistent `/wsl$/Ubuntu/...`.
+ * Leading UNC prefix of a `/`-normalized path (`//server`), which must survive segment-based resolution — collapsing
+ * it to a single `/` turns a WSL path like `//wsl$/Ubuntu/home/u/repo` into the nonexistent `/wsl$/Ubuntu/...`.
  */
 const UNC_PREFIX_RE = /^\/\/[^/]+/;
 
@@ -25,18 +19,14 @@ const UNC_PREFIX_RE = /^\/\/[^/]+/;
 const UNC_SHARE_PREFIX_RE = /^\/\/[^/]+\/[^/]+/;
 
 /**
- * Match an absolute home-directory prefix (`/Users/<u>`, `/home/<u>`, or
- * Windows `C:/Users/<u>`) at the start of a `/`-normalized path — the inverse
- * of `shortenFilePath`'s home → `~` collapsing.
+ * Match an absolute home-directory prefix (`/Users/<u>`, `/home/<u>`, or Windows `C:/Users/<u>`) at the start of a
+ * `/`-normalized path — the inverse of `shortenFilePath`'s home → `~` collapsing.
  */
 const HOME_DIR_PREFIX_RE = /^([A-Za-z]:\/Users\/[^/]+|\/Users\/[^/]+|\/home\/[^/]+)(?=\/|$)/;
 
 /**
- * Derive the absolute home-directory prefix from a known absolute path that
- * lives under it (typically a workspace `rootPath`), or `null` when the path is
- * not home-rooted. Used to expand `~`-style CoC note hrefs through the same
- * workspace they are hinted to, so multi-repo / remote-clone homes resolve
- * correctly.
+ * Derive the absolute home-directory prefix from a known absolute path that lives under it (typically a workspace
+ * `rootPath`), or `null` when the path is not home-rooted.
  */
 export function deriveHomeDir(absolutePath: string | null | undefined): string | null {
     if (!absolutePath) return null;
@@ -49,11 +39,9 @@ export function deriveHomeDir(absolutePath: string | null | undefined): string |
 }
 
 /**
- * Derive a home directory for tilde expansion from a set of workspaces,
- * preferring the workspace matching `wsIdHint` (its `rootPath` carries the home
- * that an `~/.coc/repos/<wsId>/...` href belongs to — important for remote
- * clones whose home differs from the local one), then any home-rooted
- * workspace. Returns `null` when none is home-rooted.
+ * Derive a home directory for tilde expansion from a set of workspaces, preferring the workspace matching `wsIdHint`
+ * (its `rootPath` carries the home that an `~/.coc/repos/<wsId>/...` href belongs to — important for remote clones
+ * whose home differs from the local one), then any home-rooted workspace. Returns `null` when none is home-rooted.
  */
 export function deriveHomeDirFromWorkspaces(
     wsIdHint: string | undefined,
@@ -69,10 +57,7 @@ export function deriveHomeDirFromWorkspaces(
     return null;
 }
 
-/**
- * Expand a leading `~` / `~/` (home shortcut) to an absolute path using a known
- * home dir. No-op for non-tilde paths or when `homeDir` is unknown.
- */
+/** Expand a leading `~` / `~/` (home shortcut) to an absolute path using a known home dir. */
 export function expandTildePath(p: string, homeDir: string | null | undefined): string {
     if (!homeDir || !p) return p;
     if (p === '~') return homeDir;
@@ -94,8 +79,7 @@ export function resolveRelativePath(dir: string, rel: string): string {
             resolved.push(segment);
         }
     }
-    // Preserve the leading slash for absolute Unix paths, and both slashes for
-    // UNC roots (`//wsl$/Ubuntu/...`).
+    // Preserve the leading slash for absolute Unix paths, and both slashes for UNC roots (`//wsl$/Ubuntu/...`).
     const prefix = UNC_PREFIX_RE.test(dir) ? '//' : dir.startsWith('/') ? '/' : '';
     return prefix + resolved.join('/');
 }

@@ -50,9 +50,8 @@ export function buildTrackedSearchOptions(
 }
 
 /**
- * Client-side check for the one thing worth catching before a round trip: a
- * pattern the browser's own engine cannot parse. Globs are left to the server,
- * which owns the matcher the search actually uses, so we never disagree with it.
+ * Client-side check for the one thing worth catching before a round trip: a pattern the browser's own engine cannot
+ * parse. Globs are left to the server, which owns the matcher the search actually uses, so we never disagree with it.
  */
 export function validateQuery(controls: ContentSearchControls): string | null {
     if (!controls.modes.regex) return null;

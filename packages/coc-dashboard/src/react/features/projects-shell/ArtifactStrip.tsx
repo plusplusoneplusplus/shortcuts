@@ -1,7 +1,6 @@
 /**
- * The Threads panel's Artifacts strip: the outputs a project's chats (or one
- * global chat) saved with write_artifact, as a row of cards like the Claude
- * app's. A card opens the artifact inside the panel.
+ * The Threads panel's Artifacts strip: the outputs a project's chats (or one global chat) saved with write_artifact,
+ * as a row of cards like the Claude app's.
  */
 
 import { useEffect, useState } from 'react';
@@ -39,11 +38,7 @@ export function sortArtifacts(list: readonly File[]): File[] {
     return [...list].sort((a, b) => time(b) - time(a));
 }
 
-/**
- * Artifacts of a workspace, or of one chat in it. `refreshKey` reloads the
- * list (the caller passes something that changes when its chats change).
- * Null while loading or when the server refuses (an older server).
- */
+/** Artifacts of a workspace, or of one chat in it. Null while loading or when the server refuses (an older server). */
 export function useArtifacts(workspaceId: string | null, processId: string | undefined, refreshKey: string): File[] | null {
     const [list, setList] = useState<File[] | null>(null);
     useEffect(() => {

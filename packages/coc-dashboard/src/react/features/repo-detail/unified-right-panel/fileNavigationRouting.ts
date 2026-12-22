@@ -2,9 +2,8 @@ import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import type { NavigationDirection } from './unifiedPanelNavigationHistory';
 
 /**
- * VS Code's Go Back / Go Forward keys: Ctrl+- / Ctrl+Shift+- on macOS, where
- * Alt+Arrow is word movement and stays with the editor, and Alt+Left /
- * Alt+Right elsewhere.
+ * VS Code's Go Back / Go Forward keys: Ctrl+- / Ctrl+Shift+- on macOS, where Alt+Arrow is word movement and stays
+ * with the editor, and Alt+Left / Alt+Right elsewhere.
  */
 export function keyboardNavigationDirection(
     event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>,

@@ -1,11 +1,4 @@
-/**
- * NewChatArea — empty-state chat component shown when no task is selected
- * on the Activity tab. Lets the user type a message and start a new conversation.
- *
- * Visual layout matches the FollowUpInputArea redesign: a horizontal mode
- * pill row above an input card whose bottom toolbar holds the model picker,
- * inline tool buttons, and the "Send" button.
- */
+/** NewChatArea — empty-state chat component shown when no task is selected on the Activity tab. */
 
 import type { BrowserDemoOwner } from '../../shared/file-path/browser-bridge';
 import { BrowserAnnotationChips } from '../../shared/file-path/BrowserAnnotationChips';
@@ -145,9 +138,8 @@ export interface NewChatAreaProps {
 const ORCHESTRATOR_COMPOSER_MODES: readonly ChatMode[] = ['ask'];
 
 /**
- * Modes the Style chip covers: the ordinary conversational surfaces. Ralph,
- * workflows, and the other structured-output flows already have stronger output
- * contracts, so they receive no style instruction.
+ * Modes the Style chip covers: the ordinary conversational surfaces. Ralph, workflows, and the other
+ * structured-output flows already have stronger output contracts, so they receive no style instruction.
  */
 function isChatStyleSupportedMode(mode: string): boolean {
     return mode === 'ask' || mode === 'autopilot';
@@ -165,10 +157,9 @@ export interface InitialChatComposerSubmission {
     reasoningEffort?: EffortLevel;
     config?: { effortTier?: EffortTierKey; customModelEffort?: true };
     /**
-     * How the response should be written. Only sent when the owning server
-     * enables the Style chip and the mode is Ask or Autopilot; every adapter
-     * that rebuilds the enqueue payload must forward it. `'default'` is a real
-     * value — it tells the server the user is on Default, which injects nothing.
+     * How the response should be written. Only sent when the owning server enables the Style chip and the mode is Ask
+     * or Autopilot; every adapter that rebuilds the enqueue payload must forward it. `'default'` is a real value — it
+     * tells the server the user is on Default, which injects nothing.
      */
     chatStyle?: ChatStyle;
 }
@@ -192,9 +183,8 @@ export interface InitialChatComposerProps {
     heroTitle?: string;
     heroDescription?: string;
     /**
-     * Icon shown in the empty-state hero, above the title and description. Lets an
-     * adapter keep its own empty-state identity (e.g. the Notes robot) while still
-     * using the shared composer. Omit for the default 💬.
+     * Icon shown in the empty-state hero, above the title and description. Lets an adapter keep its own empty-state
+     * identity (e.g. the Notes robot) while still using the shared composer. Omit for the default 💬.
      */
     heroIcon?: React.ReactNode;
     /**
@@ -209,48 +199,40 @@ export interface InitialChatComposerProps {
     enableRalphDirectGoal?: boolean;
     settingsLayout?: InitialChatComposerSettingsLayout;
     /**
-     * Restricts the selectable chat modes. When provided, only these modes are
-     * offered in the mode pills and the compact settings editor, and a restored
-     * draft whose mode is not in this set falls back to Ask. This is the generic
-     * extension point adapters (e.g. Notes) use to pin the composer to Ask +
-     * Autopilot without the shared component branching on any feature.
-     * Pass a stable (module-level) reference. Omit to show every
-     * surface-visible, feature-enabled mode.
+     * Restricts the selectable chat modes. When provided, only these modes are offered in the mode pills and the
+     * compact settings editor, and a restored draft whose mode is not in this set falls back to Ask. This is the
+     * generic extension point adapters (e.g. Notes) use to pin the composer to Ask + Autopilot without the shared
+     * component branching on any feature.
      */
     allowedModes?: readonly ChatMode[];
     /** Hide the mode picker entirely (the chat runs in a fixed mode, e.g. a project orchestrator). */
     hideModeSelector?: boolean;
     /**
-     * Text automatically prepended to the submitted prompt, ahead of any
-     * attached-context blocks and the typed input. When non-empty it counts as
-     * sendable content, so Send stays enabled with an empty text box and no
-     * attachments. It is consumed once and cleared via {@link onClearPendingPrefix}
-     * only after a successful submission — a flush or create failure leaves it and
-     * the typed input intact. Modeled on the active-chat (ChatDetail) pending-prefix
-     * behavior; the Notes adapter uses it to carry selected-text references without
-     * the shared composer branching on any feature. Omit for the default behavior.
+     * Text automatically prepended to the submitted prompt, ahead of any attached-context blocks and the typed input.
+     * When non-empty it counts as sendable content, so Send stays enabled with an empty text box and no attachments.
+     * It is consumed once and cleared via {@link onClearPendingPrefix} only after a successful submission — a flush
+     * or create failure leaves it and the typed input intact. Modeled on the active-chat (ChatDetail) pending-prefix
+     * behavior; the Notes adapter uses it to carry selected-text references without the shared composer branching on
+     * any feature. Omit for the default behavior.
      */
     pendingPrefix?: string;
     /** Called after a successful submission has consumed {@link pendingPrefix}. */
     onClearPendingPrefix?: () => void;
     /**
-     * Generic node rendered in the input area directly above the composer input
-     * card (e.g. removable reference chips). The shared composer only provides the
-     * slot and its placement; the adapter owns the content and its interactions.
-     * Omit to render nothing there.
+     * Generic node rendered in the input area directly above the composer input card (e.g. removable reference
+     * chips). The shared composer only provides the slot and its placement; the adapter owns the content and its
+     * interactions.
      */
     accessoryAboveInput?: React.ReactNode;
     /** Activity's exact workspace/server draft; other initial-composer adapters opt out. */
     browserAnnotationOwner?: BrowserDemoOwner | null;
     /**
-     * Optional pre-submit interceptor for the raw typed input. Called with the
-     * trimmed text before any flush or submission; return true to signal the input
-     * was consumed as a local command (e.g. the Notes /new and /clear reset
-     * commands). When it returns true the composer clears only the typed text and
-     * its draft and skips submission — pending attachments, attached context, and
-     * the pending prefix are intentionally preserved. Return false (or omit) to
-     * submit normally. This is the generic submission-adaptation extension point;
-     * the shared component never branches on any feature.
+     * Optional pre-submit interceptor for the raw typed input. Called with the trimmed text before any flush or
+     * submission; return true to signal the input was consumed as a local command (e.g. the Notes /new and /clear
+     * reset commands). When it returns true the composer clears only the typed text and its draft and skips
+     * submission — pending attachments, attached context, and the pending prefix are intentionally preserved. Return
+     * false (or omit) to submit normally. This is the generic submission-adaptation extension point; the shared
+     * component never branches on any feature.
      */
     interceptSubmit?: (rawInput: string) => boolean;
     /** Preselected AI pick (a project's default) until the user picks a provider. */
@@ -291,7 +273,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
     const { dispatch: queueDispatch } = useQueue();
     const { state: appState } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
-    // AC-07: enqueue the new chat onto the selected clone's server.
+    // Enqueue the new chat onto the selected clone's server.
     const routeId = sourceSelectionId ?? workspaceId;
     const cloneClient = useCocClient(routeId);
     const scopedComposerOwner = useWorkspaceOwner(routeId);
@@ -425,9 +407,8 @@ export function InitialChatComposer({
     const [error, setError] = useState<string | null>(null);
     const [sessionContextDropError, setSessionContextDropError] = useState<string | null>(null);
     const [sessionContextDragActive, setSessionContextDragActive] = useState(false);
-    // Context payloads dropped onto the desktop "+ New chat" button, waiting to
-    // be merged into this composer's attached-context (AC-01). Held in state so
-    // the merge can retry once conversation-retrieval capability resolves for
+    // Context payloads dropped onto the desktop "+ New chat" button, waiting to be merged into this composer's
+    // attached-context. Held in state so the merge can retry once conversation-retrieval capability resolves for
     // session/Ralph kinds that need it.
     const [pendingSeedContext, setPendingSeedContext] = useState<{ destinationId: string; payload: SessionContextAttachmentDragPayload }[]>([]);
     const [skills, setSkills] = useState<SkillItem[]>([]);
@@ -437,10 +418,9 @@ export function InitialChatComposer({
     const [selectedEffortTier, setSelectedEffortTier] = useState<EffortTierKey>('medium');
     // Exact model + effort picked instead of a tier; cleared by a tier pick or provider change.
     const [customModelEffort, setCustomModelEffort] = useState<CustomModelEffort | null>(null);
-    // Seeded from the server-wide `features.defaultChatStyle`, read once at
-    // mount so an admin change never yanks the chip out from under a composer
-    // the user has already touched. There is still no workspace- or user-level
-    // style preference, by design.
+    // Seeded from the server-wide `features.defaultChatStyle`, read once at mount so an admin change never yanks the
+    // chip out from under a composer the user has already touched. There is still no workspace- or user-level style
+    // preference, by design.
     const [selectedChatStyle, setSelectedChatStyle] = useState<ChatStyle>(getDefaultChatStyle);
     const [ralphDirectGoalDraft, setRalphDirectGoalDraft] = useState<string | null>(null);
     const [settingsEditorOpen, setSettingsEditorOpen] = useState(false);
@@ -456,14 +436,13 @@ export function InitialChatComposer({
      *  Cleared on provider or model change (triggering re-derive for the new model). */
     const userPickedForModelRef = useRef<{ provider: ChatProvider; modelId: string } | null>(null);
 
-    // AC-07: skills + per-repo chat preferences load from the selected clone's server.
+    // Skills + per-repo chat preferences load from the selected clone's server.
     const routeId = sourceSelectionId ?? workspaceId;
     const cloneClient = useCocClient(routeId);
     const scopedComposerOwner = useWorkspaceOwner(routeId);
     const commitContextOwner = useCommitContextOwner(workspaceId, sourceSelectionId);
-    // AC-07: the owning clone's remote baseUrl (undefined for a local clone) —
-    // threaded into the provider/model/effort hooks so their reads AND their
-    // server-scoped config-cache entries route to the clone, never the local origin.
+    // The owning clone's remote baseUrl (undefined for a local clone) — threaded into the provider/model/effort hooks
+    // so their reads AND their server-scoped config-cache entries route to the clone, never the local origin.
     const cloneBaseUrl = useResolveCloneBaseUrl()(workspaceId);
     const repoPreferences = useRepoPreferences(workspaceId, cloneClient);
     const pickedProviderRef = useRef<{ client: typeof cloneClient; workspaceId: string; provider: ChatProvider } | null>(null);
@@ -474,15 +453,14 @@ export function InitialChatComposer({
     const chatStyleSelectorEnabled = useChatStyleSelectorEnabled(cloneBaseUrl);
 
     const { attachments, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, error: attachmentError, toPayload } = useFileAttachments();
-    // AC-04: receive desktop-shell screenshot pushes into this composer's draft.
+    // Receive desktop-shell screenshot pushes into this composer's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const attachedContext = useAttachedContext();
     const canRetrieveConversations = useConversationRetrievalCapability(workspaceId);
     const composerWidth = useContainerWidth(composerRootRef);
-    // Responsive layout compacts as soon as the composer is no longer `wide`
-    // (<700px): the full chip row (provider · mode · model/effort · tools ·
-    // send) stops fitting well before the 500px `narrow` tier, and wrapping
-    // the toolbar onto a second line is worse than the compact settings chip.
+    // Responsive layout compacts as soon as the composer is no longer `wide` (<700px): the full chip row (provider ·
+    // mode · model/effort · tools · send) stops fitting well before the 500px `narrow` tier, and wrapping the toolbar
+    // onto a second line is worse than the compact settings chip.
     const effectiveSettingsLayout: Exclude<InitialChatComposerSettingsLayout, 'responsive'> =
         settingsLayout === 'responsive'
             ? (composerWidth.width > 0 && !composerWidth.isWide ? 'compact' : 'full')
@@ -539,9 +517,8 @@ export function InitialChatComposer({
         }),
         [],
     );
-    // Stable content key so an inline `allowedModes` array from a caller does
-    // not churn the mode-option memos on every render — and, through
-    // `visibleModes`, spuriously re-fire the draft-restore effect below.
+    // Stable content key so an inline `allowedModes` array from a caller does not churn the mode-option memos on
+    // every render — and, through `visibleModes`, spuriously re-fire the draft-restore effect below.
     const allowedModesKey = allowedModes ? allowedModes.join(',') : undefined;
     const modePillOptions = useMemo(
         () => getVisibleModePillOptions({
@@ -595,10 +572,9 @@ export function InitialChatComposer({
         }
     }, [effectiveSettingsLayout, modelCommand.dismissModelMenu, modelCommand.modelMenuVisible, settingsEditorOpen]);
 
-    // Restore draft from localStorage on mount / workspace switch.
-    // effortOverride is intentionally NOT restored from the draft — it is
-    // always re-derived from the current provider/model preferences so that
-    // Admin → AI Provider settings updated since the last draft take effect.
+    // Restore draft from localStorage on mount / workspace switch. effortOverride is intentionally NOT restored from
+    // the draft — it is always re-derived from the current provider/model preferences so that Admin → AI Provider
+    // settings updated since the last draft take effect.
     const draftStorageKey = useMemo(() => draftKey ?? newChatDraftKey(scopedComposerOwner?.selectionId ?? routeId), [draftKey, routeId, scopedComposerOwner?.selectionId]);
     useEffect(() => {
         const draft = getDraft(draftStorageKey);
@@ -621,11 +597,9 @@ export function InitialChatComposer({
         }
     }, [draftStorageKey, visibleModes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Persist composer attachments to a per-tab sidecar (sessionStorage) keyed by
-    // the same draft key as the text draft, so pasted images and other files
-    // survive in-SPA navigation (workspace switch, opening another chat, leaving
-    // and returning). This mirrors the text-draft restore/save effects above;
-    // ephemeral React state alone would lose them on unmount.
+    // Persist composer attachments to a per-tab sidecar (sessionStorage) keyed by the same draft key as the text
+    // draft, so pasted images and other files survive in-SPA navigation (workspace switch, opening another chat,
+    // leaving and returning).
     const prevAttachmentDraftKeyRef = useRef<string | null>(null);
     const skipNextAttachmentSaveRef = useRef(false);
     useEffect(() => {
@@ -636,16 +610,14 @@ export function InitialChatComposer({
             prevAttachmentDraftKeyRef.current !== null
             && prevAttachmentDraftKeyRef.current !== draftStorageKey
         ) {
-            // Switched to a key with no saved attachments — drop the prior key's
-            // attachments so each draft scope shows only its own (matches the
-            // text-draft reset above). Skipped on first mount, where state is
-            // already empty, to avoid spurious clears.
+            // Switched to a key with no saved attachments — drop the prior key's attachments so each draft scope
+            // shows only its own (matches the text-draft reset above). Skipped on first mount, where state is already
+            // empty, to avoid spurious clears.
             clearAttachments();
         }
         prevAttachmentDraftKeyRef.current = draftStorageKey;
-        // The save effect below runs immediately after this one in the same
-        // commit with the pre-restore attachments; skip that echo so it does not
-        // clobber the freshly restored (or intentionally retained) sidecar.
+        // The save effect below runs immediately after this one in the same commit with the pre-restore attachments;
+        // skip that echo so it does not clobber the freshly restored (or intentionally retained) sidecar.
         skipNextAttachmentSaveRef.current = true;
     }, [draftStorageKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -746,9 +718,8 @@ export function InitialChatComposer({
         }
     }, [agentProviders, selectedProvider]);
 
-    // Keep model overrides scoped to the selected provider catalog. While a
-    // provider's models are loading, the override is hidden and omitted from
-    // sends; once loading settles, invalid overrides are cleared from state.
+    // Keep model overrides scoped to the selected provider catalog. While a provider's models are loading, the
+    // override is hidden and omitted from sends; once loading settles, invalid overrides are cleared from state.
     useEffect(() => {
         if (autoProviderSelected) {
             if (modelCommand.modelOverride) {
@@ -774,13 +745,8 @@ export function InitialChatComposer({
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
     const effortPickerDisabled = !!fixedEffortNote || Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
 
-    // Auto-derive the effort override whenever the provider, effective model, or the
-    // stored preferences change.  Stable string keys are used in deps so the effect
-    // only fires when values actually change, not on every render.
-    //
-    // If the user has explicitly picked an effort for the current (provider, model)
-    // combo (tracked via userPickedForModelRef), their pick is preserved.  Any
-    // provider or model change clears the ref and re-derives.
+    // Auto-derive the effort override whenever the provider, effective model, or the stored preferences change.
+    // Stable string keys are used in deps so the effect only fires when values actually change, not on every render.
     const _supportedEffortsKey = effectiveModelInfo?.supportedReasoningEfforts?.join(',') ?? '';
     const _capSupportsReasoning = !effectiveModelInfo || effectiveModelInfo.capabilities?.supports.reasoningEffort !== false;
     useEffect(() => {
@@ -1028,11 +994,10 @@ export function InitialChatComposer({
         if ((!trimmed && attachments.length === 0 && contextItems.length === 0 && annotationSnapshot.length === 0 && !hasPendingPrefixContent) || sending || sendInFlight.current) return;
         // Sending ends voice dictation; the draft as shown is what goes out.
         dictation.stop();
-        // Generic pre-submit command interception (e.g. the Notes /new and /clear
-        // reset commands). When the adapter consumes the raw input as a local
-        // command, clear only the typed text and its draft and skip submission —
-        // pending attachments, attached context, and the pending prefix are
-        // intentionally preserved so the command never consumes them.
+        // Generic pre-submit command interception (e.g. the Notes /new and /clear reset commands). When the adapter
+        // consumes the raw input as a local command, clear only the typed text and its draft and skip submission —
+        // pending attachments, attached context, and the pending prefix are intentionally preserved so the command
+        // never consumes them.
         if (interceptSubmit?.(trimmed)) {
             setInput('');
             setCursorPos(0);
@@ -1219,9 +1184,8 @@ export function InitialChatComposer({
     }
 
     /**
-     * Insert the dragged Explorer paths at the caret. Returns true when the
-     * drop was a file-path drop, so the session-context path (including its
-     * unsupported-payload error) never sees it.
+     * Insert the dragged Explorer paths at the caret. Returns true when the drop was a file-path drop, so the
+     * session-context path (including its unsupported-payload error) never sees it.
      */
     function handleFilePathDrop(e: React.DragEvent<HTMLElement>): boolean {
         // The internal CoC file-path MIME wins; an OS file drop (desktop only)
@@ -1231,8 +1195,7 @@ export function InitialChatComposer({
             paths = readFilePathDragPayload(e.dataTransfer)?.paths ?? null;
         } else if (dataTransferHasOsFileDrag(e.dataTransfer)) {
             const osPaths = readOsFileDropPaths(e.dataTransfer, workspaceRoot);
-            // No resolvable path (browser SPA, or a non-disk File) — leave the
-            // drop to whoever else wants it.
+            // No resolvable path (browser SPA, or a non-disk File) — leave the drop to whoever else wants it.
             if (osPaths.length === 0) return false;
             paths = osPaths;
         } else {
@@ -1282,10 +1245,8 @@ export function InitialChatComposer({
         setSessionContextDropError(null);
     }
 
-    // Drain context items dropped onto the desktop "+ New chat" button (AC-01).
-    // Pull on render to retry when the owner or panel visibility changes, and
-    // subscribe for pushes onto an already-open composer (append-keep). Only
-    // the opted-in Activity owner is drained; other views retain their items.
+    // Drain context items dropped onto the desktop "+ New chat" button. Only the opted-in Activity owner is drained;
+    // other views retain their items.
     useEffect(() => {
         const pull = () => {
             if (!workspaceId || !newChatSeedDestinationId
@@ -1301,9 +1262,8 @@ export function InitialChatComposer({
         return subscribeNewChatSeedContext(pull);
     });
 
-    // Merge buffered seed items into the attached-context using the same
-    // validation as a direct composer drop (dedupe, workspace alignment, cap).
-    // Session/Ralph kinds that require conversation retrieval stay pending while
+    // Merge buffered seed items into the attached-context using the same validation as a direct composer drop
+    // (dedupe, workspace alignment, cap). Session/Ralph kinds that require conversation retrieval stay pending while
     // the capability is still resolving (null), then retry once it settles.
     useEffect(() => {
         if (pendingSeedContext.length === 0 || !isContextComposerVisible(composerRootRef.current)) return;
@@ -1436,9 +1396,8 @@ export function InitialChatComposer({
     }
 
     /**
-     * Style chip, rendered beside Effort. Hidden when the owning server has the
-     * flag off, and for modes that are out of scope (Ralph and the other
-     * structured-output flows). Never hidden merely because Default is selected.
+     * Style chip, rendered beside Effort. Hidden when the owning server has the flag off, and for modes that are out
+     * of scope (Ralph and the other structured-output flows). Never hidden merely because Default is selected.
      */
     function renderChatStyleControl(className?: string) {
         if (!chatStyleSelectorEnabled || !isChatStyleSupportedMode(selectedMode)) return null;
@@ -1559,9 +1518,8 @@ export function InitialChatComposer({
                         />
                     </div>
                     )}
-                    {/* In effort-tier mode the tier pick supplies both model and
-                         reasoning effort, so the standalone model picker is redundant —
-                         hide it here, matching the full-layout logic above. */}
+                    {/* In effort-tier mode the tier pick supplies both model and reasoning effort, so the standalone
+                        model picker is redundant — hide it here, matching the full-layout logic above. */}
                     {!useEffortTierMode && (
                         <div className="space-y-1" data-testid="compact-ai-settings-model-control">
                             <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Model</div>
@@ -1654,9 +1612,8 @@ export function InitialChatComposer({
         );
     }
 
-    // A non-empty pending prefix (e.g. Notes selected-text references) counts as
-    // sendable content: Send stays enabled and the prefix becomes the request body
-    // even with an empty text box and no attachments (AC-04). Whitespace-only
+    // A non-empty pending prefix (e.g. Notes selected-text references) counts as sendable content: Send stays enabled
+    // and the prefix becomes the request body even with an empty text box and no attachments. Whitespace-only
     // prefixes do not count.
     const hasPendingPrefixContent = (pendingPrefix ?? '').trim().length > 0;
     const composerInputEmpty =
@@ -1782,23 +1739,18 @@ export function InitialChatComposer({
                         ref={richTextRef}
                         disabled={sending}
                         value={input}
-                        // Backticked file paths (from a mention or a file drop) are
-                        // painted as pills by the overlay; the text itself stays plain
-                        // (AC-04).
+                        // Backticked file paths (from a mention or a file drop) are painted as pills by the overlay;
+                        // the text itself stays plain.
                         pillPaths
                         // Voice-dictated text shows in the grey phantom style while dictating.
                         phantomFrom={dictation.phantomStart ?? undefined}
-                        // Ghost text is suppressed while the file popup is open so
-                        // Tab means exactly one thing (AC-05).
+                        // Ghost text is suppressed while the file popup is open so Tab means exactly one thing.
                         ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
                         placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : placeholder}
                         aria-label="Message"
-                        // border-transparent + focus:ring-transparent neutralize the
-                        // base RichTextInput's 1px gray border and default blue
-                        // focus:ring-2, so the inner contenteditable adds no visible
-                        // border or ring inside the outer card. The card itself owns
-                        // the visible mode-coloured focus-within ring (see
-                        // chat-input-bar above).
+                        // border-transparent + focus:ring-transparent neutralize the base RichTextInput's 1px gray
+                        // border and default blue focus:ring-2, so the inner contenteditable adds no visible border
+                        // or ring inside the outer card.
                         className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-transparent disabled:opacity-60"
                         onChange={(val, pos) => {
                             setInput(val);
@@ -1846,10 +1798,7 @@ export function InitialChatComposer({
                             renderCompactSettingsChip()
                         ) : (
                             <>
-                                {/* Provider selector — leftmost: reads as "who's running this".
-                                     Followed by a divider that separates the provider zone
-                                     from the mode + model + tools zones (matches the
-                                     OpenDesign provider-first composer reference). */}
+                                {/* Provider selector — leftmost: reads as "who's running this". */}
                                 <AgentSelectorChip
                                     providers={agentProviders}
                                     loading={providersLoading}
@@ -1873,19 +1822,16 @@ export function InitialChatComposer({
                                         <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                                     </>
                                 )}
-                                {/* Model picker + effort pill (legacy) vs Effort Tier selector.
-                                     When effortLevels.enabled is true and the active provider has
-                                     at least one tier configured, the tier selector replaces both
-                                     legacy controls. Falls back to legacy when flag is off or when
-                                     the provider has zero tiers configured. */}
+                                {/* Model picker + effort pill (legacy) vs Effort Tier selector. When
+                                    effortLevels.enabled is true and the active provider has at least one tier
+                                    configured, the tier selector replaces both legacy controls. Falls back to legacy
+                                    when flag is off or when the provider has zero tiers configured. */}
                                 {useEffortTierMode ? renderEffortControl('ml-0.5') : (
                                     <>
                                         {renderModelPicker()}
-                                        {/* Effort pill — picks `task.config.reasoningEffort` for
-                                             models that support extended thinking. `null`
-                                             (no button selected) leaves the override unset
-                                             and lets the executor fall back to the model's
-                                             persisted/SDK default. */}
+                                        {/* Effort pill — picks `task.config.reasoningEffort` for models that support
+                                            extended thinking. `null` (no button selected) leaves the override unset
+                                            and lets the executor fall back to the model's persisted/SDK default. */}
                                         {renderEffortControl('ml-0.5')}
                                     </>
                                 )}
@@ -1894,9 +1840,8 @@ export function InitialChatComposer({
                             </>
                         )}
                         <div className="flex-1 min-w-0" />
-                        {/* Tools zone — slash/attach live on the right of
-                             the spacer (matches the OpenDesign composer ordering:
-                             provider · mode · model · tools · send). */}
+                        {/* Tools zone — slash/attach live on the right of the spacer (matches the OpenDesign composer
+                            ordering: provider · mode · model · tools · send). */}
                         {effectiveSettingsLayout === 'compact' ? (
                             <>
                                 {renderAttachButton()}

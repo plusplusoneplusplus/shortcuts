@@ -17,25 +17,16 @@ export interface DialogProps {
     id?: string;
     /** When true, the header close button is visually disabled and non-interactive. */
     disableClose?: boolean;
-    /**
-     * When provided, replaces the built-in header entirely. The consumer owns all
-     * header UI. When set, `title`, `onMinimize`, and `disableClose` have no effect
-     * on the header.
-     */
+    /** When provided, replaces the built-in header entirely. */
     renderHeader?: () => ReactNode;
     /** When true, the dialog remains mounted but is visually hidden and inert. */
     hidden?: boolean;
-    /**
-     * When true (desktop only), the panel uses tighter padding/gap so more of the
-     * dialog height goes to the body. Used by content-dense readers (e.g. the
-     * full-window PDF popup) that want maximum room for the actual content.
-     */
+    /** When true (desktop only), the panel uses tighter padding/gap so more of the dialog height goes to the body. */
     dense?: boolean;
     /**
-     * When true (desktop only), the panel drops its 1px border and all inner
-     * padding/gap so the child fills the rounded panel edge-to-edge, like a
-     * native settings window. Opt-in: every other dialog keeps the framed look.
-     * Rounded corners + `overflow-hidden` still clip the content.
+     * When true (desktop only), the panel drops its 1px border and all inner padding/gap so the child fills the
+     * rounded panel edge-to-edge, like a native settings window. Rounded corners + `overflow-hidden` still clip the
+     * content.
      */
     borderless?: boolean;
     /** Opt in to keyboard focus containment and restoration for modal readers. */

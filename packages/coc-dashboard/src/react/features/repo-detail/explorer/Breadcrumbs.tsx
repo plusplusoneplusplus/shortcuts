@@ -1,7 +1,4 @@
-/**
- * Breadcrumbs — clickable path breadcrumb bar for spatial orientation in the explorer.
- * Styling matches AddRepoDialog / DAGBreadcrumb patterns.
- */
+/** Breadcrumbs — clickable path breadcrumb bar for spatial orientation in the explorer. */
 
 import { cn } from '../../../ui/cn';
 

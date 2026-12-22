@@ -1,20 +1,15 @@
 /**
  * usePromptAutocomplete — inline ghost-text completion hook.
  *
- * Given the current text and cursor position of a prompt input, fetches a
- * single best completion suffix from the server and exposes it for overlay
- * rendering. Acceptance is deferred to the caller (typically wired to Tab).
- *
  * Behavior:
- *   - Suggestions only appear when `enabled` is true, the cursor is at the
- *     end of `text`, and the trimmed prefix is at least `minPrefixLen` chars.
+ *   - Suggestions only appear when `enabled` is true, the cursor is at the end of `text`, and the trimmed prefix is
+ *     at least `minPrefixLen` chars.
  *   - Requests are debounced and stale responses are dropped.
- *   - `accept()` returns the joined string (text + completion) for the caller
- *     to apply via the input's setValue handle.
+ *   - `accept()` returns the joined string (text + completion) for the caller to apply via the input's setValue
+ *     handle.
  *   - `dismiss()` clears the current completion until the next text change.
  *
- * The hook is resilient to server errors: it never throws and silently
- * clears the completion on failure.
+ * The hook is resilient to server errors: it never throws and silently clears the completion on failure.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,12 +25,9 @@ export interface UsePromptAutocompleteOptions {
     surface?: 'queue' | 'follow-up';
     mode?: 'hybrid' | 'ai' | 'history';
     /**
-     * The owning clone's remote `baseUrl` (AC-07). When set, completions are
-     * fetched from that remote server via `getCocClientFor(baseUrl)`; the
-     * routed request never falls through to the local origin. Omit for the
-     * local origin — the legacy `getSpaCocClient()` client is used, so existing
-     * callers are unchanged. This hook keeps no module cache, so no
-     * server-scoped cache key is needed.
+     * The owning clone's remote `baseUrl`. When set, completions are fetched from that remote server via
+     * `getCocClientFor(baseUrl)`; the routed request never falls through to the local origin. Omit for the local
+     * origin — the legacy `getSpaCocClient()` client is used, so existing callers are unchanged.
      */
     baseUrl?: string;
     /** Minimum non-whitespace prefix length before fetching. Default: 3. */
@@ -83,8 +75,7 @@ export function usePromptAutocomplete(
         // Bump sequence: any in-flight response with a stale id is discarded.
         const mySeq = ++requestSeqRef.current;
 
-        // User explicitly dismissed the suggestion for the exact current text.
-        // Don't refetch until the text changes.
+        // User explicitly dismissed the suggestion for the exact current text. Don't refetch until the text changes.
         if (dismissedForTextRef.current === text) {
             return;
         }
@@ -110,9 +101,8 @@ export function usePromptAutocomplete(
             timerRef.current = null;
             (async () => {
                 try {
-                    // Route to the owning clone (AC-07): a remote clone reads
-                    // from its own server and never falls back to the local
-                    // origin. Local origin (no baseUrl) uses the default client.
+                    // Route to the owning clone: a remote clone reads from its own server and never falls back to the
+                    // local origin. Local origin (no baseUrl) uses the default client.
                     const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
                     const result = await promptSuggestionsApi(client).promptCompletion({
                         prefix: text,

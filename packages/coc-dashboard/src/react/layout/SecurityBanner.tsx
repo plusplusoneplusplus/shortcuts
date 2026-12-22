@@ -1,17 +1,14 @@
 /**
- * SecurityBanner — high-visibility warning shown when the CoC server is
- * bound to an address that exposes it on all network interfaces (e.g.,
- * '0.0.0.0' or '::'). In that mode any device that can reach the host
- * over the network can access conversations, files, terminals, and AI
- * sessions, so we surface the risk loudly above the TopBar instead of
+ * SecurityBanner — high-visibility warning shown when the CoC server is bound to an address that exposes it on all
+ * network interfaces (e.g., '0.0.0.0' or '::'). In that mode any device that can reach the host over the network can
+ * access conversations, files, terminals, and AI sessions, so we surface the risk loudly above the TopBar instead of
  * silently rewriting the URL to 'localhost'.
  *
  * Visibility rules:
  *   - Hidden when the binding is safe (e.g., '127.0.0.1').
- *   - Hidden once the user clicks "I understand the risk" for the current
- *     browser session (state stored in sessionStorage).
- *   - Reappears on full page reload (sessionStorage cleared by the user
- *     closing the tab/browser).
+ *   - Hidden once the user clicks "I understand the risk" for the current browser session (state stored in
+ *     sessionStorage).
+ *   - Reappears on full page reload (sessionStorage cleared by the user closing the tab/browser).
  */
 
 import { useCallback, useEffect, useState } from 'react';

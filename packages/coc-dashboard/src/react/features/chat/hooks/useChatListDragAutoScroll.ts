@@ -1,18 +1,13 @@
 /**
- * useChatListDragAutoScroll — scroll the chat list while the pointer sits near
- * its top or bottom edge during a drag (AC-07).
+ * useChatListDragAutoScroll — scroll the chat list while the pointer sits near its top or bottom edge during a drag.
  *
- * Listeners are attached in the CAPTURE phase so they run before any row
- * handler: the queue's reorder rows and the folder drop targets both call
- * `stopPropagation` on `dragover`, and a bubble-phase listener on the scroll
- * container would therefore never fire over exactly the rows the user is
- * dragging across.
+ * Listeners are attached in the CAPTURE phase so they run before any row handler: the queue's reorder rows and the
+ * folder drop targets both call `stopPropagation` on `dragover`, and a bubble-phase listener on the scroll container
+ * would therefore never fire over exactly the rows the user is dragging across.
  *
- * The timer is the whole risk here. A scroll interval that outlives the
- * component shows up as a Vitest "Unhandled Errors" section even when every
- * test passes, so it is cleared on `dragend` (including an Esc-cancelled drag,
- * which fires `dragend` on the drag *source* — possibly outside this container,
- * hence the document-level listener), on `drop`, and on unmount.
+ * A scroll interval that outlives the component shows up as a Vitest "Unhandled Errors" section even when every test
+ * passes, so it is cleared on `dragend` (including an Esc-cancelled drag, which fires `dragend` on the drag *source*
+ * — possibly outside this container, hence the document-level listener), on `drop`, and on unmount.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -65,10 +60,9 @@ export function useChatListDragAutoScroll(
 
         element.addEventListener('dragover', handleDragOver, true);
         element.addEventListener('drop', stop, true);
-        // No `dragleave` listener: in the capture phase that fires every time
-        // the pointer crosses a child boundary, which would cancel the scroll
-        // constantly. `dragend` always fires on the source when the gesture
-        // ends — including one released outside the window — so it is enough.
+        // No `dragleave` listener: in the capture phase that fires every time the pointer crosses a child boundary,
+        // which would cancel the scroll constantly. `dragend` always fires on the source when the gesture ends —
+        // including one released outside the window — so it is enough.
         document.addEventListener('dragend', stop, true);
         return () => {
             element.removeEventListener('dragover', handleDragOver, true);

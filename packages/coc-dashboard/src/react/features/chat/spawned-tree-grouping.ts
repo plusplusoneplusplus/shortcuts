@@ -1,17 +1,14 @@
 /**
- * spawned-tree-grouping — groups the flat chat list into recursive trees that
- * mirror `send_message` spawn relationships.
+ * spawned-tree-grouping — groups the flat chat list into recursive trees that mirror `send_message` spawn
+ * relationships.
  *
- * When a chat spawns another conversation via the `send_message` tool,
- * the spawned process records `AIProcess.parentProcessId` = the originating
- * chat's process id (see AC-01). This builder turns the already-returned flat
- * running/queued/history lists into a recursive tree by following those links,
- * so spawned descendants nest under their root chat instead of appearing as
- * flat sibling rows.
+ * When a chat spawns another conversation via the `send_message` tool, the spawned process records
+ * `AIProcess.parentProcessId` = the originating chat's process id. This builder turns the already-returned flat
+ * running/queued/history lists into a recursive tree by following those links, so spawned descendants nest under
+ * their root chat instead of appearing as flat sibling rows.
  *
- * Pure utility: no React, no side effects. Only `parentProcessId` links form
- * this tree — ralph groupings (which use the
- * `taskGroup` tag, not `parentProcessId`) are untouched.
+ * Only `parentProcessId` links form this tree — ralph groupings (which use the `taskGroup` tag, not
+ * `parentProcessId`) are untouched.
  */
 
 import { getTaskIds, getTaskTimestamp, isUnseenTask } from './task-group-grouping';
@@ -86,12 +83,8 @@ function finalizeNode(node: SpawnedTreeNode, unseenIds?: Set<string>): void {
 /**
  * Group a flat task/history list into recursive spawn trees.
  *
- * Items with no `parentProcessId`, or whose parent is not present in the list
- * (deleted / not loaded — an orphan), become roots. A root with no spawned
- * descendants is emitted as the original task (flat rendering unchanged); a
- * root with descendants is emitted as a {@link SpawnedTreeEntry}. Entries sort
- * by latest subtree activity, descending — an active descendant pulls its whole
- * tree up. Cycles (a → b → a) are broken by a visited guard.
+ * Items with no `parentProcessId`, or whose parent is not present in the list (deleted / not loaded — an orphan),
+ * become roots.
  */
 export function groupBySpawnedTree(
     items: any[],
@@ -182,9 +175,8 @@ function getNodePrimaryId(node: SpawnedTreeNode): string | undefined {
 }
 
 /**
- * Stable id for a tree node, used as the per-node collapse key. Matches the
- * `rootProcessId` an entry exposes (both resolve via {@link getTaskIds}), so a
- * collapsed root id round-trips against its entry.
+ * Stable id for a tree node, used as the per-node collapse key. Matches the `rootProcessId` an entry exposes (both
+ * resolve via {@link getTaskIds}), so a collapsed root id round-trips against its entry.
  */
 export function getSpawnedNodeId(node: SpawnedTreeNode): string {
     return getNodePrimaryId(node) ?? '';
@@ -202,10 +194,7 @@ export function isSpawnedTreeEntry(value: unknown): value is SpawnedTreeEntry {
         && (value as { kind?: unknown }).kind === 'spawned-tree';
 }
 
-/**
- * Collect every descendant identity id under a spawned-tree entry (excludes the
- * root). Used to hide nested chats from the flat list rendering.
- */
+/** Collect every descendant identity id under a spawned-tree entry (excludes the root). */
 export function collectSpawnedDescendantIds(entry: SpawnedTreeEntry): Set<string> {
     const ids = new Set<string>();
     const walk = (node: SpawnedTreeNode) => {
@@ -232,30 +221,20 @@ export function collectSpawnedEntryTasks(entry: SpawnedTreeEntry): any[] {
 /** The result of wiring the spawned-tree grouping into the flat chat list. */
 export interface SpawnedTreeChatView {
     /**
-     * The grouped entries: roots with descendants become {@link SpawnedTreeEntry}s,
-     * everything else stays a plain task. When the view is disabled, this is the
-     * original `items` array reference (flat rendering, unchanged).
+     * The grouped entries: roots with descendants become {@link SpawnedTreeEntry}s, everything else stays a plain
+     * task.
      */
     entries: SpawnedTreeHistoryEntry[];
     /** Just the spawned-tree entries (roots that have at least one descendant). */
     groups: SpawnedTreeEntry[];
     /**
-     * Every id (root + descendants) that should be removed from the flat list,
-     * because those chats now render inside a {@link SpawnedTreeRow}. Empty when
-     * the view is disabled.
+     * Every id (root + descendants) that should be removed from the flat list, because those chats now render inside
+     * a {@link SpawnedTreeRow}.
      */
     hiddenIds: Set<string>;
 }
 
-/**
- * Build the spawned-tree view for the chat list (the wiring AC-03 consumes).
- *
- * When `enabled` is false, returns the items untouched with no hidden ids — the
- * toggle-off path restores flat rendering. When enabled, groups the items into
- * spawn trees (skipping any whose identity id is in `excludeIds`, so chats
- * already owned by a ralph group keep their existing
- * grouping) and reports the root + descendant ids to hide from the flat list.
- */
+/** Build the spawned-tree view for the chat list (the wiring AC-03 consumes). */
 export function buildSpawnedTreeChatView(
     items: any[],
     options: { enabled: boolean; unseenIds?: Set<string>; excludeIds?: Set<string> },
@@ -295,15 +274,13 @@ function entryFromNode(node: SpawnedTreeNode): SpawnedTreeEntry {
 }
 
 /**
- * Recursively split one node into its active remainder plus every archived
- * subtree root reachable through active ancestors.
+ * Recursively split one node into its active remainder plus every archived subtree root reachable through active
+ * ancestors.
  *
- * If the node is explicitly archived, the WHOLE subtree (unchanged) becomes an
- * archived root — deeper archived descendants do not re-root, so the subtree
- * travels together (display-only semantics; on unarchive of an ancestor they
- * re-root naturally on the next recompute). Otherwise the node stays active: its
- * children are split, archived branches peel off, and a fresh active node is
- * finalized over just the surviving children so aggregate fields
+ * If the node is explicitly archived, the WHOLE subtree (unchanged) becomes an archived root — deeper archived
+ * descendants do not re-root, so the subtree travels together (display-only semantics; on unarchive of an ancestor
+ * they re-root naturally on the next recompute). Otherwise the node stays active: its children are split, archived
+ * branches peel off, and a fresh active node is finalized over just the surviving children so aggregate fields
  * (descendantCount / subtree-latest / unseen) reflect the pruned shape.
  */
 function splitNodeByArchived(
@@ -330,12 +307,10 @@ function splitNodeByArchived(
 /**
  * The result of partitioning spawned-tree groups by effective-archived state.
  *
- * A node is *effectively archived* when it, or any ancestor in its spawn tree,
- * is explicitly in `archivedIds`. Trees split at the SHALLOWEST explicitly-
- * archived node in every chain: that node + its subtree move to the archived
- * side; the rest stays active. Roots pruned down to zero descendants are
- * returned as plain tasks (flat rendering) rather than single-node groups, so
- * they slot back into the flat COMPLETED / ARCHIVED lists.
+ * A node is *effectively archived* when it, or any ancestor in its spawn tree, is explicitly in `archivedIds`. Trees
+ * split at the SHALLOWEST explicitly-archived node in every chain: that node + its subtree move to the archived side;
+ * the rest stays active. Roots pruned down to zero descendants are returned as plain tasks (flat rendering) rather
+ * than single-node groups, so they slot back into the flat COMPLETED / ARCHIVED lists.
  */
 export interface SpawnedTreeArchivePartition {
     /** Active trees (root still has ≥1 descendant) — stay in COMPLETED. */
@@ -351,12 +326,11 @@ export interface SpawnedTreeArchivePartition {
 }
 
 /**
- * Partition spawned-tree groups by effective-archived state (display-only,
- * recomputed each render from the per-chat `archivedIds` set — no cascade write
- * onto descendants).
+ * Partition spawned-tree groups by effective-archived state (display-only, recomputed each render from the per-chat
+ * `archivedIds` set — no cascade write onto descendants).
  *
- * When `archivedIds` is empty the input groups pass through untouched (same
- * array reference for `activeGroups`), so the non-archived path stays a no-op.
+ * When `archivedIds` is empty the input groups pass through untouched (same array reference for `activeGroups`), so
+ * the non-archived path stays a no-op.
  */
 export function partitionSpawnedTreesByArchived(
     groups: SpawnedTreeEntry[],

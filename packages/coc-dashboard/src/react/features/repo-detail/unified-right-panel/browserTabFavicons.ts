@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Live site icons for browser tab headers, by tab id. Memory only: icons are never
- * persisted with the tab, so a reload starts from the default globe until the page
- * reports again. Only desktop-validated `data:image/` URLs are kept, so the strip
- * never requests a page-chosen URL.
+ * Live site icons for browser tab headers, by tab id. Memory only: icons are never persisted with the tab, so a
+ * reload starts from the default globe until the page reports again. Only desktop-validated `data:image/` URLs are
+ * kept, so the strip never requests a page-chosen URL.
  */
 const icons = new Map<string, string>();
 const listeners = new Set<() => void>();

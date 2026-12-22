@@ -1,11 +1,4 @@
-/**
- * CommitStrip — compact inline display of detected git commits inside a tool group.
- *
- * Renders one row per commit with short hash, subject, and optional diff stats.
- * Clicking a row opens the commit detail (the chat's right-panel Git tab when
- * one hosts this chat, else the workspace Git route); the trailing ↗️ button
- * opens the commit in a dedicated pop-out window.
- */
+/** CommitStrip — compact inline display of detected git commits inside a tool group. */
 import React from 'react';
 import type { DetectedCommit } from './commitDetection';
 import { buildGitReviewPopOutUrl } from '../../../layout/Router';

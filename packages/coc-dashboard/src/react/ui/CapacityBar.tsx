@@ -1,9 +1,4 @@
-/**
- * CapacityBar — reusable progress bar showing character usage for bounded memory.
- *
- * Renders a thin progress bar (green < 80%, yellow 80–95%, red > 95%)
- * with text: [67% — 2,010/3,000 chars].
- */
+/** CapacityBar — reusable progress bar showing character usage for bounded memory. */
 
 interface CapacityBarProps {
     charCount: number;

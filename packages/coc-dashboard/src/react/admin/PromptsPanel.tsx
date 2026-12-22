@@ -1,8 +1,7 @@
 /**
- * PromptsPanel — admin global system prompt editor + viewer for built-in
- * AI prompt templates. The editable "Global System Prompt" control sits at
- * the top; the built-in templates render below, read-only, from
- * ExtensionService (ListExtensions, kind PROMPT) on the Admin server.
+ * PromptsPanel — admin global system prompt editor + viewer for built-in AI prompt templates. The editable "Global
+ * System Prompt" control sits at the top; the built-in templates render below, read-only, from ExtensionService
+ * (ListExtensions, kind PROMPT) on the Admin server.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';

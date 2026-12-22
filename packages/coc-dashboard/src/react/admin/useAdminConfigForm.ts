@@ -1,11 +1,9 @@
 /**
- * useAdminConfigForm — controller for the "AI & Execution" and "Chat
- * Experience" config cards.
+ * useAdminConfigForm — controller for the "AI & Execution" and "Chat Experience" config cards.
  *
- * Owns the model/parallel/timeout/output form, the chat behaviour toggles
- * (follow-up suggestions, ask-user), per-card
- * dirty/saving state, validation, and the `admin.updateConfig` payloads. Both
- * cards read the same resolved config object, so they hydrate together.
+ * Owns the model/parallel/timeout/output form, the chat behaviour toggles (follow-up suggestions, ask-user), per-card
+ * dirty/saving state, validation, and the `admin.updateConfig` payloads. Both cards read the same resolved config
+ * object, so they hydrate together.
  */
 import { useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';

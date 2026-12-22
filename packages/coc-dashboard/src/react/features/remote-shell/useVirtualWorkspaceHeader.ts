@@ -1,10 +1,7 @@
 /**
- * useVirtualWorkspaceHeader — shared state/behaviour for the virtual-workspace
- * shell headers (My Work / My Life), used by both `VirtualWorkspaceShellHeader`
- * (remote-first desktop TopBar) and `VirtualWorkspaceInlineHeader` (classic shell
- * / mobile). Encapsulates sub-tab visibility, active-tab resolution, tab
- * navigation, and running the header action buttons (sync / generate) with their
- * busy + status-message state.
+ * useVirtualWorkspaceHeader — shared state/behaviour for the virtual-workspace shell headers (My Work / My Life),
+ * used by both `VirtualWorkspaceShellHeader` (remote-first desktop TopBar) and `VirtualWorkspaceInlineHeader`
+ * (classic shell / mobile).
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
@@ -35,17 +32,15 @@ export function useVirtualWorkspaceHeader(config: VirtualWorkspaceHeaderConfig):
     const { state: queueState } = useQueue();
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
 
-    // Hide the standalone Schedules tab when schedule management has moved into
-    // the chat-list "Scheduled" slide (feature flag). The Activity tab reuses
-    // RepoChatTab, which hosts that slide, so nothing is stranded.
+    // Hide the standalone Schedules tab when schedule management has moved into the chat-list "Scheduled" slide
+    // (feature flag). The Activity tab reuses RepoChatTab, which hosts that slide, so nothing is stranded.
     const visibleTabs = useMemo(
         () => (schedulesInScheduledSlideEnabled ? config.tabs.filter(t => t.key !== 'schedules') : config.tabs),
         [schedulesInScheduledSlideEnabled, config.tabs],
     );
 
-    // Fall back to the config's landing tab (default `notes`) when the current
-    // sub-tab is not one of the visible tabs. Guard the fallback against being a
-    // hidden tab so we never land on something the header doesn't show; a
+    // Fall back to the config's landing tab (default `notes`) when the current sub-tab is not one of the visible
+    // tabs. Guard the fallback against being a hidden tab so we never land on something the header doesn't show; a
     // tab-less config (a repo group) lands on its default view.
     const fallbackTab: RepoSubTab =
         config.defaultTab && (visibleTabs.length === 0 || visibleTabs.some(t => t.key === config.defaultTab))
@@ -57,11 +52,8 @@ export function useVirtualWorkspaceHeader(config: VirtualWorkspaceHeaderConfig):
 
     const switchTab = useCallback((tab: RepoSubTab) => {
         dispatch({ type: 'SET_REPO_SUB_TAB', tab });
-        // Mirror useShellNavigation.navigate: build the hash suffix through
-        // buildRepoSubTabSuffix so each tab keeps its remembered detail (open
-        // note, selected chat/task) instead of resetting to a bare `/<tab>`.
-        // Resolve this workspace's remembered note path and selected task the
-        // same way, so returning to Notes preserves the mounted view.
+        // Mirror useShellNavigation.navigate: build the hash suffix through buildRepoSubTabSuffix so each tab keeps
+        // its remembered detail (open note, selected chat/task) instead of resetting to a bare `/<tab>`.
         const workspaceId = config.workspaceId;
         const selectedTaskId = queueState.selectedTaskIdByRepo?.[workspaceId] ?? null;
         const suffix = buildRepoSubTabSuffix(

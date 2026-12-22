@@ -1,7 +1,6 @@
 /**
- * Starts a Notes chat: a queued chat task bound to the selected note (or
- * section) on the clone-aware client's server, over ChatService.CreateChat
- * with the queue task body. Answers the queue task id the note binding uses.
+ * Starts a Notes chat: a queued chat task bound to the selected note (or section) on the clone-aware client's server,
+ * over ChatService.CreateChat with the queue task body.
  */
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 import type { CreateNoteChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
@@ -9,10 +8,9 @@ import type { CocClient } from '../../api/coc-client';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 
 export async function createNoteChat(client: Pick<CocClient, 'options'>, workspaceId: string, request: CreateNoteChatRequest): Promise<{ task: { id: string } }> {
-    // The declared scope rides inside `noteChat` alongside the path so the
-    // server's enqueue binding step can honor it (a `per-workspace` submission
-    // never binds the referenced note per-note). Scope only matters when a note
-    // path is present, so it is omitted with the whole `noteChat` object otherwise.
+    // The declared scope rides inside `noteChat` alongside the path so the server's enqueue binding step can honor it
+    // (a `per-workspace` submission never binds the referenced note per-note). Scope only matters when a note path is
+    // present, so it is omitted with the whole `noteChat` object otherwise.
     const noteChat = request.notePath
         ? {
             notePath: request.notePath,

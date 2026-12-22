@@ -1,10 +1,6 @@
 /**
- * Quick Ask over ChatService: side notes are ROLE_SIDE_NOTE Messages
- * (ListMessages side_notes_only, SendMessage side_note, DeleteMessage), and the
- * stateless note/PDF answer is SendMessage side_note with no chat.
- *
- * Calls go to the workspace's own server: `owner` when the caller holds the
- * owning server's client, else the clone-routed client for the workspace.
+ * Quick Ask over ChatService: side notes are ROLE_SIDE_NOTE Messages (ListMessages side_notes_only, SendMessage
+ * side_note, DeleteMessage), and the stateless note/PDF answer is SendMessage side_note with no chat.
  */
 
 import { timestampDate } from '@bufbuild/protobuf/wkt';

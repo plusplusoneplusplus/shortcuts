@@ -1,15 +1,13 @@
 /**
  * Pure read model for the MCP servers panel.
  *
- * All list-level derivation — status dots, source pills, descriptions, per-row
- * tool-count labels, the filter/search predicate, and the toolbar counts — lives
- * here as framework-free functions so it can be unit-tested without rendering
- * the panel. `buildMcpServerListModel` assembles the whole view model in one
- * call from the raw config plus the controller's async caches.
+ * All list-level derivation — status dots, source pills, descriptions, per-row tool-count labels, the filter/search
+ * predicate, and the toolbar counts — lives here as framework-free functions so it can be unit-tested without
+ * rendering the panel. `buildMcpServerListModel` assembles the whole view model in one call from the raw config plus
+ * the controller's async caches.
  *
- * These helpers only ever read list-level fields (`McpServerEntry`). Detail-only
- * metadata (env key names, raw JSON, args) is deliberately kept out so the list
- * read model can never depend on the secrets-exposing detail response.
+ * These helpers only ever read list-level fields (`McpServerEntry`). Detail-only metadata (env key names, raw JSON,
+ * args) is deliberately kept out so the list read model can never depend on the secrets-exposing detail response.
  */
 
 import type { McpServerAuthStatus, McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
@@ -76,9 +74,8 @@ export type InspectorTab = 'overview' | 'tools' | 'configuration' | 'source' | '
 export type ServerStatus = 'ok' | 'auth' | 'off' | 'err' | 'unknown';
 
 /**
- * Local state for a server's OAuth flow. `starting` → `authorizing` → `completed`
- * (or `failed`). Stored only in the panel — server-side state lives in the
- * McpOauthManager and is read with ExtensionService.GetMcpAuthRequest.
+ * Local state for a server's OAuth flow. Stored only in the panel — server-side state lives in the McpOauthManager
+ * and is read with ExtensionService.GetMcpAuthRequest.
  */
 export type McpAuthFlowState =
     | { phase: 'starting' }
@@ -182,9 +179,7 @@ export function shouldShowAuthButton(
 /**
  * Row-level tool count label, e.g. "12", "8/12", "…", "!", or "—".
  *
- * A disabled or overridden server shows "—". A discovered-but-unreached server
- * shows "!" (with the error as a tooltip). Before discovery resolves the label
- * is "…" while loading and "—" once discovery has settled without a result.
+ * Before discovery resolves the label is "…" while loading and "—" once discovery has settled without a result.
  */
 export function getToolCountLabel(input: {
     enabled: boolean;

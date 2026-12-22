@@ -309,8 +309,7 @@ export function LogsView() {
         connect();
 
         return () => {
-            // A pending reconnect must not reopen a stream after unmount or a
-            // target change.
+            // A pending reconnect must not reopen a stream after unmount or a target change.
             disposed = true;
             if (reconnectTimer) clearTimeout(reconnectTimer);
             close?.();
@@ -363,7 +362,6 @@ export function LogsView() {
         <div id="view-logs" className="flex flex-col h-full overflow-hidden" data-testid="logs-view">
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] shrink-0">
-                {/* Level filter */}
                 <div className="flex items-center gap-1">
                     {FILTER_LEVELS.map(({ label, value }) => (
                         <button
@@ -424,7 +422,6 @@ export function LogsView() {
                 </button>
             </div>
 
-            {/* Session filter chip */}
             {sessionFilter && (
                 <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff8e1] dark:bg-[#3e2c00] shrink-0" data-testid="session-filter-chip">
                     <span className="text-xs text-[#a07500] dark:text-[#cca700]">

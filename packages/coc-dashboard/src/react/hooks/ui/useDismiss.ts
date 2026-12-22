@@ -9,12 +9,7 @@ export interface DismissOptions {
     escape?: boolean;
 }
 
-/**
- * Closes an open menu or popover on a press outside it or on Escape.
- *
- * `inside` lists the elements that count as part of it: the panel and, when the
- * trigger toggles the panel itself, the trigger.
- */
+/** Closes an open menu or popover on a press outside it or on Escape. */
 export function useDismiss(
     open: boolean,
     inside: readonly RefObject<Element | null>[],

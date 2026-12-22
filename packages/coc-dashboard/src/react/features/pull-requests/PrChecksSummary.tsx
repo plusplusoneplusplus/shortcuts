@@ -50,9 +50,8 @@ export interface CheckStatusSummary {
 export type CheckSummaryBucket = Exclude<keyof CheckStatusSummary, 'total'>;
 
 /**
- * Maps one check status onto its summary bucket. `running` folds into `pending`
- * (both "in progress"). This is the single status → bucket mapping:
- * {@link summarizeCheckRows} counts with it, and the popover's category filter
+ * Maps one check status onto its summary bucket. `running` folds into `pending` (both "in progress"). This is the
+ * single status → bucket mapping: {@link summarizeCheckRows} counts with it, and the popover's category filter
  * selects with it, so counts and filtered lists can never diverge.
  */
 export function checkSummaryBucket(status: CheckStatus): CheckSummaryBucket {
@@ -69,9 +68,8 @@ export function checkSummaryBucket(status: CheckStatus): CheckSummaryBucket {
 }
 
 /**
- * Tallies check rows into the summary buckets (AC-03 — passing / failing /
- * pending / skipped counts, plus warning / cancelled / unknown so the total is
- * lossless), via {@link checkSummaryBucket}.
+ * Tallies check rows into the summary buckets (AC-03 — passing / failing / pending / skipped counts, plus warning /
+ * cancelled / unknown so the total is lossless), via {@link checkSummaryBucket}.
  */
 export function summarizeCheckRows(rows: readonly PrCheckRow[]): CheckStatusSummary {
     const summary: CheckStatusSummary = {

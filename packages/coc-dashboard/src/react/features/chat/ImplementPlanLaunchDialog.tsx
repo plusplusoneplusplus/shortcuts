@@ -1,27 +1,22 @@
 /**
  * ImplementPlanLaunchDialog — inline launch panel for implementing a reviewed plan.
  *
- * Modeled on RalphStartPanel's open state: clicking "Implement" on the plan
- * banner expands this panel in place (below the banner) instead of opening a
- * modal overlay. The panel hosts the launch action and carries the chosen AI
- * provider/effort settings into the enqueue payload sent to the selected
- * target server.
+ * Modeled on RalphStartPanel's open state: clicking "Implement" on the plan banner expands this panel in place (below
+ * the banner) instead of opening a modal overlay. The panel hosts the launch action and carries the chosen AI
+ * provider/effort settings into the enqueue payload sent to the selected target server.
  *
  * It owns everything needed to enqueue the implementation task:
  *  • the target/repo selector (when more than one target is reachable),
- *  • the plan-file selector (when more than one plan file is detected) — this is
- *    a controlled input driven by the banner so the banner's status pill and the
- *    dialog stay in sync,
- *  • the shared AI controls (ModalJobAiControls via useModalJobAiSelection), so
- *    the provider/effort selection is remembered across this flow and Ralph,
+ *  • the plan-file selector (when more than one plan file is detected) — this is a controlled input driven by the
+ *    banner so the banner's status pill and the dialog stay in sync,
+ *  • the shared AI controls (ModalJobAiControls via useModalJobAiSelection), so the provider/effort selection is
+ *    remembered across this flow and Ralph,
  *  • a read-only summary of the plan being implemented and the resolved target.
  *
- * The enqueue + record-persistence logic (previously inline on the banner) lives
- * here so it happens only from the dialog's confirm button. Prompt construction
- * mirrors the banner's old behavior:
+ * Prompt construction mirrors the banner's old behavior:
  *  • canvas-backed plans always inline the canvas content read from the source,
- *  • remote (or remote-sourced) file plans inline the file content read from the
- *    source server, since the target machine cannot read the source's path,
+ *  • remote (or remote-sourced) file plans inline the file content read from the source server, since the target
+ *    machine cannot read the source's path,
  *  • purely-local file plans keep the path-based prompt + file context.
  */
 
@@ -128,11 +123,9 @@ function planFileBasename(filePath: string): string {
 }
 
 /**
- * Resolve the enqueue routing ref. An explicit remote target routes via its own
- * baseUrl. When the run falls back to the source workspace and that workspace is
- * a remote clone with a known baseUrl, route to the source server explicitly — a
- * bare remote workspace id silently resolves to the LOCAL client when the clone
- * registry does not know it. Everything else routes by id.
+ * Resolve the enqueue routing ref. When the run falls back to the source workspace and that workspace is a remote
+ * clone with a known baseUrl, route to the source server explicitly — a bare remote workspace id silently resolves to
+ * the LOCAL client when the clone registry does not know it.
  */
 function toCloneRef(
     target: ImplementTarget | undefined,
@@ -188,9 +181,8 @@ export function ImplementPlanLaunchDialog({
     // planFilePath; with 2+ it follows the banner-controlled selection.
     const activePlanFilePath = showFileSelector ? selectedPlanFile : planFilePath;
 
-    // AC-04: when the selected target is a remote clone, fetch the available
-    // providers and effort tiers from THAT server so the AI controls reflect
-    // what the remote machine actually supports.
+    // When the selected target is a remote clone, fetch the available providers and effort tiers from THAT server so
+    // the AI controls reflect what the remote machine actually supports.
     const [remoteAiData, setRemoteAiData] = useState<{
         agentProviders: AgentSelectorProvider[];
         effortTierMap: Partial<Record<string, LocalEffortTiersMap>>;
@@ -243,11 +235,9 @@ export function ImplementPlanLaunchDialog({
         return () => { cancelled = true; };
     }, [selectedTarget?.workspaceId, selectedTarget?.isRemote, selectedTarget?.baseUrl]);
 
-    // Shared AI selection — same workspace provider preference + localStorage
-    // effort tier as the Ralph launch dialog (AC-03). Keyed by the selected
-    // target so the persisted default follows the chosen repo.
-    // AC-04: when remote data is available, pass it as external overrides so
-    // the options shown come from the target server, not the local one.
+    // Shared AI selection — same workspace provider preference + localStorage effort tier as the Ralph launch dialog.
+    // Keyed by the selected target so the persisted default follows the chosen repo. AC-04: when remote data is
+    // available, pass it as external overrides so the options shown come from the target server, not the local one.
     const aiSelection = useModalJobAiSelection({
         workspaceId: selectedTargetId ?? workspaceId,
         mode: 'autopilot',
@@ -271,11 +261,9 @@ export function ImplementPlanLaunchDialog({
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // AC-01/AC-02: the full plan content shown in the read-only preview. Loaded
-    // from the SOURCE server (never the execution target), so it is correct for
-    // local and remote-clone sources alike. `null` means "not yet resolved" —
-    // Implement stays disabled until it resolves so an unread plan can never be
-    // enqueued.
+    // The full plan content shown in the read-only preview. Loaded from the SOURCE server (never the execution
+    // target), so it is correct for local and remote-clone sources alike. `null` means "not yet resolved" — Implement
+    // stays disabled until it resolves so an unread plan can never be enqueued.
     const [previewContent, setPreviewContent] = useState<string | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewError, setPreviewError] = useState<string | null>(null);
@@ -289,10 +277,9 @@ export function ImplementPlanLaunchDialog({
         setSubmitPrAndAutoMerge(false);
     }, [open, defaultTargetId]);
 
-    // AC-01/AC-02: load the selected plan's content for the preview. Reruns when
-    // the panel opens, the selected file changes, the canvas changes, or the
-    // source client changes. A `cancelled` guard makes late responses inert so a
-    // stale first-file read can never overwrite the newer selection's preview.
+    // Load the selected plan's content for the preview. Reruns when the panel opens, the selected file changes, the
+    // canvas changes, or the source client changes. A `cancelled` guard makes late responses inert so a stale
+    // first-file read can never overwrite the newer selection's preview.
     useEffect(() => {
         if (!open) return;
         let cancelled = false;
@@ -318,7 +305,7 @@ export function ImplementPlanLaunchDialog({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, activePlanFilePath, planCanvasId, sourceClient, workspaceId]);
 
-    // Escape closes the panel without enqueuing (AC-01), except mid-launch.
+    // Escape closes the panel without enqueuing, except mid-launch.
     useEffect(() => {
         if (!open) return;
         const onKeyDown = (e: KeyboardEvent) => {
@@ -361,7 +348,7 @@ export function ImplementPlanLaunchDialog({
 
     async function handleConfirm() {
         if (submitting) return;
-        // AC-02: never enqueue while the plan content is unresolved.
+        // Never enqueue while the plan content is unresolved.
         if (previewContent === null) return;
         setSubmitting(true);
         setError(null);
@@ -372,9 +359,8 @@ export function ImplementPlanLaunchDialog({
             const targetWorkspaceId = selectedTarget?.workspaceId ?? workspaceId;
             const targetWorkingDirectory = selectedTarget?.workingDirectory ?? workingDirectory;
 
-            // Reuse the content already loaded for the preview (AC-03): the
-            // canvas and remote/remote-source paths inline it; the purely-local
-            // path launch keeps its file-path prompt + context.files.
+            // Reuse the content already loaded for the preview: the canvas and remote/remote-source paths inline it;
+            // the purely-local path launch keeps its file-path prompt + context.files.
             let prompt: string;
             let baseContext: Record<string, unknown> | undefined;
             if (planCanvasId) {
@@ -388,9 +374,8 @@ export function ImplementPlanLaunchDialog({
                 baseContext = { files: [activePlanFilePath] };
             }
 
-            // AC-05: carry the resolved AI selection into the enqueue payload —
-            // provider override, auto-routing context flag, and model / reasoning
-            // effort / effort tier, matching the shapes the queue route honors.
+            // Carry the resolved AI selection into the enqueue payload — provider override, auto-routing context
+            // flag, and model / reasoning effort / effort tier, matching the shapes the queue route honors.
             const resolvedAi = aiSelection.resolved;
             const context = mergeAutoProviderRoutingContext(resolvedAi, baseContext);
             const config = resolvedAi.effortTier || submitPrAndAutoMerge
@@ -433,8 +418,8 @@ export function ImplementPlanLaunchDialog({
                     targetLabel: selectedTarget?.label,
                     targetServerLabel: isRemote ? selectedTarget?.serverLabel : undefined,
                     isRemoteTarget: runsRemotely,
-                    // AC-05: record the chosen provider/effort for later display.
-                    // No schema migration — purely optional annotation fields.
+                    // Record the chosen provider/effort for later display. No schema migration — purely optional
+                    // annotation fields.
                     provider: resolvedAi.provider,
                     effortTier: resolvedAi.effortTier,
                     model: resolvedAi.model,
@@ -577,7 +562,7 @@ export function ImplementPlanLaunchDialog({
                 </div>
             </div>
 
-            {/* Plan preview — compact provenance + read-only content (AC-01). */}
+            {/* Plan preview — compact provenance + read-only content. */}
             <div>
                 <div className="flex items-center justify-between mb-1">
                     <div className="text-xs text-[#848484]">Plan to implement:</div>
@@ -614,7 +599,6 @@ export function ImplementPlanLaunchDialog({
                 )}
             </div>
 
-            {/* Error */}
             {error && (
                 <p className="text-xs text-[#f14c4c]" data-testid="implement-launch-error">
                     {error}

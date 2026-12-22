@@ -1,14 +1,10 @@
 /**
- * paperLink — classify whether a link href qualifies for PDF link decoration
- * (paper-link-embed, AC-01, pure).
+ * paperLink — classify whether a link href qualifies for PDF link decoration (paper-link-embed, AC-01, pure).
  *
- * A link mark in a note gets YouTube-style PDF affordances (Open inline /
- * Popout / New tab) when its href is a URL whose path ends in `.pdf`.
+ * YouTube and map URLs are explicitly excluded so a pathological `.pdf`-suffixed video/map URL never gets
+ * double-decorated.
  *
- * YouTube and map URLs are explicitly excluded so a pathological
- * `.pdf`-suffixed video/map URL never gets double-decorated.
- *
- * Pure — no I/O, no DOM. Safe to import anywhere and unit-test in isolation.
+ * Safe to import anywhere and unit-test in isolation.
  */
 
 import { isPdfUrl, isYouTubeUrl, isEmbeddableMapUrl } from '@plusplusoneplusplus/tiptap-embeds/urls';
@@ -20,16 +16,13 @@ export type PaperLinkKind = 'pdf';
 export interface PaperLinkInfo extends BasePaperLinkInfo {
     /** Always `'pdf'`: a direct link to a PDF document. */
     kind: PaperLinkKind;
-    /**
-     * The original href exactly as authored; also what **New tab** opens.
-     */
+    /** The original href exactly as authored; also what **New tab** opens. */
     href: string;
 }
 
 /**
- * Classify a link href for paper decoration. Returns the descriptor when the
- * href qualifies, or `null` when it does not (including YouTube / map / plain
- * links and non-string input).
+ * Classify a link href for paper decoration. Returns the descriptor when the href qualifies, or `null` when it does
+ * not (including YouTube / map / plain links and non-string input).
  */
 export function classifyPaperLink(href: unknown): PaperLinkInfo | null {
     if (typeof href !== 'string') return null;

@@ -1,9 +1,6 @@
 /**
- * MarkdownReviewDialog — resizable/draggable floating dialog for reviewing markdown files
- * opened from process conversation file-path links.
- *
- * Uses FloatingDialog (draggable + 8-direction resize) on desktop.
- * Includes a "pop out" button to open the review in a separate browser window.
+ * MarkdownReviewDialog — resizable/draggable floating dialog for reviewing markdown files opened from process
+ * conversation file-path links.
  */
 
 import { useRef, useState, useMemo, useEffect, useCallback } from 'react';
@@ -99,11 +96,10 @@ export function MarkdownReviewDialog({
     const [isMaximized, setIsMaximized] = useState(false);
     const handleToggleMaximize = () => setIsMaximized(v => !v);
 
-    // IO adapter selection: tasks branch uses the tasks content API; auto
-    // branch uses the workspace file-preview + content API for files outside
-    // `.vscode/tasks/`. Both render through the shared NoteEditor shell —
-    // the legacy MarkdownReviewEditor is no longer used here. (It still ships
-    // for other surfaces; remove once those callers are migrated too.)
+    // IO adapter selection: tasks branch uses the tasks content API; auto branch uses the workspace file-preview +
+    // content API for files outside `.vscode/tasks/`. Both render through the shared NoteEditor shell — the legacy
+    // MarkdownReviewEditor is no longer used here. (It still ships for other surfaces; remove once those callers are
+    // migrated too.)
     const tasksIO = useMemo(() => createTasksNoteEditorIO(), []);
     const workspaceIO = useMemo(() => createWorkspaceFileNoteEditorIO(), []);
     const editorIO = fetchMode === 'tasks' ? tasksIO : workspaceIO;

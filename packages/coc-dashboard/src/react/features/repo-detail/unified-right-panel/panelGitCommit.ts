@@ -1,16 +1,12 @@
 /**
- * panelGitCommit — open one commit in the workspace's `coc://git` page
- * without leaving the current surface.
+ * panelGitCommit — open one commit in the workspace's `coc://git` page without leaving the current surface.
  *
- * Every caller here names its target the same way it always has — a page
- * owner, a data member and that member's concrete clone key
- * (`PanelGitCommitTarget`) — but the open itself now builds a `coc://git`
- * address and reveals/focuses that single workspace page tab
- * (`openPanelWorkspaceResource`) instead of publishing a hash route and an
- * `AppContext` action. Reopening the page with the same address still
- * reveals/focuses it: there is no need for a "fresh open" token the way the
- * old hash route needed one to force a re-apply. A caller that already read
- * the commit passes it along (`knownCommit.ts`) so the detail skips a refetch.
+ * Every caller here names its target the same way it always has — a page owner, a data member and that member's
+ * concrete clone key (`PanelGitCommitTarget`) — but the open itself now builds a `coc://git` address and
+ * reveals/focuses that single workspace page tab (`openPanelWorkspaceResource`) instead of publishing a hash route
+ * and an `AppContext` action. Reopening the page with the same address still reveals/focuses it: there is no need for
+ * a "fresh open" token the way the old hash route needed one to force a re-apply. A caller that already read the
+ * commit passes it along (`knownCommit.ts`) so the detail skips a refetch.
  */
 
 import type { CocClient } from '../../../api/coc-client';
@@ -41,11 +37,10 @@ export interface PanelGitCommitTarget {
 }
 
 /**
- * The page owner's panel scope (a raw workspace id) and routing ref. A remote
- * group's `routeWorkspaceId` is already its clone key, so it names both. A
- * raw id takes its ref from the data member's (`sourceSelectionId`): for an
- * ordinary repo they are the same clone, and for a group member a remote key
- * names the server, so the group root is addressed on that same server.
+ * The page owner's panel scope (a raw workspace id) and routing ref. A remote group's `routeWorkspaceId` is already
+ * its clone key, so it names both. A raw id takes its ref from the data member's (`sourceSelectionId`): for an
+ * ordinary repo they are the same clone, and for a group member a remote key names the server, so the group root is
+ * addressed on that same server.
  */
 function panelGitOwner(target: PanelGitCommitTarget): { workspaceId: string; routingRef: string | null } {
     const routeRemote = parseRemoteCloneKey(target.routeWorkspaceId);
@@ -90,10 +85,7 @@ export function openPanelGitCommit(
     openPanelGitView(target, { type: 'commit', hash: commitHash });
 }
 
-/**
- * Open the target's pending working-tree changes (staged, unstaged and
- * untracked) in the panel's Git page.
- */
+/** Open the target's pending working-tree changes (staged, unstaged and untracked) in the panel's Git page. */
 export function openPanelGitWorkingChanges(
     _dispatch: (action: AppAction) => void,
     target: PanelGitCommitTarget,
@@ -101,10 +93,7 @@ export function openPanelGitWorkingChanges(
     openPanelGitView(target, { type: 'working-tree-all' });
 }
 
-/**
- * Open the target's branch changes (its commits against the base branch) in
- * the panel's Git page.
- */
+/** Open the target's branch changes (its commits against the base branch) in the panel's Git page. */
 export function openPanelGitBranchChanges(
     _dispatch: (action: AppAction) => void,
     target: PanelGitCommitTarget,
@@ -113,9 +102,8 @@ export function openPanelGitBranchChanges(
 }
 
 /**
- * The panel Git target for a chat's own commits, or null when the hosting
- * panel cannot show them: a group-level chat names no member repo, and a repo
- * panel only hosts its own repository.
+ * The panel Git target for a chat's own commits, or null when the hosting panel cannot show them: a group-level chat
+ * names no member repo, and a repo panel only hosts its own repository.
  */
 export function chatCommitPanelTarget(
     host: UnifiedPanelHost,
@@ -153,11 +141,9 @@ function gitMemberIdOfTab(browserUrl: string | undefined): string | undefined {
 }
 
 /**
- * Who a Git tab's Open menu targets, from the tab's own owner fields and its
- * `coc://git` address: the repo itself, or the group member the address
- * names. A group tab with no member names no owner, so `owner` is null and
- * `choices` lists the live members for an explicit pick — the menu never
- * guesses one.
+ * Who a Git tab's Open menu targets, from the tab's own owner fields and its `coc://git` address: the repo itself, or
+ * the group member the address names. A group tab with no member names no owner, so `owner` is null and `choices`
+ * lists the live members for an explicit pick — the menu never guesses one.
  */
 export function gitTabOpenOwners(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'browserUrl'>,
@@ -199,9 +185,8 @@ export interface UnifiedPanelGitOpenSource {
 }
 
 /**
- * The client of the server that owns a Git tab's data, or null when that
- * server is remote and not connected — never the page origin in its place.
- * Group members live on the group's server, so a group tab reads through it.
+ * The client of the server that owns a Git tab's data, or null when that server is remote and not connected — never
+ * the page origin in its place. Group members live on the group's server, so a group tab reads through it.
  */
 export function gitTabOwnerClient(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef'>,

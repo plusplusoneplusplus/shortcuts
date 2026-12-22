@@ -375,17 +375,13 @@ export function dataTransferHasSessionContext(dataTransfer: SessionContextDataTr
         || types.includes(SESSION_CONTEXT_BUNDLE_DRAG_MIME);
 }
 
-/** True when the drag carries the Explorer's file-path payload (AC-02/AC-03). */
+/** True when the drag carries the Explorer's file-path payload. */
 export function dataTransferHasFilePath(dataTransfer: SessionContextDataTransfer | null | undefined): boolean {
     if (!dataTransfer) return false;
     return Array.from(dataTransfer.types ?? []).includes(FILE_PATH_DRAG_MIME);
 }
 
-/**
- * Read the Explorer file-path payload. Paths are taken verbatim — they are
- * repo-relative by construction and a path from another workspace is inserted
- * as-is by design.
- */
+/** Read the Explorer file-path payload. */
 export function readFilePathDragPayload(dataTransfer: SessionContextDataTransfer): FilePathDragPayload | null {
     const raw = dataTransfer.getData(FILE_PATH_DRAG_MIME);
     if (!raw) return null;
@@ -416,10 +412,8 @@ export function formatFilePathInsertion(paths: readonly string[]): string {
 }
 
 /**
- * The desktop preload's `webUtils.getPathForFile` bridge, or null outside the
- * Electron shell. `File.path` was removed in Electron 32+, so this bridge is
- * the only way to recover an absolute path for a file dragged in from the OS.
- * In a plain browser there is no bridge and an OS file drop stays unsupported.
+ * The desktop preload's `webUtils.getPathForFile` bridge, or null outside the Electron shell. `File.path` was removed
+ * in Electron 32+, so this bridge is the only way to recover an absolute path for a file dragged in from the OS.
  */
 function getDesktopFilePathBridge(): ((file: File) => string | null) | null {
     if (typeof window === 'undefined') return null;
@@ -433,9 +427,8 @@ function getDesktopFilePathBridge(): ((file: File) => string | null) | null {
 }
 
 /**
- * True when the drag looks like files coming from the OS file manager AND the
- * desktop bridge can resolve their paths. During `dragover` the browser hides
- * `dataTransfer.files`, so only the `types` list is trustworthy here — that is
+ * True when the drag looks like files coming from the OS file manager AND the desktop bridge can resolve their paths.
+ * During `dragover` the browser hides `dataTransfer.files`, so only the `types` list is trustworthy here — that is
  * why this checks the "Files" type rather than the file list.
  */
 export function dataTransferHasOsFileDrag(
@@ -446,10 +439,8 @@ export function dataTransferHasOsFileDrag(
 }
 
 /**
- * Absolute paths of the files in an OS drop, each mapped to a
- * workspace-relative path when it lives inside `workspaceRoot` and left
- * absolute otherwise. Returns an empty array outside the desktop shell, which
- * is the caller's signal to leave the drop alone.
+ * Absolute paths of the files in an OS drop, each mapped to a workspace-relative path when it lives inside
+ * `workspaceRoot` and left absolute otherwise.
  */
 export function readOsFileDropPaths(
     dataTransfer: OsFileDataTransfer | null | undefined,
@@ -474,9 +465,8 @@ export function readOsFileDropPaths(
 }
 
 /**
- * Inside the workspace root -> repo-relative path; outside it (or with no known
- * root) -> the absolute path, unchanged. Both sides are normalized to forward
- * slashes so a Windows drop inserts the same shape as macOS/Linux.
+ * Inside the workspace root -> repo-relative path; outside it (or with no known root) -> the absolute path,
+ * unchanged. Both sides are normalized to forward slashes so a Windows drop inserts the same shape as macOS/Linux.
  */
 export function toWorkspaceDropPath(fullPath: string, workspaceRoot?: string | null): string {
     const normalizedFile = toForwardSlashes(fullPath);
@@ -485,10 +475,9 @@ export function toWorkspaceDropPath(fullPath: string, workspaceRoot?: string | n
 }
 
 /**
- * Splice the backticked paths into `text` at `cursorPos`, returning the new
- * text and the caret offset just after the inserted run. An out-of-range or
- * missing offset appends at the end, which is what a drop onto a composer that
- * was never focused should do.
+ * Splice the backticked paths into `text` at `cursorPos`, returning the new text and the caret offset just after the
+ * inserted run. An out-of-range or missing offset appends at the end, which is what a drop onto a composer that was
+ * never focused should do.
  */
 export function buildFilePathInsertion(
     text: string,
@@ -579,11 +568,7 @@ function normalizeAttachmentDragPayload(value: unknown): SessionContextAttachmen
     return normalizePointerContextPayload(value);
 }
 
-/**
- * Read the multi-select bundle carried by a drag started inside an active
- * selection (AC-02). Returns validated, logically-deduplicated payloads in the
- * bundle's order, or `[]` when no bundle MIME is present.
- */
+/** Read the multi-select bundle carried by a drag started inside an active selection. */
 export function readSessionContextBundleDragPayloads(dataTransfer: SessionContextDataTransfer): SessionContextAttachmentDragPayload[] {
     const raw = dataTransfer.getData(SESSION_CONTEXT_BUNDLE_DRAG_MIME);
     if (!raw) return [];
@@ -608,9 +593,8 @@ export function readSessionContextBundleDragPayloads(dataTransfer: SessionContex
 }
 
 /**
- * Read every session-context payload carried by a drop. A drag started inside a
- * multi-selection carries a bundle (AC-02) — return all its items; otherwise a
- * single-item drag returns `[payload]` (or `[]`).
+ * Read every session-context payload carried by a drop. A drag started inside a multi-selection carries a bundle —
+ * return all its items; otherwise a single-item drag returns `[payload]` (or `[]`).
  */
 export function readSessionContextDropPayloads(dataTransfer: SessionContextDataTransfer): SessionContextAttachmentDragPayload[] {
     const bundle = readSessionContextBundleDragPayloads(dataTransfer);
@@ -843,12 +827,11 @@ function deriveRetrievalAvailable(config: ListExtensionsResponse): boolean {
 }
 
 export function useConversationRetrievalCapability(workspaceId: string | undefined, enabled = true): boolean | null {
-    // AC-07: read the LLM-tools config from the selected clone's server.
+    // Read the LLM-tools config from the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const baseUrl = useCloneBaseUrl(workspaceId);
-    // Seed from a warm workspace-config cache hit so a reopen resolves without a
-    // transient null (AC-01: llm-tools-config is cached per workspace, so
-    // switching conversations in the same workspace issues no refetch).
+    // Seed from a warm workspace-config cache hit so a reopen resolves without a transient null (AC-01:
+    // llm-tools-config is cached per workspace, so switching conversations in the same workspace issues no refetch).
     const [available, setAvailable] = useState<boolean | null>(() => {
         if (!enabled || !workspaceId) return false;
         const cached = peekConfig<ListExtensionsResponse>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
@@ -862,7 +845,7 @@ export function useConversationRetrievalCapability(workspaceId: string | undefin
         }
 
         const key = configCacheKey.llmToolsConfig(workspaceId, baseUrl);
-        // Warm cache hit — resolve synchronously, no network round-trip (AC-01).
+        // Warm cache hit — resolve synchronously, no network round-trip.
         const cached = peekConfig<ListExtensionsResponse>(key);
         if (cached !== undefined) {
             setAvailable(deriveRetrievalAvailable(cached));

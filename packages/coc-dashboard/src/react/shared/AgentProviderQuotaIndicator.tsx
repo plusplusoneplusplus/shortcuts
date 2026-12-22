@@ -206,10 +206,7 @@ export interface AgentProviderQuotaIndicatorProps {
      *  and is left-aligned to avoid overflowing off-screen. */
     placement?: 'down' | 'up';
     routingTarget?: AgentProvidersQuotaRoutingTarget;
-    /**
-     * Collapsed-rail node for a second gauge trigger. Both triggers share this
-     * indicator's quota state and dropdown; the rail one opens it to the right.
-     */
+    /** Collapsed-rail node for a second gauge trigger. */
     railContainer?: HTMLElement | null;
 }
 

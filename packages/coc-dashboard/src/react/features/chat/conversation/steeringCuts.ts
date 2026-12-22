@@ -1,17 +1,10 @@
 /**
  * Where a steered message shows inside the reply it was steered into.
  *
- * A steering marker is stored where the message arrived, which is often in the
- * middle of text the model is still streaming: mid-sentence, even inside a
- * markdown link. The model cannot answer the steer in the text it is already
- * writing, so cutting the reply there splits one answer around the steered
- * message (and breaks markdown spanning the cut). This moves each marker that
- * landed mid-text forward to the end of that text: the next tool call or other
- * event, the next paragraph break (where a new reply message starts), or the end
- * of the turn. A marker that already sits at such a boundary stays put.
- *
- * Browser copy of forge's `deferSteeringCuts` (server `steerSections`), used by
- * `projectSteeringSections`; keep the two in step.
+ * A steering marker is stored where the message arrived, which is often in the middle of text the model is still
+ * streaming: mid-sentence, even inside a markdown link. The model cannot answer the steer in the text it is already
+ * writing, so cutting the reply there splits one answer around the steered message (and breaks markdown spanning the
+ * cut).
  */
 
 /** The slice of a timeline item this reads. */
@@ -50,9 +43,8 @@ function paragraphCut(before: string, next: string): number {
 }
 
 /**
- * `timeline` with each mid-text steering marker moved to the end of the text it
- * interrupted, splitting a content item at a paragraph break when that is where
- * the text ends. Content and events keep their order; nothing is dropped.
+ * `timeline` with each mid-text steering marker moved to the end of the text it interrupted, splitting a content item
+ * at a paragraph break when that is where the text ends.
  */
 export function deferSteeringCuts<T extends SteeringCutItem>(timeline: readonly T[]): T[] {
     if (!timeline.some(item => item.type === 'steering')) {return [...timeline];}

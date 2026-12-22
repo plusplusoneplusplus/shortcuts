@@ -1,18 +1,15 @@
 /**
- * remoteConnectionStatus — the live "is this remote CoC server connected?"
- * signal behind the remote status dot (green / yellow / red).
+ * remoteConnectionStatus — the live "is this remote CoC server connected?" signal behind the remote status dot (green
+ * / yellow / red).
  *
  * Two inputs, both already tracked elsewhere:
- *   - the server registry's runtime status (`idle | connecting | online |
- *     offline | failed`), polled from `servers.list()` by
- *     `RemoteConnectionPoller` so the dot never goes stale while the Servers
- *     page is closed;
- *   - the browser's own live `/ws` link to each online server, reported by
- *     `RemoteCloneEventBridge`. A link that opened and then dropped turns the
- *     dot yellow ("Reconnecting") straight away, before the next poll.
+ *   - the server registry's runtime status (`idle | connecting | online | offline | failed`), polled from
+ *     `servers.list()` by `RemoteConnectionPoller` so the dot never goes stale while the Servers page is closed;
+ *   - the browser's own live `/ws` link to each online server, reported by `RemoteCloneEventBridge`. A link that
+ *     opened and then dropped turns the dot yellow ("Reconnecting") straight away, before the next poll.
  *
- * The store is module-level so every dot reads the same state; components
- * subscribe through `useRemoteConnection` (useSyncExternalStore).
+ * The store is module-level so every dot reads the same state; components subscribe through `useRemoteConnection`
+ * (useSyncExternalStore).
  */
 
 import { useSyncExternalStore } from 'react';
@@ -41,9 +38,8 @@ export interface RemoteConnectionInfo {
 }
 
 /**
- * Fold the registry status and the browser link into one dot state.
- * `offline`/`failed` win; a not-yet-online server is connecting; an online
- * server whose live link dropped is reconnecting; otherwise connected.
+ * Fold the registry status and the browser link into one dot state. `offline`/`failed` win; a not-yet-online server
+ * is connecting; an online server whose live link dropped is reconnecting; otherwise connected.
  */
 export function deriveConnectionDot(
     status: RemoteServerRuntimeStatus | undefined,
@@ -207,11 +203,7 @@ function socketFor(baseUrl: string | undefined): RemoteSocketState | undefined {
     return undefined;
 }
 
-/**
- * Current dot for a server, looked up by registry id. `fallbackStatus` (e.g. a
- * workspace's `remote.connection` tag) and `fallbackBaseUrl` cover the moment
- * before the first poll lands.
- */
+/** Current dot for a server, looked up by registry id. */
 export function getRemoteConnection(
     serverId: string | undefined,
     fallback: { status?: RemoteServerRuntimeStatus; baseUrl?: string } = {},

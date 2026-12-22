@@ -1,10 +1,4 @@
-/**
- * Core TypeScript types for task comments in the web UI.
- * Browser-compatible with no platform dependencies.
- *
- * Selection, anchor, and relocation types are re-exported from forge.
- * CoC-specific types (TaskComment, TaskCommentsData) are defined here.
- */
+/** Core TypeScript types for task comments in the web UI. */
 
 // Re-export anchor/selection types from forge
 export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/coc-shared/editor/types';
@@ -12,17 +6,13 @@ export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/coc-s
 import type { CommentCategory } from './comment-constants';
 import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
 
-// ============================================================================
-// Task Comment Types
-// ============================================================================
+// ── Task Comment Types ──
 
 export type TaskCommentStatus = 'open' | 'resolved';
 
 export type TaskCommentCategory = CommentCategory;
 
-// ============================================================================
-// Category Constants
-// ============================================================================
+// ── Category Constants ──
 
 export interface CategoryInfo {
     label: string;
@@ -45,9 +35,7 @@ export function getCommentCategory(comment: TaskComment): TaskCommentCategory {
     return resolveCommentCategory(comment.category, comment.comment);
 }
 
-/**
- * A single comment on a task document in the web UI.
- */
+/** A single comment on a task document in the web UI. */
 export interface TaskComment {
     /** Unique identifier (UUID) */
     id: string;
@@ -83,9 +71,7 @@ export interface TaskCommentReply {
     isAI?: boolean;
 }
 
-/**
- * Container for all comments on a single task.
- */
+/** Container for all comments on a single task. */
 export interface TaskCommentsData {
     taskId: string;
     comments: TaskComment[];

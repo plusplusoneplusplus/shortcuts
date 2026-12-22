@@ -1,18 +1,14 @@
 /**
- * spawned-tree-view-state — localStorage-backed view preferences for the
- * spawned-conversation tree in the chat list (AC-03).
+ * spawned-tree-view-state — localStorage-backed view preferences for the spawned-conversation tree in the chat list.
  *
  * Two persisted preferences:
- *  - Feature toggle (default ON): when off, spawned descendants render as flat
- *    sibling rows instead of nesting under their root. The backend parent link
- *    (AC-01) is always applied regardless of this toggle — only rendering is
- *    affected.
- *  - Per-root collapsed set (default expanded): the set of root process ids the
- *    user has collapsed. A root absent from the set renders expanded, so the
- *    default-expanded contract holds for roots the user has never touched.
+ *  - Feature toggle (default ON): when off, spawned descendants render as flat sibling rows instead of nesting under
+ *    their root. The backend parent link is always applied regardless of this toggle — only rendering is affected.
+ *  - Per-root collapsed set (default expanded): the set of root process ids the user has collapsed. A root absent
+ *    from the set renders expanded, so the default-expanded contract holds for roots the user has never touched.
  *
- * Pure helpers + thin, defensive localStorage wrappers (safe under jsdom /
- * private mode / SSR where `localStorage` may throw or be undefined).
+ * Pure helpers + thin, defensive localStorage wrappers (safe under jsdom / private mode / SSR where `localStorage`
+ * may throw or be undefined).
  */
 
 const TOGGLE_KEY = 'coc-spawned-tree-enabled';
@@ -49,10 +45,7 @@ export function setSpawnedTreeViewEnabled(enabled: boolean): void {
     writeStorage(TOGGLE_KEY, enabled ? 'true' : 'false');
 }
 
-/**
- * Load the set of collapsed root process ids. Roots not in this set render
- * expanded (default-expanded contract). Tolerates missing / malformed JSON.
- */
+/** Load the set of collapsed root process ids. Roots not in this set render expanded (default-expanded contract). */
 export function loadCollapsedSpawnedRootIds(): Set<string> {
     const raw = readStorage(COLLAPSED_KEY);
     if (!raw) {return new Set();}

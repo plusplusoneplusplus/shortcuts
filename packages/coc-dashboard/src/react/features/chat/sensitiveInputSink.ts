@@ -1,7 +1,6 @@
 /**
- * Runs the sink for an ask_user `sensitive-input` question right here in the
- * dashboard. The pasted secret goes to the desktop bridge only; the server
- * and the AI get the redacted receipt this returns.
+ * Runs the sink for an ask_user `sensitive-input` question right here in the dashboard. The pasted secret goes to the
+ * desktop bridge only; the server and the AI get the redacted receipt this returns.
  */
 
 import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-shared/coc';

@@ -1,10 +1,6 @@
 /**
- * Parts shared by the two single-file diff panels: `FileDiffPanel` (commits,
- * branch ranges, PRs) and `WorkingTreeFileDiff` (staged / unstaged / untracked).
- *
- * Each panel keeps its own data loading and header; these render the classic
- * diff viewer, the truncation and search notices, and the comment sidebar and
- * popovers wired to `useDiffComments` + `useDiffPanelComments`.
+ * Parts shared by the two single-file diff panels: `FileDiffPanel` (commits, branch ranges, PRs) and
+ * `WorkingTreeFileDiff` (staged / unstaged / untracked).
  */
 
 import type { ComponentProps, Ref } from 'react';

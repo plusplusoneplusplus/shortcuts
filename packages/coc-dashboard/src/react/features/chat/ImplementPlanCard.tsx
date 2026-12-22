@@ -1,27 +1,18 @@
 /**
  * ImplementPlanCard — inline action card shown after a completed plan-file chat.
  *
- * Renders a CTA that enqueues a new autopilot task referencing the plan file.
- * When prior implementation runs exist (recorded in task metadata), a status
- * banner is rendered above the CTA showing the most recent run's live status,
- * total run count, and a link to navigate to any recorded run.
- *
- * A compact target-repo selector (shown only when more than one reachable repo
- * is available) lets the user run the plan in the current repo or in an
- * already-registered, online remote clone:
+ * A compact target-repo selector (shown only when more than one reachable repo is available) lets the user run the
+ * plan in the current repo or in an already-registered, online remote clone:
  *  • Local target → keeps the existing path-based prompt and one-click behavior.
- *  • Remote target → reads the plan content on the initiating server, embeds it
- *    in the prompt, and enqueues on the target repo's routed CoC client, because
- *    the remote machine cannot read the initiating machine's local plan path.
+ *  • Remote target → reads the plan content on the initiating server, embeds it in the prompt, and enqueues on the
+ *    target repo's routed CoC client, because the remote machine cannot read the initiating machine's local plan
+ *    path.
  *
- * The path-based prompt is only safe when the plan verifiably lives on the
- * server that runs the task. When the SOURCE workspace is itself a remote clone
- * (`sourceIsRemote`), the plan content is always read from the source server and
- * embedded inline — regardless of what the target list claims — so a remote
- * machine's plan path can never leak into a task on the wrong server.
- * The selector is gated entirely by the targets the caller supplies (which come
- * from existing remote repo/server availability), so installs without remote
- * support keep the unchanged local-only UI.
+ * The path-based prompt is only safe when the plan verifiably lives on the server that runs the task. When the SOURCE
+ * workspace is itself a remote clone (`sourceIsRemote`), the plan content is always read from the source server and
+ * embedded inline — regardless of what the target list claims — so a remote machine's plan path can never leak into a
+ * task on the wrong server. The selector is gated entirely by the targets the caller supplies (which come from
+ * existing remote repo/server availability), so installs without remote support keep the unchanged local-only UI.
  */
 
 import { useState } from 'react';
@@ -36,10 +27,7 @@ export interface ImplementationRecord {
     processId: string;
     planFilePath: string;
     enqueuedAt: string; // ISO
-    /**
-     * Target identity (AC-05). Absent on legacy records, which are treated as
-     * local runs in the current repo.
-     */
+    /** Target identity. Absent on legacy records, which are treated as local runs in the current repo. */
     targetWorkspaceId?: string;
     /** Target repo display label. */
     targetLabel?: string;
@@ -48,8 +36,8 @@ export interface ImplementationRecord {
     /** True when the run was dispatched to a remote clone. */
     isRemoteTarget?: boolean;
     /**
-     * Chosen AI selection for this run (AC-05), recorded for display only. All
-     * optional and absent on legacy records — no schema migration.
+     * Chosen AI selection for this run, recorded for display only. All optional and absent on legacy records — no
+     * schema migration.
      */
     provider?: string;
     effortTier?: string;
@@ -71,9 +59,8 @@ export interface ExistingRun extends ImplementationRecord {
 }
 
 /**
- * A selectable target repo for running the implementation. The current repo and
- * every reachable (online) remote clone known to the dashboard becomes a target;
- * unavailable remote targets are never included by the caller (AC-02).
+ * A selectable target repo for running the implementation. The current repo and every reachable (online) remote clone
+ * known to the dashboard becomes a target; unavailable remote targets are never included by the caller.
  */
 export interface ImplementTarget {
     /** Workspace id on its owning server. */
@@ -94,27 +81,19 @@ export interface ImplementTarget {
 
 export interface ImplementPlanCardProps {
     planFilePath: string;
-    /**
-     * All detected `.plan.md` files for this chat, in conversation scan order
-     * (AC-01). When 2+ are present the card renders a plan-file selector and
-     * tracks the chosen file for the implement action, status pill, button
-     * label, and prior-runs list (AC-02/AC-03). An empty or single-element list
-     * keeps the card's single-file behavior byte-for-byte unchanged.
-     */
+    /** All detected `.plan.md` files for this chat, in conversation scan order. */
     planFiles?: string[];
     /**
-     * When the plan lives in a canvas instead of a `.plan.md` file, this is the
-     * canvas id. The content is read from the canvas and embedded inline in the
-     * prompt (the plan has no on-disk path); `planFilePath` is treated as a
+     * When the plan lives in a canvas instead of a `.plan.md` file, this is the canvas id. The content is read from
+     * the canvas and embedded inline in the prompt (the plan has no on-disk path); `planFilePath` is treated as a
      * display label only.
      */
     planCanvasId?: string;
     workspaceId?: string;
     workingDirectory?: string;
     /**
-     * True when the source workspace (where the plan file lives) is NOT a local
-     * workspace of this dashboard's server — a remote clone, or a workspace id
-     * this server does not own. Forces the inline-content prompt so a
+     * True when the source workspace (where the plan file lives) is NOT a local workspace of this dashboard's server
+     * — a remote clone, or a workspace id this server does not own. Forces the inline-content prompt so a
      * machine-local plan path never leaks into a task on another server.
      */
     sourceIsRemote?: boolean;
@@ -129,9 +108,8 @@ export interface ImplementPlanCardProps {
     /** Existing implementation runs with resolved live status. */
     existingRuns?: ExistingRun[];
     /**
-     * Navigate to a recorded run's chat detail. `targetWorkspaceId` identifies
-     * the repo/server the run executes on so the caller opens the correct
-     * local or remote run.
+     * Navigate to a recorded run's chat detail. `targetWorkspaceId` identifies the repo/server the run executes on so
+     * the caller opens the correct local or remote run.
      */
     onViewRun?: (processId: string, targetWorkspaceId?: string) => void;
     /** Source process ID (for persisting implementation records). */
@@ -141,9 +119,8 @@ export interface ImplementPlanCardProps {
     /** Called after a new implementation record is persisted (for optimistic local update). */
     onRecordPersisted?: (record: ImplementationRecord) => void;
     /**
-     * Reachable targets (current repo + online remote clones). The selector is
-     * rendered only when more than one target is available; otherwise the card
-     * keeps its single-target, local-only behavior.
+     * Reachable targets (current repo + online remote clones). The selector is rendered only when more than one
+     * target is available; otherwise the card keeps its single-target, local-only behavior.
      */
     availableTargets?: ImplementTarget[];
 }
@@ -198,10 +175,8 @@ export function ImplementPlanCard({
     availableTargets,
 }: ImplementPlanCardProps) {
     const [expanded, setExpanded] = useState(false);
-    // The banner is a trigger: clicking Implement expands the inline launch
-    // panel below the banner, which hosts the selectors, AI controls, and the
-    // confirm/enqueue action (AC-01). Enqueue never happens directly from the
-    // banner.
+    // The banner is a trigger: clicking Implement expands the inline launch panel below the banner, which hosts the
+    // selectors, AI controls, and the confirm/enqueue action. Enqueue never happens directly from the banner.
     const [dialogOpen, setDialogOpen] = useState(false);
 
     // ── Plan-file selection (AC-02/AC-03) ──────────────────────────────
@@ -213,8 +188,8 @@ export function ImplementPlanCard({
     const activePlanFilePath = showFileSelector ? selectedPlanFile : planFilePath;
     const canOpenPlanFile = !planCanvasId && onOpenPlanFile !== undefined;
 
-    // Prior runs filtered to the selected plan file (AC-03), matched against each
-    // record's `planFilePath`. Single-file keeps the full, unfiltered list.
+    // Prior runs filtered to the selected plan file, matched against each record's `planFilePath`. Single-file keeps
+    // the full, unfiltered list.
     const filteredRuns = showFileSelector
         ? existingRuns.filter(r => r.planFilePath === activePlanFilePath)
         : existingRuns;

@@ -30,12 +30,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Full-screen overlay for viewing a single image, with fit-to-screen default
- * plus wheel/trackpad zoom, click-drag panning, and on-screen zoom controls.
- * Renders via portal to document.body (z-index 10003, above Dialog's 10002).
- *
- * The zoom/pan state is internal, so every existing consumer keeps working
- * against the unchanged `{ src, alt, onClose }` API and inherits the behavior.
+ * Full-screen overlay for viewing a single image, with fit-to-screen default plus wheel/trackpad zoom, click-drag
+ * panning, and on-screen zoom controls.
  */
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
     const portalContainer = usePortalContainer(Boolean(src));

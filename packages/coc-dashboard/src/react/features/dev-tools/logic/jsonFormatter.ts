@@ -1,15 +1,11 @@
 /**
  * JSON pretty-printer, minifier and validator.
  *
- * JSON only — the repo carries no YAML parser and the panel adds no
- * dependencies, so the card is named "JSON formatter" rather than
- * "JSON / YAML".
+ * JSON only — the repo carries no YAML parser and the panel adds no dependencies, so the card is named "JSON
+ * formatter" rather than "JSON / YAML".
  *
- * `JSON.parse` messages differ between engines but every one of them carries
- * either a character position or a line/column, so the position is recovered
- * from the message and translated back into line/column against the input.
- *
- * React-free; parse failures come back as errors.
+ * `JSON.parse` messages differ between engines but every one of them carries either a character position or a
+ * line/column, so the position is recovered from the message and translated back into line/column against the input.
  */
 
 export type JsonResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -25,10 +21,7 @@ export function positionToLineColumn(text: string, offset: number): { line: numb
     return { line: before.split('\n').length, column: clamped - lastBreak };
 }
 
-/**
- * Rewrite a `JSON.parse` error into `<message> (line L, column C)` when the
- * engine gave us enough to locate it.
- */
+/** Rewrite a `JSON.parse` error into `<message> (line L, column C)` when the engine gave us enough to locate it. */
 function describeParseError(error: unknown, text: string): string {
     const message = error instanceof Error ? error.message : 'Invalid JSON';
     const positionMatch = /at position (\d+)/.exec(message);

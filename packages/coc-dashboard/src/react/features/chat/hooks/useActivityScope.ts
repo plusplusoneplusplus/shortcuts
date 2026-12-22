@@ -1,8 +1,6 @@
 /**
- * useActivityScope — the Activity tab's scope segment ('chat' | 'auto' |
- * 'loops' | 'all'), persisted in localStorage so the choice survives reloads.
- * Default is 'all'. When a schedules route is the active surface, `forceScope`
- * lands on that segment on mount and whenever it changes.
+ * useActivityScope — the Activity tab's scope segment ('chat' | 'auto' | 'loops' | 'all'), persisted in localStorage
+ * so the choice survives reloads. Default is 'all'.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -27,11 +25,9 @@ export function useActivityScope(forceScope: ActivityScope | undefined) {
         try { localStorage.setItem(ACTIVITY_SCOPE_KEY, next); } catch { /* ignore */ }
     }, []);
 
-    // Force the "Scheduled" slide active when a schedules route becomes the
-    // active surface (deep-link / redirect). Keyed on `forceScope`, so it fires
-    // once when the value transitions (undefined → 'loops') and does NOT refire
-    // while staying on the schedules family — the user can still switch segments
-    // with a schedule open. No-op when `forceScope` is absent.
+    // Force the "Scheduled" slide active when a schedules route becomes the active surface (deep-link / redirect).
+    // Keyed on `forceScope`, so it fires once when the value transitions (undefined → 'loops') and does NOT refire
+    // while staying on the schedules family — the user can still switch segments with a schedule open.
     useEffect(() => {
         if (forceScope) setActiveScope(forceScope);
     }, [forceScope, setActiveScope]);

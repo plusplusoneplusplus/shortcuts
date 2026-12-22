@@ -1,26 +1,21 @@
 /**
- * ContentSearchOverlay — the centered, keyboard-first dialog behind
- * Ctrl/Cmd+Shift+F.
+ * ContentSearchOverlay — the centered, keyboard-first dialog behind Ctrl/Cmd+Shift+F.
  *
- * It owns the dialog chrome, the query field, the search controls and the
- * keyboard model. Matches arrive as a flat, ordered list of rows and are drawn
- * as a collapsible repository -> file -> match tree, so nothing here knows how
- * a match was produced or which server answered.
+ * It owns the dialog chrome, the query field, the search controls and the keyboard model. Matches arrive as a flat,
+ * ordered list of rows and are drawn as a collapsible repository -> file -> match tree, so nothing here knows how a
+ * match was produced or which server answered.
  *
- * The keyboard model is a single roving selection with `-1` meaning "the query
- * field has focus":
+ * The keyboard model is a single roving selection with `-1` meaning "the query field has focus":
  *
- *  - ArrowDown/ArrowUp walk the matches that are actually on screen — a
- *    collapsed repository or file drops out of the walk as well as the view —
- *    and walking back off the top returns to the query rather than trapping
- *    the user in the list;
- *  - Enter opens the selected match, or submits the query when the selection is
- *    still on the query field or on one of the search controls;
- *  - Escape closes, and the host restores focus to whatever invoked the
- *    overlay.
+ *  - ArrowDown/ArrowUp walk the matches that are actually on screen — a collapsed repository or file drops out of the
+ *    walk as well as the view — and walking back off the top returns to the query rather than trapping the user in
+ *    the list;
+ *  - Enter opens the selected match, or submits the query when the selection is still on the query field or on one of
+ *    the search controls;
+ *  - Escape closes, and the host restores focus to whatever invoked the overlay.
  *
- * Selection belongs to the current result set rather than DOM focus: a new
- * answer clears it before a stale row can trigger a source read.
+ * Selection belongs to the current result set rather than DOM focus: a new answer clears it before a stale row can
+ * trigger a source read.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,7 +39,7 @@ import {
     type ContentSearchPreviewLoader,
 } from './ContentSearchSourcePreview';
 
-/** One selectable row. Carries the owner identity the open path needs (AC-04). */
+/** One selectable row. Carries the owner identity the open path needs. */
 export interface ContentSearchOverlayMatch {
     /** Stable within a result set; used for React keys and test selection. */
     id: string;
@@ -67,9 +62,8 @@ export interface ContentSearchOverlayMatch {
 }
 
 /**
- * A group member that could not contribute to the current answer. Lives with
- * the row type because both are what the dialog draws; the request layer
- * re-exports it.
+ * A group member that could not contribute to the current answer. Lives with the row type because both are what the
+ * dialog draws; the request layer re-exports it.
  */
 export interface ContentSearchOverlayFailure {
     workspaceId: string;
@@ -103,18 +97,16 @@ export interface ContentSearchOverlayProps {
     /** Status line under the query: no results, errors, truncation notices. */
     status?: ReactNode;
     /**
-     * Match-case / whole-word / regex, the glob boxes and the untracked
-     * toggle. Changing any of them only edits this object — searching is
-     * Enter's job alone, so nothing here calls `onSubmit`.
+     * Match-case / whole-word / regex, the glob boxes and the untracked toggle. Changing any of them only edits this
+     * object — searching is Enter's job alone, so nothing here calls `onSubmit`.
      */
     controls?: ContentSearchControls;
     onControlsChange?: (
         update: (current: ContentSearchControls) => ContentSearchControls,
     ) => void;
     /**
-     * Bump to pull focus back into the query and select it. A counter, not a
-     * boolean, because repeating the shortcut while the overlay is already up
-     * has to re-focus an overlay that never unmounted.
+     * Bump to pull focus back into the query and select it. A counter, not a boolean, because repeating the shortcut
+     * while the overlay is already up has to re-focus an overlay that never unmounted.
      */
     focusToken?: number;
 }
@@ -199,10 +191,9 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
         setSelected(QUERY_SELECTION);
     }, [matches, setSelected]);
 
-    // Opening, and every repeat of the shortcut, puts the caret in the query
-    // with the previous term selected so typing replaces it. A passive effect,
-    // not a layout one: the portal container is attached by `usePortalContainer`
-    // in its own effect, and focusing a detached input is a no-op.
+    // Opening, and every repeat of the shortcut, puts the caret in the query with the previous term selected so
+    // typing replaces it. A passive effect, not a layout one: the portal container is attached by
+    // `usePortalContainer` in its own effect, and focusing a detached input is a no-op.
     useEffect(() => {
         if (!open) return;
         setSelected(QUERY_SELECTION);
@@ -218,8 +209,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
         setSelected((current) => (current >= rows.length ? rows.length - 1 : current));
     }, [rows, setSelected]);
 
-    // Move DOM focus to follow the selection, so screen readers and the browser
-    // agree with the highlighted row.
+    // Move DOM focus to follow the selection, so screen readers and the browser agree with the highlighted row.
     useEffect(() => {
         if (!open) return;
         if (selected === QUERY_SELECTION) return;
@@ -522,14 +512,9 @@ interface RenderGroupsArgs {
 /**
  * Draw the repository/file/match tree.
  *
- * The tree is flattened: every row is a direct `treeitem` child of the tree and
- * says where it sits with `aria-level`, rather than nesting `role="group"`
- * wrappers. That keeps one linear DOM order — the same order `visibleMatches`
- * produces — so the selection index, the ref array and what a screen reader
- * walks can never drift apart.
- *
- * A single-repo search skips the repository level entirely: there is one
- * repository and no member label worth a row.
+ * The tree is flattened: every row is a direct `treeitem` child of the tree and says where it sits with `aria-level`,
+ * rather than nesting `role="group"` wrappers. That keeps one linear DOM order — the same order `visibleMatches`
+ * produces — so the selection index, the ref array and what a screen reader walks can never drift apart.
  */
 function renderGroups(args: RenderGroupsArgs): ReactNode[] {
     const { repos, scope, collapsed, revealed, selected, rowRefs, onToggleGroup, onReveal, onSelect, onOpenMatch }

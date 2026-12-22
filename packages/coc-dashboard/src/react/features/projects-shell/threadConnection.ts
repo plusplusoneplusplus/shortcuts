@@ -1,11 +1,9 @@
 /**
- * threadConnection — whether the machine a thread runs on is reachable, so a
- * Threads tab row can stop showing a blue "working" dot for a thread whose
- * remote server is offline (red) or still connecting (yellow).
+ * threadConnection — whether the machine a thread runs on is reachable, so a Threads tab row can stop showing a blue
+ * "working" dot for a thread whose remote server is offline (red) or still connecting (yellow).
  *
- * The live state comes from the shared remote connection store (the same one
- * behind RemoteStatusDot); a sandbox link's own `online: false` from its last
- * listing (its host could not be read) marks it offline either way.
+ * The live state comes from the shared remote connection store (the same one behind RemoteStatusDot); a sandbox
+ * link's own `online: false` from its last listing (its host could not be read) marks it offline either way.
  */
 
 import { getRemoteConnection, useRemoteConnectionVersion, type RemoteConnectionDot } from '../remote-shell/remoteConnectionStatus';

@@ -1,10 +1,9 @@
 /**
- * CommentCard — the one comment card for every comment kind (task, diff, note,
- * artifact): quote, body, AI response, replies, reply box and actions.
+ * CommentCard — the one comment card for every comment kind (task, diff, note, artifact): quote, body, AI response,
+ * replies, reply box and actions.
  *
- * Action buttons use a compact icon-only style (similar to Word/Google Docs)
- * with tooltip titles for discoverability. Optional handlers hide their
- * actions, so a surface shows only what its kind supports.
+ * Action buttons use a compact icon-only style (similar to Word/Google Docs) with tooltip titles for discoverability.
+ * Optional handlers hide their actions, so a surface shows only what its kind supports.
  */
 
 import { useEffect, useState } from 'react';
@@ -56,10 +55,7 @@ export interface CommentCardProps {
     showFilePath?: boolean;
     /** Builds this comment's resolve prompt; when set, the card offers Copy resolve prompt. */
     getResolvePrompt?: () => string;
-    /**
-     * Drafts the resolve prompt into the current chat's composer. With
-     * `getResolvePrompt` set and this unset, Send to current chat shows disabled.
-     */
+    /** Drafts the resolve prompt into the current chat's composer. */
     onSendResolvePrompt?: (prompt: string) => void;
 }
 
@@ -148,7 +144,6 @@ export function CommentCard({
                 </span>
             )}
 
-            {/* Selected text blockquote */}
             {comment.selectedText && (
                 <blockquote className="border-l-2 border-[#5b4bdb] dark:border-[#8577f5] pl-2 text-[11px] text-[#848484] italic truncate max-w-full">
                     {comment.selectedText.length > 120
@@ -176,7 +171,6 @@ export function CommentCard({
                 <div className="text-[#1e1e1e] dark:text-[#cccccc] line-clamp-3">{comment.comment}</div>
             )}
 
-            {/* AI response */}
             {comment.aiResponse && (
                 <div
                     className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]"
@@ -208,7 +202,6 @@ export function CommentCard({
                 </div>
             )}
 
-            {/* Replies */}
             {replies.length > 0 && (
                 <div className="flex flex-col gap-1">
                     {replies.length > 2 && !showAllReplies && (

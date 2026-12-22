@@ -5,11 +5,7 @@ import { CommitInfoHeader, CommitInfoSummary } from './CommitInfoHeader';
 import type { GitCommitItem } from './commitListTypes';
 import type { CommitPickerOptions } from './CommitHashPicker';
 
-/**
- * Commit identity and below-toolbar details shared by
- * the inline and pop-out commit reviews. Disclosure and copy feedback reset
- * whenever `resetKey` (owner + workspace + commit) changes.
- */
+/** Commit identity and below-toolbar details shared by the inline and pop-out commit reviews. */
 export function useCommitReviewHeader({ commit, fileCount, actions, resetKey, commitPicker }: {
     commit?: GitCommitItem | null;
     /** Turns the toolbar short hash into a commit switcher. */

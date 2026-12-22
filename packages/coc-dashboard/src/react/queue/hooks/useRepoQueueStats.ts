@@ -1,9 +1,4 @@
-/**
- * useRepoQueueStats — returns running/queued counts for a given workspace.
- * Reads from QueueContext's repoQueueMap, falling back to zeros.
- *
- * running/queued count all visible tasks (everything except hidden `chat-followup`).
- */
+/** useRepoQueueStats — returns running/queued counts for a given workspace. */
 
 import { useMemo } from 'react';
 import { useQueue } from '../../contexts/QueueContext';

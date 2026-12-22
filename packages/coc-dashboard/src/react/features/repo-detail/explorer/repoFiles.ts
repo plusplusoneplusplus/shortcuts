@@ -1,14 +1,7 @@
 /**
- * Repo files (Explorer tree, Quick Open listing and search, content search,
- * reads, writes, deletes) and the server's own files over `FileService`, aimed at the
- * same server (and through the same fetch) as the clone-aware `CocClient` the
- * caller holds.
- *
- * `repoFiles(client)` keeps the old `client.explorer` method names and
- * answers (`ExplorerTreeResponse`, `ExplorerBlobResponse`, ...). Connect errors
- * throw as `Error`s carrying the server's message and the HTTP `status` the
- * old route sent (404 missing, 400 bad request, 409 conflict); a cancelled
- * call throws an `AbortError`, like an aborted fetch.
+ * Repo files (Explorer tree, Quick Open listing and search, content search, reads, writes, deletes) and the server's
+ * own files over `FileService`, aimed at the same server (and through the same fetch) as the clone-aware `CocClient`
+ * the caller holds.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

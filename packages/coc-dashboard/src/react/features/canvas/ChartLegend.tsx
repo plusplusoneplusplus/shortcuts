@@ -1,7 +1,6 @@
 /**
- * Legend shared by both Kusto chart renderers (recharts and the static SVG
- * fallback), so the two look identical: a palette swatch plus a 10px label,
- * centered and wrapping.
+ * Legend shared by both Kusto chart renderers (recharts and the static SVG fallback), so the two look identical: a
+ * palette swatch plus a 10px label, centered and wrapping.
  */
 
 import { seriesColor } from './chartSeries';

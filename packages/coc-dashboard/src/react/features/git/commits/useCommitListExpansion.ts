@@ -1,14 +1,9 @@
 /**
  * useCommitListExpansion — owns the inline file list under a commit row.
  *
- * Responsibilities: which commit is expanded, the lazily fetched per-commit
- * file cache, the loading indicator, the one-time deep-link auto-expansion,
- * and the filePath → active-comment-count map used to badge file rows.
- *
- * Every fetch carries a request generation. The generation bumps whenever the
- * workspace changes, so a `listCommitFiles` response that arrives after the
- * user switched repos is dropped instead of poisoning the new workspace's
- * cache with files from the old one.
+ * Every fetch carries a request generation. The generation bumps whenever the workspace changes, so a
+ * `listCommitFiles` response that arrives after the user switched repos is dropped instead of poisoning the new
+ * workspace's cache with files from the old one.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';

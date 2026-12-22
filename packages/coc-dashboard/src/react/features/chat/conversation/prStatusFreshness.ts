@@ -1,15 +1,13 @@
 /**
- * prStatusFreshness — pure smart-polling logic for a chat's PR rows (AC-05).
+ * prStatusFreshness — pure smart-polling logic for a chat's PR rows.
  *
- * No React, no I/O — just the predicate that decides whether to keep
- * auto-polling, so it can be unit-tested independently of
- * {@link ./usePrChatStatusItems} (the async layer that drives the actual
- * `setInterval` + force-refresh fetches).
+ * No React, no I/O — just the predicate that decides whether to keep auto-polling, so it can be unit-tested
+ * independently of {@link ./usePrChatStatusItems} (the async layer that drives the actual `setInterval` +
+ * force-refresh fetches).
  *
- * The smart-polling rule (from the spec): poll ONLY while at least one PR is
- * non-terminal AND its checks are pending/running, its auto-merge is armed/queued,
- * or its reviewer approval is unresolved. Once every PR is terminal/settled the
- * predicate is false, so the hook stops polling.
+ * The smart-polling rule (from the spec): poll ONLY while at least one PR is non-terminal AND its checks are
+ * pending/running, its auto-merge is armed/queued, or its reviewer approval is unresolved. Once every PR is
+ * terminal/settled the predicate is false, so the hook stops polling.
  */
 import type { PrCheckRow } from '../../pull-requests/pr-derived-data';
 import { hasUnresolvedReviewerApproval } from '../../pull-requests/pr-utils';
@@ -34,10 +32,9 @@ function isAutoMergePending(item: PrStatusCardItem): boolean {
 }
 
 /**
- * Whether a single card row is still "active": loaded (`ready`), non-terminal,
- * AND has checks pending/running, auto-merge armed/queued, or unresolved reviewer
- * approval. Terminal (merged/closed) rows and idle open rows are inactive, so they
- * do not keep the card polling.
+ * Whether a single card row is still "active": loaded (`ready`), non-terminal, AND has checks pending/running,
+ * auto-merge armed/queued, or unresolved reviewer approval. Terminal (merged/closed) rows and idle open rows are
+ * inactive, so they do not keep the card polling.
  */
 export function isPrItemActive(item: PrStatusCardItem): boolean {
     if (item.state !== 'ready' || !item.pr) return false;
@@ -49,9 +46,8 @@ export function isPrItemActive(item: PrStatusCardItem): boolean {
 }
 
 /**
- * Smart-polling predicate (AC-05): true while ANY PR is still active (non-terminal
- * with pending/running checks or armed/queued auto-merge). Returns false when
- * every PR is terminal/settled, so the hook stops auto-polling.
+ * Smart-polling predicate: true while ANY PR is still active (non-terminal with pending/running checks or
+ * armed/queued auto-merge). Returns false when every PR is terminal/settled, so the hook stops auto-polling.
  */
 export function shouldPollPrStatusItems(items: readonly PrStatusCardItem[]): boolean {
     return items.some(isPrItemActive);

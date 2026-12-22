@@ -5,17 +5,13 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT, isChatStyleSelectorEnabled } from '../.
 import { fetchRuntimeConfig } from '../../api/runtimeConfig';
 
 /**
- * Cache of resolved remote capability, keyed by the clone's server-root
- * `baseUrl`. A composer that remounts (or a second composer pointing at the
- * same clone) reuses the answer instead of re-reading its runtime config on
- * every mount.
+ * Cache of resolved remote capability, keyed by the clone's server-root `baseUrl`. A composer that remounts (or a
+ * second composer pointing at the same clone) reuses the answer instead of re-reading its runtime config on every
+ * mount.
  */
 const remoteFlagCache = new Map<string, boolean>();
 
-/**
- * REST base of a remote server, built from its server root.
- * Mirrors `cloneApiBase`: the plain configured `apiBasePath` is appended.
- */
+/** REST base of a remote server, built from its server root. */
 function remoteApiBase(baseUrl: string): string {
     const apiBasePath = (globalThis as { window?: { __DASHBOARD_CONFIG__?: { apiBasePath?: string } } })
         .window?.__DASHBOARD_CONFIG__?.apiBasePath;
@@ -28,24 +24,20 @@ export function __resetChatStyleSelectorFlagCache(): void {
 }
 
 /**
- * Whether the server that owns the composer's target offers the chat Style
- * selector (`features.chatStyleSelector`).
+ * Whether the server that owns the composer's target offers the chat Style selector (`features.chatStyleSelector`).
  *
  * Two paths, one hook:
  *
- * - **Local workspace** (`baseUrl` omitted): read the live dashboard config and
- *   subscribe to `DASHBOARD_CONFIG_UPDATED_EVENT`, so an open composer shows or
- *   hides Style the moment an admin flips the setting — no reload.
- * - **Remote clone** (`baseUrl` given): `baseUrl` is the clone's **server root**
- *   as returned by `useResolveCloneBaseUrl()` / `sourceRemoteInfo` (e.g.
- *   `http://127.0.0.1:4000`, no `/api` suffix) — the same shape sibling hooks
- *   like `useAgentProviders` take. The hook appends the api base path itself
- *   and reads the runtime config (fetchRuntimeConfig) of the server that owns the clone. This
- *   keeps one server's flag from leaking into a clone owned by another. An
- *   unreachable or older server (no such flag) reads as unsupported.
+ * - **Local workspace** (`baseUrl` omitted): read the live dashboard config and subscribe to
+ *   `DASHBOARD_CONFIG_UPDATED_EVENT`, so an open composer shows or hides Style the moment an admin flips the setting
+ *   — no reload.
+ * - **Remote clone** (`baseUrl` given): `baseUrl` is the clone's **server root** as returned by
+ *   `useResolveCloneBaseUrl()` / `sourceRemoteInfo` (e.g. `http://127.0.0.1:4000`, no `/api` suffix) — the same shape
+ *   sibling hooks like `useAgentProviders` take. The hook appends the api base path itself and reads the runtime
+ *   config (fetchRuntimeConfig) of the server that owns the clone. This keeps one server's flag from leaking into a
+ *   clone owned by another. An unreachable or older server (no such flag) reads as unsupported.
  *
- * Returns `false` while a remote answer is still resolving so the selector never
- * flashes in and then disappears.
+ * Returns `false` while a remote answer is still resolving so the selector never flashes in and then disappears.
  */
 export function useChatStyleSelectorEnabled(baseUrl?: string): boolean {
     const [localEnabled, setLocalEnabled] = useState(isChatStyleSelectorEnabled());

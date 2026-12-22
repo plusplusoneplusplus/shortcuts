@@ -1,18 +1,12 @@
 /**
  * useRepoGitData — commit list, branch range, and repo state for the Git tab.
  *
- * Owns every read of git data the tab renders: paginated/searchable commits,
- * the branch range (with its base-mode toggle), in-progress merge/rebase state,
- * the client-side caches for the first commit page and the branch range, and
- * the `lastRefreshedAt` stamp.
+ * All requests go through the clone-routed client for `workspaceId`, so a multi-repo view never reads one clone's
+ * history against another's server.
  *
- * All requests go through the clone-routed client for `workspaceId` (AC-07), so
- * a multi-repo view never reads one clone's history against another's server.
- *
- * Selection is NOT owned here. `refreshAll` decides which commit should stay
- * selected via the pure `reconcileSelectionAfterRefresh` model and hands the
- * result to the caller-supplied `selection` bridge, so data loading and right-
- * panel routing stay independently testable.
+ * Selection is NOT owned here. `refreshAll` decides which commit should stay selected via the pure
+ * `reconcileSelectionAfterRefresh` model and hands the result to the caller-supplied `selection` bridge, so data
+ * loading and right-panel routing stay independently testable.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,19 +49,16 @@ export interface UseRepoGitDataOptions {
 }
 
 export interface UseRepoGitDataReturn {
-    // Commits
     commits: GitCommitItem[];
     unpushedCount: number;
     /**
-     * Upstream `commits` was compared against, so its first `unpushedCount`
-     * entries are local and the rest are on it. Null when the comparison is
-     * unknown or `commits` is a filtered (search) list.
+     * Upstream `commits` was compared against, so its first `unpushedCount` entries are local and the rest are on it.
+     * Null when the comparison is unknown or `commits` is a filtered (search) list.
      */
     commitsUpstream: string | null;
     hasMore: boolean;
     isLoadingMore: boolean;
     loadMore: () => void;
-    // Search
     searchQuery: string;
     setSearchQuery: (query: string) => void;
     // Load / error state
@@ -77,7 +68,6 @@ export interface UseRepoGitDataReturn {
     refreshing: boolean;
     refreshError: string | null;
     setRefreshError: (message: string | null) => void;
-    // Branch range
     branchRangeData: BranchRangeInfo | null;
     branchRangeFiles: any[];
     resolvedBaseRef: string | null;
@@ -92,7 +82,6 @@ export interface UseRepoGitDataReturn {
     repoState: GitRepoStateInfo | null;
     lastRefreshedAt: number | null;
     workingChangesRefreshKey: number;
-    // Refresh
     refreshAll: (options?: RefreshSelectionOptions) => void;
     /** Re-fetch commits + branch range from scratch (branch switch). */
     reloadAfterBranchSwitch: () => void;
@@ -110,7 +99,7 @@ export interface UseRepoGitDataReturn {
 }
 
 export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRepoGitDataOptions): UseRepoGitDataReturn {
-    // AC-07: ALL Git tab data targets the selected clone's server.
+    // ALL Git tab data targets the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     // A repo whose first page and branch range are already cached (visited
@@ -218,9 +207,8 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
             });
     }, [workspaceId, cloneClient]);
 
-    // Read through a ref so switching the base mode doesn't change this callback's
-    // identity (which would re-run the whole initial-load effect and reset the
-    // right panel). The toggle passes the new mode explicitly instead.
+    // Read through a ref so switching the base mode doesn't change this callback's identity (which would re-run the
+    // whole initial-load effect and reset the right panel). The toggle passes the new mode explicitly instead.
     const baseModeRef = useRef(baseMode);
     baseModeRef.current = baseMode;
 
@@ -360,9 +348,8 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         void fetchCommits(true);
     }, [fetchBranchRange, fetchCommits]);
 
-    // Initial load — also re-runs on workspace switch and on `retry()`. The
-    // deep-link hydration that follows a successful load is the caller's job
-    // (`onInitialLoad`), so this effect stays purely about fetching.
+    // Initial load — also re-runs on workspace switch and on `retry()`. The deep-link hydration that follows a
+    // successful load is the caller's job (`onInitialLoad`), so this effect stays purely about fetching.
     const onInitialLoadRef = useRef(onInitialLoad);
     onInitialLoadRef.current = onInitialLoad;
 

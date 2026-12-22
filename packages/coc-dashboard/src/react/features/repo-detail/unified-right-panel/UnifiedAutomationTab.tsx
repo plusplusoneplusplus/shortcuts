@@ -1,7 +1,6 @@
 /**
- * UnifiedAutomationTab — the `coc://automation` page: everything that can run
- * in this chat on its own (crons, usage-limit retry, CI auto-fix monitors), with
- * Pause/Resume and Delete. Data comes from the panel's
+ * UnifiedAutomationTab — the `coc://automation` page: everything that can run in this chat on its own (crons,
+ * usage-limit retry, CI auto-fix monitors), with Pause/Resume and Delete. Data comes from the panel's
  * `useChatAutomation`, so the tab label and the page agree.
  */
 import React, { useState } from 'react';

@@ -3,12 +3,7 @@ import type { ReactNode } from 'react';
 import type { TocEntry } from '@plusplusoneplusplus/tiptap-kit/toc';
 import { TocPanel } from '@plusplusoneplusplus/tiptap-react/toc';
 
-/**
- * Right-end toolbar controls owned by the host rather than by the editor.
- *
- * Unlike the formatting commands these read no editor state — every one of them
- * is driven by a prop from `NoteEditor`, and they stay visible in source mode.
- */
+/** Right-end toolbar controls owned by the host rather than by the editor. */
 export interface ToolbarHostActionsProps {
     commentsPanelOpen?: boolean;
     onToggleCommentsPanel?: () => void;
@@ -31,9 +26,8 @@ export interface ToolbarHostActionsProps {
 }
 
 /**
- * Whether any host action is present. The caller uses this to decide whether to
- * emit the `ml-auto` spacer at all, so a toolbar with no host actions does not
- * grow an invisible right-hand group.
+ * Whether any host action is present. The caller uses this to decide whether to emit the `ml-auto` spacer at all, so
+ * a toolbar with no host actions does not grow an invisible right-hand group.
  */
 export function hasHostActions(props: ToolbarHostActionsProps): boolean {
     return Boolean(

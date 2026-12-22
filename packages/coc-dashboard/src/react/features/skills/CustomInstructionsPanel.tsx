@@ -1,6 +1,4 @@
-/**
- * CustomInstructionsPanel — Custom Instructions section extracted from RepoCopilotTab.
- */
+/** CustomInstructionsPanel — Custom Instructions section extracted from RepoCopilotTab. */
 
 import { useState } from 'react';
 import { Button } from '../../ui';

@@ -15,9 +15,8 @@ export interface DetectedCommit {
     /** True when the commit subject starts with fixup! or squash!. */
     isFixup: boolean;
     /**
-     * True when the commit rewrote an existing commit — either the command was
-     * a `git commit --amend`, or the subject starts with `amend! `.
-     * Mutually exclusive with isFixup.
+     * True when the commit rewrote an existing commit — either the command was a `git commit --amend`, or the subject
+     * starts with `amend! `.
      */
     isAmend: boolean;
     /** Short hash of the commit this amend replaced, when known. */
@@ -38,39 +37,26 @@ const AGENT_TOOL_NAMES = new Set(['task', 'general-purpose']);
 const POST_COMMIT_VERIFICATION_WINDOW = 8;
 
 /**
- * Standard git commit output pattern:
- *   [branch shortHash] subject line
- * Examples:
- *   [main a1b2c3d] Fix null check in parser
- *   [detached HEAD a1b2c3d] Initial commit
- *   [main (root-commit) a1b2c3d] Initial commit
+ * Standard git commit output pattern: [branch shortHash] subject line Examples: [main a1b2c3d] Fix null check in
+ * parser [detached HEAD a1b2c3d] Initial commit [main (root-commit) a1b2c3d] Initial commit
  */
 const GIT_COMMIT_RE = /\[(\S+?)(?:\s+\(root-commit\))?\s+([0-9a-f]{7,12})\]\s+(.+)/;
 
 /**
- * Compact one-line commit output, usually emitted by `git log --oneline -1`
- * after a commit command has already succeeded:
- *   shortHash subject line
+ * Compact one-line commit output, usually emitted by `git log --oneline -1` after a commit command has already
+ * succeeded: shortHash subject line
  */
 const GIT_ONELINE_COMMIT_RE = /^([0-9a-f]{7,40})\s+(.+)$/;
 
 /**
- * Diffstat line pattern:
- *   N file(s) changed, M insertion(s)(+), K deletion(s)(-)
- * Any of the three parts may be absent.
+ * Diffstat line pattern: N file(s) changed, M insertion(s)(+), K deletion(s)(-) Any of the three parts may be absent.
  */
 const DIFFSTAT_RE = /(\d+)\s+files?\s+changed(?:,\s+(\d+)\s+insertions?\(\+\))?(?:,\s+(\d+)\s+deletions?\(-\))?/;
 
-/**
- * Commands that produce commits (vs read-only git commands).
- * We only scan results from these command patterns.
- */
+/** Commands that produce commits (vs read-only git commands). We only scan results from these command patterns. */
 const COMMIT_CREATING_SUBCOMMANDS = ['commit', 'merge', 'cherry-pick', 'revert'];
 
-/**
- * Commands whose output mentions hashes but should NOT be treated as commit creation.
- * These are read-only commands.
- */
+/** Commands whose output mentions hashes but should NOT be treated as commit creation. These are read-only commands. */
 const READ_ONLY_GIT_SUBCOMMANDS = ['log', 'show', 'diff', 'blame', 'reflog', 'rev-parse', 'describe'];
 
 const GIT_GLOBAL_OPTION = String.raw`(?:--[\w-]+(?:=(?:"[^"]*"|'[^']*'|\S+))?|-\w(?:\s+\S+)?)`;
@@ -101,9 +87,8 @@ function countCommitCreatingInvocations(command: string): number {
 }
 
 /**
- * True when the command contains a `git ... commit ... --amend` invocation.
- * The tail is bounded by shell chaining operators so that an unrelated commit
- * earlier in a `&&` chain is not mistaken for the amend.
+ * True when the command contains a `git ... commit ... --amend` invocation. The tail is bounded by shell chaining
+ * operators so that an unrelated commit earlier in a `&&` chain is not mistaken for the amend.
  */
 function isAmendCommand(command: string): boolean {
     return new RegExp(
@@ -163,13 +148,12 @@ function findNextSubjectLine(lines: string[], startIndex: number): string | unde
 }
 
 /**
- * Scans tool calls in a tool group for git commit output and returns
- * structured commit metadata for each detected commit.
+ * Scans tool calls in a tool group for git commit output and returns structured commit metadata for each detected
+ * commit.
  *
- * Inspects shell-category tool calls whose command string matches a
- * commit-creating pattern, and also scans agent tool results (task,
- * general-purpose) directly — since those have no inspectable command,
- * only the result text is used as evidence.
+ * Inspects shell-category tool calls whose command string matches a commit-creating pattern, and also scans agent
+ * tool results (task, general-purpose) directly — since those have no inspectable command, only the result text is
+ * used as evidence.
  */
 export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCommit[] {
     const results: DetectedCommit[] = [];
@@ -186,9 +170,8 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
         if (!isShell && !isAgent) continue;
 
         let allowCompactOneline = false;
-        // Compact `hash subject` lines name new commits only up to this many
-        // times per result: a chained `git log --oneline -3` also lists the
-        // commits the branch was already on.
+        // Compact `hash subject` lines name new commits only up to this many times per result: a chained `git log
+        // --oneline -3` also lists the commits the branch was already on.
         let onelineBudget = Number.POSITIVE_INFINITY;
         let allowVerificationOutput = false;
         let commandIsAmend = false;
@@ -198,9 +181,8 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
             const createsCommit = isCommitCreatingCommand(command);
             const successfulResult = commandResultSucceeded(tc.result);
 
-            // Skip read-only-only git commands even if their output happens to match.
-            // Commit commands often chain read-only verification such as
-            // `git log --oneline -1`, so those are still eligible.
+            // Skip read-only-only git commands even if their output happens to match. Commit commands often chain
+            // read-only verification such as `git log --oneline -1`, so those are still eligible.
             if (isReadOnlyGitCommand(command) && !createsCommit) {
                 allowVerificationOutput = postCommitVerificationBudget > 0
                     && isPostCommitVerificationCommand(command)
@@ -300,11 +282,8 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
 /**
  * Collapses each amend into the commit it rewrote.
  *
- * The link is positional — an amend replaces the most recently detected commit
- * before it — because an amend can change the subject, so subject matching is
- * unreliable. When both entries carry a branch, the branches must match. An
- * amend with nothing to replace stands alone. Consecutive amends collapse into
- * one entry carrying the final hash and the original pre-amend hash.
+ * The link is positional — an amend replaces the most recently detected commit before it — because an amend can
+ * change the subject, so subject matching is unreliable. When both entries carry a branch, the branches must match.
  */
 function linkAmendsToPrecedingCommits(commits: DetectedCommit[]): DetectedCommit[] {
     const linked: DetectedCommit[] = [];

@@ -1,72 +1,54 @@
 /**
- * explorerTabsModel — the pure, React-free model behind the File Explorer's
- * VS Code-style editor tab strip.
+ * explorerTabsModel — the pure, React-free model behind the File Explorer's VS Code-style editor tab strip.
  *
- * Everything here is a plain function over an immutable `ExplorerTabsState`:
- * the state shape, the open/activate/close/reorder operations, the MRU
- * bookkeeping that decides what gets focus when a tab closes, and the codec
- * that round-trips the whole thing through localStorage. Keeping it separate
- * from both the store (`explorerStateStore`) and the UI means the tab rules —
- * which are the fiddly part of this feature — are testable without a DOM.
+ * Keeping it separate from both the store (`explorerStateStore`) and the UI means the tab rules — which are the
+ * fiddly part of this feature — are testable without a DOM.
  *
  * Three invariants hold for every value returned by this module:
- *  1. **At most one preview tab.** A preview tab is the italic, replaceable one
- *     a single click opens; opening another previewed file reuses its slot
- *     rather than growing the strip.
- *  2. **One tab per target.** Tab ids are derived from the target (a file path,
- *     a search query), so opening something already open activates it instead
- *     of creating a duplicate.
- *  3. **`mru` lists exactly the open tab ids, most-recently-active first**, and
- *     `activeId` is either null (no tabs) or `mru[0]`. Closing the active tab
- *     therefore falls back to the next entry — the most recently used survivor,
+ *  1. **At most one preview tab.** A preview tab is the italic, replaceable one a single click opens; opening another
+ *     previewed file reuses its slot rather than growing the strip.
+ *  2. **One tab per target.** Tab ids are derived from the target (a file path, a search query), so opening something
+ *     already open activates it instead of creating a duplicate.
+ *  3. **`mru` lists exactly the open tab ids, most-recently-active first**, and `activeId` is either null (no tabs)
+ *     or `mru[0]`. Closing the active tab therefore falls back to the next entry — the most recently used survivor,
  *     not the neighbour in strip order.
- *
- * Operations return the *same* state reference when they change nothing. That
- * is load-bearing: the state is served through `useSyncExternalStore`, which
- * re-renders on every new reference and would loop on a fresh object per call.
  */
 
 /**
- * What a tab renders. `file` tabs own a real path and go through PreviewPane;
- * `search` tabs hold the read-only text buffer produced by the content-search
- * view's "Open in Editor" action; `external` tabs show a standard-library or
- * dependency source a language server named as a definition, read-only and
- * addressed only by the capability its owning host issued.
+ * What a tab renders. `file` tabs own a real path and go through PreviewPane; `search` tabs hold the read-only text
+ * buffer produced by the content-search view's "Open in Editor" action; `external` tabs show a standard-library or
+ * dependency source a language server named as a definition, read-only and addressed only by the capability its
+ * owning host issued.
  */
 export type ExplorerTabKind = 'file' | 'search' | 'external';
 
 export interface ExplorerTab {
     /**
-     * Stable identity, derived from the target rather than a counter, so that
-     * "is this already open?" is a map lookup and a persisted tab keeps its id
-     * across reloads. See `fileTabId` / `searchTabId`.
+     * Stable identity, derived from the target rather than a counter, so that "is this already open?" is a map lookup
+     * and a persisted tab keeps its id across reloads.
      */
     id: string;
     kind: ExplorerTabKind;
     /**
-     * For `file` tabs: the path passed to PreviewPane — repo-relative, or
-     * carrying `TRUSTED_PATH_PREFIX` for an absolute trusted file. Empty for
-     * `search` tabs, which have no file behind them.
+     * For `file` tabs: the path passed to PreviewPane — repo-relative, or carrying `TRUSTED_PATH_PREFIX` for an
+     * absolute trusted file.
      */
     path: string;
     /** The label the strip shows (a filename, or a search description). */
     name: string;
     /**
-     * True while this is the single replaceable preview tab: rendered italic,
-     * reused by the next single-click open, and promoted to a normal tab by a
-     * double click or by the first edit.
+     * True while this is the single replaceable preview tab: rendered italic, reused by the next single-click open,
+     * and promoted to a normal tab by a double click or by the first edit.
      */
     preview: boolean;
     /**
-     * One-based line to reveal when the buffer loads — set when the file was
-     * opened from a content-search hit, a deep link, or a language-server
-     * navigation. Absent for a plain open.
+     * One-based line to reveal when the buffer loads — set when the file was opened from a content-search hit, a deep
+     * link, or a language-server navigation.
      */
     line?: number;
     /**
-     * One-based column within `line` for the cursor. Only a language-server
-     * navigation supplies one; a search hit or a deep link lands at the start
-     * of the line.
+     * One-based column within `line` for the cursor. Only a language-server navigation supplies one; a search hit or
+     * a deep link lands at the start of the line.
      */
     column?: number;
     /** Present when a fuzzy repository symbol lookup opened this location. */
@@ -99,9 +81,7 @@ export const EMPTY_EXPLORER_TABS: ExplorerTabsState = {
 /** Which direction `cycleTabs` walks the MRU list. */
 export type TabCycleDirection = 'forward' | 'backward';
 
-// ---------------------------------------------------------------------------
-// Identity
-// ---------------------------------------------------------------------------
+// ── Identity ──
 
 /** Tab id for a file path. Deduplication across every open path is this line. */
 export function fileTabId(path: string): string {
@@ -109,18 +89,14 @@ export function fileTabId(path: string): string {
 }
 
 /**
- * Tab id for a search buffer. Keyed by the query so re-running "Open in Editor"
- * for the same search activates the existing buffer instead of stacking
- * near-identical tabs, while a different query gets its own.
+ * Tab id for a search buffer. Keyed by the query so re-running "Open in Editor" for the same search activates the
+ * existing buffer instead of stacking near-identical tabs, while a different query gets its own.
  */
 export function searchTabId(query: string): string {
     return `search:${query}`;
 }
 
-/**
- * Tab id for an external definition source, keyed by its capability. Two
- * definitions in the same header share a tab and just move the cursor.
- */
+/** Tab id for an external definition source, keyed by its capability. */
 export function externalTabId(resourceId: string): string {
     return `external:${resourceId}`;
 }
@@ -146,9 +122,7 @@ export function previewTab(state: ExplorerTabsState): ExplorerTab | null {
     return state.tabs.find(tab => tab.preview) ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
+// ── Internal helpers ──
 
 /** `id` first, then the previous order with `id` removed. */
 function touchMru(mru: readonly string[], id: string): readonly string[] {
@@ -157,9 +131,8 @@ function touchMru(mru: readonly string[], id: string): readonly string[] {
 }
 
 /**
- * Build a state from a tab list plus a desired active id, repairing the MRU:
- * ids of closed tabs are dropped, tabs that were never in the MRU are appended
- * (they are the least recently used), and `activeId` is pulled to the front.
+ * Build a state from a tab list plus a desired active id, repairing the MRU: ids of closed tabs are dropped, tabs
+ * that were never in the MRU are appended (they are the least recently used), and `activeId` is pulled to the front.
  * Every mutating operation funnels through here so invariant 3 cannot drift.
  */
 function reconcile(
@@ -205,9 +178,7 @@ function sameTabs(a: readonly ExplorerTab[], b: readonly ExplorerTab[]): boolean
     return a.length === b.length && a.every((tab, index) => tab === b[index]);
 }
 
-// ---------------------------------------------------------------------------
-// Opening
-// ---------------------------------------------------------------------------
+// ── Opening ──
 
 /** What `openFileTab` needs to know about the file being opened. */
 export interface OpenFileTabInput {
@@ -219,11 +190,7 @@ export interface OpenFileTabInput {
     column?: number;
     /** Present when a fuzzy repository symbol lookup opened this location. */
     symbolCandidate?: true;
-    /**
-     * True for the single replaceable preview tab (a single tree click, a
-     * search hit, a Quick Open pick). False pins the tab immediately, which is
-     * what a double click and a deep link do.
-     */
+    /** True for the single replaceable preview tab (a single tree click, a search hit, a Quick Open pick). */
     preview: boolean;
 }
 
@@ -241,12 +208,11 @@ function revealFields(input: { line?: number; column?: number }): { line?: numbe
 /**
  * Open (or re-activate) a file tab.
  *
- * Already open → activate it, refreshing the reveal line if this open supplied
- * one, and pinning it when the caller asked for a pinned open. Never a
- * duplicate, and never silently demoted back to preview.
+ * Already open → activate it, refreshing the reveal line if this open supplied one, and pinning it when the caller
+ * asked for a pinned open. Never a duplicate, and never silently demoted back to preview.
  *
- * Not open, `preview: true` → take over the existing preview tab's slot so the
- * strip does not grow, or append when there is no preview tab.
+ * Not open, `preview: true` → take over the existing preview tab's slot so the strip does not grow, or append when
+ * there is no preview tab.
  *
  * Not open, `preview: false` → append a pinned tab at the end.
  */
@@ -255,15 +221,13 @@ export function openFileTab(state: ExplorerTabsState, input: OpenFileTabInput): 
     const existingIndex = state.tabs.findIndex(tab => tab.id === id);
     if (existingIndex >= 0) {
         const existing = state.tabs[existingIndex];
-        // A fresh reveal replaces the previous one outright: a column belongs to
-        // the line it was measured on, so carrying it over to a new line would
-        // put the cursor at a stale offset.
+        // A fresh reveal replaces the previous one outright: a column belongs to the line it was measured on, so
+        // carrying it over to a new line would put the cursor at a stale offset.
         const { symbolCandidate: _staleCandidate, ...withoutCandidate } = existing;
         const { column: _staleColumn, ...withoutColumn } = withoutCandidate;
         const updated: ExplorerTab = {
             ...(input.line === undefined ? withoutCandidate : withoutColumn),
-            // A pinned open promotes; a preview open of an already-pinned tab
-            // must not knock it back to replaceable.
+            // A pinned open promotes; a preview open of an already-pinned tab must not knock it back to replaceable.
             preview: existing.preview && input.preview,
             ...revealFields(input),
             ...(input.symbolCandidate ? { symbolCandidate: true } : {}),
@@ -300,9 +264,8 @@ export interface OpenSearchTabInput {
 }
 
 /**
- * Open (or re-activate) the read-only buffer for a content-search result set.
- * Always a pinned normal tab: a search buffer is deliberate enough that a
- * following single click on a file should not throw it away.
+ * Open (or re-activate) the read-only buffer for a content-search result set. Always a pinned normal tab: a search
+ * buffer is deliberate enough that a following single click on a file should not throw it away.
  */
 export function openSearchTab(state: ExplorerTabsState, input: OpenSearchTabInput): ExplorerTabsState {
     const id = searchTabId(input.query);
@@ -336,9 +299,8 @@ export interface OpenExternalTabInput {
 }
 
 /**
- * Open (or re-activate) the read-only view of an external definition source.
- * Always pinned: the user asked for this file by confirming a definition, and a
- * following single click in the tree should not throw it away.
+ * Open (or re-activate) the read-only view of an external definition source. Always pinned: the user asked for this
+ * file by confirming a definition, and a following single click in the tree should not throw it away.
  */
 export function openExternalTab(state: ExplorerTabsState, input: OpenExternalTabInput): ExplorerTabsState {
     const id = externalTabId(input.resourceId);
@@ -386,9 +348,7 @@ function sameTab(a: ExplorerTab, b: ExplorerTab): boolean {
         && a.resourceId === b.resourceId;
 }
 
-// ---------------------------------------------------------------------------
-// Activation and pinning
-// ---------------------------------------------------------------------------
+// ── Activation and pinning ──
 
 /** Make an open tab active, moving it to the front of the MRU. No-op if absent. */
 export function activateTab(state: ExplorerTabsState, id: string): ExplorerTabsState {
@@ -396,11 +356,7 @@ export function activateTab(state: ExplorerTabsState, id: string): ExplorerTabsS
     return reconcile(state, state.tabs, id);
 }
 
-/**
- * Pin a preview tab so the next single-click open cannot replace it. This is
- * what a double click does, and what the first edit to a preview buffer does
- * before it becomes dirty. A no-op on an already-pinned tab.
- */
+/** Pin a preview tab so the next single-click open cannot replace it. */
 export function pinTab(state: ExplorerTabsState, id: string): ExplorerTabsState {
     const index = state.tabs.findIndex(tab => tab.id === id);
     if (index < 0 || !state.tabs[index].preview) return state;
@@ -408,11 +364,7 @@ export function pinTab(state: ExplorerTabsState, id: string): ExplorerTabsState 
     return finalize(state, tabs, state.activeId, state.mru);
 }
 
-/**
- * Clear a tab's pending reveal line, once the editor has scrolled to it. Left
- * in place the line would be re-revealed every time the tab is re-activated,
- * yanking the user back from wherever they had scrolled to.
- */
+/** Clear a tab's pending reveal line, once the editor has scrolled to it. */
 export function clearTabRevealLine(state: ExplorerTabsState, id: string): ExplorerTabsState {
     const index = state.tabs.findIndex(tab => tab.id === id);
     if (index < 0 || state.tabs[index].line === undefined) return state;
@@ -420,23 +372,19 @@ export function clearTabRevealLine(state: ExplorerTabsState, id: string): Explor
     return finalize(state, replaceAt(state.tabs, index, rest), state.activeId, state.mru);
 }
 
-// ---------------------------------------------------------------------------
-// Closing
-// ---------------------------------------------------------------------------
+// ── Closing ──
 
 /**
- * Close one tab. When it was the active one, the most recently used *remaining*
- * tab takes over — not the strip neighbour, so alt-tabbing between two files
- * and closing one lands you back on the other.
+ * Close one tab. When it was the active one, the most recently used *remaining* tab takes over — not the strip
+ * neighbour, so alt-tabbing between two files and closing one lands you back on the other.
  */
 export function closeTab(state: ExplorerTabsState, id: string): ExplorerTabsState {
     return closeTabs(state, [id]);
 }
 
 /**
- * Close several tabs at once — what the context menu's Close Others / Close to
- * the Right / Close All resolve to, and what the save prompt confirms over.
- * Ids that are not open are ignored.
+ * Close several tabs at once — what the context menu's Close Others / Close to the Right / Close All resolve to, and
+ * what the save prompt confirms over. Ids that are not open are ignored.
  */
 export function closeTabs(state: ExplorerTabsState, ids: readonly string[]): ExplorerTabsState {
     const closing = new Set(ids);
@@ -444,8 +392,7 @@ export function closeTabs(state: ExplorerTabsState, ids: readonly string[]): Exp
     if (tabs.length === state.tabs.length) return state;
     const stillActive = state.activeId !== null && !closing.has(state.activeId)
         ? state.activeId
-        // The MRU is most-recent-first, so the first survivor is the right
-        // fallback for a closed active tab.
+        // The MRU is most-recent-first, so the first survivor is the right fallback for a closed active tab.
         : state.mru.find(entry => !closing.has(entry)) ?? null;
     return reconcile(state, tabs, stillActive);
 }
@@ -467,14 +414,11 @@ export function allTabIds(state: ExplorerTabsState): string[] {
     return state.tabs.map(tab => tab.id);
 }
 
-// ---------------------------------------------------------------------------
-// Reordering and cycling
-// ---------------------------------------------------------------------------
+// ── Reordering and cycling ──
 
 /**
- * Move the tab at `fromIndex` so it sits at `toIndex` — the drag-and-drop
- * reorder. Activation and the MRU are untouched: dragging a tab rearranges the
- * strip, it does not switch buffers. Out-of-range indices are a no-op.
+ * Move the tab at `fromIndex` so it sits at `toIndex` — the drag-and-drop reorder. Activation and the MRU are
+ * untouched: dragging a tab rearranges the strip, it does not switch buffers.
  */
 export function moveTab(state: ExplorerTabsState, fromIndex: number, toIndex: number): ExplorerTabsState {
     const count = state.tabs.length;
@@ -488,14 +432,11 @@ export function moveTab(state: ExplorerTabsState, fromIndex: number, toIndex: nu
 }
 
 /**
- * Ctrl+Tab / Ctrl+Shift+Tab: step through the MRU list, wrapping at both ends.
- * `forward` walks toward less recently used tabs (VS Code's Ctrl+Tab), and
- * `backward` walks back toward the most recent. Returns the id to activate, or
- * null when there is nothing to cycle to.
+ * Ctrl+Tab / Ctrl+Shift+Tab: step through the MRU list, wrapping at both ends. Returns the id to activate, or null
+ * when there is nothing to cycle to.
  *
- * This deliberately reports the target rather than applying it — the caller
- * activates on key-up so a held Ctrl can walk several steps before the MRU is
- * rewritten, which is what makes repeated Ctrl+Tab reach the third tab instead
+ * This deliberately reports the target rather than applying it — the caller activates on key-up so a held Ctrl can
+ * walk several steps before the MRU is rewritten, which is what makes repeated Ctrl+Tab reach the third tab instead
  * of ping-ponging between the first two.
  */
 export function cycleTabs(state: ExplorerTabsState, direction: TabCycleDirection): string | null {
@@ -503,11 +444,10 @@ export function cycleTabs(state: ExplorerTabsState, direction: TabCycleDirection
 }
 
 /**
- * The same walk against an explicit MRU list. A held Ctrl+Tab activates every
- * step it passes through so the user sees where they are, and activating
- * rewrites the MRU — so the caller snapshots the list when the walk starts and
- * keeps stepping through that snapshot until the modifier is released.
- * Returns the id to activate, or null when there is nothing to cycle to.
+ * The same walk against an explicit MRU list. A held Ctrl+Tab activates every step it passes through so the user sees
+ * where they are, and activating rewrites the MRU — so the caller snapshots the list when the walk starts and keeps
+ * stepping through that snapshot until the modifier is released. Returns the id to activate, or null when there is
+ * nothing to cycle to.
  */
 export function cycleTabsWithin(
     mru: readonly string[],
@@ -522,15 +462,11 @@ export function cycleTabsWithin(
     return mru[next];
 }
 
-// ---------------------------------------------------------------------------
-// Labels
-// ---------------------------------------------------------------------------
+// ── Labels ──
 
 /**
- * Labels for the strip, VS Code style: the filename alone, and when two open
- * tabs share a filename, the shortest trailing path segments that tell them
- * apart (`src/index.ts` vs `test/index.ts`). Search tabs keep their own name.
- * Returned as tab id → label.
+ * Labels for the strip, VS Code style: the filename alone, and when two open tabs share a filename, the shortest
+ * trailing path segments that tell them apart (`src/index.ts` vs `test/index.ts`).
  */
 export function tabLabels(tabs: readonly ExplorerTab[]): Map<string, string> {
     const byName = new Map<string, ExplorerTab[]>();
@@ -546,9 +482,8 @@ export function tabLabels(tabs: readonly ExplorerTab[]): Map<string, string> {
             continue;
         }
         const segments = group.map(tab => tab.path.split('/').filter(Boolean));
-        // Grow the suffix a segment at a time until every path in the group is
-        // distinct, so colliding files show the least context that separates
-        // them rather than their whole path.
+        // Grow the suffix a segment at a time until every path in the group is distinct, so colliding files show the
+        // least context that separates them rather than their whole path.
         const longest = Math.max(...segments.map(parts => parts.length));
         let depth = 1;
         while (depth < longest) {
@@ -563,19 +498,15 @@ export function tabLabels(tabs: readonly ExplorerTab[]): Map<string, string> {
     return labels;
 }
 
-// ---------------------------------------------------------------------------
-// Persistence codec
-// ---------------------------------------------------------------------------
+// ── Persistence codec ──
 
 /**
- * Serialize the tab session for localStorage. Only the structure is written —
- * unsaved buffer contents deliberately never leave memory, so a reload restores
- * the same tabs reading their files fresh from disk.
+ * Serialize the tab session for localStorage. Only the structure is written — unsaved buffer contents deliberately
+ * never leave memory, so a reload restores the same tabs reading their files fresh from disk.
  */
 export function serializeExplorerTabs(state: ExplorerTabsState): string {
-    // External tabs are deliberately not persisted: their capability dies with
-    // the language-server connection, so a restored tab could only ever show
-    // "unavailable". Running Go to Definition again is the real recovery.
+    // External tabs are deliberately not persisted: their capability dies with the language-server connection, so a
+    // restored tab could only ever show "unavailable". Running Go to Definition again is the real recovery.
     const tabs = state.tabs.filter(tab => tab.kind !== 'external');
     const ids = new Set(tabs.map(tab => tab.id));
     return JSON.stringify({
@@ -586,10 +517,9 @@ export function serializeExplorerTabs(state: ExplorerTabsState): string {
 }
 
 /**
- * Parse a persisted tab session, dropping anything malformed rather than
- * throwing: a half-written or older payload should cost the user their tab
- * layout, not their Explorer. The result satisfies every invariant, so a
- * hand-edited `activeId` or a stale MRU entry is repaired on read.
+ * Parse a persisted tab session, dropping anything malformed rather than throwing: a half-written or older payload
+ * should cost the user their tab layout, not their Explorer. The result satisfies every invariant, so a hand-edited
+ * `activeId` or a stale MRU entry is repaired on read.
  */
 export function parseExplorerTabs(raw: string): ExplorerTabsState {
     const parsed: unknown = JSON.parse(raw);

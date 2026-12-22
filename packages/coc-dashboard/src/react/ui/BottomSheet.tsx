@@ -1,7 +1,4 @@
-/**
- * BottomSheet — reusable bottom sheet overlay for mobile.
- * Portal-rendered, slides up from bottom with drag-to-dismiss.
- */
+/** BottomSheet — reusable bottom sheet overlay for mobile. */
 
 import { useEffect, useRef, useCallback, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
@@ -98,7 +95,6 @@ export function BottomSheet({ isOpen, onClose, title, children, height = 60, zIn
                 onClick={e => e.stopPropagation()}
                 onMouseDown={e => e.stopPropagation()}
             >
-                {/* Drag handle */}
                 <div
                     data-testid="bottomsheet-drag-handle"
                     className="flex justify-center pt-3 pb-2 cursor-grab"

@@ -1,7 +1,4 @@
-/**
- * Optimistic per-turn pin and archive actions for a chat. Each applies the
- * change locally, then reconciles with the server's answer or rolls back.
- */
+/** Optimistic per-turn pin and archive actions for a chat. */
 
 import { useCallback, type MutableRefObject } from 'react';
 import type { CocClient } from '../../../api/coc-client';

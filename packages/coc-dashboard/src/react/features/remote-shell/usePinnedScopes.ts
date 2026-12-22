@@ -1,21 +1,13 @@
 /**
- * usePinnedScopes — global preference store for the scope pins rendered as
- * segments in the `ScopeSlideSwitcher`.
+ * usePinnedScopes — global preference store for the scope pins rendered as segments in the `ScopeSlideSwitcher`.
  *
- * Reads/writes `getUserPreferences()` / `patchUserPreferences({ pinnedScopes })`,
- * using the page-origin preferences client. Early clicks replay over the loaded
- * list before persistence, keeping saved pins and the user's latest intent.
+ * Unlike `useRecentRemotes` the state is held in a tiny module-level store rather than per-hook `useState`: the pin
+ * *toggles* live on the picker rows inside `WorkspaceIdentityChip` while the pin *segments* live in
+ * `ScopeSlideSwitcher`, two sibling components with no common owner below TopBar. Per-hook state would let them drift
+ * — pinning a repo in the picker would not add a segment until a reload.
  *
- * Unlike `useRecentRemotes` the state is held in a tiny module-level store
- * rather than per-hook `useState`: the pin *toggles* live on the picker rows
- * inside `WorkspaceIdentityChip` while the pin *segments* live in
- * `ScopeSlideSwitcher`, two sibling components with no common owner below
- * TopBar. Per-hook state would let them drift — pinning a repo in the picker
- * would not add a segment until a reload. A store keeps one list and notifies
- * both.
- *
- * Pins are global, not per-scope: My Work and My Life are peer scopes in the
- * same tablist, not containers, so there is no context a pin could belong to.
+ * Pins are global, not per-scope: My Work and My Life are peer scopes in the same tablist, not containers, so there
+ * is no context a pin could belong to.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { RepoGroup } from '../../repos/repoGrouping';

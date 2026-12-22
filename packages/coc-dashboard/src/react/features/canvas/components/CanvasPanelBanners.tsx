@@ -1,10 +1,9 @@
 /**
- * CanvasPanelBanners — the three stacked notices under the header:
- * read-only history, a 409 save conflict, and a pending remote AI update.
+ * CanvasPanelBanners — the three stacked notices under the header: read-only history, a 409 save conflict, and a
+ * pending remote AI update.
  *
- * The conflict banner wins over the remote-update banner: once a save is
- * rejected, "load latest" is the only way forward, so showing both would offer
- * the same action twice.
+ * The conflict banner wins over the remote-update banner: once a save is rejected, "load latest" is the only way
+ * forward, so showing both would offer the same action twice.
  */
 
 import { revisionOf, type CanvasDoc } from '../canvasRecords';

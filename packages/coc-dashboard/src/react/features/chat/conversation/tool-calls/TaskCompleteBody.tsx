@@ -1,15 +1,10 @@
 /**
  * TaskCompleteBody — the expanded body of a `task_complete` tool call.
  *
- * The summary is authored by the model as chat markdown, so it goes through the
- * same pipeline an assistant message uses: `chatMarkdownToHtml` for the HTML and
- * the shared `MarkdownView` for rendering. That keeps code highlighting,
- * mermaid/svg fences, interactive tables, canvas embeds and the image lightbox
- * working here exactly as they do in a chat bubble. Workspace-scoped behavior
- * (local image URLs, canvas embeds) comes from the surrounding conversation's
- * `ChatRenderContext`, so nothing global is consulted.
- *
- * Both the card and whisper-row variants render this same component.
+ * The summary is authored by the model as chat markdown, so it goes through the same pipeline an assistant message
+ * uses: `chatMarkdownToHtml` for the HTML and the shared `MarkdownView` for rendering. Workspace-scoped behavior
+ * (local image URLs, canvas embeds) comes from the surrounding conversation's `ChatRenderContext`, so nothing global
+ * is consulted.
  */
 import React, { useMemo, useState } from 'react';
 import { MarkdownView } from '../../../../shared/MarkdownView';
@@ -102,9 +97,8 @@ export function endsWithReport(closingHtml: readonly string[], summaryHtml: stri
 }
 
 /**
- * A finished call keeps its completion divider. The summary shows under it,
- * unless the turn's own report already ends it (folded, one click opens) or
- * every block of it is already shown (nothing under the divider).
+ * A finished call keeps its completion divider. The summary shows under it, unless the turn's own report already ends
+ * it (folded, one click opens) or every block of it is already shown (nothing under the divider).
  */
 export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML, closingHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[]; closingHtml?: readonly string[] }) {
     const [open, setOpen] = useState(false);
@@ -145,9 +139,8 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML,
 const NON_FINAL_STATUSES = new Set(['running', 'pending', 'failed', 'error', 'cancelled']);
 
 /**
- * The summary to show inline for a `task_complete` call, or '' when the call
- * should keep its regular tool card (still running, failed, or empty).
- * Prefers the tool result over `args.summary`, matching the card body.
+ * The summary to show inline for a `task_complete` call, or '' when the call should keep its regular tool card (still
+ * running, failed, or empty).
  */
 export function getInlineTaskCompleteSummary(toolCall: {
     toolName?: string;
