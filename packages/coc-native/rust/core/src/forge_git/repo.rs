@@ -182,12 +182,7 @@ impl<'a> RepoGit<'a> {
                 options: command_options(options.max_buffer.unwrap_or(DEFAULT_MAX_BUFFER_BYTES)),
             },
             Route::Wsl { linux_working_directory, distro, executable, context } => {
-                let mut inner: Vec<String> = Vec::new();
-                if !options.env.is_empty() {
-                    inner.push("env".into());
-                    inner.extend(options.env.iter().map(|(k, v)| format!("{k}={v}")));
-                }
-                inner.push("git".into());
+                let mut inner: Vec<String> = vec!["git".into()];
                 inner.push("-C".into());
                 inner.push(self.execution_root());
                 inner.extend(args.iter().map(|arg| {
@@ -209,7 +204,13 @@ impl<'a> RepoGit<'a> {
                     ),
                     error_args: args.to_vec(),
                     repo_root: None,
-                    options: command_options(options.max_buffer.unwrap_or(NODE_DEFAULT_MAX_BUFFER)),
+                    options: GitCommandOptions {
+                        env: coc_base::workspace::wsl_env(
+                            &options.env,
+                            std::env::var("WSLENV").ok().as_deref(),
+                        ),
+                        ..command_options(options.max_buffer.unwrap_or(NODE_DEFAULT_MAX_BUFFER))
+                    },
                 }
             }
         }
