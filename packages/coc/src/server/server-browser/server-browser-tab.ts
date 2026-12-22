@@ -18,12 +18,26 @@ export function isLocalPage(url: string): boolean {
     return URL.canParse(url) && /^https?:$/.test(new URL(url).protocol) && browserApprovalSite(url) === null;
 }
 
+/** The pages a window's tabs may show at the top level: this machine's, plus the sites whose sign-in was shared with it. */
+export class PagePolicy {
+    readonly sites = new Set<string>();
+
+    allows(url: string): boolean {
+        return isLocalPage(url) || url.startsWith('https:') && this.sites.has(browserApprovalSite(url) ?? '');
+    }
+
+    refusal(url: string): string {
+        const shared = [...this.sites];
+        return `${shared.length ? `This window opens only ${shared.join(', ')} and pages the CoC server's machine serves` : LOCAL_PAGES_ONLY}. Blocked: ${url}`;
+    }
+}
+
 /** Whether back or forward may go there; the tab's own starting page is not somewhere to go back to. */
 function isStep(entry: { url: string } | undefined): boolean {
     return !!entry?.url && entry.url !== 'about:blank';
 }
 
-/** One page of the server's Chromium. Its top-level document is always a local page (or blank). */
+/** One page of the server's Chromium. Its top-level document is always one its window's policy allows (or blank). */
 export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport {
     readonly queue: BrowserControlQueue;
     readonly screencast: TabScreencast;
@@ -41,7 +55,7 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     /** Sessions of the page's out-of-process frames; other sessions are not this tab's. */
     private readonly frameSessions = new Set<string>();
 
-    constructor(private readonly chromium: ChromiumProcess, readonly id: string, private readonly session: string, private readonly changed: () => void = () => {}) {
+    constructor(private readonly chromium: ChromiumProcess, readonly id: string, private readonly session: string, private readonly changed: () => void = () => {}, private readonly policy = new PagePolicy()) {
         this.view = id;
         this.screencast = new TabScreencast(this);
         this.queue = new BrowserControlQueue(createCdpBrowserControl(this));
@@ -81,7 +95,8 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     /** What viewers show about the page. */
     state(): BrowserStreamTab {
         const { title, url, loading, canGoBack, canGoForward } = this;
-        return { id: this.view, title, url, loading, canGoBack, canGoForward };
+        const { sites } = this.policy;
+        return { id: this.view, title, url, loading, canGoBack, canGoForward, ...(sites.size ? { signedIn: [...sites] } : {}) };
     }
 
     size(): { width: number; height: number } { return this.viewport; }
@@ -104,7 +119,7 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     }
 
     async navigate(url: string): Promise<void> {
-        if (!isLocalPage(url)) throw new Error(`${LOCAL_PAGES_ONLY}. Blocked: ${url}`);
+        if (!this.policy.allows(url)) throw new Error(this.policy.refusal(url));
         this.blockedUrl = undefined;
         const { errorText } = await this.cdp('Page.navigate', { url }) as { errorText?: string };
         this.throwIfBlocked();
@@ -178,9 +193,9 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
         }
     }
 
-    /** Every top-level document request, redirects included, must stay on this machine. */
+    /** Every top-level document request, redirects included, must be allowed. */
     private async gate({ requestId, frameId, request }: { requestId: string; frameId: string; request: { url: string } }): Promise<void> {
-        const blocked = frameId === this.id && !isLocalPage(request.url);
+        const blocked = frameId === this.id && !this.policy.allows(request.url);
         if (blocked) this.blockedUrl = request.url;
         try {
             // Aborting keeps the current page; other failures would replace it with an error page.
@@ -202,6 +217,6 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
         const url = this.blockedUrl;
         if (!url) return;
         this.blockedUrl = undefined;
-        throw new Error(`${LOCAL_PAGES_ONLY}. Blocked: ${url}`);
+        throw new Error(this.policy.refusal(url));
     }
 }

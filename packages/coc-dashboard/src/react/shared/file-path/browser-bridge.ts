@@ -1,4 +1,4 @@
-import type { BrowserCommandRequest, BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BrowserCommandRequest, BrowserCommandResult, BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DesktopBrowserAnnotation } from './browser-annotation';
 import { getLinkHandlersConfig } from '../../hooks/useLinkHandlers';
 import { findLinkHandler } from '../../utils/link-handler';
@@ -23,6 +23,8 @@ export interface BrowserPreferences {
 export type BrowserOperationResult = { ok: true } | { ok: false; reason: string; message?: string };
 /** Cookie import also reports how many cookies it set, never their names or values. */
 export type BrowserCookieImportResult = { ok: true; count: number } | { ok: false; reason: string; message?: string };
+/** Mirrors `BrowserSignInShareResult` in coc-desktop's browser-sign-in-share.ts. */
+export type BrowserSignInShareResult = { ok: true; site: string; url: string; cookies: BrowserStreamCookie[] } | { ok: false; reason: string; message?: string };
 /** Mirrors `BrowserSiteInfo` in coc-desktop's browser-view-policy.ts. */
 export type BrowserSiteConnection = 'secure' | 'https-unverified' | 'insecure' | 'certificate-error' | 'failed' | 'loading' | 'local-file' | 'unknown';
 export interface BrowserSiteInfo {
@@ -257,6 +259,8 @@ export interface DesktopBrowserBridge {
     /** Source kinds `open` accepts; absent on desktops that only open URLs. */
     sources?: readonly string[];
     importCookies?(viewId: string | null, domain: string, cookies: string, engine?: BrowserEngine): Promise<BrowserCookieImportResult>;
+    /** Asks the user in a native dialog, then reads the shown site's cookies; absent on older desktop hosts. */
+    shareSignIn?(viewId: string, sessionKey: string, serverName: string): Promise<BrowserSignInShareResult>;
     /** Read-only facts for an owned view's committed page; absent on older desktop hosts. */
     siteInfo?(viewId: string, sessionKey: string): Promise<BrowserSiteInfoResult>;
     open(viewId: string, source: string | BrowserSource, sessionKey: string, relatedEngine?: BrowserEngine): Promise<BrowserOpenResult>;

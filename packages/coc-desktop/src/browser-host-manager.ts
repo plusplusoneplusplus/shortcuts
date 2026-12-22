@@ -6,6 +6,7 @@ import {
     type BrowserSourceKind, type BrowserViewState,
 } from './browser-view-policy';
 import { parseBrowserCookies } from './browser-cookie-import';
+import { cdpSiteCookies, shareableSite, type BrowserSignInShareResult } from './browser-sign-in-share';
 import { dispatchClickOnce, ClickOnceError, type ClickOncePolicy } from './browser-clickonce';
 import { validateHtmlPagePath, type HtmlPageBounds } from './html-page-policy';
 import type { BrowserHistoryStore } from './browser-history';
@@ -1173,6 +1174,31 @@ export class BrowserHostManager {
         this.imports.set(engine, pending);
         pending.add(operation);
         try { return await operation; } finally { pending.delete(operation); }
+    }
+
+    /**
+     * The cookies of the site a view shows, for the user's own server. `confirm` asks the user in a
+     * native dialog, so no script in the dashboard can take a sign-in on its own.
+     */
+    async shareSignIn(ownerId: number, viewId: unknown, sessionKey: unknown, confirm: (site: string) => Promise<boolean>): Promise<BrowserSignInShareResult> {
+        const entry = this.entry(ownerId, viewId);
+        if (!entry || entry.closed || entry.popout || this.disposed || entry.sourceKind !== 'url') return { ok: false, reason: 'not-found' };
+        if (!isValidBrowserSessionKey(sessionKey) || entry.sessionKey !== sessionKey) return { ok: false, reason: 'bad-session' };
+        let view: BrowserHostedView;
+        try { view = await entry.ready; } catch (error) { return this.failure(error, 'not-found'); }
+        const url = this.state(entry, view.snapshot()).committedPage?.url;
+        const site = shareableSite(url);
+        if (!url || !site) return { ok: false, reason: 'unsupported', message: 'Open the https site you are signed in to first.' };
+        if (!view.siteCookies && !view.cdp) return { ok: false, reason: 'unsupported' };
+        if (!await confirm(site)) return { ok: false, reason: 'cancelled' };
+        if (entry.closed || this.disposed) return { ok: false, reason: 'not-found' };
+        try {
+            const cookies = await (view.siteCookies ? view.siteCookies(site) : cdpSiteCookies(view.cdp!, site));
+            return cookies.length ? { ok: true, site, url, cookies } : { ok: false, reason: 'signed-out', message: `You are not signed in to ${site} here.` };
+        } catch {
+            // Engine errors can contain cookie values. Never return them to the renderer or logs.
+            return { ok: false, reason: 'failed', message: `Could not read the sign-in for ${site}. Try again.` };
+        }
     }
 
     /**

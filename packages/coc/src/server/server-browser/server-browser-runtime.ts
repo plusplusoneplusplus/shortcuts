@@ -8,6 +8,11 @@ export function serverBrowserChatKey(workspaceId: string, processId: string): st
     return JSON.stringify([workspaceId, processId]);
 }
 
+/** The chat's signed-in window of the viewers that hold `secret`. The `browser` tool only ever looks up the chat's own key. */
+export function signedInWindowKey(chatKey: string, secret: string): string {
+    return JSON.stringify([chatKey, secret]);
+}
+
 /**
  * Runs `browser` tool commands in the server's own Chromium while `useServerBrowser` holds, and
  * otherwise hands them to the desktop relay. No desktop window has to be open for the former.

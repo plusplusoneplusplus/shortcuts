@@ -5,6 +5,7 @@ import type { BrowserApplicationRequest } from './browser-clickonce';
 import type { BrowserAnnotationRect } from './browser-annotation-dom';
 import type { BrowserAnnotationPageSnapshot } from './browser-annotation-snapshot';
 import type { BrowserCdpEventListener, BrowserControl } from '@plusplusoneplusplus/coc/browser-control';
+import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 export type { BrowserCdpEventListener } from '@plusplusoneplusplus/coc/browser-control';
 
 export interface BrowserAnnotationImage {
@@ -97,6 +98,8 @@ export interface BrowserHostedView {
     readonly partition?: string;
     adopt?(guestId: number): void | Promise<void>;
     importCookies?(cookies: BrowserImportCookie[]): Promise<void>;
+    /** Engines without CDP: a site's cookies with their values, only after the user agreed to share them. */
+    siteCookies?(site: string): Promise<BrowserStreamCookie[]>;
     /** URL views only. Counts cookies for `committedUrl` when given; never returns names or values. */
     siteFacts?(committedUrl?: string): Promise<BrowserSiteFacts>;
     snapshot(): BrowserViewState;

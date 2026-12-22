@@ -1529,6 +1529,26 @@
       "hasDefault": true
     },
     {
+      "key": "browserControl.shareSignInEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserShareSignInEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.serverBrowserEnabled",
+        "group": "browserAutomation",
+        "hint": "Accept a site's sign-in that you share from the desktop app's browser. It opens in a separate window that the agent's browser tool cannot use, and is kept only in memory until you stop sharing, for 8 hours at most. Commands on this server run as the same user, so share only with a server you trust.",
+        "label": "Accept shared sign-ins",
+        "order": 20,
+        "tab": "browser",
+        "testId": "toggle-browser-share-sign-in-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "teamsIc3OwnCommands.workspaceId",
       "default": "",
       "runtime": "live",
@@ -2311,7 +2331,7 @@
         "group": "browserAutomation",
         "hint": "Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count.",
         "label": "Sensitive input for ask_user",
-        "order": 20,
+        "order": 21,
         "tab": "browser",
         "testId": "toggle-sensitive-input-enabled"
       },

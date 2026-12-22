@@ -104,6 +104,7 @@ const BROWSER_PREFERENCES_SET_CHANNEL = 'coc-desktop:browser-preferences-set';
 const BROWSER_PAGE_ZOOM_SET_CHANNEL = 'coc-desktop:browser-page-zoom-set';
 const BROWSER_CLICKONCE_SET_CHANNEL = 'coc-desktop:browser-clickonce-set';
 const BROWSER_PREFERENCES_CHANGED_CHANNEL = 'coc-desktop:browser-preferences-changed';
+const BROWSER_SHARE_SIGN_IN_CHANNEL = 'coc-desktop:browser-share-sign-in';
 const BROWSER_IMPORT_COOKIES_CHANNEL = 'coc-desktop:browser-import-cookies';
 const BROWSER_SITE_INFO_CHANNEL = 'coc-desktop:browser-site-info';
 const BROWSER_CLEAR_DATA_CHANNEL = 'coc-desktop:browser-clear-data';
@@ -373,6 +374,8 @@ const browser = {
     sources: BROWSER_SOURCE_KINDS,
     importCookies: (viewId: string | null, domain: string, cookies: string, engine?: BrowserEngine): Promise<BrowserCookieImportResult> =>
         ipcRenderer.invoke(BROWSER_IMPORT_COOKIES_CHANNEL, viewId, domain, cookies, engine),
+    shareSignIn: (viewId: string, sessionKey: string, serverName: string): Promise<unknown> =>
+        ipcRenderer.invoke(BROWSER_SHARE_SIGN_IN_CHANNEL, viewId, sessionKey, serverName),
     siteInfo: (viewId: string, sessionKey: string): Promise<BrowserSiteInfoResult> =>
         ipcRenderer.invoke(BROWSER_SITE_INFO_CHANNEL, viewId, sessionKey),
     open: (viewId: string, source: BrowserSource | string, sessionKey: string, relatedEngine?: BrowserEngine): Promise<BrowserOpenResult> =>

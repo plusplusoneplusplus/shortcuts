@@ -1672,6 +1672,7 @@ describe('AdminPanel', () => {
                 'browserControl.demoRecordingEnabled': false,
                 'browserControl.annotationEnabled': true,
                 'browserControl.serverBrowserEnabled': false,
+                'browserControl.shareSignInEnabled': false,
                 'features.chatScopedBrowserTabs': false,
                 'features.browserFavorites': true,
                 'features.browserSearchEngine': 'off',

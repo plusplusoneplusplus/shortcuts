@@ -67,6 +67,8 @@ export interface UnifiedBrowserTabProps {
     resolveCocPage: (address: CocAddress) => CocPage | string;
     /** Takes a typed address that opens somewhere other than this tab's own page; true when it did. */
     openElsewhere?: (url: string) => boolean;
+    /** Shares the shown site's sign-in with the chat's server; absent when that server does not accept it. Rejects with the reason. */
+    shareSignIn?: () => Promise<void>;
     /** Live sessions of this tab's `coc://terminal` page; empty when it shows another page. */
     onTerminalSessionsChange?: (tabId: string, sessions: readonly TerminalSessionSummary[]) => void;
     /**
@@ -115,7 +117,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, openElsewhere, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, openElsewhere, shareSignIn, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -496,6 +498,10 @@ export function UnifiedBrowserTab({
                 canOpenExternal={Boolean(currentUrl)}
                 onOpenExternal={openExternal}
                 onImportCookies={bridge?.importCookies ? () => setCookieDialogOpen(true) : undefined}
+                onShareSignIn={shareSignIn && !cocPage && opened && currentUrl?.startsWith('https:') ? () => {
+                    setNotice(null);
+                    shareSignIn().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)));
+                } : undefined}
                 onDownloads={() => setDownloadsScope(historyKey)}
                 onHistory={bridge?.history && onOpenHistoryUrl ? () => setHistoryScope(historyKey) : undefined}
             />

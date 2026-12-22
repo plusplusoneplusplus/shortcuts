@@ -1,6 +1,8 @@
 import { ChromiumProcess } from './chromium-process';
 import { findChromium } from './chromium-executable';
-import { ServerBrowserTab } from './server-browser-tab';
+import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
+import { PagePolicy, ServerBrowserTab } from './server-browser-tab';
 
 export const MAX_TABS_PER_CHAT = 10;
 const IDLE_STOP_MS = 15 * 60_000;
@@ -9,6 +11,7 @@ interface Chat {
     key: string;
     /** Chromium's isolated cookie and storage context for the chat. */
     context: string;
+    policy: PagePolicy;
     tabs: Map<string, ServerBrowserTab>;
 }
 
@@ -16,6 +19,15 @@ export interface ServerBrowserOptions {
     executable?: () => string;
     args?: readonly string[];
     idleStopMs?: number;
+}
+
+/** Without a `domain`, Chromium keeps a cookie to the exact host, as `__Host-` cookies require. */
+function cookieParam({ name, value, domain, path, secure, httpOnly, sameSite, expires }: BrowserStreamCookie) {
+    return {
+        name, value, path, secure, httpOnly, sameSite, expires,
+        url: `https://${domain.replace(/^\./, '')}${path}`,
+        ...(domain.startsWith('.') ? { domain } : {}),
+    };
 }
 
 /**
@@ -65,6 +77,24 @@ export class ServerBrowser {
         if (!tab) throw new Error('Browser tab closed while opening');
         if (view) tab.view = view;
         return tab;
+    }
+
+    /** Opens `url` in the window `chatKey` with these cookies of its site, and lets that window's tabs visit the site. */
+    async openSignedIn(chatKey: string, url: string, cookies: readonly BrowserStreamCookie[]): Promise<void> {
+        const site = URL.canParse(url) && url.startsWith('https:') ? browserApprovalSite(url) : null;
+        if (!site) throw new Error('Only an https site can share its sign-in');
+        const own = cookies.filter(({ domain }) => browserApprovalSite(`https://${domain.replace(/^\./, '')}/`) === site);
+        if (!own.length) throw new Error(`There is no sign-in for ${site} to share`);
+        this.touch();
+        const process = await (this.process ?? this.start());
+        const chat = await this.chat(process, chatKey);
+        // One at a time, since one cookie that Chromium refuses fails its whole batch.
+        const stored = await Promise.allSettled(own.map(cookie => process.send('Storage.setCookies', { cookies: [cookieParam(cookie)], browserContextId: chat.context })));
+        // Chromium's own errors could quote a cookie.
+        if (!stored.some(({ status }) => status === 'fulfilled')) throw new Error(`The browser did not accept the sign-in for ${site}`);
+        chat.policy.sites.add(site);
+        const tab = await this.openTab(chatKey);
+        await tab.navigate(url);
     }
 
     async closeTab(id: string): Promise<void> {
@@ -117,7 +147,7 @@ export class ServerBrowser {
             chat = (async () => {
                 const { browserContextId } = await process.send('Target.createBrowserContext', { disposeOnDetach: true }) as { browserContextId: string };
                 await process.send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId });
-                const created: Chat = { key, context: browserContextId, tabs: new Map() };
+                const created: Chat = { key, context: browserContextId, policy: new PagePolicy(), tabs: new Map() };
                 this.contexts.set(browserContextId, created);
                 return created;
             })();
@@ -144,7 +174,7 @@ export class ServerBrowser {
     private attach(info: { targetId: string; browserContextId?: string }, sessionId: string): void {
         const chat = info.browserContextId ? this.contexts.get(info.browserContextId) : undefined;
         if (!chat || chat.tabs.size >= MAX_TABS_PER_CHAT) { void this.closeTab(info.targetId).catch(() => {}); return; }
-        const tab = new ServerBrowserTab(this.chromium!, info.targetId, sessionId, () => this.notify(chat.key));
+        const tab = new ServerBrowserTab(this.chromium!, info.targetId, sessionId, () => this.notify(chat.key), chat.policy);
         chat.tabs.set(tab.id, tab);
         const ready = tab.start().then(() => tab);
         this.starting.set(tab.id, ready);

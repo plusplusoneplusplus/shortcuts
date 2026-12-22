@@ -4,10 +4,11 @@
  * A panel view is bound to the chat whose browser it shows, so it stays on that chat while the main pane moves on.
  */
 
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamCookie, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
+import { getRemoteServers } from '../../../utils/serverRegistry';
 import { isLoopbackUrl } from './unifiedBrowserTabs';
 
 export interface ServerBrowserChat {
@@ -34,11 +35,20 @@ export interface ServerBrowserWatch {
 }
 
 const MAX_RETRY_MS = 15_000;
+/** The server may first have to start its browser. */
+const SHARE_MS = 60_000;
+
+/**
+ * The secret of each chat's signed-in window. Only this page's memory holds it, so another dashboard, or a
+ * program on the server, cannot find the window through the stream.
+ */
+const signInKeys = new Map<string, string>();
 
 export class ServerBrowserConnection {
     private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null };
     private readonly listeners = new Set<() => void>();
     private readonly errorListeners = new Set<(tab: string, message: string) => void>();
+    private readonly sharedListeners = new Set<(tab: string) => void>();
     private socket?: WebSocket;
     private retry?: ReturnType<typeof setTimeout>;
     private retryMs = 1000;
@@ -66,6 +76,41 @@ export class ServerBrowserConnection {
     /** Sends one message; dropped while disconnected, since late input would surprise. */
     send(message: BrowserStreamClientMessage): void {
         if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    }
+
+    /** Opens `url` signed in with `cookies`, in a window only this dashboard sees. `viewId` names the request. */
+    share(viewId: string, url: string, cookies: BrowserStreamCookie[]): Promise<void> {
+        const key = chatKey(this.chat);
+        const secret = signInKeys.get(key) ?? crypto.randomUUID();
+        signInKeys.set(key, secret);
+        return new Promise((resolve, reject) => {
+            let waiting = true;
+            const settle = (act: () => void) => {
+                waiting = false;
+                clearTimeout(timer);
+                stopErrors();
+                this.sharedListeners.delete(onShared);
+                act();
+            };
+            const onShared = (tab: string) => { if (tab === viewId) settle(resolve); };
+            const stopErrors = this.onError((tab, message) => { if (tab === viewId) settle(() => reject(new Error(message))); });
+            const timer = setTimeout(() => settle(() => reject(new Error('The server did not answer. Try again.'))), SHARE_MS);
+            this.sharedListeners.add(onShared);
+            void this.connected().then(() => waiting && this.send({ type: 'share', key: secret, tab: viewId, url, cookies }));
+        });
+    }
+
+    /** Closes the chat's signed-in window and forgets its sign-ins. */
+    stopSharing(): void {
+        signInKeys.delete(chatKey(this.chat));
+        this.send({ type: 'stopSharing' });
+    }
+
+    private connected(): Promise<void> {
+        if (this.snapshot.connected) return Promise.resolve();
+        return new Promise(resolve => {
+            const stop = this.subscribe(() => { if (this.snapshot.connected) { stop(); resolve(); } });
+        });
     }
 
     /** Streams one page, replacing the last; a reconnect resumes it. Returns the stop. */
@@ -104,7 +149,11 @@ export class ServerBrowserConnection {
         const query = new URLSearchParams({ workspaceId: this.chat.workspaceId, processId: this.chat.processId });
         const socket = this.socket = new WebSocket(cloneWsUrl(`${getWsPath()}/browser?${query}`, route.kind === 'remote' ? route.baseUrl : undefined));
         socket.binaryType = 'arraybuffer';
-        socket.onopen = () => { if (this.watching) this.sendWatch(); };
+        socket.onopen = () => {
+            const key = signInKeys.get(chatKey(this.chat));
+            if (key) this.send({ type: 'resume', key });
+            if (this.watching) this.sendWatch();
+        };
         socket.onmessage = event => {
             if (this.socket !== socket) return;
             if (event.data instanceof ArrayBuffer) { void this.drawFrame(event.data); return; }
@@ -112,7 +161,8 @@ export class ServerBrowserConnection {
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
                 this.update({ connected: true, off: false, tabs: message.tabs });
-            } else for (const listener of this.errorListeners) listener(message.tab, message.message);
+            } else if (message.type === 'shared') for (const listener of [...this.sharedListeners]) listener(message.tab);
+            else for (const listener of [...this.errorListeners]) listener(message.tab, message.message);
         };
         socket.onclose = event => {
             if (this.socket !== socket) return;
@@ -177,7 +227,13 @@ export function closeServerBrowserPage(viewId: string): void {
 }
 
 /** The chats on screen beside each panel, newest last. `unknown` while the owning server's setting loads. */
-interface ShownChat { scope: string; chat: ServerBrowserChat; state: 'unknown' | 'on' }
+interface ShownChat {
+    scope: string;
+    chat: ServerBrowserChat;
+    state: 'unknown' | 'on';
+    /** The server accepts shared sign-ins. */
+    signIns?: boolean;
+}
 let shownChats: readonly ShownChat[] = [];
 const shownListeners = new Set<() => void>();
 
@@ -202,4 +258,25 @@ export function shownServerBrowserChat(scope: string): ShownChat | undefined {
 /** Whether a link beside the chat on screen means its server's machine. Links to this dashboard itself do not. */
 export function opensInServerBrowser(scope: string, url: string): boolean {
     return isLoopbackUrl(url) && new URL(url).origin !== window.location.origin && shownServerBrowserChat(scope)?.state === 'on';
+}
+
+/**
+ * The name of the server that a chat's shared sign-in goes to. Throws when the connection to it is not
+ * private end to end: a Dev Tunnel passes through Microsoft's relay, and plain http can be read on the way.
+ */
+export async function signInServerName(chat: ServerBrowserChat): Promise<string> {
+    const route = resolveCloneRoute(chat.routingRef);
+    if (route.kind === 'local') return "this computer's CoC server";
+    if (route.kind === 'unresolved-remote') throw new Error("The chat's server is not connected.");
+    const base = route.baseUrl.replace(/\/+$/, '');
+    const server = (await getRemoteServers()).find(({ effectiveUrl }) => effectiveUrl?.replace(/\/+$/, '') === base);
+    if (server?.kind === 'ssh' || server?.kind === 'url' && isPrivateAddress(new URL(base))) return server.label;
+    throw new Error('Sign-ins can be shared only with a server connected over SSH, Tailscale or https.');
+}
+
+function isPrivateAddress({ protocol, hostname, href }: URL): boolean {
+    const [a, b] = hostname.split('.').map(Number);
+    // Tailscale encrypts traffic to its own 100.64.0.0/10 addresses and *.ts.net names.
+    const tailscale = hostname.endsWith('.ts.net') || /^[\d.]+$/.test(hostname) && a === 100 && b >= 64 && b < 128;
+    return (protocol === 'https:' && !hostname.endsWith('.devtunnels.ms')) || isLoopbackUrl(href) || tailscale;
 }
