@@ -322,6 +322,32 @@ fn passes_thread_config_and_restarts_when_it_changes() {
 }
 
 #[test]
+fn a_new_thread_takes_its_instructions_and_ephemeral_flag() {
+    let mut fake = fake!();
+    if let Some(env) = fake.spawn.env.as_mut() {
+        env.push(("FAKE_LOG_PARAMS".into(), "1".into()));
+    }
+    let client = CodexClient::new(false);
+    let (tx, rx) = mpsc::channel();
+    let options = ThreadOptions {
+        base_instructions: Some("Only text".into()),
+        ephemeral: true,
+        ..Default::default()
+    };
+    let sink = Box::new(move |batch: Vec<TurnOutput>| {
+        for output in batch {
+            let _ = tx.send(output);
+        }
+    });
+    let id = client.run_turn(fake.spawn.clone(), None, options, r#""one""#.into(), sink);
+    assert_eq!(Run { id, rx }.finish().1, Ok(()));
+    let lines = fake.lines();
+    let start = lines.iter().find(|l| l.starts_with("thread/start")).expect("thread/start");
+    assert!(start.contains(r#""baseInstructions":"Only text""#), "{start}");
+    assert!(start.contains(r#""ephemeral":true"#), "{start}");
+}
+
+#[test]
 fn idle_close_stops_the_process_after_each_turn() {
     let fake = fake!();
     let client = CodexClient::new(true);

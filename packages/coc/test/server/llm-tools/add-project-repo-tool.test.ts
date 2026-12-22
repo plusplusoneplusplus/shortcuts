@@ -1,6 +1,6 @@
 /**
- * `add_project_repo`: posts an approval card without changing anything, and
- * what the card showed is added over the real project membership path
+ * `add_project_repo`: adds what is already registered, and for anything new
+ * posts an approval card; what the card showed is added over the real project membership path
  * (`registerRepoGroupRoutes`) with an in-memory store.
  */
 
@@ -38,7 +38,7 @@ describe('add_project_repo', () => {
 
     function call(args: unknown, projectId = project.id) {
         const tool = createAddProjectRepoTool({
-            projectId, dataDir, store, directory: createWorkspaceDirectory({ store }), processId: 'orch',
+            projectId, dataDir, store, directory: createWorkspaceDirectory({ store }), membership, processId: 'orch',
             askUser: {
                 emitQuestions: async (payloads, control) => {
                     expect(control).toBeUndefined();
@@ -81,24 +81,12 @@ describe('add_project_repo', () => {
         fs.rmSync(folders, { recursive: true, force: true });
     });
 
-    it('posts a card and adds nothing until it is allowed', async () => {
-        const result = await call({ workspaceId: 'BETA', readOnly: true, description: '  Shared API  ' });
-        expect(result).toMatchObject({ status: 'posted', batchId: cards[0].batchId, questionIds: [cards[0].questionId] });
-        expect(cards).toHaveLength(1);
-        expect(cards[0]).toMatchObject({
-            type: 'select', turnIndex: 3, batchSize: 1,
-            options: [{ value: 'allow', label: 'Allow' }, { value: 'deny', label: "Don't Allow" }],
-            approval: {
-                kind: 'project-access', projectId: project.id, projectName: 'Main', item: 'folder', name: 'beta',
-                location: path.join(dataDir, 'checkouts', 'repo-b'), machine: os.hostname(), readOnly: true, note: 'Shared API', workspaceId: 'repo-b',
-            },
+    it('adds a registered repo right away, also when nobody can answer', async () => {
+        interactive = false;
+        expect(await call({ workspaceId: 'BETA', readOnly: true, description: '  Shared API  ' })).toEqual({
+            status: 'added', added: { name: 'beta', location: path.join(dataDir, 'checkouts', 'repo-b'), readOnly: true },
         });
-        expect(cards[0].question).toContain('Add the folder beta to Main?');
-        expect(cards[0].question).toContain('(read only)');
-        expect(members()).toEqual(['repo-a']);
-        expect(events).toEqual([]);
-
-        await allow(cards[0]);
+        expect(cards).toEqual([]);
         const file = readRepoGroup(dataDir, project.id)!;
         expect(file.members).toEqual(['repo-a', 'repo-b']);
         expect(file.readOnlyMembers).toEqual(['repo-b']);
@@ -107,15 +95,41 @@ describe('add_project_repo', () => {
         expect(projectsChanged).toBe(1);
     });
 
-    it('adds a GitHub repo by URL', async () => {
-        await call({ url: 'https://github.com/acme/app', branch: 'dev' });
-        expect(cards[0].approval).toMatchObject({ item: 'github', name: 'acme/app', location: 'https://github.com/acme/app', branch: 'dev', readOnly: false });
+    it('adds a registered folder by path and a registered repo by URL right away', async () => {
+        const clone = path.join(folders, 'clone');
+        fs.mkdirSync(clone);
+        await store.registerWorkspace({ id: 'repo-c', name: 'gamma', rootPath: clone });
+        await store.registerWorkspace({ id: 'repo-d', name: 'delta', rootPath: path.join(folders, 'd'), remoteUrl: 'git@github.com:acme/delta.git' });
+        expect(await call({ path: clone })).toMatchObject({ status: 'added', added: { name: 'gamma' } });
+        expect(members()).toEqual(['repo-a', 'repo-c']);
+        expect(await call({ url: 'https://github.com/acme/delta' })).toMatchObject({ status: 'added', added: { name: 'acme/delta' } });
+        expect(readRepoGroup(dataDir, project.id)!.remoteRepos).toEqual([{ url: 'https://github.com/acme/delta' }]);
+        expect(cards).toEqual([]);
+    });
+
+    it('asks before adding a new repo by URL', async () => {
+        const result = await call({ url: 'https://github.com/acme/app', branch: 'dev', description: ' The app ' });
+        expect(result).toMatchObject({ status: 'posted', batchId: cards[0].batchId, questionIds: [cards[0].questionId] });
+        expect(cards).toHaveLength(1);
+        expect(cards[0]).toMatchObject({
+            type: 'select', turnIndex: 3, batchSize: 1,
+            options: [{ value: 'allow', label: 'Allow' }, { value: 'deny', label: "Don't Allow" }],
+            approval: {
+                kind: 'project-access', projectId: project.id, projectName: 'Main', item: 'github', name: 'acme/app',
+                location: 'https://github.com/acme/app', branch: 'dev', readOnly: false, note: 'The app',
+            },
+        });
+        expect(cards[0].question).toContain('Add the repository acme/app to Main?');
+        expect(cards[0].question).toContain('(read and write)');
         expect(cards[0].approval).not.toHaveProperty('machine');
+        expect(readRepoGroup(dataDir, project.id)!.remoteRepos ?? []).toEqual([]);
+        expect(events).toEqual([]);
+
         await allow(cards[0]);
-        expect(readRepoGroup(dataDir, project.id)!.remoteRepos).toEqual([{ url: 'https://github.com/acme/app', branch: 'dev' }]);
+        expect(readRepoGroup(dataDir, project.id)!.remoteRepos).toEqual([{ url: 'https://github.com/acme/app', branch: 'dev', note: 'The app' }]);
         expect(events).toEqual([expect.objectContaining({ workspaceId: project.id, action: 'updated' })]);
         expect(projectsChanged).toBe(1);
-        expect(await call({ url: 'git@github.com:Acme/App.git' })).toEqual({ error: 'acme/app is already in this project'.replace('acme/app', 'Acme/App') });
+        expect(await call({ url: 'git@github.com:Acme/App.git' })).toEqual({ error: 'Acme/App is already in this project' });
     });
 
     it('registers a new folder only once it is allowed', async () => {
@@ -156,9 +170,9 @@ describe('add_project_repo', () => {
         expect(cards).toHaveLength(1);
     });
 
-    it('refuses without a card when nobody can answer', async () => {
+    it('refuses something new when nobody can answer', async () => {
         interactive = false;
-        expect(await call({ workspaceId: 'repo-b' })).toEqual({ error: expect.stringContaining('nobody can answer') });
+        expect(await call({ url: 'https://github.com/acme/app' })).toEqual({ error: expect.stringContaining('nobody can answer') });
         expect(cards).toEqual([]);
         expect(members()).toEqual(['repo-a']);
     });

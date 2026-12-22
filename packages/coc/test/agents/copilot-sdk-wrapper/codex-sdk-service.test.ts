@@ -5,6 +5,9 @@
  * deterministic even when the optional `@openai/codex-sdk` peer is installed.
  */
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { CodexSDKService, registerCodexSDKService } from '../../../src/agents';
 import {
@@ -538,6 +541,34 @@ describe('CodexSDKService — SDK mocked', () => {
         expect(result.success).toBe(true);
         expect(typeof result.text).toBe('string');
         expect(result.text.length).toBeGreaterThan(0);
+    });
+
+    it('transform starts an unsaved, tool-less thread and turns off the configured MCP servers', async () => {
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'));
+        fs.writeFileSync(path.join(home, 'config.toml'),
+            '[mcp_servers.github]\ncommand = "gh"\n[mcp_servers.github.env]\nA = "1"\n[mcp_servers."my server"]\nurl = "http://x"\n');
+        const client = { ...makeCodexSdkMock(), setThreadConfig: vi.fn(), close: vi.fn() };
+        (svc as any).codexCtor = vi.fn();
+        (svc as any).appServerClientFactory = () => client;
+        try {
+            const result = await svc.transform('title this', {
+                model: 'gpt-6-luna', reasoningEffort: 'low', cwd: '/some/repo', environmentVariables: { CODEX_HOME: home },
+            });
+            expect(result.success).toBe(true);
+        } finally {
+            fs.rmSync(home, { recursive: true, force: true });
+        }
+
+        expect(client.startThread).toHaveBeenCalledWith(expect.objectContaining({
+            model: 'gpt-6-luna', modelReasoningEffort: 'low', sandboxMode: 'read-only', approvalPolicy: 'never',
+            ephemeral: true, baseInstructions: expect.any(String), workingDirectory: os.tmpdir(),
+        }));
+        expect(client.setThreadConfig).toHaveBeenCalledWith(expect.objectContaining({
+            web_search: 'disabled',
+            features: expect.objectContaining({ shell_tool: false, apps: false }),
+            mcp_servers: { github: { enabled: false }, 'my server': { enabled: false } },
+        }));
+        expect(client.close).toHaveBeenCalled();
     });
 
     it('forkSession returns a resumable session ID', async () => {

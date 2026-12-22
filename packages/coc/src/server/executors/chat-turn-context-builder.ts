@@ -475,6 +475,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             store: input.store,
             directory: input.sendToConversationRuntime.workspaceDirectory ?? createWorkspaceDirectory({ store: input.store }),
             dataDir: input.dataDir,
+            membership: input.sendToConversationRuntime.projectMembership,
             ...(input.processId ? { processId: input.processId } : {}),
             ...(input.askUser ? { askUser: input.askUser.deps } : {}),
         }));
