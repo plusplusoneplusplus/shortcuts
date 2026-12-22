@@ -496,6 +496,17 @@ export declare class NativeCodexExecTurn {
   finish(): Array<CodexExecOutput>
 }
 
+/** Deadline bookkeeping for one health wait. */
+export declare class NativeConnectorHealthWait {
+  constructor(label: string, timeoutMs: number, requestTimeoutMs: number, now: number)
+  /** The next request's time budget; absent once the deadline has passed. */
+  nextAttempt(now: number): number | null
+  recordError(message: string): void
+  shouldPollAgain(now: number): boolean
+  timeoutMessage(): string
+  cancelledMessage(): string
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeCopilotCli {
   /**
@@ -617,6 +628,29 @@ export declare class NativeDatabaseHandle {
   listRecentProcesses(filter?: NativeRecentProcessFilter | undefined | null): Promise<Array<Record<string, number | string | Buffer | null>>>
   listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
+}
+
+export declare class NativeDevTunnelConnectorCore {
+  constructor()
+  /** Creates an idle entry for an unknown id; throws once disposed. */
+  state(tunnelId: string): DevTunnelConnectionState
+  peekState(tunnelId: string): DevTunnelConnectionState | null
+  states(): Array<DevTunnelConnectionState>
+  connect(tunnelId: string, hasPending: boolean): DevTunnelStep
+  disconnect(tunnelId: string, now: number): DevTunnelOutcome
+  dispose(now: number): Array<ConnectorEffect>
+  beginAttempt(tunnelId: string, now: number): void
+  portList(tunnelId: string, generation: number, stdout: string, stderr: string): DevTunnelPortList
+  spawnFailed(tunnelId: string, token: number): void
+  child(tunnelId: string): number | null
+  childOutput(tunnelId: string, token: number, chunk: string, hostPort: number): void
+  forward(tunnelId: string, token?: number | undefined | null): DevTunnelForward
+  isCurrent(tunnelId: string, generation: number): boolean
+  attemptSucceeded(tunnelId: string, generation: number, localPort: number, publicUrl: string | undefined | null, now: number): DevTunnelOutcome
+  attemptFailed(tunnelId: string, generation: number, failure: DevTunnelFailure, now: number): DevTunnelOutcome
+  renewalDue(tunnelId: string, token: number, generation: number): boolean
+  childExit(tunnelId: string, token: number, code: number | undefined | null, signal: string | undefined | null, now: number): Array<ConnectorEffect>
+  childError(tunnelId: string, token: number, message: string, now: number): Array<ConnectorEffect>
 }
 
 /** A running `devtunnel host` child. */
@@ -788,6 +822,27 @@ export declare class NativeQueueStoreHandle {
   /** `gate` is JSON; `null` clears it. */
   setRepoGateState(repoId: string, gate?: string | undefined | null): void
   removeQueueRepoState(repoId: string): number
+}
+
+export declare class NativeSshConnectorCore {
+  constructor(options: SshConnectorCoreOptions)
+  state(serverId: string): SshConnectionState | null
+  states(): Array<SshConnectionState>
+  configuredState(server: SshServerRef): SshConnectionState
+  /** Throws the disposed error text. */
+  connect(server: SshServerRef, hasPending: boolean, now: number): SshStep
+  reconnect(server: SshServerRef, now: number): SshStep
+  disconnect(serverId: string, now: number): SshOutcome
+  dispose(now: number): Array<ConnectorEffect>
+  beginAttempt(serverId: string, background: boolean, now: number): SshAttempt
+  spawnFailed(serverId: string, token: number): void
+  childStderr(serverId: string, token: number, chunk: string): void
+  childExit(serverId: string, token: number, code: number | undefined | null, signal: string | undefined | null, now: number): Array<ConnectorEffect>
+  childError(serverId: string, token: number, message: string, code: string | undefined | null, now: number): Array<ConnectorEffect>
+  attemptSucceeded(serverId: string, generation: number, now: number): SshOutcome
+  attemptFailed(serverId: string, generation: number, message: string, permanent: boolean, now: number): SshOutcome
+  scheduleRetry(serverId: string, random: number, now: number): Array<ConnectorEffect>
+  retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
 export declare class NativeStatementHandle {
@@ -2805,19 +2860,6 @@ export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: 
 
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
-
-export declare function forgeConnectorsClassifyCommandError(code: string | undefined | null, message: string, stdout: string, stderr: string): string
-
-export declare function forgeConnectorsFormatDelay(ms: number): string
-
-export declare function forgeConnectorsIsPermanentSshError(text: string): boolean
-
-export declare function forgeConnectorsLastStderrLine(text: string): string | null
-
-export declare function forgeConnectorsParseForwardedPort(output: string, hostPort: number): number | null
-
-/** `{"port":n,"publicUrl":s?}` or `{"error":code,"message":text}`. */
-export declare function forgeConnectorsParseHttpPortInfo(output: string): string
 
 /** JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines). */
 export declare function forgeExtractJson(response: string): string | null
@@ -6454,6 +6496,24 @@ export interface CompactResult {
   contextUsage?: Partial<TokenUsage>
 }
 
+/** An I/O step for the Node shell, applied in order. */
+export interface ConnectorEffect {
+  /** `setTimer`, `clearTimer`, `kill`, `abort`, `log` or `retry`. */
+  kind: string
+  /** Timer or child token. */
+  token?: number
+  /** Generation a timer belongs to. */
+  generation?: number
+  delayMs?: number
+  /** `debug`, `info` or `warn` for `log`. */
+  level?: string
+  message?: string
+  /** For `abort`: the failure is permanent (no retry until reconnect). */
+  permanent?: boolean
+  /** Server or tunnel id the effect belongs to. */
+  id?: string
+}
+
 /** The command and resource limits the workspace execution adapter needs. */
 export interface ContentCandidateCommand {
   args: Array<string>
@@ -6520,6 +6580,34 @@ export interface DetectedPullRequest {
   autoMergeNotice?: AutoMergeNotice
 }
 
+export interface DevTunnelConnectionState {
+  tunnelId: string
+  port?: number
+  effectiveUrl?: string
+  publicUrl?: string
+  status: string
+  lastError?: string
+  startedAt?: number
+  lastChecked?: number
+}
+
+/** Why an attempt failed, as the shell saw it. */
+export interface DevTunnelFailure {
+  /** A `devtunnel port list` parse error, shown as is. */
+  portListError?: string
+  /** `error.code` when it is a string. */
+  code?: string
+  message: string
+  stdout: string
+  stderr: string
+}
+
+/** Whether to keep waiting for `devtunnel connect` to print its forwarded port. */
+export interface DevTunnelForward {
+  waiting: boolean
+  port?: number
+}
+
 export interface DevTunnelHostEffect {
   kind: string
   generation: number
@@ -6570,6 +6658,33 @@ export interface DevTunnelHostTransition {
   generation: number
   state: DevTunnelHostState
   effects: Array<DevTunnelHostEffect>
+}
+
+export interface DevTunnelOutcome {
+  /** False when disconnect, reconnect or dispose replaced the attempt. */
+  current: boolean
+  state?: DevTunnelConnectionState
+  effects: Array<ConnectorEffect>
+}
+
+/** The parsed `devtunnel port list` result, and the child to spawn when none runs. */
+export interface DevTunnelPortList {
+  /** False when the attempt was cancelled. */
+  current: boolean
+  /** The parse error shown as is; absent on success. */
+  error?: string
+  port?: number
+  publicUrl?: string
+  child?: number
+  command: string
+  args: Array<string>
+}
+
+export interface DevTunnelStep {
+  /** `join`, `ready` or `start`. */
+  action: string
+  state?: DevTunnelConnectionState
+  generation: number
 }
 
 export interface EmphasisSpan {
@@ -7094,6 +7209,57 @@ export interface SdkAvailabilityResult {
   sdkPath?: string
   /** Error message if not available */
   error?: string
+}
+
+/** Start of an attempt: spawn `ssh` with `child` as its token when set. */
+export interface SshAttempt {
+  effectiveUrl: string
+  child?: number
+  command: string
+  args: Array<string>
+}
+
+export interface SshConnectionState {
+  serverId: string
+  host: string
+  localPort: number
+  effectiveUrl?: string
+  status: string
+  lastError?: string
+  startedAt?: number
+  lastChecked?: number
+  /** Failed attempts in a row since the last success, manual connect or reconnect. */
+  consecutiveFailures?: number
+  /** When the next automatic retry runs (ms since epoch). */
+  nextRetryAt?: number
+}
+
+export interface SshConnectorCoreOptions {
+  initialReconnectBackoffMs?: number
+  maxReconnectBackoffMs?: number
+  reconnectJitterRatio?: number
+}
+
+export interface SshOutcome {
+  /** False when disconnect, reconnect or dispose replaced the attempt. */
+  current: boolean
+  state?: SshConnectionState
+  effects: Array<ConnectorEffect>
+}
+
+export interface SshServerRef {
+  id: string
+  host: string
+  localPort: number
+}
+
+/** What `connect`/`reconnect` asks the shell to do. */
+export interface SshStep {
+  /** `join` the attempt in progress, return the `ready` state, or `start` an attempt. */
+  action: string
+  state?: SshConnectionState
+  generation: number
+  effects: Array<ConnectorEffect>
 }
 
 /**
