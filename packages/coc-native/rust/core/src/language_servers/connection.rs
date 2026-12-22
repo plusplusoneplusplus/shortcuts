@@ -555,10 +555,12 @@ fn run_timers(shared: &Shared, connection: &jsonrpc_stdio::Connection<Lsp>) {
                 })
                 .collect();
             drop(state);
-            shared.emit(events);
+            // Cancel first: the host may send its next request as soon as it
+            // hears of the timeout, and the server must see the cancel before it.
             for id in expired {
                 send_cancel(connection, id);
             }
+            shared.emit(events);
             state = lock(&shared.state);
             continue;
         }
