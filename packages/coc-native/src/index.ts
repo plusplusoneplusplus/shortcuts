@@ -563,6 +563,7 @@ export type {
     NativeQueueStateAddon,
     NativeQueueStateReservation,
     NativeQueueStateSnapshot,
+    NativeQueueStats,
     NativeRepoGate,
     NativeRepoGateUpdate,
 } from './queue-state';

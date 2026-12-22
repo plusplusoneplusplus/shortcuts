@@ -18,7 +18,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ## What Rust owns
 
 - **Storage:** the process database, its schema and migrations, search and queue state.
-- **Task queue:** scheduling state, order and history (`queue_state`), the queue executor's concurrency slots and cancel marks and the repository registry's keys (`forge_queue`). forge keeps the task objects, the dispatch loop and the events. `rust/core/tests/fixtures/forge_queue_runtime/golden.json` pins the executor and registry, replayed end to end by forge's `queue-runtime-parity.test.ts`.
+- **Task queue:** scheduling state, order and history (`queue_state`), a task's moves between them with their bookkeeping, cancel relinking, admission rollback and the stats (`queue_state::tasks`), the queue executor's concurrency slots and cancel marks and the repository registry's keys (`forge_queue`). forge keeps the task objects (callers mutate running tasks by reference), the dispatch loop and the events. `rust/core/tests/fixtures/forge_queue_runtime/golden.json` pins the executor and registry, replayed end to end by forge's `queue-runtime-parity.test.ts`; `queue_taskstore/golden.json` pins the task bookkeeping, replayed end to end by forge's `task-queue-taskstore-parity.test.ts`.
 - **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
