@@ -23,6 +23,7 @@ import {
     napiCli,
     nativeBinaryName as scriptBinaryName,
     renderBindings,
+    runBuildNative,
 } from '../scripts/build-native.mjs';
 import { nativeBinaryName, nativeTriple } from '../src/loader';
 
@@ -259,6 +260,24 @@ describe('driving @napi-rs/cli', () => {
     });
 });
 
+describe('build:native entry', () => {
+    it('regenerates the tracked sources after an in-place build', () => {
+        const build = vi.fn();
+        const generate = vi.fn();
+        runBuildNative({ env: {}, build, generators: [generate] });
+        expect(build).toHaveBeenCalled();
+        expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the tracked sources alone in a staged build', () => {
+        const build = vi.fn();
+        const generate = vi.fn();
+        runBuildNative({ env: { COC_NATIVE_STAGE_DIR: '/tmp/stage' }, build, generators: [generate] });
+        expect(build).toHaveBeenCalled();
+        expect(generate).not.toHaveBeenCalled();
+    });
+});
+
 describe('native build execution', () => {
     let root: string;
     afterEach(() => {
@@ -271,9 +290,12 @@ describe('native build execution', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'native-build-test-'));
         fs.mkdirSync(path.join(root, 'src'));
         const generated = fs.readFileSync(path.join(PACKAGE_ROOT, BINDINGS_FILE), 'utf-8');
+        // Like the real CLI, write the binary and the --dts file into --output-dir.
         const run = vi.fn((_command: string, args: string[]) => {
-            fs.writeFileSync(path.join(root, scriptBinaryName()), 'synthetic addon');
-            fs.writeFileSync(path.join(root, args[args.indexOf('--dts') + 1]), generated);
+            const out = path.resolve(root, args[args.indexOf('--output-dir') + 1]);
+            fs.mkdirSync(out, { recursive: true });
+            fs.writeFileSync(path.join(out, scriptBinaryName()), 'synthetic addon');
+            fs.writeFileSync(path.join(out, args[args.indexOf('--dts') + 1]), generated);
         });
         const options = {
             packageRoot: root, run, logger: { log: vi.fn() },
@@ -303,6 +325,29 @@ describe('native build execution', () => {
         expect(options.buildWebView2).toHaveBeenCalledTimes(2);
         expect(options.buildWkWebView).toHaveBeenCalledTimes(2);
         expect(fs.readdirSync(root).filter(name => name.startsWith('.napi-dts-'))).toEqual([]);
+    });
+
+    it('builds into the stage without touching the package root or the committed bindings', () => {
+        const { options } = fixture();
+        const stage = path.join(root, '.native-stage');
+        vi.stubEnv('COC_NATIVE_STAGE_DIR', stage);
+        buildNative(options);
+        expect(fs.readdirSync(stage)).toEqual([scriptBinaryName()]);
+        expect(fs.readdirSync(root).sort()).toEqual(['.native-stage', 'src']);
+        expect(fs.readdirSync(path.join(root, 'src'))).toEqual([]);
+    });
+
+    it.each(['buildSymbolsLsp', 'buildCocServer'] as const)('names the %s step when it fails late', step => {
+        const { options } = fixture();
+        options[step] = vi.fn(() => { throw new Error('cargo exploded'); });
+        expect(() => buildNative(options)).toThrow(/native build step "(symbols-lsp|coc-server)" failed: cargo exploded/);
+    });
+
+    it('builds in place and leaves only the binary and bindings', () => {
+        const { options } = fixture();
+        buildNative(options);
+        expect(fs.readdirSync(root).sort()).toEqual([scriptBinaryName(), 'src']);
+        expect(fs.readdirSync(path.join(root, 'src'))).toEqual(['native-bindings.ts']);
     });
 
     it('builds the language server and WebView2 helper for the host triple napi targets', () => {
@@ -472,7 +517,7 @@ describe('native build execution', () => {
             fs.writeFileSync(path.join(root, args[args.indexOf('--dts') + 1]), 'partial output');
             throw failure;
         });
-        expect(() => buildNative(options)).toThrow(failure);
+        expect(() => buildNative(options)).toThrow('synthetic compiler failure');
         expect(fs.existsSync(path.join(root, BINDINGS_FILE))).toBe(false);
         expect(fs.readdirSync(root)).toEqual(['src']);
     });
