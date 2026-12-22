@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createUpdateDialogs } from '../src/update-ui';
 import { UpdateCoordinator } from '../src/update-coordinator';
 import { confirmUpdateRestart } from '../src/update-restart';
-import { DOWNLOAD_INSTALLER_LABEL, formatUpdatePrompt, pickDownloadUrl, type ReleaseInfo } from '../src/update-check';
+import { formatUpdatePrompt, pickDownloadUrl, type ReleaseInfo } from '../src/update-check';
 
 const release: ReleaseInfo = {
     tag: 'v3.5.3', version: '3.5.3', htmlUrl: 'https://example.com/release',
@@ -15,7 +15,7 @@ describe('native update dialogs', () => {
         expect(await createUpdateDialogs(show, vi.fn()).promptRestart(release)).toBe(response === 0);
         expect(show).toHaveBeenCalledWith(expect.objectContaining({
             message: 'CoC 3.5.3 is ready to install.',
-            buttons: ['Restart to update', 'Later', DOWNLOAD_INSTALLER_LABEL], cancelId: 1,
+            buttons: ['Restart to update', 'Later', 'Download installer in browser'], cancelId: 1,
         }));
     });
 
@@ -34,7 +34,7 @@ describe('native update dialogs', () => {
         expect(await createUpdateDialogs(show, vi.fn()).promptError('Checksum mismatch\nDetails')).toBe(response === 0);
         expect(show).toHaveBeenCalledWith(expect.objectContaining({
             type: 'error', detail: 'Checksum mismatch\nDetails',
-            buttons: [DOWNLOAD_INSTALLER_LABEL, 'Later'], cancelId: 1,
+            buttons: ['Download installer in browser', 'Later'], cancelId: 1,
         }));
     });
 
@@ -84,7 +84,7 @@ describe('native update dialogs', () => {
             'CoC.Setup.3.5.3-arm64.exe', 'CoC.Setup.3.5.3.exe',
         ].map(name => ({ name, url: `https://example.com/${name}` }));
         const prompt = formatUpdatePrompt({ ...release, assets }, '3.5.2', platform, arch);
-        const show = vi.fn(async () => ({ response: prompt.buttons.indexOf(DOWNLOAD_INSTALLER_LABEL) }));
+        const show = vi.fn(async () => ({ response: prompt.buttons.indexOf('Download installer in browser') }));
         const openBrowser = vi.fn(async () => {});
         const actions = {
             startUpdate: vi.fn(async () => { throw new Error('Automatic updater unavailable'); }),
@@ -163,7 +163,7 @@ describe('native update dialogs', () => {
         expect(openBrowser).toHaveBeenCalledExactlyOnceWith(release.htmlUrl);
         expect(quit).not.toHaveBeenCalled();
         expect(show).toHaveBeenCalledWith(expect.objectContaining({
-            title: 'Update Failed', buttons: [DOWNLOAD_INSTALLER_LABEL, 'Later'],
+            title: 'Update Failed', buttons: ['Download installer in browser', 'Later'],
         }));
     });
 

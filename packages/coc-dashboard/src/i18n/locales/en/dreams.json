@@ -123,5 +123,6 @@
     "failedToApprove": "Failed to approve dream card",
     "failedToDismiss": "Failed to dismiss dream card",
     "failedToSupersede": "Failed to supersede dream card",
-    "failedToConvert": "Failed to convert dream card"
+    "failedToConvert": "Failed to convert dream card",
+    "unknownLower": "unknown"
 }

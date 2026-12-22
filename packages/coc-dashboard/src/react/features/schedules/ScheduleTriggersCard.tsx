@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
 import { copyToClipboard, formatRelativeTime } from '../../utils/format';
 import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
-import { describeScheduleTimer, type Schedule } from './scheduleTypes';
+import { describeEventTrigger, describeScheduleTimer, type Schedule } from './scheduleTypes';
 import { RepoEventTriggerEditor } from './RepoEventTriggerEditor';
 import { schedulesApi } from '../../api/automations';
 import { tr } from '../../../i18n';
@@ -162,7 +162,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                             className="text-[11px] px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] leading-4"
                                             data-testid={`event-chip-${i}`}
                                         >
-                                            {describeRepoEventTrigger(t)}
+                                            {describeEventTrigger(t)}
                                         </span>
                                     ))}
                                     <button type="button" className={`${linkClass} ml-1`} onClick={() => setEditingEvents(true)} data-testid="edit-events-btn">

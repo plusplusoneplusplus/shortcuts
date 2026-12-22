@@ -26,17 +26,17 @@ import {
 
 describe('formatFindCount', () => {
     it('renders active/total for a normal match', () => {
-        expect(formatFindCount(3, 12)).toBe('3/12');
-        expect(formatFindCount(1, 1)).toBe('1/1');
+        expect(formatFindCount(3, 12, 'No results')).toBe('3/12');
+        expect(formatFindCount(1, 1, 'No results')).toBe('1/1');
     });
 
     it('reads "No results" when there are zero matches', () => {
-        expect(formatFindCount(0, 0)).toBe('No results');
+        expect(formatFindCount(0, 0, 'No results')).toBe('No results');
     });
 
     it('treats missing/negative totals as no results', () => {
-        expect(formatFindCount(0, undefined as unknown as number)).toBe('No results');
-        expect(formatFindCount(0, -1)).toBe('No results');
+        expect(formatFindCount(0, undefined as unknown as number, 'No results')).toBe('No results');
+        expect(formatFindCount(0, -1, 'No results')).toBe('No results');
     });
 });
 
