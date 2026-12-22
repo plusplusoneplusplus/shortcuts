@@ -255,14 +255,18 @@ export class SshConnector {
         this.attemptAborts.set(serverId, abort);
         const server = this.servers.get(serverId)!;
         let forwardFailed = () => false;
+        let readinessTimeoutMessage: () => string | undefined = () => undefined;
 
         try {
             let forwardConfirmed = () => false;
             if (attempt.child !== null && attempt.child !== undefined) {
-                ({ confirmed: forwardConfirmed, failed: forwardFailed } = this.spawnChild(server, attempt.child, attempt.command, attempt.args));
+                const child = this.spawnChild(server, attempt.child, attempt.command, attempt.args);
+                forwardConfirmed = child.confirmed;
+                forwardFailed = child.failed;
+                readinessTimeoutMessage = child.timeoutMessage;
             }
 
-            await this.waitForTunnel(attempt.effectiveUrl, abort.signal, forwardConfirmed, forwardFailed);
+            await this.waitForTunnel(attempt.effectiveUrl, abort.signal, forwardConfirmed, forwardFailed, readinessTimeoutMessage);
             if (this.onIdentityObserved && forwardConfirmed() && !forwardFailed()) {
                 const identity = await this.probeIdentity(attempt.effectiveUrl);
                 if (abort.signal.aborted) throw abort.signal.reason;
@@ -316,7 +320,13 @@ export class SshConnector {
     }
 
     /** Wait for health, failing early when the attempt is aborted (ssh exited). */
-    private async waitForTunnel(url: string, signal: AbortSignal, forwardConfirmed: () => boolean, forwardFailed: () => boolean): Promise<void> {
+    private async waitForTunnel(
+        url: string,
+        signal: AbortSignal,
+        forwardConfirmed: () => boolean,
+        forwardFailed: () => boolean,
+        timeoutMessage: () => string | undefined,
+    ): Promise<void> {
         if (signal.aborted) {
             throw signal.reason;
         }
@@ -345,7 +355,7 @@ export class SshConnector {
                     return forwardConfirmed() || !this.requireForwardConfirmation
                         || Date.now() - healthySince >= this.unconfirmedReadinessDelayMs;
                 },
-                    this.readinessTimeoutMs, this.readinessPollMs, 'SSH tunnel', undefined, signal),
+                    this.readinessTimeoutMs, this.readinessPollMs, 'SSH tunnel', undefined, signal, timeoutMessage),
                 aborted,
             ]);
         } finally {
@@ -356,7 +366,12 @@ export class SshConnector {
         }
     }
 
-    private spawnChild(server: SshRemoteServer, token: number, command: string, args: string[]): { confirmed: () => boolean; failed: () => boolean } {
+    private spawnChild(
+        server: SshRemoteServer,
+        token: number,
+        command: string,
+        args: string[],
+    ): { confirmed: () => boolean; failed: () => boolean; timeoutMessage: () => string | undefined } {
         const serverId = server.id;
         let child: ManagedChildProcess;
         try {
@@ -371,9 +386,17 @@ export class SshConnector {
         let stderr = '';
         let listening = false;
         let session = false;
+        let connectingDirectly = false;
+        let connected = false;
         let failed = false;
         const listenLine = new RegExp(`Local forwarding listening on (?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|::) port ${server.localPort}\\.`);
         const processLine = (line: string) => {
+            if (/^debug[123]:/.test(line)) {
+                if (/^debug[123]: Connecting to\b/.test(line)) connectingDirectly = true;
+                if (/Connection established\.|Remote protocol version\b|Authenticating to\b/.test(line)) {
+                    connected = true;
+                }
+            }
             if (listenLine.test(line)) listening = true;
             if (line.includes('Entering interactive session.')) session = true;
             if (/could not request local forwarding|address already in use|cannot listen to port/i.test(line)) failed = true;
@@ -396,7 +419,23 @@ export class SshConnector {
             const code = (error as NodeJS.ErrnoException).code;
             this.apply(this.core.childError(serverId, token, error.message, typeof code === 'string' ? code : undefined, Date.now()));
         });
-        return { confirmed: () => listening && session, failed: () => failed };
+        const confirmed = () => listening && session;
+        return {
+            confirmed,
+            failed: () => failed,
+            timeoutMessage: () => {
+                if (connected) {
+                    if (!confirmed()) {
+                        return `Connected to ${server.label}, but SSH sign-in didn't finish.`;
+                    }
+                    return `Connected to ${server.label}, but CoC isn't answering there.`;
+                }
+                if (connectingDirectly) {
+                    return `${server.label} doesn't answer over SSH. It may be off, asleep or not on the network.`;
+                }
+                return undefined;
+            },
+        };
     }
 
     private clearAdopted(serverId: string): void {
