@@ -23,18 +23,18 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { getServerLogger } from '../logging/server-logger';
 import type { LanguageServerManager, LanguageServerHandle, LanguageServerUnavailableReason } from './manager';
 import type { LanguageServerSessionState } from './session';
-import { LanguageServerRequestError } from './connection';
 import {
+    LanguageServerRequestError,
     browserDocumentUri,
     collectUris,
     externalResourceUri,
     resolveWorkspaceDocument,
     textDocumentUri,
     toBrowserUri,
-    toServerUri,
-    translateUris,
-} from './uri-mapping';
-import type { UriMappingFailure } from './uri-mapping';
+    translateUrisToBrowser,
+    translateUrisToServer,
+    type UriMappingFailure,
+} from '@plusplusoneplusplus/coc-native';
 import {
     ExternalSourceRegistry,
     canonicalizeExternalFile,
@@ -507,15 +507,12 @@ export class LanguageServerWebSocketServer {
             const external = EXTERNAL_SOURCE_METHODS.has(message.method)
                 ? await this.issueExternalSources(client, attachment, raw)
                 : undefined;
-            const result = translateUris(raw, (uri) => {
-                const mapped = toBrowserUri(uri, client.workspaceId, client.workspaceRoot);
-                return mapped === uri ? external?.get(uri) ?? uri : mapped;
-            });
+            const result = translateUrisToBrowser(raw, client.workspaceId, client.workspaceRoot, external);
             this.send(client.socket, {
                 type: 'lsp-response',
                 attachmentId: attachment.id,
                 id: message.id,
-                result: result.ok ? result.value : raw,
+                result,
             });
         } catch (err) {
             this.send(client.socket, {
@@ -851,10 +848,7 @@ export class LanguageServerWebSocketServer {
         client: BridgeClient,
         params: unknown,
     ): { ok: true; value: unknown } | { ok: false; uri: string } {
-        return translateUris(params, (uri) => {
-            const mapped = toServerUri(uri, client.workspaceId, client.workspaceRoot);
-            return mapped.ok ? mapped.uri : undefined;
-        });
+        return translateUrisToServer(params, client.workspaceId, client.workspaceRoot);
     }
 
     // ========================================================================
@@ -879,14 +873,11 @@ export class LanguageServerWebSocketServer {
                     if (method === 'textDocument/publishDiagnostics' && isOutsideWorkspace(client, params)) {
                         return;
                     }
-                    const translated = translateUris(params, (uri) =>
-                        toBrowserUri(uri, client.workspaceId, client.workspaceRoot),
-                    );
                     this.send(client.socket, {
                         type: 'lsp-notification',
                         sessionKey: key,
                         method,
-                        params: translated.ok ? translated.value : params,
+                        params: translateUrisToBrowser(params, client.workspaceId, client.workspaceRoot),
                     });
                 }),
             );

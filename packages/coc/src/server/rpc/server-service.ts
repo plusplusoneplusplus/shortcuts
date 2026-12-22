@@ -18,7 +18,7 @@ import { trackWork } from '../logging/event-loop-watchdog';
 import { measurePhases, phaseSummary } from '../logging/request-phases';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
-import type { TerminalSessionInfo } from '../terminal/types';
+import type { TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
 import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];

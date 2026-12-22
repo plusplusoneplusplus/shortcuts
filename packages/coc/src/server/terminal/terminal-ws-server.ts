@@ -14,8 +14,7 @@ import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { TerminalSessionManager, toSessionInfo } from './terminal-session-manager';
-import type { TerminalSessionManagerOptions } from './terminal-session-manager';
+import { TerminalSessionManager, toSessionInfo, type TerminalSessionManagerOptions } from '@plusplusoneplusplus/coc-native';
 import type { TerminalClientMessage, TerminalServerMessage } from './types';
 
 // ============================================================================

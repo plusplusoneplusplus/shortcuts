@@ -8,6 +8,10 @@ import { ToastProvider } from '../../src/react/contexts/ToastContext';
 // Schedules: the SchedulesApi fake on the client each call was made through.
 vi.mock('../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
 
+const { remoteSchedulesClient } = vi.hoisted(() => ({
+    remoteSchedulesClient: { history: vi.fn(), update: vi.fn() },
+}));
+
 const MOCK_SCHEDULE = {
     id: 'sched-1',
     name: 'Test Schedule',
@@ -97,11 +101,21 @@ vi.mock('../../src/react/api/cocClient', () => ({
             ).then((data: any) => data?.history ?? []),
         },
     }),
+    getCocClientFor: (baseUrl?: string) => baseUrl
+        ? { schedules: remoteSchedulesClient }
+        : ({
+            schedules: {
+                history: (workspaceId: string, scheduleId: string) => mockFetchApi(
+                    `/workspaces/${encodeURIComponent(workspaceId)}/schedules/${encodeURIComponent(scheduleId)}/history`,
+                ).then((data: any) => data?.history ?? []),
+            },
+        }),
 }));
 
 vi.mock('../../src/react/utils/config', () => ({
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
+    getActiveProvider: () => 'copilot',
 }));
 
 vi.mock('../../src/react/utils/format', () => ({
@@ -304,6 +318,49 @@ describe('ScheduleDetail — header zone', () => {
         );
         expect(screen.getByTestId('schedule-next-run').textContent).toContain('Running now');
     });
+});
+
+it('routes remote history refresh to the schedule server and links to that server chat', async () => {
+    remoteSchedulesClient.history.mockResolvedValue(MOCK_HISTORY);
+    const ScheduleDetail = await getScheduleDetail();
+    render(
+        <Wrap>
+            <ScheduleDetail
+                {...renderDetail(MOCK_SCHEDULE, [{ ...MOCK_HISTORY[0], processId: 'chat-1' }], {
+                    baseUrl: 'https://remote.test',
+                    selectionId: 'remote:arm:ws-1',
+                })}
+            />
+        </Wrap>,
+    );
+    expect(screen.getByTestId('run-chat-link-run-1').getAttribute('href'))
+        .toBe('#repos/remote%3Aarm%3Aws-1/chats/chat-1');
+    expect(screen.getByTestId('run-status-run-1').textContent).toBe('completed');
+    fireEvent.click(screen.getByTestId('refresh-history-btn'));
+    await waitFor(() => expect(remoteSchedulesClient.history).toHaveBeenCalledWith('ws-1', 'sched-1'));
+    expect(mockFetchApi).not.toHaveBeenCalled();
+});
+
+it('routes remote edit saves to the schedule server', async () => {
+    remoteSchedulesClient.update.mockResolvedValue({});
+    const ScheduleDetail = await getScheduleDetail();
+    render(
+        <Wrap>
+            <ScheduleDetail
+                {...renderDetail(MOCK_SCHEDULE, [], {
+                    baseUrl: 'https://remote.test',
+                    editingId: 'sched-1',
+                })}
+            />
+        </Wrap>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(remoteSchedulesClient.update).toHaveBeenCalledWith(
+        'ws-1',
+        'sched-1',
+        expect.objectContaining({ name: 'Test Schedule' }),
+    ));
+    expect(mockFetchApi).not.toHaveBeenCalled();
 });
 
 // ============================================================================

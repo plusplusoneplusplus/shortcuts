@@ -23,6 +23,13 @@ const automationJson = (state = 'AUTOMATION_STATE_ACTIVE') => ({
     state,
     source: 'AUTOMATION_SOURCE_USER',
     createdAt: '2026-12-01T00:00:00Z',
+    lastRun: {
+        id: 'run-1',
+        status: 'AUTOMATION_RUN_STATUS_FAILED',
+        trigger: 'cron',
+        startedAt: '2026-12-20T01:00:00Z',
+        chatId: 'chat-1',
+    },
 });
 
 describe('schedulesApi over AutomationService', () => {
@@ -31,9 +38,10 @@ describe('schedulesApi over AutomationService', () => {
         const list = await schedulesApi(clientAt('https://remote.test', fetchMock)).list('ws-1');
 
         expect(String(fetchMock.mock.calls[0][0])).toBe('https://remote.test/rpc/coc.v1.AutomationService/ListAutomations');
-        expect(JSON.parse(bodyText(fetchMock.mock.calls[0][1]?.body))).toEqual({ repoId: 'ws-1', projectOnly: true, skipLastRun: true });
+        expect(JSON.parse(bodyText(fetchMock.mock.calls[0][1]?.body))).toEqual({ repoId: 'ws-1', projectOnly: true });
         expect(list).toEqual([expect.objectContaining({
             id: 'sch-1', name: 'Nightly', target: 'Check the build', cron: '0 2 * * *', cronDescription: 'At 02:00', status: 'active',
+            lastRun: expect.objectContaining({ id: 'run-1', status: 'failed', startedAt: '2026-12-20T01:00:00.000Z', processId: 'chat-1' }),
         })]);
     });
 

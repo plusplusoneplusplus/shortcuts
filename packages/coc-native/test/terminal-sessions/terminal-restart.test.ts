@@ -10,12 +10,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { IPty } from '../../../src/server/terminal/types';
+import type { IPty } from '../../src/terminal-sessions';
 import {
     TerminalSessionManager,
     TerminalSessionRunningError,
     toSessionInfo,
-} from '../../../src/server/terminal';
+} from '../../src/terminal-sessions';
 
 interface MockPty extends IPty {
     _emitData: (data: string) => void;

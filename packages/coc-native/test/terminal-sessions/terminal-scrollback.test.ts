@@ -1,19 +1,18 @@
 /**
  * AC-03 — server-side scrollback ring buffer.
  *
- * Covers the manager-side buffer: every PTY chunk is retained as raw bytes,
- * the buffer is trimmed from the front once the byte cap is exceeded, and
- * `getScrollback()` decodes the concatenation so a multi-byte UTF-8 sequence
- * split across two chunks survives the round trip.
+ * Covers the manager-side buffer (held natively): every PTY chunk is retained
+ * as raw bytes and the buffer is trimmed from the front once the byte cap is
+ * exceeded. Decoding a UTF-8 sequence split across two chunks is covered by
+ * `rust/core/tests/terminal_sessions.rs`, since JS strings cannot split one.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { IPty, TerminalSession } from '../../../src/server/terminal/types';
+import type { IPty } from '../../src/terminal-sessions';
 import {
     TerminalSessionManager,
-    appendToScrollback,
     SCROLLBACK_MAX_BYTES,
-} from '../../../src/server/terminal';
+} from '../../src/terminal-sessions';
 
 interface MockPty extends IPty {
     _emitData: (data: string) => void;
@@ -54,11 +53,6 @@ function createManager(): TerminalSessionManager {
     return new TerminalSessionManager({ ptyModule: { spawn: mockSpawn } } as any);
 }
 
-/** A bare session object, enough to exercise appendToScrollback directly. */
-function createBufferOnlySession(): TerminalSession {
-    return { buffer: [], bufferBytes: 0, truncated: false } as unknown as TerminalSession;
-}
-
 describe('terminal scrollback (AC-03)', () => {
     let manager: TerminalSessionManager;
 
@@ -70,63 +64,67 @@ describe('terminal scrollback (AC-03)', () => {
         if (manager) manager.destroyAll();
     });
 
-    describe('appendToScrollback()', () => {
-        it('accumulates chunks and tracks their byte length', () => {
-            const session = createBufferOnlySession();
-            appendToScrollback(session, 'hello ');
-            appendToScrollback(session, 'world');
+    describe('appending output', () => {
+        /** A session and a way to feed its PTY output. */
+        function sessionWithOutput() {
+            manager = createManager();
+            const session = manager.createSession('ws-1', '/tmp/ws-1');
+            const pty = lastMockPty;
+            return { session, emit: (data: string) => pty._emitData(data), text: () => manager.getScrollback(session.id)!.data };
+        }
 
-            expect(session.buffer).toHaveLength(2);
+        it('accumulates chunks and tracks their byte length', () => {
+            const { session, emit, text } = sessionWithOutput();
+            emit('hello ');
+            emit('world');
+
             expect(session.bufferBytes).toBe(11);
             expect(session.truncated).toBe(false);
-            expect(Buffer.concat(session.buffer).toString('utf-8')).toBe('hello world');
+            expect(text()).toBe('hello world');
         });
 
         it('counts bytes, not characters, for multi-byte output', () => {
-            const session = createBufferOnlySession();
-            appendToScrollback(session, '日本語');
+            const { session, emit } = sessionWithOutput();
+            emit('日本語');
 
             expect(session.bufferBytes).toBe(9);
         });
 
         it('ignores empty chunks', () => {
-            const session = createBufferOnlySession();
-            appendToScrollback(session, '');
+            const { session, emit, text } = sessionWithOutput();
+            emit('');
 
-            expect(session.buffer).toHaveLength(0);
             expect(session.bufferBytes).toBe(0);
+            expect(text()).toBe('');
         });
 
         it('drops the oldest chunks once the byte cap is exceeded', () => {
-            const session = createBufferOnlySession();
+            const { session, emit } = sessionWithOutput();
             const chunk = 'x'.repeat(64 * 1024);
             // 20 x 64 KiB = 1.25 MiB, comfortably past the 1 MiB cap
-            for (let i = 0; i < 20; i++) {
-                appendToScrollback(session, chunk);
-            }
+            for (let i = 0; i < 20; i++) emit(chunk);
 
             expect(session.bufferBytes).toBeLessThanOrEqual(SCROLLBACK_MAX_BYTES);
             expect(session.truncated).toBe(true);
         });
 
         it('keeps the newest output and drops the oldest', () => {
-            const session = createBufferOnlySession();
-            appendToScrollback(session, `OLDEST${'x'.repeat(SCROLLBACK_MAX_BYTES - 6)}`);
-            appendToScrollback(session, 'NEWEST');
+            const { session, emit, text } = sessionWithOutput();
+            emit(`OLDEST${'x'.repeat(SCROLLBACK_MAX_BYTES - 6)}`);
+            emit('NEWEST');
 
-            const retained = Buffer.concat(session.buffer).toString('utf-8');
-            expect(retained).toContain('NEWEST');
-            expect(retained).not.toContain('OLDEST');
+            expect(text()).toContain('NEWEST');
+            expect(text()).not.toContain('OLDEST');
             expect(session.bufferBytes).toBeLessThanOrEqual(SCROLLBACK_MAX_BYTES);
         });
 
         it('keeps only the tail of a single chunk larger than the cap', () => {
-            const session = createBufferOnlySession();
-            appendToScrollback(session, `${'a'.repeat(SCROLLBACK_MAX_BYTES + 100)}TAIL`);
+            const { session, emit, text } = sessionWithOutput();
+            emit(`${'a'.repeat(SCROLLBACK_MAX_BYTES + 100)}TAIL`);
 
             expect(session.bufferBytes).toBe(SCROLLBACK_MAX_BYTES);
             expect(session.truncated).toBe(true);
-            expect(Buffer.concat(session.buffer).toString('utf-8').endsWith('TAIL')).toBe(true);
+            expect(text().endsWith('TAIL')).toBe(true);
         });
     });
 
@@ -149,7 +147,6 @@ describe('terminal scrollback (AC-03)', () => {
             manager = createManager();
             const session = manager.createSession('ws-1', '/tmp/ws-1');
 
-            expect(session.buffer).toEqual([]);
             expect(session.bufferBytes).toBe(0);
             expect(manager.getScrollback(session.id)).toEqual({ data: '', truncated: false });
         });
@@ -165,19 +162,6 @@ describe('terminal scrollback (AC-03)', () => {
 
             expect(session.bufferBytes).toBeLessThanOrEqual(SCROLLBACK_MAX_BYTES);
             expect(manager.getScrollback(session.id)?.truncated).toBe(true);
-        });
-
-        it('decodes the concatenation, not each chunk, so split UTF-8 survives', () => {
-            manager = createManager();
-            const session = manager.createSession('ws-1', '/tmp/ws-1');
-
-            // Split "é" (0xC3 0xA9) across two chunks the way a PTY read can.
-            appendToScrollback(session, 'é');
-            const [whole] = session.buffer;
-            session.buffer.length = 0;
-            session.buffer.push(whole.subarray(0, 1), whole.subarray(1));
-
-            expect(manager.getScrollback(session.id)?.data).toBe('é');
         });
 
         it('returns undefined for an unknown session', () => {

@@ -7,20 +7,24 @@
  * nothing has referenced it for a bounded idle interval.
  *
  * It knows nothing about TypeScript: everything language-specific arrives in
- * the definition. Transport work stays in `LanguageServerConnection`, so a
- * container relay can replace the process without touching this lifecycle.
+ * the definition. The process and its transport are `LanguageServerConnection`
+ * (native, in `coc-native`); this class owns the lifecycle around it.
  */
 
-import type { LanguageServerDefinition, LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
-import { spawn } from 'child_process';
-import type { ChildProcessWithoutNullStreams } from 'child_process';
+import {
+    LanguageServerConnection,
+    LanguageServerRequestError,
+    textDocumentUri,
+    type LanguageServerDefinition,
+    type LanguageServerJsonValue as JsonValue,
+    type SendRequestOptions,
+    type ServerNotificationHandler,
+    type ServerRequestHandler,
+} from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { LanguageServerClientRequests, DEFAULT_CLIENT_CAPABILITIES } from './client-requests';
 import type { DynamicRegistration } from './client-requests';
-import { LanguageServerConnection, LanguageServerRequestError } from './connection';
-import type { ServerNotificationHandler, ServerRequestHandler, SendRequestOptions } from './connection';
-import { textDocumentUri } from './uri-mapping';
 import type { LanguageServerPrimeDocument } from './types';
 
 /**
@@ -112,7 +116,6 @@ export interface LanguageServerSessionOptions {
     startTimeoutMs?: number;
     /** Per-request bound passed to the connection. Defaults to 30 seconds. */
     requestTimeoutMs?: number;
-    maxMessageBytes?: number;
     /** Stop the process this long after the last reference detaches. Defaults to 5 minutes. */
     idleTimeoutMs?: number;
     /** Automatic restarts after a crash before the session gives up. Defaults to 3. */
@@ -142,7 +145,6 @@ const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_MAX_RESTARTS = 3;
 const DEFAULT_RESTART_BACKOFF_MS = 1_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
-const MAX_STDERR_CHARS = 4_000;
 
 export class LanguageServerSession {
     private readonly options: LanguageServerSessionOptions;
@@ -156,14 +158,17 @@ export class LanguageServerSession {
     private readonly notificationHandlers = new Map<string, Set<ServerNotificationHandler>>();
     private readonly requestHandlers = new Map<string, ServerRequestHandler>();
     private readonly clientRequests: LanguageServerClientRequests;
-    private child?: ChildProcessWithoutNullStreams;
+    /** The running process, until it is gone; outlives {@link connection} during teardown. */
+    private child?: LanguageServerConnection;
+    /** The same process while its traffic is live. */
     private connection?: LanguageServerConnection;
+    /** The latest process, for its stderr tail in failure messages. */
+    private lastProcess?: LanguageServerConnection;
     private starting?: Promise<void>;
     /** In-flight {@link stop}; a start waits for it rather than racing its teardown. */
     private stopping?: Promise<void>;
     private restartTimer?: NodeJS.Timeout;
     private idleTimer?: NodeJS.Timeout;
-    private stderrTail = '';
     private references = 0;
     private restarts = 0;
     private generation = 0;
@@ -444,25 +449,25 @@ export class LanguageServerSession {
      * started it, and `stop` must not resolve while it is still running, or
      * shutdown would report a teardown it has not finished.
      */
-    private terminate(child: ChildProcessWithoutNullStreams): Promise<void> {
-        // The exit belongs to this teardown now, not to the crash-restart path.
-        child.removeAllListeners('exit');
-        if (child.exitCode !== null || child.signalCode !== null) {
-            child.stderr.removeAllListeners('data');
+    private terminate(child: LanguageServerConnection): Promise<void> {
+        if (child.hasExited) {
             return Promise.resolve();
         }
         const graceMs = this.options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
         return new Promise<void>((resolve) => {
             const timers: NodeJS.Timeout[] = [];
+            let finished = false;
             const finish = (): void => {
+                if (finished) {
+                    return;
+                }
+                finished = true;
                 for (const timer of timers) {
                     clearTimeout(timer);
                 }
-                child.off('exit', finish);
-                child.stderr.removeAllListeners('data');
                 resolve();
             };
-            child.once('exit', finish);
+            void child.waitForExit().then(finish);
             if (!this.signal(child)) {
                 finish();
                 return;
@@ -479,8 +484,8 @@ export class LanguageServerSession {
         });
     }
 
-    /** Signals the child, reporting rather than throwing if it is already gone. */
-    private signal(child: ChildProcessWithoutNullStreams, signal?: NodeJS.Signals): boolean {
+    /** Signals the process tree, reporting rather than throwing if it is already gone. */
+    private signal(child: LanguageServerConnection, signal?: 'SIGTERM' | 'SIGKILL'): boolean {
         try {
             child.kill(signal);
             return true;
@@ -549,43 +554,36 @@ export class LanguageServerSession {
             detail: this.lastCrashDetail,
             lastAttemptAt: new Date().toISOString(),
         });
-        this.stderrTail = '';
+        this.lastProcess = undefined;
         // A new process knows no documents, primed or editor-owned.
         this.openDocuments.clear();
         this.primedUri = undefined;
-        let child: ChildProcessWithoutNullStreams;
+        let child: LanguageServerConnection;
         try {
-            child = spawn(this.definition.command, this.definition.args, {
+            // Never a shell: the command and arguments stay a structured
+            // vector, so nothing in a repository can be executed as script.
+            // Workspace search paths reach the server and the tools it runs
+            // itself (cargo, rustup proxies) through `env`; undefined inherits.
+            child = new LanguageServerConnection({
+                command: this.definition.command,
+                args: this.definition.args,
                 cwd: this.options.rootPath,
-                // Workspace search paths reach the server and the tools it
-                // runs itself (cargo, rustup proxies). Undefined inherits.
                 env: this.env,
-                stdio: ['pipe', 'pipe', 'pipe'],
-                // Never a shell: the command and arguments stay a structured
-                // vector, so nothing in a repository can be executed as script.
-                shell: false,
-                windowsHide: true,
+                requestTimeoutMs: this.options.requestTimeoutMs,
+                onError: (error) => this.report(error),
+                // Bound to this specific process: a restart leaves the previous
+                // child's late exit in flight, and it must not tear down the
+                // connection its successor already owns.
+                onExit: (how) => this.handleProcessExit(child, how),
             });
         } catch (error) {
+            this.report(toError(error));
             this.failUnavailable(error);
-            throw error;
+            throw new LanguageServerRequestError('closed', 'initialize', 'Language server could not start');
         }
         this.child = child;
-        child.stderr.setEncoding('utf8');
-        child.stderr.on('data', (chunk: string) => this.appendStderr(chunk));
-        // Both handlers are bound to this specific process: a restart leaves
-        // the previous child's late `exit` in flight, and it must not tear
-        // down the connection its successor already owns.
-        child.on('error', (error: NodeJS.ErrnoException) => this.handleProcessError(child, error));
-        child.on('exit', (code, signal) => this.handleProcessExit(child, code, signal));
-
-        const connection = new LanguageServerConnection({
-            input: child.stdout,
-            output: child.stdin,
-            requestTimeoutMs: this.options.requestTimeoutMs,
-            maxMessageBytes: this.options.maxMessageBytes,
-            onError: (error) => this.report(error),
-        });
+        this.lastProcess = child;
+        const connection = child;
         connection.onNotification('$/progress', (params) => this.handleProgress(connection, params));
         // Built-in answers go on first; a caller's own handler for the same
         // method is installed after and wins.
@@ -646,7 +644,7 @@ export class LanguageServerSession {
             // the handshake rejection it caused must not overwrite that.
             if (this.state.status !== 'unavailable') {
                 const timeout = error instanceof LanguageServerRequestError && error.failure === 'timeout';
-                const rustupMissing = this.recoveryCommand && /(?:not installed|does not contain|unknown proxy)/i.test(this.stderrTail);
+                const rustupMissing = this.recoveryCommand && /(?:not installed|does not contain|unknown proxy)/i.test(this.stderrTail());
                 const prefix = this.lastCrashDetail
                     ? `${this.lastCrashDetail}; restart failed`
                     : timeout ? 'Language server initialization timed out' : 'Language server initialization failed';
@@ -679,19 +677,8 @@ export class LanguageServerSession {
         return { uri: pathToFileURL(rootPath).href, name: path.basename(rootPath) };
     }
 
-    private handleProcessError(child: ChildProcessWithoutNullStreams, error: NodeJS.ErrnoException): void {
-        this.report(error);
-        if (this.child !== child) {
-            return;
-        }
-        this.failUnavailable(error);
-    }
-
-    private handleProcessExit(
-        child: ChildProcessWithoutNullStreams,
-        code: number | null,
-        signal: NodeJS.Signals | null,
-    ): void {
+    /** `how` is `signal SIGTERM` or `exit code 1`. */
+    private handleProcessExit(child: LanguageServerConnection, how: string): void {
         if (this.disposed || this.child !== child) {
             return;
         }
@@ -699,7 +686,6 @@ export class LanguageServerSession {
         this.connection?.dispose('Language server exited');
         this.connection = undefined;
         this.progressTokens.clear();
-        const how = signal ? `signal ${signal}` : `exit code ${code}`;
         this.lastCrashDetail = this.reachedReady
             ? `Language server crashed (${how})`
             : `Language server exited during initialization (${how})`;
@@ -786,7 +772,7 @@ export class LanguageServerSession {
         this.connection = undefined;
         this.progressTokens.clear();
         this.clientRequests.reset();
-        const code = (error as NodeJS.ErrnoException | undefined)?.code;
+        const code = (error as { code?: unknown } | undefined)?.code;
         const missing = code === 'ENOENT';
         this.setState({
             status: missing ? 'unavailable' : 'failed',
@@ -809,7 +795,7 @@ export class LanguageServerSession {
         if (error) {
             parts.push(this.sanitizeDetail(toError(error).message));
         }
-        const stderr = this.stderrTail.trim();
+        const stderr = this.stderrTail().trim();
         if (stderr) {
             parts.push(this.sanitizeDetail(stderr.split('\n').slice(-3).join(' ')));
         }
@@ -828,9 +814,9 @@ export class LanguageServerSession {
             .replace(/(?:[A-Za-z]:[\\/]|\/)(?:[^\s:;,.()[\]]+[\\/])+[^\s:;,.()[\]]*/g, '[path]');
     }
 
-    /** Keeps a bounded tail of stderr for failure messages, never the whole log. */
-    private appendStderr(chunk: string): void {
-        this.stderrTail = (this.stderrTail + chunk).slice(-MAX_STDERR_CHARS);
+    /** A bounded tail of the latest process's stderr (4000 characters), never the whole log. */
+    private stderrTail(): string {
+        return this.lastProcess?.stderrTail() ?? '';
     }
 
     private handleProgress(connection: LanguageServerConnection, params: unknown): void {

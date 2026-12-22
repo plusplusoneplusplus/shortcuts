@@ -68,9 +68,17 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### Language servers
 
-- `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions, adapters and JSON-RPC stay in coc.
+- `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions and adapters stay in coc.
 - Definitions cross as JSON text and keep their key order; free-form values (`initializationOptions`, `settings`) pass through as raw JSON. Selection answers indexes so callers keep their own objects.
 - `rust/core/tests/fixtures/language_servers/golden.json` pins the TypeScript it replaced; `tests/language_servers.rs` and `test/language-servers-boundary.test.ts` replay it.
+- `language_servers::connection` runs each server process (`LanguageServerConnection` in `src/language-server-connection.ts`) on the shared `jsonrpc_stdio` connection with `Framing::Lsp`: request ids, per-request deadlines that pause while the server reports work, cancellation, and the exit, reported after the pending requests fail. The wrapper keeps the promises and handlers. `tests/lsp_connection.rs` and `test/language-server-connection.test.ts` drive `test/fixtures/lsp/scripted-server.cjs`.
+- `language_servers::uri_mapping` maps `coc-file://` browser URIs to host `file://` URIs and back with Node's `path` and `url` rules for POSIX or Windows, and is the access check for inbound payloads. `rust/core/tests/fixtures/lsp_uri_mapping/golden.json` pins both flavours of the TypeScript it replaced; `tests/lsp_uri_mapping.rs` and `test/lsp-uri-mapping-boundary.test.ts` replay it.
+
+### Notes sync
+
+- `notes_sync` holds the notes sync engine's decisions (`packages/coc/src/server/sync`): the mirror and union-merge planners, the reconcile and last-resolution markers in the mirror's `.git` (read collapses anything untrustworthy to `null`; write is `JSON.stringify(v, null, 2)` + newline through a temp file), the reconcile predicates, the tree reads, the merge write-back, the commit messages, the textual conflict merge, the AI prompt and answer checks, and every git command the mirror runs (`runSyncGit`, one operation per crossing, on `execGitAsync`'s route with 120 s and 10 MiB per command).
+- coc keeps the tick order, the lock, the AI calls, logging and the mirror copy's I/O. `applySyncMergePlan` resolves `combined` paths through the caller's callback before the native write.
+- `rust/core/tests/fixtures/sync_mirror/golden.json` and `sync_reconcile/golden.json` pin the TypeScript they replaced; the git cases replay a scripted runner.
 
 ### Notes sync
 
@@ -81,8 +89,14 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
+- `js_yaml` is js-yaml 4's `dump` for JSON values, byte for byte (scalar styles, quoting of strings that would load as another type, folding by UTF-16 width). `schedules::yaml_store` writes coc's schedule YAML with it (user schedules, `.github/schedules/`, snapshot imports) with Node's `fs` error texts; `store::schedule_run` also exports and imports the storage snapshot's runs; `schedules::repo_event_diff` turns two polls into repo events and keeps the snapshot map in JavaScript key order. coc keeps the per-repo write queue, the js-yaml reads and the legacy `schedules.json` migration. `rust/core/tests/fixtures/schedule_store/golden.json` and `repo_event_diff/golden.json` pin the TypeScript they replaced (`tests/schedule_store.rs`, `tests/repo_event_diff.rs`, `test/schedule-store-boundary.test.ts`, and coc's `schedule-store-parity.test.ts`).
 
 ### Rust front
+
+### Terminal sessions
+
+`terminal_sessions` owns the web terminal's bookkeeping: the session map, scrollback (~1 MiB, trimmed by whole chunks), tombstone eviction, restart carry-over and the files under `<dataDir>/repos/<workspaceId>/terminals/` (`<id>.json` in `JSON.stringify(meta, null, 2)` form, `<id>.log`). `TerminalSessionManager` in `src/terminal-sessions.ts` keeps the PTY handles, shell detection, debounce timers and callbacks, and passes `Date.now()` in. Its IO is synchronous, unlike the rest of the crate, because the shutdown flush must finish before exit. A destroyed or shutdown-flushed session ignores its PTY's later exit. `rust/core/tests/fixtures/terminal_sessions/golden.json` pins the pre-port TypeScript, replayed by `tests/terminal_sessions.rs` and `test/terminal-sessions-boundary.test.ts`.
+
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.
 

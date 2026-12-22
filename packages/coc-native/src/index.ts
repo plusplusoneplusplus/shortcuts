@@ -235,6 +235,15 @@ export type {
     NativePtyProcess,
     NativePtySpawnOptions,
 } from './pty';
+export {
+    loadNativeTerminalSessions, TerminalSessionManager, TerminalPersistence, TerminalSessionRunningError,
+    toSessionInfo, restartSeparator, MAX_LIVE_SESSIONS, MAX_CLOSED_SESSIONS, SCROLLBACK_MAX_BYTES,
+    PERSIST_DEBOUNCE_MS, SERVER_SHUTDOWN_EXIT_CODE, TERMINALS_DIR_NAME,
+} from './terminal-sessions';
+export type {
+    IPty, LoadedTerminalSession, NativeTerminalSessionsAddon, PersistedTerminalMeta, TerminalSession,
+    TerminalSessionInfo, TerminalSessionManagerOptions,
+} from './terminal-sessions';
 export { loadNativeDevTunnel, nativeDevTunnelStatus } from './devtunnel';
 export type {
     NativeDevTunnelAddon,
@@ -421,6 +430,29 @@ export type {
     NativeSchedulesAddon,
     NativeWakeupRecord,
 } from './schedules';
+export {
+    countScheduleRuns,
+    deleteAllScheduleRuns,
+    deleteRepoScheduleYamls,
+    deleteScheduleYaml,
+    diffRepoItems,
+    importSnapshotScheduleRuns,
+    loadNativeScheduleStore,
+    MAX_REPO_EVENT_SNAPSHOT_ITEMS,
+    REPO_EVENT_SNAPSHOT_RETENTION_MS,
+    saveRepoScheduleYamls,
+    saveScheduleYaml,
+    snapshotScheduleRuns,
+    writeRepoScheduleYaml,
+    writeSnapshotScheduleYamls,
+} from './schedule-store';
+export type {
+    NativeScheduleStoreAddon,
+    RepoItem,
+    RepoItemDiffInput,
+    RepoItemDiffResult,
+    RepoItemSnapshot,
+} from './schedule-store';
 
 export {
     loadNativeDangerousCommandGuard,
@@ -846,6 +878,46 @@ export {
     validateLanguageServerDefinitions,
     validateSearchPaths,
 } from './language-servers';
+export {
+    JSON_RPC_ERROR_CODES,
+    LanguageServerConnection,
+    LanguageServerRequestError,
+    LanguageServerSpawnError,
+    loadNativeLanguageServerConnection,
+} from './language-server-connection';
+export type {
+    JsonRpcErrorBody,
+    LanguageServerConnectionOptions,
+    LanguageServerRequestFailure,
+    NativeLanguageServerConnectionAddon,
+    SendRequestOptions,
+    ServerNotificationHandler,
+    ServerRequestHandler,
+} from './language-server-connection';
+export {
+    BROWSER_URI_SCHEME,
+    EXTERNAL_URI_SCHEME,
+    browserDocumentUri,
+    collectUris,
+    externalResourceUri,
+    isInsideRoot,
+    loadNativeLanguageServerUris,
+    parseBrowserDocumentUri,
+    parseExternalResourceUri,
+    resolveWorkspaceDocument,
+    textDocumentUri,
+    toBrowserUri,
+    toServerUri,
+    translateUrisToBrowser,
+    translateUrisToServer,
+} from './language-server-uris';
+export type {
+    DocumentResolution,
+    NativeLanguageServerUrisAddon,
+    ResolvedDocument,
+    UriMappingFailure,
+    UriTranslation,
+} from './language-server-uris';
 export type {
     DetectLanguagesOptions,
     LanguageServerDefinition,

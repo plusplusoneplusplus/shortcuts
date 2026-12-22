@@ -704,6 +704,43 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** A running language server. Dropping it kills the process tree. */
+export declare class NativeLanguageServerConnection {
+  /**
+   * Start the server. Events arrive in batches through `onEvents`, held
+   * until `exit`. Throws `<code>
+  <message>` (Node's spawn error code,
+   * possibly empty, and message) when the program can't start.
+   */
+  constructor(launch: LanguageServerLaunch, onEvents: (arg: Array<LanguageServerEvent>) => void)
+  get pid(): number
+  /**
+   * Send a request (`params` as JSON text). Returns its id, or 0 when the
+   * connection is closed. `timeoutMs` overrides the default deadline.
+   */
+  request(method: string, params: string | undefined | null, timeoutMs: number | undefined | null, suspendable: boolean): number
+  /** Send a notification; false once closed. */
+  notify(method: string, params?: string | undefined | null): boolean
+  /**
+   * Abandon a pending request; true (and `$/cancelRequest` sent) when it
+   * was still pending.
+   */
+  cancel(id: number): boolean
+  /** Answer a server `request` with `result` (JSON text). */
+  respond(requestId: string, result: string): void
+  /** Answer a server `request` with an error. */
+  respondError(requestId: string, code: number, message: string): void
+  /** Pause or resume the deadlines of suspendable requests. */
+  setRequestTimeoutsSuspended(suspended: boolean): void
+  get pendingRequestCount(): number
+  /** Stop delivering messages; the `exit` event still follows. */
+  close(): void
+  /** Signal the process tree with `SIGTERM`, or `SIGKILL` when `force`. */
+  kill(force: boolean): void
+  /** The last 4000 characters of stderr so far. */
+  stderrTail(): string
+}
+
 /** One result per config file path, kept until invalidated. */
 export declare class NativeMcpConfigCache {
   constructor()
@@ -1245,6 +1282,45 @@ export declare class NativeTaskQueueStateHandle {
   rollbackAdmission(key: number | undefined | null, repoId: string | undefined | null, taskId: string, hadGate: boolean): boolean
   /** What `getStats()` reports at `now`; sweep expiries first. */
   stats(now: number): QueueStateStats
+}
+
+/** The session map. Timestamps (`now`) are the caller's `Date.now()`. */
+export declare class NativeTerminalRegistry {
+  /** `dataDir` enables persistence under `<dataDir>/repos/<id>/terminals`. */
+  constructor(dataDir?: string | undefined | null, maxSessions?: number | undefined | null, maxClosedSessions?: number | undefined | null)
+  get persistenceEnabled(): boolean
+  get size(): number
+  get liveSize(): number
+  sessionIds(): Array<string>
+  /** The error message for one more live session, if the cap is reached. */
+  capacityError(): string | null
+  /** Register a spawned PTY's session, persist it, and return its new id. */
+  create(workspaceId: string, shell: string, cwd: string, cols: number, rows: number, now: number): string
+  /** `false` when the session is gone: schedule no flush. */
+  recordOutput(id: string, data: string, now: number): boolean
+  /**
+   * `false` when the exit was ignored (destroyed, flushed at shutdown, or
+   * already exited).
+   */
+  recordExit(id: string, exitCode: number, now: number): boolean
+  /** `"live"` (activity stamped), `"not-found"` or `"exited"`. */
+  touchLive(id: string, now: number): string
+  setSize(id: string, cols: number, rows: number): void
+  setTitle(id: string, title: string): void
+  session(id: string): NativeTerminalSession | null
+  scrollback(id: string): NativeTerminalScrollback | null
+  /** Ids of a workspace's sessions (hydrating it first), in map order. */
+  sessionIdsByWorkspace(workspaceId: string): Array<string>
+  hydrate(workspaceId: string): void
+  planRestart(id: string, fallbackCwd: string): NativeTerminalRestartPlan
+  finishRestart(oldId: string, newId: string, now: number): boolean
+  destroy(id: string): boolean
+  /**
+   * Flush running sessions as shut down, forget all; returns the ids that
+   * were running.
+   */
+  destroyAll(now: number): Array<string>
+  flush(id: string): void
 }
 
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
@@ -2813,6 +2889,8 @@ export interface CostTurnInput {
   tokenUsage?: PartialTokenUsage
 }
 
+export declare function countScheduleRuns(database: NativeDatabaseHandle): number
+
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
 /**
@@ -2860,8 +2938,16 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
+
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
+
+/** Delete every `*.yaml` in `dir`, then `dir` unless other files remain. */
+export declare function deleteRepoScheduleYamls(dir: string): Promise<void>
+
+/** Delete `<dir>/<id>.yaml`; a missing file is fine. */
+export declare function deleteScheduleYaml(dir: string, id: string): Promise<void>
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
@@ -3035,6 +3121,12 @@ export interface DiffCommentSelection {
   startColumn: number
   endColumn: number
 }
+
+/**
+ * `{ events, snapshot }` (JSON text) for one poll. `previousJson` is the
+ * snapshot map and `pageJson` the items, as JSON text.
+ */
+export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
 
 /** A staged "effective skills" folder (`core::skills::effective`). */
 export interface EffectiveSkillsFolder {
@@ -4106,6 +4198,12 @@ export declare function imageDownloadErrorMessage(code: string): string | null
 export declare function imageFileDataUrl(filePath: string): string | null
 
 /**
+ * Restore a snapshot's runs (JSON text) for a repository, replacing rows
+ * with the same id.
+ */
+export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandle, repoId: string, runsJson: string): void
+
+/**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
@@ -4207,8 +4305,47 @@ export interface LanguageServerEnvEntry {
   value?: string
 }
 
+/**
+ * One thing that happened, in wire order:
+ *
+ * - `notification`: `method`, `params` (JSON text, absent when none).
+ * - `request`: `requestId` (JSON text), `method`, `params`; answer with
+ *   `respond` or `respondError`.
+ * - `result`: `id`, `result` (JSON text, absent when none).
+ * - `failure`: `id`, `failure` (`server-error` or `timeout`), `message`,
+ *   `code` and `data` (JSON text, when the server sent them).
+ * - `report`: `message`, a framing problem for the log.
+ * - `exit`: `how` (`signal SIGTERM`, `exit code 1`); last, once.
+ */
+export interface LanguageServerEvent {
+  kind: string
+  id?: number
+  requestId?: string
+  method?: string
+  params?: string
+  result?: string
+  failure?: string
+  message?: string
+  code?: string
+  data?: string
+  how?: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
+
+/**
+ * How to start the server. `env` is the whole environment; omitted, the
+ * server inherits this process's.
+ */
+export interface LanguageServerLaunch {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+  /** Deadline for requests that name none; none when `<= 0`. */
+  requestTimeoutMs: number
+}
 
 /**
  * The `PATH` entry a server environment sets, or undefined when the
@@ -4272,6 +4409,63 @@ export declare function loadRepoScheduleOverrides(path: string): string
  * newest first). `cachedPath` is used as is while it still exists.
  */
 export declare function locateCodexRollout(threadId: string, sessionsRoot: string, cachedPath?: string | undefined | null): Promise<string | null>
+
+export interface LspBrowserDocument {
+  workspaceId: string
+  relativePath: string
+}
+
+export declare function lspBrowserDocumentUri(workspaceId: string, relativePath: string): string
+
+export declare function lspCollectUris(valueJson: string): Array<string>
+
+/** `{ ok: true, relativePath, absolutePath, uri }` or `{ ok: false, reason }`. */
+export interface LspDocumentResolution {
+  ok: boolean
+  relativePath?: string
+  absolutePath?: string
+  uri?: string
+  reason?: string
+}
+
+export interface LspExternalResource {
+  resourceId: string
+  displayName: string
+}
+
+export declare function lspExternalResourceUri(resourceId: string, displayName: string): string
+
+/**
+ * `windows` picks `path.win32` rules (or POSIX when false) instead of this
+ * host's.
+ */
+export declare function lspIsInsideRoot(root: string, candidate: string, windows?: boolean | undefined | null): boolean
+
+export declare function lspParseBrowserDocumentUri(uri: string): LspBrowserDocument | null
+
+export declare function lspParseExternalResourceUri(uri: string): LspExternalResource | null
+
+export declare function lspResolveWorkspaceDocument(workspaceRoot: string, relativePath: string): LspDocumentResolution
+
+export declare function lspToBrowserUri(uri: string, workspaceId: string, workspaceRoot: string): string
+
+/** `{ ok: true, uri }` or `{ ok: false, reason }`, in `LspDocumentResolution`'s shape. */
+export declare function lspToServerUri(uri: string, workspaceId: string, workspaceRoot: string): LspDocumentResolution
+
+/**
+ * The payload with workspace files as browser URIs; a URI left as it was
+ * is replaced from `external` when it names one there.
+ */
+export declare function lspTranslateToBrowser(valueJson: string, workspaceId: string, workspaceRoot: string, external?: Record<string, string> | undefined | null): string
+
+export declare function lspTranslateToServer(valueJson: string, workspaceId: string, workspaceRoot: string): LspTranslation
+
+/** `{ ok: true, valueJson }` or `{ ok: false, uri }` (the refused URI). */
+export interface LspTranslation {
+  ok: boolean
+  valueJson?: string
+  uri?: string
+}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -4803,6 +4997,12 @@ export interface NativeHelpSegment {
   escapeFallback: boolean
 }
 
+export interface NativeLoadedTerminalSession {
+  meta: NativeTerminalMeta
+  /** Raw scrollback bytes; empty when the `.log` is missing. */
+  scrollback: Buffer
+}
+
 export interface NativeMaskVerdict {
   /** The mask names at least one path and every path is updatable. */
   accepted: boolean
@@ -4989,6 +5189,11 @@ export interface NativeRelayProjection {
   closed: boolean
   answer?: string
   failure?: NativeRelayFailure
+}
+
+export interface NativeRepoEventSnapshotLimits {
+  retentionMs: number
+  maxItems: number
 }
 
 /**
@@ -5247,6 +5452,56 @@ export interface NativeTaskGroupFilter {
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
+}
+
+/** A session's `.json` record. */
+export interface NativeTerminalMeta {
+  id: string
+  workspaceId: string
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  /** `"running"` or `"exited"`. */
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  truncated: boolean
+}
+
+/**
+ * `kind` is `"ok"` (with `workspaceId`, `cwd`, `cwdFallback`),
+ * `"not-found"` or `"running"`.
+ */
+export interface NativeTerminalRestartPlan {
+  kind: string
+  workspaceId?: string
+  cwd?: string
+  cwdFallback?: boolean
+}
+
+export interface NativeTerminalScrollback {
+  data: string
+  truncated: boolean
+}
+
+/** One session's state, without its scrollback. */
+export interface NativeTerminalSession {
+  id: string
+  workspaceId: string
+  cols: number
+  rows: number
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  bufferBytes: number
+  truncated: boolean
 }
 
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
@@ -6272,6 +6527,8 @@ export interface RepoEventFilter {
   value: string | string[]
 }
 
+export declare function repoEventSnapshotLimits(): NativeRepoEventSnapshotLimits
+
 export interface RepoEventTrigger {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
   actions?: string[]
@@ -6657,6 +6914,15 @@ export declare function sanitizeRequestScope(scope: string): string
 /** Write the overrides (JSON text) atomically. */
 export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
 
+/**
+ * Write every entry of a repo and delete the other `*.yaml` files in `dir`;
+ * an empty list removes the YAML files and the directory.
+ */
+export declare function saveRepoScheduleYamls(dir: string, entriesJson: string): Promise<void>
+
+/** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
+export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -6729,6 +6995,12 @@ export declare function sharedHelperData(): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
+
+/**
+ * Every run as the storage snapshot exports it, as JSON text:
+ * `[[repoId, runs], ...]` in the order each repo's newest run appears.
+ */
+export declare function snapshotScheduleRuns(database: NativeDatabaseHandle): string
 
 /**
  * The Claude media type (`image/png`, `image/jpeg`, `image/gif`,
@@ -7061,6 +7333,25 @@ export interface TemplateResult {
   missingVariable?: string
 }
 
+/** `<dataDir>/repos/<workspaceId>/terminals`. */
+export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string
+
+/** Every persisted session of a workspace, as `exited`; corrupt entries skipped. */
+export declare function terminalPersistenceLoad(dataDir: string, workspaceId: string): Array<NativeLoadedTerminalSession>
+
+export declare function terminalPersistenceLogPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+export declare function terminalPersistenceMetaPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** Delete both files of a session; missing files are fine. */
+export declare function terminalPersistenceRemove(dataDir: string, workspaceId: string, sessionId: string): void
+
+/** Write a session's metadata and scrollback atomically. Throws on IO errors. */
+export declare function terminalPersistenceSave(dataDir: string, meta: NativeTerminalMeta, scrollback: Buffer): void
+
+/** The dim rule a restarted session's scrollback gets, for `Date` `atMs`. */
+export declare function terminalRestartSeparator(atMs: number): string
+
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
  * then SIGKILL the rest (Windows: `taskkill /T /F`). Never signals this
@@ -7376,6 +7667,18 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/**
+ * Write a repo schedule's `.github/schedules/<stem>.yaml` into
+ * `scheduleDir`; rejects with the `on:` block error for invalid triggers.
+ */
+export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string, entryJson: string, repoId: string): Promise<void>
+
+/**
+ * Restore a snapshot's schedule files into `dir` (js-yaml output, no
+ * folding). With `existingIds` (a merge import) those ids are skipped.
+ */
+export declare function writeSnapshotScheduleYamls(dir: string, schedulesJson: string, existingIds?: Array<string> | undefined | null): void
 
 export interface WslExecutionContext {
   kind: 'wsl'
