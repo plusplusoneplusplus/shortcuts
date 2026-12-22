@@ -7,7 +7,7 @@
  */
 
 import * as path from 'path';
-import type { WorkingTreeCommitContext } from '@plusplusoneplusplus/forge';
+import type { WorkingTreeCommitContext } from '@plusplusoneplusplus/coc-native';
 import { invokeOneShotAI, type OneShotAIResult } from '../core/one-shot-ai';
 
 /** Max diff characters sent to the model; the file list is always sent. */

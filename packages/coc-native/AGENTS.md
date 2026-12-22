@@ -42,6 +42,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Layer environment variables on the inherited ones; never replace them. Network commands set `GIT_TERMINAL_PROMPT=0`.
 - Paths stay relative to the repo.
 - Commit decoration reads every ref and dominates the cost of a log page. Request it once per page.
+- `forge_git/services.rs` (`WorkingTreeService`, `GitRangeService`) and `forge_git/local_patch.rs` (the local patch loaders) answer one `wt.*`, `range.*` or `patch.*` operation per crossing, with the lines they logged. Their golden is `tests/fixtures/forge_git_services`, recorded from the pre-port TypeScript.
 
 ### Files
 

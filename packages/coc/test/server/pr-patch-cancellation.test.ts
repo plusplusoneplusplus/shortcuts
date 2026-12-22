@@ -1,18 +1,14 @@
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { loadComparisonPatch } from '@plusplusoneplusplus/coc-native';
 import { loadPullRequestPatch } from '../../src/server/repos/pr-patch';
 import { getFullContextFileDiff } from '../../src/server/repos/pr-routes';
 import type { RepoInfo } from '../../src/server/repos/types';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, loadNativeGit: vi.fn(actual.loadNativeGit) };
-});
-vi.mock('@plusplusoneplusplus/forge', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return { ...actual, loadComparisonPatch: vi.fn(actual.loadComparisonPatch) };
+    return { ...actual, loadComparisonPatch: vi.fn(actual.loadComparisonPatch), loadNativeGit: vi.fn(actual.loadNativeGit) };
 });
 
 const repo: RepoInfo = {
