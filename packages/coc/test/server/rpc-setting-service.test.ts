@@ -120,6 +120,17 @@ describe('Connect RPC: SettingService', () => {
             expect(json(read.values)).toEqual({});
         });
 
+        it('resets any setting to its default with remove_keys, nullable or not', async () => {
+            await client().updateSettings({ scope: SERVER, values: { 'features.mcpServer': v(false), parallel: v(3) } });
+            const res = await client().updateSettings({ scope: SERVER, removeKeys: ['features.mcpServer', 'parallel'] });
+            expect(res.sources['features.mcpServer']).toBe(SettingSource.DEFAULT);
+            expect(res.sources['parallel']).toBe(SettingSource.DEFAULT);
+            const file = fs.readFileSync(configPath, 'utf8');
+            expect(file).not.toContain('mcpServer');
+            expect(file).not.toMatch(/^parallel:/m);
+            await expect(client().updateSettings({ scope: SERVER, removeKeys: ['no.such.key'] })).rejects.toThrow(/not editable/);
+        });
+
         it('reports when a written setting needs a restart', async () => {
             const restart = ADMIN_SETTING_DEFINITIONS.find(d => d.runtime === 'restartRequired' && d.value.kind === 'boolean');
             const live = await client().updateSettings({ scope: SERVER, values: { parallel: v(2) } });
