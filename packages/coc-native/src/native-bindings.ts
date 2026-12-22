@@ -5575,7 +5575,7 @@ export interface NativeRecentProcessFilter {
 }
 
 /** Failure evidence of one relayed request. */
-export interface NativeRelayFailure {
+export interface NativeRelayedRequestFailure {
   interruptionReason?: string
   content?: string
   processError?: string
@@ -7231,7 +7231,7 @@ export interface RegisterMcpOAuthInput {
  * The failure text safe to send to a chat: one of `safeTexts`, a provider
  * limit with its reset time, or the fixed text. Never the raw error.
  */
-export declare function relayFailureMessage(failure: NativeRelayFailure, safeTexts: Array<string>): string
+export declare function relayFailureMessage(failure: NativeRelayedRequestFailure, safeTexts: Array<string>): string
 
 /** The one-line reply hint of `question`, e.g. `Reply: 1-3, …`. */
 export declare function relayQuestionHint(question: NativeRelayQuestion): string

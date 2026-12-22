@@ -210,7 +210,7 @@ pub fn relay_question_option_lines(question: NativeRelayQuestion) -> Vec<String>
 
 /// Failure evidence of one relayed request.
 #[napi(object)]
-pub struct NativeRelayFailure {
+pub struct NativeRelayedRequestFailure {
     pub interruption_reason: Option<String>,
     pub content: Option<String>,
     pub process_error: Option<String>,
@@ -220,7 +220,10 @@ pub struct NativeRelayFailure {
 /// The failure text safe to send to a chat: one of `safeTexts`, a provider
 /// limit with its reset time, or the fixed text. Never the raw error.
 #[napi]
-pub fn relay_failure_message(failure: NativeRelayFailure, safe_texts: Vec<String>) -> String {
+pub fn relay_failure_message(
+    failure: NativeRelayedRequestFailure,
+    safe_texts: Vec<String>,
+) -> String {
     let failure = Failure {
         interruption_reason: failure.interruption_reason.as_deref(),
         content: failure.content.as_deref(),
