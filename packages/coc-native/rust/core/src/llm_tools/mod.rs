@@ -31,7 +31,7 @@ mod projects;
 mod pull_requests;
 mod send;
 mod system_one;
-mod threads;
+pub(crate) mod threads;
 mod web_search;
 
 use std::future::Future;
