@@ -84,10 +84,14 @@ pub(super) fn unknown_server(servers: &[Js], wanted: &str) -> String {
     message + "."
 }
 
-/// Whether a remote's answer can be an id: some text, not absurdly long.
+/// Whether a remote's answer can be an id: some text, not absurdly long, and
+/// valid Unicode (a lone surrogate arrives here as U+FFFD).
 pub(super) fn is_remote_id(value: &Js) -> bool {
-    text_of(value)
-        .is_some_and(|id| !js_trim(&id).is_empty() && id.encode_utf16().count() <= MAX_ID_LENGTH)
+    text_of(value).is_some_and(|id| {
+        !js_trim(&id).is_empty()
+            && !id.contains('\u{fffd}')
+            && id.encode_utf16().count() <= MAX_ID_LENGTH
+    })
 }
 
 /// The names of `rows` by id.
