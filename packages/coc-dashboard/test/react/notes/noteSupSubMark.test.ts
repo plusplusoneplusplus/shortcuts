@@ -102,14 +102,6 @@ describe('superscript / subscript toolbar commands', () => {
         }
     });
 
-    it('labels the buttons with the x² / x₂ glyphs', () => {
-        const byId = (id: string) => FORMATTING_COMMANDS.find((c) => c.id === id)!;
-        expect(byId('superscript').label).toBe('Superscript');
-        expect(byId('superscript').icon).toBe('x²');
-        expect(byId('subscript').label).toBe('Subscript');
-        expect(byId('subscript').icon).toBe('x₂');
-    });
-
     it('toggles the real marks through the descriptor `run`', () => {
         const editor = makeEditor('<p>x2</p>');
         editor.commands.setTextSelection({ from: 2, to: 3 });

@@ -6,6 +6,8 @@ import { PagePolicy, ServerBrowserTab } from './server-browser-tab';
 
 export const MAX_TABS_PER_CHAT = 10;
 const IDLE_STOP_MS = 15 * 60_000;
+/** The longest that stopping waits for the cleanup, which can take over half a minute on a busy Windows machine. */
+const CLEANUP_WAIT_MS = 5000;
 
 interface Chat {
     key: string;
@@ -44,7 +46,8 @@ export class ServerBrowser {
     private idle?: ReturnType<typeof setTimeout>;
     /** Work in progress, during which the browser is never idle. */
     private uses = 0;
-    private stopping?: Promise<void>;
+    /** Settles once the browser being stopped is out of use; its cleanup goes on after that. */
+    private stopping?: Promise<{ cleaned: Promise<void> } | undefined>;
 
     constructor(private readonly options: ServerBrowserOptions = {}) {}
 
@@ -123,12 +126,18 @@ export class ServerBrowser {
         this.notify(chatKey);
     }
 
-    /** Ends Chromium. Whoever needs a browser meanwhile waits, then gets a new one. */
-    stop(): Promise<void> {
+    /** Ends Chromium, and gives it a moment to clean up. Whoever needs a browser meanwhile gets a new one. */
+    async stop(): Promise<void> {
         clearTimeout(this.idle);
-        return this.stopping ??= (async () => {
-            try { await (await this.process?.catch(() => undefined))?.stop(); } finally { this.stopping = undefined; }
-        })();
+        const stopped = await (this.stopping ??= (async () => {
+            const process = await this.process?.catch(() => undefined);
+            this.stopping = undefined;
+            return process && { cleaned: process.stop() };
+        })());
+        if (!stopped) return;
+        let timer: ReturnType<typeof setTimeout>;
+        await Promise.race([stopped.cleaned, new Promise(resolve => { timer = setTimeout(resolve, CLEANUP_WAIT_MS); })]);
+        clearTimeout(timer!);
     }
 
     /** Runs `work` with the idle countdown held until it ends, however long it takes. */

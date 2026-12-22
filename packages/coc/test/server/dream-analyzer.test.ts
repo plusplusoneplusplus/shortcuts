@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DreamConversationSelection } from '../../src/server/dreams/dream-source-selector';
-import type { DreamInternalProcessPurpose, DreamInternalStepRunner } from '../../src/server/dreams/dream-internal-process';
-import type { DreamCard } from '../../src/server/dreams/types';
 import {
-    DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS,
-    analyzeDreamConversations,
     buildDreamCriticPrompt,
     normalizeDreamAnalysisCandidates,
     parseDreamCriticResponse,
+    type DreamCard,
+    type DreamConversationSelection,
+} from '@plusplusoneplusplus/coc-native';
+import type { DreamInternalProcessPurpose, DreamInternalStepRunner } from '../../src/server/dreams/dream-internal-process';
+import {
+    DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS,
+    analyzeDreamConversations,
 } from '../../src/server/dreams/dream-analyzer';
 
 const WORKSPACE_ID = 'ws-dream-analyzer';

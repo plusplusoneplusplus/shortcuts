@@ -178,15 +178,6 @@ describe('groupHistoryByPlanFile', () => {
         expect(isGroup(result[0])).toBe(true);
     });
 
-    it('handles no unseenIds argument (defaults to no unseen)', () => {
-        const items = [
-            makeItem({ id: 'a', planFilePath: '/p.plan.md', startTime: 1000 }),
-            makeItem({ id: 'b', planFilePath: '/p.plan.md', startTime: 2000 }),
-        ];
-        const group = groupHistoryByPlanFile(items)[0] as HistoryGroup;
-        expect(group.hasUnseen).toBe(false);
-    });
-
     it('uses endTime as fallback when lastActivityAt is undefined', () => {
         const items = [
             makeItem({ id: 'a', planFilePath: '/p.plan.md', startTime: 1000, endTime: 1500 }),

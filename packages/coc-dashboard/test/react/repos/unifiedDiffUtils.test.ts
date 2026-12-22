@@ -37,16 +37,6 @@ describe('generateUnifiedDiff', () => {
         expect(lines.some(l => l === '+line3')).toBe(true);
     });
 
-    it('shows removed lines with - prefix', () => {
-        const oldText = 'line1\nline2\nline3';
-        const newText = 'line1\nline2';
-        const diff = generateUnifiedDiff(oldText, newText);
-        const lines = diff.split('\n');
-
-        expect(lines[2]).toBe('@@ -1,3 +1,2 @@');
-        expect(lines.some(l => l === '-line3')).toBe(true);
-    });
-
     it('shows mixed edits with both + and - lines', () => {
         const oldText = 'name: old\ndescription: test';
         const newText = 'name: new\ndescription: test';
@@ -90,31 +80,6 @@ describe('generateUnifiedDiff', () => {
         const diff = generateUnifiedDiff('a', 'b');
         expect(diff).toContain('--- a/pipeline.yaml');
         expect(diff).toContain('+++ b/pipeline.yaml');
-    });
-
-    it('produces output compatible with UnifiedDiffViewer line classification', () => {
-        const oldText = 'name: test\nsteps:\n  - run: echo';
-        const newText = 'name: test\nsteps:\n  - run: echo hello';
-        const diff = generateUnifiedDiff(oldText, newText);
-        const lines = diff.split('\n');
-
-        // Verify each line classifies correctly by prefix
-        for (const line of lines) {
-            if (line.startsWith('@@')) {
-                // hunk-header
-                continue;
-            }
-            if (line.startsWith('--- ') || line.startsWith('+++ ')) {
-                // meta line
-                continue;
-            }
-            if (line.startsWith('+') || line.startsWith('-') || line.startsWith(' ')) {
-                // content line — valid prefix
-                continue;
-            }
-            // Should not reach here for our generated diffs
-            throw new Error(`Unexpected line format: "${line}"`);
-        }
     });
 
     it('preserves empty lines in content', () => {

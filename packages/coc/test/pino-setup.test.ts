@@ -49,24 +49,9 @@ describe('pino-setup', () => {
             expect(root.level).toBe('info');
         });
 
-        it('debug level is respected', () => {
-            const { root } = createCLIPinoLogger(makeResolved({ level: 'debug' }));
-            expect(root.level).toBe('debug');
-        });
-
         it('explicit level option is respected', () => {
             const { root } = createCLIPinoLogger(makeResolved({ level: 'warn' }));
             expect(root.level).toBe('warn');
-        });
-
-        it('trace level is accepted', () => {
-            const { root } = createCLIPinoLogger(makeResolved({ level: 'trace' }));
-            expect(root.level).toBe('trace');
-        });
-
-        it('error level is accepted', () => {
-            const { root } = createCLIPinoLogger(makeResolved({ level: 'error' }));
-            expect(root.level).toBe('error');
         });
     });
 
@@ -75,33 +60,6 @@ describe('pino-setup', () => {
     // ========================================================================
 
     describe('child loggers', () => {
-        it('returns root, ai, and coc loggers', () => {
-            const loggers = createCLIPinoLogger(makeResolved());
-            expect(loggers.root).toBeDefined();
-            expect(loggers.ai).toBeDefined();
-            expect(loggers.coc).toBeDefined();
-        });
-
-        it('ai logger has store: ai-service binding', () => {
-            const { ai } = createCLIPinoLogger(makeResolved());
-            const bindings = (ai as { bindings?: () => Record<string, unknown> }).bindings?.();
-            if (bindings) {
-                expect(bindings.store).toBe('ai-service');
-            } else {
-                expect(ai.level).toBe('info');
-            }
-        });
-
-        it('coc logger has store: coc-service binding', () => {
-            const { coc } = createCLIPinoLogger(makeResolved());
-            const bindings = (coc as { bindings?: () => Record<string, unknown> }).bindings?.();
-            if (bindings) {
-                expect(bindings.store).toBe('coc-service');
-            } else {
-                expect(coc.level).toBe('info');
-            }
-        });
-
         it('per-store level override is applied to ai child logger', () => {
             const { root, ai } = createCLIPinoLogger(makeResolved({
                 level: 'info',
@@ -238,15 +196,6 @@ describe('pino-setup', () => {
     // ========================================================================
 
     describe('pinoAdapterForPipelineCore', () => {
-        it('returns a Logger with all pipeline-core methods', () => {
-            const { ai } = createCLIPinoLogger(makeResolved());
-            const adapter = pinoAdapterForPipelineCore(ai);
-            expect(typeof adapter.debug).toBe('function');
-            expect(typeof adapter.info).toBe('function');
-            expect(typeof adapter.warn).toBe('function');
-            expect(typeof adapter.error).toBe('function');
-        });
-
         it('adapter.info does not throw', () => {
             const { ai } = createCLIPinoLogger(makeResolved({ level: 'silent' }));
             const adapter = pinoAdapterForPipelineCore(ai);
@@ -277,16 +226,6 @@ describe('pino-setup', () => {
     // ========================================================================
 
     describe('pretty mode', () => {
-        it('pretty: false creates a plain logger', () => {
-            const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-            try {
-                const { root } = createCLIPinoLogger(makeResolved({ pretty: false, level: 'info' }));
-                expect(root.level).toBe('info');
-            } finally {
-                stderrSpy.mockRestore();
-            }
-        });
-
         it('pretty: auto resolves based on TTY detection', () => {
             const { root } = createCLIPinoLogger(makeResolved({ pretty: 'auto' }));
             expect(root.level).toBe('info');

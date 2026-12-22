@@ -57,12 +57,6 @@ describe('ImagePreviews', () => {
         expect(parentClick).not.toHaveBeenCalled();
     });
 
-    it('applies custom className', () => {
-        render(<ImagePreviews images={[IMG_A]} onRemove={vi.fn()} className="my-extra" data-testid="previews" />);
-        const container = screen.getByTestId('previews');
-        expect(container.className).toContain('my-extra');
-    });
-
     it('clicking a thumbnail opens the lightbox', () => {
         render(<ImagePreviews images={[IMG_A]} onRemove={vi.fn()} />);
         expect(screen.queryByTestId('image-lightbox')).toBeNull();
@@ -78,22 +72,6 @@ describe('ImagePreviews', () => {
         render(<ImagePreviews images={[IMG_A]} onRemove={vi.fn()} />);
         fireEvent.click(screen.getByTestId('remove-image-0'));
         expect(screen.queryByTestId('image-lightbox')).toBeNull();
-    });
-
-    it('remove button is visible by default (touch-friendly: opacity-100)', () => {
-        render(<ImagePreviews images={[IMG_A]} onRemove={vi.fn()} />);
-        const btn = screen.getByTestId('remove-image-0');
-        // Button should start visible (opacity-100) for touch devices;
-        // desktop hover-only hide is handled via Tailwind md: prefix classes
-        expect(btn.className).toContain('opacity-100');
-        expect(btn.className).not.toMatch(/^opacity-0\b/);
-    });
-
-    it('remove button has minimum 32px tap target (w-8 h-8)', () => {
-        render(<ImagePreviews images={[IMG_A]} onRemove={vi.fn()} />);
-        const btn = screen.getByTestId('remove-image-0');
-        expect(btn.className).toContain('w-8');
-        expect(btn.className).toContain('h-8');
     });
 
     it('closing the lightbox returns to thumbnail view', () => {

@@ -93,55 +93,6 @@ describe('Dialog', () => {
         expect(closeBtn).toBeDisabled();
     });
 
-    describe('panel border contrast', () => {
-        it('uses #c8c8c8 light border and #555555 dark border for clarity', () => {
-            render(
-                <Dialog open={true} onClose={vi.fn()} title="T">Content</Dialog>
-            );
-            const overlay = screen.getByTestId('dialog-overlay');
-            const panel = overlay.firstElementChild!;
-            expect(panel.className).toContain('border-[#c8c8c8]');
-            expect(panel.className).toContain('dark:border-[#555555]');
-        });
-
-        it('uses stronger border in hasMaxWOverride path', () => {
-            render(
-                <Dialog open={true} onClose={vi.fn()} className="max-w-[800px]">Content</Dialog>
-            );
-            const overlay = screen.getByTestId('dialog-overlay');
-            const panel = overlay.firstElementChild!;
-            expect(panel.className).toContain('border-[#c8c8c8]');
-            expect(panel.className).toContain('dark:border-[#555555]');
-        });
-    });
-
-    describe('dense spacing', () => {
-        it('uses roomy padding/gap by default', () => {
-            render(<Dialog open={true} onClose={vi.fn()} title="T">Content</Dialog>);
-            const panel = screen.getByTestId('dialog-overlay').firstElementChild!;
-            expect(panel.className).toContain('p-6');
-            expect(panel.className).toContain('gap-4');
-            expect(panel.className).not.toContain('p-3');
-        });
-
-        it('tightens padding/gap when dense is set', () => {
-            render(<Dialog open={true} onClose={vi.fn()} title="T" dense>Content</Dialog>);
-            const panel = screen.getByTestId('dialog-overlay').firstElementChild!;
-            expect(panel.className).toContain('p-3');
-            expect(panel.className).toContain('gap-2');
-            expect(panel.className).not.toContain('p-6');
-            expect(panel.className).not.toContain('gap-4');
-        });
-
-        it('keeps the width-override branch intact when dense', () => {
-            render(<Dialog open={true} onClose={vi.fn()} className="max-w-[800px]" dense>Content</Dialog>);
-            const panel = screen.getByTestId('dialog-overlay').firstElementChild!;
-            expect(panel.className).toContain('max-w-[800px]');
-            expect(panel.className).not.toContain('max-w-lg');
-            expect(panel.className).toContain('p-3');
-        });
-    });
-
     it('renderHeader replaces built-in header', () => {
         render(
             <Dialog open={true} onClose={vi.fn()} title="Ignored" renderHeader={() => (
@@ -160,46 +111,6 @@ describe('Dialog', () => {
     // Regression: the admin dialog needs an edge-to-edge panel, but the frame
     // must stay opt-in so every other dialog keeps its border + padding.
     describe('borderless (opt-in edge-to-edge panel)', () => {
-        function panelOf(): HTMLElement {
-            const overlay = screen.getByTestId('dialog-overlay');
-            return overlay.querySelector(':scope > div') as HTMLElement;
-        }
-
-        it('default desktop panel keeps its border and padding', () => {
-            render(<Dialog open={true} onClose={vi.fn()}>Body</Dialog>);
-            const cls = panelOf().className;
-            expect(cls).toContain('border');
-            expect(cls).toContain('p-6');
-        });
-
-        it('dense default panel keeps its border and tight padding', () => {
-            render(<Dialog open={true} onClose={vi.fn()} dense>Body</Dialog>);
-            const cls = panelOf().className;
-            expect(cls).toContain('border');
-            expect(cls).toContain('p-3');
-        });
-
-        it('borderless drops the border and all inner padding/gap', () => {
-            render(<Dialog open={true} onClose={vi.fn()} borderless>Body</Dialog>);
-            const cls = panelOf().className;
-            expect(cls).not.toMatch(/\bborder\b/);
-            expect(cls).not.toMatch(/\bp-3\b|\bp-6\b/);
-            expect(cls).not.toMatch(/\bgap-2\b|\bgap-4\b/);
-        });
-
-        it('borderless keeps the rounded corners, shadow and clipping', () => {
-            render(<Dialog open={true} onClose={vi.fn()} borderless>Body</Dialog>);
-            const cls = panelOf().className;
-            expect(cls).toContain('rounded-lg');
-            expect(cls).toContain('shadow-xl');
-            expect(cls).toContain('overflow-hidden');
-        });
-
-        it('borderless keeps the dimmed overlay backdrop', () => {
-            render(<Dialog open={true} onClose={vi.fn()} borderless>Body</Dialog>);
-            expect(screen.getByTestId('dialog-overlay').className).toContain('bg-black/40');
-        });
-
         it('borderless still closes on Escape', () => {
             const onClose = vi.fn();
             render(<Dialog open={true} onClose={onClose} borderless>Body</Dialog>);

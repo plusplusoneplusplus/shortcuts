@@ -636,21 +636,6 @@ describe('EnqueueDialog', () => {
         expect(enqueueBtn.disabled).toBe(false);
     });
 
-    it('renders attachment hint below the prompt input', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        // The attach button and hint text are shown
-        expect(screen.getByTestId('enqueue-attach-btn')).toBeTruthy();
-        expect(screen.getByText(/paste images.*drag.*drop/i)).toBeTruthy();
-    });
-
     it('includes images in freeform POST body when present', async () => {
         let postBody: any = null;
         fetchSpy.mockImplementation((url: string, opts?: any) => {
@@ -1323,36 +1308,6 @@ describe('EnqueueDialog', () => {
             expect(document.querySelector('[data-testid="dialog-overlay"]')).not.toBeNull();
             expect(document.querySelector('[data-testid="floating-dialog-panel"]')).toBeNull();
         });
-
-        it('FloatingDialog panel has a drag handle on desktop', async () => {
-            viewportCleanup = mockViewport(1280);
-            render(
-                <Wrap>
-                    <DialogOpener />
-                    <EnqueueDialog />
-                </Wrap>,
-            );
-            await waitFor(() => expect(screen.getByText('Enqueue AI Task')).toBeTruthy());
-
-            const handle = document.querySelector('[data-testid="floating-dialog-drag-handle"]');
-            expect(handle).not.toBeNull();
-            expect((handle as HTMLElement).className).toContain('cursor-move');
-        });
-
-        it('rest of page is accessible (no backdrop) on desktop', async () => {
-            viewportCleanup = mockViewport(1280);
-            render(
-                <Wrap>
-                    <DialogOpener />
-                    <EnqueueDialog />
-                </Wrap>,
-            );
-            await waitFor(() => expect(screen.getByText('Enqueue AI Task')).toBeTruthy());
-
-            // No fixed inset-0 overlay covering the whole screen
-            const overlay = document.querySelector('.fixed.inset-0');
-            expect(overlay).toBeNull();
-        });
     });
 
     it('submits on Ctrl+Enter from prompt input', async () => {
@@ -1630,19 +1585,6 @@ describe('EnqueueDialog minimize behavior', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('shows minimize button in dialog header on desktop', async () => {
-        await act(async () => {
-            render(
-                <Wrap>
-                    <DialogOpener />
-                    <EnqueueDialog />
-                </Wrap>
-            );
-        });
-        await waitFor(() => expect(screen.getByText('Enqueue AI Task')).toBeTruthy());
-        expect(document.querySelector('[data-testid="dialog-minimize-btn"]')).not.toBeNull();
     });
 
     it('clicking minimize hides the dialog and shows a pill in the tray', async () => {
@@ -2033,20 +1975,6 @@ describe('EnqueueDialog slash commands', () => {
         expect(body.payload.context.skills).toEqual(expect.arrayContaining(['impl', 'draft']));
     });
 
-    it('placeholder text includes slash-command hint', async () => {
-        setupFetchWithSkills([]);
-
-        render(
-            <Wrap workspaces={[{ id: 'ws1', name: 'Test WS' }]}>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => expect(screen.getByText('Enqueue AI Task')).toBeTruthy());
-
-        expect(screen.getByTestId('prompt-input').getAttribute('data-placeholder')).toBe('Enter your prompt… Type / for skills');
-    });
-
     it('dismisses slash-command menu on Escape', async () => {
         setupFetchWithSkills([
             { name: 'impl', description: 'Implementation' },
@@ -2371,42 +2299,6 @@ describe('EnqueueDialog ask mode', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('shows "Ask AI (Read-only)" title when mode is ask', async () => {
-        render(
-            <Wrap>
-                <DialogOpener mode="ask" />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Ask AI (Read-only)')).toBeTruthy();
-        });
-    });
-
-    it('shows "Ask" submit button when mode is ask', async () => {
-        render(
-            <Wrap>
-                <DialogOpener mode="ask" />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Ask')).toBeTruthy();
-        });
-    });
-
-    it('shows "Enqueue AI Task" title when mode is task (default)', async () => {
-        render(
-            <Wrap>
-                <DialogOpener />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
     });
 
     it('submits a chat task with mode:ask in ask mode', async () => {

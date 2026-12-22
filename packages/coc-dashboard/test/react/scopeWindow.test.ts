@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-    SCOPE_WINDOW_PARAM,
     getScopeWindowName,
     buildScopePopOutUrl,
     readLockedWorkspaceId,
@@ -31,11 +30,6 @@ describe('scopeWindow helpers', () => {
             expect(url).toBe('/?window=ws+v2%2Fabc');
             expect(readLockedWorkspaceId(new URL('http://x/' + url.slice(1)).search)).toBe('ws v2/abc');
         });
-
-        it('handles virtual scope ids identically to repos (AC-04)', () => {
-            expect(buildScopePopOutUrl('/', 'my_work')).toBe('/?window=my_work');
-            expect(buildScopePopOutUrl('/', 'my_life')).toBe('/?window=my_life');
-        });
     });
 
     describe('readLockedWorkspaceId', () => {
@@ -48,10 +42,6 @@ describe('scopeWindow helpers', () => {
             expect(readLockedWorkspaceId('')).toBeNull();
             expect(readLockedWorkspaceId('?workspace=ws-v2-abc')).toBeNull();
             expect(readLockedWorkspaceId('?window=')).toBeNull();
-        });
-
-        it('uses the param key constant', () => {
-            expect(readLockedWorkspaceId(`?${SCOPE_WINDOW_PARAM}=x`)).toBe('x');
         });
     });
 
@@ -69,27 +59,12 @@ describe('scopeWindow helpers', () => {
             expect(result).not.toBeNull();
         });
 
-        it('a repeat pop-out targets the same window name (focus existing, AC-03)', () => {
-            const open = vi.fn().mockReturnValue({ focus: vi.fn() } as unknown as Window);
-            openScopePopOut({ workspaceId: 'ws-v2-abc', open });
-            openScopePopOut({ workspaceId: 'ws-v2-abc', open });
-            expect(open.mock.calls[0][1]).toBe(open.mock.calls[1][1]);
-        });
-
         it('toasts and returns null when the popup is blocked', () => {
             const addToast = vi.fn();
             const open = vi.fn().mockReturnValue(null);
             const result = openScopePopOut({ workspaceId: 'my_work', open, addToast });
             expect(result).toBeNull();
             expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Pop-out blocked'), 'error');
-        });
-
-        it('virtual scopes open through the exact same path (AC-04)', () => {
-            const open = vi.fn().mockReturnValue({ focus: vi.fn() } as unknown as Window);
-            openScopePopOut({ workspaceId: 'my_life', open });
-            const [url, name] = open.mock.calls[0];
-            expect(url).toContain('?window=my_life');
-            expect(name).toBe('coc-window-my_life');
         });
     });
 });

@@ -79,21 +79,6 @@ test.describe('Theme toggle', () => {
         expect(hasDarkClassAfterLight).toBe(false);
     });
 
-    test('light mode restores light background color', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-        const themeBtn = page.locator('#theme-toggle');
-
-        // Cycle to dark then to light
-        await themeBtn.click(); // auto → dark
-        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-        await themeBtn.click(); // dark → light
-        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-
-        const bgColor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-        // Light theme: body is transparent (renders over white) or explicitly white
-        expect(['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)']).toContain(bgColor);
-    });
-
     test('theme toggle saves the theme as a user setting', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
 

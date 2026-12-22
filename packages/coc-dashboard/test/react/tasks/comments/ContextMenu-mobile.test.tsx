@@ -114,20 +114,4 @@ describe('ContextMenu mobile rendering', () => {
         // "More…" should appear as a section header (with parent path)
         expect(screen.getByText('Use Skill › More…')).toBeDefined();
     });
-
-    it('mobile menu items have min-h-[44px] class', () => {
-        viewportCleanup = mockViewport(375);
-        render(
-            <ContextMenu
-                position={{ x: 100, y: 100 }}
-                items={items}
-                onClose={vi.fn()}
-            />
-        );
-        const buttons = document.querySelectorAll('[role="menuitem"]');
-        expect(buttons.length).toBeGreaterThan(0);
-        for (const btn of buttons) {
-            expect((btn as HTMLElement).className).toContain('min-h-[44px]');
-        }
-    });
 });

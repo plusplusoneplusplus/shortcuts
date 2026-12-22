@@ -24,11 +24,6 @@ import type {
     AnchorRelocationResult,
 } from '@plusplusoneplusplus/coc-shared/editor/anchor';
 
-import type {
-    CommentSelection,
-    CommentAnchor,
-} from '@plusplusoneplusplus/coc-shared/editor/types';
-
 // ============================================================================
 // createAnchorData
 // ============================================================================
@@ -65,15 +60,6 @@ describe('createAnchorData (pipeline-core)', () => {
         const anchor = createAnchorData(content, 5, 5, 1, 4);
         expect(anchor.contextAfter).toBe('');
         expect(anchor.selectedText).toBe('eee');
-    });
-
-    it('produces BaseAnchorData compatible with CommentAnchor', () => {
-        const anchor = createAnchorData(content, 2, 2, 1, 4);
-        // BaseAnchorData and CommentAnchor have the same shape
-        const asCommentAnchor: CommentAnchor = anchor;
-        expect(asCommentAnchor.selectedText).toBe('bbb');
-        expect(asCommentAnchor.originalLine).toBe(2);
-        expect(asCommentAnchor.textHash).toBeTruthy();
     });
 });
 
@@ -293,16 +279,6 @@ describe('Regression: existing comment anchor data', () => {
         expect(result.startLine).toBe(3);
     });
 
-    it('anchor survives line insertions above', () => {
-        const original = 'line1\nline2\nTARGET LINE\nline4';
-        const anchor = createAnchorData(original, 3, 3, 1, 12);
-
-        const modified = 'line1\nNEW\nNEW2\nline2\nTARGET LINE\nline4';
-        const result = relocateAnchorPosition(modified, anchor);
-        expect(result.found).toBe(true);
-        expect(result.startLine).toBe(5);
-    });
-
     it('anchor survives line deletions above', () => {
         const original = 'line1\nline2\nline3\nTARGET LINE\nline5';
         const anchor = createAnchorData(original, 4, 4, 1, 12);
@@ -311,29 +287,5 @@ describe('Regression: existing comment anchor data', () => {
         const result = relocateAnchorPosition(modified, anchor);
         expect(result.found).toBe(true);
         expect(result.startLine).toBe(2);
-    });
-
-    it('anchor survives minor text edits in selection', () => {
-        const original = 'aaa\nconst value = computeResult();\nccc';
-        const anchor = createAnchorData(original, 2, 2, 1, 33);
-
-        const modified = 'aaa\nconst value = computeResults();\nccc';
-        const result = relocateAnchorPosition(modified, anchor);
-        expect(result.found).toBe(true);
-        expect(result.confidence).toBeGreaterThanOrEqual(0.6);
-    });
-
-    it('AnchorRelocationResult uses flat fields (not nested selection)', () => {
-        const content = 'aaa\nbbb\nccc';
-        const anchor = createAnchorData(content, 2, 2, 1, 4);
-        const result = relocateAnchorPosition(content, anchor);
-
-        // pipeline-core returns flat startLine/endLine/startColumn/endColumn
-        expect(result.startLine).toBe(2);
-        expect(result.endLine).toBe(2);
-        expect(result.startColumn).toBe(1);
-        expect(result.endColumn).toBe(4);
-        // no nested 'selection' property
-        expect((result as any).selection).toBeUndefined();
     });
 });

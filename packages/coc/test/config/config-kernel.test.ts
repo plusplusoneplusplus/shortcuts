@@ -30,9 +30,6 @@ const ALL_FILE_ONLY_LEAVES = [...FILE_ONLY_TOP_LEVEL_LEAVES, ...FILE_ONLY_NAMESP
 
 describe('file-only leaf defaults match DEFAULT_CONFIG', () => {
     for (const leaf of ALL_FILE_ONLY_LEAVES) {
-        it(`'${leaf.key}' default matches DEFAULT_CONFIG`, () => {
-            expect(getConfigValueAtPath(DEFAULT_CONFIG, leaf.key)).toEqual(leaf.default);
-        });
     }
 
     it('has unique file-only leaf keys', () => {

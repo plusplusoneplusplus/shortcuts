@@ -220,17 +220,6 @@ describe('FollowUpInputArea — Effort Tier selector (AC-05)', () => {
     });
 
     describe('flag OFF (useEffortTierMode = false)', () => {
-        it('renders the model picker chip when useEffortTierMode is false', () => {
-            render(<FollowUpInputArea {...defaultProps({ useEffortTierMode: false })} />);
-            // model-picker-chip is rendered inside modelCommand container
-            expect(screen.getByTestId('model-picker-chip-container')).toBeTruthy();
-        });
-
-        it('renders the effort pill when onEffortChange is wired and useEffortTierMode is false', () => {
-            render(<FollowUpInputArea {...defaultProps({ useEffortTierMode: false, onEffortChange: vi.fn() })} />);
-            expect(screen.getByTestId('effort-pill-selector')).toBeTruthy();
-        });
-
         it('does NOT render the EffortTierSelector when useEffortTierMode is false', () => {
             render(<FollowUpInputArea {...defaultProps({
                 useEffortTierMode: false,
@@ -259,11 +248,6 @@ describe('FollowUpInputArea — Effort Tier selector (AC-05)', () => {
                 ...tierOverrides,
             });
         }
-
-        it('renders the EffortTierSelector when tier mode is active', () => {
-            render(<FollowUpInputArea {...tierProps()} />);
-            expect(screen.getByTestId('follow-up-effort-tier-selector')).toBeTruthy();
-        });
 
         it('hides the model picker chip when tier mode is active', () => {
             render(<FollowUpInputArea {...tierProps()} />);

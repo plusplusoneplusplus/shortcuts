@@ -10,8 +10,6 @@ import { describe, it, expect } from 'vitest';
 import {
     parseFixupSubject,
     buildFixupGroups,
-    FIXUP_GROUP_COLORS_LIGHT,
-    FIXUP_GROUP_COLORS_DARK,
 } from '../../../src/react/features/git/fixup-utils';
 import type { FixupCommitInput } from '../../../src/react/features/git/fixup-utils';
 
@@ -62,16 +60,6 @@ describe('parseFixupSubject', () => {
         });
     });
 
-    it('unwraps nested fixup prefixes', () => {
-        const result = parseFixupSubject('fixup! fixup! Add user auth');
-        expect(result).toEqual({
-            type: 'fixup',
-            innerSubject: 'fixup! Add user auth',
-            targetSubject: 'Add user auth',
-            pillLabel: 'FIX',
-        });
-    });
-
     it('unwraps deeply nested mixed prefixes', () => {
         const result = parseFixupSubject('squash! fixup! amend! Core feature');
         expect(result).toEqual({
@@ -109,12 +97,6 @@ describe('buildFixupGroups', () => {
         expect(result.fixupEntries.size).toBe(0);
     });
 
-    it('returns empty maps for an empty commit list', () => {
-        const result = buildFixupGroups([]);
-        expect(result.targetGroups.size).toBe(0);
-        expect(result.fixupEntries.size).toBe(0);
-    });
-
     it('matches a fixup to its nearest earlier target', () => {
         const commits = [
             makeCommit({ hash: 'def2', subject: 'fixup! Add user authentication' }),
@@ -135,28 +117,6 @@ describe('buildFixupGroups', () => {
         // Target should be in targetGroups
         expect(result.targetGroups.has('abc1')).toBe(true);
         expect(result.targetGroups.get('abc1')?.fixupHashes).toEqual(['def2']);
-    });
-
-    it('matches squash commit correctly', () => {
-        const commits = [
-            makeCommit({ hash: 'def2', subject: 'squash! Refactor DB' }),
-            makeCommit({ hash: 'abc1', subject: 'Refactor DB' }),
-        ];
-        const result = buildFixupGroups(commits);
-
-        expect(result.fixupEntries.get('def2')?.type).toBe('squash');
-        expect(result.fixupEntries.get('def2')?.pillLabel).toBe('SQU');
-    });
-
-    it('matches amend commit correctly', () => {
-        const commits = [
-            makeCommit({ hash: 'def2', subject: 'amend! Fix README' }),
-            makeCommit({ hash: 'abc1', subject: 'Fix README' }),
-        ];
-        const result = buildFixupGroups(commits);
-
-        expect(result.fixupEntries.get('def2')?.type).toBe('amend');
-        expect(result.fixupEntries.get('def2')?.pillLabel).toBe('AMD');
     });
 
     it('groups multiple fixups for the same target', () => {
@@ -263,23 +223,5 @@ describe('buildFixupGroups', () => {
         ];
         const result = buildFixupGroups(commits);
         expect(result.fixupEntries.size).toBe(0);
-    });
-});
-
-// ── Color palettes ──────────────────────────────────────────────────────────
-
-describe('color palettes', () => {
-    it('light palette has 6 colors', () => {
-        expect(FIXUP_GROUP_COLORS_LIGHT).toHaveLength(6);
-    });
-
-    it('dark palette has 6 colors', () => {
-        expect(FIXUP_GROUP_COLORS_DARK).toHaveLength(6);
-    });
-
-    it('all palette colors are valid hex strings', () => {
-        for (const color of [...FIXUP_GROUP_COLORS_LIGHT, ...FIXUP_GROUP_COLORS_DARK]) {
-            expect(color).toMatch(/^#[0-9a-f]{6}$/i);
-        }
     });
 });

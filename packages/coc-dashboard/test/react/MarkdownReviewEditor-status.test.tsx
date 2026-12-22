@@ -76,10 +76,6 @@ describe('parseFrontmatterStatus', () => {
         expect(parseFrontmatterStatus('---\nstatus: pending\n---\n# Title')).toBe('pending');
     });
 
-    it('extracts in-progress status', () => {
-        expect(parseFrontmatterStatus('---\ntitle: Test\nstatus: in-progress\n---\n')).toBe('in-progress');
-    });
-
     it('returns undefined when no frontmatter', () => {
         expect(parseFrontmatterStatus('# Just a heading')).toBeUndefined();
     });

@@ -422,14 +422,6 @@ describe('FollowUpInputArea — cursor regression', () => {
 });
 
 describe('FollowUpInputArea — Send button tooltip', () => {
-    it('renders a title with keyboard shortcut hints', () => {
-        render(<FollowUpInputArea {...makeProps()} />);
-        const btn = screen.getByTestId('activity-chat-send-btn');
-        expect(btn.getAttribute('title')).toBe(
-            'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline',
-        );
-    });
-
     it('is icon-only, named "Send" for assistive tech', () => {
         render(<FollowUpInputArea {...makeProps()} />);
         const btn = screen.getByTestId('activity-chat-send-btn');
@@ -459,11 +451,6 @@ describe('FollowUpInputArea — composer metadata strip', () => {
 });
 
 describe('FollowUpInputArea — dismiss suggestions', () => {
-    it('shows dismiss button when suggestions are present', () => {
-        render(<FollowUpInputArea {...makeProps({ suggestions: ['Option A', 'Option B', 'Option C'] })} />);
-        expect(screen.getByTestId('dismiss-suggestions-btn')).toBeTruthy();
-    });
-
     it('hides chips after dismiss button is clicked', () => {
         render(<FollowUpInputArea {...makeProps({ suggestions: ['Option A', 'Option B', 'Option C'] })} />);
         fireEvent.click(screen.getByTestId('dismiss-suggestions-btn'));

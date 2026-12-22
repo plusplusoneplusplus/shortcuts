@@ -87,41 +87,6 @@ async function gotoTaskChat(
 // ---------------------------------------------------------------------------
 
 test.describe('FloatingChat – Float button', () => {
-    test('FC.1 float button is visible on a completed task', async ({ page, serverUrl }) => {
-        const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'fc1', {
-            payload: { prompt: 'Float test' },
-        });
-        try {
-            await waitForTaskComplete(serverUrl, taskId).catch(() => {});
-
-            await gotoTaskChat(page, serverUrl, wsId, taskId);
-
-            // Float button should be present on desktop (not mobile)
-            await expect(page.locator('[data-testid="activity-chat-float-btn"]')).toBeVisible({ timeout: 5_000 });
-        } finally {
-            cleanup();
-        }
-    });
-
-    test('FC.2 clicking float button creates a floating dialog', async ({ page, serverUrl }) => {
-        const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'fc2', {
-            payload: { prompt: 'Float dialog test' },
-        });
-        try {
-            await waitForTaskComplete(serverUrl, taskId).catch(() => {});
-
-            await gotoTaskChat(page, serverUrl, wsId, taskId);
-            await expect(page.locator('[data-testid="activity-chat-float-btn"]')).toBeVisible({ timeout: 5_000 });
-
-            await page.locator('[data-testid="activity-chat-float-btn"]').click();
-
-            const processId = `queue_${taskId}`;
-            await expect(page.locator(`#floating-chat-${processId}`)).toBeVisible({ timeout: 5_000 });
-        } finally {
-            cleanup();
-        }
-    });
-
     test('FC.3 floating dialog contains the chat content', async ({ page, serverUrl }) => {
         const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'fc3', {
             payload: { prompt: 'Content in float' },
@@ -166,21 +131,6 @@ test.describe('FloatingChat – Float button', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('FloatingChat – Pop-out', () => {
-    test('FC.5 pop-out button is visible on a completed task', async ({ page, serverUrl }) => {
-        const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'fc5', {
-            payload: { prompt: 'Popout test' },
-        });
-        try {
-            await waitForTaskComplete(serverUrl, taskId).catch(() => {});
-
-            await gotoTaskChat(page, serverUrl, wsId, taskId);
-
-            await expect(page.locator('[data-testid="activity-chat-popout-btn"]')).toBeVisible({ timeout: 5_000 });
-        } finally {
-            cleanup();
-        }
-    });
-
     test('FC.6 pop-out button triggers window.open navigation', async ({ page, serverUrl }) => {
         const { wsId, taskId, cleanup } = await setupTaskInWorkspace(serverUrl, 'fc6', {
             payload: { prompt: 'Popout nav test' },

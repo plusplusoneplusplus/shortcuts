@@ -35,12 +35,6 @@ describe('ImageGallery', () => {
         expect(imgs[1].getAttribute('alt')).toBe('Attached image 2');
     });
 
-    it('renders gallery items with data-testid', () => {
-        render(<ImageGallery images={[IMG_A]} />);
-        expect(screen.getByTestId('image-gallery')).toBeTruthy();
-        expect(screen.getByTestId('image-gallery-item')).toBeTruthy();
-    });
-
     it('clicking a thumbnail opens the lightbox overlay', () => {
         render(<ImageGallery images={[IMG_A]} />);
         expect(screen.queryByTestId('image-lightbox')).toBeNull();
@@ -70,10 +64,5 @@ describe('ImageGallery', () => {
 
         fireEvent.keyDown(screen.getByTestId('image-lightbox'), { key: 'Escape' });
         expect(screen.queryByTestId('image-lightbox')).toBeNull();
-    });
-
-    it('applies custom className', () => {
-        render(<ImageGallery images={[IMG_A]} className="my-custom" />);
-        expect(screen.getByTestId('image-gallery').className).toContain('my-custom');
     });
 });

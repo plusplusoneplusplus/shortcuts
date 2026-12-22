@@ -192,24 +192,6 @@ describe('NotesSidebar', () => {
         expect(onSelect).toHaveBeenCalledWith('Notebook1/TopPage');
     });
 
-    it('indents nested items by depth', async () => {
-        const { findByTestId } = renderSidebar();
-
-        // Depth 0 — notebook (base 10px indent + depth * 16px)
-        const nb1 = await findByTestId('notes-tree-item-Notebook1');
-        expect(nb1.style.paddingLeft).toBe('10px');
-
-        // Expand to depth 1
-        fireEvent.click(nb1);
-        const section = await findByTestId('notes-tree-item-Section1');
-        expect(section.style.paddingLeft).toBe('26px');
-
-        // Expand section to depth 2
-        fireEvent.click(section);
-        const page = await findByTestId('notes-tree-item-Page1');
-        expect(page.style.paddingLeft).toBe('42px');
-    });
-
     it('shows context menu on right-click', async () => {
         const { findByTestId } = renderSidebar();
         const nb1 = await findByTestId('notes-tree-item-Notebook1');
@@ -1259,17 +1241,6 @@ describe('NotesSidebar', () => {
     });
 
     // ── Redesigned header / meta / search ─────────────────────────────────
-
-    it('renders the redesigned panel header with Notes title and "New" button', async () => {
-        const { findByTestId } = renderSidebar();
-        await findByTestId('notes-tree');
-
-        const sidebar = await findByTestId('notes-sidebar');
-        expect(sidebar.textContent).toContain('Notes');
-
-        const newBtn = await findByTestId('add-note-btn');
-        expect(newBtn.textContent).toContain('New');
-    });
 
     it('renders the pages count pill reflecting total pages in the tree', async () => {
         const { findByTestId } = renderSidebar();

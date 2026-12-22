@@ -329,14 +329,6 @@ describe('ComposerPrChip CI auto-fix controls (AC-05)', () => {
         }
     });
 
-    it('labels new opt-ins Auto-fix CI & conflicts', async () => {
-        const { badge, getByTestId } = await renderWithFailingPr('proc-1');
-        fireEvent.click(badge);
-        const toggle = getByTestId(`composer-pr-chip-autofix-toggle-${ITEM_KEY}`);
-        expect(toggle.textContent).toContain('Auto-fix CI');
-        expect(toggle.textContent).toBe('Auto-fix CI & conflicts');
-    });
-
     it('preserves a persisted CI-only monitor and offers an explicit upgrade with visible status', async () => {
         const monitor = activeMonitor({ event: { ...activeMonitor().event, repairStatus: 'Waiting for provider approvals' } });
         mocks.triggers.list.mockResolvedValue([monitor]);

@@ -6,6 +6,7 @@ The CoC API contract: Protobuf services in `proto/coc/v1/`, generated TypeScript
 - `API_VERSION` is frozen. Clients detect features by RPC name in `Server.methods`.
 - Use the app's concepts (projects, chats, messages) with opaque string ids. Keep queue ids and other internals out. `Message.turn` and `Chat.detail` are the only exceptions, for the dashboard.
 - Do not add REST-shaped wrappers or compatibility modules. Callers use the generated clients.
-- `src/events.ts` implements `EventService.Watch`, the only live-update RPC, for the server and the mock.
+- `src/events.ts` implements `EventService.Watch`, the only live-update RPC for clients, for the server and the mock.
+- `PeerService` is server-to-server only: the event channel between CoC servers (`coc/src/server/peers`, Rust `peer_channel`). Clients never call it.
 - `src/` must run in a browser.
 - The iOS and Android apps use the same protos, so keep changes additive.

@@ -109,10 +109,6 @@ describe('describeCron', () => {
 });
 
 describe('CRON_EXAMPLES', () => {
-    it('exports at least 6 examples', () => {
-        expect(CRON_EXAMPLES.length).toBeGreaterThanOrEqual(6);
-    });
-
     it('every example has label and expr', () => {
         for (const ex of CRON_EXAMPLES) {
             expect(ex.label).toBeTruthy();

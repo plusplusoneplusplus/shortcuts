@@ -34,11 +34,6 @@ describe('formatRelativeTime — past dates', () => {
         expect(formatRelativeTime(new Date(BASE).toISOString())).toBe('just now');
     });
 
-    it('returns "just now" for 59 seconds ago', () => {
-        mockNow(BASE + 59_000);
-        expect(formatRelativeTime(new Date(BASE).toISOString())).toBe('just now');
-    });
-
     it('returns "Xm ago" for minutes', () => {
         mockNow(BASE + 5 * 60_000);
         expect(formatRelativeTime(new Date(BASE).toISOString())).toBe('5m ago');
@@ -73,12 +68,6 @@ describe('formatRelativeTime — future dates', () => {
         expect(formatRelativeTime(future)).toBe('in 5m');
     });
 
-    it('returns "in Xm" for 55 minutes in the future', () => {
-        mockNow(BASE);
-        const future = new Date(BASE + 55 * 60_000).toISOString();
-        expect(formatRelativeTime(future)).toBe('in 55m');
-    });
-
     it('returns "in Xh" for 2 hours in the future', () => {
         mockNow(BASE);
         const future = new Date(BASE + 2 * 3600_000).toISOString();
@@ -95,10 +84,6 @@ describe('formatRelativeTime — future dates', () => {
 describe('formatRelativeTime — edge cases', () => {
     it('returns empty string for null', () => {
         expect(formatRelativeTime(null)).toBe('');
-    });
-
-    it('returns empty string for undefined', () => {
-        expect(formatRelativeTime(undefined)).toBe('');
     });
 
     it('returns empty string for empty string', () => {

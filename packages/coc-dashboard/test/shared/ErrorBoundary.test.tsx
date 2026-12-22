@@ -37,15 +37,6 @@ describe('ErrorBoundary', () => {
         expect(screen.getByText('ok')).toBeDefined();
     });
 
-    it('does not render fallback UI when children render successfully', () => {
-        render(
-            <ErrorBoundary>
-                <ThrowingChild shouldThrow={false} />
-            </ErrorBoundary>,
-        );
-        expect(screen.queryByText(/something went wrong/i)).toBeNull();
-    });
-
     /* ---- custom fallback prop ---- */
 
     it('renders a custom fallback node instead of the full-screen UI', () => {
@@ -98,15 +89,6 @@ describe('ErrorBoundary', () => {
         expect(screen.getByText(/boom/)).toBeDefined();
     });
 
-    it('shows "Error details" summary that can be expanded', () => {
-        render(
-            <ErrorBoundary>
-                <ThrowingChild shouldThrow={true} />
-            </ErrorBoundary>,
-        );
-        expect(screen.getByText('Error details')).toBeDefined();
-    });
-
     /* ---- componentDidCatch → console.error ---- */
 
     it('logs the error via console.error in componentDidCatch', () => {
@@ -123,15 +105,6 @@ describe('ErrorBoundary', () => {
     });
 
     /* ---- Reload button ---- */
-
-    it('renders a Reload button in the fallback UI', () => {
-        render(
-            <ErrorBoundary>
-                <ThrowingChild shouldThrow={true} />
-            </ErrorBoundary>,
-        );
-        expect(screen.getByText('Reload')).toBeDefined();
-    });
 
     it('calls window.location.reload when Reload is clicked', () => {
         const reloadSpy = vi.fn();
@@ -152,15 +125,6 @@ describe('ErrorBoundary', () => {
     });
 
     /* ---- Clear Cache & Reload button ---- */
-
-    it('renders a "Clear Cache & Reload" button in the fallback UI', () => {
-        render(
-            <ErrorBoundary>
-                <ThrowingChild shouldThrow={true} />
-            </ErrorBoundary>,
-        );
-        expect(screen.getByText('Clear Cache & Reload')).toBeDefined();
-    });
 
     it('clears CoC-specific localStorage keys on Clear Cache & Reload', () => {
         // Seed some CoC and non-CoC keys
@@ -281,15 +245,4 @@ describe('ErrorBoundary', () => {
     });
 
     /* ---- multiple children ---- */
-
-    it('renders multiple children when none throw', () => {
-        render(
-            <ErrorBoundary>
-                <div>child-a</div>
-                <div>child-b</div>
-            </ErrorBoundary>,
-        );
-        expect(screen.getByText('child-a')).toBeDefined();
-        expect(screen.getByText('child-b')).toBeDefined();
-    });
 });

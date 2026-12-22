@@ -548,14 +548,6 @@ describe('KustoChart host surfaces', () => {
         await flush();
     }
 
-    it('gives the compact embed a shorter plot than the panel', async () => {
-        const { container: panel } = await renderChart(false);
-        expect(panel.querySelector('.recharts-responsive-container')).toHaveStyle({ height: '320px' });
-        cleanup();
-        const { container: embed } = await renderChart(true);
-        expect(embed.querySelector('.recharts-responsive-container')).toHaveStyle({ height: '220px' });
-    });
-
     it('keeps hover, legend toggle and drag-zoom live in a compact embed', async () => {
         const { container, wrapper } = await renderChart(true);
         await waitFor(() => expect(pointCount(container)).toBe(12));

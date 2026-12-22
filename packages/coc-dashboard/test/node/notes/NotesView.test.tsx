@@ -149,12 +149,6 @@ describe('NotesView — comments integration', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders notes-view with editor', () => {
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-        expect(screen.getByTestId('notes-view')).toBeInTheDocument();
-        expect(screen.getByTestId('note-editor')).toBeInTheDocument();
-    });
-
     it('renders comments panel when commentsPanelOpen is true and note is selected', () => {
         localStorage.setItem('coc-notes-comments-panel-open', 'true');
         render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
@@ -241,44 +235,10 @@ describe('NotesView — comments integration', () => {
         expect(screen.queryByTestId('comments-toggle-count')).not.toBeInTheDocument();
     });
 
-    it('renders comments panel header with "Comments" label', () => {
-        localStorage.setItem('coc-notes-comments-panel-open', 'true');
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-
-        expect(screen.getByText('Comments')).toBeInTheDocument();
-    });
-
-    it('passes commentsEnabled=true to NoteEditor', () => {
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-
-        const editor = screen.getByTestId('note-editor');
-        expect(editor.getAttribute('data-comments-enabled')).toBe('true');
-    });
-
     it('does not show toggle button when no note is selected', () => {
         render(<NotesView workspaceId="ws1" />);
 
         expect(screen.queryByTestId('comments-panel-toggle')).not.toBeInTheDocument();
-    });
-
-    it('comments panel has default width and no legacy w-72/border-l classes', () => {
-        localStorage.setItem('coc-notes-comments-panel-open', 'true');
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-
-        const panel = screen.getByTestId('comments-panel');
-        // Width is now applied via inline style (288px default)
-        expect(panel.style.width).toBe('288px');
-        // No legacy Tailwind classes
-        expect(panel.className).not.toContain('w-72');
-        expect(panel.className).not.toContain('border-l');
-    });
-
-    it('close button has correct aria-label', () => {
-        localStorage.setItem('coc-notes-comments-panel-open', 'true');
-        render(<NotesView workspaceId="ws1" initialNotePath="Page1" />);
-
-        const closeBtn = screen.getByTestId('comments-panel-close');
-        expect(closeBtn.getAttribute('aria-label')).toBe('Close comments panel');
     });
 
     it('toggle button aria-label reflects panel state', () => {

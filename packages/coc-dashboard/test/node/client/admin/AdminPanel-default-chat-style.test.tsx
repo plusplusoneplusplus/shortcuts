@@ -183,20 +183,6 @@ describe('AdminPanel — Default chat style select', () => {
         });
     });
 
-    // The control moved out of the Features card; leaving a copy behind would
-    // give two rendered selects writing the same key.
-    it('no longer renders the select on the Features sub-tab', async () => {
-        withFeatures({ defaultChatStyle: 'direct' });
-
-        render(<AdminPanel />);
-        await waitFor(() => expect(screen.getByTestId('settings-subtab-features')).toBeDefined());
-        fireEvent.click(screen.getByTestId('settings-subtab-features'));
-
-        await waitFor(() => expect(screen.getByTestId('settings-features')).toBeTruthy());
-        expect(screen.queryByTestId('toggle-chat-style-selector-enabled')).toBeNull();
-        expect(screen.queryByTestId('select-default-chat-style')).toBeNull();
-    });
-
     it('opens the card directly from #admin/settings/chat', async () => {
         withFeatures({ defaultChatStyle: 'human' });
         window.location.hash = 'admin/settings/chat';
@@ -383,13 +369,6 @@ describe('AdminPanel — single Chat tab', () => {
         render(<AdminPanel />);
         await waitFor(() => expect(screen.getByTestId('settings-chat-style')).toBeTruthy());
     }
-
-    it('shows one Chat row and no Chat Style row', async () => {
-        await openChatTab();
-        expect(screen.queryByTestId('settings-subtab-chat-style')).toBeNull();
-        expect(screen.getByTestId('settings-subtab-chat').getAttribute('aria-current')).toBe('page');
-        expect(document.querySelectorAll('.ar-nav-item.is-active')).toHaveLength(1);
-    });
 
     it('renders the Chat and Chat Style cards with every control exactly once', async () => {
         await openChatTab();

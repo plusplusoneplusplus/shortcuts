@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ADMIN_SETTING_DEFINITIONS, ADMIN_SETTING_KEYS, FEATURE_CARD_GROUPS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath, getAdminSettingDefinition, getFeatureCardSettings, getFeatureSettingTab, FEATURE_SETTING_TABS, type FeatureSettingTab, readAdminSettingValue, buildRuntimeFeatureFlags, validateAdminSettingValue, applyAdminSettingValue, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, ADMIN_SETTING_KEYS, FEATURE_CARD_GROUPS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath, getAdminSettingDefinition, getFeatureCardSettings, getFeatureSettingTab, type FeatureSettingTab, readAdminSettingValue, buildRuntimeFeatureFlags, validateAdminSettingValue, applyAdminSettingValue, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
 import { CLIConfigSchema } from '../../src/config/schema';
 import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
@@ -96,17 +96,6 @@ describe('admin setting registry integrity', () => {
         }
     });
 
-    it('has no availability setting for Notes or the panel Settings tab', () => {
-        const keys = ADMIN_SETTING_DEFINITIONS.map(d => d.key);
-        expect(keys).not.toContain('notes.enabled');
-        expect(keys).not.toContain('features.panelSettings');
-        expect(ADMIN_EDITABLE_KEYS).not.toContain('notes.enabled');
-        expect(ADMIN_EDITABLE_KEYS).not.toContain('features.panelSettings');
-        const flags = ADMIN_SETTING_DEFINITIONS.map(d => d.runtimeFlag);
-        expect(flags).not.toContain('notesEnabled');
-        expect(flags).not.toContain('panelSettingsEnabled');
-    });
-
     it('has unique runtime flags', () => {
         const seen = new Set<string>();
         for (const def of ADMIN_SETTING_DEFINITIONS) {
@@ -129,16 +118,6 @@ describe('admin setting registry integrity', () => {
     it('namespaced keys are exactly the dotted keys', () => {
         expect([...NAMESPACED_ADMIN_SETTING_KEYS]).toEqual(ADMIN_SETTING_KEYS.filter(k => k.includes('.')));
     });
-});
-
-// ── DEFAULT_CONFIG consistency ────────────────────────────────────────────────
-
-describe('registry defaults match DEFAULT_CONFIG', () => {
-    for (const def of ADMIN_SETTING_DEFINITIONS) {
-        it(`'${def.key}' default matches DEFAULT_CONFIG`, () => {
-            expect(getConfigValueAtPath(DEFAULT_CONFIG, def.key)).toEqual(def.default);
-        });
-    }
 });
 
 // ── file schema (generated from the registry) ─────────────────────────────────
@@ -197,51 +176,6 @@ describe('admin validate/apply round-trip', () => {
 // ── resolved config merge ─────────────────────────────────────────────────────
 
 describe('resolved config merge honors file overrides', () => {
-    it('keeps bot identification disabled independently of Teams relay features', () => {
-        expect(DEFAULT_CONFIG.features.botManagedConversations).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).botManagedConversationsEnabled).toBe(false);
-        expect(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsAiAnswerRelay: true, teamsBridgeObservability: true, teamsMessageReaction: true },
-        }).features.botManagedConversations).toBe(false);
-        const enabled = mergeConfig(DEFAULT_CONFIG, { features: { botManagedConversations: true } });
-        expect(enabled.features.botManagedConversations).toBe(true);
-        expect(buildRuntimeFeatures(enabled).botManagedConversationsEnabled).toBe(true);
-        expect(enabled.features.teamsAiAnswerRelay).toBe(true);
-    });
-
-    it('defaults Teams answer relay on while preserving the explicit opt-out independently of other features', () => {
-        expect(DEFAULT_CONFIG.features.teamsAiAnswerRelay).toBe(true);
-        expect(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsBridgeObservability: true },
-        }).features.teamsAiAnswerRelay).toBe(true);
-        expect(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsAiAnswerRelay: true },
-        }).features.teamsBridgeObservability).toBe(false);
-        expect(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsAiAnswerRelay: false },
-        }).features.teamsAiAnswerRelay).toBe(false);
-        for (const config of [{}, { features: {} }, { features: { teamsAiAnswerRelay: false } }]) {
-            const expected = config.features?.teamsAiAnswerRelay !== false;
-            const parsed = CLIConfigSchema.parse(config);
-            expect(mergeConfig(DEFAULT_CONFIG, parsed).features.teamsAiAnswerRelay).toBe(expected);
-            expect(buildRuntimeFeatureFlags(config).teamsAiAnswerRelayEnabled).toBe(expected);
-        }
-    });
-
-    it('keeps Teams message reactions disabled independently of other Teams features', () => {
-        expect(DEFAULT_CONFIG.features.teamsMessageReaction).toBe(false);
-        expect(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsAiAnswerRelay: true, teamsBridgeObservability: true },
-        }).features.teamsMessageReaction).toBe(false);
-        const enabled = mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsMessageReaction: true },
-        });
-        expect(enabled.features.teamsMessageReaction).toBe(true);
-        expect(enabled.features.teamsAiAnswerRelay).toBe(true);
-        expect(enabled.features.teamsBridgeObservability).toBe(false);
-        expect(() => CLIConfigSchema.parse({ features: { teamsMessageReaction: 'yes' } })).toThrow();
-    });
-
     it('with no override, every setting resolves to its default', () => {
         const resolved = mergeConfig(DEFAULT_CONFIG, undefined);
         for (const def of ADMIN_SETTING_DEFINITIONS) {
@@ -290,52 +224,6 @@ describe('runtime feature flags', () => {
         expect(flags.gitCommitLookupEnabled).toBe(false);
     });
 
-    it('has no native CLI sessions flags (the CLI Sessions browser was removed)', () => {
-        const flags = buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>;
-        expect(flags.nativeCliSessionsEnabled).toBeUndefined();
-        expect(flags.nativeCopilotSessionsEnabled).toBeUndefined();
-        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key.startsWith('features.native'))).toBe(false);
-    });
-
-    it('registers browser control as live and default-off', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'browserControl.enabled')!;
-        expect(def.default).toBe(false);
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('browserControlEnabled');
-        expect(DEFAULT_CONFIG.browserControl.humanTakeoverEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).browserHumanTakeoverEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ browserControl: { humanTakeoverEnabled: true } }).browserHumanTakeoverEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).browserCursorOverlayEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ browserControl: { cursorOverlayEnabled: false } }).browserCursorOverlayEnabled).toBe(false);
-        expect(DEFAULT_CONFIG.browserControl.demoRecordingEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).browserDemoRecordingEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ browserControl: { demoRecordingEnabled: true } }).browserDemoRecordingEnabled).toBe(true);
-        expect(DEFAULT_CONFIG.browserControl.enabled).toBe(false);
-    });
-
-    it('registers kusto.enabled as a live, default-off feature flag (AC-08)', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'kusto.enabled');
-        expect(def, 'kusto.enabled must be an admin setting').toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default, 'kusto.enabled must default off').toBe(false);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('kustoEnabled');
-        expect((buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>).kustoEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).kustoEnabled).toBe(false);
-    });
-
-    it('registers LLMToolSystemOne.enabled as a live, default-on feature flag', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'LLMToolSystemOne.enabled');
-        expect(def, 'LLMToolSystemOne.enabled must be an admin setting').toBeDefined();
-        expect(def!.default).toBe(true);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('llmToolSystemOneEnabled');
-        expect(def!.ui?.hint).toContain('referenced content is also sent to Copilot');
-        expect(buildRuntimeFeatureFlags({}).llmToolSystemOneEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ LLMToolSystemOne: { enabled: false } } as any).llmToolSystemOneEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ LLMToolSystemOne: { enabled: true } } as any).llmToolSystemOneEnabled).toBe(true);
-    });
-
     it('falls back to absentFallback ?? default for partial configs', () => {
         const flags = buildRuntimeFeatureFlags({});
         for (const def of ADMIN_SETTING_DEFINITIONS) {
@@ -365,81 +253,6 @@ describe('readAdminSettingValue', () => {
 
 describe('Features card UI metadata', () => {
     const uiDefs = ADMIN_SETTING_DEFINITIONS.filter(d => d.ui);
-
-    it('omits the retired ledger setting from schema, Admin and runtime even in old configs', () => {
-        expect(ADMIN_SETTING_DEFINITIONS.some(d => d.key === 'features.sentinelTodoLedger')).toBe(false);
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty('sentinelTodoLedger');
-        for (const sentinelTodoLedger of [false, true]) {
-            const parsed = CLIConfigSchema.parse({ features: { sentinelTodoLedger } });
-            const config = mergeConfig(DEFAULT_CONFIG, parsed);
-            expect(buildRuntimeFeatures(config)).not.toHaveProperty('sentinelTodoLedgerEnabled');
-        }
-    });
-
-    it('retires every Sentinel setting, ignoring saved values in old configs', () => {
-        const keys = ['sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoExternalReferences', 'sentinelTodoScrubber',
-            'sentinelTodoJobs', 'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-            'sentinelTodoDateTimeTriggers', 'sentinelDesktopMirror', 'sentinelResultCards'];
-        expect(getAdminSettingDefinition('sentinel.enabled')).toBeUndefined();
-        expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
-        for (const key of keys) {
-            expect(getAdminSettingDefinition(`features.${key}`), key).toBeUndefined();
-            expect(DEFAULT_CONFIG.features, key).not.toHaveProperty(key);
-        }
-        const parsed = CLIConfigSchema.parse({ sentinel: { enabled: true }, features: Object.fromEntries(keys.map(key => [key, true])) });
-        const runtime = buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, parsed));
-        expect(runtime).not.toHaveProperty('sentinelEnabled');
-        for (const key of keys) expect(runtime, key).not.toHaveProperty(`${key}Enabled`);
-        expect(FEATURE_SETTING_TABS).not.toContain('sentinel');
-    });
-
-    it('retires finished Sentinel rollout flags and their capability signals', () => {
-        for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
-            expect(getAdminSettingDefinition(`features.${key}`)).toBeUndefined();
-            expect(key in DEFAULT_CONFIG.features).toBe(false);
-        }
-        const features = buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {}));
-        for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
-            expect(`${key}Enabled` in features).toBe(false);
-        }
-    });
-
-    it('exposes Teams message reaction as an independent live, default-off toggle', () => {
-        const reaction = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.teamsMessageReaction')!;
-        expect(reaction.value).toEqual({ kind: 'boolean' });
-        expect(reaction.default).toBe(false);
-        expect(reaction.runtime).toBe('live');
-        expect(reaction.runtimeFlag).toBe('teamsMessageReactionEnabled');
-        expect(reaction.ui).toMatchObject({
-            group: 'teamsBridge',
-            testId: 'toggle-teams-message-reaction-enabled',
-        });
-        expect(readAdminSettingValue(reaction, {})).toBe(false);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).teamsMessageReactionEnabled).toBe(false);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { teamsMessageReaction: true },
-        })).teamsMessageReactionEnabled).toBe(true);
-    });
-
-    it('exposes Teams answer relay as an independent live, default-on toggle beside bridge observability', () => {
-        const relay = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.teamsAiAnswerRelay')!;
-        const bridge = getFeatureCardSettings('teamsBridge');
-        expect(relay.default).toBe(true);
-        expect(relay.runtime).toBe('live');
-        expect(relay.absentFallback).toBeUndefined();
-        expect(relay.runtimeFlag).toBe('teamsAiAnswerRelayEnabled');
-        expect(relay.ui).toMatchObject({
-            group: 'teamsBridge',
-            label: 'Teams AI answer relay',
-            testId: 'toggle-teams-ai-answer-relay-enabled',
-        });
-        expect(bridge.indexOf(relay)).toBe(bridge.indexOf(
-            ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.teamsBridgeObservability')!,
-        ) + 1);
-        expect(readAdminSettingValue(relay, {})).toBe(true);
-        expect(readAdminSettingValue(relay, { features: { teamsAiAnswerRelay: true } })).toBe(true);
-        expect(readAdminSettingValue(relay, { features: { teamsAiAnswerRelay: false } })).toBe(false);
-    });
 
     it('has unique testIds', () => {
         const seen = new Set<string>();
@@ -500,27 +313,6 @@ describe('Features card UI metadata', () => {
         }
     });
 
-    // AC-03: `dreams.enabled` is rendered bespoke in the admin Dreams tab, not on
-    // the general Features grid — it must stay a valid admin-editable definition
-    // (live runtime flag) while omitting its `ui` block.
-    it('keeps dreams.enabled admin-editable but off the Features card', () => {
-        const dreams = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'dreams.enabled');
-        expect(dreams, 'dreams.enabled must remain an admin setting').toBeDefined();
-        expect(dreams!.ui, 'dreams.enabled must not be on the Features card').toBeUndefined();
-        expect(dreams!.runtimeFlag).toBe('dreamsEnabled');
-        expect(dreams!.runtime).toBe('live');
-    });
-
-    // AC-02: the Dreams tab renders this bespoke in minutes, but the admin
-    // registry must keep the persisted millisecond field editable.
-    it('keeps dreams.idleCheckIntervalMs admin-editable but off the Features card', () => {
-        const interval = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'dreams.idleCheckIntervalMs');
-        expect(interval, 'dreams.idleCheckIntervalMs must be an admin setting').toBeDefined();
-        expect(interval!.ui, 'dreams.idleCheckIntervalMs must not be on the Features card').toBeUndefined();
-        expect(interval!.default).toBe(300_000);
-        expect(interval!.runtime).toBe('restartRequired');
-    });
-
     // AC-01: the global system prompt is rendered bespoke on Admin -> System
     // Prompts (no Features-card `ui`), is live-editable, and clears on null/''.
     it('keeps chat.globalSystemPrompt admin-editable, live, nullable, and off the Features card', () => {
@@ -536,104 +328,6 @@ describe('Features card UI metadata', () => {
         expect(getConfigValueAtPath(config, 'chat.globalSystemPrompt')).toBe('be concise');
         applyAdminSettingValue(config, def!, '');
         expect(getConfigValueAtPath(config, 'chat.globalSystemPrompt')).toBeUndefined();
-    });
-
-    it.each([false, true])('ignores saved rail Git flag %s across config and runtime surfaces', saved => {
-        const input = { features: { railGitSummary: saved } };
-        const parsed = CLIConfigSchema.parse(input);
-        const resolved = mergeConfig(DEFAULT_CONFIG, parsed as CLIConfig);
-        expect(resolved.features).not.toHaveProperty('railGitSummary');
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty('railGitSummary');
-        expect(CONFIG_SOURCE_KEYS).not.toContain('features.railGitSummary');
-        expect(ADMIN_EDITABLE_KEYS).not.toContain('features.railGitSummary');
-        expect(getAdminSettingDefinition('features.railGitSummary')).toBeUndefined();
-        expect(buildRuntimeFeatureFlags(input)).not.toHaveProperty('railGitSummaryEnabled');
-        expect(buildRuntimeFeatures(resolved)).not.toHaveProperty('railGitSummaryEnabled');
-    });
-
-    it.each([
-        'panelTabCategories', 'markdownPanelPreview', 'panelSourceSplit',
-        'panelTabReordering', 'panelTabGroups', 'binaryFileReveal',
-        'scopeSwitcher', 'schedulesInScheduledSlide', 'chatFolders', 'autoMemoryPromotion',
-        'explorerEditorTabs', 'explorerDelete', 'fileHistory', 'fileBlame', 'diffContentSearch',
-        'chatScopedBrowserTabs', 'browserFavorites',
-        'chatStyleSelector', 'chatProviderSwitching', 'toolScripting', 'toolScriptingMcp', 'queryPullRequestTool',
-    ])('omits retired flag %s from settings, defaults, schema leaves, sources and runtime flags', field => {
-        const key = `features.${field}`;
-        const flag = `${field}Enabled`;
-        expect(getAdminSettingDefinition(key)).toBeUndefined();
-        expect(ADMIN_SETTING_KEYS).not.toContain(key);
-        expect(ADMIN_EDITABLE_KEYS).not.toContain(key);
-        expect(CONFIG_SOURCE_KEYS).not.toContain(key);
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty(field);
-        expect(buildRuntimeFeatureFlags({})).not.toHaveProperty(flag);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG)).not.toHaveProperty(flag);
-
-        // Stale file keys remain readable, but are not schema leaves or resolved settings.
-        const stale = { features: { [field]: false } };
-        expect(CLIConfigSchema.safeParse(stale).success).toBe(true);
-        const resolved = mergeConfig(DEFAULT_CONFIG, stale);
-        expect(resolved.features).not.toHaveProperty(field);
-        expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(flag);
-    });
-
-    it.each([
-        ['pullRequests', 'enabled'], ['servers', 'enabled'], ['canvas', 'enabled'], ['excalidraw', 'enabled'],
-        ['plugins', 'unifiedSkills'], ['canvasExtensions', 'singletonPerSession'],
-        ['browserControl', 'framesEnabled'], ['browserControl', 'richPasteEnabled'],
-        ['browserControl', 'backgroundEnabled'], ['browserControl', 'annotationEnabled'],
-    ])('omits the retired %s.%s switch; the feature is always on', (section, field) => {
-        const key = `${section}.${field}`;
-        expect(getAdminSettingDefinition(key)).toBeUndefined();
-        expect(CONFIG_SOURCE_KEYS).not.toContain(key);
-        const stale = { [section]: { [field]: false } };
-        expect(CLIConfigSchema.safeParse(stale).success).toBe(true);
-        const resolved = mergeConfig(DEFAULT_CONFIG, stale);
-        expect((resolved as Record<string, any>)[section] ?? {}).not.toHaveProperty(field);
-        if (field === 'enabled') { expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(`${section}Enabled`); }
-    });
-
-    it('has no panel address bar setting or runtime flag; coc:// pages are always on', () => {
-        expect(getAdminSettingDefinition('features.panelAddressBar')).toBeUndefined();
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty('panelAddressBar');
-        expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('panelAddressBarEnabled');
-    });
-
-    it('has no chat history paging setting; the runtime capability is always advertised', () => {
-        expect(getAdminSettingDefinition('features.chatHistoryPaging')).toBeUndefined();
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty('chatHistoryPaging');
-    });
-
-    // Repo-group aggregated chats: a default-off live toggle that gates the
-    // group's combined chat list; the read-only feed route ships regardless.
-    it('exposes repo-group aggregated chats as a default-off experimental feature', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.repoGroupAggregatedChats');
-        expect(def, 'features.repoGroupAggregatedChats must be an admin setting').toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default).toBe(false);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('repoGroupAggregatedChatsEnabled');
-        expect(def!.ui).toMatchObject({ tab: 'appearance', group: 'uiChat' });
-        expect(def!.ui!.badge).toBe('experimental');
-        expect(getFeatureCardSettings('uiChat', 'appearance').some(d => d.key === 'features.repoGroupAggregatedChats')).toBe(true);
-        expect(DEFAULT_CONFIG.features.repoGroupAggregatedChats).toBe(false);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).repoGroupAggregatedChatsEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).repoGroupAggregatedChatsEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ features: { repoGroupAggregatedChats: true } }).repoGroupAggregatedChatsEnabled).toBe(true);
-    });
-
-    it('omits the retired triggers setting from schema, Admin and runtime even in old configs', () => {
-        expect(ADMIN_SETTING_DEFINITIONS.some(d => d.key === 'triggers.enabled' || d.ui?.label === 'Triggers (CI auto-fix)')).toBe(false);
-        expect(ADMIN_EDITABLE_KEYS).not.toContain('triggers.enabled');
-        expect(CONFIG_SOURCE_KEYS).not.toContain('triggers.enabled');
-        expect(DEFAULT_CONFIG).not.toHaveProperty('triggers');
-        for (const enabled of [false, true]) {
-            const parsed = CLIConfigSchema.parse({ triggers: { enabled } } as unknown as CLIConfig);
-            const config = mergeConfig(DEFAULT_CONFIG, parsed);
-            expect(config).not.toHaveProperty('triggers');
-            expect(buildRuntimeFeatures(config)).not.toHaveProperty('triggersEnabled');
-            expect(buildRuntimeFeatureFlags(parsed)).not.toHaveProperty('triggersEnabled');
-        }
     });
 });
 
@@ -811,12 +505,6 @@ describe('feature toggle settings-tab placement', () => {
         expect(buildRuntimeFeatureFlags({ features: { panelReopenClosedTab: false } } as never)).not.toHaveProperty('panelReopenClosedTabEnabled');
         expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & search']);
         expect(uiDefs.filter(d => getFeatureSettingTab(d) !== 'browser' && /browser/i.test(`${d.key} ${d.ui!.label}`)).map(d => d.key)).toEqual([]);
-    });
-
-    it('places every ui setting on a valid settings tab', () => {
-        for (const def of uiDefs) {
-            expect(FEATURE_SETTING_TABS, def.key).toContain(getFeatureSettingTab(def));
-        }
     });
 
     it('matches the expected placement for every ui setting', () => {

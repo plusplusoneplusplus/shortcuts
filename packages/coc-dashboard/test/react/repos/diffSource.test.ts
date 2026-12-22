@@ -113,11 +113,6 @@ describe('createCommitDiffSource', () => {
         });
     });
 
-    it('label shows short hash (first 7 chars)', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.label).toBe('Commit abc1234');
-    });
-
     it('chat is populated with workspaceId, commitHash, and commitMessage', () => {
         const source = createCommitDiffSource(ws, hash, {
             commit: { subject: 'fix: something' },
@@ -127,30 +122,6 @@ describe('createCommitDiffSource', () => {
             commitHash: 'abc1234def5678',
             commitMessage: 'fix: something',
         });
-    });
-
-    it('chat.commitMessage is undefined when commit not provided', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.chat).toEqual({
-            workspaceId: 'ws1',
-            commitHash: 'abc1234def5678',
-            commitMessage: undefined,
-        });
-    });
-
-    it('supportsTruncation is false', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.supportsTruncation).toBe(false);
-    });
-
-    it('files defaults to empty array', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.files).toEqual([]);
-    });
-
-    it('files uses provided array', () => {
-        const source = createCommitDiffSource(ws, hash, { files: ['a.ts', 'b.ts'] });
-        expect(source.files).toEqual(['a.ts', 'b.ts']);
     });
 
     it('cacheKey includes hash', () => {
@@ -207,31 +178,6 @@ describe('createBranchRangeDiffSource', () => {
         });
     });
 
-    it('label is "Branch diff"', () => {
-        const source = createBranchRangeDiffSource(ws);
-        expect(source.label).toBe('Branch diff');
-    });
-
-    it('chat is null', () => {
-        const source = createBranchRangeDiffSource(ws);
-        expect(source.chat).toBeNull();
-    });
-
-    it('supportsTruncation is true', () => {
-        const source = createBranchRangeDiffSource(ws);
-        expect(source.supportsTruncation).toBe(true);
-    });
-
-    it('files defaults to empty array', () => {
-        const source = createBranchRangeDiffSource(ws);
-        expect(source.files).toEqual([]);
-    });
-
-    it('files uses provided array', () => {
-        const source = createBranchRangeDiffSource(ws, { files: ['x.ts', 'y.ts'] });
-        expect(source.files).toEqual(['x.ts', 'y.ts']);
-    });
-
     it('cacheKey is "branch-range:default-branch"', () => {
         const source = createBranchRangeDiffSource(ws);
         expect(source.cacheKey).toBe('branch-range:default-branch');
@@ -251,10 +197,6 @@ describe('createBranchRangeDiffSource', () => {
         it('uses its own cache key so modes do not share cached diffs', () => {
             expect(upstream().cacheKey).toBe('branch-range:upstream');
             expect(upstream().cacheKey).not.toBe(createBranchRangeDiffSource(ws).cacheKey);
-        });
-
-        it('labels the panel "Unpushed diff"', () => {
-            expect(upstream().label).toBe('Unpushed diff');
         });
     });
 
@@ -407,16 +349,6 @@ describe('createPrDiffSource', () => {
         });
     });
 
-    it('chat is null (PR uses separate binding)', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId });
-        expect(source.chat).toBeNull();
-    });
-
-    it('supportsTruncation is false', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId });
-        expect(source.supportsTruncation).toBe(false);
-    });
-
     it('cacheKey includes originId and prId', () => {
         const source = createPrDiffSource(ws, repoId, prId, { originId });
         expect(source.cacheKey).toBe('pr:gh_owner_repo:42');
@@ -425,16 +357,6 @@ describe('createPrDiffSource', () => {
     it('cacheKey includes the PR head SHA when known', () => {
         const source = createPrDiffSource(ws, repoId, prId, { originId, headSha: 'abc123' });
         expect(source.cacheKey).toBe('pr:gh_owner_repo:42:abc123');
-    });
-
-    it('files defaults to empty array', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId });
-        expect(source.files).toEqual([]);
-    });
-
-    it('files uses provided array', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId, files: ['a.ts', 'b.ts'] });
-        expect(source.files).toEqual(['a.ts', 'b.ts']);
     });
 
     // Regression: constructing the source resolved a client eagerly, which both

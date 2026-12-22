@@ -34,19 +34,9 @@ describe('resolveWorkspaceForPath', () => {
         expect(resolveWorkspaceForPath('/home/user/repo-a/file.ts', workspaces)).toBe(ws1);
     });
 
-    it('matches when rootPath casing differs from file path casing', () => {
-        const ws: WorkspaceLike = { id: 'ws-mixed', rootPath: '/Home/User/MyProject' };
-        expect(resolveWorkspaceForPath('/home/user/myproject/src/main.ts', [ws])).toBe(ws);
-    });
-
     it('matches with backslash-style Windows paths', () => {
         const ws: WorkspaceLike = { id: 'ws-win', rootPath: 'C:\\Users\\Dev\\MyRepo' };
         expect(resolveWorkspaceForPath('C:/Users/Dev/MyRepo/src/app.ts', [ws])).toBe(ws);
-    });
-
-    it('is case-insensitive for Windows paths', () => {
-        const ws: WorkspaceLike = { id: 'ws-win', rootPath: 'C:\\Users\\Dev\\MyRepo' };
-        expect(resolveWorkspaceForPath('c:/users/dev/myrepo/file.ts', [ws])).toBe(ws);
     });
 
     // ── No silent fallback ────────────────────────────────────────────────

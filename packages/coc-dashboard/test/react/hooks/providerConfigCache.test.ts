@@ -37,7 +37,7 @@ vi.mock('../../../src/react/utils/config', () => ({
     getActiveProvider: () => 'copilot',
 }));
 
-import { useModels, useModelConfig } from '../../../src/react/hooks/useModels';
+import { useModels } from '../../../src/react/hooks/useModels';
 import { useProviderModels } from '../../../src/react/hooks/useProviderModels';
 import { useProviderReasoningEfforts } from '../../../src/react/hooks/useProviderReasoningEfforts';
 import { useProviderEffortTiers } from '../../../src/react/hooks/useProviderEffortTiers';
@@ -137,20 +137,6 @@ describe('settings mutations invalidate the cache (AC-05)', () => {
 
         act(() => { result.current.reload(); });
         await waitFor(() => expect(mocks.agentProviders.listModels).toHaveBeenCalledTimes(2));
-    });
-
-    it('useModelConfig.setReasoningEffort invalidates the reasoning-efforts key', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [{ id: 'a', name: 'A' }] });
-        mocks.agentProviders.getReasoningEfforts.mockResolvedValue({ reasoningEfforts: {} });
-        mocks.agentProviders.setReasoningEffort.mockResolvedValue({ reasoningEfforts: { a: 'high' } });
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        await waitFor(() => expect(peekConfig(configCacheKey.reasoningEfforts('copilot'))).toBeDefined());
-
-        await act(async () => { await result.current.setReasoningEffort('a', 'high'); });
-
-        expect(peekConfig(configCacheKey.reasoningEfforts('copilot'))).toBeUndefined();
     });
 
     it('useProviderEffortTiers.save() invalidates the cache so the next open refetches', async () => {

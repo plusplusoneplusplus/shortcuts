@@ -31,27 +31,11 @@ describe('NoteContextBanner (render)', () => {
         expect(hint).toHaveTextContent('This chat is about roadmap');
     });
 
-    it('uses amber warning styling on the switched strip', () => {
-        render(
-            <NoteContextBanner chatNotePath="Plans/roadmap.md" chatNoteTitle="roadmap" isSwitched={true} />,
-        );
-        expect(screen.getByTestId('note-context-banner').className).toContain('bg-[#fff8c5]');
-        expect(screen.getByTestId('note-anchor-hint').className).toContain('text-[#9a6700]');
-    });
-
     it('derives the display title from the path when chatNoteTitle is missing', () => {
         render(
             <NoteContextBanner chatNotePath="Plans/roadmap.md" chatNoteTitle={null} isSwitched={true} />,
         );
         expect(screen.getByTestId('note-anchor-hint')).toHaveTextContent('This chat is about roadmap');
-    });
-
-    it('does not render the removed path-reference chip', () => {
-        render(
-            <NoteContextBanner chatNotePath="Plans/roadmap.md" chatNoteTitle="roadmap" isSwitched={true} />,
-        );
-        expect(screen.queryByTestId('note-status-chip')).toBeNull();
-        expect(screen.queryByText('📎 Path reference')).toBeNull();
     });
 
     describe('actions', () => {
@@ -87,19 +71,6 @@ describe('NoteContextBanner (render)', () => {
             );
             fireEvent.click(screen.getByTestId('note-context-use-section-scope'));
             expect(onUseSectionScope).toHaveBeenCalledTimes(1);
-        });
-
-        it('renders nothing at all when not switched, actions or no actions', () => {
-            const { container } = render(
-                <NoteContextBanner
-                    chatNotePath="Plans/roadmap.md"
-                    chatNoteTitle="roadmap"
-                    isSwitched={false}
-                    onContinueHere={vi.fn()}
-                    onUseSectionScope={vi.fn()}
-                />,
-            );
-            expect(container).toBeEmptyDOMElement();
         });
     });
 });

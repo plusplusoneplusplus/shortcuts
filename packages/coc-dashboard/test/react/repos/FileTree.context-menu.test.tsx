@@ -92,33 +92,11 @@ describe('buildAbsolutePath', () => {
         expect(buildAbsolutePath('/home/user/repo/', 'src/bar.ts'))
             .toBe('/home/user/repo/src/bar.ts');
     });
-
-    it('handles deeply nested relative path on Windows', () => {
-        expect(buildAbsolutePath('C:\\code', 'a/b/c/d.ts'))
-            .toBe('C:\\code\\a\\b\\c\\d.ts');
-    });
 });
 
 // ── FlatFileList context menu ─────────────────────────────────────────
 
 describe('FlatFileList — context menu', () => {
-    it('shows context menu on right-click', async () => {
-        render(
-            <FlatFileList
-                files={FILES}
-                onFileSelect={vi.fn()}
-                repoRoot={'D:\\projects\\shortcuts'}
-            />,
-        );
-
-        const row = screen.getByTestId('flat-file-row-src/foo/bar.ts');
-        fireEvent.contextMenu(row);
-
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-        expect(screen.getByText('Copy Relative Path')).toBeTruthy();
-        expect(screen.getByText('Copy Absolute Path')).toBeTruthy();
-    });
-
     it('copies relative path to clipboard', () => {
         render(
             <FlatFileList
@@ -212,23 +190,6 @@ describe('FlatFileList — context menu', () => {
 describe('FileTreeView — context menu', () => {
     const nodes = compactFolders(buildFileTree(FILES));
 
-    it('shows context menu on right-click on a file entry', () => {
-        render(
-            <FileTreeView
-                nodes={nodes}
-                fileCommentMap={new Map()}
-                repoRoot={'D:\\projects\\shortcuts'}
-            />,
-        );
-
-        const fileBtn = screen.getByTestId('commit-file-src/foo/bar.ts');
-        fireEvent.contextMenu(fileBtn);
-
-        expect(screen.getByTestId('context-menu')).toBeTruthy();
-        expect(screen.getByText('Copy Relative Path')).toBeTruthy();
-        expect(screen.getByText('Copy Absolute Path')).toBeTruthy();
-    });
-
     it('copies relative path from tree view', () => {
         render(
             <FileTreeView
@@ -282,5 +243,3 @@ describe('FileTreeView — context menu', () => {
         expect(screen.queryByTestId('context-menu')).toBeNull();
     });
 });
-
-

@@ -368,28 +368,6 @@ pub async fn call_account_function(
             let host: String = arg(args, 0)?;
             to_json(accounts::github_api_base(&host))
         }
-        "startGitHubDeviceFlow" => {
-            let o: Value = arg(args, 0)?;
-            let code = accounts::start_github_device_flow(accounts::StartDeviceFlowOptions {
-                client_id: str_field(&o, "clientId"),
-                host: opt_str_field(&o, "host"),
-                scopes: o.get("scopes").and_then(|s| serde_json::from_value(s.clone()).ok()),
-                fetch,
-            })
-            .await?;
-            to_json(code)
-        }
-        "pollGitHubDeviceFlow" => {
-            let o: Value = arg(args, 0)?;
-            let poll = accounts::poll_github_device_flow(accounts::PollDeviceFlowOptions {
-                client_id: str_field(&o, "clientId"),
-                device_code: str_field(&o, "deviceCode"),
-                host: opt_str_field(&o, "host"),
-                fetch,
-            })
-            .await;
-            to_json(poll)
-        }
         "fetchGitHubUser" => {
             let o: Value = arg(args, 0)?;
             let user = accounts::fetch_github_user(accounts::FetchUserOptions {

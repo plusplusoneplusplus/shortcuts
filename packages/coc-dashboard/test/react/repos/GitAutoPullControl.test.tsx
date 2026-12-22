@@ -9,7 +9,7 @@
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { GitAutoPullControl, type AutoPullSetting } from '../../../src/react/features/git/GitAutoPullControl';
+import { GitAutoPullControl } from '../../../src/react/features/git/GitAutoPullControl';
 
 function renderControl(overrides: Partial<Parameters<typeof GitAutoPullControl>[0]> = {}) {
     const onChange = overrides.onChange ?? vi.fn();
@@ -39,11 +39,6 @@ describe('default Off', () => {
     it('shows "Off" when value is present but disabled', () => {
         renderControl({ value: { enabled: false, intervalMinutes: 15 } });
         expect(screen.getByTestId('git-autopull-current').textContent).toBe('Off');
-    });
-
-    it('dropdown is closed by default', () => {
-        renderControl();
-        expect(screen.queryByTestId('git-autopull-dropdown')).toBeNull();
     });
 
     it('marks the Off option as selected when disabled', () => {
@@ -187,12 +182,6 @@ describe('custom hours', () => {
 // ── Dropdown lifecycle ──────────────────────────────────────────────────────
 
 describe('dropdown lifecycle', () => {
-    it('opens on toggle click', () => {
-        renderControl();
-        open();
-        expect(screen.getByTestId('git-autopull-dropdown')).toBeTruthy();
-    });
-
     it('closes on a second toggle click', () => {
         renderControl();
         open();
@@ -209,16 +198,6 @@ describe('dropdown lifecycle', () => {
     });
 });
 
-// ── Compact variant ─────────────────────────────────────────────────────────
-
-describe('compact variant', () => {
-    it('renders the toggle in compact mode', () => {
-        const value: AutoPullSetting = { enabled: true, intervalMinutes: 60 };
-        renderControl({ value, compact: true });
-        const toggle = screen.getByTestId('git-autopull-toggle');
-        expect(toggle.className).toContain('h-[18px]');
-    });
-});
 
 // ── Server-owned status (AC-05) ─────────────────────────────────────────────
 

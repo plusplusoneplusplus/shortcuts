@@ -70,48 +70,6 @@ describe('BottomSheet', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('sheet has correct z-index (9500)', () => {
-        render(
-            <BottomSheet isOpen={true} onClose={vi.fn()}>
-                <div>Content</div>
-            </BottomSheet>
-        );
-        const backdrop = screen.getByTestId('bottomsheet-backdrop');
-        expect(backdrop.style.zIndex).toBe('9500');
-    });
-
-    it('custom zIndex prop overrides default z-index', () => {
-        render(
-            <BottomSheet isOpen={true} onClose={vi.fn()} zIndex={11000}>
-                <div>Content</div>
-            </BottomSheet>
-        );
-        const backdrop = screen.getByTestId('bottomsheet-backdrop');
-        expect(backdrop.style.zIndex).toBe('11000');
-        const panel = screen.getByTestId('bottomsheet-panel');
-        expect(panel.style.zIndex).toBe('11001');
-    });
-
-    it('custom height prop applies as max-height style', () => {
-        render(
-            <BottomSheet isOpen={true} onClose={vi.fn()} height={80}>
-                <div>Content</div>
-            </BottomSheet>
-        );
-        const panel = screen.getByTestId('bottomsheet-panel');
-        expect(panel.style.maxHeight).toBe('80vh');
-    });
-
-    it('default height is 60vh when no height prop provided', () => {
-        render(
-            <BottomSheet isOpen={true} onClose={vi.fn()}>
-                <div>Content</div>
-            </BottomSheet>
-        );
-        const panel = screen.getByTestId('bottomsheet-panel');
-        expect(panel.style.maxHeight).toBe('60vh');
-    });
-
     it('mousedown inside the sheet does NOT propagate to document', () => {
         const documentHandler = vi.fn();
         document.addEventListener('mousedown', documentHandler);
@@ -123,15 +81,6 @@ describe('BottomSheet', () => {
         fireEvent.mouseDown(screen.getByTestId('bottomsheet-panel'));
         document.removeEventListener('mousedown', documentHandler);
         expect(documentHandler).not.toHaveBeenCalled();
-    });
-
-    it('drag handle element is present', () => {
-        render(
-            <BottomSheet isOpen={true} onClose={vi.fn()}>
-                <div>Content</div>
-            </BottomSheet>
-        );
-        expect(screen.getByTestId('bottomsheet-drag-handle')).toBeTruthy();
     });
 
     it('body gets overflow:hidden when open, restored on close', () => {

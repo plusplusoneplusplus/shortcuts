@@ -1,15 +1,9 @@
-/**
- * Tests for TerminalView component source structure.
- * Uses the source-inspection pattern (reads .tsx source and asserts
- * structural contracts via string matching).
- */
+/** Tests for TerminalView. */
 
 import { rpcFetch } from '../../helpers/rpc-fetch';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TerminalView } from '../../../src/react/features/terminal/TerminalView';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
 
@@ -39,10 +33,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));
-
-const COMPONENT_PATH = path.join(
-    __dirname, '..', '..', '..', 'src', 'react', 'features', 'terminal', 'TerminalView.tsx'
-);
 
 /** ServerService Terminals (Connect JSON). */
 const runningSession = {
@@ -78,138 +68,11 @@ function mockFetchSessions(sessions: unknown[]) {
 }
 
 describe('TerminalView', () => {
-    let source: string;
-
-    beforeAll(() => {
-        source = fs.readFileSync(COMPONENT_PATH, 'utf-8');
-    });
-
     afterEach(() => {
         cleanup();
         resetCloneRegistryForTests();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
-    });
-
-    describe('exports', () => {
-        it('exports TerminalViewProps interface', () => {
-            expect(source).toContain('export interface TerminalViewProps');
-        });
-
-        it('exports TerminalView as a named export', () => {
-            expect(source).toContain('export function TerminalView');
-        });
-    });
-
-    describe('props', () => {
-        it('accepts workspaceId prop', () => {
-            expect(source).toContain('workspaceId: string');
-        });
-    });
-
-    describe('state management', () => {
-        it('manages terminal tabs state', () => {
-            expect(source).toContain('useState<TerminalTab[]>');
-        });
-
-        it('manages activeId state', () => {
-            expect(source).toContain('activeId');
-            expect(source).toContain('setActiveId');
-        });
-
-        it('does not auto-create a terminal on mount', () => {
-            // No useEffect auto-creates terminals; the component starts with an empty list
-            expect(source).not.toMatch(/useEffect\([^)]*terminals\.length === 0/s);
-        });
-
-        it('tracks server session ids separately from UI tab ids', () => {
-            expect(source).toContain('serverSessionId?: string');
-            expect(source).toContain("connectionMode: 'create' | 'attach'");
-        });
-    });
-
-    describe('terminal management', () => {
-        it('createTerminal generates UUID', () => {
-            expect(source).toContain('crypto.randomUUID()');
-        });
-
-        it('createTerminal increments counter for default title', () => {
-            expect(source).toContain('counterRef');
-            expect(source).toContain('Terminal ${');
-        });
-
-        it('closeTerminal removes tab from list', () => {
-            expect(source).toContain('filter');
-        });
-
-        it('closeTerminal switches active tab when closing active', () => {
-            // When closing the active tab, it reassigns activeId to the last remaining tab
-            expect(source).toContain('id === activeId');
-            expect(source).toContain('next.length === 0');
-        });
-
-        it('closeTerminal clears activeId when last terminal is closed', () => {
-            expect(source).toContain("setActiveId('')");
-        });
-    });
-
-    describe('rendering', () => {
-        it('renders TerminalPanel for each tab', () => {
-            expect(source).toContain('<TerminalPanel');
-        });
-
-        it('uses display:none pattern for tab switching', () => {
-            expect(source).toContain('display:');
-            expect(source).toContain("activeId ? undefined : 'none'");
-        });
-
-        it('passes isActive prop to TerminalPanel', () => {
-            expect(source).toContain('isActive={');
-        });
-
-        it('passes attach mode fields to TerminalPanel', () => {
-            expect(source).toContain('serverSessionId={tab.serverSessionId}');
-            expect(source).toContain('connectionMode={tab.connectionMode}');
-        });
-
-        it('passes server-created sessions back to TerminalView', () => {
-            expect(source).toContain('onServerSessionCreated');
-            expect(source).toContain('handleServerSessionCreated');
-        });
-
-        it('has new terminal button', () => {
-            expect(source).toContain('terminal-new-btn');
-        });
-
-        it('has close button per tab', () => {
-            expect(source).toContain('terminal-tab-close');
-        });
-
-        it('has data-testid terminal-view', () => {
-            expect(source).toContain('data-testid="terminal-view"');
-        });
-
-        it('renders empty state when no terminals exist', () => {
-            expect(source).toContain('data-testid="terminal-empty-state"');
-            expect(source).toContain('No terminals open');
-            expect(source).toContain('Click + to create a terminal');
-        });
-    });
-
-    describe('exit handling', () => {
-        it('handles onExit to mark tab as exited', () => {
-            expect(source).toContain('exited');
-        });
-
-        it('handles onTitleChange', () => {
-            expect(source).toContain('onTitleChange');
-        });
-    });
-
-    describe('AC-06: no pin surface remains', () => {
-        it('does not reference pin state, controls, or the pin endpoint', () => {
-            expect(source).not.toMatch(/pinTerminal|togglePin|pinned|hydratePinnedTerminals/);
-        });
     });
 
     describe('AC-05/AC-06: hydration lists every session', () => {

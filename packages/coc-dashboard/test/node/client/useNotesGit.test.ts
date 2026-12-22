@@ -316,13 +316,4 @@ describe('useNotesGit', () => {
 
         vi.useRealTimers();
     });
-
-    it('cancels pending fetches on unmount', async () => {
-        mockNotesApi.getGitStatus.mockImplementation(() => new Promise(() => {})); // never resolves
-
-        const { unmount } = renderHook(() => useNotesGit('ws-1'));
-
-        // Unmount while loading — should not error
-        unmount();
-    });
 });

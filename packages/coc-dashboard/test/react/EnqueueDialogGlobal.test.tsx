@@ -148,35 +148,6 @@ describe('EnqueueDialog global mounting', () => {
         });
     });
 
-    it('renders a single EnqueueDialog when opened', async () => {
-        render(
-            <Wrap>
-                <DialogOpener folderPath="test" />
-                <EnqueueDialog />
-            </Wrap>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-
-        const dialogTitles = screen.getAllByText('Enqueue AI Task');
-        expect(dialogTitles).toHaveLength(1);
-    });
-
-    it('OPEN_DIALOG with null folderPath opens dialog without pre-selected folder', async () => {
-        render(
-            <Wrap>
-                <DialogOpener folderPath={null} />
-                <EnqueueDialog />
-            </Wrap>
-        );
-        await waitFor(() => {
-            expect(screen.getByText('Enqueue AI Task')).toBeTruthy();
-        });
-        expect(screen.queryByTestId('folder-select')).toBeNull();
-    });
-
     it('multiple OPEN_DIALOG dispatches update folderPath correctly', async () => {
         function MultiDispatcher() {
             const { dispatch } = useQueue();

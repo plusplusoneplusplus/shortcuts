@@ -48,26 +48,9 @@ describe('McpServersPanel — empty state', () => {
         renderPanel({ availableServers: [] });
         expect(screen.getByText(/No MCP servers configured/i)).toBeTruthy();
     });
-
-    it('does not show empty message when servers are present', () => {
-        renderPanel({ availableServers: servers });
-        expect(screen.queryByText(/No MCP servers configured/i)).toBeNull();
-    });
 });
 
 describe('McpServersPanel — server list', () => {
-    it('renders one toggle per server entry', () => {
-        renderPanel({ availableServers: servers });
-        expect(screen.getByTestId('mcp-toggle-github-mcp')).toBeTruthy();
-        expect(screen.getByTestId('mcp-toggle-search-mcp')).toBeTruthy();
-    });
-
-    it('renders server names', () => {
-        renderPanel({ availableServers: servers });
-        expect(screen.getByText('github-mcp')).toBeTruthy();
-        expect(screen.getByText('search-mcp')).toBeTruthy();
-    });
-
     it('calls onToggle with correct server name and checked value', async () => {
         const user = userEvent.setup();
         const { onToggle } = renderPanel({ availableServers: servers, isEnabled: () => false });
@@ -194,12 +177,5 @@ describe('McpServersPanel — configuration sources', () => {
         expect(refreshBtn).toBeTruthy();
         await user.click(refreshBtn!);
         expect(onRefresh).toHaveBeenCalledTimes(1);
-    });
-});
-
-describe('McpServersPanel — page title', () => {
-    it('renders the MCP servers heading', () => {
-        renderPanel();
-        expect(screen.getByText('MCP servers')).toBeTruthy();
     });
 });

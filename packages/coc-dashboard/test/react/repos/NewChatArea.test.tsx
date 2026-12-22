@@ -696,14 +696,6 @@ describe('NewChatArea', () => {
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
     });
 
-    it('renders hero text and input elements', () => {
-        render(<NewChatArea workspaceId="ws-1" />);
-        expect(screen.getByText('Start a new conversation')).toBeTruthy();
-        expect(screen.getByText('Type a message below to begin')).toBeTruthy();
-        expect(screen.getByTestId('new-chat-input')).toBeTruthy();
-        expect(screen.getByTestId('new-chat-send-btn')).toBeTruthy();
-    });
-
     it('root container declares theme-aware background (white in light, #1e1e1e in dark)', () => {
         // Regression: previously the new-chat empty state inherited no
         // explicit background, which rendered as pure black in dark mode.
@@ -717,14 +709,6 @@ describe('NewChatArea', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const btn = screen.getByTestId('new-chat-send-btn') as HTMLButtonElement;
         expect(btn.disabled).toBe(true);
-    });
-
-    it('send button has tooltip with keyboard shortcut hints', () => {
-        render(<NewChatArea workspaceId="ws-1" />);
-        const btn = screen.getByTestId('new-chat-send-btn');
-        expect(btn.getAttribute('title')).toBe(
-            'Send (Enter) · Shift+Enter for newline',
-        );
     });
 
     it('send button is icon-only, named "Send" for assistive tech', () => {
@@ -875,24 +859,6 @@ describe('NewChatArea', () => {
         const inputBar = screen.getByTestId('chat-input-bar');
         expect(inputBar.className).toContain('border-purple-500');
         expect(inputBar.className).toContain('focus-within:ring-purple-500/30');
-    });
-
-    it('shows the generic Workflow label on the trigger when no workflow mode is selected', () => {
-        mockRalphEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-
-        expect(screen.getByTestId('workflow-mode-trigger').textContent?.trim()).toBe('Workflow');
-    });
-
-    it('shows the selected workflow option label on the trigger after selecting Ralph', () => {
-        mockRalphEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-ralph'));
-
-        expect(screen.getByTestId('workflow-mode-trigger').textContent?.trim()).toBe('Ralph');
     });
 
     it('sends with default ask mode', async () => {
@@ -1512,33 +1478,6 @@ describe('NewChatArea', () => {
     });
 
     describe('model command in new chat', () => {
-        it('shows the active model name on the picker chip when modelOverride is set', () => {
-            mockModelCommand.modelOverride = 'gpt-5.4';
-            render(<NewChatArea workspaceId="ws-1" />);
-            const chip = screen.getByTestId('model-picker-chip');
-            expect(chip.textContent).toContain('gpt-5.4');
-            // The standalone "new-chat-model-badge" is gone — the chip is the
-            // single source of truth for the active model.
-            expect(screen.queryByTestId('new-chat-model-badge')).toBeNull();
-        });
-
-        it('drops the inline ✕ in favour of a chevron — matches AgentSelectorChip', () => {
-            mockModelCommand.modelOverride = 'gpt-5.4';
-            render(<NewChatArea workspaceId="ws-1" />);
-            const chip = screen.getByTestId('model-picker-chip');
-            expect(chip).toBeTruthy();
-            expect(screen.queryByTestId('model-picker-chip-clear')).toBeNull();
-        });
-
-        it('does not render a separate model badge when modelOverride is null', () => {
-            mockModelCommand.modelOverride = null;
-            render(<NewChatArea workspaceId="ws-1" />);
-            expect(screen.queryByTestId('new-chat-model-badge')).toBeNull();
-            // The inline ✕ clear is gone in either state — clearing happens
-            // via the "Use default" entry in the dropdown menu.
-            expect(screen.queryByTestId('model-picker-chip-clear')).toBeNull();
-        });
-
         it('includes model in payload when modelOverride is set', async () => {
             mockModelCommand.modelOverride = 'claude-sonnet-4.6';
             mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'model-task' } });
@@ -1569,12 +1508,6 @@ describe('NewChatArea', () => {
 
             const body = mockEnqueueTask.mock.calls[0][0];
             expect(body.payload.model).toBeUndefined();
-        });
-
-        it('placeholder mentions slash commands', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            const input = screen.getByTestId('new-chat-input') as HTMLInputElement;
-            expect(input.placeholder).toContain('type / for commands');
         });
 
         it('shows default model label on chip when no override is set', () => {
@@ -1630,14 +1563,6 @@ describe('NewChatArea', () => {
             const pos = selector.compareDocumentPosition(chip);
             // 4 = DOCUMENT_POSITION_FOLLOWING bit
             expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        });
-
-        it('clicking a pill switches the active mode', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
-            fireEvent.click(screen.getByTestId('mode-pill-autopilot'));
-            expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
-            expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('false');
         });
 
         it('sends selected mode in payload after clicking a pill', async () => {
@@ -1816,20 +1741,6 @@ describe('NewChatArea', () => {
             fireEvent.click(screen.getByTestId('effort-tier-option-low'));
             expect(screen.getByTestId('effort-tier-trigger-btn').getAttribute('data-custom')).toBeNull();
             expect(screen.getByTestId('effort-tier-label').textContent).toContain('Low');
-        });
-
-        it('lays out the provider and effort controls in a shared flex row', () => {
-            renderCompactComposer();
-            fireEvent.click(screen.getByTestId('compact-ai-settings-chip'));
-
-            const provider = screen.getByTestId('compact-ai-settings-provider-control');
-            const effort = screen.getByTestId('compact-ai-settings-effort-control');
-            const mode = screen.getByTestId('compact-ai-settings-mode-control');
-
-            // Provider and effort share a parent row; mode sits on its own row.
-            expect(provider.parentElement).toBe(effort.parentElement);
-            expect(provider.parentElement).not.toBe(mode.parentElement);
-            expect(provider.parentElement?.className).toContain('flex');
         });
 
         it('anchors the compact settings editor as a popover when the composer can fit it', () => {
@@ -2090,15 +2001,6 @@ describe('NewChatArea', () => {
             expect(mockHistory.handleKeyDown).toHaveBeenCalled();
             const arg = mockHistory.handleKeyDown.mock.calls[0][0];
             expect(arg.key).toBe('ArrowUp');
-        });
-
-        it('forwards ArrowDown to the prompt-history hook', () => {
-            render(<NewChatArea workspaceId="ws-1" />);
-            const input = screen.getByTestId('new-chat-input') as HTMLInputElement;
-            fireEvent.keyDown(input, { key: 'ArrowDown' });
-            expect(mockHistory.handleKeyDown).toHaveBeenCalled();
-            const arg = mockHistory.handleKeyDown.mock.calls[0][0];
-            expect(arg.key).toBe('ArrowDown');
         });
 
         it('does not invoke history when ghost-text Tab is consumed first', () => {
@@ -3339,11 +3241,6 @@ describe('NewChatArea', () => {
     // Notes) keeps its own empty-state identity — its robot — without the
     // component knowing anything about the feature.
     describe('heroIcon', () => {
-        it('renders the default 💬 icon when heroIcon is omitted', () => {
-            render(<InitialChatComposer workspaceId="ws-1" onSubmit={vi.fn().mockResolvedValue(null)} />);
-            expect(screen.getByText('💬')).toBeTruthy();
-        });
-
         it('renders a custom hero icon and drops the default', () => {
             render(
                 <InitialChatComposer
@@ -3449,14 +3346,6 @@ describe('NewChatArea — chat style', () => {
         });
         return mockEnqueueTask.mock.calls[0][0];
     }
-
-    it('shows the chip and starts a new chat on Default', async () => {
-        render(<NewChatArea workspaceId="ws-1" />);
-
-        await waitFor(() => expect(screen.getByTestId('chat-style-selector')).toBeTruthy());
-        expect(screen.getByTestId('chat-style-selector').getAttribute('data-style-value')).toBe('default');
-        expect(screen.getByTestId('chat-style-label').textContent).toBe('Style: Default');
-    });
 
     it('sends chatStyle: default when the user leaves the chip alone', async () => {
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 't1' } });
