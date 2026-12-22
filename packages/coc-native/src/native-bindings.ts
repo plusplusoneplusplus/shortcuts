@@ -403,6 +403,27 @@ export declare class NativeClaudeForkStore {
   record(fork: ClaudePendingFork): Promise<string>
 }
 
+/**
+ * When a query's run ends: a `result` with the session idle
+ * (`coc_native_core::claude::run`). The caller runs the one timer.
+ */
+export declare class NativeClaudeRun {
+  /** `bidirectional`: the CLI may call back (permission prompts, hooks). */
+  constructor(bidirectional: boolean)
+  get ended(): boolean
+  /** A user message was written; the caller clears the timer. */
+  input(): void
+  /** The timer fired. */
+  expire(): void
+  /** One message line the CLI wrote. */
+  message(line: string): ClaudeRunStep
+  /**
+   * The error the query ends with when the CLI exits for `reason`;
+   * `null` for a clean exit.
+   */
+  exitError(reason: string): string | null
+}
+
 /** One Claude turn (one prompt plus the steers sent into it). */
 export declare class NativeClaudeTurn {
   /**
@@ -2864,6 +2885,14 @@ export interface ClaudeResumeOptions {
 export interface ClaudeRewindPlan {
   fork: ClaudePendingFork
   eventsRemoved: number
+}
+
+/** What a message means for the query's caller. */
+export interface ClaudeRunStep {
+  /** Whether the caller gets the message. */
+  deliver: boolean
+  /** Start (over) or clear the busy-session timer; omitted: leave it. */
+  ceiling?: 'arm' | 'clear'
 }
 
 /** The turn options a Claude session's settings come from. */

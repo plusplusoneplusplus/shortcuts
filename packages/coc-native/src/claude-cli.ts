@@ -15,16 +15,19 @@ import type * as Bindings from './native-bindings';
 
 export type ClaudeCliLaunch = Bindings.ClaudeCliLaunch;
 export type ClaudeCliEvent = Bindings.ClaudeCliEvent;
+export type NativeClaudeRun = Bindings.NativeClaudeRun;
 
 /** The slice of the addon this capability needs. */
 export interface NativeClaudeCliAddon {
     NativeClaudeCli: typeof Bindings.NativeClaudeCli;
+    NativeClaudeRun: typeof Bindings.NativeClaudeRun;
 }
 
 function isClaudeCliAddon(addon: unknown): addon is NativeClaudeCliAddon {
     const candidate = addon as Partial<NativeClaudeCliAddon> | null;
     return typeof candidate?.NativeClaudeCli === 'function'
-        && typeof candidate.NativeClaudeCli.prototype?.respondError === 'function';
+        && typeof candidate.NativeClaudeCli.prototype?.respondError === 'function'
+        && typeof candidate.NativeClaudeRun === 'function';
 }
 
 let cached: NativeClaudeCliAddon | undefined;
@@ -38,6 +41,15 @@ export function loadNativeClaudeCli(): NativeClaudeCliAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the Claude CLI capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
+}
+
+/**
+ * Follows when a query's run ends (a `result` with the session idle).
+ * `bidirectional`: the CLI may call back for permissions or hooks.
+ */
+export function createClaudeRun(bidirectional: boolean): NativeClaudeRun {
+    const addon = loadNativeClaudeCli();
+    return new addon.NativeClaudeRun(bidirectional);
 }
 
 /** An error the CLI answered a control request with. */
@@ -78,7 +90,7 @@ interface Waiter {
 export class ClaudeCliConnection {
     private readonly native: Bindings.NativeClaudeCli;
     private readonly waiting = new Map<number, Waiter>();
-    private readonly messageHandlers: Array<(message: ClaudeCliMessage) => void> = [];
+    private readonly messageHandlers: Array<(message: ClaudeCliMessage, line: string) => void> = [];
     private readonly requestHandlers = new Map<string, ClaudeCliRequestHandler>();
     private readonly inFlight = new Map<string, AbortController>();
     private readonly closeHandlers: Array<(reason: string) => void> = [];
@@ -123,8 +135,8 @@ export class ClaudeCliConnection {
         if (this.closed === undefined) this.native.send(JSON.stringify(message));
     }
 
-    /** Called with every message the CLI writes that isn't a control request or answer, in order. */
-    onMessage(handler: (message: ClaudeCliMessage) => void): void {
+    /** Called with every message the CLI writes that isn't a control request or answer, in order, and its text. */
+    onMessage(handler: (message: ClaudeCliMessage, line: string) => void): void {
         this.messageHandlers.push(handler);
     }
 
@@ -171,7 +183,7 @@ export class ClaudeCliConnection {
                     const key = typeof id === 'string' || typeof id === 'number' ? JSON.stringify(id) : undefined;
                     if (key !== undefined) this.inFlight.get(key)?.abort();
                 }
-                for (const handler of this.messageHandlers) handler(message);
+                for (const handler of this.messageHandlers) handler(message, event.params!);
                 return;
             }
             case 'request':
