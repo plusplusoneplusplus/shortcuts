@@ -1,0 +1,4082 @@
+{
+ "now": 1772600767089,
+ "processId": "chat-1",
+ "maxCommentLength": 40,
+ "cases": [
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "🎉"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "reacted": "🎉"
+   }
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": " 👍 "
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "reacted": "👍"
+   }
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": ""
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "ok"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "1️⃣"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "🎉 🎉"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "👨‍👩‍👧‍👦"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "reacted": "👨‍👩‍👧‍👦"
+   }
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "👨‍👩‍👧‍👦👨‍👩‍👧‍👦"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "!"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "reacted": "!"
+   }
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": "﻿🎉"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "reacted": "🎉"
+   }
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": 5
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {
+    "emoji": null
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "react",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "error": "Expected a single emoji"
+  },
+  {
+   "tool": "suggest_follow_ups",
+   "args": {
+    "suggestions": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "suggestions": [
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  },
+  {
+   "tool": "suggest_follow_ups",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "result": {}
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "title": "t",
+    "steps": [
+     {
+      "text": "a",
+      "status": "done"
+     },
+     {
+      "text": " b ",
+      "status": "in_progress"
+     },
+     {
+      "text": "c",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "updated": true,
+    "done": 1,
+    "total": 3
+   }
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "updated": true,
+    "done": 0,
+    "total": 1
+   }
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step needs text of 1 to 200 characters"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step needs text of 1 to 200 characters"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     null
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step needs text of 1 to 200 characters"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "  ",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step needs text of 1 to 200 characters"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "a",
+      "status": "doing"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step status is done, in_progress or pending"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Each step status is done, in_progress or pending"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": []
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected at least one step"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": "a"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected at least one step"
+  },
+  {
+   "tool": "update_checklist",
+   "args": {
+    "steps": [
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     },
+     {
+      "text": "a",
+      "status": "pending"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "error": "Expected at most 30 steps"
+  },
+  {
+   "tool": "resolve_comment",
+   "args": {
+    "commentId": "c1",
+    "summary": "s"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "comments.resolved",
+     "args": [
+      "c1",
+      "s"
+     ]
+    }
+   ],
+   "result": {
+    "resolved": true,
+    "commentId": "c1"
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "commentId": "c1",
+    "text": " done "
+   },
+   "host": {
+    "pageComments.list": [
+     {
+      "id": "c0",
+      "comment": "c",
+      "status": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     },
+     {
+      "id": "c1",
+      "comment": "c",
+      "status": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "pageComments.list",
+     "args": []
+    },
+    {
+     "op": "pageComments.save",
+     "args": [
+      [
+       {
+        "id": "c0",
+        "comment": "c",
+        "status": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z"
+       },
+       {
+        "id": "c1",
+        "comment": "c",
+        "status": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "replies": [
+         {
+          "id": "<id>",
+          "author": "AI",
+          "isAI": true,
+          "text": "done",
+          "createdAt": "2026-03-04T05:06:07.089Z"
+         }
+        ],
+        "updatedAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "commentId": "c1",
+    "fixed": false
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "commentId": "c1",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "fixed": true
+   },
+   "host": {
+    "pageComments.list": [
+     {
+      "id": "c1",
+      "comment": "c",
+      "status": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "replies": [
+       {
+        "id": "r"
+       }
+      ]
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "pageComments.list",
+     "args": []
+    },
+    {
+     "op": "pageComments.save",
+     "args": [
+      [
+       {
+        "id": "c1",
+        "comment": "c",
+        "status": "fixed",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "replies": [
+         {
+          "id": "r"
+         },
+         {
+          "id": "<id>",
+          "author": "AI",
+          "isAI": true,
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "createdAt": "2026-03-04T05:06:07.089Z"
+         }
+        ],
+        "updatedAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "commentId": "c1",
+    "fixed": true
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "commentId": "c1",
+    "text": "ok",
+    "fixed": true
+   },
+   "host": {
+    "pageComments.list": [
+     {
+      "id": "c1",
+      "comment": "c",
+      "status": "resolved",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "pageComments.list",
+     "args": []
+    },
+    {
+     "op": "pageComments.save",
+     "args": [
+      [
+       {
+        "id": "c1",
+        "comment": "c",
+        "status": "resolved",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "replies": [
+         {
+          "id": "<id>",
+          "author": "AI",
+          "isAI": true,
+          "text": "ok",
+          "createdAt": "2026-03-04T05:06:07.089Z"
+         }
+        ],
+        "updatedAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "commentId": "c1",
+    "fixed": true
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "commentId": "c9",
+    "text": "ok"
+   },
+   "host": {
+    "pageComments.list": [
+     {
+      "id": "c1",
+      "comment": "c",
+      "status": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "pageComments.list",
+     "args": []
+    }
+   ],
+   "result": {
+    "success": false,
+    "error": "No page comment c9 in this chat"
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "commentId": "c1",
+    "text": "  "
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "success": false,
+    "error": "commentId and text are required"
+   }
+  },
+  {
+   "tool": "reply_page_comment",
+   "args": {
+    "text": "ok"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "success": false,
+    "error": "commentId and text are required"
+   }
+  },
+  {
+   "tool": "pad_set",
+   "args": {
+    "key": "Tenant",
+    "value": "contoso"
+   },
+   "host": {
+    "pad.set": {
+     "pad": {
+      "rows": []
+     },
+     "action": "added",
+     "row": {
+      "id": "r1",
+      "key": "Tenant"
+     }
+    }
+   },
+   "calls": [
+    {
+     "op": "pad.set",
+     "args": [
+      "Tenant",
+      "contoso"
+     ]
+    },
+    {
+     "op": "pad.updated",
+     "args": [
+      {
+       "rows": []
+      },
+      [
+       "r1"
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "action": "added",
+    "message": "Saved to pad: Tenant"
+   }
+  },
+  {
+   "tool": "pad_set",
+   "args": {
+    "key": " tenant ",
+    "value": ""
+   },
+   "host": {
+    "pad.set": {
+     "pad": {
+      "rows": []
+     },
+     "action": "deleted",
+     "row": {
+      "id": "r1",
+      "key": "Tenant"
+     }
+    }
+   },
+   "calls": [
+    {
+     "op": "pad.set",
+     "args": [
+      " tenant ",
+      ""
+     ]
+    },
+    {
+     "op": "pad.updated",
+     "args": [
+      {
+       "rows": []
+      },
+      []
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "action": "deleted",
+    "message": "Removed from pad: Tenant"
+   }
+  },
+  {
+   "tool": "pad_set",
+   "args": {
+    "key": " tenant ",
+    "value": ""
+   },
+   "host": {
+    "pad.set": {
+     "pad": {
+      "rows": []
+     },
+     "action": "unchanged"
+    }
+   },
+   "calls": [
+    {
+     "op": "pad.set",
+     "args": [
+      " tenant ",
+      ""
+     ]
+    }
+   ],
+   "result": {
+    "success": true,
+    "action": "unchanged",
+    "message": "Removed from pad: tenant"
+   }
+  },
+  {
+   "tool": "pad_set",
+   "args": {
+    "key": 5
+   },
+   "host": {
+    "pad.set": {
+     "$throw": "value is too long",
+     "name": "PadValidationError"
+    }
+   },
+   "calls": [
+    {
+     "op": "pad.set",
+     "args": [
+      "5",
+      ""
+     ]
+    }
+   ],
+   "result": {
+    "success": false,
+    "error": "value is too long"
+   }
+  },
+  {
+   "tool": "pad_set",
+   "args": {},
+   "host": {
+    "pad.set": {
+     "$throw": "disk full"
+    }
+   },
+   "calls": [
+    {
+     "op": "pad.set",
+     "args": [
+      "",
+      ""
+     ]
+    }
+   ],
+   "error": "disk full"
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": " Q? ",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 1,
+    "reason": " because "
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z"
+       },
+       {
+        "id": "dec_<id>",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 1,
+        "reason": "because",
+        "state": "open",
+        "createdAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "decision_id": "dec_<id>",
+    "posted": true,
+    "note": "The card is in front of the user. Keep working on the recommended option unless it cannot be undone; do not repeat the question."
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "options": [
+     {
+      "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "consequence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     {
+      "label": "B"
+     },
+     {
+      "label": " "
+     }
+    ],
+    "recommended": "0"
+   },
+   "host": {
+    "decisions.load": []
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_<id>",
+        "question": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "options": [
+         {
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "consequence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+         },
+         {
+          "label": "B",
+          "consequence": ""
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "decision_id": "dec_<id>",
+    "posted": true,
+    "note": "The card is in front of the user. Keep working on the recommended option unless it cannot be undone; do not repeat the question."
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 0
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "chat chat-1 not found"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 0
+   },
+   "host": {
+    "decisions.load": [],
+    "decisions.save": {
+     "$throw": "locked"
+    }
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_<id>",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "error": "locked"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 0
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "question is required"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     }
+    ],
+    "recommended": 0
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "give two to four options, each with a label"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": "A",
+      "consequence": "a happens"
+     }
+    ],
+    "recommended": 0
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "give two to four options, each with a label"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": "a",
+    "recommended": 0
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "give two to four options, each with a label"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 2
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "recommended must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": -1
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "recommended must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": 0.5
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "recommended must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ],
+    "recommended": "x"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "recommended must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "request_decision",
+   "args": {
+    "question": "Q?",
+    "options": [
+     {
+      "label": "A",
+      "consequence": "a happens"
+     },
+     {
+      "label": " B ",
+      "consequence": "b happens"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "recommended must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1",
+    "chose": 1
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_0",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     },
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_0",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z"
+       },
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "answered",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "chosen": 1,
+        "answeredBy": "agent",
+        "settledAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "decision_id": "dec_1",
+    "state": "answered",
+    "chose": "B"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "closed",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "answeredBy": "agent",
+        "settledAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "decision_id": "dec_1",
+    "state": "closed"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1",
+    "chose": null
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "closed",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "answeredBy": "agent",
+        "settledAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": {
+    "decision_id": "dec_1",
+    "state": "closed"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1",
+    "chose": 2
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "chose must be an option index from 0 to 1"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "answered",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "decision dec_1 is already answered"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_9"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "no decision dec_9 in this chat"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {
+    "decision_id": "dec_1"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "chat chat-1 not found"
+   }
+  },
+  {
+   "tool": "close_decision",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "decision_id is required"
+   }
+  },
+  {
+   "tool": "decisions.answer",
+   "args": {
+    "id": "dec_1",
+    "chosen": 1
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "answered",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "chosen": 1,
+        "answeredBy": "user",
+        "settledAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ],
+   "result": "Decision: Q? → B"
+  },
+  {
+   "tool": "decisions.answer",
+   "args": {
+    "id": "dec_1",
+    "chosen": 1
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "closed",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "error": "decision dec_1 is already closed"
+  },
+  {
+   "tool": "decisions.postAuthRefusal",
+   "args": {
+    "reason": "new reason"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z"
+       },
+       {
+        "id": "dec_<id>",
+        "kind": "not-authorized",
+        "question": "new reason",
+        "options": [],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "decisions.postAuthRefusal",
+   "args": {
+    "reason": "new reason"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_r",
+      "question": "old reason",
+      "options": [],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "kind": "not-authorized"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_r",
+        "question": "new reason",
+        "options": [],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "kind": "not-authorized"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "decisions.postAuthRefusal",
+   "args": {
+    "reason": "new reason"
+   },
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_r",
+      "question": "old reason",
+      "options": [],
+      "recommended": 0,
+      "state": "closed",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "kind": "not-authorized"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_r",
+        "question": "old reason",
+        "options": [],
+        "recommended": 0,
+        "state": "closed",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "kind": "not-authorized"
+       },
+       {
+        "id": "dec_<id>",
+        "kind": "not-authorized",
+        "question": "new reason",
+        "options": [],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "decisions.postAuthRefusal",
+   "args": {
+    "reason": "new reason"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ],
+   "error": "chat chat-1 not found"
+  },
+  {
+   "tool": "decisions.clearAuthRefusal",
+   "args": {},
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     },
+     {
+      "id": "dec_r",
+      "question": "old reason",
+      "options": [],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "kind": "not-authorized"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.load",
+     "args": []
+    },
+    {
+     "op": "decisions.save",
+     "args": [
+      [
+       {
+        "id": "dec_1",
+        "question": "Q?",
+        "options": [
+         {
+          "label": "A",
+          "consequence": "a happens"
+         },
+         {
+          "label": "B",
+          "consequence": "b happens"
+         }
+        ],
+        "recommended": 0,
+        "state": "open",
+        "createdAt": "2026-03-01T00:00:00.000Z"
+       },
+       {
+        "id": "dec_r",
+        "question": "old reason",
+        "options": [],
+        "recommended": 0,
+        "state": "closed",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "kind": "not-authorized",
+        "answeredBy": "agent",
+        "settledAt": "2026-03-04T05:06:07.089Z"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "tool": "decisions.clearAuthRefusal",
+   "args": {},
+   "host": {
+    "decisions.load": [
+     {
+      "id": "dec_1",
+      "question": "Q?",
+      "options": [
+       {
+        "label": "A",
+        "consequence": "a happens"
+       },
+       {
+        "label": "B",
+        "consequence": "b happens"
+       }
+      ],
+      "recommended": 0,
+      "state": "open",
+      "createdAt": "2026-03-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ]
+  },
+  {
+   "tool": "decisions.clearAuthRefusal",
+   "args": {},
+   "host": {},
+   "calls": [
+    {
+     "op": "decisions.load",
+     "args": []
+    }
+   ]
+  },
+  {
+   "tool": "decisions.authRefusalReason",
+   "args": {
+    "provider": "github",
+    "step": "push"
+   },
+   "host": {},
+   "calls": [],
+   "result": "GitHub refused the push: the connected account has no write access"
+  },
+  {
+   "tool": "decisions.authRefusalReason",
+   "args": {
+    "provider": "github",
+    "step": "pull-request"
+   },
+   "host": {},
+   "calls": [],
+   "result": "GitHub refused the pull request: the connected account has no write access"
+  },
+  {
+   "tool": "decisions.authRefusalReason",
+   "args": {
+    "provider": "ado",
+    "step": "push"
+   },
+   "host": {},
+   "calls": [],
+   "result": "Azure DevOps refused the push: the connected account has no write access"
+  },
+  {
+   "tool": "decisions.authRefusalReason",
+   "args": {
+    "provider": "ado",
+    "step": "pull-request"
+   },
+   "host": {},
+   "calls": [],
+   "result": "Azure DevOps refused the pull request: the connected account has no write access"
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {
+    "cron.workspaceId": "ws"
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null,
+       "workspaceId": "ws"
+      }
+     ]
+    },
+    {
+     "op": "cron.arm",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null,
+       "workspaceId": "ws"
+      }
+     ]
+    },
+    {
+     "op": "cron.changed",
+     "args": [
+      {
+       "type": "cron-created",
+       "cron": {
+        "id": "cron_<id>",
+        "processId": "chat-1",
+        "description": "watch",
+        "intervalMs": 300000,
+        "status": "active",
+        "createdAt": "2026-03-04T05:06:07.089Z",
+        "lastTickAt": null,
+        "nextTickAt": "2026-03-04T05:11:07.089Z",
+        "tickCount": 0,
+        "consecutiveFailures": 0,
+        "expiresAt": "2026-03-07T05:06:07.089Z",
+        "pausedReason": null,
+        "prompt": "go",
+        "model": null,
+        "workspaceId": "ws"
+       }
+      }
+     ]
+    }
+   ],
+   "result": {
+    "created": true,
+    "cronId": "cron_<id>",
+    "description": "watch",
+    "intervalMs": 300000,
+    "nextTickAt": "2026-03-04T05:11:07.089Z",
+    "expiresAt": "2026-03-07T05:06:07.089Z"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": 15000,
+    "prompt": "go",
+    "ttl": "1.5h",
+    "model": "m"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 15000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:06:22.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-04T06:36:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": "m"
+      }
+     ]
+    },
+    {
+     "op": "cron.arm",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 15000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:06:22.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-04T06:36:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": "m"
+      }
+     ]
+    },
+    {
+     "op": "cron.changed",
+     "args": [
+      {
+       "type": "cron-created",
+       "cron": {
+        "id": "cron_<id>",
+        "processId": "chat-1",
+        "description": "watch",
+        "intervalMs": 15000,
+        "status": "active",
+        "createdAt": "2026-03-04T05:06:07.089Z",
+        "lastTickAt": null,
+        "nextTickAt": "2026-03-04T05:06:22.089Z",
+        "tickCount": 0,
+        "consecutiveFailures": 0,
+        "expiresAt": "2026-03-04T06:36:07.089Z",
+        "pausedReason": null,
+        "prompt": "go",
+        "model": "m"
+       }
+      }
+     ]
+    }
+   ],
+   "result": {
+    "created": true,
+    "cronId": "cron_<id>",
+    "description": "watch",
+    "intervalMs": 15000,
+    "nextTickAt": "2026-03-04T05:06:22.089Z",
+    "expiresAt": "2026-03-04T06:36:07.089Z"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go",
+    "ttl": "soon"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Invalid TTL: Invalid duration: \"soon\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go",
+    "ttl": ""
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.arm",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.changed",
+     "args": [
+      {
+       "type": "cron-created",
+       "cron": {
+        "id": "cron_<id>",
+        "processId": "chat-1",
+        "description": "watch",
+        "intervalMs": 300000,
+        "status": "active",
+        "createdAt": "2026-03-04T05:06:07.089Z",
+        "lastTickAt": null,
+        "nextTickAt": "2026-03-04T05:11:07.089Z",
+        "tickCount": 0,
+        "consecutiveFailures": 0,
+        "expiresAt": "2026-03-07T05:06:07.089Z",
+        "pausedReason": null,
+        "prompt": "go",
+        "model": null
+       }
+      }
+     ]
+    }
+   ],
+   "result": {
+    "created": true,
+    "cronId": "cron_<id>",
+    "description": "watch",
+    "intervalMs": 300000,
+    "nextTickAt": "2026-03-04T05:11:07.089Z",
+    "expiresAt": "2026-03-07T05:06:07.089Z"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "9.5s",
+    "prompt": "go"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Minimum cron interval is 10 seconds. Got 9.5s."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "often",
+    "prompt": "go"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Invalid duration: \"often\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "prompt": "go"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "action \"create\" requires `description`, `interval`, and `prompt`."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": " "
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "action \"create\" requires `description`, `interval`, and `prompt`."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": 5,
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "action \"create\" requires `description`, `interval`, and `prompt`."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {
+    "cron.insert": {
+     "$throw": "too many crons"
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    }
+   ],
+   "result": {
+    "error": "too many crons"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {
+    "cron.arm": {
+     "$throw": "no timer"
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.arm",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    }
+   ],
+   "error": "no timer"
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {
+    "cron.changed": {
+     "$throw": "socket closed"
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "cron.insert",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.arm",
+     "args": [
+      {
+       "id": "cron_<id>",
+       "processId": "chat-1",
+       "description": "watch",
+       "intervalMs": 300000,
+       "status": "active",
+       "createdAt": "2026-03-04T05:06:07.089Z",
+       "lastTickAt": null,
+       "nextTickAt": "2026-03-04T05:11:07.089Z",
+       "tickCount": 0,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-07T05:06:07.089Z",
+       "pausedReason": null,
+       "prompt": "go",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.changed",
+     "args": [
+      {
+       "type": "cron-created",
+       "cron": {
+        "id": "cron_<id>",
+        "processId": "chat-1",
+        "description": "watch",
+        "intervalMs": 300000,
+        "status": "active",
+        "createdAt": "2026-03-04T05:06:07.089Z",
+        "lastTickAt": null,
+        "nextTickAt": "2026-03-04T05:11:07.089Z",
+        "tickCount": 0,
+        "consecutiveFailures": 0,
+        "expiresAt": "2026-03-07T05:06:07.089Z",
+        "pausedReason": null,
+        "prompt": "go",
+        "model": null
+       }
+      }
+     ]
+    }
+   ],
+   "result": {
+    "created": true,
+    "cronId": "cron_<id>",
+    "description": "watch",
+    "intervalMs": 300000,
+    "nextTickAt": "2026-03-04T05:11:07.089Z",
+    "expiresAt": "2026-03-07T05:06:07.089Z"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "create",
+    "description": "watch",
+    "interval": "5m",
+    "prompt": "go"
+   },
+   "host": {
+    "cron.workspaceId": {
+     "$throw": "no chat"
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    }
+   ],
+   "error": "no chat"
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "cancel",
+    "cronId": "cron_1"
+   },
+   "host": {
+    "cron.get": {
+     "id": "cron_1",
+     "processId": "chat-1",
+     "description": "d",
+     "intervalMs": 60000,
+     "status": "active",
+     "createdAt": "2026-03-01T00:00:00.000Z",
+     "lastTickAt": null,
+     "nextTickAt": "2026-03-05T00:00:00.000Z",
+     "tickCount": 2,
+     "consecutiveFailures": 0,
+     "expiresAt": "2026-03-06T00:00:00.000Z",
+     "pausedReason": null,
+     "prompt": "p",
+     "model": null
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.get",
+     "args": [
+      "cron_1"
+     ]
+    },
+    {
+     "op": "cron.disarm",
+     "args": [
+      "cron_1"
+     ]
+    },
+    {
+     "op": "cron.update",
+     "args": [
+      {
+       "id": "cron_1",
+       "processId": "chat-1",
+       "description": "d",
+       "intervalMs": 60000,
+       "status": "cancelled",
+       "createdAt": "2026-03-01T00:00:00.000Z",
+       "lastTickAt": null,
+       "nextTickAt": null,
+       "tickCount": 2,
+       "consecutiveFailures": 0,
+       "expiresAt": "2026-03-06T00:00:00.000Z",
+       "pausedReason": null,
+       "prompt": "p",
+       "model": null
+      }
+     ]
+    },
+    {
+     "op": "cron.changed",
+     "args": [
+      {
+       "type": "cron-cancelled",
+       "cron": {
+        "id": "cron_1",
+        "processId": "chat-1",
+        "description": "d",
+        "intervalMs": 60000,
+        "status": "cancelled",
+        "createdAt": "2026-03-01T00:00:00.000Z",
+        "lastTickAt": null,
+        "nextTickAt": null,
+        "tickCount": 2,
+        "consecutiveFailures": 0,
+        "expiresAt": "2026-03-06T00:00:00.000Z",
+        "pausedReason": null,
+        "prompt": "p",
+        "model": null
+       }
+      }
+     ]
+    }
+   ],
+   "result": {
+    "cancelled": true,
+    "cronId": "cron_1"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "cancel",
+    "cronId": "cron_1"
+   },
+   "host": {
+    "cron.get": {
+     "id": "cron_1",
+     "processId": "chat-1",
+     "description": "d",
+     "intervalMs": 60000,
+     "status": "cancelled",
+     "createdAt": "2026-03-01T00:00:00.000Z",
+     "lastTickAt": null,
+     "nextTickAt": "2026-03-05T00:00:00.000Z",
+     "tickCount": 2,
+     "consecutiveFailures": 0,
+     "expiresAt": "2026-03-06T00:00:00.000Z",
+     "pausedReason": null,
+     "prompt": "p",
+     "model": null
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.get",
+     "args": [
+      "cron_1"
+     ]
+    }
+   ],
+   "result": {
+    "alreadyCancelled": true,
+    "cronId": "cron_1"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "cancel",
+    "cronId": "cron_1"
+   },
+   "host": {
+    "cron.get": {
+     "id": "cron_1",
+     "processId": "other",
+     "description": "d",
+     "intervalMs": 60000,
+     "status": "active",
+     "createdAt": "2026-03-01T00:00:00.000Z",
+     "lastTickAt": null,
+     "nextTickAt": "2026-03-05T00:00:00.000Z",
+     "tickCount": 2,
+     "consecutiveFailures": 0,
+     "expiresAt": "2026-03-06T00:00:00.000Z",
+     "pausedReason": null,
+     "prompt": "p",
+     "model": null
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.get",
+     "args": [
+      "cron_1"
+     ]
+    }
+   ],
+   "result": {
+    "error": "Cron cron_1 belongs to a different conversation."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "cancel",
+    "cronId": "cron_1"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "cron.get",
+     "args": [
+      "cron_1"
+     ]
+    }
+   ],
+   "result": {
+    "error": "Cron not found: cron_1"
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "cancel"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "action \"cancel\" requires `cronId`."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "list"
+   },
+   "host": {
+    "cron.ofChat": [
+     {
+      "id": "cron_1",
+      "processId": "chat-1",
+      "description": "d",
+      "intervalMs": 60000,
+      "status": "active",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "tickCount": 2,
+      "consecutiveFailures": 0,
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": null,
+      "prompt": "p",
+      "model": null
+     },
+     {
+      "id": "cron_2",
+      "processId": "chat-1",
+      "description": "d",
+      "intervalMs": 60000,
+      "status": "paused",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "tickCount": 2,
+      "consecutiveFailures": 0,
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": "r",
+      "prompt": "p",
+      "model": null
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "cron.ofChat",
+     "args": []
+    }
+   ],
+   "result": {
+    "crons": [
+     {
+      "id": "cron_1",
+      "description": "d",
+      "status": "active",
+      "intervalMs": 60000,
+      "tickCount": 2,
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": null
+     },
+     {
+      "id": "cron_2",
+      "description": "d",
+      "status": "paused",
+      "intervalMs": 60000,
+      "tickCount": 2,
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": "r"
+     }
+    ],
+    "total": 2
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "list",
+    "status": "paused"
+   },
+   "host": {
+    "cron.ofChat": [
+     {
+      "id": "cron_1",
+      "processId": "chat-1",
+      "description": "d",
+      "intervalMs": 60000,
+      "status": "active",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "tickCount": 2,
+      "consecutiveFailures": 0,
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": null,
+      "prompt": "p",
+      "model": null
+     },
+     {
+      "id": "cron_2",
+      "processId": "chat-1",
+      "description": "d",
+      "intervalMs": 60000,
+      "status": "paused",
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "tickCount": 2,
+      "consecutiveFailures": 0,
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": null,
+      "prompt": "p",
+      "model": null
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "cron.ofChat",
+     "args": []
+    }
+   ],
+   "result": {
+    "crons": [
+     {
+      "id": "cron_2",
+      "description": "d",
+      "status": "paused",
+      "intervalMs": 60000,
+      "tickCount": 2,
+      "lastTickAt": null,
+      "nextTickAt": "2026-03-05T00:00:00.000Z",
+      "expiresAt": "2026-03-06T00:00:00.000Z",
+      "pausedReason": null
+     }
+    ],
+    "total": 1
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {
+    "action": "pause"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Unknown cron action: 'pause'. Valid actions: create, cancel, list."
+   }
+  },
+  {
+   "tool": "cron",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Unknown cron action: 'undefined'. Valid actions: create, cancel, list."
+   }
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "30s"
+   },
+   "host": {},
+   "calls": [],
+   "result": 30000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1sec"
+   },
+   "host": {},
+   "calls": [],
+   "result": 1000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "2 seconds"
+   },
+   "host": {},
+   "calls": [],
+   "result": 2000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "5M"
+   },
+   "host": {},
+   "calls": [],
+   "result": 300000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1min"
+   },
+   "host": {},
+   "calls": [],
+   "result": 60000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1h"
+   },
+   "host": {},
+   "calls": [],
+   "result": 3600000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "2hr"
+   },
+   "host": {},
+   "calls": [],
+   "result": 7200000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1.5hours"
+   },
+   "host": {},
+   "calls": [],
+   "result": 5400000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1d"
+   },
+   "host": {},
+   "calls": [],
+   "result": 86400000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "3days"
+   },
+   "host": {},
+   "calls": [],
+   "result": 259200000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "500ms"
+   },
+   "host": {},
+   "calls": [],
+   "result": 500
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "7milliseconds"
+   },
+   "host": {},
+   "calls": [],
+   "result": 7
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "5000"
+   },
+   "host": {},
+   "calls": [],
+   "result": 5000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": " 30s "
+   },
+   "host": {},
+   "calls": [],
+   "result": 30000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "0.1m"
+   },
+   "host": {},
+   "calls": [],
+   "result": 6000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1.0005s"
+   },
+   "host": {},
+   "calls": [],
+   "result": 1001
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "1e3"
+   },
+   "host": {},
+   "calls": [],
+   "result": 1000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "0x10"
+   },
+   "host": {},
+   "calls": [],
+   "result": 16
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "abc"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \"abc\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": ""
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \"\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "30x"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \"30x\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "-5s"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \"-5s\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": "0"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \"0\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": ".5h"
+   },
+   "host": {},
+   "calls": [],
+   "error": "Invalid duration: \".5h\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": 5000
+   },
+   "host": {},
+   "calls": [],
+   "result": 5000
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": 1.5
+   },
+   "host": {},
+   "calls": [],
+   "result": 2
+  },
+  {
+   "tool": "cron.parseDuration",
+   "args": {
+    "input": 2.4
+   },
+   "host": {},
+   "calls": [],
+   "result": 2
+  },
+  {
+   "tool": "scheduleWakeup",
+   "args": {
+    "prompt": "p",
+    "delay": "30s"
+   },
+   "host": {
+    "cron.workspaceId": "ws"
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "wakeup.enqueue",
+     "args": [
+      {
+       "processId": "chat-1",
+       "prompt": "p",
+       "delayMs": 30000,
+       "wakeupId": "wakeup_<id>",
+       "workspaceId": "ws"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "scheduled": true,
+    "wakeupId": "wakeup_<id>",
+    "delayMs": 30000,
+    "firesAt": "2026-03-04T05:06:37.089Z"
+   }
+  },
+  {
+   "tool": "scheduleWakeup",
+   "args": {
+    "prompt": "p",
+    "delay": 1500,
+    "model": "m"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "wakeup.enqueue",
+     "args": [
+      {
+       "processId": "chat-1",
+       "prompt": "p",
+       "delayMs": 1500,
+       "wakeupId": "wakeup_<id>",
+       "model": "m"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "scheduled": true,
+    "wakeupId": "wakeup_<id>",
+    "delayMs": 1500,
+    "firesAt": "2026-03-04T05:06:08.589Z"
+   }
+  },
+  {
+   "tool": "scheduleWakeup",
+   "args": {
+    "prompt": "p",
+    "delay": "500ms"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Minimum wakeup delay is 1 second(s). Got 0.5s."
+   }
+  },
+  {
+   "tool": "scheduleWakeup",
+   "args": {
+    "prompt": "p",
+    "delay": "later"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "Invalid duration: \"later\". Use formats like \"30s\", \"5m\", \"2h\", \"1d\" or a number of milliseconds."
+   }
+  },
+  {
+   "tool": "scheduleWakeup",
+   "args": {
+    "prompt": "p",
+    "delay": "1m"
+   },
+   "host": {
+    "wakeup.enqueue": {
+     "$throw": "queue closed"
+    }
+   },
+   "calls": [
+    {
+     "op": "cron.workspaceId",
+     "args": []
+    },
+    {
+     "op": "wakeup.enqueue",
+     "args": [
+      {
+       "processId": "chat-1",
+       "prompt": "p",
+       "delayMs": 60000,
+       "wakeupId": "wakeup_<id>"
+      }
+     ]
+    }
+   ],
+   "error": "queue closed"
+  },
+  {
+   "tool": "list_remote_servers",
+   "args": {},
+   "host": {
+    "servers.list": [
+     {
+      "id": "local"
+     },
+     {
+      "id": "r1",
+      "label": "R"
+     }
+    ],
+    "servers.projectDefault": "r1"
+   },
+   "calls": [
+    {
+     "op": "servers.list",
+     "args": []
+    },
+    {
+     "op": "servers.projectDefault",
+     "args": []
+    }
+   ],
+   "result": {
+    "servers": [
+     {
+      "id": "local"
+     },
+     {
+      "id": "r1",
+      "label": "R",
+      "projectDefault": true
+     }
+    ]
+   }
+  },
+  {
+   "tool": "list_remote_servers",
+   "args": {},
+   "host": {
+    "servers.list": [
+     {
+      "id": "local"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "servers.list",
+     "args": []
+    },
+    {
+     "op": "servers.projectDefault",
+     "args": []
+    }
+   ],
+   "result": {
+    "servers": [
+     {
+      "id": "local"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "list_remote_servers",
+   "args": {},
+   "host": {
+    "servers.list": {
+     "$throw": "offline"
+    }
+   },
+   "calls": [
+    {
+     "op": "servers.list",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "offline"
+   }
+  },
+  {
+   "tool": "update_remote_server",
+   "args": {
+    "server": "r1",
+    "action": "reconnect"
+   },
+   "host": {
+    "servers.update": {
+     "status": "online"
+    }
+   },
+   "calls": [
+    {
+     "op": "servers.update",
+     "args": [
+      "r1",
+      "reconnect"
+     ]
+    }
+   ],
+   "result": {
+    "status": "online"
+   }
+  },
+  {
+   "tool": "update_remote_server",
+   "args": {
+    "server": "r9",
+    "action": "reconnect"
+   },
+   "host": {
+    "servers.update": {
+     "$throw": "unknown server"
+    }
+   },
+   "calls": [
+    {
+     "op": "servers.update",
+     "args": [
+      "r9",
+      "reconnect"
+     ]
+    }
+   ],
+   "result": {
+    "error": "unknown server"
+   }
+  },
+  {
+   "tool": "manage_sandbox",
+   "args": {
+    "action": "list"
+   },
+   "host": {
+    "sandboxes.manage": {
+     "sandboxes": []
+    }
+   },
+   "calls": [
+    {
+     "op": "sandboxes.manage",
+     "args": [
+      {
+       "action": "list"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "sandboxes": []
+   }
+  },
+  {
+   "tool": "manage_sandbox",
+   "args": {
+    "action": "close",
+    "sandbox": "s1"
+   },
+   "host": {
+    "sandboxes.manage": {
+     "$throw": "chats are running"
+    }
+   },
+   "calls": [
+    {
+     "op": "sandboxes.manage",
+     "args": [
+      {
+       "action": "close",
+       "sandbox": "s1"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "error": "chats are running"
+   }
+  },
+  {
+   "tool": "add_sandbox_repo",
+   "args": {
+    "repo": "docs"
+   },
+   "host": {
+    "sandboxes.addRepo": {
+     "repo": {
+      "name": "docs",
+      "path": "/s/docs",
+      "readOnly": true,
+      "extra": 1
+     },
+     "added": true
+    }
+   },
+   "calls": [
+    {
+     "op": "sandboxes.addRepo",
+     "args": [
+      "docs"
+     ]
+    }
+   ],
+   "result": {
+    "name": "docs",
+    "path": "/s/docs",
+    "added": true,
+    "readOnly": true
+   }
+  },
+  {
+   "tool": "add_sandbox_repo",
+   "args": {
+    "repo": "docs"
+   },
+   "host": {
+    "sandboxes.addRepo": {
+     "repo": {
+      "name": "docs",
+      "path": "/s/docs",
+      "readOnly": false,
+      "setup": {
+       "command": "npm ci",
+       "ok": true
+      }
+     },
+     "added": false
+    }
+   },
+   "calls": [
+    {
+     "op": "sandboxes.addRepo",
+     "args": [
+      "docs"
+     ]
+    }
+   ],
+   "result": {
+    "name": "docs",
+    "path": "/s/docs",
+    "added": false,
+    "readOnly": false,
+    "setup": {
+     "command": "npm ci",
+     "ok": true
+    }
+   }
+  },
+  {
+   "tool": "add_sandbox_repo",
+   "args": {
+    "repo": "nope"
+   },
+   "host": {
+    "sandboxes.addRepo": {
+     "$throw": "no such repo"
+    }
+   },
+   "calls": [
+    {
+     "op": "sandboxes.addRepo",
+     "args": [
+      "nope"
+     ]
+    }
+   ],
+   "result": {
+    "error": "no such repo"
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "Be brief."
+   },
+   "host": {
+    "instructions.read": "Old."
+   },
+   "calls": [
+    {
+     "op": "instructions.read",
+     "args": []
+    },
+    {
+     "op": "instructions.write",
+     "args": [
+      "Be brief."
+     ]
+    }
+   ],
+   "result": {
+    "updated": true,
+    "length": 9,
+    "previous": "Old."
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "  "
+   },
+   "host": {
+    "instructions.read": "Old."
+   },
+   "calls": [
+    {
+     "op": "instructions.read",
+     "args": []
+    },
+    {
+     "op": "instructions.write",
+     "args": [
+      ""
+     ]
+    }
+   ],
+   "result": {
+    "updated": true,
+    "length": 0,
+    "cleared": true,
+    "previous": "Old."
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "instructions.read",
+     "args": []
+    },
+    {
+     "op": "instructions.write",
+     "args": [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     ]
+    }
+   ],
+   "result": {
+    "updated": true,
+    "length": 8000
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "instructions.read",
+     "args": []
+    },
+    {
+     "op": "instructions.write",
+     "args": [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     ]
+    }
+   ],
+   "result": {
+    "updated": true,
+    "length": 8001,
+    "hint": "Saved, but the instructions are over 8,000 characters and every thread reads them on every turn. Keep only lasting rules here: move task queues, item specs and progress to a project file (for example work-queue.md in Project files), then save the shorter instructions."
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "instructions must be at most 16000 characters (got 16001)"
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": 5
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "instructions must be a string"
+   }
+  },
+  {
+   "tool": "update_project_instructions",
+   "args": {
+    "instructions": "x"
+   },
+   "host": {
+    "instructions.read": {
+     "$throw": "project not found"
+    }
+   },
+   "calls": [
+    {
+     "op": "instructions.read",
+     "args": []
+    }
+   ],
+   "result": {
+    "error": "project not found"
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": " t1 ",
+    "days": 2.9
+   },
+   "host": {
+    "threads.setMark": true
+   },
+   "calls": [
+    {
+     "op": "threads.mark",
+     "args": [
+      "t1"
+     ]
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "t1",
+       "resolved": false,
+       "remindAt": "2026-03-06T05:06:07.089Z"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "threadId": "t1",
+    "remindAt": "2026-03-06T05:06:07.089Z"
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": 0
+   },
+   "host": {
+    "threads.setMark": true,
+    "threads.mark": {
+     "resolved": false
+    }
+   },
+   "calls": [
+    {
+     "op": "threads.mark",
+     "args": [
+      "t1"
+     ]
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "t1",
+       "resolved": false
+      }
+     ]
+    }
+   ],
+   "result": {
+    "threadId": "t1",
+    "cancelled": true
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": 3
+   },
+   "host": {
+    "threads.mark": {
+     "resolved": true
+    }
+   },
+   "calls": [
+    {
+     "op": "threads.mark",
+     "args": [
+      "t1"
+     ]
+    }
+   ],
+   "result": {
+    "error": "That thread is resolved; reopen it before setting a reminder."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": 3
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "threads.mark",
+     "args": [
+      "t1"
+     ]
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "t1",
+       "resolved": false,
+       "remindAt": "2026-03-07T05:06:07.089Z"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "error": "This project no longer exists."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": 31
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "days must be 0 to 30."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": -1
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "days must be 0 to 30."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1",
+    "days": "3"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "days must be 0 to 30."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "thread_id": "t1"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "days must be 0 to 30."
+   }
+  },
+  {
+   "tool": "set_thread_reminder",
+   "args": {
+    "days": 3
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "thread_id is required."
+   }
+  },
+  {
+   "tool": "set_thread_resolved",
+   "args": {
+    "thread_id": "chat-9"
+   },
+   "host": {
+    "threads.setMark": true,
+    "threads.sandboxLinks": [
+     {
+      "id": "s1",
+      "processId": "chat-9"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "threads.sandboxLinks",
+     "args": []
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "sandbox:s1",
+       "resolved": true
+      }
+     ]
+    }
+   ],
+   "result": {
+    "threadId": "chat-9",
+    "resolved": true
+   }
+  },
+  {
+   "tool": "set_thread_resolved",
+   "args": {
+    "thread_id": "s1",
+    "resolved": false
+   },
+   "host": {
+    "threads.setMark": true,
+    "threads.sandboxLinks": [
+     {
+      "id": "s1"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "op": "threads.sandboxLinks",
+     "args": []
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "sandbox:s1",
+       "resolved": false
+      }
+     ]
+    }
+   ],
+   "result": {
+    "threadId": "s1",
+    "resolved": false
+   }
+  },
+  {
+   "tool": "set_thread_resolved",
+   "args": {
+    "thread_id": "t1"
+   },
+   "host": {
+    "threads.setMark": true,
+    "threads.sandboxLinks": {
+     "$throw": "offline"
+    }
+   },
+   "calls": [
+    {
+     "op": "threads.sandboxLinks",
+     "args": []
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "t1",
+       "resolved": true
+      }
+     ]
+    }
+   ],
+   "result": {
+    "threadId": "t1",
+    "resolved": true
+   }
+  },
+  {
+   "tool": "set_thread_resolved",
+   "args": {
+    "thread_id": "t1"
+   },
+   "host": {},
+   "calls": [
+    {
+     "op": "threads.sandboxLinks",
+     "args": []
+    },
+    {
+     "op": "threads.setMark",
+     "args": [
+      {
+       "threadId": "t1",
+       "resolved": true
+      }
+     ]
+    }
+   ],
+   "result": {
+    "error": "This project no longer exists."
+   }
+  },
+  {
+   "tool": "set_thread_resolved",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "result": {
+    "error": "thread_id is required."
+   }
+  }
+ ]
+}

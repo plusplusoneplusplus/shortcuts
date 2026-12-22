@@ -69,6 +69,10 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::trigger` owns the `triggers` rows (`NativeTriggerStore`): it creates the table, adds the Sentinel to-do columns to older ones and enforces the 50-active-trigger limit. coc's `TriggerStore` serializes and parses the JSON columns.
 - `triggers::lifecycle` and `triggers::create` hold the trigger manager's decisions (tick gates and route, PR writer admission and the conflict budget, receipt delivery states, completion, stale-request release, terminal stops, sibling rechecks, receipt ids), the PR watch status changes, the action executor's route and create-request validation, defaults and monitor reuse. Triggers cross as JSON; a state change is an ordered patch that `src/trigger-lifecycle.ts` assigns onto the caller's object, so the persisted key order is the one the old TypeScript wrote. Timers, store writes, events and provider calls stay in coc. The PR auto-repair ledger (`pr_auto_repair_armed`) is in `store::trigger`. `rust/core/tests/fixtures/trigger_lifecycle/golden.json` pins the TypeScript it replaced (`tests/trigger_lifecycle.rs`, `test/trigger-lifecycle-boundary.test.ts`); the same generator recorded whole manager ticks, replayed by coc's `test/server/triggers/trigger-manager-golden.test.ts`.
 
+### Repos state
+
+- `repos::pr_review_state` owns the pull request panel's review progress (`review-progress`) and "Recently opened" list (`recent-opened-prs`) in the shared `documents` table, their request-body validation and the storage-scope keys (origin id with PR-id keys, else the workspace id with `[repoId, pr]` keys). Bodies cross as `JSON.stringify` text; stored rows come back verbatim for the wrapper to `JSON.parse`. The wrapper (`src/repos.ts`) passes `Date.now()` in. `repos::git_info` builds coc's `RepoInfo` from a workspace: `rev-parse --short HEAD` and `remote get-url origin` on `execGitAsync`'s route (5 s each, `''` on failure), shared per root for 15 s from `nowMs`. coc's PR routes, chat bindings and origin-scope resolution stay in TypeScript. `rust/core/tests/fixtures/repos/golden.json` pins the TypeScript stores it replaced (`tests/repos.rs`, `test/repos-boundary.test.ts`).
+
 ### Language servers
 
 - `language_servers` owns the language-server definition model for `packages/coc/src/server/language-servers`: the built-in presets (`presets.json`), the definition schema with zod 4's messages, glob matching (JavaScript `RegExp` semantics over UTF-16), server selection, project-root walks, workspace search paths and the bounded detection scan. The host, sessions and adapters stay in coc.
@@ -80,8 +84,14 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### LLM tool registry
 
-- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live tool schemas and handlers stay in `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
+- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live schemas are in `llm_tools` (below) or, for tools not yet ported, `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
 - `rust/core/tests/fixtures/llm_tool_registry/golden.json` pins the TypeScript it replaced (`tests/llm_tool_registry.rs`, `test/llm-tool-registry-boundary.test.ts`).
+
+### LLM tools
+
+- `llm_tools` runs coc's chat tools: `definitions.json` holds each description and input schema (`definitions.rs` fills in the parts that depend on the turn), `run` dispatches a call by tool name, and dotted names (`decisions.answer`) are operations server code shares with a tool. Stores and services are `Host` operations with positional arguments, listed on the Rust handler and bound in `packages/coc/src/server/llm-tools` through `native-tool.ts`.
+- `runLlmToolSync` runs a call to its end on the JavaScript thread, so a read-modify-write over synchronous stores stays atomic; `runLlmTool` may wait. A host error keeps its identity: unless the handler turns it into a result, the wrapper rethrows the original object.
+- `rust/core/tests/fixtures/llm_tools/golden.json` records results and host calls of the TypeScript it replaced (`tests/llm_tools.rs`, `test/llm-tools-boundary.test.ts`).
 
 ### Notes sync
 
@@ -101,6 +111,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc's `notes-git-ops.ts` keeps the origin preference and pauses the auto-commit timer around sync, reset and deinit; the timer itself stays in coc.
 - `rust/core/tests/fixtures/notes_git/golden.json` pins the TypeScript it replaced, recorded against real repositories with an isolated git config and fixed dates; `tests/notes_git.rs` and `test/notes-git-boundary.test.ts` replay it with the shared `replay-helpers.cjs` rules.
 
+### Plugins
+
+- `plugins` holds coc's plugin store logic (`packages/coc/src/server/plugins`): plugin folder and marketplace catalog reads (Claude Code, Copilot CLI, Codex, Agent Plugins 1.0), GitHub tarball extraction (gzip through `zlib-rs`), marketplace and install specs, source links and install paths, and `plugins/state.json` (read tolerantly, written as `JSON.stringify(state, null, 2)` through a temp file) with its installed-plugin records, enablement and update plans. Records and listings keep the TypeScript's key order; failures come back as envelopes `src/plugins.ts` throws as `PluginInputError` or `PluginNotFoundError`.
+- coc's `PluginService` keeps the GitHub REST downloads, the per-process write queue and the folder moves. `rust/core/tests/fixtures/plugins/golden.json` pins the TypeScript it replaced (`tests/plugins.rs`, `test/plugins-boundary.test.ts`).
+
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
@@ -112,6 +127,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Decisions and parse results cross as JSON text in the old key order; a key the TypeScript set to `undefined` crosses as `{"$undefined":true}` and the wrapper restores it, because record patches are spread over stored records. `adapterContext` never crosses; the wrapper puts the caller's object back on every action. Agent JSON that serde rejects is reported with the host's own `JSON.parse` message through a callback.
 - `rust/core/tests/fixtures/ralph/golden.json` pins the TypeScript it replaced (`tests/ralph.rs`, `test/ralph-boundary.test.ts`). The one known difference: a hint cut inside a surrogate pair drops the half pair instead of keeping a lone surrogate.
 - `ralph::session_store` is the session store (`RalphSessionStore` in `src/ralph-session-store.ts`): `<dataDir>/repos/<workspaceId>/ralph-sessions/<sessionId>/` with `progress.md` (10 MB cap, cut to its last 500 KB), `context.md` and `session.json` (`JSON.stringify(record, null, 2)` through a temp file and a rename). Records stay ordered JSON trees, so unknown fields, key order and odd old files survive a rewrite, and each update follows the JavaScript it replaced (`{ ...rec }`, `+`, truthiness). One operation crosses per call, off the Node thread, holding a per-session lock; `updateSessionRecord` still runs the caller's mutator in JavaScript between a native read and write. It also owns the `session.json` update after an iteration (`recordIterationOutcome`); coc's `record-iteration.ts` keeps the journal mtime check and the HEAD capture. `rust/core/tests/fixtures/ralph_session_store/golden.json` pins the TypeScript it replaced, files on disk included (`tests/ralph_session_store.rs`, `test/ralph-session-store-boundary.test.ts`).
+
+### Repo groups (projects)
+
+- `repo_groups` holds the dashboard's projects (`src/repo-groups.ts`): the `group.json` file under `<dataDir>/repos/<groupId>/`, every change made to it, which project may write to a shared repo, and the saved project order (`project-order.json`). coc's `server/workspaces/repo-group-workspace.ts` re-exports it and turns a refused writer (`RepoGroupConflictError`) into its `APIError`.
+- One synchronous operation crosses per call (`repoGroupRun`) as JSON and does its whole read, change and write. The workspace registry stays in JavaScript: operations that need it take a snapshot, and the wrapper registers or renames the workspace afterwards. `withRepoGroupMutation` serialises changes to one data dir around those steps; `mutateRepoGroup` still runs the caller's change in JavaScript between a native read and write.
+- Reads tolerate junk and drop it. A saved repo URL with credentials is removed from the file on read.
+- `rust/core/tests/fixtures/repo_groups/golden.json` pins the TypeScript it replaced, files on disk included (`tests/repo_groups.rs`, `test/repo-groups-boundary.test.ts`; both take their ops from it). Known differences: times are read as ISO 8601 only, and text cut inside a surrogate pair ends in U+FFFD.
 
 ### Data directory snapshots
 

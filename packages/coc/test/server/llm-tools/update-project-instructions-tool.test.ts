@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-    createUpdateProjectInstructionsTool,
-    UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT,
-} from '../../../src/server/llm-tools/update-project-instructions-tool';
+import { createUpdateProjectInstructionsTool } from '../../../src/server/llm-tools/update-project-instructions-tool';
+
+/** Returned with a save over 8,000 characters. */
+const LONG_HINT = expect.stringMatching(/over 8,000 characters .*task queues.*project file/);
 
 function setup(current?: string) {
     const instructions = {
@@ -48,17 +48,14 @@ describe('update_project_instructions', () => {
         const { instructions, call } = setup('Old rule.');
         const text = 'x'.repeat(8_001);
         const result = await call({ instructions: text });
-        expect(result).toEqual({ updated: true, length: 8_001, previous: 'Old rule.', hint: UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT });
+        expect(result).toEqual({ updated: true, length: 8_001, previous: 'Old rule.', hint: LONG_HINT });
         expect(instructions.write).toHaveBeenCalledWith('group-p', text);
-        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toContain('8,000 characters');
-        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toContain('project file');
-        expect(UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT).toMatch(/task queues/);
     });
 
     it('still saves at the 16,000 limit with the hint', async () => {
         const { instructions, call } = setup();
         const text = 'x'.repeat(16_000);
-        expect(await call({ instructions: text })).toEqual({ updated: true, length: 16_000, hint: UPDATE_PROJECT_INSTRUCTIONS_LONG_HINT });
+        expect(await call({ instructions: text })).toEqual({ updated: true, length: 16_000, hint: LONG_HINT });
         expect(instructions.write).toHaveBeenCalledWith('group-p', text);
     });
 
