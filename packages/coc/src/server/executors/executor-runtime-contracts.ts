@@ -173,12 +173,6 @@ export interface ExecutorRuntimeCapabilities {
      */
     readonly getGlobalSystemPrompt?: () => string | undefined;
     /**
-     * Live read of the `features.chatStyleSelector` admin flag, checked as each
-     * new conversation starts so disabling the feature stops style injection
-     * even for an older client or an already-open composer.
-     */
-    readonly getChatStyleSelectorEnabled?: () => boolean;
-    /**
      * Live read of the `features.defaultChatStyle` admin setting — the style a
      * brand-new conversation starts on when the request carries no explicit
      * `chatStyle` (API callers, older clients, buffered or restarted tasks).
@@ -250,7 +244,6 @@ export type ChatExecutorRuntime = Pick<
     | 'getTurnPerformanceStore'
     | 'getToolInventoryStore'
     | 'getGlobalSystemPrompt'
-    | 'getChatStyleSelectorEnabled'
     | 'resolveAiServiceForProvider'
     | 'getAskUserQuestionRelay'
     | 'inFlightTurns'
@@ -259,7 +252,7 @@ export type ChatExecutorRuntime = Pick<
 >;
 
 /** Capabilities visible to {@link ProcessLifecycleRunner}. */
-export type LifecycleRuntime = Pick<ExecutorRuntimeCapabilities, 'getChatStyleSelectorEnabled' | 'getDefaultChatStyle' | 'getTriggerInfra'>;
+export type LifecycleRuntime = Pick<ExecutorRuntimeCapabilities, 'getDefaultChatStyle' | 'getTriggerInfra'>;
 
 /** Capabilities visible to the Dreams task executor. */
 export type DreamRuntime = Pick<ExecutorRuntimeCapabilities, 'getDreamRunExecutor'>;

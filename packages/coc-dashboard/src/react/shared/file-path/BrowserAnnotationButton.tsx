@@ -15,16 +15,16 @@ function subscribeConfig(listener: () => void) {
     window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
     return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
 }
-const localPolicy = () => `${getFeatureValue('browserAnnotationEnabled') !== false}:${getFeatureValue('browserHumanTakeoverEnabled') === true}`;
+const localTakeover = () => getFeatureValue('browserHumanTakeoverEnabled') === true;
 
-/** Resolve policy on the tab's concrete server, independently of AI tool enablement. */
-function useAnnotationPolicy(routingRef: string) {
+/** Whether human takeover is on, resolved on the tab's concrete server. */
+function useTakeoverEnabled(routingRef: string): boolean {
     const client = useCocClient(routingRef);
     const baseUrl = useCloneBaseUrl(routingRef);
     const route = resolveCloneRoute(routingRef);
     const owner = route.kind === 'remote' ? route.baseUrl : route.kind;
-    const local = useSyncExternalStore(subscribeConfig, localPolicy, localPolicy);
-    const [remote, setRemote] = useState<{ owner: string; value: string } | null>(null);
+    const local = useSyncExternalStore(subscribeConfig, localTakeover, localTakeover);
+    const [remote, setRemote] = useState<{ owner: string; value: boolean } | null>(null);
     useEffect(() => {
         if (route.kind !== 'remote') return;
         let generation = 0;
@@ -37,9 +37,9 @@ function useAnnotationPolicy(routingRef: string) {
             try {
                 const config = await fetchRuntimeConfig(runtimeTargetOf(client), { signal: read.signal });
                 if (!disposed && current === generation) setRemote({ owner,
-                    value: `${config.features?.browserAnnotationEnabled !== false}:${config.features?.browserHumanTakeoverEnabled === true}` });
+                    value: config.features?.browserHumanTakeoverEnabled === true });
             } catch {
-                if (!disposed && current === generation) setRemote({ owner, value: 'false:false' });
+                if (!disposed && current === generation) setRemote({ owner, value: false });
             }
         };
         const refresh = () => { void load(); };
@@ -53,9 +53,7 @@ function useAnnotationPolicy(routingRef: string) {
             for (const stop of stops) stop();
         };
     }, [client, owner, baseUrl, route.kind]);
-    const value = route.kind === 'local' ? local : remote?.owner === owner ? remote.value : 'false:false';
-    const [annotation, takeover] = value.split(':');
-    return { enabled: annotation === 'true', takeoverEnabled: takeover === 'true' };
+    return route.kind === 'local' ? local : remote?.owner === owner && remote.value;
 }
 
 export interface BrowserAnnotationButtonProps {
@@ -77,7 +75,9 @@ export interface BrowserAnnotationButtonProps {
 
 /** One tab/document owns a mode; main performs takeover before injecting the overlay. */
 export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
-    const policy = useAnnotationPolicy(props.sessionKey);
+    const takeoverEnabled = useTakeoverEnabled(props.sessionKey);
+    /** A tab whose server cannot be told yet has no chat to comment in. */
+    const resolved = resolveCloneRoute(props.sessionKey).kind !== 'unresolved-remote';
     const baseUrl = useCloneBaseUrl(props.sessionKey);
     const takeover = useSyncExternalStore(subscribeBrowserTakeover,
         useCallback(() => getBrowserTakeover(props.sessionKey, props.viewId), [props.sessionKey, props.viewId]), () => null);
@@ -89,7 +89,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     const session = useRef<BrowserAnnotationSession | null>(null);
     const operation = useRef<object | null>(null);
     const live = useRef(true);
-    const allowed = policy.enabled && props.active && props.ready && !props.excluded;
+    const allowed = resolved && props.active && props.ready && !props.excluded;
     // A different target chat ends the mode, so a comment never lands in a chat the user left.
     const ownerKey = props.chatOwner ? JSON.stringify([props.chatOwner.workspaceId, props.chatOwner.routingRef, props.chatOwner.processId]) : '';
 
@@ -100,11 +100,11 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
 
     useEffect(() => {
         let disposed = false;
-        void props.bridge.setEnabled(props.sessionKey, policy.enabled).catch(() => {
-            if (!disposed) setError('Could not apply the comment setting. Retry Comment.');
+        void props.bridge.setEnabled(props.sessionKey, resolved).catch(() => {
+            if (!disposed) setError('Could not turn on commenting. Retry Comment.');
         });
         return () => { disposed = true; };
-    }, [props.bridge, props.sessionKey, policy.enabled]);
+    }, [props.bridge, props.sessionKey, resolved]);
 
     const stop = async () => {
         const previous = session.current;
@@ -209,13 +209,13 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     });
 
     const alert = error && <span role="alert" className="w-full text-xs text-[#cf222e]">{error}</span>;
-    if (!policy.enabled || props.excluded) return alert;
+    if (!resolved || props.excluded) return alert;
     const agent = takeover?.status === 'agent' || Boolean(activity && (!takeover || takeover.status === 'terminated'));
     const reason = !props.bridge.supported ? 'Commenting is unavailable in this desktop version.'
         : !props.ready ? 'Open a loaded web page to comment on.'
         : !props.active ? 'Select this tab to comment.'
         : !props.chatOwner ? 'Open a chat to receive comments.'
-        : agent && !policy.takeoverEnabled ? 'Enable human takeover in Admin → Browser to comment during an agent turn.'
+        : agent && !takeoverEnabled ? 'Enable human takeover in Admin → Browser to comment during an agent turn.'
         : takeover?.status === 'taking-over' || takeover?.status === 'checking' ? 'Wait for browser control to settle.' : null;
     const pending = phase === 'starting' || phase === 'stopping';
     return <>

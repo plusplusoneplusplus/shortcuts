@@ -42,7 +42,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config).not.toHaveProperty('sentinel');
             expect(svc.config.features.commitChatLens).toBe(true);
-            expect(svc.config.features.chatStyleSelector).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.config.features).not.toHaveProperty('sentinelTodoScrubber');
             expect(svc.config.features.autoAgentProviderRouting).toBe(false);
@@ -110,9 +109,9 @@ describe('RuntimeConfigService', () => {
 
         it('should merge fileConfig with defaults', () => {
             const svc = new RuntimeConfigService({
-                fileConfig: { excalidraw: { enabled: true } },
+                fileConfig: { kusto: { enabled: true } },
             });
-            expect(svc.config.excalidraw.enabled).toBe(true);
+            expect(svc.config.kusto.enabled).toBe(true);
             // Other defaults should still be applied
             expect(svc.config.parallel).toBe(DEFAULT_CONFIG.parallel);
         });

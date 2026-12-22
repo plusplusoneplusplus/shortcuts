@@ -6,7 +6,6 @@ export type MetaCommand = (typeof META_COMMANDS)[number];
 
 export interface SlashCommandFeatureState {
     cronEnabled: boolean;
-    canvasEnabled: boolean;
     browserEnabled?: boolean;
 }
 
@@ -14,7 +13,6 @@ export interface SlashCommandFeatureState {
 export function getActiveMetaCommands(features: SlashCommandFeatureState): readonly MetaCommand[] {
     return META_COMMANDS.filter(command =>
         (command !== 'cron' || features.cronEnabled)
-        && ((command !== 'canvas' && command !== 'artifact') || features.canvasEnabled)
         && (command !== 'browser' || features.browserEnabled === true),
     );
 }

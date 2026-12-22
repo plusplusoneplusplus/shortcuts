@@ -7,7 +7,7 @@ import { ServerBrowser } from '../../../src/server/server-browser/server-browser
 import { ServerBrowserRuntime, serverBrowserChatKey } from '../../../src/server/server-browser/server-browser-runtime';
 
 const desktop = (): BrowserControlRuntime => ({
-    getEnabled: () => true, getFramesEnabled: () => true,
+    getEnabled: () => true,
     execute: vi.fn(async () => ({ title: 'desktop' })),
 });
 

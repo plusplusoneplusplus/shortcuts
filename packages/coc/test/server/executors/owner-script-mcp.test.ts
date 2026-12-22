@@ -19,7 +19,6 @@ vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => 
     buildSearchConversationsAddon: vi.fn(),
 }));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const FIXTURE = path.join(__dirname, '..', 'llm-tools', 'fixtures', 'fake-mcp-server.cjs');
@@ -46,11 +45,6 @@ describe('owner scripts reach the owner workspace MCP servers', () => {
     let router: MultiRepoQueueRouter;
     const sdk = createMockSDKService();
 
-    function setFeatures(features: Record<string, boolean>) {
-        fs.writeFileSync(path.join(dataDir, CONFIG_FILE_NAME),
-            `features:\n${Object.entries(features).map(([k, v]) => `  ${k}: ${v}\n`).join('')}`);
-    }
-
     async function addOwner(workspaceId: string, processId: string, server: string,
         metadata: Record<string, unknown> = { mode: 'ask', provider: 'copilot' }) {
         const rootPath = path.join(dataDir, workspaceId);
@@ -72,7 +66,6 @@ describe('owner scripts reach the owner workspace MCP servers', () => {
         sdk.resetAll();
         dataDir = fs.mkdtempSync(path.join(tmpdir(), 'owner-script-mcp-'));
         store = new SqliteProcessStore({ dbPath: ':memory:' });
-        setFeatures({ toolScripting: true });
         vi.mocked(buildSearchConversationsAddon).mockImplementation(() => ({
             tools: [], suffix: '',
         }));
@@ -128,20 +121,7 @@ describe('owner scripts reach the owner workspace MCP servers', () => {
         expect((run.result as { denied?: string }).denied).toBeTruthy();
     });
 
-    it.each([
-        ['MCP is off', { toolScripting: true, toolScriptingMcp: false }],
-        ['MCP is off with its parent unset', { toolScriptingMcp: false }],
-        ['tool scripting is off with MCP unset', { toolScripting: false }],
-        ['tool scripting is off with MCP on', { toolScripting: false, toolScriptingMcp: true }],
-    ])('offers nothing MCP-related when %s', async (_label, features) => {
-        setFeatures(features);
-        const run = await runOwner(`return await tools.mcp_list_tools({ server: 'alpha' });`);
-        expect(run.ok).toBe(false);
-        expect(run.error?.name).toBe('ToolCallError');
-    });
-
-    it('calls MCP with both feature settings unset', async () => {
-        fs.unlinkSync(path.join(dataDir, CONFIG_FILE_NAME));
+    it('calls MCP without a config file', async () => {
         writeRepoPreferences(dataDir, 'ws-a', { disabledLlmTools: [], approvalOptOutLlmTools: [] });
         const run = await runOwner(PID_SCRIPT);
         expect(run.ok).toBe(true);

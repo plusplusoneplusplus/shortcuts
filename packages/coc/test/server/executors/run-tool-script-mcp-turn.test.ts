@@ -10,11 +10,10 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Tool, ToolEvent } from '../../../src/agents';
 import { buildChatTurnContext, type ChatTurnContext, type ChatTurnContextInput } from '../../../src/server/executors/chat-turn-context-builder';
-import { buildChatToolBundle, isToolScriptingMcpEnabled } from '../../../src/server/executors/chat-tool-builder';
+import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { LlmToolApprovalRecord } from '../../../src/server/executors/llm-tool-approval-gate';
 import { withOwnerToolRuntime } from '../../../src/server/executors/owner-script-runner';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 
 const FIXTURE = path.join(__dirname, '..', 'llm-tools', 'fixtures', 'fake-mcp-server.cjs');
 const invocation = { sessionId: 's', toolCallId: 'script-call', toolName: 'run_tool_script', arguments: {} };
@@ -56,11 +55,6 @@ describe('run_tool_script MCP access in a chat turn', () => {
         workspaces.push({ id, name: id, rootPath, enabledMcpServers });
     }
 
-    function setFeatures(features: Record<string, boolean>) {
-        fs.writeFileSync(path.join(tmpDir, CONFIG_FILE_NAME),
-            `features:\n${Object.entries(features).map(([k, v]) => `  ${k}: ${v}\n`).join('')}`);
-    }
-
     async function turn(workspaceId: string, extra: Partial<ChatTurnContextInput> = {}) {
         const ctx = await buildChatTurnContext({
             dataDir: tmpDir,
@@ -77,7 +71,6 @@ describe('run_tool_script MCP access in a chat turn', () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-tool-script-mcp-'));
         contexts = [];
         workspaces.length = 0;
-        setFeatures({ toolScripting: true });
     });
 
     afterEach(() => {
@@ -98,10 +91,7 @@ describe('run_tool_script MCP access in a chat turn', () => {
         }
     });
 
-    it('enables MCP scripting without a data directory or config file', async () => {
-        expect(isToolScriptingMcpEnabled(undefined)).toBe(true);
-        fs.unlinkSync(path.join(tmpDir, CONFIG_FILE_NAME));
-        expect(isToolScriptingMcpEnabled(tmpDir)).toBe(true);
+    it('enables MCP scripting without a config file', async () => {
         addWorkspace('ws-a', ['alpha']);
         const ctx = await turn('ws-a');
         expect((await runScript(ctx.tools, `return await tools.mcp_call({ server: 'alpha', tool: 'echo', args: { text: 'default' } });`)).result)
@@ -239,28 +229,6 @@ describe('run_tool_script MCP access in a chat turn', () => {
             expect(asked).toEqual([]);
             expect(records).toEqual([]);
         });
-    });
-
-    it.each([
-        ['toolScriptingMcp is off', { toolScripting: true, toolScriptingMcp: false }],
-        ['toolScriptingMcp is off with its parent unset', { toolScriptingMcp: false }],
-        ['toolScripting is off with MCP unset', { toolScripting: false }],
-        ['toolScripting is off', { toolScripting: false, toolScriptingMcp: true }],
-    ])('offers nothing MCP-related when %s', async (_label, features) => {
-        addWorkspace('ws-a', ['alpha']);
-        setFeatures(features);
-        const ctx = await turn('ws-a');
-        const description = scriptTool(ctx.tools)?.description ?? '';
-        expect(description).not.toContain('MCP servers');
-        expect(description).not.toContain('mcp_call');
-        expect(isToolScriptingMcpEnabled(tmpDir)).toBe(false);
-        expect(ctx.scriptMcpTools).toBeUndefined();
-        if (features.toolScripting === false) {
-            expect(scriptTool(ctx.tools)).toBeUndefined();
-        } else {
-            expect((await runScript(ctx.tools, `return await tools.mcp_list_tools({ server: 'alpha' });`)).error.name)
-                .toBe('ToolCallError');
-        }
     });
 
     it('offers nothing MCP-related when every server is disabled (mcpServers {})', async () => {

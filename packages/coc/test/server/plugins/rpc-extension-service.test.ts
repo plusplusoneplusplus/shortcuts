@@ -37,12 +37,10 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
     let server: http.Server;
     let enabled: boolean;
-    let unifiedSkills: boolean;
     let rpc: ReturnType<typeof createCocClient<typeof ExtensionService>>;
 
     beforeEach(async () => {
         enabled = true;
-        unifiedSkills = false;
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-extension-rpc-'));
         const github = fakeGitHub({
             'acme/market': {
@@ -62,7 +60,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
             writeConfigFile: () => {},
             getConfigFilePath: () => path.join(dataDir, 'config.yaml'),
         } });
-        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, isUnifiedSkillsEnabled: () => unifiedSkills, store, skills }));
+        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         rpc = createCocClient(ExtensionService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
@@ -81,7 +79,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('shows forwarded plugins and applies sandbox chat overrides without changing host plugins', async () => {
-        unifiedSkills = true;
         const projectId = 'sandbox-test';
         await saveSandboxPluginSnapshot(dataDir, projectId, {
             globalEnabled: true, globalDisabledSkills: [], globalSkills: [],
@@ -115,8 +112,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         await expect(rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
-    it('exposes Global only in unified mode, with scoped enablement and no removal', async () => {
-        unifiedSkills = true;
+    it('exposes Global with scoped enablement and no removal', async () => {
         const id = 'plugin:global@coc';
         expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions[0]).toMatchObject({
             id, name: 'Global', installed: true, enabled: true, providers: ['claude', 'copilot', 'codex'],
@@ -127,12 +123,9 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         const chat = await rpc.updateExtension({ extension: { id, chatSetting: ExtensionSetting.ON }, updateMask: { paths: ['chat_setting'] }, projectId: 'p', chatId: 'c' });
         expect(chat.extension?.enabled).toBe(true);
         await expect(rpc.deleteExtension({ id })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        unifiedSkills = false;
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN] })).extensions).toEqual([]);
     });
 
     it('reports the source that shadows a Global skill for a project', async () => {
-        unifiedSkills = true;
         const projectSkills = path.join(dataDir, 'repo', '.github', 'skills');
         const globalSkills = path.join(dataDir, 'skills');
         for (const root of [projectSkills, globalSkills]) {
@@ -148,7 +141,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('lists bundled and extra Global skills without treating them as removable installs', async () => {
-        unifiedSkills = true;
         const extra = path.join(dataDir, 'extra');
         fs.mkdirSync(path.join(extra, 'shared'), { recursive: true });
         fs.writeFileSync(path.join(extra, 'shared', 'SKILL.md'), '---\nname: shared\ndescription: Shared skill\n---\nInstructions');
@@ -165,7 +157,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it.each(['EIO', 'ETIMEDOUT', 'dataless placeholder', 'timeout'])('lists an unavailable extra skill with its folder (%s)', async error => {
-        unifiedSkills = true;
         const extra = path.join(dataDir, 'extra');
         const skill = path.join(extra, 'offline');
         fs.mkdirSync(skill, { recursive: true });
@@ -187,7 +178,6 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('reports the containing folder when an extra source is itself a skill', async () => {
-        unifiedSkills = true;
         const skill = path.join(dataDir, 'extra');
         fs.mkdirSync(skill, { recursive: true });
         fs.writeFileSync(path.join(skill, 'SKILL.md'), 'fixture');

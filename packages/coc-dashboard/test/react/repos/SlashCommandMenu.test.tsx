@@ -8,8 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SlashCommandMenu, META_SKILL_ITEMS, getMetaSkillItems, mergeSkillsWithMeta, orderSkillItems, filterAndOrderSkillItems, effectiveKind, type SkillItem } from '../../../src/react/features/chat/SlashCommandMenu';
 
-const ALL_FEATURES = { cronEnabled: true, canvasEnabled: true };
-const NO_FEATURES = { cronEnabled: false, canvasEnabled: false };
+const ALL_FEATURES = { cronEnabled: true };
+const NO_FEATURES = { cronEnabled: false };
 
 /** Read the kind icon's `data-kind` for a given menu row. */
 function rowKind(row: Element): string | null {
@@ -442,16 +442,6 @@ describe('mergeSkillsWithMeta', () => {
         const serverSkills = [{ name: 'impl', description: 'Implement code' }];
         const merged = mergeSkillsWithMeta(serverSkills, []);
         expect(merged).toEqual([{ name: 'impl', description: 'Implement code', kind: 'skill' }]);
-    });
-
-    it('removes both the built-in canvas row and an installed canvas skill when disabled', () => {
-        const merged = mergeSkillsWithMeta(
-            [{ name: 'canvas', description: 'Installed canvas skill' }, { name: 'impl' }],
-            META_SKILL_ITEMS,
-            { cronEnabled: true, canvasEnabled: false },
-        );
-        expect(merged.find(item => item.name === 'canvas')).toBeUndefined();
-        expect(merged.find(item => item.name === 'impl')).toBeDefined();
     });
 
     it('uses the concise command descriptions for installed artifact and canvas skills', () => {

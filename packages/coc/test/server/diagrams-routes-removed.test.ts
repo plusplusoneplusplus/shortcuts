@@ -109,8 +109,6 @@ describe('Diagrams routes removed (canvas-consolidation hard cutover)', { timeou
             host: '127.0.0.1',
             store,
             dataDir,
-            // excalidraw.enabled was the old gate; the routes are gone regardless.
-            fileConfig: { excalidraw: { enabled: true } },
         });
         return server;
     }

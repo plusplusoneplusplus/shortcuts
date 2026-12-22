@@ -62,10 +62,10 @@ function badgeLabelsForRow(testId: string): string[] {
 describe('resolveFeatureBadge', () => {
     it('suppresses the Experimental pill for a default-enabled feature', () => {
         // Ships on (`default: true`) and is tagged experimental in the registry.
-        const chatStyleSelector = def('features.chatStyleSelector');
-        expect(chatStyleSelector.default).toBe(true);
-        expect(chatStyleSelector.ui?.badge).toBe('experimental');
-        expect(resolveFeatureBadge(chatStyleSelector)).toBeUndefined();
+        const cursor = def('browserControl.cursorOverlayEnabled');
+        expect(cursor.default).toBe(true);
+        expect(cursor.ui?.badge).toBe('experimental');
+        expect(resolveFeatureBadge(cursor)).toBeUndefined();
     });
 
     it('keeps the Experimental pill for a default-disabled feature', () => {

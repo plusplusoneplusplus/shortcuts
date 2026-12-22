@@ -34,8 +34,7 @@ describe('chat history paging API', () => {
         await seed();
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, directory, undefined, undefined, false, () => ({
-            excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
-            chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+            kustoEnabled: false,
             defaultChatStyle: 'default',
         }));
         registerChatReadTestRoutes(routes, { store: store });

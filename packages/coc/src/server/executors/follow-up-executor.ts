@@ -629,7 +629,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // prepends, the repo-group listing appends.
             const modeMessage = prependChatModeDirective(decorated.prompt, modeDirective);
             const selectedStyle = options?.chatStyle ?? recordedChatStyle(process.metadata);
-            const styleEligible = currentMode !== 'ralph' && this.runtime.getChatStyleSelectorEnabled?.() === true;
+            const styleEligible = currentMode !== 'ralph';
             const styleBlock = styleEligible ? buildChatStyleBlock(selectedStyle) : undefined;
             const injectStyle = styleEligible && shouldInjectChatStyle(selectedStyle, styleBlock, process, canResumeSession);
             // Posted ask_user questions still open on the card: the user may

@@ -158,7 +158,7 @@ describe('Kusto management command execution', () => {
         const f = fixture();
         const code = `const alias = tools.execute_kusto_command; return await alias(${JSON.stringify({ ...args, approved: true, toolName: 'execute_kusto_query' })});`;
         if (nested) {
-            const bundle = buildChatToolBundle({ ...f.ownerTools, unattendedScript: true, toolScriptingEnabled: true });
+            const bundle = buildChatToolBundle({ ...f.ownerTools, unattendedScript: true });
             const script = bundle.tools.find(tool => tool.name === 'run_tool_script')!;
             const result = await script.handler!({ code: `return await tools.run_tool_script({ code: ${JSON.stringify(code)} });` }, invocation);
             expect(JSON.stringify(result)).toContain('Approval-required tools cannot run in a background script.');

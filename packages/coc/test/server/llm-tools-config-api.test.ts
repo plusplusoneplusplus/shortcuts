@@ -142,7 +142,7 @@ describe('LLM Tools Config API endpoints', () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
             expect(res.status).toBe(200);
             const data = res.json();
-            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
             const names = data.tools.map((t: any) => t.name);
             expect(names).toContain('tavily_web_search');
             expect(names).toContain('suggest_follow_ups');
@@ -295,7 +295,7 @@ describe('LLM Tools Config API endpoints', () => {
             expect(res.status).toBe(200);
             const data = res.json();
             expect(data.disabledLlmTools).toEqual(['tavily_web_search', 'memory']);
-            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(data.tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
             expect(data.conversationRetrievalAvailable).toBe(true);
             // The PUT response carries the same additive param metadata as GET.
             const followUps = data.tools.find((t: any) => t.name === 'suggest_follow_ups');
@@ -466,7 +466,7 @@ describe('LLM Tools Config API endpoints', () => {
         it('GET returns the tool registry for a group id', async () => {
             const res = await request(`${base()}/api/workspaces/${GROUP_ID}/llm-tools-config`);
             expect(res.status).toBe(200);
-            expect(res.json().tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true }).length);
+            expect(res.json().tools).toHaveLength(getEffectiveLlmToolRegistry({ cronEnabled: false, llmToolSystemOneEnabled: true }).length);
         });
 
         it('PUT round-trips disabledLlmTools through the group preferences file', async () => {
@@ -522,8 +522,8 @@ describe('installed canvas extension live settings', () => {
         ] });
         const routes: Route[] = [];
         const getLiveFeatureFlags = () => ({
-            canvasExtensionsEnabled: enabled, canvasEnabled: false, excalidrawEnabled: false,
-            kustoEnabled: false, chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+            canvasExtensionsEnabled: enabled,
+            kustoEnabled: false,
             defaultChatStyle: 'default' as const,
         });
         registerLlmToolsRpcRoutes(routes, { store, dataDir: tmpDir, cronEnabled: false, getLiveFeatureFlags });

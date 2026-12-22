@@ -18,7 +18,6 @@ import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { runScriptWithOwnerTools, type OwnerScriptRunner } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { CONFIG_FILE_NAME } from '../../../src/config';
 
 const WS = 'run-route-ws';
 
@@ -41,9 +40,6 @@ async function build(kustoEnabled: boolean, factory: KustoClientFactory = okFact
             startTime: new Date(), promptPreview: 'Kusto', metadata: { workspaceId } });
         writeRepoPreferences(dataDir, workspaceId, { disabledLlmTools: [] });
     }
-    // Existing installations need no unrelated canvas/script opt-in.
-    fs.writeFileSync(path.join(dataDir, CONFIG_FILE_NAME),
-        'features:\n  toolScripting: false\n');
     const enabled = { value: kustoEnabled };
     const runner = vi.fn<OwnerScriptRunner>(request => runScriptWithOwnerTools({
         ...request, ownerTools: { dataDir, workspaceId: request.workspaceId, processId: request.processId,

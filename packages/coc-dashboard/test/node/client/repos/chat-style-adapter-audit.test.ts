@@ -52,9 +52,9 @@ describe('chat style — InitialChatComposerSubmission adapter audit', () => {
         },
     );
 
-    it('the composer only sends chatStyle when the flag is on and the mode is supported', () => {
+    it('the composer only sends chatStyle when the mode is supported', () => {
         const source = readFileSync(COMPOSER_PATH, 'utf-8');
-        expect(source).toContain('chatStyleSelectorEnabled && isChatStyleSupportedMode(mode) ? { chatStyle: selectedChatStyle }');
+        expect(source).toContain('isChatStyleSupportedMode(mode) ? { chatStyle: selectedChatStyle }');
         // Ask + Autopilot only; Ralph and the workflow modes stay out of scope.
         expect(source).toMatch(/isChatStyleSupportedMode[\s\S]{0,200}mode === 'ask' \|\| mode === 'autopilot'/);
     });

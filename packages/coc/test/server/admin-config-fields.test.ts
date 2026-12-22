@@ -38,7 +38,6 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             'terminal.enabled', 'myWork.enabled',
             'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
             'dreams.idleCheckIntervalMs',
-            'excalidraw.enabled',
             'mcpOauth.enabled', 'mcpOauth.autoRefresh.enabled',
             'codex.enabled', 'claude.enabled',
             'defaultProvider',
@@ -272,7 +271,6 @@ describe('validate()', () => {
         'chat.followUpSuggestions.enabled', 'chat.askUser.enabled',
         'terminal.enabled', 'myWork.enabled',
         'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
-        'excalidraw.enabled',
         'mcpOauth.enabled',
         'mcpOauth.autoRefresh.enabled',
         'codex.enabled',
@@ -409,7 +407,6 @@ describe('apply()', () => {
         ['vimNavigation.enabled', (c) => c.vimNavigation?.enabled],
         ['cron.enabled', (c) => c.cron?.enabled],
         ['dreams.enabled', (c) => c.dreams?.enabled],
-        ['excalidraw.enabled', (c) => c.excalidraw?.enabled],
         ['mcpOauth.enabled', (c) => c.mcpOauth?.enabled],
         ['features.commitChatLens', (c) => c.features?.commitChatLens],
         ['effortLevels.enabled', (c) => c.effortLevels?.enabled],
@@ -517,7 +514,6 @@ describe('runtime classification', () => {
     const liveFeatures = [
         'myWork.enabled',
         'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
-        'excalidraw.enabled',
         'features.commitChatLens',
         'features.commitChatLensDormantMode',
     ];

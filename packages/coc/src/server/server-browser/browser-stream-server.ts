@@ -47,7 +47,7 @@ export class BrowserStreamServer {
 
     constructor(
         private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser, private readonly enabled: () => boolean,
-        private readonly commentsEnabled: () => boolean = () => true, private readonly sharing: () => boolean = () => false, limits?: SignedInWindowLimits,
+        private readonly sharing: () => boolean = () => false, limits?: SignedInWindowLimits,
     ) {
         this.signedIn = new SignedInWindows(browser, limits);
         this.offChange = browser.onChange(chat => {
@@ -185,7 +185,6 @@ export class BrowserStreamServer {
         if (message.action === 'stop') return current?.stop();
         if (message.action === 'remove') return current?.remove(message.id);
         const answer = (event: Extract<BrowserStreamServerMessage, { type: 'annotation' }>['event']) => this.send(viewer, { type: 'annotation', tab: message.tab, requestId, event });
-        if (!this.commentsEnabled()) { answer({ type: 'started', active: false }); return; }
         await viewer.comments?.mode.stop().catch(() => {});
         const { mode, started } = tab.annotate({
             events: events => answer({ type: 'events', events }),
@@ -234,7 +233,7 @@ export class BrowserStreamServer {
         viewer.tabsTimer = undefined;
         // A page that is still opening has no address yet.
         const tabs = this.tabs(viewer).map(tab => tab.state()).filter(tab => tab.url !== 'about:blank');
-        this.send(viewer, { type: 'tabs', tabs, comments: this.commentsEnabled() });
+        this.send(viewer, { type: 'tabs', tabs, comments: true });
     }
 
     private send(viewer: Viewer, message: BrowserStreamServerMessage): void {

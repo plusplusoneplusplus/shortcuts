@@ -313,25 +313,6 @@ describe('runtime feature flags', () => {
         expect(DEFAULT_CONFIG.browserControl.enabled).toBe(false);
     });
 
-    it.each([
-        ['framesEnabled', 'browserFrameControlEnabled'],
-        ['richPasteEnabled', 'browserRichPasteEnabled'],
-        ['backgroundEnabled', 'browserBackgroundControlEnabled'],
-        ['annotationEnabled', 'browserAnnotationEnabled'],
-    ] as const)('defaults browserControl.%s on while keeping saved false', (field, flag) => {
-        const def = getAdminSettingDefinition(`browserControl.${field}`)!;
-        expect(def.default).toBe(true);
-        expect(DEFAULT_CONFIG.browserControl[field]).toBe(true);
-        expect(buildRuntimeFeatureFlags({})[flag]).toBe(true);
-        expect(buildRuntimeFeatureFlags({ browserControl: { enabled: true } })[flag]).toBe(true);
-        expect(buildRuntimeFeatureFlags({ browserControl: { [field]: false } })[flag]).toBe(false);
-        expect(readAdminSettingValue(def, { browserControl: { [field]: false } })).toBe(false);
-        expect(mergeConfig(DEFAULT_CONFIG, {}).browserControl[field]).toBe(true);
-        expect(mergeConfig(DEFAULT_CONFIG, { browserControl: { [field]: false } }).browserControl[field]).toBe(false);
-        expect(buildRuntimeFeatureFlags({}).browserControlEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ browserControl: { enabled: true } }).browserControlEnabled).toBe(true);
-    });
-
     it('registers kusto.enabled as a live, default-off feature flag (AC-08)', () => {
         const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'kusto.enabled');
         expect(def, 'kusto.enabled must be an admin setting').toBeDefined();
@@ -421,49 +402,6 @@ describe('Features card UI metadata', () => {
         for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
             expect(`${key}Enabled` in features).toBe(false);
         }
-    });
-
-    it('exposes tool scripting as a live, default-on toggle', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.toolScripting')!;
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.ui).toMatchObject({ group: 'review', testId: 'toggle-tool-scripting-enabled' });
-        expect(DEFAULT_CONFIG.features.toolScripting).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).toolScriptingEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { toolScripting: false },
-        })).toolScriptingEnabled).toBe(false);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { toolScripting: true },
-        })).toolScriptingEnabled).toBe(true);
-    });
-
-    it('defaults MCP in tool scripts on and keeps the tool scripting dependency and opt-out', () => {
-        const def = getAdminSettingDefinition('features.toolScriptingMcp')!;
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.ui).toMatchObject({
-            group: 'review', badge: 'experimental',
-            dependsOn: 'features.toolScripting',
-            testId: 'toggle-tool-scripting-mcp-enabled',
-        });
-        expect(DEFAULT_CONFIG.features.toolScriptingMcp).toBe(true);
-        expect(readAdminSettingValue(def, {})).toBe(true);
-        expect(readAdminSettingValue(def, { features: { toolScriptingMcp: false } })).toBe(false);
-    });
-
-    it('exposes the query pull request tool as a live, default-on toggle', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.queryPullRequestTool')!;
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('queryPullRequestToolEnabled');
-        expect(def.ui).toMatchObject({ group: 'review', badge: 'experimental', testId: 'toggle-query-pull-request-tool-enabled' });
-        expect(DEFAULT_CONFIG.features.queryPullRequestTool).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).queryPullRequestToolEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).queryPullRequestToolEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { queryPullRequestTool: false },
-        })).queryPullRequestToolEnabled).toBe(false);
     });
 
     it('exposes Teams message reaction as an independent live, default-off toggle', () => {
@@ -600,45 +538,6 @@ describe('Features card UI metadata', () => {
         expect(getConfigValueAtPath(config, 'chat.globalSystemPrompt')).toBeUndefined();
     });
 
-    // The chat Style selector ships on: it defaults to true so a fresh install
-    // gets the chip, but keeps the `experimental` badge and stays
-    // bootstrap-conservative (absentFallback false) so a legacy partial config
-    // that predates the flag still reads off.
-    it('exposes the chat style selector as a default-on experimental feature', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.chatStyleSelector');
-        expect(def, 'features.chatStyleSelector must be an admin setting').toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default, 'chat style selector must default on').toBe(true);
-        expect(def!.absentFallback, 'chat style selector must stay bootstrap-conservative').toBe(false);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('chatStyleSelectorEnabled');
-        expect(def!.ui?.group).toBe('aiModes');
-        expect(def!.ui?.label).toBe('Chat style selector');
-        expect(def!.ui?.badge, 'chat style selector stays experimental').toBe('experimental');
-        expect(getFeatureCardSettings('aiModes').some(d => d.key === 'features.chatStyleSelector')).toBe(true);
-        // Resolved config (all fields present) reads the on default; a legacy
-        // partial config that lacks the key still reads off.
-        expect(DEFAULT_CONFIG.features.chatStyleSelector).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).chatStyleSelectorEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).chatStyleSelectorEnabled).toBe(false);
-        // An explicit opt-out in the config file still wins over the on default.
-        expect(buildRuntimeFeatureFlags({ features: { chatStyleSelector: false } }).chatStyleSelectorEnabled).toBe(false);
-    });
-
-    it('exposes follow-up provider switching as a live default-off capability', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.chatProviderSwitching');
-        expect(def).toBeDefined();
-        expect(def!.value).toEqual({ kind: 'boolean' });
-        expect(def!.default).toBe(false);
-        expect(def!.runtime).toBe('live');
-        expect(def!.runtimeFlag).toBe('chatProviderSwitchingEnabled');
-        expect(def!.ui?.group).toBe('aiModes');
-        expect(def!.ui?.badge).toBe('experimental');
-        expect(DEFAULT_CONFIG.features.chatProviderSwitching).toBe(false);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).chatProviderSwitchingEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ features: { chatProviderSwitching: true } }).chatProviderSwitchingEnabled).toBe(true);
-    });
-
     it.each([false, true])('ignores saved rail Git flag %s across config and runtime surfaces', saved => {
         const input = { features: { railGitSummary: saved } };
         const parsed = CLIConfigSchema.parse(input);
@@ -658,6 +557,7 @@ describe('Features card UI metadata', () => {
         'scopeSwitcher', 'schedulesInScheduledSlide', 'chatFolders', 'autoMemoryPromotion',
         'explorerEditorTabs', 'explorerDelete', 'fileHistory', 'fileBlame', 'diffContentSearch',
         'chatScopedBrowserTabs', 'browserFavorites',
+        'chatStyleSelector', 'chatProviderSwitching', 'toolScripting', 'toolScriptingMcp', 'queryPullRequestTool',
     ])('omits retired flag %s from settings, defaults, schema leaves, sources and runtime flags', field => {
         const key = `features.${field}`;
         const flag = `${field}Enabled`;
@@ -677,14 +577,19 @@ describe('Features card UI metadata', () => {
         expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(flag);
     });
 
-    it.each(['pullRequests', 'servers'])('omits the retired %s.enabled switch; the page is always on', section => {
-        const key = `${section}.enabled`;
+    it.each([
+        ['pullRequests', 'enabled'], ['servers', 'enabled'], ['canvas', 'enabled'], ['excalidraw', 'enabled'],
+        ['plugins', 'unifiedSkills'], ['canvasExtensions', 'singletonPerSession'],
+        ['browserControl', 'framesEnabled'], ['browserControl', 'richPasteEnabled'],
+        ['browserControl', 'backgroundEnabled'], ['browserControl', 'annotationEnabled'],
+    ])('omits the retired %s.%s switch; the feature is always on', (section, field) => {
+        const key = `${section}.${field}`;
         expect(getAdminSettingDefinition(key)).toBeUndefined();
         expect(CONFIG_SOURCE_KEYS).not.toContain(key);
-        const stale = { [section]: { enabled: false } };
+        const stale = { [section]: { [field]: false } };
         expect(CLIConfigSchema.safeParse(stale).success).toBe(true);
         const resolved = mergeConfig(DEFAULT_CONFIG, stale);
-        expect((resolved as Record<string, any>)[section] ?? {}).not.toHaveProperty('enabled');
+        expect((resolved as Record<string, any>)[section] ?? {}).not.toHaveProperty(field);
         expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(`${section}Enabled`);
     });
 
@@ -737,11 +642,7 @@ describe('feature toggle settings-tab placement', () => {
         // AI behavior
         'cron.enabled': 'ai',
         'plugins.enabled': 'ai',
-        'plugins.unifiedSkills': 'ai',
         'LLMToolSystemOne.enabled': 'ai',
-        'features.toolScripting': 'ai',
-        'features.toolScriptingMcp': 'ai',
-        'features.queryPullRequestTool': 'ai',
         'ralph.enabled': 'ai',
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
@@ -749,9 +650,7 @@ describe('feature toggle settings-tab placement', () => {
         'codex.backgroundCompaction': 'ai',
         'features.gitWorktreeExecution': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
-        'features.chatProviderSwitching': 'chat',
         'features.chatPad': 'chat',
-        'features.chatStyleSelector': 'chat',
         'chat.orchestratorAutoCompactTokens': 'chat',
         'chat.orchestratorThreadAutoCompactTokens': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
@@ -793,22 +692,15 @@ describe('feature toggle settings-tab placement', () => {
         'terminal.enabled': 'features',
         'pullRequests.autoRepairProjectThreads': 'features',
         'serve.devTunnelPhonePortEnabled': 'server',
-        'canvas.enabled': 'features',
         'canvasExtensions.enabled': 'features',
-        'canvasExtensions.singletonPerSession': 'features',
-        'browserControl.backgroundEnabled': 'browser',
         'browserControl.navigationApprovalEnabled': 'browser',
         'browserControl.enabled': 'browser',
-        'browserControl.framesEnabled': 'browser',
-        'browserControl.richPasteEnabled': 'browser',
         'browserControl.humanTakeoverEnabled': 'browser',
         'browserControl.cursorOverlayEnabled': 'browser',
         'browserControl.demoRecordingEnabled': 'browser',
-        'browserControl.annotationEnabled': 'browser',
         'browserControl.serverBrowserEnabled': 'browser',
         'browserControl.shareSignInEnabled': 'browser',
         'browserControl.openPagesEnabled': 'browser',
-        'excalidraw.enabled': 'features',
         'features.sensitiveInput': 'browser',
         'sandboxes.location': 'sandboxes',
         'sandboxes.hostEnabled': 'sandboxes',
@@ -895,23 +787,17 @@ describe('feature toggle settings-tab placement', () => {
         const browserDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'browser');
         expect(sortRowsByKey(browserDefs.map(d => [d.key, d.ui!.group, d.default, d.absentFallback, d.runtime, d.runtimeFlag, d.ui!.badge, d.ui!.testId]))).toEqual(sortRowsByKey([
             ['browserControl.enabled', 'browserAutomation', false, undefined, 'live', 'browserControlEnabled', 'experimental', 'toggle-browser-control-enabled'],
-            ['browserControl.framesEnabled', 'browserAutomation', true, undefined, 'live', 'browserFrameControlEnabled', 'experimental', 'toggle-browser-frame-control-enabled'],
-            ['browserControl.richPasteEnabled', 'browserAutomation', true, undefined, 'live', 'browserRichPasteEnabled', 'experimental', 'toggle-browser-rich-paste-enabled'],
-            ['browserControl.backgroundEnabled', 'browserAutomation', true, undefined, 'live', 'browserBackgroundControlEnabled', 'experimental', 'toggle-browser-background-control-enabled'],
             ['browserControl.humanTakeoverEnabled', 'browserAutomation', false, undefined, 'live', 'browserHumanTakeoverEnabled', 'experimental', 'toggle-browser-human-takeover-enabled'],
             ['browserControl.navigationApprovalEnabled', 'browserAutomation', true, undefined, 'live', 'browserNavigationApprovalEnabled', 'experimental', 'toggle-browser-navigation-approval-enabled'],
             ['browserControl.cursorOverlayEnabled', 'browserAutomation', true, undefined, 'live', 'browserCursorOverlayEnabled', 'experimental', 'toggle-browser-cursor-overlay-enabled'],
             ['browserControl.demoRecordingEnabled', 'browserAutomation', false, undefined, 'live', 'browserDemoRecordingEnabled', 'experimental', 'toggle-browser-demo-recording-enabled'],
-            ['browserControl.annotationEnabled', 'browserAutomation', true, undefined, 'live', 'browserAnnotationEnabled', undefined, 'toggle-browser-annotation-enabled'],
             ['browserControl.serverBrowserEnabled', 'browserAutomation', false, undefined, 'live', 'serverBrowserEnabled', 'experimental', 'toggle-server-browser-enabled'],
             ['browserControl.shareSignInEnabled', 'browserAutomation', false, undefined, 'live', 'browserShareSignInEnabled', 'experimental', 'toggle-browser-share-sign-in-enabled'],
             ['browserControl.openPagesEnabled', 'browserAutomation', true, undefined, 'live', undefined, 'experimental', 'toggle-browser-open-pages-enabled'],
             ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
             ['features.sensitiveInput', 'browserAutomation', false, undefined, 'live', undefined, 'experimental', 'toggle-sensitive-input-enabled'],
         ]));
-        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.framesEnabled', 'browserControl.richPasteEnabled', 'browserControl.backgroundEnabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.annotationEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'features.sensitiveInput', 'browserControl.openPagesEnabled']);
-        expect(getAdminSettingDefinition('browserControl.framesEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
-        expect(getAdminSettingDefinition('browserControl.backgroundEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
+        expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.serverBrowserEnabled', 'browserControl.shareSignInEnabled', 'features.sensitiveInput', 'browserControl.openPagesEnabled']);
         expect(getAdminSettingDefinition('browserControl.navigationApprovalEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.humanTakeoverEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.serverBrowserEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
@@ -919,7 +805,6 @@ describe('feature toggle settings-tab placement', () => {
         expect(getAdminSettingDefinition('browserControl.openPagesEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         // Demo recording is human-driven, so it does not depend on AI browser control.
         expect(getAdminSettingDefinition('browserControl.demoRecordingEnabled')?.ui?.dependsOn).toBeUndefined();
-        expect(getAdminSettingDefinition('browserControl.annotationEnabled')?.ui?.dependsOn).toBeUndefined();
         expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.browserSearchEngine']);
         expect(buildRuntimeFeatureFlags({ features: { panelReopenClosedTab: false } } as never)).not.toHaveProperty('panelReopenClosedTabEnabled');
         expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & search']);
@@ -948,7 +833,6 @@ describe('feature toggle settings-tab placement', () => {
     it('filters getFeatureCardSettings by tab', () => {
         const aiModesOnAi = getFeatureCardSettings('aiModes', 'ai').map(d => d.key);
         expect(aiModesOnAi).toContain('ralph.enabled');
-        expect(aiModesOnAi).not.toContain('features.chatStyleSelector');
         expect(getFeatureCardSettings('aiModes', 'features')).toEqual([]);
         expect(getFeatureCardSettings('aiModes').length).toBeGreaterThan(aiModesOnAi.length);
     });

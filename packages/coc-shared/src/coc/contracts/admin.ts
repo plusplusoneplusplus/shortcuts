@@ -83,14 +83,11 @@ export interface AdminResolvedConfig {
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
-    toolScripting?: boolean;
-    queryPullRequestTool?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
     gitWorktreeExecution?: boolean;
     repoGroupExclusiveWriter?: boolean;
     repoGroupAggregatedChats?: boolean;
-    chatProviderSwitching?: boolean;
   };
   effortLevels?: { enabled?: boolean };
   [key: string]: unknown;
@@ -145,7 +142,6 @@ export interface AdminConfigUpdate {
   'dreams.model'?: string | null;
   'dreams.idleCheckIntervalMs'?: number;
   'dreams.timeoutMs'?: number;
-  'excalidraw.enabled'?: boolean;
   'dangerousCommandGuard.enabled'?: boolean;
   'mcpOauth.enabled'?: boolean;
   'mcpOauth.autoRefresh.enabled'?: boolean;
@@ -161,10 +157,7 @@ export interface AdminConfigUpdate {
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
-  'features.toolScripting'?: boolean;
-  'features.queryPullRequestTool'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
-  'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
   [key: string]: unknown;
 }
@@ -183,15 +176,10 @@ export interface RuntimeDashboardConfig {
     vimNavigationEnabled: boolean;
     cronEnabled: boolean;
     dreamsEnabled: boolean;
-    excalidrawEnabled: boolean;
     kustoEnabled: boolean;
     browserControlEnabled?: boolean;
-    browserFrameControlEnabled?: boolean;
-    browserRichPasteEnabled?: boolean;
     browserCursorOverlayEnabled?: boolean;
-    browserBackgroundControlEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
-    browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     serverBrowserEnabled?: boolean;
     browserShareSignInEnabled?: boolean;
@@ -212,8 +200,6 @@ export interface RuntimeDashboardConfig {
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
-    toolScriptingEnabled: boolean;
-    queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
@@ -231,13 +217,6 @@ export interface RuntimeDashboardConfig {
      * Item / Ralph launches. Doubles as the remote-target capability signal.
      */
     gitWorktreeExecutionEnabled: boolean;
-    /**
-     * Whether this CoC server offers the chat Style selector. Doubles as the
-     * remote-target capability signal; an older server omits it entirely.
-     */
-    chatStyleSelectorEnabled: boolean;
-    /** Whether idle Ask/Autopilot follow-ups may select another concrete provider. */
-    chatProviderSwitchingEnabled: boolean;
     /** Whether this owning server enables turn-count paging for chat history. */
     chatHistoryPagingEnabled: boolean;
     /** Presentation-only collapsed delegated job result cards. */
