@@ -21,6 +21,8 @@ import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './Serv
 import { AddServerDialog, EditServerDialog } from './AddServerDialog';
 import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsage, type SandboxUsageSource, type SandboxUsageTotals } from './useServerSandboxUsage';
 import { useServerTaskCounts, type ServerTaskCounts } from './useServerTaskCounts';
+import { useContainerWidth } from '../chat/hooks/useContainerWidth';
+import './servers-layout.css';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -170,8 +172,8 @@ function HeaderBar({
     ];
 
     return (
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] gap-3 flex-shrink-0">
-            <div className="flex items-center gap-4 min-w-0 overflow-x-auto shrink">
+        <div className="servers-header flex items-center justify-between px-4 py-2.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] gap-3 flex-shrink-0">
+            <div className="servers-header-filters flex items-center gap-4 min-w-0 shrink">
                 {/* Title */}
                 <div className="flex items-center gap-2 font-semibold text-[#1e1e1e] dark:text-[#cccccc] text-sm whitespace-nowrap flex-shrink-0">
                     <Svg d={ICON.servers} size={16} />
@@ -180,7 +182,7 @@ function HeaderBar({
                         {totalCount}
                     </span>
                 </div>
-                <div className="flex gap-0.5 flex-shrink-0">
+                <div className="servers-filters flex gap-0.5 flex-shrink-0">
                     {filters.map(([id, label, n]) => (
                         <button
                             key={id}
@@ -206,8 +208,8 @@ function HeaderBar({
                 </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
-                <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
+            <div className="servers-header-controls flex items-center gap-2 flex-shrink-0">
+                <div className="servers-search flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
                         placeholder="Search…"
@@ -261,7 +263,7 @@ function SummaryStrip({ online, offline, total, procs, tunnels, sshTunnels, sand
 }) {
     const hasSandboxes = sandboxes.servers > 0;
     return (
-        <div data-testid="summary-strip" className="grid grid-cols-6 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
+        <div data-testid="summary-strip" className="servers-summary grid grid-cols-6 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0 gap-px bg-[#e0e0e0] dark:bg-[#3c3c3c]">
             {[
                 { label: 'Online',       value: online,     sub: `/${total}`, color: '#16c060' },
                 { label: 'Offline',      value: offline,    sub: `/${total}`, color: offline > 0 ? '#f14c4c' : undefined },
@@ -343,7 +345,7 @@ function ServerRow({
     return (
         <div
             onClick={onClick}
-            className={`group relative flex items-center gap-2.5 px-4 py-3 border-b border-[#ebebeb] dark:border-[#333334] cursor-default transition-colors min-h-[54px] ${
+            className={`server-row group relative px-4 py-3 border-b border-[#ebebeb] dark:border-[#333334] cursor-pointer transition-colors min-h-[54px] ${
                 selected
                     ? 'bg-[#ebebeb] dark:bg-[#2c2d30]'
                     : 'hover:bg-black/[0.04] dark:hover:bg-[#2a2a2d]'
@@ -355,22 +357,21 @@ function ServerRow({
 
             <SrvStatusDot status={status} />
 
-            <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8] truncate">{server.label}</span>
-                    <KindBadge kind={kind} />
-                    {isLocal && (
-                        <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
-                            you're here
-                        </span>
-                    )}
-                </div>
-                <div className="flex items-center gap-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0 overflow-hidden">
+            <button type="button" aria-label={`View ${server.label} details`} className="server-row-title flex items-center gap-2 min-w-0 text-left">
+                <span className="font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8] break-all">{server.label}</span>
+                <KindBadge kind={kind} />
+                {isLocal && (
+                    <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
+                        you're here
+                    </span>
+                )}
+            </button>
+            <div className="server-row-meta flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#848484] dark:text-[#9d9d9d] font-mono min-w-0 break-all">
                     {restarting && (
                         <span className="text-[#e5a92b] flex-shrink-0" data-testid="server-row-restarting">restarting…</span>
                     )}
                     {health.serverName && (
-                        <span className="text-[#424242] dark:text-[#cccccc] truncate shrink">{health.serverName}</span>
+                        <span className="text-[#424242] dark:text-[#cccccc]">{health.serverName}</span>
                     )}
                     {status === 'online' && (
                         <>
@@ -398,21 +399,20 @@ function ServerRow({
                         </>
                     )}
                     {status === 'offline' && (
-                        <span className="text-[#f14c4c] flex-shrink-0">
+                        <span className="text-[#f14c4c]">
                             offline{health.lastChecked ? ` · last checked ${timeAgo(health.lastChecked)}` : ''}
                         </span>
                     )}
                     {status === 'checking' && (
                         <span className="text-[#e5a92b] flex-shrink-0">probing…</span>
                     )}
-                </div>
-                {/* Hidden for test compatibility */}
-                {kind === 'devtunnel' && 'tunnelId' in server && (
-                    <span className="sr-only">Tunnel: {(server as { tunnelId?: string }).tunnelId}</span>
-                )}
             </div>
+            {/* Hidden for test compatibility */}
+            {kind === 'devtunnel' && 'tunnelId' in server && (
+                <span className="sr-only">Tunnel: {(server as { tunnelId?: string }).tunnelId}</span>
+            )}
 
-            <div className={`flex items-center gap-0.5 flex-shrink-0 transition-opacity ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+            <div className={`server-row-actions items-center gap-0.5 ${selected ? 'is-selected' : ''}`}>
                 <QuickAction title="Open dashboard" onClick={e => { e.stopPropagation(); onOpen(); }}>
                     <Svg d={ICON.external} size={13} />
                 </QuickAction>
@@ -498,7 +498,7 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
     return (
         <section
             data-testid="server-detail-sandboxes"
-            className="lg:col-span-2 bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
+            className="servers-sandbox bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden"
         >
             <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Sandboxes</h3>
@@ -516,7 +516,7 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
             )}
             {status && (
                 <>
-                    <div className="p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="servers-sandbox-stats p-3.5 grid grid-cols-2 gap-2.5">
                         <StatTile
                             label="In use"
                             value={`${status.active}/${status.max}`}
@@ -565,10 +565,10 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
 
 function StatTile({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
     return (
-        <div className="bg-white dark:bg-[#1e1e1e] border border-[#ebebeb] dark:border-[#333334] rounded px-2.5 py-2">
+        <div className="min-w-0 bg-white dark:bg-[#1e1e1e] border border-[#ebebeb] dark:border-[#333334] rounded px-2.5 py-2">
             <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1">{label}</div>
             <div
-                className="text-base font-semibold font-mono text-[#1e1e1e] dark:text-[#e8e8e8]"
+                className="break-all text-base font-semibold font-mono text-[#1e1e1e] dark:text-[#e8e8e8]"
                 style={tone ? { color: tone } : undefined}
             >
                 {String(value)}
@@ -605,11 +605,10 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
             {rows.map(([k, v]) => (
                 <div
                     key={k}
-                    className="grid items-center gap-2 px-3.5 py-2 bg-white dark:bg-[#252526]"
-                    style={{ gridTemplateColumns: '90px 1fr auto' }}
+                    className="grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 bg-white dark:bg-[#252526]"
                 >
                     <span className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] font-semibold">{k}</span>
-                    <span className="font-mono text-xs text-[#424242] dark:text-[#cccccc] truncate" title={v}>{v}</span>
+                    <span className="font-mono text-xs text-[#424242] dark:text-[#cccccc] break-all" title={v}>{v}</span>
                     <button
                         type="button"
                         onClick={() => { try { void navigator.clipboard?.writeText(v); } catch { /* best-effort */ } }}
@@ -626,7 +625,7 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
 
 function DetailPanel({
     health, sandboxes,
-    onOpen, onReconnect, onCopy, onEdit, onRemove, onRestart, reconnecting, restarting,
+    onOpen, onReconnect, onCopy, onEdit, onRemove, onRestart, reconnecting, restarting, onBack,
 }: {
     health: UnifiedHealth;
     sandboxes?: SandboxUsage;
@@ -638,13 +637,15 @@ function DetailPanel({
     onRestart?: () => void;
     reconnecting?: boolean;
     restarting?: boolean;
+    onBack?: () => void;
 }) {
     const { server, status, version, uptime, kind, isLocal, error, lastChecked } = health;
     const endpoint = getEndpoint(health);
 
     return (
-        <div className="overflow-y-auto bg-white dark:bg-[#1e1e1e] h-full">
-            <div className="p-6 max-w-3xl">
+        <div className="server-detail overflow-y-auto bg-white dark:bg-[#1e1e1e] h-full">
+            <div className="servers-detail-content p-6 max-w-3xl">
+                {onBack && <button type="button" onClick={onBack} className="mb-4 text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5]">← Back to servers</button>}
                 <div data-testid="server-detail-head" className="flex items-start justify-between gap-4 pb-5 border-b border-[#ebebeb] dark:border-[#333334] mb-5 flex-wrap">
                     <div className="min-w-0 flex-[1_1_240px]">
                         <div className="flex items-center gap-2.5 mb-1.5 min-w-0">
@@ -652,13 +653,13 @@ function DetailPanel({
                             <h2
                                 data-testid="server-detail-title"
                                 title={server.label}
-                                className="min-w-0 truncate text-[22px] font-semibold tracking-tight text-[#1e1e1e] dark:text-[#e8e8e8]"
+                                className="min-w-0 break-all text-[22px] font-semibold tracking-tight text-[#1e1e1e] dark:text-[#e8e8e8]"
                             >
                                 {server.label}
                             </h2>
                             <KindBadge kind={kind} />
                         </div>
-                        <div className="flex items-center gap-2 text-xs font-mono text-[#848484] dark:text-[#9d9d9d] flex-wrap">
+                        <div className="flex items-center gap-2 text-xs font-mono text-[#848484] dark:text-[#9d9d9d] flex-wrap break-all">
                             {health.serverName && <span>{health.serverName}</span>}
                             {health.serverName && version && <span className="text-[#999] dark:text-[#6e6e6e]">·</span>}
                             {version && <span>v{version}</span>}
@@ -670,7 +671,7 @@ function DetailPanel({
                             )}
                         </div>
                     </div>
-                    <div data-testid="server-detail-actions" className="flex items-center gap-1.5 flex-wrap flex-shrink-0">
+                    <div data-testid="server-detail-actions" className="flex items-center gap-1.5 flex-wrap">
                         {endpoint && (
                             <a
                                 href={endpoint}
@@ -747,7 +748,7 @@ function DetailPanel({
                 )}
 
                 {/* Stats + Connection */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="servers-detail-grid grid grid-cols-1 gap-4">
                     <section className="bg-[#f3f3f3] dark:bg-[#252526] border border-[#ebebeb] dark:border-[#333334] rounded-md overflow-hidden">
                         <header className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#ebebeb] dark:border-[#333334]">
                             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Stats</h3>
@@ -762,7 +763,7 @@ function DetailPanel({
                                 {status}
                             </span>
                         </header>
-                        <div className="p-3.5 grid grid-cols-2 gap-2.5">
+                        <div className="servers-stat-grid p-3.5 grid grid-cols-2 gap-2.5">
                             <StatTile label="Tasks running" value={status === 'online' ? health.taskCounts?.running ?? '—' : '—'} />
                             <StatTile label="Uptime" value={status === 'online' && uptime !== undefined ? formatUptime(uptime) : '—'} />
                             <StatTile label="Version" value={version ? `v${version}` : '—'} />
@@ -789,6 +790,10 @@ function DetailPanel({
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export function ServersView() {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const { width } = useContainerWidth(containerRef);
+    const narrow = width > 0 && width < 760;
+    const [showNarrowDetail, setShowNarrowDetail] = useState(false);
     // In Admin this manages the registry of the machine being configured.
     const adminServer = useAdminServer();
     const owner = adminServer.isRemote ? adminServer : undefined;
@@ -1083,7 +1088,7 @@ export function ServersView() {
         health: h,
         sandboxes: h.status === 'online' ? sandboxUsage[h.server.id] : undefined,
         selected: selectedHealth?.server.id === h.server.id,
-        onClick: () => setSelectedId(h.server.id),
+        onClick: () => { setSelectedId(h.server.id); setShowNarrowDetail(true); },
         onOpen: () => handleOpen(h),
         onReconnect: (!h.isLocal && supportsReconnect(h.kind))
             ? () => { void handleReconnect(h.server.id); }
@@ -1096,8 +1101,30 @@ export function ServersView() {
         restarting: isRestarting(h.server.id),
     });
 
+    const detail = selectedHealth ? (
+        <DetailPanel
+            health={selectedHealth}
+            sandboxes={sandboxUsage[selectedHealth.server.id]}
+            onOpen={() => handleOpen(selectedHealth)}
+            onReconnect={!selectedHealth.isLocal && supportsReconnect(selectedHealth.kind)
+                ? () => { void handleReconnect(selectedHealth.server.id); }
+                : undefined}
+            onCopy={() => handleCopy(selectedHealth)}
+            onEdit={!selectedHealth.isLocal ? () => setEditServerId(selectedHealth.server.id) : undefined}
+            onRemove={!selectedHealth.isLocal ? () => { void handleRemove(selectedHealth.server.id); } : undefined}
+            onRestart={!selectedHealth.isLocal ? () => requestRestart(selectedHealth.server.id) : undefined}
+            reconnecting={reconnectingId === selectedHealth.server.id}
+            restarting={isRestarting(selectedHealth.server.id)}
+            onBack={narrow ? () => setShowNarrowDetail(false) : undefined}
+        />
+    ) : (
+        <div className="h-full flex items-center justify-center text-xs text-[#999] dark:text-[#6e6e6e]">
+            Select a server to inspect.
+        </div>
+    );
+
     return (
-        <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e] overflow-hidden" data-testid="servers-view">
+        <div ref={containerRef} className="servers-view flex flex-col h-full min-w-0 bg-white dark:bg-[#1e1e1e] overflow-hidden" data-testid="servers-view">
             <HeaderBar
                 totalCount={counts.total}
                 onlineCount={counts.online}
@@ -1107,7 +1134,7 @@ export function ServersView() {
                 search={search}
                 onSearch={setSearch}
                 view={view}
-                onView={setView}
+                onView={v => { setView(v); setShowNarrowDetail(false); }}
                 onAdd={() => setAddOpen(true)}
             />
 
@@ -1131,31 +1158,38 @@ export function ServersView() {
             )}
 
             <div className="flex-1 min-h-0 overflow-hidden">
+                {narrow && showNarrowDetail && detail}
                 {/* ── Grid view ── */}
-                {view === 'grid' && (
-                    <div className="h-full overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 content-start bg-white dark:bg-[#1e1e1e]">
+                {view === 'grid' && !(narrow && showNarrowDetail) && (
+                    <div className="servers-card-grid h-full overflow-y-auto p-4 grid grid-cols-1 gap-3 content-start bg-white dark:bg-[#1e1e1e]">
                         {filtered.map(h => (
-                            <ServerCard
-                                key={h.server.id}
-                                health={h}
-                                isLocal={h.isLocal}
-                                onRemove={h.isLocal ? undefined : handleRemove}
-                                onEdit={h.isLocal ? undefined : setEditServerId}
-                                onReconnect={h.isLocal ? undefined : handleReconnect}
-                                reconnecting={reconnectingId === h.server.id}
-                                onRestart={h.isLocal ? undefined : requestRestart}
-                                restarting={isRestarting(h.server.id)}
-                            />
+                            <div key={h.server.id}
+                                onClick={e => {
+                                    if (narrow && !(e.target as HTMLElement).closest('button, a')) {
+                                        setSelectedId(h.server.id);
+                                        setShowNarrowDetail(true);
+                                    }
+                                }}
+                            >
+                                <ServerCard
+                                    health={h}
+                                    isLocal={h.isLocal}
+                                    onRemove={h.isLocal ? undefined : handleRemove}
+                                    onEdit={h.isLocal ? undefined : setEditServerId}
+                                    onReconnect={h.isLocal ? undefined : handleReconnect}
+                                    reconnecting={reconnectingId === h.server.id}
+                                    onRestart={h.isLocal ? undefined : requestRestart}
+                                    restarting={isRestarting(h.server.id)}
+                                />
+                                {narrow && <button type="button" className="mt-1 text-xs text-[#5b4bdb] dark:text-[#8577f5]" onClick={() => { setSelectedId(h.server.id); setShowNarrowDetail(true); }}>View {h.server.label} details</button>}
+                            </div>
                         ))}
                     </div>
                 )}
 
                 {/* ── Split view ── */}
-                {view === 'split' && (
-                    <div
-                        className="h-full grid"
-                        style={{ gridTemplateColumns: 'minmax(300px, 380px) 1fr' }}
-                    >
+                {view === 'split' && !(narrow && showNarrowDetail) && (
+                    <div className={`h-full grid ${narrow ? 'grid-cols-1' : 'grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
                         <div className="border-r border-[#e0e0e0] dark:border-[#3c3c3c] overflow-y-auto bg-white dark:bg-[#1e1e1e]">
                             {filtered.length === 0 && (
                                 <div className="p-6 text-center text-xs text-[#999] dark:text-[#6e6e6e]">
@@ -1164,33 +1198,12 @@ export function ServersView() {
                             )}
                             {filtered.map(h => <ServerRow key={h.server.id} {...rowProps(h)} />)}
                         </div>
-                        <div className="overflow-hidden">
-                            {selectedHealth ? (
-                                <DetailPanel
-                                    health={selectedHealth}
-                                    sandboxes={sandboxUsage[selectedHealth.server.id]}
-                                    onOpen={() => handleOpen(selectedHealth)}
-                                    onReconnect={!selectedHealth.isLocal && supportsReconnect(selectedHealth.kind)
-                                        ? () => { void handleReconnect(selectedHealth.server.id); }
-                                        : undefined}
-                                    onCopy={() => handleCopy(selectedHealth)}
-                                    onEdit={!selectedHealth.isLocal ? () => setEditServerId(selectedHealth.server.id) : undefined}
-                                    onRemove={!selectedHealth.isLocal ? () => { void handleRemove(selectedHealth.server.id); } : undefined}
-                                    onRestart={!selectedHealth.isLocal ? () => requestRestart(selectedHealth.server.id) : undefined}
-                                    reconnecting={reconnectingId === selectedHealth.server.id}
-                                    restarting={isRestarting(selectedHealth.server.id)}
-                                />
-                            ) : (
-                                <div className="h-full flex items-center justify-center text-xs text-[#999] dark:text-[#6e6e6e]">
-                                    Select a server to inspect.
-                                </div>
-                            )}
-                        </div>
+                        {!narrow && <div className="overflow-hidden">{detail}</div>}
                     </div>
                 )}
 
                 {/* ── List view ── */}
-                {view === 'list' && (
+                {view === 'list' && !(narrow && showNarrowDetail) && (
                     <div className="h-full overflow-y-auto bg-white dark:bg-[#1e1e1e] p-3">
                         {filtered.map(h => (
                             <div key={h.server.id} className="border border-[#ebebeb] dark:border-[#333334] rounded-md mb-1.5 overflow-hidden">
