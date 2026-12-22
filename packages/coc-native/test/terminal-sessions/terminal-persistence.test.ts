@@ -11,13 +11,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { IPty } from '../../../src/server/terminal/types';
+import type { IPty } from '../../src/terminal-sessions';
 import {
     TerminalSessionManager,
     TerminalPersistence,
     SERVER_SHUTDOWN_EXIT_CODE,
     PERSIST_DEBOUNCE_MS,
-} from '../../../src/server/terminal';
+} from '../../src/terminal-sessions';
 
 interface MockPty extends IPty {
     _emitData: (data: string) => void;
@@ -328,10 +328,48 @@ describe('TerminalSessionManager persistence', () => {
     it('rejects input to a session that has exited', () => {
         const manager = createManager();
         const session = manager.createSession('ws-a', '/tmp/project');
-        session.status = 'exited';
+        lastMockPty._emitExit(0);
 
+        expect(session.status).toBe('exited');
         expect(() => manager.writeToSession(session.id, 'ls\n')).toThrow(/exited/);
         expect(lastMockPty.write).not.toHaveBeenCalled();
+    });
+
+    it('ignores a PTY exit that arrives after the session was destroyed', () => {
+        const onExit = vi.fn();
+        const manager = createManager({ onExit });
+        const session = manager.createSession('ws-a', '/tmp/project');
+        const pty = lastMockPty;
+        pty._emitData('secret\n');
+        const dir = terminalsDir('ws-a');
+
+        expect(manager.destroySession(session.id)).toBe(true);
+        expect(pty.kill).toHaveBeenCalled();
+        // The kill is asynchronous: the shell's exit (and last output) come later.
+        pty._emitData('bye\n');
+        pty._emitExit(0);
+        manager.flushSession(session.id);
+
+        expect(fs.existsSync(path.join(dir, `${session.id}.json`))).toBe(false);
+        expect(fs.existsSync(path.join(dir, `${session.id}.log`))).toBe(false);
+        expect(manager.getSession(session.id)).toBeUndefined();
+        expect(manager.size).toBe(0);
+        // Attached clients still hear about the exit.
+        expect(onExit).toHaveBeenCalledWith(session.id, 0, undefined);
+    });
+
+    it('keeps the shutdown record when a PTY exits after destroyAll()', () => {
+        const manager = createManager();
+        const session = manager.createSession('ws-a', '/tmp/project');
+        const pty = lastMockPty;
+        manager.destroyAll();
+        const before = readMeta('ws-a', session.id);
+
+        pty._emitExit(1);
+
+        expect(readMeta('ws-a', session.id)).toEqual(before);
+        expect(before.exitCode).toBe(SERVER_SHUTDOWN_EXIT_CODE);
+        expect(manager.size).toBe(0);
     });
 
     it('keeps a live terminal running when the data dir is unwritable', () => {

@@ -108,7 +108,7 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfi
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import type { TerminalSessionManager } from '../terminal/index';
+import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';

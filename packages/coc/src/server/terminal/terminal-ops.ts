@@ -9,9 +9,12 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { TerminalSessionManager } from './terminal-session-manager';
-import { toSessionInfo, TerminalSessionRunningError } from './terminal-session-manager';
-import type { TerminalSessionInfo } from './types';
+import {
+    toSessionInfo,
+    TerminalSessionRunningError,
+    type TerminalSessionInfo,
+    type TerminalSessionManager,
+} from '@plusplusoneplusplus/coc-native';
 
 export class TerminalOpError extends Error {
     constructor(readonly kind: 'not-found' | 'running', message: string) {

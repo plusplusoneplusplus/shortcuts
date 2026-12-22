@@ -79,6 +79,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### Rust front
 
+### Terminal sessions
+
+`terminal_sessions` owns the web terminal's bookkeeping: the session map, scrollback (~1 MiB, trimmed by whole chunks), tombstone eviction, restart carry-over and the files under `<dataDir>/repos/<workspaceId>/terminals/` (`<id>.json` in `JSON.stringify(meta, null, 2)` form, `<id>.log`). `TerminalSessionManager` in `src/terminal-sessions.ts` keeps the PTY handles, shell detection, debounce timers and callbacks, and passes `Date.now()` in. Its IO is synchronous, unlike the rest of the crate, because the shutdown flush must finish before exit. A destroyed or shutdown-flushed session ignores its PTY's later exit. `rust/core/tests/fixtures/terminal_sessions/golden.json` pins the pre-port TypeScript, replayed by `tests/terminal_sessions.rs` and `test/terminal-sessions-boundary.test.ts`.
+
+
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.
 
 ## Finding binaries

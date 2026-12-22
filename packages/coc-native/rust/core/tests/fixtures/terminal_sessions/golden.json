@@ -1,0 +1,2332 @@
+{
+ "scrollbackMaxBytes": 1048576,
+ "separator": [
+  {
+   "ms": 0,
+   "text": "\r\n\u001b[2m── restarted 1970-01-01T00:00:00.000Z ──\u001b[0m\r\n"
+  },
+  {
+   "ms": 1700000000123,
+   "text": "\r\n\u001b[2m── restarted 2023-11-14T22:13:20.123Z ──\u001b[0m\r\n"
+  },
+  {
+   "ms": 951782400000,
+   "text": "\r\n\u001b[2m── restarted 2000-02-29T00:00:00.000Z ──\u001b[0m\r\n"
+  },
+  {
+   "ms": -1,
+   "text": "\r\n\u001b[2m── restarted 1969-12-31T23:59:59.999Z ──\u001b[0m\r\n"
+  },
+  {
+   "ms": 253402300799999,
+   "text": "\r\n\u001b[2m── restarted 9999-12-31T23:59:59.999Z ──\u001b[0m\r\n"
+  },
+  {
+   "ms": 1234.9,
+   "text": "\r\n\u001b[2m── restarted 1970-01-01T00:00:01.234Z ──\u001b[0m\r\n"
+  }
+ ],
+ "scrollback": [
+  {
+   "name": "ascii",
+   "chunks": [
+    "hello ",
+    "world"
+   ],
+   "chunkLengths": [
+    6,
+    5
+   ],
+   "bytes": 11,
+   "truncated": false,
+   "content": {
+    "base64": "aGVsbG8gd29ybGQ="
+   },
+   "text": {
+    "base64": "aGVsbG8gd29ybGQ="
+   }
+  },
+  {
+   "name": "empty chunk ignored",
+   "chunks": [
+    "",
+    "a",
+    ""
+   ],
+   "chunkLengths": [
+    1
+   ],
+   "bytes": 1,
+   "truncated": false,
+   "content": {
+    "base64": "YQ=="
+   },
+   "text": {
+    "base64": "YQ=="
+   }
+  },
+  {
+   "name": "multibyte",
+   "chunks": [
+    "日本語",
+    "é",
+    "🎉"
+   ],
+   "chunkLengths": [
+    9,
+    2,
+    4
+   ],
+   "bytes": 15,
+   "truncated": false,
+   "content": {
+    "base64": "5pel5pys6Kqew6nwn46J"
+   },
+   "text": {
+    "base64": "5pel5pys6Kqew6nwn46J"
+   }
+  },
+  {
+   "name": "ansi",
+   "chunks": [
+    "\u001b[31mred\u001b[0m\r\n",
+    "\u001b[2J"
+   ],
+   "chunkLengths": [
+    14,
+    4
+   ],
+   "bytes": 18,
+   "truncated": false,
+   "content": {
+    "base64": "G1szMW1yZWQbWzBtDQobWzJK"
+   },
+   "text": {
+    "base64": "G1szMW1yZWQbWzBtDQobWzJK"
+   }
+  },
+  {
+   "name": "exactly at cap",
+   "chunks": [
+    {
+     "repeat": "a",
+     "count": 1048576
+    }
+   ],
+   "chunkLengths": [
+    1048576
+   ],
+   "bytes": 1048576,
+   "truncated": false,
+   "content": {
+    "length": 1048576,
+    "head": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==",
+    "tail": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="
+   },
+   "text": {
+    "length": 1048576,
+    "head": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==",
+    "tail": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="
+   }
+  },
+  {
+   "name": "cap then one byte",
+   "chunks": [
+    {
+     "repeat": "a",
+     "count": 1048576
+    },
+    "b"
+   ],
+   "chunkLengths": [
+    1
+   ],
+   "bytes": 1,
+   "truncated": true,
+   "content": {
+    "base64": "Yg=="
+   },
+   "text": {
+    "base64": "Yg=="
+   }
+  },
+  {
+   "name": "oversized single chunk keeps tail",
+   "chunks": [
+    {
+     "repeat": "a",
+     "count": 1048676,
+     "tail": "TAIL"
+    }
+   ],
+   "chunkLengths": [
+    1048576
+   ],
+   "bytes": 1048576,
+   "truncated": true,
+   "content": {
+    "length": 1048576,
+    "head": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==",
+    "tail": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhVEFJTA=="
+   },
+   "text": {
+    "length": 1048576,
+    "head": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==",
+    "tail": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhVEFJTA=="
+   }
+  },
+  {
+   "name": "oversized after others",
+   "chunks": [
+    "first",
+    {
+     "repeat": "b",
+     "count": 1048577
+    },
+    "after"
+   ],
+   "chunkLengths": [
+    5
+   ],
+   "bytes": 5,
+   "truncated": true,
+   "content": {
+    "base64": "YWZ0ZXI="
+   },
+   "text": {
+    "base64": "YWZ0ZXI="
+   }
+  },
+  {
+   "name": "oversized multibyte cut",
+   "chunks": [
+    {
+     "repeat": "é",
+     "count": 524291
+    }
+   ],
+   "chunkLengths": [
+    1048576
+   ],
+   "bytes": 1048576,
+   "truncated": true,
+   "content": {
+    "length": 1048576,
+    "head": "w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqQ==",
+    "tail": "w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqQ=="
+   },
+   "text": {
+    "length": 1048576,
+    "head": "w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqQ==",
+    "tail": "w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqQ=="
+   }
+  },
+  {
+   "name": "many medium chunks",
+   "chunks": [
+    {
+     "repeat": "a",
+     "count": 30000
+    },
+    {
+     "repeat": "b",
+     "count": 30000
+    },
+    {
+     "repeat": "c",
+     "count": 30000
+    },
+    {
+     "repeat": "d",
+     "count": 30000
+    },
+    {
+     "repeat": "e",
+     "count": 30000
+    },
+    {
+     "repeat": "f",
+     "count": 30000
+    },
+    {
+     "repeat": "g",
+     "count": 30000
+    },
+    {
+     "repeat": "h",
+     "count": 30000
+    },
+    {
+     "repeat": "i",
+     "count": 30000
+    },
+    {
+     "repeat": "j",
+     "count": 30000
+    },
+    {
+     "repeat": "k",
+     "count": 30000
+    },
+    {
+     "repeat": "l",
+     "count": 30000
+    },
+    {
+     "repeat": "m",
+     "count": 30000
+    },
+    {
+     "repeat": "n",
+     "count": 30000
+    },
+    {
+     "repeat": "o",
+     "count": 30000
+    },
+    {
+     "repeat": "p",
+     "count": 30000
+    },
+    {
+     "repeat": "q",
+     "count": 30000
+    },
+    {
+     "repeat": "r",
+     "count": 30000
+    },
+    {
+     "repeat": "s",
+     "count": 30000
+    },
+    {
+     "repeat": "t",
+     "count": 30000
+    },
+    {
+     "repeat": "u",
+     "count": 30000
+    },
+    {
+     "repeat": "v",
+     "count": 30000
+    },
+    {
+     "repeat": "w",
+     "count": 30000
+    },
+    {
+     "repeat": "x",
+     "count": 30000
+    },
+    {
+     "repeat": "y",
+     "count": 30000
+    },
+    {
+     "repeat": "z",
+     "count": 30000
+    },
+    {
+     "repeat": "a",
+     "count": 30000
+    },
+    {
+     "repeat": "b",
+     "count": 30000
+    },
+    {
+     "repeat": "c",
+     "count": 30000
+    },
+    {
+     "repeat": "d",
+     "count": 30000
+    },
+    {
+     "repeat": "e",
+     "count": 30000
+    },
+    {
+     "repeat": "f",
+     "count": 30000
+    },
+    {
+     "repeat": "g",
+     "count": 30000
+    },
+    {
+     "repeat": "h",
+     "count": 30000
+    },
+    {
+     "repeat": "i",
+     "count": 30000
+    },
+    {
+     "repeat": "j",
+     "count": 30000
+    },
+    {
+     "repeat": "k",
+     "count": 30000
+    },
+    {
+     "repeat": "l",
+     "count": 30000
+    },
+    {
+     "repeat": "m",
+     "count": 30000
+    },
+    {
+     "repeat": "n",
+     "count": 30000
+    }
+   ],
+   "chunkLengths": [
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000,
+    30000
+   ],
+   "bytes": 1020000,
+   "truncated": true,
+   "content": {
+    "length": 1020000,
+    "head": "Z2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZw==",
+    "tail": "bm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubg=="
+   },
+   "text": {
+    "length": 1020000,
+    "head": "Z2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZw==",
+    "tail": "bm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubg=="
+   }
+  },
+  {
+   "name": "drop oldest whole",
+   "chunks": [
+    {
+     "repeat": "x",
+     "count": 1048566
+    },
+    "abcdefghij",
+    "k"
+   ],
+   "chunkLengths": [
+    10,
+    1
+   ],
+   "bytes": 11,
+   "truncated": true,
+   "content": {
+    "base64": "YWJjZGVmZ2hpams="
+   },
+   "text": {
+    "base64": "YWJjZGVmZ2hpams="
+   }
+  }
+ ],
+ "metaJson": [
+  {
+   "meta": {
+    "id": "s1",
+    "workspaceId": "ws",
+    "shell": "/bin/bash",
+    "cwd": "/tmp/p",
+    "title": "bash",
+    "createdAt": 1,
+    "lastActivity": 2,
+    "status": "running",
+    "truncated": false
+   },
+   "json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"/tmp/p\",\n  \"title\": \"bash\",\n  \"createdAt\": 1,\n  \"lastActivity\": 2,\n  \"status\": \"running\",\n  \"truncated\": false\n}"
+  },
+  {
+   "meta": {
+    "id": "s2",
+    "workspaceId": "ws",
+    "shell": "powershell.exe",
+    "cwd": "C:\\work\\repo",
+    "title": "tab \"one\"\n\t\u0001",
+    "createdAt": 1700000000000,
+    "lastActivity": 1700000000001.5,
+    "status": "exited",
+    "exitedAt": 1e+21,
+    "exitCode": -2,
+    "truncated": true
+   },
+   "json": "{\n  \"id\": \"s2\",\n  \"workspaceId\": \"ws\",\n  \"shell\": \"powershell.exe\",\n  \"cwd\": \"C:\\\\work\\\\repo\",\n  \"title\": \"tab \\\"one\\\"\\n\\t\\u0001\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000001.5,\n  \"status\": \"exited\",\n  \"exitedAt\": 1e+21,\n  \"exitCode\": -2,\n  \"truncated\": true\n}"
+  },
+  {
+   "meta": {
+    "id": "s3",
+    "workspaceId": "ws",
+    "shell": "",
+    "cwd": "",
+    "title": "ünïcødé ✓ 🎉",
+    "createdAt": 0,
+    "lastActivity": 0,
+    "status": "exited",
+    "exitedAt": 0.000001,
+    "exitCode": 0,
+    "truncated": false
+   },
+   "json": "{\n  \"id\": \"s3\",\n  \"workspaceId\": \"ws\",\n  \"shell\": \"\",\n  \"cwd\": \"\",\n  \"title\": \"ünïcødé ✓ 🎉\",\n  \"createdAt\": 0,\n  \"lastActivity\": 0,\n  \"status\": \"exited\",\n  \"exitedAt\": 0.000001,\n  \"exitCode\": 0,\n  \"truncated\": false\n}"
+  },
+  {
+   "meta": {
+    "id": "s4",
+    "workspaceId": "ws",
+    "shell": "zsh",
+    "cwd": "/x",
+    "title": "z",
+    "createdAt": 0.0000123,
+    "lastActivity": 5e-324,
+    "status": "exited",
+    "exitCode": 255,
+    "truncated": false
+   },
+   "json": "{\n  \"id\": \"s4\",\n  \"workspaceId\": \"ws\",\n  \"shell\": \"zsh\",\n  \"cwd\": \"/x\",\n  \"title\": \"z\",\n  \"createdAt\": 0.0000123,\n  \"lastActivity\": 5e-324,\n  \"status\": \"exited\",\n  \"exitCode\": 255,\n  \"truncated\": false\n}"
+  }
+ ],
+ "load": [
+  {
+   "name": "valid running and exited",
+   "files": {
+    "a1.json": "{\"id\":\"a1\",\"workspaceId\":\"w\",\"shell\":\"/bin/zsh\",\"cwd\":\"/r\",\"title\":\"t\",\"createdAt\":5,\"lastActivity\":9,\"status\":\"running\",\"truncated\":true}",
+    "a1.log": "hello\r\n",
+    "b2.json": "{\"id\":\"b2\",\"workspaceId\":\"w\",\"shell\":\"/bin/zsh\",\"cwd\":\"/r\",\"title\":\"\",\"createdAt\":5,\"lastActivity\":9,\"status\":\"exited\",\"exitedAt\":7,\"exitCode\":1,\"truncated\":false}"
+   },
+   "result": [
+    {
+     "meta": {
+      "id": "a1",
+      "workspaceId": "w",
+      "shell": "/bin/zsh",
+      "cwd": "/r",
+      "title": "t",
+      "createdAt": 5,
+      "lastActivity": 9,
+      "status": "exited",
+      "exitedAt": 9,
+      "truncated": true
+     },
+     "scrollback": "aGVsbG8NCg=="
+    },
+    {
+     "meta": {
+      "id": "b2",
+      "workspaceId": "w",
+      "shell": "/bin/zsh",
+      "cwd": "/r",
+      "title": "",
+      "createdAt": 5,
+      "lastActivity": 9,
+      "status": "exited",
+      "exitedAt": 7,
+      "exitCode": 1,
+      "truncated": false
+     },
+     "scrollback": ""
+    }
+   ]
+  },
+  {
+   "name": "malformed entries skipped",
+   "files": {
+    "broken.json": "{ not json",
+    "string.json": "\"a string\"",
+    "array.json": "[1,2]",
+    "null.json": "null",
+    "nows.json": "{\"id\":\"nows\"}",
+    "emptyws.json": "{\"workspaceId\":\"\"}",
+    "numws.json": "{\"workspaceId\":5}",
+    "good.json": "{\"workspaceId\":\"w\"}",
+    "notes.txt": "ignored",
+    "good.log.tmp": "ignored"
+   },
+   "result": [
+    {
+     "meta": {
+      "id": "good",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    }
+   ]
+  },
+  {
+   "name": "field coercion",
+   "files": {
+    "c1.json": "{\"id\":\"\",\"workspaceId\":\"w\",\"shell\":7,\"cwd\":null,\"title\":false,\"createdAt\":\"5\",\"lastActivity\":null,\"status\":\"RUNNING\",\"exitedAt\":\"3\",\"exitCode\":\"x\",\"truncated\":\"true\"}",
+    "c2.json": "{\"id\":\"other-id\",\"workspaceId\":\"w2\",\"createdAt\":1.5,\"lastActivity\":2.25,\"exitCode\":0,\"truncated\":1}",
+    "c3.json": "{\"workspaceId\":\"w\",\"id\":\"dup\",\"id\":\"c3\",\"lastActivity\":4,\"lastActivity\":8}",
+    "c4.json": "  \n{\"workspaceId\":\"w\",\"exitedAt\":0}\n"
+   },
+   "result": [
+    {
+     "meta": {
+      "id": "c1",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    },
+    {
+     "meta": {
+      "id": "other-id",
+      "workspaceId": "w2",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 1.5,
+      "lastActivity": 2.25,
+      "status": "exited",
+      "exitedAt": 2.25,
+      "exitCode": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    },
+    {
+     "meta": {
+      "id": "c3",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 8,
+      "status": "exited",
+      "exitedAt": 8,
+      "truncated": false
+     },
+     "scrollback": ""
+    },
+    {
+     "meta": {
+      "id": "c4",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    }
+   ]
+  },
+  {
+   "name": "missing and odd logs",
+   "files": {
+    "d1.json": "{\"workspaceId\":\"w\",\"lastActivity\":3}",
+    "d2.json": "{\"workspaceId\":\"w\"}",
+    "d2.log": {
+     "base64": "//4AG1tB"
+    },
+    "d3.json": "{\"workspaceId\":\"w\"}",
+    "d3.log": null,
+    "d4.json": null,
+    ".json": "{\"workspaceId\":\"w\",\"title\":\"no name\"}"
+   },
+   "result": [
+    {
+     "meta": {
+      "id": "",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "no name",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    },
+    {
+     "meta": {
+      "id": "d1",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 3,
+      "status": "exited",
+      "exitedAt": 3,
+      "truncated": false
+     },
+     "scrollback": ""
+    },
+    {
+     "meta": {
+      "id": "d2",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": "//4AG1tB"
+    },
+    {
+     "meta": {
+      "id": "d3",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    }
+   ]
+  },
+  {
+   "name": "invalid utf-8 in json",
+   "files": {
+    "e1.json": {
+     "base64": "eyJ3b3Jrc3BhY2VJZCI6InciLCJ0aXRsZSI6IsMoIn0="
+    },
+    "e2.json": {
+     "base64": "77u/eyJ3b3Jrc3BhY2VJZCI6IncifQ=="
+    }
+   },
+   "result": [
+    {
+     "meta": {
+      "id": "e1",
+      "workspaceId": "w",
+      "shell": "",
+      "cwd": "",
+      "title": "�(",
+      "createdAt": 0,
+      "lastActivity": 0,
+      "status": "exited",
+      "exitedAt": 0,
+      "truncated": false
+     },
+     "scrollback": ""
+    }
+   ]
+  },
+  {
+   "name": "missing directory",
+   "result": []
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "create, output, exit, relist",
+   "options": {
+    "maxClosedSessions": 50
+   },
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "tick",
+      10
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "hello\r\n"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      10
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "world"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000020,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 12,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": ""
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "flush",
+      "s0"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000020,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 12,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000020,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": "aGVsbG8NCndvcmxk"
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "tick",
+      5
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      3
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000020,
+        "status": "exited",
+        "exitedAt": 1700000000025,
+        "exitCode": 3,
+        "bufferBytes": 12,
+        "truncated": false,
+        "live": false
+       }
+      ],
+      "size": 1,
+      "liveSize": 0,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000020,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000025,\n  \"exitCode\": 3,\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": "aGVsbG8NCndvcmxk"
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "list",
+      "ws-a"
+     ],
+     "result": [
+      "s0"
+     ]
+    },
+    {
+     "op": [
+      "scrollback",
+      "s0"
+     ],
+     "result": {
+      "data": {
+       "base64": "aGVsbG8NCndvcmxk"
+      },
+      "truncated": false
+     }
+    },
+    {
+     "op": [
+      "input",
+      "s0"
+     ],
+     "error": "Terminal session has exited: s0",
+     "errorName": "Error"
+    },
+    {
+     "op": [
+      "resize",
+      "s0",
+      100,
+      30
+     ],
+     "error": "Terminal session has exited: s0",
+     "errorName": "Error"
+    }
+   ]
+  },
+  {
+   "name": "live input and resize",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>",
+      120,
+      40
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "tick",
+      7
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "input",
+      "s0"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      7
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "resize",
+      "s0",
+      200,
+      50
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "input",
+      "nope"
+     ],
+     "error": "Terminal session not found: nope",
+     "errorName": "Error"
+    },
+    {
+     "op": [
+      "resize",
+      "nope",
+      1,
+      1
+     ],
+     "error": "Terminal session not found: nope",
+     "errorName": "Error"
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 200,
+        "rows": 50,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000014,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "destroy deletes files",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "x"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "destroy",
+      "s0"
+     ],
+     "result": true
+    },
+    {
+     "op": [
+      "destroy",
+      "s0"
+     ],
+     "result": false
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "shutdown flush and rehydrate",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "from a\n"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      3
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "data",
+      "s1",
+      "from b\n"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "create",
+      "ws-b",
+      "/elsewhere"
+     ],
+     "result": "s2"
+    },
+    {
+     "op": [
+      "tick",
+      3
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s2",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      3
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "destroyAll"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [],
+      "size": 0,
+      "liveSize": 0,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000009,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": "ZnJvbSBhCg=="
+       },
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000003,\n  \"lastActivity\": 1700000000003,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000009,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": "ZnJvbSBiCg=="
+       },
+       "ws-b/s2.json": "{\n  \"id\": \"s2\",\n  \"workspaceId\": \"ws-b\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"/elsewhere\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000003,\n  \"lastActivity\": 1700000000003,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000006,\n  \"exitCode\": 0,\n  \"truncated\": false\n}",
+       "ws-b/s2.log": {
+        "base64": ""
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "reopen"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "list",
+      "ws-a"
+     ],
+     "result": [
+      "s0",
+      "s1"
+     ]
+    },
+    {
+     "op": [
+      "list",
+      "ws-a"
+     ],
+     "result": [
+      "s0",
+      "s1"
+     ]
+    },
+    {
+     "op": [
+      "list",
+      "ws-b"
+     ],
+     "result": [
+      "s2"
+     ]
+    },
+    {
+     "op": [
+      "scrollback",
+      "s0"
+     ],
+     "result": {
+      "data": {
+       "base64": "ZnJvbSBhCg=="
+      },
+      "truncated": false
+     }
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000009,
+        "exitCode": -2,
+        "bufferBytes": 7,
+        "truncated": false,
+        "live": false
+       },
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000003,
+        "lastActivity": 1700000000003,
+        "status": "exited",
+        "exitedAt": 1700000000009,
+        "exitCode": -2,
+        "bufferBytes": 7,
+        "truncated": false,
+        "live": false
+       },
+       {
+        "id": "s2",
+        "workspaceId": "ws-b",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "/elsewhere",
+        "title": "bash",
+        "createdAt": 1700000000003,
+        "lastActivity": 1700000000003,
+        "status": "exited",
+        "exitedAt": 1700000000006,
+        "exitCode": 0,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       }
+      ],
+      "size": 3,
+      "liveSize": 0,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000009,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": "ZnJvbSBhCg=="
+       },
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000003,\n  \"lastActivity\": 1700000000003,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000009,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": "ZnJvbSBiCg=="
+       },
+       "ws-b/s2.json": "{\n  \"id\": \"s2\",\n  \"workspaceId\": \"ws-b\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"/elsewhere\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000003,\n  \"lastActivity\": 1700000000003,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000006,\n  \"exitCode\": 0,\n  \"truncated\": false\n}",
+       "ws-b/s2.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "eviction keeps newest tombstones",
+   "options": {
+    "maxClosedSessions": 2
+   },
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s2"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s3"
+    },
+    {
+     "op": [
+      "tick",
+      10
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s1",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      10
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      10
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s3",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000020,
+        "exitCode": 0,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       },
+       {
+        "id": "s2",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": true
+       },
+       {
+        "id": "s3",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000030,
+        "exitCode": 0,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       }
+      ],
+      "size": 3,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000020,\n  \"exitCode\": 0,\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": ""
+       },
+       "ws-a/s2.json": "{\n  \"id\": \"s2\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s2.log": {
+        "base64": ""
+       },
+       "ws-a/s3.json": "{\n  \"id\": \"s3\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000030,\n  \"exitCode\": 0,\n  \"truncated\": false\n}",
+       "ws-a/s3.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "eviction on hydrate",
+   "options": {
+    "maxClosedSessions": 2
+   },
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s2"
+    },
+    {
+     "op": [
+      "tick",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s2",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "destroyAll"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "reopen",
+      {
+       "maxClosedSessions": 1
+      }
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "hydrate",
+      "ws-a"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000003,
+        "exitCode": -2,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       }
+      ],
+      "size": 1,
+      "liveSize": 0,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000003,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "live session wins over hydration",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "destroyAll"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "reopen"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "hydrate",
+      "ws-a"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000000,
+        "exitCode": -2,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       },
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 2,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"exited\",\n  \"exitedAt\": 1700000000000,\n  \"exitCode\": -2,\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": ""
+       },
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "restart carries scrollback and title",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "title",
+      "s0",
+      "build"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "old output\r\n"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1000
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1000
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "restart",
+      "s0",
+      "/fallback"
+     ],
+     "result": {
+      "session": "s1",
+      "cwdFallback": false
+     }
+    },
+    {
+     "op": [
+      "data",
+      "s1",
+      "new"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "flush",
+      "s1"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "build",
+        "createdAt": 1700000002000,
+        "lastActivity": 1700000002000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 75,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"build\",\n  \"createdAt\": 1700000002000,\n  \"lastActivity\": 1700000002000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": "b2xkIG91dHB1dA0KDQobWzJt4pSA4pSAIHJlc3RhcnRlZCAyMDIzLTExLTE0VDIyOjEzOjIyLjAwMFog4pSA4pSAG1swbQ0KbmV3"
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "scrollback",
+      "s1"
+     ],
+     "result": {
+      "data": {
+       "base64": "b2xkIG91dHB1dA0KDQobWzJt4pSA4pSAIHJlc3RhcnRlZCAyMDIzLTExLTE0VDIyOjEzOjIyLjAwMFog4pSA4pSAG1swbQ0KbmV3"
+      },
+      "truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "restart falls back when cwd is gone",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>/gone"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "restart",
+      "s0",
+      "<ROOT>"
+     ],
+     "result": {
+      "session": "s1",
+      "cwdFallback": true
+     }
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 60,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": "DQobWzJt4pSA4pSAIHJlc3RhcnRlZCAyMDIzLTExLTE0VDIyOjEzOjIwLjAwMFog4pSA4pSAG1swbQ0K"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "restart refusals",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "restart",
+      "s0",
+      "<ROOT>"
+     ],
+     "error": "Terminal session is still running: s0",
+     "errorName": "TerminalSessionRunningError"
+    },
+    {
+     "op": [
+      "restart",
+      "nope",
+      "<ROOT>"
+     ],
+     "error": "Terminal session not found: nope",
+     "errorName": "Error"
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s0",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s0.json": "{\n  \"id\": \"s0\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s0.log": {
+        "base64": ""
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "restart re-trims a truncated carry-over",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      {
+       "repeat": "q",
+       "count": 1048556
+      }
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "tail-of-old"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "restart",
+      "s0",
+      "<ROOT>"
+     ],
+     "result": {
+      "session": "s1",
+      "cwdFallback": false
+     }
+    },
+    {
+     "op": [
+      "data",
+      "s1",
+      {
+       "repeat": "n",
+       "count": 40
+      }
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 111,
+        "truncated": true,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": true\n}",
+       "ws-a/s1.log": {
+        "base64": "dGFpbC1vZi1vbGQNChtbMm3ilIDilIAgcmVzdGFydGVkIDIwMjMtMTEtMTRUMjI6MTM6MjAuMDAwWiDilIDilIAbWzBtDQo="
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "scrollback",
+      "s1"
+     ],
+     "result": {
+      "data": {
+       "base64": "dGFpbC1vZi1vbGQNChtbMm3ilIDilIAgcmVzdGFydGVkIDIwMjMtMTEtMTRUMjI6MTM6MjAuMDAwWiDilIDilIAbWzBtDQpubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5u"
+      },
+      "truncated": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "restart of a hydrated tombstone",
+   "options": {},
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "persisted"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "destroyAll"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "reopen"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "hydrate",
+      "ws-a"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "restart",
+      "s0",
+      "<ROOT>"
+     ],
+     "result": {
+      "session": "s1",
+      "cwdFallback": false
+     }
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "running",
+        "exitedAt": null,
+        "exitCode": null,
+        "bufferBytes": 69,
+        "truncated": false,
+        "live": true
+       }
+      ],
+      "size": 1,
+      "liveSize": 1,
+      "files": {
+       "ws-a/s1.json": "{\n  \"id\": \"s1\",\n  \"workspaceId\": \"ws-a\",\n  \"shell\": \"/bin/bash\",\n  \"cwd\": \"<ROOT>\",\n  \"title\": \"bash\",\n  \"createdAt\": 1700000000000,\n  \"lastActivity\": 1700000000000,\n  \"status\": \"running\",\n  \"truncated\": false\n}",
+       "ws-a/s1.log": {
+        "base64": "cGVyc2lzdGVkDQobWzJt4pSA4pSAIHJlc3RhcnRlZCAyMDIzLTExLTE0VDIyOjEzOjIwLjAwMFog4pSA4pSAG1swbQ0K"
+       }
+      }
+     }
+    },
+    {
+     "op": [
+      "scrollback",
+      "s1"
+     ],
+     "result": {
+      "data": {
+       "base64": "cGVyc2lzdGVkDQobWzJt4pSA4pSAIHJlc3RhcnRlZCAyMDIzLTExLTE0VDIyOjEzOjIwLjAwMFog4pSA4pSAG1swbQ0K"
+      },
+      "truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "no persistence",
+   "options": {
+    "noDataDir": true,
+    "maxClosedSessions": 1
+   },
+   "steps": [
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s0"
+    },
+    {
+     "op": [
+      "create",
+      "ws-a",
+      "<ROOT>"
+     ],
+     "result": "s1"
+    },
+    {
+     "op": [
+      "data",
+      "s0",
+      "mem"
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s0",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "tick",
+      1
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "exit",
+      "s1",
+      0
+     ],
+     "result": null
+    },
+    {
+     "op": [
+      "state"
+     ],
+     "result": {
+      "sessions": [
+       {
+        "id": "s1",
+        "workspaceId": "ws-a",
+        "cols": 80,
+        "rows": 24,
+        "shell": "/bin/bash",
+        "cwd": "<ROOT>",
+        "title": "bash",
+        "createdAt": 1700000000000,
+        "lastActivity": 1700000000000,
+        "status": "exited",
+        "exitedAt": 1700000000002,
+        "exitCode": 0,
+        "bufferBytes": 0,
+        "truncated": false,
+        "live": false
+       }
+      ],
+      "size": 1,
+      "liveSize": 0,
+      "files": {}
+     }
+    }
+   ]
+  }
+ ]
+}

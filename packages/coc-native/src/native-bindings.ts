@@ -1247,6 +1247,45 @@ export declare class NativeTaskQueueStateHandle {
   stats(now: number): QueueStateStats
 }
 
+/** The session map. Timestamps (`now`) are the caller's `Date.now()`. */
+export declare class NativeTerminalRegistry {
+  /** `dataDir` enables persistence under `<dataDir>/repos/<id>/terminals`. */
+  constructor(dataDir?: string | undefined | null, maxSessions?: number | undefined | null, maxClosedSessions?: number | undefined | null)
+  get persistenceEnabled(): boolean
+  get size(): number
+  get liveSize(): number
+  sessionIds(): Array<string>
+  /** The error message for one more live session, if the cap is reached. */
+  capacityError(): string | null
+  /** Register a spawned PTY's session, persist it, and return its new id. */
+  create(workspaceId: string, shell: string, cwd: string, cols: number, rows: number, now: number): string
+  /** `false` when the session is gone: schedule no flush. */
+  recordOutput(id: string, data: string, now: number): boolean
+  /**
+   * `false` when the exit was ignored (destroyed, flushed at shutdown, or
+   * already exited).
+   */
+  recordExit(id: string, exitCode: number, now: number): boolean
+  /** `"live"` (activity stamped), `"not-found"` or `"exited"`. */
+  touchLive(id: string, now: number): string
+  setSize(id: string, cols: number, rows: number): void
+  setTitle(id: string, title: string): void
+  session(id: string): NativeTerminalSession | null
+  scrollback(id: string): NativeTerminalScrollback | null
+  /** Ids of a workspace's sessions (hydrating it first), in map order. */
+  sessionIdsByWorkspace(workspaceId: string): Array<string>
+  hydrate(workspaceId: string): void
+  planRestart(id: string, fallbackCwd: string): NativeTerminalRestartPlan
+  finishRestart(oldId: string, newId: string, now: number): boolean
+  destroy(id: string): boolean
+  /**
+   * Flush running sessions as shut down, forget all; returns the ids that
+   * were running.
+   */
+  destroyAll(now: number): Array<string>
+  flush(id: string): void
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -4825,6 +4864,12 @@ export interface NativeHelpSegment {
   escapeFallback: boolean
 }
 
+export interface NativeLoadedTerminalSession {
+  meta: NativeTerminalMeta
+  /** Raw scrollback bytes; empty when the `.log` is missing. */
+  scrollback: Buffer
+}
+
 export interface NativeMaskVerdict {
   /** The mask names at least one path and every path is updatable. */
   accepted: boolean
@@ -5274,6 +5319,56 @@ export interface NativeTaskGroupFilter {
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
+}
+
+/** A session's `.json` record. */
+export interface NativeTerminalMeta {
+  id: string
+  workspaceId: string
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  /** `"running"` or `"exited"`. */
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  truncated: boolean
+}
+
+/**
+ * `kind` is `"ok"` (with `workspaceId`, `cwd`, `cwdFallback`),
+ * `"not-found"` or `"running"`.
+ */
+export interface NativeTerminalRestartPlan {
+  kind: string
+  workspaceId?: string
+  cwd?: string
+  cwdFallback?: boolean
+}
+
+export interface NativeTerminalScrollback {
+  data: string
+  truncated: boolean
+}
+
+/** One session's state, without its scrollback. */
+export interface NativeTerminalSession {
+  id: string
+  workspaceId: string
+  cols: number
+  rows: number
+  shell: string
+  cwd: string
+  title: string
+  createdAt: number
+  lastActivity: number
+  status: string
+  exitedAt?: number
+  exitCode?: number
+  bufferBytes: number
+  truncated: boolean
 }
 
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
@@ -6956,6 +7051,25 @@ export interface TemplateResult {
   /** Set instead of `text` when strict mode hit a variable without a value. */
   missingVariable?: string
 }
+
+/** `<dataDir>/repos/<workspaceId>/terminals`. */
+export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string
+
+/** Every persisted session of a workspace, as `exited`; corrupt entries skipped. */
+export declare function terminalPersistenceLoad(dataDir: string, workspaceId: string): Array<NativeLoadedTerminalSession>
+
+export declare function terminalPersistenceLogPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+export declare function terminalPersistenceMetaPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** Delete both files of a session; missing files are fine. */
+export declare function terminalPersistenceRemove(dataDir: string, workspaceId: string, sessionId: string): void
+
+/** Write a session's metadata and scrollback atomically. Throws on IO errors. */
+export declare function terminalPersistenceSave(dataDir: string, meta: NativeTerminalMeta, scrollback: Buffer): void
+
+/** The dim rule a restarted session's scrollback gets, for `Date` `atMs`. */
+export declare function terminalRestartSeparator(atMs: number): string
 
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
