@@ -149,7 +149,7 @@ export interface CLITaskExecutorOptions {
     runtime?: ExecutorRuntimeCapabilities;
 }
 export interface QueueExecutorBridgeOptions extends CLITaskExecutorOptions {
-    maxConcurrency?: number; sharedConcurrency?: number; exclusiveConcurrency?: number;
+    sharedConcurrency?: number; exclusiveConcurrency?: number;
     isExclusive?: (task: QueuedTask) => boolean; autoStart?: boolean;
     initialDelayMs?: number;
 }
