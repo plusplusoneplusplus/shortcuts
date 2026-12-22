@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 import type { TimelineItem } from '../src/ai/process-interfaces';
-import { deserializeProcess, serializeProcess } from '../src/ai/process-serialization';
 
 const directories: string[] = [];
 
@@ -13,7 +12,7 @@ afterEach(async () => {
 });
 
 describe('provider compaction and goal-check timeline items', () => {
-    it('survive streaming upserts, the final turn, reopening and JSON serialization', async () => {
+    it('survive streaming upserts, the final turn, reopening', async () => {
         const directory = path.resolve('.test-artifacts', `compaction-${randomUUID()}`);
         directories.push(directory);
         await fs.mkdir(directory, { recursive: true });
@@ -40,8 +39,6 @@ describe('provider compaction and goal-check timeline items', () => {
             store = open();
             const process = (await store.getProcess('p'))!;
             expect(process.conversationTurns![1].timeline).toEqual(timeline);
-            const roundTrip = deserializeProcess(JSON.parse(JSON.stringify(serializeProcess(process))));
-            expect(roundTrip.conversationTurns![1].timeline).toEqual(timeline);
         } finally {
             store.close();
         }

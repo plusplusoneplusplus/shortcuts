@@ -1,13 +1,16 @@
 //! Prompt history reads: inline completion, autocomplete context and the
 //! recent prompts behind up/down-arrow navigation.
 //!
-//! Callers pass a ready `LIKE` pattern (escaped with `\`) and lengths measured
-//! the way they slice the result, so text handling stays with the caller.
+//! [`best_completion`] and [`autocomplete_context`] take the prefix as typed
+//! (ported from forge's `SqliteProcessStore`); the row reads under them take a
+//! ready `LIKE` pattern (escaped with `\`).
 
 use std::collections::HashSet;
 
 use super::sql::{positional, text, text_column};
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
+use crate::transcripts::json::write_js_string;
+use crate::transcripts::turns::is_js_space;
 
 /// The best historical prompt that extends a typed prefix.
 #[derive(Clone, Debug, PartialEq)]
@@ -218,4 +221,211 @@ pub fn recent_user_prompts(
         }
     }
     Ok(prompts)
+}
+
+/// `prefix.replace(/^\s+/, '')`: the typed prefix as history is matched against it.
+pub fn trim_prefix(prefix: &str) -> &str {
+    prefix.trim_start_matches(is_js_space)
+}
+
+/// The prefix as a `LIKE` pattern: `\`, `%` and `_` escaped with `\`, then `%`.
+pub fn like_prefix_pattern(prefix: &str) -> String {
+    let mut pattern = String::with_capacity(prefix.len() + 1);
+    for c in prefix.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    pattern
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// The single best inline completion for a typed prefix: the suffix to
+/// append, from the most frequent matching prompt or user turn (then the
+/// most recent, then the shortest). `None` for a prefix shorter than
+/// `min_prefix_len` or longer than 500 UTF-16 units once leading whitespace
+/// is trimmed, or when nothing extends it.
+pub fn best_completion(
+    database: &Database,
+    raw_prefix: &str,
+    min_prefix_len: f64,
+) -> Result<Option<PromptCompletion>> {
+    let trimmed = trim_prefix(raw_prefix);
+    let length = utf16_len(trimmed);
+    if (length as f64) < min_prefix_len || length > 500 {
+        return Ok(None);
+    }
+    let Some(row) = best_prompt_completion(database, &like_prefix_pattern(trimmed), length as i64)?
+    else {
+        return Ok(None);
+    };
+    // LIKE folds ASCII case only, so the history's first `length` units are
+    // the typed prefix in some case; the suffix is the history's own text.
+    let units: Vec<u16> = row.text.encode_utf16().collect();
+    let completion = String::from_utf16_lossy(units.get(length..).unwrap_or_default());
+    if completion.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(PromptCompletion { text: completion, source: row.source }))
+}
+
+/// One prompt history entry for autocomplete.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AutocompleteItem {
+    pub text: String,
+    /// `initial` or `follow-up`.
+    pub source: String,
+    pub workspace_id: Option<String>,
+    pub process_id: Option<String>,
+    pub timestamp: String,
+    /// The text starts with the trimmed prefix, ignoring case.
+    pub prefix_match: bool,
+}
+
+/// Prompt history around a typed prefix.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AutocompleteContext {
+    pub exact_prefix_matches: Vec<AutocompleteItem>,
+    pub recent_workspace_prompts: Vec<AutocompleteItem>,
+    pub recent_process_turns: Vec<AutocompleteItem>,
+    /// `<items>:<latest timestamp>:<prefix matches>`; changes whenever the lists do.
+    pub history_fingerprint: String,
+}
+
+impl AutocompleteContext {
+    /// forge's `PromptAutocompleteContext` JSON, keys in its order.
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{");
+        for (index, (key, items)) in [
+            ("exactPrefixMatches", &self.exact_prefix_matches),
+            ("recentWorkspacePrompts", &self.recent_workspace_prompts),
+            ("recentProcessTurns", &self.recent_process_turns),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!("\"{key}\":["));
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"text\":");
+                write_js_string(&mut out, &item.text);
+                out.push_str(",\"source\":");
+                write_js_string(&mut out, &item.source);
+                for (key, value) in
+                    [("workspaceId", &item.workspace_id), ("processId", &item.process_id)]
+                {
+                    if let Some(value) = value {
+                        out.push_str(&format!(",\"{key}\":"));
+                        write_js_string(&mut out, value);
+                    }
+                }
+                out.push_str(",\"timestamp\":");
+                write_js_string(&mut out, &item.timestamp);
+                out.push_str(&format!(",\"prefixMatch\":{}}}", item.prefix_match));
+            }
+            out.push(']');
+        }
+        out.push_str(",\"historyFingerprint\":");
+        write_js_string(&mut out, &self.history_fingerprint);
+        out.push('}');
+        out
+    }
+}
+
+/// Options of [`autocomplete_context`].
+#[derive(Clone, Debug, Default)]
+pub struct AutocompleteOptions {
+    pub workspace_id: Option<String>,
+    pub process_id: Option<String>,
+    /// Clamped to 1..=50; 12 when absent.
+    pub limit: Option<f64>,
+    pub include_global_history: bool,
+}
+
+fn row_text(row: &Row, column: &str) -> String {
+    text_column(row, column).unwrap_or_default().to_owned()
+}
+
+fn autocomplete_items(rows: &[Row], lower_prefix: &str) -> Vec<AutocompleteItem> {
+    rows.iter()
+        .map(|row| {
+            let text = row_text(row, "text");
+            let prefix_match =
+                !lower_prefix.is_empty() && text.to_lowercase().starts_with(lower_prefix);
+            AutocompleteItem {
+                source: row_text(row, "source"),
+                workspace_id: Some(row_text(row, "workspaceId")).filter(|id| !id.is_empty()),
+                process_id: Some(row_text(row, "processId")).filter(|id| !id.is_empty()),
+                timestamp: row_text(row, "timestamp"),
+                prefix_match,
+                text,
+            }
+        })
+        .collect()
+}
+
+/// Prefix matches, the workspace's recent prompts and the process's recent
+/// user turns for a typed prefix. Without a workspace or global history
+/// there is no scope, and every list is empty.
+pub fn autocomplete_context(
+    database: &Database,
+    raw_prefix: &str,
+    options: &AutocompleteOptions,
+) -> Result<AutocompleteContext> {
+    let trimmed = trim_prefix(raw_prefix);
+    // `Math.max(1, Math.min(limit, 50))`; NaN stays NaN and binds as 0.
+    let limit = options.limit.unwrap_or(12.0);
+    let limit = if limit.is_nan() { 0 } else { limit.clamp(1.0, 50.0) as i64 };
+    let scoped = options.include_global_history
+        || options.workspace_id.as_deref().is_some_and(|id| !id.is_empty());
+    if !scoped {
+        return Ok(AutocompleteContext {
+            history_fingerprint: "0::0".into(),
+            ..Default::default()
+        });
+    }
+    let rows = prompt_autocomplete_rows(
+        database,
+        &AutocompleteQuery {
+            like_pattern: like_prefix_pattern(trimmed),
+            workspace_id: options.workspace_id.clone(),
+            process_id: options.process_id.clone(),
+            limit,
+            include_global_history: options.include_global_history,
+        },
+    )?;
+    let lower_prefix = trimmed.to_lowercase();
+    let exact_prefix_matches = autocomplete_items(&rows.exact_prefix_matches, &lower_prefix);
+    let recent_workspace_prompts =
+        autocomplete_items(&rows.recent_workspace_prompts, &lower_prefix);
+    let recent_process_turns = autocomplete_items(&rows.recent_process_turns, &lower_prefix);
+    let all = || {
+        exact_prefix_matches.iter().chain(&recent_workspace_prompts).chain(&recent_process_turns)
+    };
+    // `>` on strings compares UTF-16 code units.
+    let latest = all().map(|item| item.timestamp.as_str()).fold("", |max, timestamp| {
+        if timestamp.encode_utf16().gt(max.encode_utf16()) {
+            timestamp
+        } else {
+            max
+        }
+    });
+    let history_fingerprint =
+        format!("{}:{}:{}", all().count(), latest, all().filter(|item| item.prefix_match).count());
+    Ok(AutocompleteContext {
+        exact_prefix_matches,
+        recent_workspace_prompts,
+        recent_process_turns,
+        history_fingerprint,
+    })
 }

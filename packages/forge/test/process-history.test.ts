@@ -209,11 +209,11 @@ describe('SQLite history isolation', () => {
         vi.spyOn(store, 'getProcess').mockRejectedValue(new Error('full hydration'));
         vi.spyOn(store, 'getConversationTurns').mockRejectedValue(new Error('native full hydration'));
         const native = (store as unknown as { native: NativeProcessStore }).native;
-        vi.spyOn(native, 'getProcess').mockImplementation(() => { throw new Error('full record'); });
-        vi.spyOn(native, 'getProcessAsync').mockRejectedValue(new Error('full record'));
-        vi.spyOn(native, 'getTurnRows').mockImplementation(() => { throw new Error('full turns'); });
+        vi.spyOn(native, 'getDomainProcess').mockRejectedValue(new Error('full record'));
+        vi.spyOn(native, 'getDomainTurns').mockImplementation(() => { throw new Error('full turns'); });
+        vi.spyOn(native, 'getDomainConversationTurns').mockRejectedValue(new Error('full turns'));
         // Read on a native worker, off the Node thread.
-        const history = vi.spyOn(native, 'getProcessHistoryAsync');
+        const history = vi.spyOn(native, 'getDomainHistory');
         expect((await store.getProcessHistory('history'))!.page.turns).toHaveLength(30);
         expect(history).toHaveBeenCalledWith('history', undefined, 30, undefined, undefined);
         expect((await history.mock.results[0]!.value)!.turns).toHaveLength(30);

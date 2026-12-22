@@ -396,8 +396,7 @@ app.whenReady().then(async () => {
     assert(lastBrowserResult.interactiveElements.some(element => element.name === 'After large name')
         && lastBrowserResult.interactiveElements.length >= 62
         && lastBrowserResult.interactiveElements.every(element => element.name.length <= 160), 'Snapshot lost interactive baselines or sent unbounded names');
-    // A key press needs the page focused, as a click on it does.
-    await largeCall({ action: 'click', ref: lastBrowserResult.interactiveElements.find(element => element.name === 'After large name').ref });
+    // Nothing has focused this page yet: a key press must not need an earlier click.
     const quietDelta = await largeCall({ action: 'press', key: 'Escape' });
     assert(quietDelta.split('\n').length === 2 && quietDelta.split('\n')[1].startsWith('[frame '), `Paged snapshot lost the delta baseline: ${quietDelta.slice(0, 500)}`);
     const largeEval = await largeCall({ action: 'eval', js: "'x'.repeat(1100000)" });

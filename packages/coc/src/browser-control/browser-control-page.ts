@@ -423,20 +423,23 @@ export class BrowserControlPage {
 
     async press(shortcut: string, frame?: string): Promise<void> {
         this.inputRevision = this.frames?.revision;
-        if (this.frames) {
-            const expression = frame ? `(() => {
+        const target = this.frameFor(undefined, frame);
+        // The engine focuses the page itself as a key arrives, so a page in an unfocused window still takes it.
+        // A named frame only gets keys while it holds focus, or they would land in another frame.
+        if (this.frames && frame) {
+            const child = !!this.frames.resolve(target).parent;
+            const focused = await this.frames.evaluate<boolean>(`(() => {
                 let active = document.activeElement;
                 let depth = 0;
                 while (active?.shadowRoot?.activeElement) {
                     if (++depth > 256) throw new Error('Browser focus depth limit exceeded');
                     active = active.shadowRoot.activeElement;
                 }
-                return document.hasFocus() && !!active && !active.matches('iframe,frame');
-            })()` : 'document.hasFocus()';
-            const focused = await this.frames.evaluate<boolean>(expression, this.frameFor(undefined, frame));
+                return ${child ? 'document.hasFocus() && !!active && ' : ''}!active?.matches('iframe,frame');
+            })()`, target);
             if (!focused) throw new Error('Browser frame focus unavailable');
-            if (frame && !await this.visibleFrame(frame)) throw new Error('Browser frame focus unavailable: frame is not visible');
-        } else this.frameFor(undefined, frame);
+            if (!await this.visibleFrame(frame)) throw new Error('Browser frame focus unavailable: frame is not visible');
+        }
         void this.cursor({ op: 'key', key: shortcut });
         return this.pressKey(shortcut);
     }

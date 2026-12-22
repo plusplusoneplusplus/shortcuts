@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
@@ -354,7 +356,7 @@ test('both serve loops refresh the addon before building the packages', () => {
 });
 
 const serveLoopScript = readFileSync(new URL('./coc-serve-loop.sh', import.meta.url), 'utf8');
-const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('build_coc() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
+const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('native_stage_dir() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
 const haveBash = spawnSync('bash', ['--version']).status === 0;
 
 // Exercise only the build function. npm is a shell stub: no installs, links,
@@ -402,6 +404,41 @@ build_coc
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+});
+
+// --prebuild is the build-while-serving half: it must run only ensure:native and
+// exit with its status, so a failed Rust build leaves the old server untouched.
+for (const [label, npmStatus] of [['succeeds', 0], ['fails', 31]]) {
+    test(`--prebuild runs only ensure:native and ${label}`, { skip: !haveBash }, () => {
+        const dir = mkdtempSync(join(tmpdir(), 'prebuild-'));
+        try {
+            mkdirSync(join(dir, 'packages', 'coc'), { recursive: true });
+            mkdirSync(join(dir, 'bin'));
+            writeFileSync(join(dir, 'bin', 'npm'), `#!/usr/bin/env bash\necho "npm $*" >> "${dir}/calls"\nexit ${npmStatus}\n`, { mode: 0o755 });
+            const scriptPath = fileURLToPath(new URL('./coc-serve-loop.sh', import.meta.url));
+            const result = spawnSync('bash', [scriptPath, '--prebuild'], {
+                cwd: dir,
+                encoding: 'utf8',
+                env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
+            });
+            assert.equal(result.status, npmStatus === 0 ? 0 : 1, result.stdout + result.stderr);
+            assert.equal(readFileSync(join(dir, 'calls'), 'utf8'), 'npm run ensure:native\n');
+            assert.ok(!result.stdout.includes('Starting coc serve'), result.stdout);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+}
+
+test('the loop builds the addon before stopping the server it was asked to update', () => {
+    const loop = serveLoopScript.slice(serveLoopScript.indexOf('Update requested'));
+    const prebuild = loop.indexOf('prebuild_native');
+    const stop = loop.indexOf('kill -TERM "$SERVER_PID"');
+    assert.ok(prebuild !== -1 && stop !== -1 && prebuild < stop, 'prebuild must run before the server is stopped');
+    assert.ok(!loop.slice(0, stop).includes('publish_native_stage'), 'staged binaries must not be published while the server runs');
+    assert.ok(!loop.slice(0, stop).includes('npm run coc:link'), 'dist must not be rebuilt under the running server');
+    const template = readFileSync(new URL('./coc.service.template', import.meta.url), 'utf8');
+    assert.ok(template.includes('ExecReload=/bin/kill -USR1 $MAINPID'));
 });
 
 test('the Windows service installer builds the addon before registering a build-skipping task', () => {
