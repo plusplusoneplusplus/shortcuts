@@ -48,6 +48,13 @@ fn scrub(text: &str, root: &str) -> String {
         .replace(&goal, GOAL)
         .replace(&esc(root), "<root>")
         .replace(root, "<root>");
+    // The golden was recorded on POSIX: Windows spells the same paths with
+    // backslashes, and prompts spell the root with forward slashes.
+    let out = if cfg!(windows) {
+        out.replace(&root.replace('\\', "/"), "<root>").replace("\\\\", "/").replace('\\', "/")
+    } else {
+        out
+    };
     mask_uuids(&out)
 }
 
@@ -125,6 +132,13 @@ fn check_error(name: &str, error: &GrillingError, expected: &Value, root: &str) 
         }
         GrillingError::Store(store) => {
             assert_eq!(expected["name"], "Error", "{name}");
+            if cfg!(windows)
+                && expected["code"] == "EISDIR"
+                && matches!(&store.kind, StoreErrorKind::Fs(code) if code == "EPERM")
+            {
+                // Windows reports renaming onto a directory as EPERM (so did Node's fs).
+                return;
+            }
             assert_eq!(
                 json!(scrub(&store.message, root)),
                 json!(mask_uuids(expected["message"].as_str().unwrap())),

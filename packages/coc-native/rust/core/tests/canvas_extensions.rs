@@ -149,9 +149,11 @@ impl Root {
         .unwrap();
         match value {
             Json::Str(text) => {
-                let replaced = text.replace(&self.path, "<root>");
+                let replaced =
+                    text.replace(&json_escape(&self.path), "<root>").replace(&self.path, "<root>");
                 let replaced = if cfg!(windows) && replaced.contains("<root>") {
-                    replaced.replace('\\', "/")
+                    // Escaped (JSON file text) and plain Windows separators.
+                    replaced.replace("\\\\", "/").replace('\\', "/")
                 } else {
                     replaced
                 };
