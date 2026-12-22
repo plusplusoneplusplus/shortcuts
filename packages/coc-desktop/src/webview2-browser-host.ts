@@ -14,6 +14,7 @@ import { isClickOnceRequest, type BrowserApplicationRequest } from './browser-cl
 import { captureWebView2Annotation } from './webview2-annotation-capture';
 import type { BrowserDownloadStore } from './browser-downloads';
 import { WebView2Downloads, validWebView2DownloadId, supportedWebView2Download } from './webview2-downloads';
+import { tr } from './i18n';
 
 const execFileAsync = promisify(execFile);
 
@@ -89,7 +90,7 @@ export class WebView2BrowserHost implements BrowserEngineHost {
 
     async availability(): Promise<BrowserAvailability> {
         if (process.platform !== 'win32' || process.arch !== 'x64') {
-            return { engine: this.engine, available: false, reason: 'unsupported-platform', message: 'WebView2 is available only on Windows x64. Use Electron on this platform.' };
+            return { engine: this.engine, available: false, reason: 'unsupported-platform', message: tr('browser.webview2Platform') };
         }
         try {
             const { stdout } = await execFileAsync(this.binary(), ['--check'], { timeout: 10_000, windowsHide: true });
@@ -97,9 +98,9 @@ export class WebView2BrowserHost implements BrowserEngineHost {
             if (result?.available === true) { return { engine: this.engine, available: true }; }
             if (result?.reason === 'missing-runtime') { return {
                 engine: this.engine, available: false, reason: 'missing-runtime',
-                message: 'Install the Microsoft Edge WebView2 Runtime, then retry. CoC does not install it automatically.',
+                message: tr('browser.webview2Install'),
             }; }
-            return { engine: this.engine, available: false, reason: 'native-unavailable', message: 'WebView2 capability check failed. Reinstall CoC.' };
+            return { engine: this.engine, available: false, reason: 'native-unavailable', message: tr('browser.webview2CheckFailed') };
         } catch (error) {
             return { engine: this.engine, available: false, reason: 'native-unavailable', message: error instanceof Error ? error.message : String(error) };
         }
@@ -424,7 +425,7 @@ export class WebView2BrowserHost implements BrowserEngineHost {
         }
         if (message.event === 'download-error') {
             entry.sink.download({ viewId: entry.request.viewId, url: 'Local or private source', ok: false,
-                error: 'The native download could not be managed safely.' });
+                error: tr('browser.nativeDownloadUnsafe') });
             return;
         }
         if (message.event === 'navigation-gate') {

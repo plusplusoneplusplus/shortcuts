@@ -516,8 +516,8 @@ export function ImplementPlanLaunchDialog({
                             {targets.map(t => {
                                 const isCurrent = t.workspaceId === workspaceId;
                                 const label = t.isRemote
-                                    ? `${t.label} · ${t.serverLabel ?? 'remote'}`
-                                    : `${t.label}${isCurrent ? ' (current)' : ''}`;
+                                    ? `${t.label} · ${t.serverLabel ?? tr('chat.remoteLower')}`
+                                    : isCurrent ? tr('chat.nameCurrent', { name: t.label }) : t.label;
                                 return <option key={t.workspaceId} value={t.workspaceId}>{label}</option>;
                             })}
                         </select>

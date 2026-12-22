@@ -21,6 +21,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { tr } from './i18n';
 
 /** One agent CLI the desktop app expects to find on the user's PATH. */
 export interface AgentCli {
@@ -154,18 +155,12 @@ export function formatPreflightGuidance(missing: readonly AgentCliStatus[]): Pre
     }
     const names = missing.map((m) => m.cli.label).join(', ');
     const lines = missing.map(
-        (m) => `• ${m.cli.label} — install with: ${m.cli.installHint}\n  Docs: ${m.cli.docsUrl}`,
+        (m) => tr('preflight.item', { name: m.cli.label, command: m.cli.installHint, url: m.cli.docsUrl }),
     );
     return {
-        title: 'Agent CLIs not found',
-        summary:
-            missing.length === 1
-                ? `${names} was not found on your PATH.`
-                : `${missing.length} agent CLIs were not found on your PATH: ${names}.`,
-        detail:
-            'CoC drives these CLIs to run agent sessions. The app works without them, ' +
-            'but the corresponding providers will be unavailable until you install them:\n\n' +
-            lines.join('\n\n'),
+        title: tr('preflight.title'),
+        summary: tr('preflight.summary', { count: missing.length, names }),
+        detail: [tr('preflight.detail'), ...lines].join('\n\n'),
     };
 }
 

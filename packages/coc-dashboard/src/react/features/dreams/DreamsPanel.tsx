@@ -98,7 +98,7 @@ function formatConfidence(confidence: number): string {
 }
 
 function formatDate(iso: string | undefined): string {
-    if (!iso) return 'unknown';
+    if (!iso) return tr('dreams.unknownLower');
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return iso;
     return date.toLocaleString();

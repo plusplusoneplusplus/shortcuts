@@ -18,6 +18,7 @@
  */
 
 import { isSameOriginPdfChildUrl } from './pdf-child-window';
+import { tr } from './i18n';
 
 /** IPC channel: chrome bar / page → main, `{ action }` navigation command. */
 export const POPOUT_NAV_CHANNEL = 'coc-desktop:popout-nav';
@@ -297,8 +298,8 @@ export function buildChromeBarPageScript(): string {
     backBtn.disabled = !state.canGoBack;
     forwardBtn.disabled = !state.canGoForward;
     reloadBtn.textContent = loading ? '\\u2715' : '\\u21bb';
-    reloadBtn.title = loading ? 'Stop loading' : 'Reload (Ctrl+R)';
-    reloadBtn.setAttribute('aria-label', loading ? 'Stop loading' : 'Reload');
+    reloadBtn.title = loading ? ${JSON.stringify(tr('popout.stopLoading'))} : ${JSON.stringify(tr('popout.reloadKey'))};
+    reloadBtn.setAttribute('aria-label', loading ? ${JSON.stringify(tr('popout.stopLoading'))} : ${JSON.stringify(tr('popout.reload'))});
     if (!editing) { revert(); }
   });
 
@@ -380,14 +381,14 @@ export function buildChromeBarHtml(options: { macInset?: boolean } = {}): string
 </style>
 </head>
 <body>
-  <button id="popout-back" type="button" title="Back (Alt+Left)" aria-label="Back">&#8592;</button>
-  <button id="popout-forward" type="button" title="Forward (Alt+Right)" aria-label="Forward">&#8594;</button>
-  <button id="popout-reload" type="button" title="Reload (Ctrl+R)" aria-label="Reload">&#8635;</button>
-  <input id="popout-url" type="text" spellcheck="false" placeholder="Address"
-         aria-label="Address" autocomplete="off">
-  <button id="popout-copy" type="button" title="Copy URL" aria-label="Copy URL">&#128203;</button>
-  <button id="popout-external" type="button" title="Open in system browser"
-          aria-label="Open in system browser">&#8599;</button>
+  <button id="popout-back" type="button" title="${tr('popout.backKey')}" aria-label="${tr('popout.back')}">&#8592;</button>
+  <button id="popout-forward" type="button" title="${tr('popout.forwardKey')}" aria-label="${tr('popout.forward')}">&#8594;</button>
+  <button id="popout-reload" type="button" title="${tr('popout.reloadKey')}" aria-label="${tr('popout.reload')}">&#8635;</button>
+  <input id="popout-url" type="text" spellcheck="false" placeholder="${tr('popout.address')}"
+         aria-label="${tr('popout.address')}" autocomplete="off">
+  <button id="popout-copy" type="button" title="${tr('popout.copyUrl')}" aria-label="${tr('popout.copyUrl')}">&#128203;</button>
+  <button id="popout-external" type="button" title="${tr('popout.openInSystemBrowser')}"
+          aria-label="${tr('popout.openInSystemBrowser')}">&#8599;</button>
   <script>${buildChromeBarPageScript()}</script>
 </body>
 </html>`;

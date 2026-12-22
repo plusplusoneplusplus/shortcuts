@@ -66,10 +66,10 @@ export function splitPath(path: string): { dir: string; base: string } {
 
 /** Human label for a banner status badge. */
 export const BANNER_STATUS_LABELS: Record<FileBannerStatus, string> = {
-    modified: 'modified',
-    new: 'new file',
-    deleted: 'deleted',
-    renamed: 'renamed',
+    modified: tr('git.bannerModified'),
+    new: tr('git.bannerNew'),
+    deleted: tr('git.bannerDeleted'),
+    renamed: tr('git.bannerRenamed'),
 };
 
 /** Badge color classes per status (light + dark). */

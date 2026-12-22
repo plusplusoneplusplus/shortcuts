@@ -25,7 +25,7 @@ function formatInterval(ms: number): string {
 }
 
 function formatRelativeTime(isoDate: string | null): string {
-    if (!isoDate) return 'never';
+    if (!isoDate) return tr('chat.neverLower');
     const diff = Date.now() - new Date(isoDate).getTime();
     if (diff < 60_000) return tr('chat.justNow');
     if (diff < 3_600_000) return tr('chat.diffMAgo', { diff: Math.round(diff / 60_000) });

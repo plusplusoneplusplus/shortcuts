@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { tr } from './i18n';
 
 export const DOWNLOADS_QUERY_CHANNEL = 'coc-desktop:browser-downloads-query';
 export const DOWNLOADS_ACTION_CHANNEL = 'coc-desktop:browser-downloads-action';
@@ -105,7 +106,7 @@ export class BrowserDownloadStore {
                 });
             }
         } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {this.error = 'Could not read download history.'; }
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {this.error = tr('browser.downloadHistoryReadFailed'); }
         }
     }
 
@@ -155,28 +156,28 @@ export class BrowserDownloadStore {
             record.fileAvailable = record.state === 'completed' && !!record.filePath && sameFile(record.identity, await currentIdentity(record.filePath));
         }));
         return { ok: true as const, entries: entries.filter(record => this.records.get(record.id) === record).map(publicRecord), storageError: this.error,
-            engines: { electron: { managed: true, message: 'Downloads use a native Save dialog.' },
-                webview2: { managed: true, message: 'WebView2 downloads use a native Save dialog.' },
-                wkwebview: { managed: true, message: 'WebKit downloads use a native Save dialog. They can be cancelled but not paused.' } } };
+            engines: { electron: { managed: true, message: tr('browser.electronDownloads') },
+                webview2: { managed: true, message: tr('browser.webview2Downloads') },
+                wkwebview: { managed: true, message: tr('browser.webkitDownloads') } } };
     }
 
     async action(id: unknown, action: unknown, files: { open(file: string): Promise<string>; show(file: string): void }, current = () => true) {
-        if (this.closing) { throw new Error('Downloads are shutting down.'); }
+        if (this.closing) { throw new Error(tr('browser.downloadsShuttingDown')); }
         if (typeof action !== 'string' || !['pause', 'resume', 'cancel', 'open', 'show', 'remove', 'clear'].includes(action)) { throw new TypeError('Invalid download action.'); }
         if (action === 'clear') {
             if (id !== null) { throw new TypeError('Invalid download ID.'); }
             for (const [key, record] of this.records) {if (!record.active) {this.records.delete(key); }}
             this.schedule(true); await this.pending;
-            if (this.error) { throw new Error('Could not save download history.'); }
+            if (this.error) { throw new Error(tr('browser.downloadHistorySaveFailed')); }
             return;
         }
         if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) { throw new TypeError('Invalid download ID.'); }
         const record = this.records.get(id);
-        if (!record) { throw new TypeError('Download no longer exists.'); }
+        if (!record) { throw new TypeError(tr('browser.downloadGone')); }
         const handle = this.live.get(id);
         if (action === 'remove' && !record.active) {
             this.records.delete(id); this.schedule(true); await this.pending;
-            if (this.error) { throw new Error('Could not save download history.'); }
+            if (this.error) { throw new Error(tr('browser.downloadHistorySaveFailed')); }
             return;
         }
         if (action === 'cancel' && handle) { await handle.cancel(); return; }
@@ -184,14 +185,14 @@ export class BrowserDownloadStore {
         if (action === 'resume' && handle && record.canResume) { await handle.resume(); return; }
         if ((action === 'open' || action === 'show') && record.state === 'completed' && record.filePath) {
             const observed = await currentIdentity(record.filePath);
-            if (!current() || this.closing || this.records.get(id) !== record || !sameFile(record.identity, observed)) { throw new Error('Downloaded file is missing or has changed.'); }
+            if (!current() || this.closing || this.records.get(id) !== record || !sameFile(record.identity, observed)) { throw new Error(tr('browser.fileMissing')); }
             if (action === 'open') {
                 const result = await files.open(record.filePath);
-                if (result) { throw new Error('Could not open downloaded file.'); }
+                if (result) { throw new Error(tr('browser.couldNotOpenFile')); }
             } else {files.show(record.filePath); }
             return;
         }
-        throw new Error('This action is unavailable for this download.');
+        throw new Error(tr('browser.downloadActionUnavailable'));
     }
 
     private schedule(immediate: boolean): void {
@@ -213,7 +214,7 @@ export class BrowserDownloadStore {
                 await fs.promises.rename(temp, this.filename);
                 this.error = null;
             } catch {
-                this.error = 'Could not save download history. Changes may be lost on restart.';
+                this.error = tr('browser.downloadHistorySaveFailedRestart');
                 await fs.promises.unlink(temp).catch(() => {});
             }
             this.changed();

@@ -35,9 +35,9 @@ const DOT_BG: Record<DotColor, string> = {
 };
 
 function nextRunLabel(schedule: Schedule): string {
-    if (schedule.isRunning) return 'running';
-    if (schedule.status === 'paused') return 'paused';
-    if (schedule.status === 'failed' || schedule.status === 'stopped') return 'failed';
+    if (schedule.isRunning) return tr('schedules.runningLower');
+    if (schedule.status === 'paused') return tr('schedules.pausedLower');
+    if (schedule.status === 'failed' || schedule.status === 'stopped') return tr('schedules.failedLower');
     if (schedule.status === 'active' && schedule.nextRun) return formatRelativeTime(schedule.nextRun);
     return '';
 }

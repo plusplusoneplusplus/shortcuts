@@ -44,7 +44,7 @@ export function ProviderActivitySection({ activity, error, onRefresh }: Provider
                     {activity.map(item => {
                         const providerLabel = PROVIDER_LABELS[item.provider] ?? item.provider;
                         const trigger = item.trigger === 'idle' ? tr('dreams.idle') : item.trigger === 'manual' ? tr('dreams.manual') : 'Dreams';
-                        const status = item.status ? item.status.replace(/-/g, ' ') : 'unknown';
+                        const status = item.status ? item.status.replace(/-/g, ' ') : tr('dreams.unknownLower');
                         return (
                             <div className="aip-auto-rule" key={item.id} data-testid={`provider-dream-activity-${item.id}`}>
                                 <div className="aip-auto-rule-main">

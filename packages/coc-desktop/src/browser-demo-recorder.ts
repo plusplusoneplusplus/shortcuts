@@ -4,6 +4,7 @@ import type { BrowserDemoAction } from './browser-demo-capture';
 import { BrowserDemoSession, type BrowserDemoGapReason, type BrowserDemoOwner, type BrowserDemoSnapshot, type BrowserDemoStatus } from './browser-demo-session';
 import { BrowserDemoTabCapture, BrowserDemoUnavailableError, type BrowserDemoTabSink } from './browser-demo-tab-capture';
 import { isValidBrowserSessionKey, isValidBrowserViewId } from './browser-view-policy';
+import { tr } from './i18n';
 
 export const BROWSER_DEMO_STATE_CHANNEL = 'coc-desktop:browser-demo-state';
 export const BROWSER_DEMO_COMMAND_CHANNEL = 'coc-desktop:browser-demo-command';
@@ -97,10 +98,10 @@ export class BrowserDemoRecorders {
     async start(ownerId: number, owner: unknown, viewId: unknown): Promise<BrowserDemoState> {
         if (!validBrowserDemoOwner(owner) || !isValidBrowserViewId(viewId)) throw new BrowserDemoError('invalid', 'Invalid browser demo owner or tab.');
         if ([...this.demos.values()].some(demo => demo.ownerId === ownerId && sameOwner(demo.session.owner, owner))) {
-            throw new BrowserDemoError('busy', 'A demo is already being recorded or reviewed for this chat.');
+            throw new BrowserDemoError('busy', tr('demo.alreadyRecording'));
         }
-        if (this.member(ownerId, viewId)) throw new BrowserDemoError('busy', 'This tab is already part of a demo recording.');
-        if (this.demos.size >= BROWSER_DEMO_MAX_DRAFTS) throw new BrowserDemoError('limit', 'Too many unsent browser demos. Send or discard one first.');
+        if (this.member(ownerId, viewId)) throw new BrowserDemoError('busy', tr('demo.tabInDemo'));
+        if (this.demos.size >= BROWSER_DEMO_MAX_DRAFTS) throw new BrowserDemoError('limit', tr('demo.tooMany'));
         const source = this.source(ownerId, viewId, owner);
         const demo: Demo = { ownerId, session: new BrowserDemoSession(randomUUID(), { ...owner }, this.options.now), captures: new Map(), draining: new Map(), closing: new Map(), pending: new Map() };
         demo.session.addTab(viewId, source.view.snapshot());
@@ -109,7 +110,7 @@ export class BrowserDemoRecorders {
         try {
             await this.capture(demo, viewId, source, true);
             if (this.demos.get(demo.session.id) !== demo || this.options.lookup(ownerId, viewId)?.view !== source.view) {
-                throw new BrowserDemoError('not-found', 'The browser tab closed while the demo was starting.');
+                throw new BrowserDemoError('not-found', tr('demo.tabClosed'));
             }
             return this.emit(demo);
         } catch (error) {
@@ -120,7 +121,7 @@ export class BrowserDemoRecorders {
 
     pause(ownerId: number, id: unknown, reason: BrowserDemoPauseReason = 'user'): BrowserDemoState {
         const demo = this.demo(ownerId, id);
-        if (demo.stopping) throw new BrowserDemoError('busy', 'The demo is finishing its capture.');
+        if (demo.stopping) throw new BrowserDemoError('busy', tr('demo.finishing'));
         if (demo.session.state === 'recording') {
             demo.session.pause();
             demo.pauseReason = reason;
@@ -132,7 +133,7 @@ export class BrowserDemoRecorders {
     /** Continue a paused recording, or reopen a stopped draft so new steps append after reviewed ones. */
     async resume(ownerId: number, id: unknown): Promise<BrowserDemoState> {
         const demo = this.demo(ownerId, id);
-        if (demo.stopping) throw new BrowserDemoError('busy', 'The demo is finishing its capture.');
+        if (demo.stopping) throw new BrowserDemoError('busy', tr('demo.finishing'));
         const reopened = demo.session.state === 'stopped';
         if (reopened) {
             const busy = this.options.busy?.(demo.session.owner);
@@ -150,7 +151,7 @@ export class BrowserDemoRecorders {
                 else demo.session.closeTab(viewId);
             }
         } else for (const capture of demo.captures.values()) capture.setEnabled(true);
-        if (this.demos.get(demo.session.id) !== demo) throw new BrowserDemoError('not-found', 'The demo ended while resuming capture.');
+        if (this.demos.get(demo.session.id) !== demo) throw new BrowserDemoError('not-found', tr('demo.endedResuming'));
         if (this.demos.get(demo.session.id) === demo && !demo.session.viewIds().length) return this.stop(ownerId, id).then(() => this.state(demo));
         return this.emit(demo);
     }
@@ -158,7 +159,7 @@ export class BrowserDemoRecorders {
     /** Stop capturing; the draft stays in memory for review until it is sent or discarded. */
     async stop(ownerId: number, id: unknown): Promise<BrowserDemoSnapshot> {
         const demo = this.demo(ownerId, id);
-        if (demo.stopping) throw new BrowserDemoError('busy', 'The demo is finishing its capture.');
+        if (demo.stopping) throw new BrowserDemoError('busy', tr('demo.finishing'));
         demo.stopping = true;
         this.clearPending(demo, true);
         try {
@@ -192,14 +193,14 @@ export class BrowserDemoRecorders {
     /** Explicitly add another tab of the same owner to an active recording. */
     async addTab(ownerId: number, id: unknown, viewId: unknown): Promise<BrowserDemoState> {
         const demo = this.demo(ownerId, id);
-        if (demo.stopping) throw new BrowserDemoError('busy', 'The demo is finishing its capture.');
+        if (demo.stopping) throw new BrowserDemoError('busy', tr('demo.finishing'));
         if (!isValidBrowserViewId(viewId)) throw new BrowserDemoError('invalid', 'Invalid browser tab.');
-        if (demo.session.state === 'stopped') throw new BrowserDemoError('busy', 'Resume the recording before adding tabs.');
-        if (this.member(ownerId, viewId)) throw new BrowserDemoError('busy', 'This tab is already part of a demo recording.');
+        if (demo.session.state === 'stopped') throw new BrowserDemoError('busy', tr('demo.resumeFirst'));
+        if (this.member(ownerId, viewId)) throw new BrowserDemoError('busy', tr('demo.tabInDemo'));
         const source = this.source(ownerId, viewId, demo.session.owner);
         if (!demo.session.addTab(viewId, source.view.snapshot(), undefined, true)) return this.emit(demo);
         await this.capture(demo, viewId, source).catch(() => {});
-        if (this.demos.get(demo.session.id) !== demo) throw new BrowserDemoError('not-found', 'The demo ended while adding this tab.');
+        if (this.demos.get(demo.session.id) !== demo) throw new BrowserDemoError('not-found', tr('demo.endedAdding'));
         return this.emit(demo);
     }
 
@@ -318,10 +319,10 @@ export class BrowserDemoRecorders {
 
     private source(ownerId: number, viewId: string, owner: BrowserDemoOwner): BrowserDemoTabSource {
         const source = this.options.lookup(ownerId, viewId);
-        if (!source || source.sessionKey !== owner.routingRef) throw new BrowserDemoError('not-found', 'Browser tab not found for this chat.');
-        if (source.sourceKind !== 'url') throw new BrowserDemoError('file-preview', 'Local HTML previews cannot be recorded.');
+        if (!source || source.sessionKey !== owner.routingRef) throw new BrowserDemoError('not-found', tr('demo.tabNotFound'));
+        if (source.sourceKind !== 'url') throw new BrowserDemoError('file-preview', tr('demo.filePreview'));
         if (source.view.snapshot().engine === 'webview2') {
-            throw new BrowserDemoError('engine-unsupported', 'Demo recording is unavailable in WebView2 because it cannot preserve popup opener lineage. Use an Electron browser tab.');
+            throw new BrowserDemoError('engine-unsupported', tr('demo.webview2'));
         }
         const busy = source.busy ?? this.options.busy?.(owner);
         if (busy) throw new BrowserDemoError('busy', busy);
@@ -341,7 +342,7 @@ export class BrowserDemoRecorders {
     /** With `required` an unavailable engine fails the call; otherwise the tab is kept as an honest gap. */
     private async capture(demo: Demo, viewId: string, source: BrowserDemoTabSource, required = false): Promise<void> {
         if (!source.view.cdp) {
-            if (required) throw new BrowserDemoError('engine-unsupported', 'Demo recording is unavailable in this browser engine.');
+            if (required) throw new BrowserDemoError('engine-unsupported', tr('demo.engine'));
             demo.session.gap(viewId, 'capture-failed');
             return;
         }
@@ -367,7 +368,7 @@ export class BrowserDemoRecorders {
                     demo.captures.delete(viewId);
                     await capture.stop(false);
                 }
-                throw new BrowserDemoError('not-found', 'The demo or tab ended while capture was starting.');
+                throw new BrowserDemoError('not-found', tr('demo.endedStarting'));
             }
         } catch (error) {
             if (demo.captures.get(viewId) === capture) demo.captures.delete(viewId);
@@ -431,7 +432,7 @@ export class BrowserDemoRecorders {
 
     private demo(ownerId: number, id: unknown): Demo {
         const demo = typeof id === 'string' ? this.demos.get(id) : undefined;
-        if (!demo || demo.ownerId !== ownerId) throw new BrowserDemoError('not-found', 'Browser demo not found.');
+        if (!demo || demo.ownerId !== ownerId) throw new BrowserDemoError('not-found', tr('demo.notFound'));
         return demo;
     }
 

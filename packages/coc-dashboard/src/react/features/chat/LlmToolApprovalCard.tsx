@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { tr } from '../../../i18n';
+import { serverText, tr } from '../../../i18n';
 
 interface LlmToolApproval {
     kind: 'llm-tool';
@@ -44,7 +44,7 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs">🛠️</span>
                 <span className="text-[12px] font-semibold text-sky-900 dark:text-sky-100" data-testid="llm-tool-approval-label">
-                    {approval.label}
+                    {serverText(approval.label)}
                 </span>
                 <span
                     className="rounded-full bg-sky-200/70 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-100"

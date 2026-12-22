@@ -6712,6 +6712,18 @@ export interface QueueStateStats {
   pauseReason?: string
 }
 
+/** `buildFinalCheckPrompt`. */
+export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
+
+/** `buildRalphIterationPrompt`. */
+export declare function ralphBuildIterationPrompt(inputJson: string): string
+
+/** `buildRalphSubmitPrompt`. */
+export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSynthesisPrompt`. */
+export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
+
 export interface RalphContext {
   originalGoal: string
   maxIterations?: number
@@ -6723,6 +6735,27 @@ humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;
 finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
 submit?: {kind:'submit-pr';submitIndex:number}
 }
+
+/** `decideRalphFinalCheckActions` without `adapterContext`, as JSON; `nowIso` is required. */
+export declare function ralphDecideFinalCheckActions(inputJson: string, jsonError: (arg: string) => string): string
+
+/** `decideRalphIterationActions` without `adapterContext`, as JSON. */
+export declare function ralphDecideIterationActions(inputJson: string, jsonError: (arg: string) => string): string
+
+/** `formatHumanInputSection`; `request_context` is the asking request's `context`. */
+export declare function ralphFormatHumanInputSection(inputJson: string, requestContext?: string | undefined | null): string
+
+/** `formatProgressSection`. */
+export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
+
+/** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
+export declare function ralphParseProgressSections(progressMd: string): string
+
+/** `parseRalphSubmitResult`, as JSON. */
+export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `RALPH_SYNTHESIS_HINT_MAX_LENGTH`. */
+export declare function ralphSynthesisHintMaxLength(): number
 
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
