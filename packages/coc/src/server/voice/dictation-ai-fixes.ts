@@ -12,7 +12,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { phoneticKey, wordPattern } from './dictation-fixes';
 
 /** The user is about to press Send: a later answer is not worth waiting for. */
-export const DICTATION_AI_TIMEOUT_MS = 3000;
+export const DICTATION_AI_TIMEOUT_MS = 4000;
 /** Only the latest part of the chat goes to the model. */
 const MAX_CONTEXT_CHARS = 2000;
 /** Longer dictations are left alone: the model could not answer in time. */

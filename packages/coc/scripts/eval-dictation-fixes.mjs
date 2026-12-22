@@ -72,5 +72,5 @@ for (const text of right) {
     console.log(`${bad ? 'BROKE ' : 'KEPT  '} ${r.ms}ms | ${text}${bad ? ' -> ' + r.out : ''}${r.raw.startsWith('ERR') ? ' | ' + r.raw : ''}`);
 }
 const s = [...times].sort((a, b) => a - b);
-console.log(JSON.stringify({ fixed: `${fixed}/${wrong.length}`, broke: `${broke}/${right.length}`, failed, firstMs: times[0], medianMs: s[s.length >> 1], p90Ms: s[Math.floor(s.length * .9)], maxMs: s[s.length - 1], over3s: s.filter(x => x > 3000).length }));
+console.log(JSON.stringify({ fixed: `${fixed}/${wrong.length}`, broke: `${broke}/${right.length}`, failed, firstMs: times[0], medianMs: s[s.length >> 1], p90Ms: s[Math.floor(s.length * .9)], maxMs: s[s.length - 1], over4s: s.filter(x => x > 4000).length }));
 process.exit(0);

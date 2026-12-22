@@ -1789,7 +1789,7 @@ export const ServerService: GenService<{
    * FixDictation cleans up finished dictation from any speech engine: learned
    * fixes, names or code-like words from `context` that were split or
    * mis-cased, then misheard words and typos found by a small AI model (unless
-   * voice.aiFixes is off, the model is unavailable or it takes over 3 seconds).
+   * voice.aiFixes is off, the model is unavailable or it takes over 4 seconds).
    * Also returns those terms, for an engine's custom vocabulary. Works while
    * dictation is off.
    *
