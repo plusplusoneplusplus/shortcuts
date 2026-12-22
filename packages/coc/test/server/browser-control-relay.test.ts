@@ -13,6 +13,8 @@ const client = (id: string) => ({ id, send: vi.fn<(data: string) => void>() });
 const request = (client: ReturnType<typeof client>) => JSON.parse(client.send.mock.calls.at(-1)![0]).request;
 const enabled = () => { const relay = new BrowserControlRelay(); relay.setEnabledGetter(() => true); return relay; };
 const frame = { id: 'f-one', origin: 'https://fixture.test', name: '', document: 'd-one', status: 'ready', depth: 0 };
+/** Fields every current desktop build adds to its results. */
+const framed = { frame: 'f-one', document: 'd-one', frames: [frame] };
 afterEach(() => vi.useRealTimers());
 
 describe('browser control relay', () => {
@@ -120,7 +122,7 @@ describe('browser control relay', () => {
             relay.advertise(target, 'w', true);
             const result = relay.execute('w', 'p', { action: 'snapshot' }, 't1:view', undefined, 'turn');
             expect(request(target).turnId).toBe('turn');
-            relay.reply(target, { id: request(target).id, ok: true, result: { elements: [] } });
+            relay.reply(target, { id: request(target).id, ok: true, result: { ...framed, elements: [] } });
             await result;
         }
         relay.setEnabledGetter(() => false);
@@ -132,17 +134,21 @@ describe('browser control relay', () => {
     it('accepts the raw subtree interactive baseline and paged read metadata, rejecting malformed extensions', async () => {
         const relay = enabled(), a = client('a');
         relay.advertise(a, 'w', true);
+        const malformed = relay.execute('w', 'p', { action: 'snapshot', all: true });
+        relay.reply(a, { id: request(a).id, ok: true, result: { ...framed, interactiveElements: 'invalid' } });
+        await expect(malformed).rejects.toThrow('invalid frame result');
         const snapshot = relay.execute('w', 'p', { action: 'snapshot', all: true });
         const id = request(a).id;
-        relay.reply(a, { id, ok: true, result: { interactiveElements: 'invalid' } });
-        const result = { elements: [], interactiveElements: [{ ref: 'e1', role: 'button', name: 'Save', depth: 0 }], text: 'page', textTotal: 16003 };
+        const result = { ...framed, elements: [], interactiveElements: [{ ref: 'e1', role: 'button', name: 'Save', depth: 0, frame: 'f-one' }], text: 'page', textTotal: 16003 };
         relay.reply(a, { id, ok: true, result });
         await expect(snapshot).resolves.toEqual(result);
+        const badRead = relay.execute('w', 'p', { action: 'read', offset: 8000 });
+        relay.reply(a, { id: request(a).id, ok: true, result: { ...framed, text: 'x', textTotal: -1 } });
+        await expect(badRead).rejects.toThrow('invalid frame result');
         const read = relay.execute('w', 'p', { action: 'read', offset: 8000 });
         const readId = request(a).id;
-        relay.reply(a, { id: readId, ok: true, result: { text: 'x', textTotal: -1 } });
-        relay.reply(a, { id: readId, ok: true, result: { text: 'x', textTotal: 8001 } });
-        await expect(read).resolves.toEqual({ text: 'x', textTotal: 8001 });
+        relay.reply(a, { id: readId, ok: true, result: { ...framed, text: 'x', textTotal: 8001 } });
+        await expect(read).resolves.toEqual({ ...framed, text: 'x', textTotal: 8001 });
     });
     it('defaults off, applies the live gate without activation checks, and fails immediately without a capable workspace client', async () => {
         const relay = new BrowserControlRelay();
@@ -166,8 +172,8 @@ describe('browser control relay', () => {
         expect(a.send).not.toHaveBeenCalled();
         expect(other.send).not.toHaveBeenCalled();
         expect(request(b)).toMatchObject({ workspaceId: 'w', processId: 'p', selectedTab: 'remembered', command: { action: 'snapshot', tab: 'explicit' } });
-        relay.reply(b, { id: request(b).id, ok: true, result: { tab: 'explicit', elements: [] } });
-        await expect(first).resolves.toEqual({ tab: 'explicit', elements: [] });
+        relay.reply(b, { id: request(b).id, ok: true, result: { ...framed, tab: 'explicit', elements: [] } });
+        await expect(first).resolves.toEqual({ ...framed, tab: 'explicit', elements: [] });
         relay.advertise(a, 'w', true);
         const second = relay.execute('w', 'q', { action: 'tabs' });
         relay.reply(a, { id: request(a).id, ok: true, result: { tabs: [] } });
@@ -178,9 +184,11 @@ describe('browser control relay', () => {
         const relay = enabled(), a = client('a');
         relay.advertise(a, 'w', true);
         const tabs = ['electron', 'webview2', 'wkwebview'].map(engine => ({ id: `t1:${engine}`, title: engine, url: 'https://fixture.test/', engine }));
+        const rejected = relay.execute('w', 'p', { action: 'tabs' });
+        relay.reply(a, { id: request(a).id, ok: true, result: { tabs: [{ ...tabs[0], engine: 'chrome' }] } });
+        await expect(rejected).rejects.toThrow('invalid frame result');
         const result = relay.execute('w', 'p', { action: 'tabs' });
         const id = request(a).id;
-        relay.reply(a, { id, ok: true, result: { tabs: [{ ...tabs[0], engine: 'chrome' }] } });
         relay.reply(a, { id, ok: true, result: { tabs } });
         await expect(result).resolves.toEqual({ tabs });
     });
@@ -191,14 +199,21 @@ describe('browser control relay', () => {
         const result = relay.execute('w', 'p', { action: 'tabs' });
         const id = request(a).id;
         relay.reply(b, { id, ok: true, result: {} });
-        for (const malformed of [null, { id, ok: true }, { id, ok: true, result: { tabs: [null] } },
-            { id, ok: true, result: { elements: [{ depth: NaN }] } }, { id, ok: true, result: { image: { data: '/path', mimeType: 'image/png' } } },
-            { id, ok: true, result: { unknown: true } }, { id, ok: false, error: {} }]) relay.reply(a, malformed);
+        for (const malformed of [null, {}, { ok: true }, { id }, { id, ok: false, error: {} }]) relay.reply(a, malformed);
         relay.reply(a, { id: 'stale', ok: true, result: {} });
         relay.reply(a, { id, ok: false, error: 'stale ref, re-snapshot' });
         await expect(result).rejects.toThrow('stale ref, re-snapshot');
         relay.reply(a, { id, ok: true, result: {} });
     });
+
+    it.each([undefined, { tabs: [null] }, { elements: [{ depth: NaN }] }, { image: { data: '/path', mimeType: 'image/png' } }, { unknown: true }])(
+        'fails the command on a malformed result %j', async bad => {
+            const relay = enabled(), a = client('a');
+            relay.advertise(a, 'w', true);
+            const result = relay.execute('w', 'p', { action: 'tabs' });
+            relay.reply(a, { id: request(a).id, ok: true, result: bad });
+            await expect(result).rejects.toThrow('invalid frame result');
+        });
 
     it('times out after 60s, forwards cancellation, and releases all timers/listeners', async () => {
         vi.useFakeTimers();
@@ -450,8 +465,8 @@ describe('browser navigation approval relay', () => {
         relay.setNavigationApprovalEnabledGetter(() => false);
         check('c-off', 'https://example.org/');
         expect(sent(win).at(-1)).toEqual({ type: 'browser-navigation-decision', checkId: 'c-off', allow: true });
-        relay.reply(win, { id, ok: true, result: { url: 'https://mail.google.com/' } });
-        await expect(call).resolves.toEqual({ url: 'https://mail.google.com/' });
+        relay.reply(win, { id, ok: true, result: { ...framed, url: 'https://mail.google.com/' } });
+        await expect(call).resolves.toEqual({ ...framed, url: 'https://mail.google.com/' });
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
@@ -557,9 +572,9 @@ describe('browser human takeover relay', () => {
         relay.reply(a, { id: first.id, ok: true, result: { elements: [], title: 'private secret' } });
         expect((await late).message).toContain('observation discarded');
         const other = relay.execute('w', 'other', { action: 'snapshot' }); const own = request(a);
-        relay.reply(a, { id: own.id, ok: true, result: { elements: [] } }); await other;
+        relay.reply(a, { id: own.id, ok: true, result: { ...framed, elements: [] } }); await other;
         relay.takeoverState(a, state('turn', 'agent'));
-        relay.reply(a, { id: read.id, ok: true, result: { text: 'refreshed', handoffNote: 'ready' } });
+        relay.reply(a, { id: read.id, ok: true, result: { ...framed, text: 'refreshed', handoffNote: 'ready' } });
         expect(await pending).toMatchObject({ text: 'refreshed', handoffNote: 'ready' });
         expect(vi.getTimerCount()).toBe(0);
     });
@@ -585,13 +600,13 @@ describe('browser human takeover relay', () => {
         // Explicit Return is available in the owning browser surface after switching back.
         relay.advertise(a, 'w', true, undefined, true);
         relay.takeoverState(a, state('turn', 'agent'));
-        relay.reply(a, { id: original.id, ok: true, result: { elements: [], handoffNote: 'ready' } });
+        relay.reply(a, { id: original.id, ok: true, result: { ...framed, elements: [], handoffNote: 'ready' } });
         expect(await pending).toMatchObject({ handoffNote: 'ready' });
     });
     it('marks server-delayed commands for main-process revalidation across a handoff', async () => {
         const relay = enabled(), a = client('a'); relay.setHumanTakeoverEnabledGetter(() => true); relay.advertise(a, 'w', true, undefined, true);
         const first = relay.execute('w', 'p', { action: 'snapshot' }, undefined, undefined, 'turn');
-        const original = request(a); relay.reply(a, { id: original.id, ok: true, result: { elements: [] } }); await first;
+        const original = request(a); relay.reply(a, { id: original.id, ok: true, result: { ...framed, elements: [] } }); await first;
         const before = relay.getHumanTakeoverRevision('w', 'p');
         relay.takeoverState(a, state('turn')); relay.takeoverState(a, state('turn', 'agent'));
         const delayed = relay.execute('w', 'p', { action: 'navigate', direction: 'back' }, undefined, undefined, 'turn', before);
@@ -630,14 +645,14 @@ describe('browser human takeover relay', () => {
         relay.advertise(a, 'w', true, undefined, true);
         await expect(relay.execute('w', 'p', { action: 'snapshot' }, undefined, undefined, 'turn')).rejects.toThrow('continuation terminated');
         const next = relay.execute('w', 'p', { action: 'snapshot' }, undefined, undefined, 'new-turn');
-        relay.reply(a, { id: request(a).id, ok: true, result: { elements: [] } }); await next;
+        relay.reply(a, { id: request(a).id, ok: true, result: { ...framed, elements: [] } }); await next;
     });
 
     it('revokes desktop UI policy on flag disable even between browser commands', async () => {
         const relay = enabled(), a = client('a'); let flag = true;
         relay.setHumanTakeoverEnabledGetter(() => flag); relay.advertise(a, 'w', true, undefined, true);
         const first = relay.execute('w', 'p', { action: 'snapshot' }, undefined, undefined, 'turn');
-        relay.reply(a, { id: request(a).id, ok: true, result: { elements: [] } }); await first;
+        relay.reply(a, { id: request(a).id, ok: true, result: { ...framed, elements: [] } }); await first;
         flag = false; relay.syncPolicies();
         expect(JSON.parse(a.send.mock.calls.at(-1)![0])).toEqual({ type: 'browser-takeover-policy', enabled: false });
     });

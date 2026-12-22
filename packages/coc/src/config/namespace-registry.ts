@@ -28,8 +28,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'cron'
     | 'dreams'
     | 'mcpOauth'
-    | 'excalidraw'
-    | 'canvas'
     | 'kusto'
     | 'LLMToolSystemOne'
     | 'agentProviderRouting'

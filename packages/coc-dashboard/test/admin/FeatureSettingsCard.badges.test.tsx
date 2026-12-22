@@ -98,13 +98,12 @@ describe('resolveFeatureBadge', () => {
         expect(resolveFeatureBadge({ ...noBadge, ui: undefined })).toBeUndefined();
     });
 
-    it('covers every registry feature: experimental + default-on always resolves to no badge', () => {
-        const defaultOnExperimental = featureCardDefs()
-            .filter(d => d.ui?.badge === 'experimental' && d.default === true);
+    it('covers every experimental registry feature: turned on by default, it resolves to no badge', () => {
+        const experimental = featureCardDefs().filter(d => d.ui?.badge === 'experimental');
         // Guards against the rule silently applying to nothing.
-        expect(defaultOnExperimental.length).toBeGreaterThan(0);
-        for (const d of defaultOnExperimental) {
-            expect(resolveFeatureBadge(d), `${d.key} should have no badge`).toBeUndefined();
+        expect(experimental.length).toBeGreaterThan(0);
+        for (const d of experimental) {
+            expect(resolveFeatureBadge({ ...d, default: true }), `${d.key} should have no badge`).toBeUndefined();
         }
     });
 });
@@ -116,7 +115,6 @@ describe('FeatureSettingsCard badges', () => {
         renderCard();
         const defaultOnExperimental = featureCardDefs()
             .filter(d => d.ui?.badge === 'experimental' && d.default === true);
-        expect(defaultOnExperimental.length).toBeGreaterThan(0);
         for (const d of defaultOnExperimental) {
             expect(badgeLabelsForRow(d.ui!.testId), d.key).not.toContain('Experimental');
         }

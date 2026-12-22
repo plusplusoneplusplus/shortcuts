@@ -190,18 +190,18 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     });
 
     it('adds a marketplace, browses, installs, sets scope settings, updates and removes', async () => {
-        expect(await rpc.listExtensions({})).toMatchObject({ extensions: [], autoUpdate: false });
+        expect(await rpc.listExtensions({})).toMatchObject({ extensions: [{ id: 'plugin:global@coc' }], autoUpdate: false });
         await expect(rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const market = (await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'acme/market' })).extension!;
         expect(market).toMatchObject({ id: 'marketplace:team', kind: ExtensionKind.MARKETPLACE, source: 'acme/market', fetchedWith: 'me', pluginCount: 1, version: sha(1).slice(0, 12) });
 
         const catalog = (await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions;
-        expect(catalog.map(x => [x.id, x.installed, x.supported, x.description])).toEqual([['plugin:p@team', false, true, 'Does p']]);
+        expect(catalog.map(x => [x.id, x.installed, x.supported, x.description])).toEqual([['plugin:global@coc', true, true, 'Global and bundled skills'], ['plugin:p@team', false, true, 'Does p']]);
 
         const installed = (await rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).extension!;
         expect(installed).toMatchObject({ id: 'plugin:p@team', installed: true, enabled: true, version: '1.0.0', marketplace: 'team', skills: ['s'] });
         await expect(rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'x@nowhere' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions.map(x => x.id)).toEqual(['plugin:p@team']);
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions.map(x => x.id)).toEqual(['plugin:global@coc', 'plugin:p@team']);
 
         const id = 'plugin:p@team';
         const off = await rpc.updateExtension({ extension: { id, chatSetting: ExtensionSetting.OFF }, updateMask: { paths: ['chat_setting'] }, chatId: 'c1', projectId: 'g1' });
@@ -217,14 +217,14 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         expect((await rpc.listExtensions({})).autoUpdate).toBe(true);
         const manual = await rpc.updateExtension({ extension: { id: 'marketplace:team', autoUpdate: ExtensionSetting.OFF }, updateMask: { paths: ['auto_update'] } });
         expect(manual.extension?.autoUpdate).toBe(ExtensionSetting.OFF);
-        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], checkUpdates: true })).extensions.map(x => x.updateVersion)).toEqual(['']);
+        expect((await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], checkUpdates: true })).extensions.map(x => x.updateVersion)).toEqual(['', '']);
         expect((await rpc.installExtension({ kind: ExtensionKind.PLUGIN, source: 'p@team' })).extension?.version).toBe('1.0.0');
         expect((await rpc.installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'team' })).extension?.id).toBe('marketplace:team');
 
         await expect(rpc.deleteExtension({ id: 'marketplace:team' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await rpc.deleteExtension({ id, deleteData: true });
         await rpc.deleteExtension({ id: 'marketplace:team' });
-        expect((await rpc.listExtensions({})).extensions).toEqual([]);
+        expect((await rpc.listExtensions({})).extensions.map(x => x.id)).toEqual(['plugin:global@coc']);
         await expect(rpc.getExtension({ id: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 

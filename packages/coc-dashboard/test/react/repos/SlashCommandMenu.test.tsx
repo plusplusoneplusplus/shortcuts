@@ -362,11 +362,11 @@ describe('getMetaSkillItems', () => {
         expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'delegate')).toBeDefined();
     });
 
-    it('includes artifact and canvas only when canvas is enabled', () => {
+    it('always includes artifact and canvas', () => {
         expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'canvas')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'canvas')).toBeUndefined();
+        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'canvas')).toBeDefined();
         expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'artifact')).toBeDefined();
-        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'artifact')).toBeUndefined();
+        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'artifact')).toBeDefined();
     });
 });
 

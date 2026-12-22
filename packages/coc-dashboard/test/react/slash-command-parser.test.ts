@@ -393,11 +393,10 @@ describe('getActiveMetaCommands', () => {
         expect(getActiveMetaCommands(ALL_FEATURES)).toContain('model');
     });
 
-    it('gates /artifact and /canvas on the canvas feature', async () => {
+    it('always offers /artifact and /canvas', async () => {
         const { getActiveMetaCommands, parseSlashCommands } = await import('../../src/react/features/chat/slash-command-parser');
         expect(getActiveMetaCommands(ALL_FEATURES)).toEqual(expect.arrayContaining(['artifact', 'canvas']));
-        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('artifact');
-        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('canvas');
+        expect(getActiveMetaCommands(NO_FEATURES)).toEqual(expect.arrayContaining(['artifact', 'canvas']));
         const parsed = parseSlashCommands('/artifact write a plan', [], getActiveMetaCommands(ALL_FEATURES));
         expect(parsed).toMatchObject({ metaCommands: ['artifact'], prompt: 'write a plan' });
     });

@@ -58,7 +58,6 @@ export interface AdminResolvedConfig {
     conversationLimit?: number;
     timeoutMs?: number;
   };
-  excalidraw?: { enabled?: boolean };
   dangerousCommandGuard?: { enabled?: boolean };
   codex?: { enabled?: boolean };
   claude?: { enabled?: boolean };

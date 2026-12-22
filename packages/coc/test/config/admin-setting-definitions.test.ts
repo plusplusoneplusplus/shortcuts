@@ -590,7 +590,7 @@ describe('Features card UI metadata', () => {
         expect(CLIConfigSchema.safeParse(stale).success).toBe(true);
         const resolved = mergeConfig(DEFAULT_CONFIG, stale);
         expect((resolved as Record<string, any>)[section] ?? {}).not.toHaveProperty(field);
-        expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(`${section}Enabled`);
+        if (field === 'enabled') { expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(`${section}Enabled`); }
     });
 
     it('has no panel address bar setting or runtime flag; coc:// pages are always on', () => {

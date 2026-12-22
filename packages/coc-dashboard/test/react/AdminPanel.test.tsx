@@ -1147,7 +1147,7 @@ describe('AdminPanel', () => {
             'toggle-vim-navigation-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
-            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-chat-style-selector-enabled'],
+            chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled'],
             features: ['toggle-kusto-enabled'],
             integrations: ['toggle-mcp-oauth-enabled'],
         } as const;

@@ -41,7 +41,8 @@ describe('buildChatToolBundle', () => {
         const reading = browser.handler!({ action: 'snapshot' }, invocation);
         await vi.waitFor(() => expect(client.send).toHaveBeenCalledOnce());
         const { request } = JSON.parse(client.send.mock.calls[0][0]);
-        relay.reply(client, { id: request.id, ok: true, result: { elements: [] } });
+        const frame = { id: 'f', origin: 'https://fixture.test', name: '', document: 'd', status: 'ready', depth: 0 };
+        relay.reply(client, { id: request.id, ok: true, result: { frame: 'f', document: 'd', frames: [frame], elements: [] } });
         expect(await reading).toMatchObject({ resultType: 'success' });
     });
     it('browser honors live enablement and normal per-repo disable preferences', () => {
@@ -67,7 +68,7 @@ describe('buildChatToolBundle', () => {
             dataDir: tmpDir, workspaceId: WS_ID, processId: 'browser-process', store: makeStore(),
             browserRuntime: { getEnabled: () => true, execute: vi.fn() },
             browserState: new BrowserToolStateStore(tmpDir),
-            includeCanvasTools: false, kustoToolsEnabled: false, systemOneToolEnabled: false,
+            kustoToolsEnabled: false, systemOneToolEnabled: false,
         };
         const guided = (more = {}) => buildChatToolBundle({ ...options, ...more }).toolGuidance.includes(OPEN_PAGE_GUIDANCE);
         expect(guided()).toBe(true);
