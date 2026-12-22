@@ -7,6 +7,7 @@ import { BrowserStreamServer } from '../../../src/server/server-browser/browser-
 import { findChromium } from '../../../src/server/server-browser/chromium-executable';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
 import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-browser-runtime';
+import type { ServerBrowserTab } from '../../../src/server/server-browser/server-browser-tab';
 
 function installedChromium(): string | undefined {
     try { return findChromium(); } catch { return undefined; }
@@ -23,6 +24,17 @@ function jpegSize(jpeg: Buffer): [number, number] {
         if (jpeg[at + 1] >= 0xc0 && jpeg[at + 1] <= 0xc3) return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
     }
     throw new Error('not a JPEG');
+}
+
+/** Two corners and the middle of a picture of `/tall`'s 80 by 40 target. */
+async function targetColors(page: ServerBrowserTab, dataUrl: string): Promise<string[]> {
+    const { result } = await page.cdp('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+        const image = await createImageBitmap(await (await fetch(${JSON.stringify(dataUrl)})).blob());
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        canvas.drawImage(image, 0, 0);
+        return [[0, 0], [79, 39], [40, 20]].map(([x, y]) => [...canvas.getImageData(x, y, 1, 1).data].join());
+    })()` }) as { result: { value: string[] } };
+    return result.value;
 }
 
 class Viewer {
@@ -159,6 +171,22 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
         }, 60_000);
 
+        it('takes a comment picture while a sharp frame is taken', async () => {
+            const viewer = new Viewer(url);
+            await eventually(() => expect(viewer.comments).toBe(true));
+            viewer.send({ type: 'open', tab: 'v', url: `${base}/tall` });
+            await eventually(() => expect(viewer.tabs).toMatchObject([{ title: 'Tall', loading: false }]), CHROMIUM_START_MS);
+            const page = browser.currentTabs('["ws","p"]')[0];
+            await page.cdp('Runtime.evaluate', { expression: 'scrollTo(0, 1070)' });
+            for (let i = 0; i < 5; i++) {
+                const [image] = await Promise.all([
+                    page.captureAnnotation({ x: 50, y: 130, width: 80, height: 40 }),
+                    page.cdp('Page.captureScreenshot', { format: 'jpeg', clip: { x: 0, y: 0, ...page.size(), scale: 1 } }),
+                ]);
+                expect(await targetColors(page, image.dataUrl)).toEqual(Array(3).fill('0,200,0,255'));
+            }
+        }, 60_000);
+
         it('lets the user comment on the page, and shows saved comments as pins', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
             const viewer = new Viewer(url);
@@ -187,13 +215,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(events()).toMatchObject([{ type: 'selection', kind: 'element', element: { id: 'target' }, image: { width: 80, height: 40 } }]));
             const { image } = events()[0] as { image: { dataUrl: string } };
             const page = browser.currentTabs('["ws","p"]')[0];
-            const { result } = await page.cdp('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
-                const image = await createImageBitmap(await (await fetch(${JSON.stringify(image.dataUrl)})).blob());
-                const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
-                canvas.drawImage(image, 0, 0);
-                return [[0, 0], [79, 39], [40, 20]].map(([x, y]) => [...canvas.getImageData(x, y, 1, 1).data].join());
-            })()` }) as { result: { value: string[] } };
-            expect(result.value).toEqual(Array(3).fill('0,200,0,255'));
+            expect(await targetColors(page, image.dataUrl)).toEqual(Array(3).fill('0,200,0,255'));
             viewer.send({ type: 'input', tab: 'v', input: { kind: 'text', text: 'Make it blue' } });
             for (const [key, code, keyCode] of [['Tab', 'Tab', 9], ['Enter', 'Enter', 13]] as const) {
                 for (const event of ['down', 'up'] as const) viewer.send({ type: 'input', tab: 'v', input: { kind: 'key', event, key, code, keyCode } });

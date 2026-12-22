@@ -53,6 +53,8 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     private navigations = 0;
     private blockedUrl?: string;
     private annotation?: BrowserAnnotationTab;
+    /** The last picture asked for, done or not. */
+    private picture: Promise<unknown> = Promise.resolve();
     private readonly listeners = new Set<BrowserCdpEventListener>();
     /** Sessions of the page's out-of-process frames; other sessions are not this tab's. */
     private readonly frameSessions = new Set<string>();
@@ -178,7 +180,12 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     async cdp(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Record<string, unknown>> {
         // The tab follows its own page events, so shared control code never turns them off.
         if (method === 'Page.disable' && sessionId === undefined) return {};
-        return this.chromium.send(method, params, sessionId ?? this.session);
+        const send = () => this.chromium.send(method, params, sessionId ?? this.session);
+        if (method !== 'Page.captureScreenshot') return send();
+        // Chromium moves the page's view to the clip while it takes a picture, so two at once spoil each other's.
+        const picture = this.picture.then(send);
+        this.picture = picture.catch(() => {});
+        return picture;
     }
 
     onCdpEvent(listener: BrowserCdpEventListener): () => void {
