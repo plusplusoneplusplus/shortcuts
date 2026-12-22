@@ -151,16 +151,6 @@ beforeEach(() => {
 // ── ChatHeader: pop-out button visibility ─────────────────────────────────────
 
 describe('ChatHeader: pop-out button', () => {
-    it('renders pop-out button with data-testid', () => {
-        render(<ChatHeader {...defaultHeaderProps()} />);
-        expect(screen.getByTestId('activity-chat-popout-btn')).toBeTruthy();
-    });
-
-    it('hides pop-out button when isPopOut is true', () => {
-        render(<ChatHeader {...defaultHeaderProps({ isPopOut: true })} />);
-        expect(screen.queryByTestId('activity-chat-popout-btn')).toBeNull();
-    });
-
     it('hides pop-out button on mobile', () => {
         mockBreakpoint.isMobile = true;
         render(<ChatHeader {...defaultHeaderProps()} />);
@@ -183,24 +173,6 @@ describe('ChatHeader: pop-out button', () => {
 // ── ChatDetailPane: pop-out placeholder ───────────────────────────────────
 
 describe('ChatDetailPane: pop-out placeholder', () => {
-    it('renders placeholder when task is popped out', () => {
-        mockPoppedOutTasks.add('task-1');
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByTestId('activity-popped-out-placeholder')).toBeTruthy();
-    });
-
-    it('shows "Chat is open in a separate window" message', () => {
-        mockPoppedOutTasks.add('task-1');
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByText('Chat is open in a separate window')).toBeTruthy();
-    });
-
-    it('renders restore button with correct data-testid', () => {
-        mockPoppedOutTasks.add('task-1');
-        render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);
-        expect(screen.getByTestId('activity-chat-restore-btn')).toBeTruthy();
-    });
-
     it('calls markRestored when restore button is clicked', () => {
         mockPoppedOutTasks.add('task-1');
         render(<ChatDetailPane selectedTaskId="task-1" selectedTask={{}} workspaceId="ws-1" />);

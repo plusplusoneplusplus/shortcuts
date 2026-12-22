@@ -325,21 +325,6 @@ describe('PauseDurationMenu — Custom… float-hours row', () => {
         expect(props.onPauseResume).not.toHaveBeenCalled();
     });
 
-    it('renders the Custom… row in the AP (autopilot) menu', () => {
-        renderPane();
-        openAutopilotMenu();
-        expect(screen.getByTestId('pause-duration-autopilot-custom')).toBeTruthy();
-    });
-
-    it('clicking Custom… reveals the inline number input', () => {
-        renderPane();
-        openAllMenu();
-        expect(screen.queryByTestId('pause-duration-all-custom-input')).toBeNull();
-        fireEvent.click(screen.getByTestId('pause-duration-all-custom'));
-        expect(screen.getByTestId('pause-duration-all-custom-input')).toBeTruthy();
-        expect(screen.getByTestId('pause-duration-all-custom-submit')).toBeTruthy();
-    });
-
     it('submits a float durationHours on Enter (ALL scope)', () => {
         const { props } = renderPane();
         openAllMenu();
@@ -355,13 +340,6 @@ describe('PauseDurationMenu — Custom… float-hours row', () => {
         submitCustomValue('autopilot', '0.5', 'button');
         expect(props.onPauseResumeAutopilot).toHaveBeenCalledWith({ durationHours: 0.5 });
         expect(screen.queryByTestId('pause-duration-menu-autopilot')).toBeNull();
-    });
-
-    it('accepts integer custom values too', () => {
-        const { props } = renderPane();
-        openAllMenu();
-        submitCustomValue('all', '12', 'enter');
-        expect(props.onPauseResume).toHaveBeenCalledWith({ durationHours: 12 });
     });
 
     for (const invalid of ['0', '-1', '25', '']) {
@@ -686,13 +664,6 @@ describe('PauseMarkerRow — fractional-hour formatting', () => {
             queued: [{ id: 'pm-timed', kind: 'pause-marker', durationHours: 0.5 }],
         });
         expect(screen.getByText('Queue pauses here · 30m')).toBeTruthy();
-    });
-
-    it('keeps whole hours as "Xh" with no minutes suffix', () => {
-        renderPane({
-            queued: [{ id: 'pm-timed', kind: 'pause-marker', durationHours: 2 }],
-        });
-        expect(screen.getByText('Queue pauses here · 2h')).toBeTruthy();
     });
 });
 

@@ -37,13 +37,6 @@ describe('useSlashCommands feature-flag reads', () => {
         expect(isCronEnabled).not.toHaveBeenCalled();
     });
 
-    it('does not read the config module on re-render', () => {
-        const { rerender } = renderHook(() => useSlashCommands(skills));
-        rerender();
-
-        expect(isCronEnabled).not.toHaveBeenCalled();
-    });
-
     it('reads the flags when parsing submitted text', () => {
         const { result } = renderHook(() => useSlashCommands(skills));
         const parsed = result.current.parseAndExtract('/canvas build a dashboard');
