@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatWakeup } from '../../../../src/react/api/chatAutomations';
+import { formatRelativeTime } from '../../../../src/react/utils/format';
 
 const list = vi.fn();
 const run = vi.fn();
@@ -126,6 +127,15 @@ describe('ScheduledView', () => {
         expect(timeUntil(null, now)).toBe('');
     });
 
+    it('uses the same relative-time formatter for a schedule row next run', async () => {
+        const nextRun = new Date(Date.now() + 20 * 60 * 60_000 + 30 * 60_000).toISOString();
+        list.mockResolvedValue([schedule('s1', { nextRun })]);
+        render(<ScheduledView sources={[repo]} />);
+
+        await waitFor(() => expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toBe(formatRelativeTime(nextRun)));
+        expect(screen.getByTestId('projects-scheduled-run-summary').textContent).toBe('in 20h');
+    });
+
     it('sorts active first, then by next run, then by name', () => {
         const sorted = sortSchedules([
             { schedule: schedule('p', { status: 'paused', nextRun: '2026-01-01T00:00:00Z' }), source: repo },
@@ -196,7 +206,7 @@ describe('ScheduledView', () => {
     it('runs, pauses and resumes from a row, and reloads', async () => {
         list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', {
             name: 'Nightly',
-            nextRun: new Date(Date.now() + 22 * 60 * 60_000).toISOString(),
+            nextRun: new Date(Date.now() + 22 * 60 * 60_000 + 30 * 60_000).toISOString(),
             lastRun: { id: 'run-1', scheduleId: 's1', startedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), status: 'failed', trigger: 'cron' },
         })] : []);
         run.mockResolvedValue({});

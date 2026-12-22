@@ -169,10 +169,14 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                 <>
                     {/* ── Header zone ─────────────────────────────────────── */}
                     <div className="px-5 pt-4 pb-3 bg-white dark:bg-[#1e1e1e] border-b border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="text-[11px] text-[#656d76] dark:text-[#848484] mb-1.5 flex items-center gap-1 flex-wrap">
+                        <div className="text-[11px] text-[#656d76] dark:text-[#848484] mb-1.5 flex items-center gap-1 flex-wrap" data-testid="schedule-breadcrumb">
                             <span>{crumbParent}</span>
-                            <span className="text-[#afb8c1] dark:text-[#555]" aria-hidden>/</span>
-                            <span className="font-mono">{targetBasename}</span>
+                            {isPathTarget && (
+                                <>
+                                    <span className="text-[#afb8c1] dark:text-[#555]" aria-hidden>/</span>
+                                    <span className="font-mono">{targetBasename}</span>
+                                </>
+                            )}
                         </div>
                         <h2
                             className="m-0 text-lg font-semibold text-[#1f2328] dark:text-[#cccccc] leading-tight flex items-center gap-2 flex-wrap"

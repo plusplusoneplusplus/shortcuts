@@ -458,7 +458,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                     </div>
                                     <span className="min-w-0 max-sm:basis-full text-[12px] leading-4 text-[#616161] dark:text-[#a0a0a0]" title={describeScheduleNextRun(schedule)} data-testid="projects-scheduled-run-summary">
                                         {[
-                                            active ? timeUntil(schedule.nextRun) : '',
+                                            active ? formatRelativeTime(schedule.nextRun) : '',
                                             schedule.isRunning
                                                 ? 'running'
                                                 : schedule.lastRun

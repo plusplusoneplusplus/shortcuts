@@ -299,6 +299,40 @@ describe('ScheduleDetail — header zone', () => {
         expect(nextRun.textContent).toContain('Next run:');
     });
 
+    it('shows the shared relative next-run label', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, nextRun: '2026-01-02T03:04:05.000Z' })} />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('schedule-next-run').textContent).toContain('rel:2026-01-02T03:04:05.000Z');
+    });
+
+    it('keeps prompt text out of the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        const target = 'Review the src/api folder and report issues.';
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, target, params: {} })} />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('schedule-breadcrumb').textContent).toBe('My schedules');
+        expect(screen.getByTestId('target-basename').textContent).toBe(target);
+    });
+
+    it('keeps a path basename in the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail()} />
+            </Wrap>,
+        );
+        const breadcrumb = screen.getByTestId('schedule-breadcrumb');
+        expect(breadcrumb.children).toHaveLength(3);
+        expect(breadcrumb.lastElementChild?.textContent).toBe('pipeline.yaml');
+    });
+
     it('shows Paused in next-run area for paused schedule', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
