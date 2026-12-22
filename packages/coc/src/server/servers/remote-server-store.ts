@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
+import { legacySshIdentities } from './ssh-identity-migration';
+import { getServerLogger } from '../logging/server-logger';
 import type {
     DevTunnelRemoteServer,
     RemoteServer,
@@ -144,6 +146,19 @@ export class RemoteServerStore {
 
     constructor(db: NativeDatabase) {
         this.docs = new DocumentCollection<RemoteServer>(db, COLLECTION);
+        try {
+            const sshServers = this.list().filter((server): server is SshRemoteServer => server.kind === 'ssh');
+            const identities = legacySshIdentities(db, sshServers);
+            this.docs.transaction(() => {
+                for (const [id, identity] of identities) {
+                    const server = this.get(id);
+                    if (server?.kind === 'ssh') this.rememberSshIdentity(server, identity);
+                }
+            });
+        } catch (error) {
+            this.cached = undefined;
+            getServerLogger().warn({ error }, 'Could not recover legacy SSH server identities');
+        }
     }
 
     /**
@@ -212,10 +227,22 @@ export class RemoteServerStore {
             if (localPort === undefined) {
                 throw new Error('localPort is required when kind is "ssh"');
             }
-            return { id: server.id, kind, label, host, localPort, addedAt: server.addedAt, updatedAt: Date.now() } satisfies SshRemoteServer;
+            const expectedIdentity = server.kind === 'ssh' && server.host === host && server.localPort === localPort
+                ? server.expectedIdentity : undefined;
+            return { id: server.id, kind, label, host, localPort, expectedIdentity, addedAt: server.addedAt, updatedAt: Date.now() } satisfies SshRemoteServer;
         });
         this.cached = undefined;
         return next!;
+    }
+
+    rememberSshIdentity(server: SshRemoteServer, identity: string): void {
+        const current = this.get(server.id);
+        if (current?.kind !== 'ssh' || current.host !== server.host || current.localPort !== server.localPort
+            || current.expectedIdentity === identity) {
+            return;
+        }
+        this.docs.put(GLOBAL, current.id, { ...current, expectedIdentity: identity });
+        this.cached = undefined;
     }
 
     remove(id: string): RemoteServer | undefined {

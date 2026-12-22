@@ -29,7 +29,7 @@ import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-cal
 import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
-import { InboxView, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
+import { InboxView, inboxAttentionCount, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
 import { PluginsPanel } from '../../admin/plugins/PluginsPanel';
 import '../../admin/admin-redesign.css';
 import { useGlobalToast } from '../../contexts/ToastContext';
@@ -339,7 +339,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         const status = feedStatuses.get(p.selectionId);
         return !p.offline && !!status && status.working + status.needsYou + status.queued > 0;
     }).map(p => p.selectionId)), [allProjects, feedStatuses]);
-    const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
+    const inboxCount = inboxAttentionCount(inbox);
     const messagesUnread = useMessagesUnread();
     const navMenu = useMemo<ProjectsNavMenu | null>(() => (isMobile ? {
         open: drawerOpen,

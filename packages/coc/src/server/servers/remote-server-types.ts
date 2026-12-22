@@ -25,6 +25,8 @@ export interface SshRemoteServer extends BaseRemoteServer {
     kind: 'ssh';
     host: string;
     localPort: number;
+    /** Identity learned through a forward started by this server. */
+    expectedIdentity?: string;
 }
 
 export type RemoteServer = UrlRemoteServer | DevTunnelRemoteServer | SshRemoteServer;

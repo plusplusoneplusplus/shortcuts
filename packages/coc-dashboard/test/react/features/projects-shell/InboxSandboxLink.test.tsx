@@ -64,15 +64,16 @@ describe('InboxView', () => {
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/remote-chats/link1'));
     });
 
-    it('says when a sandbox chat cannot be traced, and Resolve clears the row', async () => {
+    it('says when a sandbox chat cannot be traced, and refreshes after Resolve', async () => {
         mockListSandboxThreads.mockResolvedValue([]);
-        render(<InboxView items={items} projects={[coc]} />);
+        const retry = vi.fn();
+        render(<InboxView items={items} projects={[coc]} read={{ status: 'ready', retry }} />);
         fireEvent.click(screen.getByTestId('projects-inbox-item'));
         await screen.findByTestId('projects-inbox-untraceable');
         expect(window.location.hash).toBe('');
 
         await act(async () => { fireEvent.click(screen.getByTestId('projects-inbox-resolve')); });
         expect(mockResolve).toHaveBeenCalledWith('queue_1', true);
-        expect(screen.queryByTestId('projects-inbox-item')).toBeNull();
+        expect(retry).toHaveBeenCalled();
     });
 });
