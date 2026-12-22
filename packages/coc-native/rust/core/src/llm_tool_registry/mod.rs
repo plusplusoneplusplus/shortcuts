@@ -171,6 +171,16 @@ pub fn is_scriptable(name: &str) -> bool {
     registry().iter().any(|tool| tool_name(tool) == name && flag(tool, "scriptable") != Some(false))
 }
 
+/// Whether the table lists the tool.
+pub fn is_registered(name: &str) -> bool {
+    registry().iter().any(|tool| tool_name(tool) == name)
+}
+
+/// Whether the tool only reads.
+pub fn is_read_only(name: &str) -> bool {
+    registry().iter().any(|tool| tool_name(tool) == name && flag(tool, "readOnly") == Some(true))
+}
+
 /// Whether the tool no longer exists.
 pub fn is_removed(name: &str) -> bool {
     REMOVED_TOOLS.contains(&name)

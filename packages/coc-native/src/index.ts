@@ -25,6 +25,7 @@ export * from './agent-turn';
 export * from './api-core';
 export * from './base';
 export * from './branch-service';
+export * from './canvas-extension-host';
 export * from './canvas-extensions';
 export * from './canvas-store';
 export * from './claude-cli';
