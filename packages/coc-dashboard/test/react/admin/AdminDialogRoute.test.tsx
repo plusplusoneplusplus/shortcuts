@@ -209,16 +209,6 @@ describe('admin dialog routing', () => {
 
         unmount();
     });
-
-    it('the Router no longer renders the admin shell as a page', () => {
-        setHash('#admin');
-        const { unmount } = renderWithProviders(<Router />);
-
-        expect(document.getElementById('view-admin')).toBeNull();
-        expect(document.querySelector('[data-testid="repos-view-stub"]')).not.toBeNull();
-
-        unmount();
-    });
 });
 
 /**

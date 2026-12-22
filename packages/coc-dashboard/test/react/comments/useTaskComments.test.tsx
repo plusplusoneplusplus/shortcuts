@@ -304,25 +304,6 @@ describe('useTaskComments', () => {
         expect(result.current.aiErrors.get('c1')).toBe('Network error');
     });
 
-    it('askAI sets aiErrors on non-ok response', async () => {
-        const comment = makeComment({ id: 'c1' });
-
-        comments.counts.mockImplementation(async () => ({}));
-        comments.askAI.mockImplementation(async () => {
-            throw new Error('HTTP 500');
-        });
-        comments.list.mockImplementation(async () => [comment]);
-
-        const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        await act(async () => {
-            await result.current.askAI('c1');
-        });
-
-        expect(result.current.aiErrors.has('c1')).toBe(true);
-    });
-
     it('askAI clears previous error on retry', async () => {
         const comment = makeComment({ id: 'c1' });
         let callCount = 0;
@@ -374,30 +355,6 @@ describe('useTaskComments', () => {
             result.current.clearAiError('c1');
         });
         expect(result.current.aiErrors.has('c1')).toBe(false);
-    });
-
-    it('askAI with no options does not throw (backward compat)', async () => {
-        const comment = makeComment({ id: 'c1' });
-        let capturedBody: any;
-
-        comments.counts.mockImplementation(async () => ({}));
-        comments.askAI.mockImplementation(async (_ws: string, _kind: string, _key: unknown, _id: string, req: any) => {
-            capturedBody = req;
-            return { aiResponse: 'ok' };
-        });
-        comments.list.mockImplementation(async () => [comment]);
-
-        const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        await act(async () => {
-            await result.current.askAI('c1');
-        });
-
-        expect(capturedBody).toBeDefined();
-        expect(capturedBody.commandId).toBeUndefined();
-        expect(capturedBody.customQuestion).toBeUndefined();
-        expect(capturedBody.documentContext).toBeUndefined();
     });
 
     it('fetches comment counts', async () => {

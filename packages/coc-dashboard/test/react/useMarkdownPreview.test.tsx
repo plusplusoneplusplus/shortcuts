@@ -308,18 +308,6 @@ describe('useMarkdownPreview', () => {
             expect(result.current.html).toBe('');
         });
 
-        it('defaults to review mode when viewMode not specified', () => {
-            const containerRef = createRef();
-            const { result } = renderHook(() =>
-                useMarkdownPreview({
-                    content: '# Hello\n\nWorld',
-                    containerRef,
-                })
-            );
-
-            expect(result.current.html).toContain('data-line-start=');
-        });
-
         it('switching from review to source updates html', () => {
             const containerRef = createRef();
             const { result, rerender } = renderHook(

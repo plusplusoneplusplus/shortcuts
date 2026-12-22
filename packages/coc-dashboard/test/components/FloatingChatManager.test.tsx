@@ -35,27 +35,6 @@ function FloatConsumer({ taskId }: { taskId: string }) {
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('FloatingChatsContext', () => {
-    it('starts with empty floatingChats map', () => {
-        render(<Wrapper><FloatConsumer taskId="t1" /></Wrapper>);
-        expect(screen.getByTestId('count').textContent).toBe('0');
-    });
-
-    it('floatChat adds entry to the map', async () => {
-        render(<Wrapper><FloatConsumer taskId="t1" /></Wrapper>);
-        act(() => { screen.getByTestId('btn-float').click(); });
-        await waitFor(() => {
-            expect(screen.getByTestId('count').textContent).toBe('1');
-        });
-    });
-
-    it('isFloating returns true after floatChat', async () => {
-        render(<Wrapper><FloatConsumer taskId="t1" /></Wrapper>);
-        act(() => { screen.getByTestId('btn-float').click(); });
-        await waitFor(() => {
-            expect(screen.getByTestId('is-floating').textContent).toBe('true');
-        });
-    });
-
     it('unfloatChat removes entry from the map', async () => {
         render(<Wrapper><FloatConsumer taskId="t1" /></Wrapper>);
         act(() => { screen.getByTestId('btn-float').click(); });

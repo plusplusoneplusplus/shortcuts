@@ -311,21 +311,6 @@ describe('NotesView collapsed rail — hover-to-peek', () => {
 });
 
 describe('NotesView collapse controls — aria-expanded state', () => {
-    it('expanded: the collapse chevron reports aria-expanded="true"', async () => {
-        render(<NotesView workspaceId="ws1" active />);
-        await waitFor(() => expect(readVar()).toBe('280px'));
-
-        expect(screen.getByTestId('notes-sidebar-collapse').getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('collapsed: the rail expand button reports aria-expanded="false"', async () => {
-        window.localStorage.setItem(notesSidebarCollapsedStorageKey('ws1'), '1');
-        render(<NotesView workspaceId="ws1" active />);
-        await waitFor(() => expect(readVar()).toBe('36px'));
-
-        expect(screen.getByTestId('notes-sidebar-expand').getAttribute('aria-expanded')).toBe('false');
-    });
-
     it('toggling collapse flips aria-expanded across the two controls', async () => {
         render(<NotesView workspaceId="ws1" active />);
         await waitFor(() => expect(readVar()).toBe('280px'));

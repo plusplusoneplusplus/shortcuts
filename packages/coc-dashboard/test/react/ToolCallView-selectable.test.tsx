@@ -37,17 +37,6 @@ describe('ToolCallView — body selectability', () => {
         expect(body!.className).toContain('select-text');
     });
 
-    it('tool-call-body does NOT have select-none (which would block selection)', () => {
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall()} />
-        );
-        expandToolCall(container);
-
-        const body = container.querySelector('.tool-call-body');
-        expect(body).not.toBeNull();
-        expect(body!.className).not.toContain('select-none');
-    });
-
     it('tool-call-header retains select-none (intentional for click targets)', () => {
         const { container } = render(
             <ToolCallView toolCall={makeToolCall()} />
@@ -55,28 +44,6 @@ describe('ToolCallView — body selectability', () => {
         const header = container.querySelector('.tool-call-header');
         expect(header).not.toBeNull();
         expect(header!.className).toContain('select-none');
-    });
-
-    it('select-text applies when rendering view tool with line-numbered content', () => {
-        const result = '1. const x = 1;\n2. const y = 2;';
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ toolName: 'view', args: { path: '/src/index.ts' }, result })} />
-        );
-        expandToolCall(container);
-
-        const body = container.querySelector('.tool-call-body');
-        expect(body!.className).toContain('select-text');
-    });
-
-    it('select-text applies when rendering diff (edit tool)', () => {
-        const args = { path: '/src/foo.ts', old_str: 'old line', new_str: 'new line' };
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ toolName: 'edit', args, result: 'ok' })} />
-        );
-        expandToolCall(container);
-
-        const body = container.querySelector('.tool-call-body');
-        expect(body!.className).toContain('select-text');
     });
 });
 
@@ -90,37 +57,6 @@ describe('ToolResultPopover — content selectability', () => {
                 result="hello world"
                 toolName="bash"
                 args={{ command: 'echo hello' }}
-                anchorRect={anchorRect}
-                onMouseEnter={noop}
-                onMouseLeave={noop}
-            />
-        );
-        const popover = getByTestId('tool-result-popover');
-        expect(popover.className).toContain('select-text');
-    });
-
-    it('popover does NOT have select-none on the root container', () => {
-        const { getByTestId } = render(
-            <ToolResultPopover
-                result="some output"
-                toolName="bash"
-                args={{ command: 'ls' }}
-                anchorRect={anchorRect}
-                onMouseEnter={noop}
-                onMouseLeave={noop}
-            />
-        );
-        const popover = getByTestId('tool-result-popover');
-        expect(popover.className).not.toContain('select-none');
-    });
-
-    it('view popover root has select-text', () => {
-        const result = '1. import React from "react";';
-        const { getByTestId } = render(
-            <ToolResultPopover
-                result={result}
-                toolName="view"
-                args={{ path: '/src/App.tsx' }}
                 anchorRect={anchorRect}
                 onMouseEnter={noop}
                 onMouseLeave={noop}

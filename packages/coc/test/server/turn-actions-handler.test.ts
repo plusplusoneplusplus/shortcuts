@@ -55,18 +55,6 @@ function getJSON(url: string) {
     return request(url);
 }
 
-function patchJSON(url: string, data: unknown) {
-    return request(url, {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-        headers: { 'Content-Type': 'application/json' },
-    });
-}
-
-function deleteReq(url: string) {
-    return request(url, { method: 'DELETE' });
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -121,29 +109,6 @@ describe('Turn Actions REST API', () => {
         }
     }
 
-    // ── Removed delete/restore routes ──────────────────────────────────
-
-    describe('removed per-turn delete routes', () => {
-        it('no longer exposes DELETE /api/processes/:id/turns/:turnIndex', async () => {
-            await addProcessWithTurns('p1');
-
-            const res = await deleteReq(`${baseUrl}/api/processes/p1/turns/0`);
-            expect(res.status).toBe(404);
-
-            // The turn is untouched in the store.
-            const proc = await store.getProcess('p1');
-            const turn0 = proc!.conversationTurns!.find(t => t.turnIndex === 0);
-            expect(turn0?.deletedAt).toBeUndefined();
-        });
-
-        it('no longer exposes PATCH /api/processes/:id/turns/:turnIndex/restore', async () => {
-            await addProcessWithTurns('p1');
-
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/turns/0/restore`, {});
-            expect(res.status).toBe(404);
-        });
-    });
-
     // ── Pin and archive over ChatService.UpdateMessage ─────────────────
 
     function rpc() {
@@ -190,12 +155,6 @@ describe('Turn Actions REST API', () => {
                 .rejects.toMatchObject({ code: Code.NotFound });
             await expect(rpc().updateMessage({ message: { id: 't0', chatId: 'p1' }, updateMask: { paths: ['parts'] } }))
                 .rejects.toMatchObject({ code: Code.InvalidArgument });
-        });
-
-        it('no longer exposes the PATCH pin and archive routes', async () => {
-            await addProcessWithTurns('p1');
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/turns/1/pin`, { pinned: true })).status).toBe(404);
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/turns/1/archive`, { archived: true })).status).toBe(404);
         });
     });
 

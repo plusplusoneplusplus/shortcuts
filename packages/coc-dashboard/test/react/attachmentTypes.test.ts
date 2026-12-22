@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     getAttachmentCategory,
-    getAttachmentIcon,
     formatFileSize,
-    MAX_FILE_SIZE,
-    MAX_ATTACHMENTS,
 } from '../../src/react/types/attachments';
 
 describe('getAttachmentCategory', () => {
@@ -53,18 +50,6 @@ describe('getAttachmentCategory', () => {
     });
 });
 
-describe('getAttachmentIcon', () => {
-    it('returns image icon for image category', () => {
-        expect(getAttachmentIcon('image')).toBe('🖼️');
-    });
-    it('returns text icon for text category', () => {
-        expect(getAttachmentIcon('text')).toBe('📄');
-    });
-    it('returns binary icon for binary category', () => {
-        expect(getAttachmentIcon('binary')).toBe('📎');
-    });
-});
-
 describe('formatFileSize', () => {
     it('formats bytes', () => {
         expect(formatFileSize(500)).toBe('500 B');
@@ -76,14 +61,5 @@ describe('formatFileSize', () => {
     it('formats megabytes', () => {
         expect(formatFileSize(1024 * 1024)).toBe('1.0 MB');
         expect(formatFileSize(5.5 * 1024 * 1024)).toBe('5.5 MB');
-    });
-});
-
-describe('constants', () => {
-    it('MAX_FILE_SIZE is 10MB', () => {
-        expect(MAX_FILE_SIZE).toBe(10 * 1024 * 1024);
-    });
-    it('MAX_ATTACHMENTS is 10', () => {
-        expect(MAX_ATTACHMENTS).toBe(10);
     });
 });

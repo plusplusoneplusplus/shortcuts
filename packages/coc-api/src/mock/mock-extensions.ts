@@ -52,7 +52,7 @@ export function defaultMockExtensions(): MockExtensions {
             }),
         ],
         catalog: [
-            plugin({ name: 'docs-writer', marketplace: 'claude-plugins', installed: false, description: 'Write and update docs.', category: 'writing' }),
+            plugin({ name: 'docs-writer', marketplace: 'claude-plugins', installed: false, description: 'Write and update docs.', category: 'writing', author: 'Acme', homepage: 'https://github.com/acme/docs-writer', skills: ['docs'], hooks: true }),
             plugin({ name: 'lsp-pack', marketplace: 'claude-plugins', installed: false, supported: false, description: 'Language servers.' }),
         ],
         // github-tools is off everywhere except the CoC project.
@@ -116,7 +116,8 @@ export function createMockExtensionService(
                 autoUpdate: data.autoUpdate, autoDetect: skills.autoDetect,
             };
         },
-        getExtension: (req) => isLlmToolId(req.id) ? { extension: llmTools.get(req.repoId, req.id) } : isPromptId(req.id) ? { extension: prompts.get(req.id) } : isMcpId(req.id) ? mcp.get(req) : isSkillId(req.id) ? skills.get(req) : ({ extension: view(find(req.id), req.projectId, req.chatId) }),
+        getExtension: (req) => isLlmToolId(req.id) ? { extension: llmTools.get(req.repoId, req.id) } : isPromptId(req.id) ? { extension: prompts.get(req.id) } : isMcpId(req.id) ? mcp.get(req) : isSkillId(req.id) ? skills.get(req)
+            : ({ extension: view(data.catalog.find(x => x.id === req.id) ?? find(req.id), req.projectId, req.chatId) }),
         installExtension: (req) => {
             if (req.kind === ExtensionKind.MCP_SERVER) {return mcp.install(req);}
             if (req.kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are not installed', Code.InvalidArgument);}

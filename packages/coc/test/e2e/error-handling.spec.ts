@@ -208,38 +208,6 @@ test.describe('Error Handling (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC6: Data consistency after page reload
-    // ----------------------------------------------------------------
-
-    test('8.16 process changes are reflected after reload', async ({ page, serverUrl }) => {
-        // Seed a workspace and a queue task scoped to it. Since the standalone
-        // Processes navigation tab was removed, tasks are surfaced via the
-        // repo's Chats/Activity sub-tab, which requires a workspace association.
-        const wsId = 'ws-err-reload';
-        await seedWorkspace(serverUrl, wsId, 'reload-repo');
-        await seedQueueTask(serverUrl, {
-            type: 'chat',
-            displayName: 'Reload Test',
-            workspaceId: wsId,
-            payload: { prompt: 'Reload-Marker-' + Math.random().toString(36).slice(2) },
-        });
-
-        // Skip the picker; a direct hash nav into the seeded workspace exercises
-        // the same repo-detail body the picker would land on.
-        await gotoWorkspace(page, serverUrl, wsId);
-
-        // Should show the seeded task in the chat list (mock AI completes the task
-        // immediately so it lands in the Completed history section). We only need
-        // *some* task with a `data-task-id` to be visible.
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10_000 });
-
-        // Reload — task should still appear after reload
-        await page.reload();
-        await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10_000 });
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10_000 });
-    });
-
-    // ----------------------------------------------------------------
     // TC8: Processes tab recovers on reload after init failure
     // ----------------------------------------------------------------
 

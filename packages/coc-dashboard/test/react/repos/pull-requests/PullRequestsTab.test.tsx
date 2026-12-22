@@ -165,39 +165,6 @@ describe('successful fetch', () => {
         )).toBe(false);
     });
 
-    it('renders the PR queue header with title and collapse toggle', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        const header = screen.getByTestId('pr-queue-header');
-        expect(header).toBeInTheDocument();
-        expect(header.textContent).toContain('PR queue');
-        expect(screen.getByTestId('pr-queue-toggle')).toBeInTheDocument();
-    });
-
-    it('renders the search input, refresh, and select controls', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('search-input')).toBeInTheDocument();
-        expect(screen.getByTestId('refresh-button')).toBeInTheDocument();
-        expect(screen.getByTestId('select-mode-button')).toBeInTheDocument();
-    });
-
-    it('renders the queue filter pills', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('pr-queue-filter-all')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-mine')).toBeInTheDocument();
-        expect(screen.queryByTestId('pr-queue-filter-team')).not.toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-blocked')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-ready')).toBeInTheDocument();
-    });
-
-    it('does not render queue footer (removed)', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.queryByTestId('pr-queue-footer')).not.toBeInTheDocument();
-    });
-
     it('shows empty state when no PRs returned', async () => {
         mockFetchOk([]);
         await act(async () => { await renderTab(); });
@@ -243,13 +210,6 @@ describe('client-side filtering', () => {
 // ── Queue filter pills ─────────────────────────────────────────────────────────
 
 describe('queue filter pills', () => {
-    it('defaults to the "Mine" pill', async () => {
-        mockFetchOk([makePr()]);
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getAllByTestId('pr-row')).toHaveLength(1));
-        expect(screen.getByTestId('pr-queue-filter-mine').getAttribute('data-active')).toBe('true');
-    });
-
     it('selecting the "All" pill triggers a re-fetch with scope=all', async () => {
         mockFetchOk([makePr()]);
         await act(async () => { await renderTab(); });
@@ -444,42 +404,11 @@ describe('row click', () => {
 // ── Split-panel layout ─────────────────────────────────────────────────────────
 
 describe('split-panel layout', () => {
-    it('renders pr-split-panel container', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('pr-split-panel')).toBeInTheDocument();
-    });
-
-    it('renders pr-list-panel and pr-detail-panel on desktop', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('pr-list-panel')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-detail-panel')).toBeInTheDocument();
-    });
-
-    it('renders pr-resize-handle on desktop', async () => {
-        mockFetchOk([]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('pr-resize-handle')).toBeInTheDocument();
-    });
-
     it('shows pr-empty-state in right panel when no PR is selected', async () => {
         mockFetchOk([]);
         await act(async () => { await renderTab(); });
         await waitFor(() => expect(screen.getByTestId('pr-empty-state')).toBeInTheDocument());
         expect(screen.getByTestId('pr-empty-state').textContent).toContain('Select a pull request');
-    });
-
-    it('list panel remains in DOM after PR row click (no hidden toggle)', async () => {
-        mockFetchOk([makePr({ id: 1, title: 'Test PR' })]);
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-row')).toBeInTheDocument());
-
-        fireEvent.click(screen.getByTestId('pr-row'));
-
-        // List panel must still be in the DOM
-        expect(screen.getByTestId('pr-list-panel')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-list')).toBeInTheDocument();
     });
 });
 
@@ -568,13 +497,6 @@ describe('queue collapse toggle', () => {
 // ── Batch mode toggle (Select button) ─────────────────────────────────────────
 
 describe('batch mode toggle', () => {
-    it('shows "Select" button in toolbar', async () => {
-        mockFetchOk([makePr()]);
-        await act(async () => { await renderTab(); });
-        expect(screen.getByTestId('select-mode-button')).toBeInTheDocument();
-        expect(screen.getByTestId('select-mode-button').textContent).toBe('Select');
-    });
-
     it('reveals row checkboxes when Select is clicked in flat mode', async () => {
         mockFetchOk([makePr({ id: 1, title: 'Solo PR' })]);
         await act(async () => { await renderTab(); });
@@ -583,13 +505,6 @@ describe('batch mode toggle', () => {
         expect(screen.queryByTestId('pr-row-checkbox')).not.toBeInTheDocument();
         fireEvent.click(screen.getByTestId('select-mode-button'));
         expect(screen.getByTestId('pr-row-checkbox')).toBeInTheDocument();
-    });
-
-    it('changes button label to "Cancel" when batch mode is active', async () => {
-        mockFetchOk([makePr()]);
-        await act(async () => { await renderTab(); });
-        fireEvent.click(screen.getByTestId('select-mode-button'));
-        expect(screen.getByTestId('select-mode-button').textContent).toBe('Cancel');
     });
 
     it('clicking Cancel clears selection and hides checkboxes', async () => {

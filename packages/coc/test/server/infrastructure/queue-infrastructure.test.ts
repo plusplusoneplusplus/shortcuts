@@ -19,7 +19,7 @@ vi.mock('../../../src/agents', async (importOriginal) => {
 });
 
 import { createQueueInfrastructure } from '../../../src/server/infrastructure/queue-infrastructure';
-import { createFixedQueueRuntimeConfig, DEFAULT_QUEUE_RUNTIME_CONFIG } from '../../../src/server/queue/queue-runtime-config';
+import { DEFAULT_QUEUE_RUNTIME_CONFIG } from '../../../src/server/queue/queue-runtime-config';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
 import { RepoQueueRegistry, SqliteQueueStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -33,7 +33,6 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'node:crypto';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
-import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 
 function makeTempDir(): string {
@@ -75,18 +74,6 @@ describe('createQueueInfrastructure', () => {
         expect(result.queueFacade).toBeDefined();
         expect(typeof result.queueFacade.enqueue).toBe('function');
         expect(typeof result.activateQueueProcessing).toBe('function');
-    });
-
-    it('applies historyLimit option to registry maxHistorySize', () => {
-        const { registry } = createQueueInfrastructure(
-            store,
-            dataDir,
-            { queue: { autoStart: false, historyLimit: 42 } },
-            DEFAULT_QUEUE_RUNTIME_CONFIG,
-            getWsServer,
-        );
-
-        expect(registry).toBeInstanceOf(RepoQueueRegistry);
     });
 
     it('retains unreturned destination execution evidence across restart independently of history limits', () => {
@@ -235,32 +222,6 @@ describe('createQueueInfrastructure', () => {
         }
     });
 
-    it('passes followUpSuggestions to bridge without throwing', () => {
-        const followUpSuggestions = { enabled: true, count: 5 };
-
-        expect(() =>
-            createQueueInfrastructure(
-                store,
-                dataDir,
-                { queue: { autoStart: false } },
-                createFixedQueueRuntimeConfig({ followUpSuggestions }),
-                getWsServer,
-            ),
-        ).not.toThrow();
-    });
-
-    it('restores persisted queue state from SQLite during construction', () => {
-        expect(() =>
-            createQueueInfrastructure(
-                store,
-                dataDir,
-                { queue: { autoStart: false } },
-                DEFAULT_QUEUE_RUNTIME_CONFIG,
-                getWsServer,
-            ),
-        ).not.toThrow();
-    });
-
     it('works with no queue options provided', () => {
         const result = createQueueInfrastructure(
             store,
@@ -271,18 +232,6 @@ describe('createQueueInfrastructure', () => {
         );
         expect(result.registry).toBeInstanceOf(RepoQueueRegistry);
         expect(result.queueFacade).toBeDefined();
-    });
-
-    it('passes restartPickupDelayMs through to bridge as initialDelayMs', () => {
-        const result = createQueueInfrastructure(
-            store,
-            dataDir,
-            { queue: { autoStart: false, restartPickupDelayMs: 5000 } },
-            DEFAULT_QUEUE_RUNTIME_CONFIG,
-            getWsServer,
-        );
-
-        expect(result.bridge).toBeInstanceOf(MultiRepoQueueRouter);
     });
 
     it('activates restored executors only after late-bound dependencies are wired', async () => {

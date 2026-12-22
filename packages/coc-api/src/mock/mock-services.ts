@@ -29,6 +29,8 @@ import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
 import { DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
+import { createMockPeerService } from './mock-peers';
+import { PeerService } from '../gen/coc/v1/peer_pb';
 import { mockProjectFeed } from './mock-project-activity';
 import { GitService } from '../gen/coc/v1/git_pb';
 import { blankMockRepo, createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
@@ -1177,6 +1179,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(FileService, files);
         router.service(GitService, notifyOnWrites(git, changes, ['git']));
         router.service(MessagingService, messaging);
+        router.service(PeerService, createMockPeerService(heartbeatMs));
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
         router.service(SandboxService, sandboxes);

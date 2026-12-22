@@ -684,6 +684,8 @@ export type {
     NativeRepoGate,
     NativeRepoGateUpdate,
 } from './queue-state';
+export { loadNativePeerChannel, openNativePeerChannel } from './peer-channel';
+export type { NativeDeadPeerEvent, NativePeer, NativePeerChannelAddon, NativePeerEvent, NativePeerInbound, NativePeerLink } from './peer-channel';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueItemObject, NativeQueueRepoStateObject, NativeQueueStoreAddon } from './queue-store';
 export { CHAT_FOLDER_GROUP_TYPE, loadNativeTaskGroupStore, SqliteTaskGroupStore } from './task-group-store';
@@ -698,6 +700,68 @@ export type {
     TaskGroupSummaryRecord,
     TaskGroupUpdate,
 } from './task-group-store';
+export {
+    applyDreamCriticResponse,
+    buildDreamAnalysisPrompt,
+    buildDreamConversation,
+    buildDreamCriticPrompt,
+    buildDreamDedupFingerprint,
+    checkDreamIdleReadiness,
+    DREAM_CARD_CATEGORIES,
+    DREAM_CARD_STATUSES,
+    DREAM_CONVERSION_ARTIFACT_TYPES,
+    DREAM_REVIEW_VISIBLE_STATUSES,
+    DREAM_RUN_STATUSES,
+    DreamCandidatePrefilterError,
+    DREAMS_COLLECTION,
+    DreamStore,
+    loadNativeDreams,
+    normalizeDreamAnalysisCandidates,
+    parseDreamCriticResponse,
+    planDreamSelection,
+    prefilterDreamCandidate,
+    resolveDreamLimits,
+    screenDreamEntry,
+} from './dreams';
+export type {
+    CompleteDreamRunInput,
+    CreateDreamCandidateInput,
+    CreateDreamRunInput,
+    DreamAnalysisPolicy,
+    DreamAnalysisRejection,
+    DreamCandidateNormalizationResult,
+    DreamCandidatePrefilterResult,
+    DreamCard,
+    DreamCardCategory,
+    DreamCardListOptions,
+    DreamCardStatus,
+    DreamConversationSelection,
+    DreamConversionArtifactType,
+    DreamConversionLink,
+    DreamCriticDecision,
+    DreamDismissOptions,
+    DreamEligibleConversation,
+    DreamEligibleTurn,
+    DreamIdleCheckResult,
+    DreamIdleFacts,
+    DreamPromotionOptions,
+    DreamRelatedRecord,
+    DreamRunProvider,
+    DreamRunReasoningEffort,
+    DreamRunRecord,
+    DreamRunStatus,
+    DreamRunTrigger,
+    DreamSelectionPlan,
+    DreamSelectionSkip,
+    DreamSourceRange,
+    DreamStoreOptions,
+    DreamSupersedeOptions,
+    DreamValidatedCandidate,
+    FailDreamRunInput,
+    NativeDreamsAddon,
+    NormalizedDreamAnalysisCandidate,
+    NormalizedDreamCandidate,
+} from './dreams';
 export { computeWorkspaceId } from './workspace-id';
 export type { NativeWorkspaceIdAddon } from './workspace-id';
 export type {

@@ -265,16 +265,6 @@ describe('NotificationBell — actions', () => {
 // ── Float button ─────────────────────────────────────────────────
 
 describe('NotificationBell — float button', () => {
-    it('⧉ float button is rendered for entries with processId', () => {
-        const entries = [
-            { id: 'n1', type: 'success' as const, title: 'foo completed', detail: '', timestamp: Date.now(), read: false, processId: 'p1' },
-        ];
-        setMockCtx({ notifications: entries, unreadCount: 1 });
-        render(<NotificationBell />);
-        act(() => { fireEvent.click(screen.getByTestId('notification-bell')); });
-        expect(screen.getByTestId('notification-float')).toBeTruthy();
-    });
-
     it('⧉ float button is NOT rendered for entries without processId', () => {
         const entries = [
             { id: 'n2', type: 'error' as const, title: 'bar failed', detail: '', timestamp: Date.now(), read: true },

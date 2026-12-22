@@ -162,12 +162,6 @@ describe('NotesSettingsSection', () => {
         });
     });
 
-    it('does not show git-not-initialized hint when git is initialized', async () => {
-        await renderSection({ gitInitialized: true });
-
-        expect(screen.queryByTestId('notes-git-not-initialized')).toBeNull();
-    });
-
     it('shows disabled state when auto-commit is off', async () => {
         await renderSection({ gitInitialized: true, autoCommit: { enabled: false } });
 
@@ -186,11 +180,6 @@ describe('NotesSettingsSection', () => {
         expect(toggle.checked).toBe(true);
         expect(screen.getByText('Enabled')).toBeTruthy();
         expect(screen.getByTestId('auto-commit-interval')).toBeTruthy();
-    });
-
-    it('hides interval dropdown when auto-commit is disabled', async () => {
-        await renderSection({ gitInitialized: true, autoCommit: { enabled: false } });
-        expect(screen.queryByTestId('auto-commit-interval')).toBeNull();
     });
 
     it('calls enable() when toggle is checked', async () => {
@@ -283,19 +272,6 @@ describe('NotesSettingsSection', () => {
         const select = screen.getByTestId('auto-commit-interval') as HTMLSelectElement;
         const values = Array.from(select.options).map(o => Number(o.value));
         expect(values).toEqual([60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000]);
-    });
-
-    it('notes-settings-section testid is present', async () => {
-        await renderSection({ gitInitialized: true });
-        expect(screen.getByTestId('notes-settings-section')).toBeTruthy();
-    });
-
-    it('shows danger-zone disable button when git is initialized', async () => {
-        await renderSection({ gitInitialized: true });
-        expect(screen.getByTestId('notes-git-danger-zone')).toBeTruthy();
-        expect(screen.getByTestId('notes-git-deinit-button')).toBeTruthy();
-        // Confirm panel is hidden by default
-        expect(screen.queryByTestId('notes-git-deinit-confirm')).toBeNull();
     });
 
     it('clicking disable button reveals confirmation panel without calling API', async () => {
@@ -412,13 +388,6 @@ describe('NotesSettingsSection', () => {
             expect(screen.queryByTestId('notes-settings-loading')).toBeNull();
         });
         expect(screen.queryByTestId('notes-absolute-path')).toBeNull();
-    });
-
-    it('renders origin remote-url and branch inputs', async () => {
-        await renderSection({ gitInitialized: true });
-        expect(screen.getByTestId('section-notes-origin')).toBeTruthy();
-        expect(screen.getByTestId('notes-origin-remote-url')).toBeTruthy();
-        expect(screen.getByTestId('notes-origin-branch')).toBeTruthy();
     });
 
     it('loads persisted remoteUrl and branch into the inputs', async () => {

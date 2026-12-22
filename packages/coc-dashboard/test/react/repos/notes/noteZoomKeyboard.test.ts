@@ -1,6 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
     handleNoteZoomKey,
     type NoteZoomKeyActions,
@@ -92,27 +90,5 @@ describe('handleNoteZoomKey (AC-04)', () => {
         const otherEvt = evt({ key: 'a', metaKey: true });
         expect(handleNoteZoomKey(otherEvt, otherActions)).toBe(false);
         expect(otherEvt.preventDefault).not.toHaveBeenCalled();
-    });
-});
-
-describe('NoteEditor keyboard-zoom wiring (AC-04)', () => {
-    const editorSrc = readFileSync(
-        resolve(__dirname, '../../../../src/react/features/notes/editor/NoteEditor.tsx'),
-        'utf8',
-    );
-
-    it('routes key events through the shared handler', () => {
-        expect(editorSrc).toContain("import { handleNoteZoomKey } from './noteZoomKeyboard'");
-        expect(editorSrc).toContain('handleNoteZoomKey(e, {');
-    });
-
-    it('scopes the handler to the note-editor container (not window-global)', () => {
-        // The onKeyDown lives on the outer note-editor div — focus scoping is the guard.
-        const idx = editorSrc.indexOf('className="note-editor');
-        expect(idx).toBeGreaterThan(-1);
-        const tag = editorSrc.slice(idx, editorSrc.indexOf('>', idx));
-        expect(tag).toContain('onKeyDown={handleZoomKeyDown}');
-        // Not registered globally on window.
-        expect(editorSrc).not.toContain("window.addEventListener('keydown'");
     });
 });

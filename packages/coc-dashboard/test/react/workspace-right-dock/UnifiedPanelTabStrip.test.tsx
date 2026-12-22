@@ -138,13 +138,6 @@ describe('UnifiedPanelTabStrip', () => {
         expect(props.onMove).not.toHaveBeenCalled();
     });
 
-    it('draws canvas tabs with the palette icon', () => {
-        const state = openCanvas(EMPTY_UNIFIED_PANEL, 'c1', 'Plan');
-        const tabs = visibleTabs(state, CHAT);
-        renderStrip({ tabs });
-        expect(tabNode(tabs[0]).querySelector('svg[data-icon="canvas-palette"]')).toBeTruthy();
-    });
-
     it('draws the Automation tab with the bolt icon', () => {
         const state = openTab(EMPTY_UNIFIED_PANEL, chatAutomationTabInput({ ownerWorkspaceId: WS, processId: 'p1' }, CHAT));
         const tabs = visibleTabs(state, CHAT);
@@ -1160,11 +1153,6 @@ describe('UnifiedPanelTabStrip', () => {
             list.scrollLeft = scrollLeft;
             fireEvent.scroll(list);
         }
-
-        it('hides the native scrollbar on the tab row', () => {
-            renderStrip();
-            expect(screen.getByTestId('unified-panel-tab-list').className).toContain('scrollbar-hide');
-        });
 
         it('shows no thumb when the tabs fit', () => {
             renderStrip();

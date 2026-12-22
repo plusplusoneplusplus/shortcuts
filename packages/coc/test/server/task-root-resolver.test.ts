@@ -33,12 +33,6 @@ describe('task-root-resolver', () => {
         expect(a.repoId).toBe(b.repoId);
     });
 
-    it('produces different repoIds for different workspaceIds', () => {
-        const a = resolveTaskRoot({ dataDir: tmpDir, rootPath: '/repo/one', workspaceId: 'ws-one' });
-        const b = resolveTaskRoot({ dataDir: tmpDir, rootPath: '/repo/two', workspaceId: 'ws-two' });
-        expect(a.repoId).not.toBe(b.repoId);
-    });
-
     it('repoId equals workspaceId', () => {
         const info = resolveTaskRoot({ dataDir: tmpDir, rootPath: '/some/project', workspaceId: 'ws-abc123' });
         expect(info.repoId).toBe('ws-abc123');

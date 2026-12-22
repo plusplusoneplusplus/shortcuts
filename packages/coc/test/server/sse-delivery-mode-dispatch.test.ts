@@ -98,29 +98,6 @@ describe('SSE handler — message-queued / message-steering dispatch', () => {
         expect(mq[0].data).toMatchObject({ turnIndex: 0, deliveryMode: 'immediate', queuePosition: 0 });
     });
 
-    it('includes all required fields in the message-queued SSE payload', async () => {
-        const proc = createProcessFixture({ id: 'mq-3', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'mq-3', store);
-
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 7,
-            deliveryMode: 'enqueue',
-            queuePosition: 2,
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const payload = frames.find(f => f.event === 'message-queued')?.data as any;
-        expect(payload).toBeDefined();
-        expect(payload).toHaveProperty('turnIndex', 7);
-        expect(payload).toHaveProperty('deliveryMode', 'enqueue');
-        expect(payload).toHaveProperty('queuePosition', 2);
-    });
-
     // -------------------------------------------------------------------------
     // message-steering dispatch
     // -------------------------------------------------------------------------

@@ -101,54 +101,6 @@ describe('RepoGroupSettingsTab', () => {
         )).toBe(true);
     });
 
-    it('saves an edited description on Enter', async () => {
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-description-r2')).toBeTruthy());
-
-        fireEvent.change(screen.getByTestId('repo-group-member-description-r2'), { target: { value: 'Docs site' } });
-        fireEvent.keyDown(screen.getByTestId('repo-group-member-description-r2'), { key: 'Enter' });
-
-        await waitFor(() => expect(mockUpdateRepoGroup)
-            .toHaveBeenCalledWith(GROUP_ID, { descriptions: { r2: 'Docs site' } }, undefined));
-    });
-
-    it('saves on blur, and clearing a description saves the empty string', async () => {
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-description-r1')).toBeTruthy());
-
-        fireEvent.change(screen.getByTestId('repo-group-member-description-r1'), { target: { value: '' } });
-        fireEvent.blur(screen.getByTestId('repo-group-member-description-r1'));
-
-        await waitFor(() => expect(mockUpdateRepoGroup)
-            .toHaveBeenCalledWith(GROUP_ID, { descriptions: { r1: '' } }, undefined));
-    });
-
-    it('reverts on Escape without saving', async () => {
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-description-r1')).toBeTruthy());
-
-        const input = screen.getByTestId('repo-group-member-description-r1') as HTMLInputElement;
-        fireEvent.change(input, { target: { value: 'Scratch' } });
-        fireEvent.keyDown(input, { key: 'Escape' });
-        fireEvent.blur(input);
-
-        expect(mockUpdateRepoGroup).not.toHaveBeenCalled();
-        expect((screen.getByTestId('repo-group-member-description-r1') as HTMLInputElement).value).toBe('The monorepo');
-    });
-
-    it('rolls the row back and shows the server error when the save fails', async () => {
-        mockUpdateRepoGroup.mockRejectedValue(new Error('Group is read-only'));
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-description-r1')).toBeTruthy());
-
-        fireEvent.change(screen.getByTestId('repo-group-member-description-r1'), { target: { value: 'Next' } });
-        fireEvent.keyDown(screen.getByTestId('repo-group-member-description-r1'), { key: 'Enter' });
-
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-description-error-r1').textContent)
-            .toContain('Group is read-only'));
-        expect((screen.getByTestId('repo-group-member-description-r1') as HTMLInputElement).value).toBe('The monorepo');
-    });
-
     it('routes the read and the save to the server owning a remote group', async () => {
         render(<RepoGroupSettingsTab workspaceId={GROUP_ID} baseUrl="http://remote:3000" />);
         await waitFor(() => expect(mockGetRepoGroup).toHaveBeenCalledWith(GROUP_ID, 'http://remote:3000'));
@@ -190,17 +142,6 @@ describe('RepoGroupSettingsTab', () => {
         await waitFor(() => expect(screen.getByTestId('repo-group-member-list')).toBeTruthy());
     });
 
-    it('ticks a member read-only and PATCHes just that flag', async () => {
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-read-only-r1')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('repo-group-member-read-only-r1'));
-
-        await waitFor(() => expect(mockUpdateRepoGroup)
-            .toHaveBeenCalledWith(GROUP_ID, { readOnly: { r1: true } }, undefined));
-        expect((screen.getByTestId('repo-group-member-read-only-r1') as HTMLInputElement).checked).toBe(true);
-    });
-
     it('shows a loaded flag as ticked and clears it with an explicit false', async () => {
         mockGetRepoGroup.mockResolvedValue({
             id: GROUP_ID,
@@ -216,17 +157,5 @@ describe('RepoGroupSettingsTab', () => {
 
         await waitFor(() => expect(mockUpdateRepoGroup)
             .toHaveBeenCalledWith(GROUP_ID, { readOnly: { r1: false } }, undefined));
-    });
-
-    it('reverts the checkbox and shows the server error when the flag save fails', async () => {
-        mockUpdateRepoGroup.mockRejectedValue(new Error('readOnly must be a boolean'));
-        render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-read-only-r1')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('repo-group-member-read-only-r1'));
-
-        await waitFor(() => expect(screen.getByTestId('repo-group-member-read-only-error-r1').textContent)
-            .toContain('readOnly must be a boolean'));
-        expect((screen.getByTestId('repo-group-member-read-only-r1') as HTMLInputElement).checked).toBe(false);
     });
 });

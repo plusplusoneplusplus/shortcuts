@@ -6,9 +6,6 @@ import { describe, it, expect } from 'vitest';
 import {
     buildWordHintDictionary,
     computeWordHint,
-    MAX_WORD_HINT_CANDIDATES,
-    MIN_WORD_HINT_GAIN,
-    MIN_WORD_HINT_PREFIX,
 } from '../../../src/react/utils/wordHint';
 import ENGLISH_WORDS from '../../../src/react/data/english-words.txt?raw';
 import TECH_WORDS from '../../../src/react/data/tech-words.txt?raw';
@@ -27,12 +24,6 @@ const dict = buildWordHintDictionary([
 const hint = (text: string, cursorPos = text.length) => computeWordHint(text, cursorPos, dict);
 
 describe('computeWordHint', () => {
-    it('exports the tuning constants', () => {
-        expect(MAX_WORD_HINT_CANDIDATES).toBe(2);
-        expect(MIN_WORD_HINT_PREFIX).toBe(3);
-        expect(MIN_WORD_HINT_GAIN).toBe(2);
-    });
-
     it('returns empty for prefixes shorter than 3 letters', () => {
         expect(hint('to')).toBe('');
         expect(hint('fix to')).toBe('');

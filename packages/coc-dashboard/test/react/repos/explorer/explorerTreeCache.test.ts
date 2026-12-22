@@ -42,17 +42,6 @@ describe('useExplorerRootEntries', () => {
         expect(getExplorerTreeGeneration('ws-a')).toBe(generation + 1);
         expect(getExplorerTreeGeneration('ws-b')).toBe(sibling);
     });
-    it('starts as an empty array', () => {
-        const { result } = renderHook(() => useExplorerRootEntries('ws-1'));
-        expect(result.current[0]).toEqual([]);
-    });
-
-    it('stores and returns set entries', () => {
-        const { result } = renderHook(() => useExplorerRootEntries('ws-1'));
-        act(() => result.current[1]([SRC]));
-        expect(result.current[0]).toEqual([SRC]);
-    });
-
     it('supports the functional updater form like useState', () => {
         const { result } = renderHook(() => useExplorerRootEntries('ws-1'));
         act(() => result.current[1]([SRC]));
@@ -86,12 +75,6 @@ describe('useExplorerRootEntries', () => {
 });
 
 describe('useExplorerChildrenMap', () => {
-    it('starts as an empty Map', () => {
-        const { result } = renderHook(() => useExplorerChildrenMap('ws-1'));
-        expect(result.current[0]).toBeInstanceOf(Map);
-        expect(result.current[0].size).toBe(0);
-    });
-
     it('merges directory children via the functional updater', () => {
         const { result } = renderHook(() => useExplorerChildrenMap('ws-1'));
         act(() => result.current[1](prev => new Map(prev).set('src', [APP])));

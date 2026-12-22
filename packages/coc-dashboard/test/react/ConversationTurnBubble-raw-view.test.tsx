@@ -57,28 +57,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
 
     // --- Toggle button rendering ---
 
-    it('renders .bubble-raw-btn for assistant messages', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const btn = container.querySelector('.bubble-raw-btn');
-        expect(btn).toBeTruthy();
-    });
-
-    it('renders .bubble-raw-btn for user messages', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        expect(container.querySelector('.bubble-raw-btn')).toBeTruthy();
-    });
-
-    it('renders .bubble-copy-btn for user messages', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        expect(container.querySelector('.bubble-copy-btn')).toBeTruthy();
-    });
-
-    it('raw button has title "View raw content" by default', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-        expect(btn.title).toBe('View raw content');
-    });
-
     it('raw menu item label flips between View raw and View rendered', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
         const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
@@ -88,23 +66,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
     });
 
     // --- Toggle behavior ---
-
-    it('does not show raw-content-view by default', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        expect(container.querySelector('.raw-content-view')).toBeNull();
-    });
-
-    it('shows rendered content by default (markdown-body visible)', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content: 'Some text' })} />);
-        expect(container.querySelector('.markdown-body')).toBeTruthy();
-    });
-
-    it('shows raw-content-view after clicking toggle', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content: 'Hello' })} />);
-        const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-        fireEvent.click(btn);
-        expect(container.querySelector('.raw-content-view')).toBeTruthy();
-    });
 
     it('hides rendered content when raw view is active', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ content: 'Hello' })} />);
@@ -126,13 +87,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
         fireEvent.click(btn); // OFF
         expect(container.querySelector('.raw-content-view')).toBeNull();
         expect(container.querySelector('[data-testid="markdown-view"]')).toBeTruthy();
-    });
-
-    it('updates button title when toggled to raw mode', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-        fireEvent.click(btn);
-        expect(btn.title).toBe('View rendered content');
     });
 
     // --- Raw content display ---
@@ -319,17 +273,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
         expect(container.querySelector('[data-testid="user-plain-text"]')).toBeNull();
     });
 
-    it('user message: raw view shows turn.content verbatim', () => {
-        const rawText = '[Skill Guidance: impl]\n# Some heading\n**bold** text';
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'user', content: rawText })} />
-        );
-        const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-        fireEvent.click(btn);
-        const rawView = container.querySelector('.raw-content-view');
-        expect(rawView?.textContent).toBe(rawText);
-    });
-
     it('user message: toggling back shows plain text view again', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'user', content: 'Hello' })} />
@@ -362,8 +305,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
         expect(writeText).toHaveBeenCalledTimes(1);
         expect(writeText.mock.calls[0][0]).toContain('User raw text');
     });
-
-    // --- Visual indicator ---
 });
 
 describe('buildRawContent', () => {

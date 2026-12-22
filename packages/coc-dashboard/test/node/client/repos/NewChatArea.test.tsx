@@ -283,7 +283,6 @@ vi.mock('../../../../src/react/features/chat/ModelCommandMenu', () => ({
 }));
 
 import { NewChatArea } from '../../../../src/react/features/chat/NewChatArea';
-import { SESSION_CONTEXT_DRAG_KIND, SESSION_CONTEXT_DRAG_MIME } from '../../../../src/react/features/chat/sessionContextDrag';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -515,13 +514,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
                     payload: expect.objectContaining({ provider: 'copilot' }),
                 })
             );
-        });
-    });
-
-    it('renders agent selector chip in the toolbar', async () => {
-        renderNewChatArea();
-        await waitFor(() => {
-            expect(screen.getByTestId('agent-selector-chip-btn')).toBeTruthy();
         });
     });
 

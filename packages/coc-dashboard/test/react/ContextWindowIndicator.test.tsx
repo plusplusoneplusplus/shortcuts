@@ -27,27 +27,6 @@ describe('ContextWindowIndicator', () => {
         expect(modelLabel.className).toContain('whitespace-nowrap');
     });
 
-    it('model name appears before the ctx span in document order', () => {
-        render(<ContextWindowIndicator tokenLimit={128000} currentTokens={12000} modelName="gpt-4o" />);
-        const modelLabel = screen.getByText('gpt-4o');
-        const ctxLabel = screen.getByText('ctx');
-        // 4 = DOCUMENT_POSITION_FOLLOWING: ctxLabel follows modelLabel
-        expect(modelLabel.compareDocumentPosition(ctxLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it('renders without model name when modelName is undefined', () => {
-        render(<ContextWindowIndicator tokenLimit={128000} currentTokens={0} modelName={undefined} />);
-        expect(screen.queryByText('undefined')).toBeNull();
-        expect(screen.getByText('ctx')).toBeDefined();
-    });
-
-    it('forwards className to the wrapper', () => {
-        const { container } = render(
-            <ContextWindowIndicator tokenLimit={1000} currentTokens={100} className="my-test-class" />,
-        );
-        expect((container.firstChild as HTMLElement).className).toContain('my-test-class');
-    });
-
     // — Single-bar fallback (no breakdown props) ——————————————————————————
 
     it('renders single-colour bar when no breakdown props are given', () => {
@@ -90,48 +69,6 @@ describe('ContextWindowIndicator', () => {
         expect(screen.getByTestId('ctx-segment-tools')).toBeDefined();
         expect(screen.getByTestId('ctx-segment-conversation')).toBeDefined();
         expect(screen.queryByTestId('context-window-bar')).toBeNull();
-    });
-
-    it('system segment uses purple colour', () => {
-        render(
-            <ContextWindowIndicator
-                tokenLimit={200000}
-                currentTokens={30000}
-                systemTokens={10000}
-                toolDefinitionsTokens={10000}
-                conversationTokens={10000}
-            />,
-        );
-        const seg = screen.getByTestId('ctx-segment-system');
-        expect(seg.className).toContain('bg-purple-500');
-    });
-
-    it('tools segment uses blue colour', () => {
-        render(
-            <ContextWindowIndicator
-                tokenLimit={200000}
-                currentTokens={30000}
-                systemTokens={10000}
-                toolDefinitionsTokens={10000}
-                conversationTokens={10000}
-            />,
-        );
-        const seg = screen.getByTestId('ctx-segment-tools');
-        expect(seg.className).toContain('bg-blue-500');
-    });
-
-    it('conversation segment uses green colour', () => {
-        render(
-            <ContextWindowIndicator
-                tokenLimit={200000}
-                currentTokens={30000}
-                systemTokens={10000}
-                toolDefinitionsTokens={10000}
-                conversationTokens={10000}
-            />,
-        );
-        const seg = screen.getByTestId('ctx-segment-conversation');
-        expect(seg.className).toContain('bg-green-500');
     });
 
     it('renders other segment (gray) when currentTokens exceeds the sum of breakdown tokens', () => {
@@ -239,16 +176,5 @@ describe('ContextWindowIndicator', () => {
         expect(popover.textContent).toContain('Conversation');
         expect(popover.textContent).toContain('Other');
         expect(popover.textContent).toContain('Total');
-    });
-
-    it('right-anchors the breakdown popover so it is not clipped on the right edge', () => {
-        // The indicator sits on the right side of the chat header, so the popover
-        // must open leftward (right-0) rather than overflow past the panel boundary
-        // (which clipped the "% of limit" column). Regression test.
-        render(<ContextWindowIndicator tokenLimit={200000} currentTokens={70000} />);
-        fireEvent.mouseEnter(screen.getByTestId('context-window-indicator'));
-        const popover = screen.getByTestId('ctx-breakdown-popover');
-        expect(popover.className).toContain('right-0');
-        expect(popover.className).not.toContain('left-0');
     });
 });

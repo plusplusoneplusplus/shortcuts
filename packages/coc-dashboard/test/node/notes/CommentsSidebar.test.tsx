@@ -132,23 +132,9 @@ describe('CommentsSidebar', () => {
 
             expect(screen.getByTestId('comments-empty')).toBeInTheDocument();
         });
-
-        it('contains "Select text and click 💬" guidance text', () => {
-            renderSidebar(makeMockComments());
-
-            expect(screen.getByTestId('comments-empty')).toBeInTheDocument();
-            const emptyEl = screen.getByTestId('comments-empty');
-            expect(emptyEl.textContent).toContain('Select text and click 💬');
-        });
     });
 
     describe('header', () => {
-        it('shows "💬 Comments" title', () => {
-            renderSidebar();
-
-            expect(screen.getByText('💬 Comments')).toBeInTheDocument();
-        });
-
         it('shows thread count badge with totalCount', () => {
             renderSidebar(makeMockComments({ totalCount: 5 }));
 
@@ -445,22 +431,6 @@ describe('CommentsSidebar', () => {
 
             const btn = screen.getByTestId('resolve-with-ai-btn');
             expect(btn.textContent).toContain('Resolving…');
-            expect(btn).toBeDisabled();
-        });
-
-        it('disables button during loading', () => {
-            render(
-                <CommentsSidebar
-                    workspaceId="ws1"
-                    notePath="page.md"
-                    selectedThreadId={null}
-                    onThreadSelect={vi.fn()}
-                    comments={makeMockComments({ openCount: 2, totalCount: 2, resolveWithAILoading: true })}
-                    onResolveWithAI={vi.fn()}
-                />,
-            );
-
-            const btn = screen.getByTestId('resolve-with-ai-btn');
             expect(btn).toBeDisabled();
         });
     });

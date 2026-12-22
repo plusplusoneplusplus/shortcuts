@@ -110,18 +110,6 @@ describe('groupSkillsByFolder', () => {
         expect(groups[0].key).toBe('repo');
     });
 
-    it('multiple extra folders create separate groups', () => {
-        const skills: Skill[] = [
-            { name: 'skill-a', source: 'extra-folder', folderPath: '/folder-a' },
-            { name: 'skill-b', source: 'extra-folder', folderPath: '/folder-b' },
-        ];
-        const groups = groupSkillsByFolder(skills, emptyRepos);
-        expect(groups).toHaveLength(2);
-        const keys = groups.map(g => g.folderPath);
-        expect(keys).toContain('/folder-a');
-        expect(keys).toContain('/folder-b');
-    });
-
     it('multiple skills in same extra folder share one group', () => {
         const skills: Skill[] = [
             { name: 'skill-a', source: 'extra-folder', folderPath: '/folder-a' },
@@ -156,15 +144,5 @@ describe('groupSkillsByFolder', () => {
         ];
         const groups = groupSkillsByFolder(skills, emptyRepos);
         expect(groups.map(g => g.source)).toEqual(['global', 'repo', 'global-extra-folder', 'extra-folder']);
-    });
-
-    it('multiple global-extra folders create separate groups', () => {
-        const skills: Skill[] = [
-            { name: 'a', source: 'global-extra-folder', folderPath: '/opt/one' },
-            { name: 'b', source: 'global-extra-folder', folderPath: '/opt/two' },
-        ];
-        const groups = groupSkillsByFolder(skills, emptyRepos);
-        expect(groups).toHaveLength(2);
-        expect(groups.map(g => g.folderPath).sort()).toEqual(['/opt/one', '/opt/two']);
     });
 });

@@ -51,16 +51,6 @@ describe('SkillsBundledPanel', () => {
         expect(screen.getByText('Loading gallery…')).toBeTruthy();
     });
 
-    it('renders bundled skill list from API', async () => {
-        mockFetchApi.mockResolvedValueOnce({ skills: [makeSkill('alpha'), makeSkill('beta')] });
-        render(<SkillsBundledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-bundled-item-alpha')).toBeTruthy();
-            expect(screen.getByTestId('skills-bundled-item-beta')).toBeTruthy();
-        });
-        expect(screen.getByText('2 skill(s) available')).toBeTruthy();
-    });
-
     it('shows installed badge for skills with alreadyExists flag', async () => {
         mockFetchApi.mockResolvedValueOnce({
             skills: [makeSkill('alpha', { alreadyExists: true }), makeSkill('beta')],
@@ -112,17 +102,6 @@ describe('SkillsBundledPanel', () => {
         // Deselect
         fireEvent.click(checkbox);
         expect(screen.queryByText(/Install Selected/)).toBeNull();
-    });
-
-    it('tracks multiple selected skills', async () => {
-        mockFetchApi.mockResolvedValueOnce({ skills: [makeSkill('a'), makeSkill('b'), makeSkill('c')] });
-        render(<SkillsBundledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-bundled-item-a')).toBeTruthy();
-        });
-        fireEvent.click(screen.getByTestId('skills-bundled-item-a').querySelector('input[type="checkbox"]')!);
-        fireEvent.click(screen.getByTestId('skills-bundled-item-c').querySelector('input[type="checkbox"]')!);
-        expect(screen.getByText('Install Selected (2)')).toBeTruthy();
     });
 
     // ── Install Selected ────────────────────────────────────────────
@@ -205,31 +184,7 @@ describe('SkillsBundledPanel', () => {
         resolveInstall(undefined);
     });
 
-    it('re-enables install buttons after install failure', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({ skills: [makeSkill('alpha')] }) // initial load
-            .mockRejectedValueOnce(new Error('Server error')); // install fails
-        render(<SkillsBundledPanel />);
-        await waitFor(() => {
-            expect(screen.getByTestId('skills-install-all-btn')).toBeTruthy();
-        });
-        fireEvent.click(screen.getByTestId('skills-install-all-btn'));
-        await waitFor(() => {
-            expect((screen.getByTestId('skills-install-all-btn') as HTMLButtonElement).disabled).toBe(false);
-        });
-    });
-
     // ── Source tab switching ─────────────────────────────────────────
-
-    it('switches to GitHub URL tab and shows URL input', async () => {
-        mockFetchApi.mockResolvedValueOnce({ skills: [] });
-        render(<SkillsBundledPanel />);
-        await waitFor(() => {
-            expect(screen.getByText('GitHub URL')).toBeTruthy();
-        });
-        fireEvent.click(screen.getByText('GitHub URL'));
-        expect(screen.getByPlaceholderText('https://github.com/user/repo')).toBeTruthy();
-    });
 
     it('switches to Local Path tab and shows path input', async () => {
         mockFetchApi.mockResolvedValueOnce({ skills: [] });

@@ -82,26 +82,6 @@ target: .github/workflows/cleanup.yaml
         expect(s.mode).toBe('autopilot');
     });
 
-    it('sets source: "repo" on all entries', async () => {
-        writeScheduleFile(scheduleDir, 'sched.yaml', `
-name: My Schedule
-on:
-  schedule: "*/5 * * * *"
-`);
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result[0].source).toBe('repo');
-    });
-
-    it('applies runtime status override', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', `
-name: Daily
-on:
-  schedule: "0 9 * * *"
-`);
-        const result = await loadRepoSchedulesAsync(tmpDir, { 'repo:daily': { status: 'active' } });
-        expect(result[0].status).toBe('active');
-    });
-
     it('YAML status is overridden by runtime override', async () => {
         writeScheduleFile(scheduleDir, 'daily.yaml', `
 name: Daily

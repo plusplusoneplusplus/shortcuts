@@ -12,7 +12,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import * as http from 'http';
 import { createWebSocketInfrastructure } from '../../../src/server/infrastructure/websocket-infrastructure';
-import { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { createTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
@@ -82,16 +81,6 @@ describe('createWebSocketInfrastructure', () => {
         bridge = makeBridge();
         registry = makeRegistry();
         scheduleManager = makeScheduleManager();
-    });
-
-    it('returns a ProcessWebSocketServer instance', () => {
-        const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-        expect(ws).toBeInstanceOf(ProcessWebSocketServer);
-    });
-
-    it('sets store.onProcessChange to a function', () => {
-        createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-        expect(typeof store.onProcessChange).toBe('function');
     });
 
     it('preserves recovery lifecycle hooks installed before WebSocket setup', () => {

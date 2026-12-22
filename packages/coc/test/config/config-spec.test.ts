@@ -39,14 +39,6 @@ describe('CONFIG_SPEC derivation', () => {
         expect(customMerged).toEqual(expect.arrayContaining(['queue.historyLimit', 'models.providers', 'logging', 'store.backend']));
     });
 
-    it('gives every admin custom leaf a validate function', () => {
-        for (const def of ADMIN_SETTING_DEFINITIONS) {
-            if (def.value.kind === 'custom') {
-                expect(typeof def.value.validate, def.key).toBe('function');
-            }
-        }
-    });
-
     it('keeps the admin definition shape free of file-only flags', () => {
         for (const def of ADMIN_SETTING_DEFINITIONS) {
             expect('sourceTracked' in def, def.key).toBe(false);

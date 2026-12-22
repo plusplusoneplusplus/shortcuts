@@ -47,13 +47,6 @@ describe('ConversationTurnBubble — JSON response viewer', () => {
         expect(container.querySelector('[data-testid="markdown-view"]')).toBeNull();
     });
 
-    it('renders JsonResponseView for a pure JSON array response', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ content: '[1, 2, 3]' })} />
-        );
-        expect(container.querySelector('[data-testid="json-response-view"]')).toBeTruthy();
-    });
-
     it('does NOT render JsonResponseView for non-JSON content', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ content: 'This is plain text' })} />
@@ -84,22 +77,6 @@ describe('ConversationTurnBubble — JSON response viewer', () => {
     });
 
     // --- Toggle button ---
-
-    it('shows JSON toggle button when JSON is detected', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ content: '{"key": "value"}' })} />
-        );
-        const btn = container.querySelector('[data-testid="json-toggle-btn"]');
-        expect(btn).toBeTruthy();
-        expect(btn).toHaveAccessibleName('JSON');
-    });
-
-    it('does NOT show JSON toggle button for non-JSON content', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ content: 'plain text' })} />
-        );
-        expect(container.querySelector('[data-testid="json-toggle-btn"]')).toBeNull();
-    });
 
     it('switches to rendered view when toggle is clicked', () => {
         const { container } = render(

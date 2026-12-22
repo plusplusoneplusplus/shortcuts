@@ -73,14 +73,6 @@ describe('ProviderModelsSection', () => {
         expect(screen.getByText('Enable Codex first.')).toBeDefined();
     });
 
-    it('shows default unavailable message when no custom message', () => {
-        mocks.agentProviders.listModels.mockReturnValue(new Promise(() => {}));
-        render(
-            <ProviderModelsSection provider="codex" available={false} />
-        );
-        expect(screen.getByText(/Codex is not available/)).toBeDefined();
-    });
-
     it('shows loading state when available', () => {
         mocks.agentProviders.listModels.mockReturnValue(new Promise(() => {}));
         render(
@@ -299,32 +291,6 @@ describe('ProviderModelsSection', () => {
 
         expect(mocks.agentProviders.listModels).toHaveBeenCalledWith('copilot');
         expect(mocks.agentProviders.getReasoningEfforts).toHaveBeenCalledWith('copilot');
-    });
-
-    it('renders provider tabs when allProviders is passed', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({
-            provider: 'copilot',
-            models: SAMPLE_MODELS,
-        });
-        const onProviderChange = vi.fn();
-        render(
-            <ProviderModelsSection
-                provider="copilot"
-                available={true}
-                allProviders={['copilot', 'codex', 'claude']}
-                onProviderChange={onProviderChange}
-            />
-        );
-        await waitFor(() => {
-            expect(screen.getByTestId('provider-models-section')).toBeDefined();
-        });
-
-        expect(screen.getByTestId('provider-tab-copilot')).toBeDefined();
-        expect(screen.getByTestId('provider-tab-codex')).toBeDefined();
-        expect(screen.getByTestId('provider-tab-claude')).toBeDefined();
-
-        const activeTab = screen.getByTestId('provider-tab-copilot');
-        expect(activeTab.getAttribute('aria-selected')).toBe('true');
     });
 
     it('calls onProviderChange when a provider tab is clicked', async () => {

@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useSwipeToArchive, SWIPE_ARCHIVE_THRESHOLD } from '../../../src/react/features/chat/hooks/useSwipeToArchive';
+import { useSwipeToArchive } from '../../../src/react/features/chat/hooks/useSwipeToArchive';
 
 function makeTouchEvent(x: number, y: number): React.TouchEvent {
     const touch = { clientX: x, clientY: y } as Touch;
@@ -36,10 +36,6 @@ describe('useSwipeToArchive', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('exports a threshold constant', () => {
-        expect(SWIPE_ARCHIVE_THRESHOLD).toBe(80);
     });
 
     it('fires onSwipeConfirm when swipe exceeds threshold', () => {

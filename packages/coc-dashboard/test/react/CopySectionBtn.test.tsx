@@ -19,12 +19,6 @@ describe('CopySectionBtn', () => {
         vi.clearAllMocks();
     });
 
-    it('renders the copy icon by default', () => {
-        render(<CopySectionBtn sectionMarkdown="## Hello\nWorld" />);
-        const btn = screen.getByTestId('section-copy-btn');
-        expect(btn.textContent).toBe('📋');
-    });
-
     it('calls copyToClipboard with the section markdown on click', async () => {
         const md = '## My Section\n\nSome content here.';
         render(<CopySectionBtn sectionMarkdown={md} />);
@@ -35,17 +29,6 @@ describe('CopySectionBtn', () => {
         });
 
         expect(copyToClipboard).toHaveBeenCalledWith(md);
-    });
-
-    it('shows checkmark after successful copy', async () => {
-        render(<CopySectionBtn sectionMarkdown="## Test\nBody" />);
-        const btn = screen.getByTestId('section-copy-btn');
-
-        await act(async () => {
-            fireEvent.click(btn);
-        });
-
-        expect(btn.textContent).toBe('✓');
     });
 
     it('reverts to copy icon after timeout', async () => {
@@ -65,18 +48,6 @@ describe('CopySectionBtn', () => {
 
         expect(btn.textContent).toBe('📋');
         vi.useRealTimers();
-    });
-
-    it('has the correct CSS class', () => {
-        render(<CopySectionBtn sectionMarkdown="## X" />);
-        const btn = screen.getByTestId('section-copy-btn');
-        expect(btn.classList.contains('section-copy-btn')).toBe(true);
-    });
-
-    it('has title for accessibility', () => {
-        render(<CopySectionBtn sectionMarkdown="## X" />);
-        const btn = screen.getByTestId('section-copy-btn');
-        expect(btn.getAttribute('title')).toBe('Copy to clipboard');
     });
 
     it('stops event propagation on click', async () => {

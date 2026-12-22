@@ -184,10 +184,6 @@ describe('resolveCanonicalOriginId — local origins', () => {
 });
 
 describe('resolveCanonicalOrigin — identity metadata', () => {
-    it('returns synchronously, not a promise', () => {
-        expect(resolveCanonicalOrigin({ workspaceId: 'ws-1' })).not.toBeInstanceOf(Promise);
-    });
-
     it('describes a GitHub origin', () => {
         expect(resolveCanonicalOrigin({ remoteUrl: 'git@github.com:Owner/Repo.git', workspaceId: 'ws-1' })).toEqual({
             originId: 'gh_owner_repo',

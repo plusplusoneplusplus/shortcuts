@@ -266,16 +266,4 @@ describe('POST /api/processes/:id/message — image persistence', () => {
             expect.objectContaining({ historyCutoffTurnIndex: expect.any(Number) }), // options
         );
     });
-
-    it('still creates temp file attachments for SDK (existing behavior)', async () => {
-        store.processes.set('proc-img', createCompletedProcessWithSession('proc-img', 'session-1'));
-
-        const resp = await request(`${baseUrl}/api/processes/proc-img/message`, {
-            method: 'POST',
-            body: JSON.stringify({ content: 'with attachment', images: [PNG_DATA_URL] }),
-        });
-
-        expect(resp.status).toBe(202);
-        expect(bridge.executeFollowUp).toHaveBeenCalled();
-    });
 });

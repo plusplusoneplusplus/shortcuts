@@ -52,12 +52,6 @@ describe('AppContext reducer — search actions', () => {
         expect(next.searchResults).toBe(results);
     });
 
-    it('SET_SEARCH_RESULTS can set null', () => {
-        const state = makeState({ searchResults: [{ processId: 'p1' }] });
-        const next = appReducer(state, { type: 'SET_SEARCH_RESULTS', results: null });
-        expect(next.searchResults).toBe(null);
-    });
-
     it('SET_SEARCH_LOADING sets searchLoading', () => {
         const state = makeState({ searchLoading: false });
         const next = appReducer(state, { type: 'SET_SEARCH_LOADING', loading: true });

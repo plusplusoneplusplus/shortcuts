@@ -44,6 +44,15 @@ describe('compact browser tool', () => {
         expect(help.textResultForLlm).toContain('Continue');
         resolve({ text: 'ordinary', textTotal: 8 }); await read;
     });
+    it('tells the agent about a page that was blocked before the command, on one line of limited length', async () => {
+        const h = harness();
+        h.execute.mockResolvedValueOnce({ tab: 't1:view', title: 'Second', url: 'http://localhost/second', elements: [element('e1', 'Continue')], lateBlock: `Blocked: https://outside.invalid/\n${'a'.repeat(5000)}` });
+        const { textResultForLlm, resultType } = await h.call({ action: 'click', ref: 'e1' });
+        expect(resultType).toBe('success');
+        expect(textResultForLlm).toMatch(/^Before this command, the page tried to leave\. Blocked: https:\/\/outside\.invalid\/ a+…\n/);
+        expect(textResultForLlm.length).toBeLessThan(1500);
+        expect(textResultForLlm).toContain('Continue');
+    });
     it('captures the handoff revision before entering the tool queue', async () => {
         const h = harness(); let revision = 0;
         Object.assign(h.runtime, { getHumanTakeoverRevision: () => revision });

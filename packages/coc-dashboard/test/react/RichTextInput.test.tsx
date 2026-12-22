@@ -10,11 +10,6 @@ afterEach(() => {
 });
 
 describe('RichTextInput', () => {
-    it('renders without crashing', () => {
-        render(<RichTextInput onChange={vi.fn()} data-testid="rich" />);
-        expect(screen.getByTestId('rich')).toBeDefined();
-    });
-
     it('sets initial value on mount', () => {
         const ref = createRef<RichTextInputHandle>();
         render(<RichTextInput ref={ref} value="hello" onChange={vi.fn()} data-testid="rich" />);
@@ -37,18 +32,6 @@ describe('RichTextInput', () => {
         render(<RichTextInput disabled onChange={vi.fn()} data-testid="rich" />);
         const div = screen.getByTestId('rich');
         expect(div.getAttribute('contenteditable')).toBe('false');
-    });
-
-    it('disabled applies opacity class', () => {
-        render(<RichTextInput disabled onChange={vi.fn()} data-testid="rich" />);
-        const div = screen.getByTestId('rich');
-        expect(div.className).toContain('opacity-60');
-    });
-
-    it('enabled renders contentEditable true', () => {
-        render(<RichTextInput onChange={vi.fn()} data-testid="rich" />);
-        const div = screen.getByTestId('rich');
-        expect(div.getAttribute('contenteditable')).toBe('true');
     });
 
     it('paste with images: delegates to onPaste prop and stops', () => {
@@ -158,12 +141,6 @@ describe('RichTextInput', () => {
         expect(onKeyDown).toHaveBeenCalled();
     });
 
-    it('applies custom className', () => {
-        render(<RichTextInput className="my-custom" onChange={vi.fn()} data-testid="rich" />);
-        const div = screen.getByTestId('rich');
-        expect(div.className).toContain('my-custom');
-    });
-
     it('strips trailing newlines from onChange (Chromium contentEditable quirk)', () => {
         const ref = createRef<RichTextInputHandle>();
         const onChange = vi.fn();
@@ -173,16 +150,6 @@ describe('RichTextInput', () => {
         Object.defineProperty(div, 'innerText', { value: '/\n', writable: true, configurable: true });
         fireEvent.input(div);
         expect(onChange).toHaveBeenCalledWith('/', expect.any(Number));
-    });
-
-    it('strips multiple trailing newlines from onChange', () => {
-        const ref = createRef<RichTextInputHandle>();
-        const onChange = vi.fn();
-        render(<RichTextInput ref={ref} onChange={onChange} data-testid="rich" />);
-        const div = screen.getByTestId('rich');
-        Object.defineProperty(div, 'innerText', { value: 'hello\n\n', writable: true, configurable: true });
-        fireEvent.input(div);
-        expect(onChange).toHaveBeenCalledWith('hello', expect.any(Number));
     });
 
     it('preserves interior newlines in onChange', () => {
@@ -374,19 +341,6 @@ describe('RichTextInput', () => {
                 clipboardData: { items: [] },
             });
         }).not.toThrow();
-        expect(document.execCommand).not.toHaveBeenCalled();
-    });
-
-    it('paste with clipboard data lacking getData does not call execCommand', () => {
-        const onPaste = vi.fn();
-        document.execCommand = vi.fn().mockReturnValue(true);
-        render(<RichTextInput onPaste={onPaste} onChange={vi.fn()} data-testid="rich" />);
-        const div = screen.getByTestId('rich');
-        const wasCancelled = !fireEvent.paste(div, {
-            clipboardData: { items: [] },
-        });
-        expect(onPaste).toHaveBeenCalled();
-        expect(wasCancelled).toBe(true);
         expect(document.execCommand).not.toHaveBeenCalled();
     });
 

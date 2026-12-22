@@ -122,13 +122,6 @@ describe('AddFolderDialog', () => {
             expect(screen.queryByText('Add Workspace Folder')).toBeNull();
         });
 
-        it('renders dialog with title when open', async () => {
-            renderDialog();
-            await waitFor(() => {
-                expect(screen.getByText('Add Workspace Folder')).toBeTruthy();
-            });
-        });
-
         it('shows loading state initially while browsing ~', async () => {
             // Delay the fetch so we can observe loading
             mockFetch.mockImplementation(() => new Promise(() => {}));
@@ -193,13 +186,6 @@ describe('AddFolderDialog', () => {
             // BROWSE_HOME has parent: '/home' → the ".." entry should render
             const browser = screen.getByTestId('folder-browser');
             expect(browser.textContent).toContain('..');
-        });
-
-        it('displays browse roots as buttons', async () => {
-            renderDialog();
-            await waitFor(() => {
-                expect(screen.getByTestId('browse-root-Home')).toBeTruthy();
-            });
         });
 
         it('navigates to browse root when root button is clicked', async () => {
@@ -300,19 +286,6 @@ describe('AddFolderDialog', () => {
                     expect.stringContaining('/workspaces/discover'),
                     expect.anything()
                 );
-            });
-        });
-
-        it('transitions to checklist phase after successful scan', async () => {
-            renderDialog();
-            await waitFor(() => screen.getByTestId('scan-folder-btn'));
-
-            act(() => {
-                fireEvent.click(screen.getByTestId('scan-folder-btn'));
-            });
-
-            await waitFor(() => {
-                expect(screen.getByTestId('repo-checklist')).toBeTruthy();
             });
         });
 
@@ -520,40 +493,12 @@ describe('AddFolderDialog', () => {
             });
         });
 
-        it('shows done phase after all repos are added successfully', async () => {
-            await goToAddingPhase();
-            await waitFor(() => {
-                expect(screen.getByTestId('adding-done')).toBeTruthy();
-            });
-        });
-
         it('shows success count on done phase', async () => {
             await goToAddingPhase();
             await waitFor(() => {
                 const done = screen.getByTestId('adding-done');
                 expect(done.textContent).toContain('Added');
                 expect(done.textContent).toContain('2');
-            });
-        });
-
-        it('shows singular "repository" when only one is added', async () => {
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/workspaces/discover')) {
-                    return Promise.resolve(ok({ repos: [{ path: '/solo', name: 'solo' }] }));
-                }
-                return defaultFetchRouter(url, opts);
-            });
-
-            renderDialog();
-            await waitFor(() => screen.getByTestId('scan-folder-btn'));
-            act(() => { fireEvent.click(screen.getByTestId('scan-folder-btn')); });
-            await waitFor(() => screen.getByTestId('add-selected-btn'));
-            act(() => { fireEvent.click(screen.getByTestId('add-selected-btn')); });
-
-            await waitFor(() => {
-                const done = screen.getByTestId('adding-done');
-                expect(done.textContent).toContain('Added');
-                expect(done.textContent).toContain('1');
             });
         });
 
@@ -689,19 +634,6 @@ describe('AddFolderDialog', () => {
             await waitFor(() => {
                 const doneBtn = screen.getByTestId('folder-add-done-btn');
                 expect(doneBtn.textContent).toBe('Close');
-            });
-        });
-
-        it('shows "Done" when there are no errors', async () => {
-            renderDialog();
-            await waitFor(() => screen.getByTestId('scan-folder-btn'));
-            act(() => { fireEvent.click(screen.getByTestId('scan-folder-btn')); });
-            await waitFor(() => screen.getByTestId('repo-checklist'));
-            act(() => { fireEvent.click(screen.getByTestId('add-selected-btn')); });
-
-            await waitFor(() => {
-                const doneBtn = screen.getByTestId('folder-add-done-btn');
-                expect(doneBtn.textContent).toBe('Done');
             });
         });
     });

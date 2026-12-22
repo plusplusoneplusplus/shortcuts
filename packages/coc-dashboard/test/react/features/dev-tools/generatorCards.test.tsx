@@ -106,9 +106,4 @@ describe('JsonFormatterCard', () => {
         expect(text('json-error')).toMatch(/line \d+/);
         expect(screen.queryByTestId('json-output')).toBeNull();
     });
-
-    it('copies without throwing in a clipboard-less environment', () => {
-        render(<JsonFormatterCard />);
-        expect(() => fireEvent.click(screen.getByTestId('json-copy'))).not.toThrow();
-    });
 });

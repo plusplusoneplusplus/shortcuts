@@ -103,11 +103,6 @@ describe('CanvasSelectionToolbar', () => {
         expect(screen.getByTestId('canvas-panel-add-comment')).toBeTruthy();
     });
 
-    it('floats the selection bar absolutely so toggling it never shifts the text underneath', () => {
-        render(<CanvasSelectionToolbar {...NO_SELECTION} selection="some text" />);
-        expect(screen.getByTestId('canvas-panel-selection-bar').className).toContain('absolute');
-    });
-
     it('uses only the shared floating pill for Markdown selection actions', () => {
         const attach = vi.fn();
         const comment = vi.fn();

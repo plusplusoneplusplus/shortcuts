@@ -196,14 +196,6 @@ describe('Pin & Archive REST API', () => {
         });
     });
 
-    it('no longer serves the old pin, archive and resolve routes', async () => {
-        await addProcess('old');
-        for (const [method, url] of [['PATCH', '/api/processes/old/pin'], ['PATCH', '/api/processes/old/archive'], ['PATCH', '/api/processes/old/resolve'], ['POST', '/api/processes/archive'], ['POST', '/api/processes/unarchive']]) {
-            const res = await request(`${baseUrl}${url}`, { method, body: '{}', headers: { 'Content-Type': 'application/json' } });
-            expect(res.status, `${method} ${url}`).toBe(404);
-        }
-    });
-
     // ── GET pinned processes ───────────────────────────────────────────
 
     describe('GET /api/workspaces/:id/pinned', () => {

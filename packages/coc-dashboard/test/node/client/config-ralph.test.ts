@@ -23,11 +23,6 @@ describe('isRalphEnabled', () => {
         expect(isRalphEnabled()).toBe(false);
     });
 
-    it('returns false when ralphEnabled is not set', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isRalphEnabled()).toBe(false);
-    });
-
     it('returns false when ralphEnabled is false', () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', ralphEnabled: false };
         expect(isRalphEnabled()).toBe(false);

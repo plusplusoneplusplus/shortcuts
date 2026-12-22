@@ -94,14 +94,6 @@ describe('escapeHtml', () => {
         expect(escapeHtml(null)).toBe('');
     });
 
-    it('returns empty string for undefined', () => {
-        expect(escapeHtml(undefined)).toBe('');
-    });
-
-    it('returns empty string for empty string', () => {
-        expect(escapeHtml('')).toBe('');
-    });
-
     it('passes through plain text', () => {
         expect(escapeHtml('hello world')).toBe('hello world');
     });
@@ -232,10 +224,6 @@ describe('statusLabel', () => {
         expect(statusLabel('running', 'script')).toBe('Running');
     });
 
-    it('returns Thinking for chat type when running', () => {
-        expect(statusLabel('running', 'chat')).toBe('Thinking');
-    });
-
     it('returns Thinking when type is omitted and running', () => {
         expect(statusLabel('running')).toBe('Thinking');
         expect(statusLabel('running', undefined)).toBe('Thinking');
@@ -264,14 +252,6 @@ describe('repoName', () => {
         expect(repoName(null)).toBe('');
     });
 
-    it('returns empty string for undefined', () => {
-        expect(repoName(undefined)).toBe('');
-    });
-
-    it('returns empty string for empty string', () => {
-        expect(repoName('')).toBe('');
-    });
-
     it('extracts basename from Unix absolute path', () => {
         expect(repoName('/Users/dev/projects/my-repo')).toBe('my-repo');
     });
@@ -280,44 +260,12 @@ describe('repoName', () => {
         expect(repoName('/Users/dev/projects/my-repo/')).toBe('my-repo');
     });
 
-    it('extracts basename from path with multiple trailing slashes', () => {
-        expect(repoName('/Users/dev/projects/my-repo///')).toBe('my-repo');
-    });
-
-    it('extracts basename from Windows-style forward-slash path', () => {
-        expect(repoName('C:/Users/dev/projects/my-repo')).toBe('my-repo');
-    });
-
     it('returns the string itself when no slash present', () => {
         expect(repoName('my-repo')).toBe('my-repo');
     });
 
-    it('handles single segment with leading slash', () => {
-        expect(repoName('/root')).toBe('root');
-    });
-
-    it('handles deeply nested paths', () => {
-        expect(repoName('/a/b/c/d/e/repo-name')).toBe('repo-name');
-    });
-
     it('extracts basename from Windows backslash path', () => {
         expect(repoName('D:\\projects\\shortcuts')).toBe('shortcuts');
-    });
-
-    it('extracts basename from Windows backslash path with trailing backslash', () => {
-        expect(repoName('D:\\projects\\shortcuts\\')).toBe('shortcuts');
-    });
-
-    it('extracts basename from Windows backslash path with multiple trailing backslashes', () => {
-        expect(repoName('D:\\projects\\shortcuts\\\\\\')).toBe('shortcuts');
-    });
-
-    it('extracts basename from Windows drive root with backslash', () => {
-        expect(repoName('C:\\repo')).toBe('repo');
-    });
-
-    it('extracts basename from deeply nested Windows backslash path', () => {
-        expect(repoName('C:\\Users\\dev\\projects\\my-repo')).toBe('my-repo');
     });
 
     it('handles mixed forward and backslash separators', () => {

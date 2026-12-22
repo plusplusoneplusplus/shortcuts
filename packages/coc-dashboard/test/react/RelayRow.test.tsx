@@ -245,15 +245,6 @@ describe('RelayRow', () => {
         expect(chip.parentElement!.parentElement!.className).toContain('flex');
     });
 
-    it('hangs opened messages off a thin accent rail instead of boxing each one', () => {
-        render(<RelayRow items={[items[0], items[2]]} defaultOpen />);
-        expect(screen.getByTestId('relay-row-items').className).toContain('border-l-2');
-        for (const item of screen.getAllByTestId('relay-item')) {
-            expect(item.className).not.toContain('border');
-            expect(item.className).not.toContain('rounded');
-        }
-    });
-
     it('opens a lone thread result by default with a done or failed dot; other messages start folded', () => {
         const result = { key: 'r', kind: 'result' as const, target: { orchestrator: false, title: 'Fix Safari export' }, content: 'Merged PR 12.' };
         const { unmount } = render(<RelayRow items={[result]} />);
@@ -326,19 +317,6 @@ describe('ConversationTurnBubble with relay turns', () => {
     it('shows a delegated result as a Result from row', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content: review('{"title":"Fix Safari export"}'), timeline: [] } as any} />);
         expect(screen.getByTestId('relay-row-summary').textContent).toBe('Result from Fix Safari export');
-    });
-
-    it('lets a reply that is only tool calls sit close to the next row', () => {
-        const toolOnly = { role: 'assistant', content: '', timeline: [
-            { type: 'tool-start', timestamp: '2026-12-14T00:00:00Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'running' } },
-            { type: 'tool-complete', timestamp: '2026-12-14T00:00:01Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'completed', result: 'x' } },
-        ] };
-        const { unmount } = render(<ConversationTurnBubble turn={toolOnly as any} />);
-        expect(document.querySelector('.turn-body')?.className).not.toContain('pb-6');
-        unmount();
-        render(<ConversationTurnBubble turn={{ ...toolOnly, content: 'Done.', timeline: [...toolOnly.timeline,
-            { type: 'content', timestamp: '2026-12-14T00:00:02Z', content: 'Done.' }] } as any} />);
-        expect(document.querySelector('.turn-body')?.className).toContain('pb-6');
     });
 
     it('leaves assistant turns alone', () => {

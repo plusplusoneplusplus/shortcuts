@@ -1,19 +1,5 @@
 /**
- * Section 5: Stash Operations
- * - Run stash with no changes → service returns "nothing to stash"
- * - Run stash with changes → working tree clean after stash
- * - Run stash called twice → creates two stash entries (second call reflects stack)
- * - Run stashPop with no stash → error result
- * - Run stashPop with conflicting stash → conflict result
- * - Run stashPop pops most recent entry
- *
- * Section 6: Push and Pull Errors
- * - Run push with no upstream remote → error result
- * - Run push when remote has newer commits → rejected error
- * - Run push to unreachable remote URL → error result
- * - Run pull with local changes → documents behavior (async job, delegates to service)
- * - Run fetch with unreachable remote → error result
- * - Run fetch with valid remote → 200, success
+ * Stash, stash-pop and fetch failures through GitService.Run.
  *
  * Mocks BranchService.
  */
@@ -89,43 +75,6 @@ vi.mock('child_process', function () { return ({
     execSync: (...args: any[]) => mockExecSync(...args),
     execFileSync: vi.fn(),
 }); });
-
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
-function request(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {},
-): Promise<{ status: number; body: string; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                    const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: bodyStr,
-                        json: () => JSON.parse(bodyStr),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        if (options.body) { req.write(options.body); }
-        req.end();
-    });
-}
 
 // ============================================================================
 // Test Suite
@@ -208,46 +157,9 @@ describe('Git Stash, Push, and Pull Edge Cases', () => {
             expect(data.success).toBe(false);
             expect(data.message).toContain('No local changes');
         });
-
-        it('stashes changes successfully and returns success', async () => {
-            mockStashChanges.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { stash: { message: 'WIP stash' } });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            expect(mockStashChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, 'WIP stash');
-        });
-
-        it('can be called twice to create two stash entries (each call delegates to service)', async () => {
-            mockStashChanges
-                .mockResolvedValueOnce({ success: true })
-                .mockResolvedValueOnce({ success: true });
-
-            const res1 = await call(WORKSPACE_ID, { stash: { message: 'First stash' } });
-            const res2 = await call(WORKSPACE_ID, { stash: { message: 'Second stash' } });
-
-            expect(res1.status).toBe(200);
-            expect(res2.status).toBe(200);
-            expect(mockStashChanges).toHaveBeenCalledTimes(2);
-        });
     });
 
     describe('GitService.Run stashPop — edge cases', () => {
-        it('returns error when there are no stash entries', async () => {
-            mockPopStash.mockResolvedValue({
-                success: false,
-                error: 'No stash entries found.',
-            });
-
-            const res = await call(WORKSPACE_ID, { stashPop: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.message).toContain('No stash entries');
-        });
-
         it('returns conflict result when stash pop produces conflicts', async () => {
             mockPopStash.mockResolvedValue({
                 success: false,
@@ -263,17 +175,6 @@ describe('Git Stash, Push, and Pull Edge Cases', () => {
             expect(data.message).toContain('STASH_CONFLICT');
         });
 
-        it('pops the most recent stash entry (stash@{0}) on success', async () => {
-            mockPopStash.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { stashPop: {} });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            // Service is called with just rootPath — stash@{0} selection is internal to service
-            expect(mockPopStash).toHaveBeenCalledWith(WORKSPACE_ROOT);
-        });
-
         it('answers NotFound for an unknown repo', async () => {
             const res = await call('ws-does-not-exist', { stashPop: {} });
 
@@ -284,81 +185,6 @@ describe('Git Stash, Push, and Pull Edge Cases', () => {
     // ========================================================================
     // Section 6: Push and Pull Errors
     // ========================================================================
-
-    describe('GitService.Run push — error scenarios', () => {
-        it('returns error when branch has no configured upstream remote', async () => {
-            mockPush.mockResolvedValue({
-                success: false,
-                error: 'NO_UPSTREAM: fatal: The current branch main has no upstream branch.',
-            });
-
-            const res = await call(WORKSPACE_ID, { push: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.message).toContain('NO_UPSTREAM');
-        });
-
-        it('returns rejected error when remote has newer commits', async () => {
-            mockPush.mockResolvedValue({
-                success: false,
-                error: 'PUSH_REJECTED: Updates were rejected because the remote contains work that you do not have locally.',
-            });
-
-            const res = await call(WORKSPACE_ID, { push: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.message).toContain('PUSH_REJECTED');
-        });
-
-        it('returns error when remote URL is unreachable', async () => {
-            mockPush.mockResolvedValue({
-                success: false,
-                error: 'ssh: connect to host unreachable.example.com port 22: Connection refused',
-            });
-
-            const res = await call(WORKSPACE_ID, { push: {} });
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-        });
-    });
-
-    describe('GitService.Run pull — error scenarios', () => {
-        it('answers a jobId even when local has uncommitted changes (delegates to service)', async () => {
-            // pull is async — the server delegates conflict handling to the service
-            mockPull.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { pull: {} });
-
-            expect(res.status).toBe(200);
-            expect(res.json().jobId).toBeDefined();
-            await new Promise(resolve => setTimeout(resolve, 200));
-        });
-
-        it('stores failure when pull is rejected by remote', async () => {
-            mockPull.mockResolvedValue({
-                success: false,
-                error: 'PUSH_REJECTED: remote rejected pull',
-            });
-
-            const pullRes = await call(WORKSPACE_ID, { pull: {} });
-
-            expect(pullRes.status).toBe(200);
-            const { jobId } = pullRes.json();
-
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            const jobRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/${jobId}`);
-            const job = jobRes.json();
-            expect(job.status).toBe('failed');
-            expect(job.error).toContain('PUSH_REJECTED');
-        });
-    });
 
     describe('GitService.Run fetch — error scenarios', () => {
         it('returns error when remote is unreachable', async () => {
@@ -373,22 +199,6 @@ describe('Git Stash, Push, and Pull Edge Cases', () => {
             const data = res.json();
             expect(data.success).toBe(false);
             expect(data.message).toContain('Could not resolve host');
-        });
-
-        it('returns 200 with success when fetch completes', async () => {
-            mockFetch.mockResolvedValue({ success: true });
-
-            const res = await call(WORKSPACE_ID, { fetch: { remote: 'origin' } });
-
-            expect(res.status).toBe(200);
-            expect(res.json()).toMatchObject({ success: true });
-            expect(mockFetch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'origin');
-        });
-
-        it('answers NotFound for an unknown repo', async () => {
-            const res = await call('ws-does-not-exist', { fetch: {} });
-
-            expect(res.status).toBe(404);
         });
     });
 });

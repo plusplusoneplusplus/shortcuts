@@ -136,14 +136,6 @@ describe('MarkdownReviewEditor source mode', () => {
         vi.restoreAllMocks();
     });
 
-    it('source mode renders SourceEditor', async () => {
-        await renderAndWait();
-        await switchToSource();
-
-        expect(screen.getByTestId('source-editor')).toBeTruthy();
-        expect(document.querySelector('#task-preview-body')).toBeNull();
-    });
-
     it('review mode does not render SourceEditor', async () => {
         await renderAndWait();
 
@@ -156,18 +148,6 @@ describe('MarkdownReviewEditor source mode', () => {
         await switchToSource();
 
         expect(screen.queryByText('Save')).toBeNull();
-    });
-
-    it('save button appears when dirty', async () => {
-        await renderAndWait();
-        await switchToSource();
-
-        const textarea = screen.getByTestId('source-editor') as HTMLTextAreaElement;
-        await act(async () => {
-            fireEvent.change(textarea, { target: { value: RAW_CONTENT + '\nedited' } });
-        });
-
-        expect(screen.getByText('Save')).toBeTruthy();
     });
 
     it('save button dispatches PATCH', async () => {

@@ -12,7 +12,7 @@ import {
     type RunAutomationResponseSchema, type UpdateDreamCardRequest, type UpdateDreamCardResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { DreamOps } from '../dreams/dream-ops';
-import type { DreamCard } from '../dreams/types';
+import type { DreamCard } from '@plusplusoneplusplus/coc-native';
 
 /** The schedule id half of a repo's dreams automation id. */
 export const DREAMS_AUTOMATION_KEY = 'dreams';

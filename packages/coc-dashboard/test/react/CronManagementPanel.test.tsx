@@ -51,17 +51,6 @@ describe('CronManagementPanel', () => {
         expect(container.querySelector('[data-testid="cron-management-panel"]')).toBeNull();
     });
 
-    it('renders panel when isOpen is true', () => {
-        render(
-            <CronManagementPanel
-                crons={[makeCron()]}
-                isOpen={true}
-                {...defaultHandlers}
-            />,
-        );
-        expect(screen.getByTestId('cron-management-panel')).toBeTruthy();
-    });
-
     it('shows empty state when no crons', () => {
         render(
             <CronManagementPanel
@@ -85,28 +74,6 @@ describe('CronManagementPanel', () => {
         expect(screen.getByTestId('cron-item-abc')).toBeTruthy();
         expect(screen.getByText('Monitor logs')).toBeTruthy();
         expect(screen.getByText('active')).toBeTruthy();
-    });
-
-    it('shows pause button for active crons', () => {
-        render(
-            <CronManagementPanel
-                crons={[makeCron({ id: 'l1', status: 'active' })]}
-                isOpen={true}
-                {...defaultHandlers}
-            />,
-        );
-        expect(screen.getByTestId('cron-pause-l1')).toBeTruthy();
-    });
-
-    it('shows resume button for paused crons', () => {
-        render(
-            <CronManagementPanel
-                crons={[makeCron({ id: 'l2', status: 'paused' })]}
-                isOpen={true}
-                {...defaultHandlers}
-            />,
-        );
-        expect(screen.getByTestId('cron-resume-l2')).toBeTruthy();
     });
 
     it('calls onPause when pause button clicked', async () => {

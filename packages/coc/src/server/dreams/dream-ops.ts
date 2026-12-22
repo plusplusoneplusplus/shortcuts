@@ -6,8 +6,6 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import type { DreamStore } from './dream-store';
-import type { DreamRunRequestOptions } from './dream-runner';
 import {
     DREAM_CARD_STATUSES,
     DREAM_CONVERSION_ARTIFACT_TYPES,
@@ -15,7 +13,9 @@ import {
     type DreamCardStatus,
     type DreamConversionArtifactType,
     type DreamConversionLink,
-} from './types';
+    type DreamStore,
+} from '@plusplusoneplusplus/coc-native';
+import type { DreamRunRequestOptions } from './dream-runner';
 
 export interface DreamOpsDeps {
     store: Pick<DreamStore, 'listCards' | 'approveCard' | 'dismissCard' | 'convertCard' | 'markSuperseded'>;

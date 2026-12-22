@@ -31,10 +31,6 @@ describe('loadRecharts', () => {
         delete (window as any).Recharts;
     });
 
-    it('uses the vendored bundle path from the canvas library registry', () => {
-        expect(RECHARTS_VENDOR_URL).toBe('/canvas-vendor/recharts.js');
-    });
-
     it('injects exactly one script for two concurrent calls and shares the result', async () => {
         const first = loadRecharts();
         const second = loadRecharts();

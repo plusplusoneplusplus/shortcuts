@@ -8,11 +8,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     CHROME_BAR_HEIGHT,
-    POPOUT_COPY_URL_CHANNEL,
-    POPOUT_NAVIGATE_CHANNEL,
-    POPOUT_NAV_CHANNEL,
-    POPOUT_OPEN_EXTERNAL_CHANNEL,
-    POPOUT_STATE_CHANNEL,
     buildChromeBarHtml,
     buildChromeBarPageScript,
     buildPopOutShortcutScript,
@@ -24,22 +19,6 @@ import {
 } from '../src/popout-chrome';
 
 const appUrl = 'http://127.0.0.1:51234';
-
-describe('IPC channel names', () => {
-    it('are namespaced and distinct', () => {
-        const channels = [
-            POPOUT_NAV_CHANNEL,
-            POPOUT_NAVIGATE_CHANNEL,
-            POPOUT_OPEN_EXTERNAL_CHANNEL,
-            POPOUT_COPY_URL_CHANNEL,
-            POPOUT_STATE_CHANNEL,
-        ];
-        expect(new Set(channels).size).toBe(channels.length);
-        for (const channel of channels) {
-            expect(channel.startsWith('coc-desktop:popout-')).toBe(true);
-        }
-    });
-});
 
 describe('isPopOutChildUrl', () => {
     it('accepts every same-origin #popout/ route family', () => {

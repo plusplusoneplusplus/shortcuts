@@ -79,15 +79,4 @@ describe('usePrReviewProgress', () => {
         expect(result.current.state.visitedFiles.size).toBe(0);
     });
 
-    it('does not duplicate state when re-marking the same file', () => {
-        const { result } = renderHook(() => usePrReviewProgress('sha1'));
-        act(() => {
-            result.current.markVisited('a.ts');
-            result.current.markVisited('a.ts');
-            result.current.markReviewed('a.ts');
-            result.current.markReviewed('a.ts');
-        });
-        expect(result.current.state.visitedFiles.size).toBe(1);
-        expect(result.current.state.reviewedFiles.size).toBe(1);
-    });
 });

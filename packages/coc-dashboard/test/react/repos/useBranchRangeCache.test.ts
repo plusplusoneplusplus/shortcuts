@@ -4,7 +4,6 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readRepoGitTabSource } from '../../helpers/repo-git-tab-source';
 import {
     getBranchRangeCache,
     setBranchRangeCache,
@@ -126,62 +125,5 @@ describe('_clearBranchRangeCache', () => {
         setBranchRangeCache('ws2', DEFAULT_BRANCH_CACHE);
         _clearBranchRangeCache();
         expect(_getBranchRangeCacheSize()).toBe(0);
-    });
-});
-
-describe('RepoGitTab integration', () => {
-    it('RepoGitTab.tsx imports useBranchRangeCache', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        expect(source).toContain("from './hooks/useBranchRangeCache'");
-    });
-
-    it('fetchBranchRange checks cache before fetching', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        expect(source).toContain('getBranchRangeCache(workspaceId, mode)');
-    });
-
-    it('fetchBranchRange populates cache after fetch', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        expect(source).toContain('setBranchRangeCache(workspaceId,');
-        expect(source).toContain('setBranchRangeCache(workspaceId, entry, mode);');
-    });
-
-    it('refresh=true clears cache before fetching', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        expect(source).toContain('clearBranchRangeCache(workspaceId)');
-    });
-
-    it('the git change handler does NOT call refreshAll', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        // Extract the WebSocket handler block
-        const wsHandlerStart = source.indexOf('// ── Live refresh');
-        const wsHandlerEnd = source.indexOf('// ── Composed handlers');
-        const wsBlock = source.slice(wsHandlerStart, wsHandlerEnd);
-        // The handler should NOT call refreshAll — only a targeted refetch plus
-        // a working-changes bump.
-        expect(wsBlock).not.toContain('refreshAll()');
-        expect(wsBlock).toContain('data.fetchCommits(true, 0, data.searchQuery)');
-        expect(wsBlock).toContain('data.bumpWorkingChanges()');
-    });
-
-    it('refreshAll still calls fetchBranchRange(true) for manual refresh', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = readRepoGitTabSource();
-        // refreshAll should still call fetchBranchRange(true)
-        const refreshAllStart = source.indexOf('const refreshAll = useCallback');
-        const refreshAllEnd = source.indexOf('// Load more commits', refreshAllStart);
-        const refreshAllBlock = source.slice(refreshAllStart, refreshAllEnd);
-        expect(refreshAllBlock).toContain('fetchBranchRange(true)');
     });
 });

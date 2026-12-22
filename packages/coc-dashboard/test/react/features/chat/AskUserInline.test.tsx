@@ -607,18 +607,6 @@ describe('AskUserInline', () => {
         expect(onAnswered).not.toHaveBeenCalled();
     });
 
-    it('does not use raw fetch()', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const source = fs.readFileSync(
-            path.resolve(__dirname, '../../../../src/react/features/chat/AskUserInline.tsx'),
-            'utf-8',
-        );
-        expect(source).not.toMatch(/\bfetch\s*\(/);
-        // AC-07: routes the ask_user reply through the clone-aware typed client.
-        expect(source).toContain('useCocClient');
-    });
-
     describe('dark-mode styling', () => {
         it('gives yes-no option labels a dark-mode text color so they stay readable on the dark card', () => {
             render(

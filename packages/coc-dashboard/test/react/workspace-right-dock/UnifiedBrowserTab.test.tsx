@@ -402,21 +402,6 @@ describe('browser toolbar navigation capsule', () => {
         expect(mocks.bridge!.nav).toHaveBeenCalledWith('view', 'stop');
         expect(capsule.lastElementChild).toBe(screen.getByTestId('browser-stop'));
     });
-
-    it('renders the address as an editable pill on a quiet toolbar with the round options button', async () => {
-        tab();
-        await waitFor(() => expect(screen.getByLabelText('Reload')).not.toBeDisabled());
-        const address = screen.getByLabelText('Address') as HTMLInputElement;
-        expect(address.form).toBe(screen.getByTestId('browser-address-pill'));
-        expect(address.form).toHaveClass('rounded-full', 'flex-1', 'min-w-0');
-        expect(address).toHaveClass('flex-1', 'min-w-0');
-        expect(address.readOnly).toBe(false);
-        expect(address.value).toBe('https://example.test/');
-        expect(screen.getByTestId('browser-toolbar')).toHaveClass('flex-wrap', 'bg-[#f8f8f8]', 'dark:bg-[#252526]');
-        const options = screen.getByRole('button', { name: 'Browser options' });
-        expect(options).toHaveClass('rounded-full');
-        expect(options.querySelector('svg')).not.toBeNull();
-    });
 });
 
 describe('browser site information', () => {

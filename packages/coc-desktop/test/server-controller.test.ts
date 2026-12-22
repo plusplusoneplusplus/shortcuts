@@ -23,7 +23,6 @@ import {
     shouldCaptureChildOutput,
     CLI_DEFAULT_PORT,
     DEFAULT_HOST,
-    DEFAULT_START_TIMEOUT_MS,
 } from '../src/server-controller';
 
 /** A fake forked child: an EventEmitter that records kill() and can be driven. */
@@ -335,10 +334,6 @@ describe('attachOrStart', () => {
             await forkedPromise;
             return { child, outcome };
         }
-
-        it('is two minutes', () => {
-            expect(DEFAULT_START_TIMEOUT_MS).toBe(120_000);
-        });
 
         it('accepts a server that reports listening after 30s but before 120s', async () => {
             const { child, outcome } = await startWithDefaultTimeout();

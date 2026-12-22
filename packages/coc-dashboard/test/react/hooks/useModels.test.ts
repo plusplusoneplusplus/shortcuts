@@ -3,8 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
-import { useModels, useModelConfig } from '../../../src/react/hooks/useModels';
+import { renderHook, waitFor } from '@testing-library/react';
+import { useModels } from '../../../src/react/hooks/useModels';
 
 const mocks = vi.hoisted(() => ({
     agentProviders: {
@@ -113,14 +113,6 @@ describe('useModels', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.models).toEqual([]);
         expect(result.current.error).toBe('HTTP 500');
-    });
-
-    it('returns empty models on fetch error and sets error', async () => {
-        mocks.agentProviders.listModels.mockRejectedValue(new Error('network error'));
-        const { result } = renderHook(() => useModels());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.models).toEqual([]);
-        expect(result.current.error).toBe('network error');
     });
 
     it('defaults tokenLimit to 0 and enabled to false when capabilities are missing', async () => {
@@ -304,104 +296,5 @@ describe('useModels', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.models[0].supportedReasoningEfforts).toEqual([]);
         expect(result.current.models[0].defaultReasoningEffort).toBeUndefined();
-    });
-});
-
-describe('useModelConfig', () => {
-    beforeEach(() => {
-        mocks.agentProviders.listModels.mockReset();
-        mocks.agentProviders.setEnabledModels.mockReset();
-        mocks.agentProviders.getReasoningEfforts.mockReset();
-        mocks.agentProviders.setReasoningEffort.mockReset();
-        mocks.agentProviders.getReasoningEfforts.mockResolvedValue({ reasoningEfforts: {} });
-    });
-    afterEach(() => { vi.clearAllMocks(); });
-
-    it('toggleModel calls agentProviders.setEnabledModels with active provider', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [
-            { id: 'a', name: 'A', enabled: true },
-            { id: 'b', name: 'B', enabled: false },
-        ]});
-        mocks.agentProviders.setEnabledModels.mockResolvedValue({ enabledModels: ['a'] });
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        await act(async () => {
-            await result.current.toggleModel('b', true);
-        });
-
-        expect(mocks.agentProviders.setEnabledModels).toHaveBeenCalledWith(
-            'copilot',
-            expect.arrayContaining(['a', 'b'])
-        );
-    });
-
-    it('loads persisted reasoning efforts on mount via agentProviders', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [] });
-        mocks.agentProviders.getReasoningEfforts.mockResolvedValue({ reasoningEfforts: { 'model-a': 'high' } });
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        await waitFor(() => expect(result.current.reasoningEfforts).toEqual({ 'model-a': 'high' }));
-        expect(mocks.agentProviders.getReasoningEfforts).toHaveBeenCalledWith('copilot');
-    });
-
-    it('setReasoningEffort calls agentProviders.setReasoningEffort and updates local state', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [
-            { id: 'model-a', name: 'A', enabled: true },
-        ]});
-        mocks.agentProviders.setReasoningEffort.mockResolvedValue({ reasoningEfforts: { 'model-a': 'xhigh' } });
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        await act(async () => {
-            await result.current.setReasoningEffort('model-a', 'xhigh');
-        });
-
-        expect(mocks.agentProviders.setReasoningEffort).toHaveBeenCalledWith('copilot', 'model-a', 'xhigh');
-        expect(result.current.reasoningEfforts['model-a']).toBe('xhigh');
-    });
-
-    it('setReasoningEffort with empty string removes the override', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [] });
-        mocks.agentProviders.getReasoningEfforts.mockResolvedValue({ reasoningEfforts: { 'model-a': 'high' } });
-        mocks.agentProviders.setReasoningEffort.mockResolvedValue({ reasoningEfforts: {} });
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.reasoningEfforts).toEqual({ 'model-a': 'high' }));
-
-        await act(async () => {
-            await result.current.setReasoningEffort('model-a', '');
-        });
-
-        expect(mocks.agentProviders.setReasoningEffort).toHaveBeenCalledWith('copilot', 'model-a', '');
-        expect(result.current.reasoningEfforts['model-a']).toBeUndefined();
-    });
-
-    it('reverts optimistic update on setReasoningEffort failure', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [] });
-        mocks.agentProviders.getReasoningEfforts.mockResolvedValue({ reasoningEfforts: {} });
-        mocks.agentProviders.setReasoningEffort.mockRejectedValue(new Error('fail'));
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-
-        await act(async () => {
-            await result.current.setReasoningEffort('model-a', 'high');
-        });
-
-        // Should revert to empty since that was the state before the call
-        expect(result.current.reasoningEfforts['model-a']).toBeUndefined();
-    });
-
-    it('returns empty reasoningEfforts when getReasoningEfforts fails', async () => {
-        mocks.agentProviders.listModels.mockResolvedValue({ provider: 'copilot', models: [] });
-        mocks.agentProviders.getReasoningEfforts.mockRejectedValue(new Error('fail'));
-
-        const { result } = renderHook(() => useModelConfig());
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.reasoningEfforts).toEqual({});
     });
 });

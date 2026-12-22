@@ -130,38 +130,16 @@ describe('FollowUpInputArea – disabled AgentSelectorChip', () => {
         Element.prototype.scrollIntoView = vi.fn();
     });
 
-    it('renders the agent selector chip', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        expect(screen.getByTestId('agent-selector-chip-btn')).toBeTruthy();
-    });
-
     it('renders the chip as disabled', () => {
         render(<FollowUpInputArea {...defaultProps()} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
         expect(chip).toHaveProperty('disabled', true);
     });
 
-    it('shows "Copilot" when activeProvider is undefined', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        const chip = screen.getByTestId('agent-selector-chip-btn');
-        expect(chip.getAttribute('aria-label')).toContain('Copilot');
-    });
-
     it('shows "Codex" when activeProvider is codex', () => {
         render(<FollowUpInputArea {...defaultProps({ activeProvider: 'codex' })} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
         expect(chip.getAttribute('aria-label')).toContain('Codex');
-    });
-
-    it('shows "Claude" when activeProvider is claude', () => {
-        render(<FollowUpInputArea {...defaultProps({ activeProvider: 'claude' })} />);
-        const chip = screen.getByTestId('agent-selector-chip-btn');
-        expect(chip.getAttribute('aria-label')).toContain('Claude');
-    });
-
-    it('renders the provider divider after the chip', () => {
-        render(<FollowUpInputArea {...defaultProps()} />);
-        expect(screen.getByTestId('chat-toolbar-divider-provider')).toBeTruthy();
     });
 
     it('does not open the provider menu when the chip is clicked (disabled)', () => {

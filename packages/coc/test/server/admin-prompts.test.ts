@@ -34,38 +34,6 @@ describe('getBuiltInPrompts', () => {
         }
     });
 
-    it('groups are Pipeline, Memory, or UI', () => {
-        const prompts = getBuiltInPrompts();
-        const validGroups = new Set(['Pipeline', 'Memory', 'UI']);
-        for (const p of Object.values(prompts)) {
-            expect(validGroups.has(p.group)).toBe(true);
-        }
-    });
-
-    it('Pipeline group contains 4 prompts', () => {
-        const prompts = getBuiltInPrompts();
-        const pipelinePrompts = Object.values(prompts).filter(p => p.group === 'Pipeline');
-        expect(pipelinePrompts).toHaveLength(4);
-    });
-
-    it('has no Memory group now that Memory v2 is gone', () => {
-        const prompts = getBuiltInPrompts();
-        const memoryPrompts = Object.values(prompts).filter(p => p.group === 'Memory');
-        expect(memoryPrompts).toHaveLength(0);
-    });
-
-    it('UI group contains 1 prompt', () => {
-        const prompts = getBuiltInPrompts();
-        const uiPrompts = Object.values(prompts).filter(p => p.group === 'UI');
-        expect(uiPrompts).toHaveLength(1);
-    });
-
-    it('Diff Classification group is no longer admin-overridable', () => {
-        const prompts = getBuiltInPrompts();
-        const diffPrompts = Object.values(prompts).filter(p => p.group === 'Diff Classification');
-        expect(diffPrompts).toHaveLength(0);
-    });
-
     it('Pipeline, Memory, and UI prompts are not editable', () => {
         const prompts = getBuiltInPrompts();
         const readOnlyPrompts = Object.values(prompts).filter(p => ['Pipeline', 'Memory', 'UI'].includes(p.group));

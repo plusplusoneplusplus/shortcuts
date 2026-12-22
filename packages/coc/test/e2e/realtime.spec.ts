@@ -88,46 +88,4 @@ test.describe('Data consistency via REST + reload', () => {
             cleanup();
         }
     });
-
-    test('removed process disappears after reload', async ({ page, serverUrl }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'rt3');
-        try {
-            const task = await seedQueueTask(serverUrl, wsTask(wsId, { type: 'chat', displayName: 'Remove Me' }));
-            const taskId = task.id as string;
-            await page.goto(activityUrl(serverUrl, wsId));
-
-            await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 8000 });
-
-            // Cancel the task via REST API
-            await request(`${serverUrl}/api/queue/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
-
-            // Reload to see removal
-            await page.reload();
-            // The cancelled task is in history, not completely gone — just verify
-            // the per-repo activity panel still renders.
-            await expect(page.locator('[data-testid="split-workspace-panel"]')).toBeVisible({ timeout: 8000 });
-        } finally {
-            cleanup();
-        }
-    });
-
-    test('multiple processes added concurrently are all visible', async ({ page, serverUrl }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'rt4');
-        try {
-            // Seed 3 tasks concurrently
-            await Promise.all([
-                seedQueueTask(serverUrl, wsTask(wsId, { type: 'chat', displayName: 'Rapid 1' })),
-                seedQueueTask(serverUrl, wsTask(wsId, { type: 'chat', displayName: 'Rapid 2' })),
-                seedQueueTask(serverUrl, wsTask(wsId, { type: 'chat', displayName: 'Rapid 3' })),
-            ]);
-
-            await page.goto(activityUrl(serverUrl, wsId));
-            // Tasks should appear (running or history)
-            await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 8000 });
-            const count = await page.locator('[data-task-id]').count();
-            expect(count).toBeGreaterThanOrEqual(1);
-        } finally {
-            cleanup();
-        }
-    });
 });

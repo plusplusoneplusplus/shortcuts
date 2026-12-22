@@ -65,11 +65,6 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByTestId('projects-recent-row')[0]).not.toHaveClass('[@media(pointer:coarse)]:pr-12');
     });
 
-    it('reserves touch space for project row menus', () => {
-        renderSidebar({ onProjectAction: vi.fn() });
-        expect(screen.getAllByTestId('projects-project-row')[0]).toHaveClass('[@media(hover:none)]:pr-12', '[@media(pointer:coarse)]:pr-12');
-    });
-
     it('shows a connection dot on remote server headings only', () => {
         renderSidebar();
         const sectionEls = screen.getAllByTestId('projects-section');

@@ -26,14 +26,6 @@ function queueFetch(body: unknown, status = 200) {
     return vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
 }
 
-describe('constants', () => {
-    it('checks hourly, requires 10 idle minutes and polls every minute', () => {
-        expect(AUTO_UPDATE_CHECK_INTERVAL_MS).toBe(3_600_000);
-        expect(AUTO_UPDATE_REQUIRED_IDLE_MS).toBe(600_000);
-        expect(AUTO_UPDATE_IDLE_POLL_MS).toBe(60_000);
-    });
-});
-
 describe('isAppIdle', () => {
     it('is idle with an empty all-workspace queue and 10 idle minutes', async () => {
         const fetchFn = queueFetch(stats(0, 0));

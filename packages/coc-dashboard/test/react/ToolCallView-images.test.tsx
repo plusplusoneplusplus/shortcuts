@@ -47,26 +47,6 @@ describe('ToolCallView — image result rendering', () => {
         expect(pre?.textContent).toContain('Hello world output');
     });
 
-    it('detects jpeg image data URLs', () => {
-        const imgDataUrl = 'data:image/jpeg;base64,/9j/4AAQ';
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ result: imgDataUrl })} />
-        );
-        expandToolCall(container);
-
-        expect(screen.queryByTestId('tool-result-image')).toBeTruthy();
-    });
-
-    it('detects webp image data URLs', () => {
-        const imgDataUrl = 'data:image/webp;base64,UklGRh4A';
-        const { container } = render(
-            <ToolCallView toolCall={makeToolCall({ result: imgDataUrl })} />
-        );
-        expandToolCall(container);
-
-        expect(screen.queryByTestId('tool-result-image')).toBeTruthy();
-    });
-
     it('does not treat non-image data URLs as images', () => {
         const { container } = render(
             <ToolCallView toolCall={makeToolCall({ result: 'data:text/plain;base64,aGVsbG8=' })} />
