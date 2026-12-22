@@ -6,7 +6,7 @@
 import { languageServerPreset, toolchainLanguageServerPresets } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect } from 'vitest';
 import * as path from 'path';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 import {
     claimsToolchain,
     npmEntryPoint,

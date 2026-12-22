@@ -1,7 +1,8 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot, resolveDefinitionRoot } from '../../../src/server/language-servers/adapters';
+import { resolveLanguageServerDefinitionRoot } from '@plusplusoneplusplus/coc-native';
+import { prepareDefinitionForRoot } from './prepared-definition';
 import { clangdInstallCommand, resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
@@ -89,7 +90,7 @@ describe('clangd adapter wiring', () => {
         const component = path.join(workspace, 'components', 'renderer');
         const marker = path.join(component, 'compile_commands.json');
 
-        expect(resolveDefinitionRoot(
+        expect(resolveLanguageServerDefinitionRoot(
             preset(),
             workspace,
             'components/renderer/src/main.cpp',

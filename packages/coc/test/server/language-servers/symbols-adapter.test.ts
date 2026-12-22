@@ -6,7 +6,8 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot, resolveDefinitionRoot } from '../../../src/server/language-servers/adapters';
+import { resolveLanguageServerDefinitionRoot } from '@plusplusoneplusplus/coc-native';
+import { prepareDefinitionForRoot } from './prepared-definition';
 import {
     SYMBOLS_LSP_BUILD_COMMAND,
     resolveSymbolsRuntime,
@@ -117,10 +118,10 @@ describe('prepareDefinitionForRoot for the symbol index', () => {
     });
 });
 
-describe('resolveDefinitionRoot for the symbol index', () => {
+describe('resolveLanguageServerDefinitionRoot for the symbol index', () => {
     it('always resolves the workspace root, so one index serves the whole repo', () => {
         const workspaceRoot = path.resolve('/work/repo');
-        const root = resolveDefinitionRoot(
+        const root = resolveLanguageServerDefinitionRoot(
             preset(),
             workspaceRoot,
             path.join('nested', 'deep', 'main.cpp'),

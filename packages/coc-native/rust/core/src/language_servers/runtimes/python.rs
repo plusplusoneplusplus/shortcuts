@@ -10,7 +10,7 @@ use super::{is_plain_object, truthy, DefinitionView, Probe, Runtime, RuntimeCont
 use crate::language_servers::normalize_relative_path;
 use crate::transcripts::json::Json;
 
-const PYRIGHT_SERVER_SPECIFIER: &str = "pyright/langserver.index.js";
+pub const PYRIGHT_SERVER_SPECIFIER: &str = "pyright/langserver.index.js";
 
 pub fn resolve(
     definition: &DefinitionView,

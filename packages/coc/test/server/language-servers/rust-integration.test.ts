@@ -11,9 +11,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
+import { HostSession } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 interface Position {
@@ -81,7 +80,7 @@ const APP_WITH_ERROR_RS = APP_RS.replace(
 );
 
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 let appVersion = 1;
 const cargoAvailable = spawnSync('cargo', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -270,15 +269,12 @@ beforeAll(async () => {
         throw new Error('rust-analyzer is required; install it with `rustup component add rust-analyzer`');
     }
     const enabled: LanguageServerDefinition = { ...languageServerPreset('rust') };
-    const prepared = prepareDefinitionForRoot(enabled, root);
-    session = new LanguageServerSession({
-        definition: prepared.definition,
+    session = new HostSession({
+        definition: enabled,
         rootPath: root,
-        runtimeLabel: prepared.runtimeLabel,
-        commandLabel: prepared.commandLabel,
+        document: 'app/src/lib.rs',
         startTimeoutMs: 120_000,
         requestTimeoutMs: 120_000,
-        idleTimeoutMs: 10 * 60_000,
     });
     session.onNotification('textDocument/publishDiagnostics', (params) => {
         const payload = params as { uri?: unknown; diagnostics?: Diagnostic[] };
@@ -505,10 +501,10 @@ describeWithRustTooling('workspace check settings', () => {
                 },
             },
         };
-        const prepared = prepareDefinitionForRoot(definition, root);
-        const configured = new LanguageServerSession({
-            definition: prepared.definition,
+        const configured = new HostSession({
+            definition,
             rootPath: root,
+            document: 'app/src/lib.rs',
             startTimeoutMs: 120_000,
             requestTimeoutMs: 120_000,
         });

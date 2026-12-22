@@ -16,14 +16,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { LanguageServerManager } from '../../../src/server/language-servers/manager';
-import {
-    readLanguageServerConfig,
-    readLanguageServerConfigWithStatus,
-    writeLanguageServerConfig,
-    getLanguageServerConfigPath,
-} from '../../../src/server/language-servers/repository';
-import { resolveRustRuntime } from '@plusplusoneplusplus/coc-native';
+import { languageServerConfigPath, readLanguageServerConfig, resolveRustRuntime, writeLanguageServerConfig } from '@plusplusoneplusplus/coc-native';
+import { HostHarness } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
@@ -55,22 +49,22 @@ describe('search paths in workspace config', () => {
     it('persists normalized paths and keeps the last valid config on an invalid write', () => {
         const dataDir = tempDir('coc-lsp-search-config-');
         expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [], searchPaths: [' ~/.cargo/bin '] }).ok).toBe(true);
-        expect(readLanguageServerConfig(dataDir, 'ws').searchPaths).toEqual(['~/.cargo/bin']);
+        expect(readLanguageServerConfig(dataDir, 'ws').value.searchPaths).toEqual(['~/.cargo/bin']);
 
         const rejected = writeLanguageServerConfig(dataDir, 'ws', { definitions: [], searchPaths: ['relative'] });
         expect(rejected).toMatchObject({ ok: false, errors: [{ field: 'searchPaths.0' }] });
-        expect(readLanguageServerConfig(dataDir, 'ws').searchPaths).toEqual(['~/.cargo/bin']);
+        expect(readLanguageServerConfig(dataDir, 'ws').value.searchPaths).toEqual(['~/.cargo/bin']);
 
         expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [], searchPaths: [] }).ok).toBe(true);
-        expect(readLanguageServerConfig(dataDir, 'ws').searchPaths).toBeUndefined();
+        expect(readLanguageServerConfig(dataDir, 'ws').value.searchPaths).toBeUndefined();
     });
 
     it('drops invalid stored entries with a warning', () => {
         const dataDir = tempDir('coc-lsp-search-warn-');
-        const file = getLanguageServerConfigPath(dataDir, 'ws');
+        const file = languageServerConfigPath(dataDir, 'ws');
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify({ definitions: [], searchPaths: ['relative', path.resolve('/opt/bin')] }));
-        const read = readLanguageServerConfigWithStatus(dataDir, 'ws');
+        const read = readLanguageServerConfig(dataDir, 'ws');
         expect(read.value.searchPaths).toEqual([path.resolve('/opt/bin')]);
         expect(read.warnings).toMatchObject([{ kind: 'invalid-search-path' }]);
     });
@@ -95,8 +89,6 @@ describe.skipIf(process.platform === 'win32')('runtime with a missing inherited 
         writeScript(toolDir, 'fake-cargo', 'exit 0');
         // The server refuses to start unless it can find its own child tool on PATH.
         writeScript(toolDir, 'fake-ls', `command -v fake-cargo >/dev/null || exit 7\nexec "${process.execPath}" "${FIXTURE_SERVER}" "$@"`);
-        const workspaceRoot = tempDir('coc-lsp-ws-');
-        const dataDir = tempDir('coc-lsp-data-');
         const definition: LanguageServerDefinition = {
             id: 'fake',
             displayName: 'Fake',
@@ -106,29 +98,22 @@ describe.skipIf(process.platform === 'win32')('runtime with a missing inherited 
             args: [],
             rootMarkers: [],
         };
-        expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [definition] }).ok).toBe(true);
-        // The inherited environment has no PATH, like a GUI-launched app at worst.
-        const manager = new LanguageServerManager({ dataDir, env: {}, startTimeoutMs: 10_000 });
-        cleanups.push(() => manager.dispose());
-        const request = { workspaceId: 'ws', workspaceRoot, editingSessionId: 'e1', relativePath: 'a.txt' };
+        const harness = new HostHarness();
+        cleanups.push(() => harness.dispose());
+        harness.configure('ws', [definition]);
+        const client = harness.connect('ws', harness.tempDir());
 
-        const first = manager.acquire(request);
-        if (!first.ok) throw new Error(first.detail);
-        await first.handle.session.start().catch(() => undefined);
-        expect(first.handle.session.getState().status).toBe('unavailable');
-        expect(first.handle.session.getState().detail).toContain('Executable not found: fake-ls');
+        const first = await client.attach('a.txt');
+        const { detail } = await client.status(first, 'unavailable');
+        expect(detail).toContain('Executable not found: fake-ls');
 
-        const closed: string[] = [];
-        manager.onSessionClosed((event) => closed.push(event.reason));
-        expect(writeLanguageServerConfig(dataDir, 'ws', { definitions: [definition], searchPaths: [toolDir] }).ok).toBe(true);
-        await new Promise((resolve) => setImmediate(resolve));
-        expect(closed).toContain('config-changed');
+        harness.configure('ws', [definition], { searchPaths: [toolDir] });
+        await harness.host.configChanged('ws');
+        const detached = await client.next((m) => m.type === 'lsp-detached', 'the detach');
+        expect(detached.reason).toBe('config-changed');
 
-        const second = manager.acquire(request);
-        if (!second.ok) throw new Error(second.detail);
-        await second.handle.session.start();
-        const state = second.handle.session.getState();
-        expect(state.status).toBe('ready');
+        const second = await client.attach('a.txt');
+        const state = await client.status(second, 'ready');
         expect(JSON.stringify(state)).not.toContain(toolDir);
     });
 });

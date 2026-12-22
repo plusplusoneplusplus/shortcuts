@@ -1,7 +1,7 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 import {
     RUST_ANALYZER_INSTALL_GUIDANCE,
     RUST_ANALYZER_RECOVERY_COMMAND,

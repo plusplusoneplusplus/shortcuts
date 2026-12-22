@@ -1,7 +1,7 @@
 import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
+import { prepareDefinitionForRoot } from './prepared-definition';
 import {
     applyPythonRuntime,
     resolvePythonInterpreter,
