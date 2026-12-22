@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { cn } from '../ui/cn';
 import { pasteHtmlToMarkdown } from './pasteHtmlToMarkdown';
 import { splitFilePathPills } from './richTextPills';
@@ -104,6 +104,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                 const div = divRef.current;
                 if (!div) return;
                 div.innerText = text;
+                updateEmpty();
                 if (cursorPos == null) return;
                 const sel = window.getSelection?.();
                 if (!sel) return;
@@ -139,15 +140,22 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
             focus: focusEditor,
         }));
 
-        useEffect(() => {
+        useLayoutEffect(() => {
             if (props.value != null && divRef.current) divRef.current.innerText = props.value;
+            updateEmpty();
         }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
         const readValue = () => (divRef.current?.innerText ?? '').replace(/\n+$/, '');
+        const updateEmpty = (text = readValue()) => {
+            divRef.current?.toggleAttribute('data-empty', !text);
+        };
 
         const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
             props.onPaste?.(e);
-            if (e.defaultPrevented) return;
+            if (e.defaultPrevented) {
+                updateEmpty();
+                return;
+            }
             // Always insert as plain text — pasted HTML never reaches the
             // contentEditable; rich pastes are converted to markdown source.
             e.preventDefault();
@@ -180,10 +188,12 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     sel.addRange(range);
                 }
             }
+            updateEmpty();
         };
 
         const handleInput = () => {
             const text = readValue();
+            updateEmpty(text);
             let cursorPos = text.length;
             try {
                 const sel = window.getSelection?.();
@@ -227,6 +237,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     aria-disabled={props.disabled || undefined}
                     data-placeholder={props.placeholder}
                     data-rich-input=""
+                    data-empty=""
                     onInput={handleInput}
                     role={props.role ?? 'textbox'}
                     aria-label={props['aria-label']}
