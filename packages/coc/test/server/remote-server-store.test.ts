@@ -6,6 +6,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
+import { getServerLogger } from '../../src/server/logging/server-logger';
 
 describe('RemoteServerStore', () => {
     let dataDir: string;
@@ -137,6 +138,34 @@ describe('RemoteServerStore', () => {
             }
             if (evidence === 'only after regression') add(0, 'untrusted', '2026-12-22T07:00:00Z');
             expect(new RemoteServerStore(database).get(server.id)).not.toHaveProperty('expectedIdentity');
+        },
+    );
+
+    it.each(['malformed document', 'missing conversation_turns'] as const)(
+        'continues without seeding if migration finds a %s', problem => {
+            const server = store.create({ kind: 'ssh', label: 'Remote', host: 'remote', localPort: 52001 });
+            const database = db.getDatabase();
+            if (problem === 'malformed document') {
+                database.prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)")
+                    .run('remote-project-chats', 'project', 'broken', '{', 0);
+            } else {
+                new DocumentCollection(database, 'remote-project-chats').put('project', 'thread', {
+                    id: 'thread', serverId: server.id, projectId: 'project', parentProcessId: 'parent',
+                    workspaceId: 'workspace', processId: 'child',
+                });
+                database.exec('DROP TABLE conversation_turns');
+            }
+            const warn = vi.spyOn(getServerLogger(), 'warn');
+            try {
+                const reloaded = new RemoteServerStore(database);
+                expect(reloaded.get(server.id)).not.toHaveProperty('expectedIdentity');
+                expect(warn).toHaveBeenCalledWith(
+                    expect.objectContaining({ error: expect.anything() }),
+                    'Could not recover legacy SSH server identities',
+                );
+            } finally {
+                warn.mockRestore();
+            }
         },
     );
 

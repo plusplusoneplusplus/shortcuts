@@ -42,6 +42,8 @@ export interface SshConnectorOptions {
     onStateChanged?: (serverId: string) => void;
     identityProbe?: (url: string) => Promise<string | undefined>;
     adoptedHealthIntervalMs?: number;
+    /** How long a healthy unconfirmed forward must survive. */
+    unconfirmedReadinessDelayMs?: number;
     /** Test seam for fake children that do not emit OpenSSH diagnostics. */
     requireForwardConfirmation?: boolean;
 }
@@ -110,6 +112,7 @@ export class SshConnector {
     private readonly onStateChanged?: SshConnectorOptions['onStateChanged'];
     private readonly identityProbe: NonNullable<SshConnectorOptions['identityProbe']>;
     private readonly adoptedHealthIntervalMs: number;
+    private readonly unconfirmedReadinessDelayMs: number;
     private readonly requireForwardConfirmation: boolean;
     private readonly children = new Map<number, ManagedChildProcess>();
     private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -138,6 +141,7 @@ export class SshConnector {
             return health.status === 'online' ? health.serverIdentity : undefined;
         });
         this.adoptedHealthIntervalMs = options.adoptedHealthIntervalMs ?? 15_000;
+        this.unconfirmedReadinessDelayMs = options.unconfirmedReadinessDelayMs ?? 3_000;
         this.requireForwardConfirmation = options.requireForwardConfirmation ?? true;
     }
 
@@ -253,16 +257,16 @@ export class SshConnector {
         let forwardFailed = () => false;
 
         try {
-            let forwardReady = () => true;
+            let forwardConfirmed = () => false;
             if (attempt.child !== null && attempt.child !== undefined) {
-                ({ ready: forwardReady, failed: forwardFailed } = this.spawnChild(server, attempt.child, attempt.command, attempt.args));
+                ({ confirmed: forwardConfirmed, failed: forwardFailed } = this.spawnChild(server, attempt.child, attempt.command, attempt.args));
             }
 
-            await this.waitForTunnel(attempt.effectiveUrl, abort.signal, forwardReady);
-            if (this.onIdentityObserved) {
+            await this.waitForTunnel(attempt.effectiveUrl, abort.signal, forwardConfirmed, forwardFailed);
+            if (this.onIdentityObserved && forwardConfirmed() && !forwardFailed()) {
                 const identity = await this.probeIdentity(attempt.effectiveUrl);
                 if (abort.signal.aborted) throw abort.signal.reason;
-                if (identity) {
+                if (identity && forwardConfirmed() && !forwardFailed()) {
                     this.onIdentityObserved(server, identity);
                     server.expectedIdentity = identity;
                 }
@@ -312,7 +316,7 @@ export class SshConnector {
     }
 
     /** Wait for health, failing early when the attempt is aborted (ssh exited). */
-    private async waitForTunnel(url: string, signal: AbortSignal, forwardReady: () => boolean): Promise<void> {
+    private async waitForTunnel(url: string, signal: AbortSignal, forwardConfirmed: () => boolean, forwardFailed: () => boolean): Promise<void> {
         if (signal.aborted) {
             throw signal.reason;
         }
@@ -321,9 +325,26 @@ export class SshConnector {
             onAbort = () => reject(signal.reason);
             signal.addEventListener('abort', onAbort, { once: true });
         });
+        let healthySince: number | undefined;
         try {
             await Promise.race([
-                waitForHealth(url, (endpoint, requestSignal) => forwardReady() ? this.healthChecker(endpoint, requestSignal) : Promise.resolve(false),
+                waitForHealth(url, async (endpoint, requestSignal) => {
+                    if (forwardFailed()) return false;
+                    let healthy: boolean;
+                    try {
+                        healthy = await this.healthChecker(endpoint, requestSignal);
+                    } catch (error) {
+                        healthySince = undefined;
+                        throw error;
+                    }
+                    if (!healthy || forwardFailed() || signal.aborted) {
+                        healthySince = undefined;
+                        return false;
+                    }
+                    healthySince ??= Date.now();
+                    return forwardConfirmed() || !this.requireForwardConfirmation
+                        || Date.now() - healthySince >= this.unconfirmedReadinessDelayMs;
+                },
                     this.readinessTimeoutMs, this.readinessPollMs, 'SSH tunnel', undefined, signal),
                 aborted,
             ]);
@@ -335,7 +356,7 @@ export class SshConnector {
         }
     }
 
-    private spawnChild(server: SshRemoteServer, token: number, command: string, args: string[]): { ready: () => boolean; failed: () => boolean } {
+    private spawnChild(server: SshRemoteServer, token: number, command: string, args: string[]): { confirmed: () => boolean; failed: () => boolean } {
         const serverId = server.id;
         let child: ManagedChildProcess;
         try {
@@ -375,7 +396,7 @@ export class SshConnector {
             const code = (error as NodeJS.ErrnoException).code;
             this.apply(this.core.childError(serverId, token, error.message, typeof code === 'string' ? code : undefined, Date.now()));
         });
-        return { ready: () => !this.requireForwardConfirmation || (listening && session), failed: () => failed };
+        return { confirmed: () => listening && session, failed: () => failed };
     }
 
     private clearAdopted(serverId: string): void {

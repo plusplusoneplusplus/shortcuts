@@ -115,10 +115,77 @@ describe('existing SSH forwards', () => {
         connectors.push(connector);
         const pending = connector.connect(fakeServer(port, 'expected'));
         await new Promise(resolve => setTimeout(resolve, 10));
-        expect(healthChecker).not.toHaveBeenCalled();
+        expect(healthChecker).toHaveBeenCalled();
+        expect(connector.getState('remote')?.status).toBe('connecting');
         failForward(child);
         await expect(pending).rejects.toThrow('did not answer as a CoC server');
         expect(onIdentityObserved).not.toHaveBeenCalled();
+    });
+
+    it('accepts a healthy live child without debug lines but does not save its identity', async () => {
+        const port = await heldPort();
+        vi.useFakeTimers();
+        const child = new FakeChild();
+        const onIdentityObserved = vi.fn();
+        const identityProbe = vi.fn(async () => 'expected');
+        const connector = new SshConnector({
+            processStarter: () => child, identityProbe, healthChecker: async () => true,
+            onIdentityObserved, readinessPollMs: 100,
+        });
+        connectors.push(connector);
+        try {
+            const pending = connector.connect(fakeServer(port));
+            await vi.advanceTimersByTimeAsync(2999);
+            expect(connector.getState('remote')?.status).toBe('connecting');
+            await vi.advanceTimersByTimeAsync(1);
+            expect(await pending).toMatchObject({ status: 'online' });
+            expect(onIdentityObserved).not.toHaveBeenCalled();
+            expect(identityProbe).not.toHaveBeenCalled();
+            expect(child.killed).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('saves identity on the quick path when ssh confirms the forward', async () => {
+        const port = await heldPort();
+        const child = new FakeChild();
+        const onIdentityObserved = vi.fn();
+        const connector = new SshConnector({
+            processStarter: () => child, identityProbe: async () => 'expected', healthChecker: async () => true,
+            onIdentityObserved, readinessPollMs: 1,
+        });
+        connectors.push(connector);
+        const server = fakeServer(port);
+        const pending = connector.connect(server);
+        child.stderr.emit('data', `debug1: Local forwarding listening on 127.0.0.1 port ${port}.\ndebug1: Entering interactive session.\n`);
+        expect(await pending).toMatchObject({ status: 'online' });
+        expect(onIdentityObserved).toHaveBeenCalledWith(server, 'expected');
+    });
+
+    it('handles a forward failure during the unconfirmed grace period without reporting online', async () => {
+        const port = await heldPort();
+        vi.useFakeTimers();
+        const child = new FakeChild();
+        const onStateChanged = vi.fn();
+        const connector = new SshConnector({
+            processStarter: () => child, identityProbe: async () => 'different', healthChecker: async () => true,
+            onStateChanged, readinessPollMs: 100, initialReconnectBackoffMs: 100_000,
+        });
+        connectors.push(connector);
+        try {
+            const pending = connector.connect(fakeServer(port, 'expected'));
+            const result = expect(pending).rejects.toThrow('identity does not match');
+            await vi.advanceTimersByTimeAsync(2999);
+            expect(connector.getState('remote')?.status).toBe('connecting');
+            expect(onStateChanged).not.toHaveBeenCalled();
+            failForward(child);
+            await result;
+            expect(connector.getState('remote')?.status).toBe('failed');
+            expect(onStateChanged).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('revokes an adopted endpoint immediately when another health check sees a different identity', async () => {

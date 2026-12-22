@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
 import { legacySshIdentities } from './ssh-identity-migration';
+import { getServerLogger } from '../logging/server-logger';
 import type {
     DevTunnelRemoteServer,
     RemoteServer,
@@ -145,10 +146,18 @@ export class RemoteServerStore {
 
     constructor(db: NativeDatabase) {
         this.docs = new DocumentCollection<RemoteServer>(db, COLLECTION);
-        const sshServers = this.list().filter((server): server is SshRemoteServer => server.kind === 'ssh');
-        for (const [id, identity] of legacySshIdentities(db, sshServers)) {
-            const server = this.get(id);
-            if (server?.kind === 'ssh') this.rememberSshIdentity(server, identity);
+        try {
+            const sshServers = this.list().filter((server): server is SshRemoteServer => server.kind === 'ssh');
+            const identities = legacySshIdentities(db, sshServers);
+            this.docs.transaction(() => {
+                for (const [id, identity] of identities) {
+                    const server = this.get(id);
+                    if (server?.kind === 'ssh') this.rememberSshIdentity(server, identity);
+                }
+            });
+        } catch (error) {
+            this.cached = undefined;
+            getServerLogger().warn({ error }, 'Could not recover legacy SSH server identities');
         }
     }
 
