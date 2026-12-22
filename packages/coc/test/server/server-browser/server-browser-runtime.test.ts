@@ -77,11 +77,14 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
                     <a href="/second" target="_blank">New window</a>
                     <input aria-label="Name" oninput="out.textContent='Hello '+this.value"><p id="out"></p>
                     <button onclick="document.cookie='seen=1'; alert('hi'); out.textContent='Alerted '+confirm('sure?')">Alert</button>`,
+                '/late': `<title>Late</title><button onclick="setTimeout(() => { location.href = 'https://outside.invalid/' }, 300)">Leave later</button>
+                    <a href="/second">Second page</a><form action="/second"><input aria-label="Search"></form><form action="https://outside.invalid/"><input aria-label="Send out"></form>`,
                 '/second': '<title>Second</title><h1>Second page</h1><p>cookies: <span id="c"></span></p><script>c.textContent=document.cookie||"none"</script>',
             };
             // Slower than the wait for a navigation to begin.
             if (request.url === '/redirect') { setTimeout(() => response.writeHead(302, { location: 'https://outside.invalid/' }).end(), 150); return; }
-            response.writeHead(pages[request.url!] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[request.url!] ?? 'missing');
+            const page = pages[request.url!.replace(/\?.*/, '')];
+            response.writeHead(page ? 200 : 404, { 'content-type': 'text/html' }).end(page ?? 'missing');
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -117,6 +120,30 @@ describe.skipIf(!installedChromium())('ServerBrowserRuntime with Chromium', () =
         }
         await expect(run({ action: 'open', url: `${base}/redirect` })).rejects.toThrow('Blocked: https://outside.invalid/');
         await expect(run({ action: 'open', url: 'http://127.0.0.1:1/' })).rejects.toThrow('Could not open http://127.0.0.1:1/');
+    });
+
+    it('mentions a page blocked after its command ended in the next one, without failing it', async () => {
+        await run({ action: 'open', url: `${base}/second` });
+        const next: [string, () => Promise<BrowserCommand>, string][] = [
+            ['click', async () => ({ action: 'click', ref: await ref('Second page') }), 'Second'],
+            ['form submit', async () => ({ action: 'type', ref: await ref('Search'), text: 'a', submit: true }), 'Second'],
+            ['key press', async () => ({ action: 'press', key: 'Tab' }), 'Late'],
+            ['back', async () => ({ action: 'navigate', direction: 'back' }), 'Second'],
+            ['reload', async () => ({ action: 'navigate', direction: 'reload' }), 'Late'],
+            ['snapshot', async () => ({ action: 'snapshot' }), 'Late'],
+        ];
+        for (const [name, command, title] of next) {
+            await run({ action: 'open', url: `${base}/late` });
+            const prepared = await command();
+            expect(await run({ action: 'click', ref: await ref('Leave later') }), name).not.toHaveProperty('lateBlock');
+            const tab = browser.currentTabs(serverBrowserChatKey('ws', 'p'))[0];
+            await vi.waitFor(() => expect(tab).toHaveProperty('blockedUrl', 'https://outside.invalid/'), { timeout: 5000 });
+            expect(await run(prepared), name).toMatchObject({ title, lateBlock: expect.stringContaining('Blocked: https://outside.invalid/') });
+            expect(await run({ action: 'snapshot' }), name).not.toHaveProperty('lateBlock');
+        }
+        // What the command itself sends outside still fails it.
+        await run({ action: 'open', url: `${base}/late` });
+        await expect(run({ action: 'type', ref: await ref('Send out'), text: 'a', submit: true })).rejects.toThrow('Blocked: https://outside.invalid/');
     });
 
     it('answers dialogs and lists popups as tabs', async () => {
