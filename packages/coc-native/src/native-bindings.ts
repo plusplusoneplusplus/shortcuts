@@ -1931,6 +1931,9 @@ export interface AcpTurnOutput {
   noLoadSession?: boolean
 }
 
+/** Check a root path to add to the configured roots. */
+export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
+
 /** `resourceAreaUrl`'s answer. */
 export interface AdoResourceAreaResult {
   ok: boolean
@@ -2307,6 +2310,9 @@ export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
+/** The canonical path of an existing directory, or `null`. */
+export declare function canonicalizeExistingNotesDirectory(directoryPath: string): string | null
+
 export interface CanonicalOriginIdentity {
   originId: string
   provider: 'github' | 'azure-devops' | 'git' | 'local'
@@ -2334,6 +2340,79 @@ export interface CanvasCorruptionReport {
   errorClass: string
   errorCode?: string
 }
+
+/** `assertManagedPath`. */
+export declare function canvasExtAssertManagedPath(dataDir: string, target: string): void
+
+/**
+ * `readCanvasExtensionInstance`'s verdict: `ok`, `not-extension`, `syntax`
+ * (the caller lets `JSON.parse` throw) or `invalid`.
+ */
+export declare function canvasExtCheckInstance(canvasType: string, content: string): string
+
+/** One extensions directory's folders (`discoverDirectory`), on a worker. */
+export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
+
+/** A conversation that owns extension state. */
+export interface CanvasExtensionOwnerRef {
+  workspaceId: string
+  processId: string
+}
+
+/** `generatedExtensionKey`. */
+export declare function canvasExtGeneratedExtensionKey(workspaceId: string, processId: string, id: string): string
+
+/** The extension-key prefix of an owner's generated packages. */
+export declare function canvasExtGeneratedKeyPrefix(workspaceId: string, processId: string): string
+
+/** `generatedOwnerRoot`. */
+export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId: string, processId: string): string
+
+/** `generatedPackageRoot`. */
+export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
+
+/** `listGeneratedPackages` as a JSON array. */
+export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
+
+/** `listSessionWorkspaceOwners(dataDir)`, on a worker. */
+export declare function canvasExtListSessionOwners(dataDir: string): Promise<Array<CanvasExtensionOwnerRef>>
+
+/** `readGeneratedPackage` as JSON text, or `null` without a publication. */
+export declare function canvasExtReadGeneratedPackage(dataDir: string, workspaceId: string, processId: string, id: string): string | null
+
+/** `readSource`; `source` is `null` when the caller's value is not a string. */
+export declare function canvasExtReadSource(source: string | undefined | null, roots: Array<string>, limit: number): Buffer
+
+/** `removeManagedPath`. */
+export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/** `sessionWorkspacePath(dataDir, owner)`. */
+export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
+
+/**
+ * `stageGeneratedPackage`; `args` is the tool's `{ sourcePath, assets }` as
+ * JSON text. Answers the staged package as JSON text.
+ */
+export declare function canvasExtStageGeneratedPackage(dataDir: string, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string, id: string, revision: string): string
+
+/** `writeGeneratedPublication`; `publication` is JSON text. */
+export declare function canvasExtWriteGeneratedPublication(dataDir: string, workspaceId: string, processId: string, publication: string): void
+
+/** One `session.mcp.list` server. */
+export interface CanvasMcpServerEntry {
+  name: string
+  status: string
+  source: string
+}
+
+/** A resolved MCP server's name and definition source. */
+export interface CanvasMcpServerSource {
+  name: string
+  source: string
+}
+
+/** `session.mcp.list`'s servers from a resolution and `enabledMcpServers`. */
+export declare function canvasMcpServerStatuses(servers: Array<CanvasMcpServerSource>, enabled?: Array<string> | undefined | null): Array<CanvasMcpServerEntry>
 
 export interface CanvasReference {
   canvasId: string
@@ -2938,6 +3017,13 @@ export declare function collectFailingCiRuns(detailsUrls: Array<string | undefin
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
+/**
+ * The queue input of a resolve chat; attached files resolve with
+ * `path.win32` when `win32`, else `path.posix`, against `cwd` for a
+ * relative root.
+ */
+export declare function commentResolutionTaskInputJson(runJson: string, win32: boolean, cwd: string): string
+
 export interface CommentsConfig {
   version: number
   comments: Array<MarkdownComment>
@@ -3430,6 +3516,9 @@ export interface DiffCommentReply {
   isAI?: boolean
 }
 
+/** A diff comment as a resolve prompt item. */
+export declare function diffCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
 export interface DiffCommentSelection {
   diffLineStart: number
   diffLineEnd: number
@@ -3450,6 +3539,20 @@ export declare function diffDictationFixes(dictated: string, sent: string): Arra
  * snapshot map and `pageJson` the items, as JSON text.
  */
 export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
+
+/** `DiscoveredCanvasExtension` as the folder scan finds it. */
+export interface DiscoveredCanvasExtensionEntry {
+  extensionKey: string
+  name: string
+  ownerWorkspaceId: string
+  extensionPath: string
+  cwd: string
+  description?: string
+  contentHash: string
+}
+
+/** The existing task folders of a workspace with their opaque ids. */
+export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>
 
 /**
  * The critic's answer applied to the normalized candidates, as an
@@ -3505,6 +3608,9 @@ export interface EffectiveSkillsFolder {
 
 /** `emptyReviewProgress` as JSON text. */
 export declare function emptyReviewProgressJson(repoId: string, prId: string, headSha: string): string
+
+/** A filesystem-safe directory name for a root path. */
+export declare function encodeRootPath(rootPath: string): string
 
 /**
  * Add `folder` to `trusted_folders` unless it is listed. Throws when the
@@ -3896,6 +4002,9 @@ export declare function forgeTemplateSubstitute(templateText: string, values: Re
 export declare function forgeTemplateVariables(templateText: string, excludeSpecial: boolean): Array<string>
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
+
+/** The chat message for a batch of page comments. */
+export declare function formatPageCommentsMessageJson(commentsJson: string): string
 
 /**
  * An answer as ordered Teams HTML replies. Throws `RangeError` for a bad
@@ -4729,6 +4838,9 @@ export declare function isUserComment(comment: MarkdownComment): boolean
 /** `isValidCanvasId` for a string. */
 export declare function isValidCanvasId(id: string): boolean
 
+/** `/^[A-Za-z0-9_-]{1,200}$/`: a chat's process id. */
+export declare function isValidPageCommentProcessId(id: string): boolean
+
 export declare function isWav(bytes: Buffer): boolean
 
 export declare function isWindowsDrivePath(p: string): boolean
@@ -4999,6 +5111,12 @@ export interface LineColumn {
 }
 
 /**
+ * The workspace's notes root list: default, task-derived, then the
+ * configured roots that are not a task root.
+ */
+export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
+
+/**
  * `{ description?, parameters }` of a tool as JSON; undefined when the addon
  * has none. `optionsJson` fills in the parts that depend on the turn.
  */
@@ -5180,6 +5298,9 @@ export declare function matchDangerousCommand(command: string): DangerousCommand
 /** True when the workspace-relative path matches the glob pattern. */
 export declare function matchesLanguageServerPattern(pattern: string, filePath: string): boolean
 
+/** Maximum number of additional notes roots per workspace. */
+export declare function maxAdditionalNotesRoots(): number
+
 /** One file's servers (`MCPConfigLoadResult`, servers as JSON text). */
 export interface McpConfigFileLoad {
   success: boolean
@@ -5279,6 +5400,23 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  * id not in the order leaves the order as it is. Proved in coc-api-core.
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
+
+/**
+ * Apply one edit to a target's comment list. `mutation_json` is
+ * `{ op: 'update', updates } | { op: 'delete' } | { op: 'addReply', replyId, body }
+ * | { op: 'updateReply', replyId, text } | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
+ * Returns `{ comments, index?, comment?, reply? }` or `{ error, status }`.
+ */
+export declare function mutateCommentsJson(commentsJson: string, commentId: string, mutationJson: string, now: string): string
+
+/**
+ * Runs one operation on the My Work notes in `notes_dir` (see
+ * `my_work::run_on_disk`).
+ */
+export declare function myWorkNotesRun(notesDir: string, opJson: string): Promise<string>
+
+/** Runs one operation on My Work note text (see `my_work::run`). */
+export declare function myWorkTextRun(opJson: string): string
 
 /** The repo a `name@server` reference names, or the reply. */
 export declare function namedChatRemote(reference: string, servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): string | NativeChatRemoteRepo
@@ -5710,6 +5848,13 @@ export interface NativeDeadPeerEvent {
   reason: string
 }
 
+export interface NativeExistingTaskRoot {
+  absolutePath: string
+  label: string
+  /** `primary`, `legacy` or `configured`. */
+  source: string
+}
+
 /**
  * What the server knows when a follow-up message arrives for a chat; see
  * `FollowUpFacts` in coc-api-core for each field.
@@ -5764,6 +5909,11 @@ export interface NativeHelpSegment {
   escapeFallback: boolean
 }
 
+export interface NativeLabeledTaskRoot {
+  absolutePath: string
+  label: string
+}
+
 export interface NativeLoadedTerminalSession {
   meta: NativeTerminalMeta
   /** Raw scrollback bytes; empty when the `.log` is missing. */
@@ -5805,6 +5955,23 @@ export interface NativeMessagingCommandSpec {
 export interface NativeMessagingModeSpec {
   mode: string
   summary: string
+}
+
+/**
+ * The normalized root path to write (`rootPath`), or a refusal
+ * (`errorKind`: `not-found` | `invalid` | `exists`, and `errorMessage`).
+ */
+export interface NativeNotesRootChange {
+  rootPath?: string
+  errorKind?: string
+  errorMessage?: string
+}
+
+export interface NativeNotesRootEntry {
+  rootId: string
+  label: string
+  isDefault: boolean
+  isProtected?: boolean
 }
 
 export interface NativePageWindow {
@@ -6112,6 +6279,16 @@ export interface NativeResetStart {
   reasoningEffort?: string
 }
 
+/** A resolved root (`rootId` set) or a refusal (`error` and `statusCode` set). */
+export interface NativeResolvedNotesRoot {
+  absolutePath?: string
+  isDefault?: boolean
+  isTaskDerived?: boolean
+  rootId?: string
+  error?: string
+  statusCode?: number
+}
+
 /** A review progress write (`lastSelectedFile: null` clears it). */
 export interface NativeReviewProgressWrite {
   headSha: string
@@ -6350,6 +6527,12 @@ export interface NativeStorageCounts {
   workspaces: number
 }
 
+export interface NativeTaskDerivedNotesRoot {
+  rootId: string
+  absolutePath: string
+  label: string
+}
+
 export interface NativeTaskGroupChildLink {
   role: string
   taskId?: string
@@ -6369,6 +6552,19 @@ export interface NativeTaskGroupFilter {
 export interface NativeTaskGroupMembership {
   processId: string
   groupId: string
+}
+
+export interface NativeTaskRootInfo {
+  absolutePath: string
+  repoId: string
+  relativeFolderPath: string
+}
+
+/** `{ dataDir, rootPath, workspaceId }`. */
+export interface NativeTaskRootOptions {
+  dataDir: string
+  rootPath: string
+  workspaceId: string
 }
 
 /** How an answer's parts are labeled and bounded. */
@@ -6677,6 +6873,9 @@ export declare function normalizeText(text: string): string
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
 
+/** A note comment as a resolve prompt item. */
+export declare function noteCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
   /** The managed default root, with the absolute-path escape hatch. */
@@ -6956,6 +7155,38 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
 
 /**
+ * Create a page comment from a request body: `{ comment, key }` or
+ * `{ error, status }`.
+ */
+export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
+
+/** The chat was deleted: its comment file and screenshots go. */
+export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
+
+/** Mark sent comments `sent` unless they changed since `prepare`. */
+export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
+
+/**
+ * The open comments to send: `{ content, attachments, sent, count }` or
+ * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
+ */
+export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
+
+/** A comment's screenshot as a PNG data URL; `null` when there is none. */
+export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
+
+/** A chat's comment file as text; `null` when there is none. */
+export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
+
+export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
+
+/**
+ * Replace a chat's comments (`current` is what `next` was made from);
+ * screenshots of comments that are gone are removed.
+ */
+export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+
+/**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the
  * number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
  * Proved in coc-api-core.
@@ -7050,6 +7281,9 @@ export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
  * `fixedTeamsChannel` applies with `teams` only.
  */
 export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
+
+/** The fields a page comment update may change, or `{ error }`. */
+export declare function parsePageCommentUpdateJson(bodyJson: string): string
 
 /** Parse a supported PR web URL. Invalid identities return null. */
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
@@ -7265,6 +7499,18 @@ export interface ProcessTreeTermination {
   /** PIDs still alive after the forced kill. */
   survivors: Array<number>
 }
+
+/** The Content-Type a project file is served with. */
+export declare function projectFileContentType(file: string): string
+
+/**
+ * Runs one operation on a project's files folder (`op` names it; see
+ * `project_files::run`).
+ */
+export declare function projectFilesRun(root: string, opJson: string): string
+
+/** Writes a project file, creating its folders; answers its entry. */
+export declare function projectFilesWrite(root: string, relative: string, data: Buffer): string
 
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
@@ -7598,6 +7844,21 @@ export declare function ralphFormatHumanInputSection(inputJson: string, requestC
 /** `formatProgressSection`. */
 export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
 
+/** `extractGoalSpecFromGrillingResponse`. */
+export declare function ralphGrillingExtractGoalSpec(text?: string | undefined | null): string | null
+
+/** `RalphGrillingStore.goalPath`. */
+export declare function ralphGrillingGoalPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** `goalRevision`: sha256 (hex) of the trimmed text. */
+export declare function ralphGrillingGoalRevision(text: string): string
+
+/** `isValidRalphGoal`. */
+export declare function ralphGrillingIsValidGoal(text: string): boolean
+
+/** Runs one grilling operation (see `grilling::run`). */
+export declare function ralphGrillingRun(dataDir: string, opJson: string): Promise<string>
+
 /** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
 export declare function ralphParseProgressSections(progressMd: string): string
 
@@ -7807,6 +8068,9 @@ export declare function relocateAnchorPosition(content: string, anchor: BaseAnch
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
 
+/** Check a root path to remove from the configured roots. */
+export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
+
 /** Drop a schedule's override. */
 export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
 
@@ -8005,6 +8269,12 @@ export interface ResidualTask {
   description?: string
 }
 
+/**
+ * The managed task root plus every configured path, with
+ * `parent/basename` labels.
+ */
+export declare function resolveAllTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeLabeledTaskRoot>
+
 export interface ResolveAutoProviderOptions {
   providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'freehand', AutoProviderAvailability>>
   quotaData?: AgentProvidersQuotaResponse | null
@@ -8054,6 +8324,9 @@ export interface ResolveCommentReply {
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** The task roots that exist as directories, canonical and deduplicated. */
+export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
+
 /**
  * One `workspace/configuration` section of `settings`, as JSON text
  * (`settings` and `section` are JSON text; undefined for absent).
@@ -8077,6 +8350,9 @@ export declare function resolveLanguageServerPrimeDocument(definition: LanguageS
  * marker on disk, or the workspace root.
  */
 export declare function resolveLanguageServerRoot(rootMarkers: Array<string>, workspaceRoot: string, relativePath: string, cwd: string): string
+
+/** Resolve a Notes `root` request parameter for a workspace. */
+export declare function resolveNotesRoot(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, rootParam?: string | undefined | null, additionalRoots?: Array<string> | undefined | null, win32?: boolean | undefined | null): NativeResolvedNotesRoot
 
 /** `resolvePathForHostFilesystem`. */
 export declare function resolvePathForHostFilesystem(basePath: string, segments?: Array<string> | undefined | null): string
@@ -8104,6 +8380,9 @@ export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefine
  * the result.
  */
 export declare function resolveSafeNotesPath(root: string, path: string, options?: NotesSafePathOptions | undefined | null): Promise<NotesSafePathResult>
+
+/** `<dataDir>/repos/<workspaceId>/tasks`, without file I/O. */
+export declare function resolveTaskRoot(options: NativeTaskRootOptions, win32?: boolean | undefined | null): NativeTaskRootInfo
 
 /** `resolveWorkspaceExecutionContext`. */
 export declare function resolveWorkspaceExecutionContext(workingDirectory?: string | undefined | null): WindowsExecutionContext | WslExecutionContext
@@ -8407,6 +8686,15 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  * an inline image; `null` otherwise (and for unparseable JSON).
  */
 export declare function serializeToolResultWithImages(value: string): string | null
+
+/** A file of at most 1 MiB. The caller checks that the path is trusted. */
+export declare function serverFileRead(path: string): Promise<string>
+
+/** One folder's sub-folders for the repo folder picker. */
+export declare function serverFolderBrowse(dir: string, showHidden: boolean): Promise<string>
+
+/** `raw` with `~` expanded, resolved; the home folder when blank. */
+export declare function serverFolderResolve(raw: string, home: string): string
 
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
@@ -8857,6 +9145,12 @@ export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest)
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
 
+/** A task comment as a resolve prompt item. */
+export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
+/** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
+export declare function taskRootPathComparisonKey(canonicalPath: string, lowercase: boolean, win32?: boolean | undefined | null): string
+
 export interface TaskTypeDef {
   kind: string
   label: string
@@ -9181,6 +9475,9 @@ export declare function validateLanguageServerDefinitionsJson(rawJson: string): 
  */
 export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
 
+/** Why a candidate root path cannot be added, or `null`. */
+export declare function validateNotesRootPath(rootPath: string): string | null
+
 export declare function validatePerRepoPreferencesJson(rawJson: string, policyIn: PreferencesToolPolicy): string
 
 /** `validateRecentOpenedPullRequestInput` over `JSON.stringify(input)`. */
@@ -9425,6 +9722,18 @@ export declare function withoutMarkdownBlockquotes(text: string): string
  * the original would show the hidden skills. Synchronous.
  */
 export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
+
+/** Git repos at `dir` and its direct children that are not `registered` roots. */
+export declare function workspaceDiscoverRepos(dir: string, registered: Array<string>): Promise<string>
+
+/**
+ * Creates a virtual workspace's root, seeding the My Work notes on first use
+ * when asked; answers whether it seeded.
+ */
+export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): string
+
+/** True when a workspace root holds `.git`. */
+export declare function workspaceHasGitDirectory(root: string): boolean
 
 /** `writeFileAtomic`: one file through a temp and a rename. */
 export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void

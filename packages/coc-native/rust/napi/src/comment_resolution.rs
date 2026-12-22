@@ -60,6 +60,28 @@ fn core_item(item: ResolveCommentItem) -> CoreItem {
     }
 }
 
+/// A core item as the addon returns it.
+pub(crate) fn napi_item(item: CoreItem) -> ResolveCommentItem {
+    ResolveCommentItem {
+        id: item.id,
+        location: item.location,
+        selected_text: item.selected_text,
+        context_before: item.context_before,
+        context_after: item.context_after,
+        comment: item.comment,
+        author: item.author,
+        category: item.category,
+        tags: item.tags,
+        previous_ai_response: item.previous_ai_response,
+        replies: item
+            .replies
+            .into_iter()
+            .map(|r| ResolveCommentReply { author: r.author, text: r.text })
+            .collect(),
+        order: item.order,
+    }
+}
+
 /// Revise one document; the model outputs the whole revised document.
 #[napi]
 pub fn build_document_resolve_prompt(

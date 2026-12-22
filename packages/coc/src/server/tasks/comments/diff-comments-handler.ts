@@ -10,7 +10,7 @@ import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import { DiffCommentsManager, isValidStorageKey, isValidContext } from './diff-comments-manager';
 import { buildDiffEnrichedPrompt, buildDiffAIPrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
-import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolution } from '../../comments/comment-resolution';
+import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolution } from '@plusplusoneplusplus/coc-native';
 import type { CommentKindHandler } from '../../comments/comment-ops';
 
 // Re-export types and classes so existing importers don't break

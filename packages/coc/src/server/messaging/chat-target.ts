@@ -5,7 +5,7 @@
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 const TERMINAL_TASK_EVENTS = ['taskCompleted', 'taskFailed', 'taskCancelled'] as const;
 

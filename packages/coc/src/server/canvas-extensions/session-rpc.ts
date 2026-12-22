@@ -1,7 +1,7 @@
 import type { TokenUsage } from '../../agents';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
 import type { ConversationSnapshot } from './session-events';
-import type { CanvasMcpServerList } from './mcp-server-list';
+import type { CanvasMcpServerList } from '@plusplusoneplusplus/coc-native';
 
 /** What a CoC conversation can tell an extension about itself, in Copilot `session.rpc` terms. */
 export interface SessionRpcContext {

@@ -2,7 +2,8 @@
 //! renderers). Task, note, diff and work item comments arrive as
 //! [`ResolveCommentItem`]s; one renderer writes each item and two prompt shapes
 //! cover the two kinds of run: revise one document, or address comments on
-//! code changes across files. coc keeps the adapters and the enqueue.
+//! code changes across files. `comments::items` builds the items and the
+//! resolve chat's task input.
 //!
 //! `rust/core/tests/fixtures/comment_resolution/golden.json` pins the
 //! TypeScript this replaced.

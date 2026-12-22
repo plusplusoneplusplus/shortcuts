@@ -40,9 +40,6 @@ vi.mock('../../../src/server/executors/image-store', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
-    resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
-}));
 
 vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: {
@@ -55,7 +52,11 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
 // this graph, and a stub module would leave those imports undefined.
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, execGitAsync: vi.fn() };
+    return {
+        ...actual,
+        resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
+        execGitAsync: vi.fn(),
+    };
 });
 
 // Mock DiffCommentsManager

@@ -4,11 +4,14 @@ import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CanvasRecord, CanvasStore } from '../canvas/canvas-store';
 import { queueCanvasExtensionOperation } from './operation-queue';
 import type { CanvasUpdateNotifier } from '../canvas/canvas-update-notifier';
-import { resolveOwnerCanvasExtensions, listGeneratedPackages, writeGeneratedPublication } from './generated-packages';
+import { resolveOwnerCanvasExtensions } from './generated-packages';
 import type { CanvasExtensionHostRegistry, CanvasExtensionOwner } from './host-registry';
 import {
-    listCanvasExtensionInstances, readCanvasExtensionInstance, type CanvasExtensionInstance, type CanvasExtensionRecord,
-} from './instance-records';
+    listCanvasExtensionInstances, listGeneratedPackages, readCanvasExtensionInstance, writeGeneratedPublication,
+    type CanvasExtensionInstance, type CanvasExtensionRecord as NativeCanvasExtensionRecord,
+} from '@plusplusoneplusplus/coc-native';
+
+type CanvasExtensionRecord = NativeCanvasExtensionRecord<CanvasRecord>;
 
 export interface CanvasExtensionInstanceDeps extends CanvasExtensionOwner {
     dataDir: string;

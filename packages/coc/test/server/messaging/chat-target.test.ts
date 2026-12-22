@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { onTaskTerminal, resolveChatWorkspace } from '../../../src/server/messaging/chat-target';
-import { GLOBAL_WORKSPACE_ID } from '../../../src/server/workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 describe('resolveChatWorkspace', () => {
     const global = { id: GLOBAL_WORKSPACE_ID, name: 'Global' };

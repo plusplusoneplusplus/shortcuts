@@ -15,7 +15,7 @@ import { createRuntimeToolInventory } from '../../../src/agents';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
 import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
-import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
+import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 // The repository's own .github/extensions/mcp-server-list, run against a fake Copilot CLI parent and the CoC host.
 const repoRoot = path.resolve(__dirname, '../../../../..');

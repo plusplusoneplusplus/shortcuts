@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { ChatMode } from '../tasks/task-types';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getNotesRoot } from '../notes/notes-paths';
-import { resolveTaskRoot } from '../tasks/task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 /**

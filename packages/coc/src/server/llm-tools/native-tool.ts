@@ -5,7 +5,7 @@
  */
 
 import { llmToolDefinition, runLlmTool, runLlmToolSync, type LlmToolHost } from '@plusplusoneplusplus/coc-native';
-import { defineTool, type Tool } from '../../agents';
+import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 
 export interface NativeToolBinding {
     /** Server operations the tool calls, by the names its Rust module lists. */
@@ -14,6 +14,8 @@ export interface NativeToolBinding {
     context?: () => object;
     /** Time of the call; defaults to the clock. */
     now?: () => Date;
+    /** Operations bound to one call, such as those that follow its abort signal. */
+    invocationHost?: (invocation: ToolInvocation) => LlmToolHost;
     /** Fills in the parts of the definition that depend on the turn. */
     options?: object;
     /** For the tools whose description the server words itself. */
@@ -36,9 +38,10 @@ export function nativeTool<TArgs>(name: string, binding: NativeToolBinding = {})
     return defineTool<TArgs>(name, {
         ...llmToolDefinition(name, binding.options),
         ...(binding.description === undefined ? {} : { description: binding.description }),
-        handler: async args => {
+        handler: async (args, invocation) => {
             const sync = typeof binding.sync === 'function' ? binding.sync(args) : binding.sync;
-            return (sync ? callNativeToolSync : callNativeTool)<unknown>(name, args, binding);
+            return (sync ? callNativeToolSync : callNativeTool)<unknown>(name, args, binding.invocationHost
+                ? { ...binding, host: { ...binding.host, ...binding.invocationHost(invocation) } } : binding);
         },
     });
 }

@@ -13,7 +13,7 @@ import { FileService } from '@plusplusoneplusplus/coc-api';
 import { createRepoFilesFacade } from '../../helpers/repo-files-facade';
 import { registerFileService } from '../../../src/server/rpc/file-service';
 import type { RepoTreeService } from '../../../src/server/repos/tree-service';
-import { createProjectFileOps, type ProjectFileOps } from '../../../src/server/workspaces/project-file-ops';
+import { createProjectFileOps, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import type { ServerFsOptions } from '../../../src/server/workspaces/server-fs';
 
 export interface FileRpcDeps {

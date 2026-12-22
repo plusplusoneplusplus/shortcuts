@@ -3,7 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createProcessEventBus } from '@plusplusoneplusplus/forge';
-import { discoverCanvasExtensions, type DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
+import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
+import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { createExtensionSessionTools } from '../../../src/server/llm-tools/extension-session-tools';
 

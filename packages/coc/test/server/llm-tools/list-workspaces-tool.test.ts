@@ -13,7 +13,7 @@ import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createCache } from '../../../src/server/cache';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { createListWorkspacesTool, LIST_WORKSPACES_MAX_RESULTS } from '../../../src/server/llm-tools/list-workspaces-tool';
+import { createListWorkspacesTool } from '../../../src/server/llm-tools/list-workspaces-tool';
 import {
     createWorkspaceDirectory,
     type WorkspaceDirectoryEntry,
@@ -65,6 +65,8 @@ async function runTool(directory: ReturnType<typeof makeDirectory>, args: { quer
     const { tool } = createListWorkspacesTool({ directory });
     return tool.handler(args, {} as any) as Promise<any>;
 }
+
+const LIST_WORKSPACES_MAX_RESULTS = 50;
 
 describe('list_workspaces', () => {
     let dataDir: string;
@@ -384,8 +386,7 @@ describe('list_workspaces compact Git summary', () => {
         const pending = new Promise<any>(resolve => { resolveRead = resolve; });
         const read = vi.spyOn(directory, 'getGitSummary').mockImplementation(() => pending);
         const resultPromise = runTool(directory);
-        await vi.advanceTimersByTimeAsync(0);
-        expect(read).toHaveBeenCalledTimes(4);
+        await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4));
         await vi.advanceTimersByTimeAsync(4_000);
         const result = await resultPromise;
         expect(result.workspaces).toHaveLength(50);

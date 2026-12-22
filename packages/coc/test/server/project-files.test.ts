@@ -15,7 +15,7 @@ import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
 import { createRepoGroup, readRepoGroup, projectFilesRoot } from '../../src/server/workspaces/repo-group-workspace';
-import { ProjectFilePathError, projectFilesStorage, resolveProjectFilePath } from '../../src/server/workspaces/project-files';
+import { ProjectFilePathError, projectFilesStorage, resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
 import { RootKind } from '@plusplusoneplusplus/coc-api';
 import { fileRpcClient, wire } from './helpers/file-rpc';
 

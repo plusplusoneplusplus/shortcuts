@@ -19,8 +19,8 @@ import { handleAPIError, notFound } from '../errors';
 import { serveStaticFile } from '../shared/router';
 import type { Route } from '../types';
 import { registerRawRoot } from '../raw/raw-route';
-import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
-import type { ResolvedNotesRoot } from './notes-root-resolver';
+import { resolveNotesRoot, isRootResolveError } from '@plusplusoneplusplus/coc-native';
+import type { ResolvedNotesRoot } from '@plusplusoneplusplus/coc-native';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
 
