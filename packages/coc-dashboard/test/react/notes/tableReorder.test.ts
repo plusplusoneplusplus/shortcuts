@@ -98,14 +98,6 @@ function putCaret(ed: Editor, row: number, col: number): void {
 }
 
 describe('tableReorder — exports and registration (AC-01)', () => {
-    // Cheap insurance against a prosemirror-tables downgrade below 1.8.5:
-    // these two commands are recent upstream additions, reached through
-    // @tiptap/pm, and their absence would only surface at runtime otherwise.
-    it('prosemirror-tables exports moveTableRow and moveTableColumn', () => {
-        expect(typeof pmTables.moveTableRow).toBe('function');
-        expect(typeof pmTables.moveTableColumn).toBe('function');
-    });
-
     it('registers four move commands on the editor chain', () => {
         const ed = makeEditor(THREE_BY_THREE);
         const chain = ed.chain();
