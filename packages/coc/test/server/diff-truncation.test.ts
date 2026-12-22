@@ -98,6 +98,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        execGit: (...args: any[]) => mockForgeExecGit(...args),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
         loadWorkingTreePatch: async (root: string, scope: string, file: string, options?: { maxLines?: number }) => {
             const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
             return loadNativeGit().processGitPatch(await mockGetFileDiff(root, file, scope === 'staged'), options?.maxLines);
@@ -112,7 +120,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             const args = await native.prepareGitRevisionPatch('show', commit, undefined, file, options?.contextLines);
             return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
         },
-        execGit: (...args: any[]) => mockForgeExecGit(...args),
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({
             getAllChanges: mockGetAllChanges,
             getFileDiff: mockGetFileDiff,
@@ -128,13 +135,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getFileDiff: mockRangeGetFileDiff,
             getRangeDiff: vi.fn().mockReturnValue(''),
         }); }),
-    };
-});
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
         // execGitArgsAsync delegates to forge execGitAsync.
         execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({

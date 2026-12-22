@@ -374,15 +374,6 @@ export interface QueueExecutorOptions {
     initialDelayMs?: number;
 }
 
-export const DEFAULT_EXECUTOR_OPTIONS: Required<QueueExecutorOptions> = {
-    maxConcurrency: 1,
-    autoStart: true,
-    sharedConcurrency: 5,
-    exclusiveConcurrency: 1,
-    isExclusive: () => true,
-    initialDelayMs: 0,
-};
-
 // ============================================================================
 // Queue Manager Types
 // ============================================================================
@@ -503,29 +494,8 @@ export interface RegistryStats {
 }
 
 // ============================================================================
-// Priority Helpers
+// Task IDs
 // ============================================================================
-
-/**
- * Higher value = higher priority.
- */
-export const PRIORITY_VALUES: Record<TaskPriority, number> = {
-    high: 3,
-    normal: 2,
-    low: 1,
-};
-
-/**
- * Returns negative if a should come before b.
- */
-export function comparePriority(a: QueuedTask, b: QueuedTask): number {
-    const priorityDiff = PRIORITY_VALUES[b.priority] - PRIORITY_VALUES[a.priority];
-    if (priorityDiff !== 0) {
-        return priorityDiff;
-    }
-    // Same priority: earlier created task comes first (FIFO within priority)
-    return a.createdAt - b.createdAt;
-}
 
 /**
  * Generate a unique task ID.

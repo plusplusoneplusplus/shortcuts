@@ -1,7 +1,7 @@
 /**
  * Running git for one repository, on the host or inside a WSL distro, and the
  * pieces of forge's `src/git` built on it: `execGitAsync`, `readGitBlob`, the
- * remote lookups, history, the range and log reads, worktree and submodule
+ * remote lookups, history, worktree and submodule
  * commands, `pullRequestGit` and the `GitOpsStore`. Was forge's
  * `git/exec.ts`, `remote.ts`, `git-history.ts`, `worktrees.ts`,
  * `pull-request-git.ts` and `git-ops-store.ts`.
@@ -21,19 +21,9 @@ import { gitNetworkEnv, logGitService } from './branch-service';
 const FUNCTIONS = [
     'forgeGitExec',
     'forgeGitReadBlob',
-    'forgeGitStatusEntries',
     'forgeGitRemoteUrl',
     'forgeGitDetectRemoteUrl',
     'forgeGitHistory',
-    'forgeGitLogCommits',
-    'forgeGitLogCommit',
-    'forgeGitCurrentBranch',
-    'forgeGitDefaultBranch',
-    'forgeGitUpstreamBranch',
-    'forgeGitMergeBase',
-    'forgeGitCountAhead',
-    'forgeGitResolveBaseRef',
-    'forgeGitFileAtRef',
     'forgeGitExecutionPath',
     'forgeGitWorktreeAddArgs',
     'forgeGitWorktreeRemoveArgs',
@@ -169,11 +159,6 @@ export async function readGitBlob(repoRoot: string, sha: string, options: ReadGi
 
 // ── Routed reads ────────────────────────────────────────────────────────────
 
-/** The working tree's change list, paths repository-relative; 15 s deadline. */
-export function readWorkingTreeStatus(repoRoot: string): Promise<Bindings.GitStatusEntry[]> {
-    return loadNativeForgeGitRepo().forgeGitStatusEntries(repoRoot);
-}
-
 /**
  * The URL configured for `remote` (default `origin`), or `null` when it does
  * not exist or cannot be read.
@@ -195,50 +180,6 @@ export function loadGitHistory(
     root: string, options: Bindings.GitLogOptions, rev?: string, fixedSearch = false,
 ): Promise<Bindings.GitLogCommit[]> {
     return loadNativeForgeGitRepo().forgeGitHistory(root, options, rev, fixedSearch);
-}
-
-/** One page of history, newest first, unpushed commits marked. */
-export function readCommitPage(repoRoot: string, options: Bindings.GitLogOptions): Promise<Bindings.GitLogPage> {
-    return loadNativeForgeGitRepo().forgeGitLogCommits(repoRoot, options);
-}
-
-/** One commit; `null` when `rev` names none. */
-export function readCommit(repoRoot: string, rev: string): Promise<Bindings.GitLogCommit | null> {
-    return loadNativeForgeGitRepo().forgeGitLogCommit(repoRoot, rev);
-}
-
-/** The checked-out branch; `null` for a detached or unborn HEAD. */
-export function readCurrentBranch(repoRoot: string): Promise<string | null> {
-    return loadNativeForgeGitRepo().forgeGitCurrentBranch(repoRoot);
-}
-
-/** `origin/main`, `origin/master`, `origin/HEAD`'s target, then local `main`/`master`. */
-export function readDefaultBranch(repoRoot: string): Promise<Bindings.GitRangeDefaultBranch | null> {
-    return loadNativeForgeGitRepo().forgeGitDefaultBranch(repoRoot);
-}
-
-/** The current branch's upstream (`origin/feature`); `null` when none. */
-export function readUpstreamBranch(repoRoot: string): Promise<string | null> {
-    return loadNativeForgeGitRepo().forgeGitUpstreamBranch(repoRoot);
-}
-
-export function readMergeBase(repoRoot: string, one: string, two: string): Promise<string | null> {
-    return loadNativeForgeGitRepo().forgeGitMergeBase(repoRoot, one, two);
-}
-
-/** Commits `headRef` has that `baseRef` does not. */
-export function countCommitsAhead(repoRoot: string, baseRef: string, headRef: string): Promise<number> {
-    return loadNativeForgeGitRepo().forgeGitCountAhead(repoRoot, baseRef, headRef);
-}
-
-/** The ref a range is measured against for `baseMode`. */
-export function resolveRangeBaseRef(repoRoot: string, baseMode: string): Promise<Bindings.GitRangeBaseRef> {
-    return loadNativeForgeGitRepo().forgeGitResolveBaseRef(repoRoot, baseMode);
-}
-
-/** A file's text at `ref`; `null` when the path names nothing there. */
-export function readFileAtRef(repoRoot: string, ref: string, filePath: string): Promise<string | null> {
-    return loadNativeForgeGitRepo().forgeGitFileAtRef(repoRoot, ref, filePath);
 }
 
 // ── Worktrees and submodules (was forge's git/worktrees.ts) ─────────────────

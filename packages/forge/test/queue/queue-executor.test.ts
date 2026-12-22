@@ -4,8 +4,6 @@ import {
     createQueueExecutor,
     TaskQueueManager,
     createTaskQueueManager,
-    SimpleTaskExecutor,
-    createSimpleTaskExecutor,
     QueuedTask,
     CreateTaskInput,
     TaskExecutor,
@@ -13,6 +11,7 @@ import {
     TaskPriority,
 } from '../../src/queue';
 import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
+import { SimpleTaskExecutor, createSimpleTaskExecutor } from './simple-task-executor';
 
 describe('QueueExecutor', () => {
     let queueManager: TaskQueueManager;

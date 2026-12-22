@@ -23,7 +23,7 @@ import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache
 import { createCache } from '../cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
-import { loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { loadComparisonPatch } from '@plusplusoneplusplus/coc-native';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-native';

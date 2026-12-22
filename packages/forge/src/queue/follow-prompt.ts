@@ -29,17 +29,6 @@ export interface FollowPromptPayload {
 }
 
 // ============================================================================
-// Type Guard
-// ============================================================================
-
-/**
- * Checks whether the payload contains a prompt file path or direct prompt content.
- */
-export function isFollowPromptPayload(payload: Record<string, unknown> | object): payload is FollowPromptPayload {
-    return 'promptFilePath' in payload || 'promptContent' in payload;
-}
-
-// ============================================================================
 // Prompt Builder
 // ============================================================================
 

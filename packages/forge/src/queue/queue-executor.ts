@@ -1,8 +1,22 @@
 /**
  * Executes tasks from the queue with configurable concurrency.
+ *
+ * The bookkeeping runs in Rust, in a `NativeQueueExecutorState` from
+ * coc-native: the shared and exclusive concurrency slots and the options
+ * that size them (a given `maxConcurrency` sizes whichever of the other two
+ * is not given), and the cancel marks cancelled tasks leave. So do the rules
+ * for when a failed task is retried, how long a task may run, and when a
+ * pause marker's pause ends. This class keeps the async dispatch loop, the
+ * timers and the events.
  */
 
 import { EventEmitter } from 'events';
+import {
+    NativeQueueExecutorState,
+    forgeQueueFailurePlan,
+    forgeQueueMarkerPauseUntil,
+    forgeQueueTaskTimeout,
+} from '@plusplusoneplusplus/coc-native';
 import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { TaskQueueManager } from './task-queue-manager';
 import {
@@ -11,56 +25,30 @@ import {
     TaskExecutor,
     TaskExecutionResult,
     QueueExecutorOptions,
-    DEFAULT_EXECUTOR_OPTIONS,
-    DEFAULT_TASK_CONFIG,
 } from './types';
 
-/**
- * Execution slots for one task class. The dispatch loop reserves a slot
- * before marking a task started and the task releases it when it ends; a
- * replaced instance (after a limit change) still takes its own releases.
- */
-class ConcurrencyLimiter {
-    private running = 0;
-
-    constructor(private readonly maxConcurrency: number) {
-        if (maxConcurrency < 1) {
-            throw new Error('maxConcurrency must be at least 1');
-        }
-    }
-
-    tryAcquire(): boolean {
-        if (this.running < this.maxConcurrency) {
-            this.running++;
-            return true;
-        }
-        return false;
-    }
-
-    releaseSlot(): void {
-        this.running--;
-    }
-}
+/** Defaults for the options the loop reads; the concurrency defaults live in Rust. */
+const DEFAULT_LOOP_OPTIONS = {
+    autoStart: true,
+    isExclusive: (() => true) as (task: QueuedTask) => boolean,
+    initialDelayMs: 0,
+};
 
 export class QueueExecutor extends EventEmitter {
     /** The queue manager to pull tasks from */
     private readonly queueManager: TaskQueueManager;
     /** The task executor implementation */
     private readonly taskExecutor: TaskExecutor;
-    /** Concurrency limiter for shared (read-only) tasks */
-    private sharedLimiter: ConcurrencyLimiter;
-    /** Concurrency limiter for exclusive (write) tasks */
-    private exclusiveLimiter: ConcurrencyLimiter;
+    /** Concurrency slots, their options and the cancel marks, in Rust */
+    private readonly state: NativeQueueExecutorState;
     /** Policy callback to classify tasks */
     private readonly isExclusive: (task: QueuedTask) => boolean;
     /** Whether the executor is running */
     private running = false;
     /** Whether stop was requested */
     private stopRequested = false;
-    /** Set of task IDs that have been requested to cancel */
-    private cancelledTasks: Set<string> = new Set();
-    /** Current configuration */
-    private options: Required<QueueExecutorOptions>;
+    /** Loop configuration */
+    private readonly options: typeof DEFAULT_LOOP_OPTIONS;
     /** Processing loop promise */
     private processingPromise: Promise<void> | null = null;
 
@@ -72,17 +60,8 @@ export class QueueExecutor extends EventEmitter {
         super();
         this.queueManager = queueManager;
         this.taskExecutor = taskExecutor;
-        const opts = { ...DEFAULT_EXECUTOR_OPTIONS, ...options };
-        // Backward compat: if only maxConcurrency was provided, use it for both limiters
-        if (options.maxConcurrency !== undefined && options.exclusiveConcurrency === undefined) {
-            opts.exclusiveConcurrency = options.maxConcurrency;
-        }
-        if (options.maxConcurrency !== undefined && options.sharedConcurrency === undefined) {
-            opts.sharedConcurrency = options.maxConcurrency;
-        }
-        this.options = opts;
-        this.sharedLimiter = new ConcurrencyLimiter(this.options.sharedConcurrency);
-        this.exclusiveLimiter = new ConcurrencyLimiter(this.options.exclusiveConcurrency);
+        this.state = new NativeQueueExecutorState(options);
+        this.options = { ...DEFAULT_LOOP_OPTIONS, ...options } as typeof DEFAULT_LOOP_OPTIONS;
         this.isExclusive = this.options.isExclusive;
 
         // Listen to queue events
@@ -222,57 +201,42 @@ export class QueueExecutor extends EventEmitter {
      * @param n New concurrency limit
      */
     setMaxConcurrency(n: number): void {
-        if (n < 1) {
-            throw new Error('maxConcurrency must be at least 1');
-        }
-        this.options.maxConcurrency = n;
-        this.options.sharedConcurrency = n;
-        this.options.exclusiveConcurrency = n;
-        this.sharedLimiter = new ConcurrencyLimiter(n);
-        this.exclusiveLimiter = new ConcurrencyLimiter(n);
+        this.state.setMaxConcurrency(n);
     }
 
     /**
      * Get the current maximum concurrency
      */
     getMaxConcurrency(): number {
-        return this.options.maxConcurrency;
+        return this.state.maxConcurrency() as number;
     }
 
     /**
      * Set the concurrency limit for shared (read-only) tasks
      */
     setSharedConcurrency(n: number): void {
-        if (n < 1) {
-            throw new Error('sharedConcurrency must be at least 1');
-        }
-        this.options.sharedConcurrency = n;
-        this.sharedLimiter = new ConcurrencyLimiter(n);
+        this.state.setSharedConcurrency(n);
     }
 
     /**
      * Set the concurrency limit for exclusive (write) tasks
      */
     setExclusiveConcurrency(n: number): void {
-        if (n < 1) {
-            throw new Error('exclusiveConcurrency must be at least 1');
-        }
-        this.options.exclusiveConcurrency = n;
-        this.exclusiveLimiter = new ConcurrencyLimiter(n);
+        this.state.setExclusiveConcurrency(n);
     }
 
     /**
      * Get the current shared concurrency limit
      */
     getSharedConcurrency(): number {
-        return this.options.sharedConcurrency;
+        return this.state.sharedConcurrency() as number;
     }
 
     /**
      * Get the current exclusive concurrency limit
      */
     getExclusiveConcurrency(): number {
-        return this.options.exclusiveConcurrency;
+        return this.state.exclusiveConcurrency() as number;
     }
 
     // ========================================================================
@@ -288,9 +252,7 @@ export class QueueExecutor extends EventEmitter {
         // Only a queued or running task can be cancelled. A mark left for any
         // other id would cancel the next task that reuses it (a chat's next
         // follow-up does), before it ever runs.
-        if (task?.status !== 'queued' && task?.status !== 'running') return;
-        if (task.status === 'running' && task.config?.cancelRunning === false) return;
-        this.cancelledTasks.add(taskId);
+        if (!this.state.requestCancel(taskId, task?.status, task?.config?.cancelRunning === false)) return;
 
         // Also cancel in queue manager
         this.queueManager.cancelTask(taskId);
@@ -305,7 +267,7 @@ export class QueueExecutor extends EventEmitter {
      * Check if a task has been cancelled
      */
     isTaskCancelled(taskId: string): boolean {
-        return this.cancelledTasks.has(taskId);
+        return this.state.isCancelled(taskId);
     }
 
     // ========================================================================
@@ -342,9 +304,7 @@ export class QueueExecutor extends EventEmitter {
             if ((item as PauseMarker).kind === 'pause-marker') {
                 const marker = item as PauseMarker;
                 this.queueManager.dequeue();   // consume the marker
-                const pauseUntil = marker.durationHours !== undefined
-                    ? Date.now() + marker.durationHours * 60 * 60 * 1000
-                    : undefined;
+                const pauseUntil = forgeQueueMarkerPauseUntil(marker.durationHours, Date.now());
                 if (marker.scope === 'autopilot') {
                     // Autopilot-scoped: hold autopilot/ralph tasks only. Ask and
                     // script tasks queued behind the marker keep flowing via the
@@ -359,21 +319,21 @@ export class QueueExecutor extends EventEmitter {
 
             const task = item as import('./types').QueuedTask;
 
-            // Atomically reserve a slot on the correct limiter BEFORE marking
-            // the task as started. This guarantees the queue manager's running
+            // Atomically reserve a slot of the right kind BEFORE marking the
+            // task as started. This guarantees the queue manager's running
             // map only contains tasks that have actually acquired a slot, so the
             // UI/API never reports a task as "running" while it's actually
             // blocked behind another exclusive task. See `executeTask` for the
-            // matching `releaseSlot()` call.
-            const limiter = this.isExclusive(task) ? this.exclusiveLimiter : this.sharedLimiter;
-            if (!limiter.tryAcquire()) {
+            // matching `release()` call.
+            const slot = this.state.tryAcquire(this.isExclusive(task));
+            if (slot === undefined) {
                 await this.delay(50);
                 continue;
             }
 
             // Slot reserved — start executing the task (don't await - let it run in parallel).
-            // executeTask is responsible for calling limiter.releaseSlot() when done.
-            this.executeTask(task, limiter).catch(error => {
+            // executeTask is responsible for releasing the slot when done.
+            this.executeTask(task, slot).catch(error => {
                 // Log error but don't crash the loop
                 this.emit('error', error);
             });
@@ -385,18 +345,18 @@ export class QueueExecutor extends EventEmitter {
 
     /**
      * Execute a single task. The caller (dispatch loop) must have already
-     * reserved a slot via `limiter.tryAcquire()` and pass that limiter in;
-     * this method is responsible for calling `limiter.releaseSlot()` exactly
-     * once when execution completes (success, failure, or cancellation).
+     * reserved a slot via `state.tryAcquire()` and pass its token in; this
+     * method is responsible for releasing it exactly once when execution
+     * completes (success, failure, or cancellation).
      */
-    private async executeTask(task: QueuedTask, limiter: ConcurrencyLimiter): Promise<void> {
+    private async executeTask(task: QueuedTask, slot: number): Promise<void> {
         const taskId = task.id;
         let startedTask: QueuedTask | undefined;
 
         try {
             // Check if already cancelled (after slot was reserved but before markStarted)
-            if (this.cancelledTasks.has(taskId)) {
-                this.cancelledTasks.delete(taskId);
+            if (this.state.isCancelled(taskId)) {
+                this.state.forgetCancelled(taskId);
                 // Task may still be in queue — cancel it through the queue manager
                 this.queueManager.cancelTask(taskId);
                 return;
@@ -413,13 +373,12 @@ export class QueueExecutor extends EventEmitter {
 
             this.emit('taskStarted', startedTask);
 
-            const isCancelled = () => this.cancelledTasks.has(taskId);
             const result = await this.executeWithTimeout(startedTask);
 
             // Check if cancelled during execution
-            if (isCancelled()) {
+            if (this.state.isCancelled(taskId)) {
                 // Already marked as cancelled by cancelTask()
-                this.cancelledTasks.delete(taskId);
+                this.state.forgetCancelled(taskId);
                 return;
             }
 
@@ -431,7 +390,7 @@ export class QueueExecutor extends EventEmitter {
             }
         } catch (error) {
             if (error instanceof CancellationError) {
-                this.cancelledTasks.delete(taskId);
+                this.state.forgetCancelled(taskId);
                 if (startedTask) {
                     this.emit('taskCancelled', startedTask);
                 }
@@ -442,7 +401,7 @@ export class QueueExecutor extends EventEmitter {
             }
         } finally {
             // Always release the slot the dispatch loop reserved for this task.
-            limiter.releaseSlot();
+            this.state.release(slot);
         }
     }
 
@@ -450,13 +409,13 @@ export class QueueExecutor extends EventEmitter {
      * Execute a task with timeout
      */
     private async executeWithTimeout(task: QueuedTask): Promise<TaskExecutionResult> {
-        const timeoutMs = task.config.timeoutMs ?? DEFAULT_TASK_CONFIG.timeoutMs!;
+        const timeoutMs = forgeQueueTaskTimeout(task.config.timeoutMs);
 
         const startTime = Date.now();
         this.queueManager.beginExecution(task);
         const execution = Promise.resolve().then(() => this.taskExecutor.execute(task))
             .finally(() => this.queueManager.endExecution(task.id));
-        if (timeoutMs === 0) return execution;
+        if (timeoutMs === undefined) return execution;
 
         let timeout: ReturnType<typeof setTimeout> | undefined;
         const timeoutPromise = new Promise<TaskExecutionResult>((_, reject) => {
@@ -492,15 +451,18 @@ export class QueueExecutor extends EventEmitter {
      */
     private async handleTaskFailure(task: QueuedTask, error: Error): Promise<void> {
         const config = task.config;
-        const retryCount = task.retryCount || 0;
-        const maxRetries = config.retryAttempts ?? DEFAULT_TASK_CONFIG.retryAttempts!;
+        const plan = forgeQueueFailurePlan({
+            retryOnFailure: config.retryOnFailure,
+            retryCount: task.retryCount,
+            retryAttempts: config.retryAttempts,
+            retryDelayMs: config.retryDelayMs,
+        });
 
-        if (config.retryOnFailure && retryCount < maxRetries) {
-            const retryDelay = config.retryDelayMs ?? DEFAULT_TASK_CONFIG.retryDelayMs!;
-            await this.delay(retryDelay);
+        if (plan.retry) {
+            await this.delay(plan.delayMs as number);
 
             this.queueManager.markRetry(task.id, true);
-            this.emit('taskRetry', task, retryCount + 1);
+            this.emit('taskRetry', task, plan.attempt);
         } else {
             this.queueManager.markFailed(task.id, error);
             this.emit('taskFailed', task, error);
@@ -539,7 +501,7 @@ export class QueueExecutor extends EventEmitter {
     }
 
     private forgetCancelled(taskId: string): void {
-        this.cancelledTasks.delete(taskId);
+        this.state.forgetCancelled(taskId);
         this.taskExecutor.forgetCancelled?.(taskId);
     }
 
@@ -559,7 +521,7 @@ export class QueueExecutor extends EventEmitter {
      */
     dispose(): void {
         this.stop();
-        this.cancelledTasks.clear();
+        this.state.clearCancelled();
         this.removeAllListeners();
     }
 }
@@ -570,57 +532,4 @@ export function createQueueExecutor(
     options?: QueueExecutorOptions
 ): QueueExecutor {
     return new QueueExecutor(queueManager, taskExecutor, options);
-}
-
-/**
- * A simple pass-through executor for testing.
- */
-export class SimpleTaskExecutor implements TaskExecutor {
-    private readonly executeFn: (task: QueuedTask) => Promise<unknown>;
-    private readonly cancelledTasks: Set<string> = new Set();
-
-    constructor(executeFn: (task: QueuedTask) => Promise<unknown>) {
-        this.executeFn = executeFn;
-    }
-
-    async execute(task: QueuedTask): Promise<TaskExecutionResult> {
-        if (this.cancelledTasks.has(task.id)) {
-            return {
-                success: false,
-                error: new CancellationError(),
-                durationMs: 0,
-            };
-        }
-
-        const startTime = Date.now();
-
-        try {
-            const result = await this.executeFn(task);
-            return {
-                success: true,
-                result,
-                durationMs: Date.now() - startTime,
-            };
-        } catch (error) {
-            return {
-                success: false,
-                error: error as Error,
-                durationMs: Date.now() - startTime,
-            };
-        }
-    }
-
-    cancel(taskId: string): void {
-        this.cancelledTasks.add(taskId);
-    }
-
-    forgetCancelled(taskId: string): void {
-        this.cancelledTasks.delete(taskId);
-    }
-}
-
-export function createSimpleTaskExecutor(
-    executeFn: (task: QueuedTask) => Promise<unknown>
-): SimpleTaskExecutor {
-    return new SimpleTaskExecutor(executeFn);
 }
