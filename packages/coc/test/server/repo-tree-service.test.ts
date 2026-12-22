@@ -5,7 +5,8 @@ import * as path from 'path';
 import * as childProcess from 'child_process';
 import { loadNativeRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type { NativeRepoFiles } from '@plusplusoneplusplus/coc-native';
-import { RepoTreeService, clearRepoGitInfoCache, REPO_GIT_INFO_TTL_MS } from '../../src/server/repos/tree-service';
+import { clearRepoGitInfoCache, REPO_GIT_INFO_TTL_MS } from '@plusplusoneplusplus/coc-native';
+import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // The addon is mandatory, so there is no JavaScript lane to inject `null` for.
 // Unguarded: a missing binary should fail this module at import.

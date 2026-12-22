@@ -31,7 +31,7 @@ import { GitPatchTransferService } from '../git/git-patch-transfer-service';
 import { GitRebaseReorderService, type RebaseReorderQueueBridge } from '../git/git-rebase-reorder-service';
 import { generateCommitMessage } from '../git/commit-message-generator';
 import { createCommitChatOps, type CommitChatOps } from '../git/commit-chat-ops';
-import { resolveDefaultModel } from '../preferences/repository';
+import { resolveDefaultModel } from '../preferences-handler';
 import { createWorktreeOps } from '../worktree/worktree-ops';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { notesGitOps } from '../notes/git/notes-git-ops';

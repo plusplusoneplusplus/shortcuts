@@ -3,10 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createRepoGroup, readRepoGroup, resolveRepoGroupMembers, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { buildRepoGroupAccessPolicy, createRepoGroup, getRepoGroupAccess, readRepoGroup, resolveRepoGroupMembers, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { APIError } from '../../src/server/errors';
-import { getRepoGroupAccess } from '../../src/server/workspaces/repo-group-exclusive-writer';
-import { buildRepoGroupAccessPolicy } from '../../src/server/workspaces/repo-group-access-policy';
 
 describe('repo-group exclusive writer admission', () => {
     let dataDir: string;

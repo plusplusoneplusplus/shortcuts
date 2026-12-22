@@ -14,7 +14,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { isValidWorkspaceId } from '../../tasks/comments/base-comments-manager';
-import { resolveDefaultModel } from '../../preferences/repository';
+import { resolveDefaultModel } from '../../preferences-handler';
 import { isImageDataUrl, saveImagesToTempFiles, cleanupTempDir } from '../../core/image-utils';
 import type { ChatSideNote, ChatSideNoteTurn } from './chat-sidenotes-manager';
 import {

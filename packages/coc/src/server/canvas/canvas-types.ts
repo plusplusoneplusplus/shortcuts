@@ -1,12 +1,27 @@
 /**
- * The shapes every canvas persistence service speaks: descriptors, records,
- * edits, version snapshots, extension documents, and comments. Kept free of
- * `fs` so the repositories, the sandbox, and the store facade can all import
- * them without a cycle.
+ * The shapes coc's canvas code speaks: descriptors, records, edits, version
+ * snapshots and comments, typed with coc-shared's record vocabulary. The
+ * store itself (and the id rules and limits re-exported here) is coc-native's.
  */
 
-import * as crypto from 'crypto';
 import type { CanvasCommentStatus, CanvasEditor, CanvasType } from '@plusplusoneplusplus/coc-shared/coc';
+import {
+    ARTIFACT_CANVAS_TYPES as NATIVE_ARTIFACT_CANVAS_TYPES,
+    CANVAS_TYPES as NATIVE_CANVAS_TYPES,
+} from '@plusplusoneplusplus/coc-native';
+
+// The rules and limits live in coc-native with the store.
+export {
+    IMAGE_ARTIFACT_MIME_TYPES,
+    MAX_ARTIFACT_FILE_BYTES,
+    MAX_CANVAS_VERSIONS,
+    MAX_IMAGE_VERSIONS,
+    MAX_COMMENT_ANCHOR_LENGTH,
+    MAX_COMMENT_BODY_LENGTH,
+    isValidCanvasId,
+    normalizeCanvasLanguage,
+    generateCanvasId,
+} from '@plusplusoneplusplus/coc-native';
 
 // The record vocabulary the dashboard shares (coc-shared contracts).
 export type { CanvasCommentStatus, CanvasEditor, CanvasType };
@@ -24,30 +39,14 @@ export interface CanvasVersion extends CanvasVersionMeta {
     content: string;
 }
 
-export const CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw', 'html', 'image', 'kusto', 'copilot-extension'];
+export const CANVAS_TYPES: readonly CanvasType[] = NATIVE_CANVAS_TYPES;
 
 /**
  * Static types: their content renders the same every time and runs no code,
  * so they are Artifacts and are stored under `artifacts/`. The rest (Kusto,
  * extension runtimes) stay Canvas records under `canvases/`.
  */
-export const ARTIFACT_CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw', 'html', 'image'];
-
-/**
- * Image artifacts keep their bytes base64-encoded in the content file, so the
- * versioned record machinery stays one code path. `mimeType` says how to
- * decode them; these are the only accepted types.
- */
-export const IMAGE_ARTIFACT_MIME_TYPES: Readonly<Record<string, string>> = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-};
-
-/** Largest file `save_artifact_file` accepts, before base64 encoding. */
-export const MAX_ARTIFACT_FILE_BYTES = 10 * 1024 * 1024;
+export const ARTIFACT_CANVAS_TYPES: readonly CanvasType[] = NATIVE_ARTIFACT_CANVAS_TYPES;
 
 export function isArtifactCanvasType(type: unknown): boolean {
     return ARTIFACT_CANVAS_TYPES.includes(type as CanvasType);
@@ -143,39 +142,4 @@ export interface CanvasComment {
     replies?: Array<{ id: string; author: string; text: string; createdAt: string; updatedAt?: string; isAI?: boolean }>;
     createdAt: string;
     updatedAt: string;
-}
-
-/** Number of most recent version snapshots kept per canvas. */
-export const MAX_CANVAS_VERSIONS = 50;
-
-/** Image snapshots are whole files, so fewer are kept. */
-export const MAX_IMAGE_VERSIONS = 10;
-
-export const MAX_COMMENT_ANCHOR_LENGTH = 500;
-export const MAX_COMMENT_BODY_LENGTH = 4000;
-
-const LANGUAGE_PATTERN = /^[a-z0-9+#.-]{1,32}$/;
-
-/** Normalize a language hint; returns undefined when missing or unusable. */
-export function normalizeCanvasLanguage(raw: string | undefined): string | undefined {
-    if (typeof raw !== 'string') return undefined;
-    const language = raw.trim().toLowerCase();
-    return LANGUAGE_PATTERN.test(language) ? language : undefined;
-}
-
-const CANVAS_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,127}$/;
-
-export function isValidCanvasId(id: string): boolean {
-    return typeof id === 'string' && CANVAS_ID_PATTERN.test(id) && !id.includes('..');
-}
-
-/** Derive a filesystem-safe canvas id from a title plus a random suffix. */
-export function generateCanvasId(title: string): string {
-    const slug = title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 48);
-    const suffix = crypto.randomBytes(3).toString('hex');
-    return slug ? `${slug}-${suffix}` : `canvas-${suffix}`;
 }
