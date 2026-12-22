@@ -507,7 +507,7 @@ describe('ProviderEffortTiersSection', () => {
 
 
 it('focuses the existing tier editor on configuration entry without saving mappings', async () => {
-    window.location.hash = '#admin/agents?section=effort-tiers&provider=copilot';
+    window.location.hash = '#admin/models?section=effort-tiers&provider=copilot';
     mockGetEffortTiers.mockResolvedValue(makeEffortTiersResponse({}));
     mockListModels.mockResolvedValue(makeModelsResponse([]));
     render(<ProviderEffortTiersSection provider="copilot" />);

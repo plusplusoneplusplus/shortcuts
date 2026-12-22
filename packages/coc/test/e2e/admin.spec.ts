@@ -72,7 +72,8 @@ test.describe('Admin Panel (008)', () => {
         ]);
         expect(byLabel.Configure).toEqual([
             'Configure',
-            'AI Provider',
+            'AI Providers',
+            'Models',
             'Browser',
             'Sandboxes',
             'Voice',
@@ -104,7 +105,7 @@ test.describe('Admin Panel (008)', () => {
         );
         const byLabel = Object.fromEntries(groups.map(group => [group.label, group.values]));
 
-        expect(byLabel.Configure).toEqual(expect.arrayContaining(['settings:configure', 'admin:agents', 'admin:browser']));
+        expect(byLabel.Configure).toEqual(expect.arrayContaining(['settings:configure', 'admin:agents', 'admin:models', 'admin:browser']));
         expect(byLabel.Knowledge).toEqual(expect.arrayContaining(['tool:skills', 'tool:dreams-admin']));
         expect(byLabel.Knowledge).not.toContain('tool:memory');
         expect(byLabel.Connections).toEqual(['admin:messaging', 'admin:whatsapp']);

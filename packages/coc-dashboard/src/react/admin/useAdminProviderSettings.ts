@@ -1,187 +1,203 @@
 /**
- * useAdminProviderSettings — controller for the AI Provider page (non-container Agents tab).
+ * useAdminProviderSettings — controller for the AI Providers page.
  *
- * Owns the default-provider selection, per-provider enable flags, Auto routing config, provider availability,
- * optional-SDK install status + polling, and the provider quota snapshot.
+ * Owns the default provider, per-provider switches, Auto routing profile and Claude proxy address (each saved as soon as
+ * it changes), plus provider availability, optional-SDK installs and the quota snapshot.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AdminAutoProviderRoutingConfig, AdminDefaultProvider, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AdminAutoProviderRoutingConfig, AdminConcreteAgentProvider, AdminConfigUpdate, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
 import { fetchProviderQuota } from '../shared/useAgentProvidersQuota';
 import type { ProviderQuotaList } from '../shared/quotaUtils';
-import { normalizeAutoProviderRoutingConfig, type NormalizedAutoProviderRoutingConfig } from './AIProviderPage';
+import { applyRuntimeConfigPatch } from '../utils/config';
+import { normalizeAutoProviderRoutingConfig, PROVIDER_IDS, type NormalizedAutoProviderRoutingConfig } from './autoRoutingConfig';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
 
-export type DefaultProviderSnapshot = {
-    provider: AdminDefaultProvider;
-    codexEnabled: boolean;
-    claudeEnabled: boolean;
-    freehandEnabled: boolean;
-    autoAgentProviderRouting: boolean;
-    autoRoutingConfig: NormalizedAutoProviderRoutingConfig;
+/** Providers that can be turned off. Copilot is always on. */
+export type OptionalProvider = Exclude<AdminConcreteAgentProvider, 'copilot'>;
+
+export interface ProviderSettings {
+    defaultProvider: AdminConcreteAgentProvider;
+    enabled: Record<OptionalProvider, boolean>;
+    autoRouting: boolean;
+    autoConfig: NormalizedAutoProviderRoutingConfig;
+    /** Claude's proxy address, '' for Anthropic directly; undefined when the server has no such setting. */
+    claudeBaseUrl: string | undefined;
+}
+
+const INITIAL: ProviderSettings = {
+    defaultProvider: 'copilot',
+    enabled: { codex: false, claude: false, freehand: false },
+    autoRouting: false,
+    autoConfig: normalizeAutoProviderRoutingConfig(undefined),
+    claudeBaseUrl: undefined,
 };
 
-export function autoRoutingConfigsEqual(
-    a: AdminAutoProviderRoutingConfig | null | undefined,
-    b: AdminAutoProviderRoutingConfig | null | undefined,
-): boolean {
-    return JSON.stringify(normalizeAutoProviderRoutingConfig(a)) === JSON.stringify(normalizeAutoProviderRoutingConfig(b));
+function readSettings(resolved: any): ProviderSettings {
+    return {
+        defaultProvider: PROVIDER_IDS.includes(resolved.defaultProvider) ? resolved.defaultProvider : 'copilot',
+        enabled: {
+            codex: resolved.codex?.enabled ?? false,
+            claude: resolved.claude?.enabled ?? false,
+            freehand: resolved.freehand?.enabled ?? false,
+        },
+        autoRouting: resolved.features?.autoAgentProviderRouting ?? false,
+        autoConfig: normalizeAutoProviderRoutingConfig(resolved.agentProviderRouting?.auto as AdminAutoProviderRoutingConfig | undefined),
+        claudeBaseUrl: resolved.claude?.baseUrl,
+    };
+}
+
+/** The config keys that differ between two settings. */
+function configChanges(from: ProviderSettings, to: ProviderSettings): Record<string, unknown> {
+    const changes: Record<string, unknown> = {};
+    if (to.defaultProvider !== from.defaultProvider) changes.defaultProvider = to.defaultProvider;
+    for (const id of ['codex', 'claude', 'freehand'] as const) {
+        if (to.enabled[id] !== from.enabled[id]) changes[`${id}.enabled`] = to.enabled[id];
+    }
+    if (to.autoRouting !== from.autoRouting) changes['features.autoAgentProviderRouting'] = to.autoRouting;
+    if (to.autoConfig !== from.autoConfig) changes['agentProviderRouting.auto'] = to.autoConfig;
+    if (to.claudeBaseUrl !== from.claudeBaseUrl) changes['claude.baseUrl'] = to.claudeBaseUrl;
+    return changes;
 }
 
 export interface UseAdminProviderSettingsOptions {
     addToast: (message: string, type: 'success' | 'error') => void;
-    /** True while the AI Provider tab is active and the quota should auto-refresh. */
+    /** True while the AI Providers page is open and the quota should load. */
     quotaActive: boolean;
 }
 
 export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProviderSettingsOptions) {
     const adminServer = useAdminServer();
-    const [autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled] = useState(false);
-    const [codexEnabled, setCodexEnabled] = useState(false);
-    const [claudeEnabled, setClaudeEnabled] = useState(false);
-    const [freehandEnabled, setFreehandEnabled] = useState(false);
-    const [defaultProvider, setDefaultProvider] = useState<AdminDefaultProvider>('copilot');
-    const [autoRoutingConfig, setAutoRoutingConfig] = useState<NormalizedAutoProviderRoutingConfig>(() => normalizeAutoProviderRoutingConfig(undefined));
-    const [providerAvailability, setProviderAvailability] = useState<Record<string, { available: boolean; error?: string }>>({});
-    const [sdkInstallStatuses, setSdkInstallStatuses] = useState<Record<string, ProviderInstallStatus>>({});
-    const [sdkInstallErrors, setSdkInstallErrors] = useState<Record<string, string | undefined>>({});
-    const sdkPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const [defaultProviderSaving, setDefaultProviderSaving] = useState(false);
-    const [defaultProviderSnapshot, setDefaultProviderSnapshot] = useState<DefaultProviderSnapshot>({
-        provider: 'copilot',
-        codexEnabled: false,
-        claudeEnabled: false,
-        freehandEnabled: false,
-        autoAgentProviderRouting: false,
-        autoRoutingConfig: normalizeAutoProviderRoutingConfig(undefined),
-    });
+    const [settings, setSettings] = useState<ProviderSettings>(INITIAL);
+    const settingsRef = useRef(settings);
+    /** What the server last accepted; a failed save goes back to this. */
+    const savedRef = useRef(settings);
+    const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+    const pendingSaves = useRef(0);
+    const [saving, setSaving] = useState(false);
+    const [restartPending, setRestartPending] = useState(false);
+    const [availability, setAvailability] = useState<Record<string, { available: boolean; error?: string }>>({});
+    const [installStatuses, setInstallStatuses] = useState<Record<string, ProviderInstallStatus>>({});
+    const [installErrors, setInstallErrors] = useState<Record<string, string | undefined>>({});
+    const installPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const [quotaData, setQuotaData] = useState<ProviderQuotaList | null>(null);
     const [quotaLoading, setQuotaLoading] = useState(false);
     const [quotaError, setQuotaError] = useState<string | null>(null);
 
-    /** Loads the provider values + dirty snapshot from a freshly-fetched resolved config. */
-    const hydrate = useCallback((resolved: any) => {
-        const aapre = resolved.features?.autoAgentProviderRouting ?? false;
-        setAutoAgentProviderRoutingEnabled(aapre);
-        const cxe = resolved.codex?.enabled ?? false;
-        setCodexEnabled(cxe);
-        const cle = resolved.claude?.enabled ?? false;
-        setClaudeEnabled(cle);
-        const fhe = resolved.freehand?.enabled ?? false;
-        setFreehandEnabled(fhe);
-        const dp = (resolved.defaultProvider === 'codex' ? 'codex' : resolved.defaultProvider === 'claude' ? 'claude' : resolved.defaultProvider === 'freehand' ? 'freehand' : 'copilot') as AdminDefaultProvider;
-        const arc = normalizeAutoProviderRoutingConfig(resolved.agentProviderRouting?.auto);
-        setDefaultProvider(dp);
-        setAutoRoutingConfig(arc);
-        setDefaultProviderSnapshot({ provider: dp, codexEnabled: cxe, claudeEnabled: cle, freehandEnabled: fhe, autoAgentProviderRouting: aapre, autoRoutingConfig: arc });
+    const show = useCallback((next: ProviderSettings) => {
+        settingsRef.current = next;
+        setSettings(next);
     }, []);
 
-    /** Refreshes install status for both optional SDK providers from the providers list. */
-    const loadSdkInstallStatuses = useCallback(() => {
-        agentProvidersApi(adminServer.client).list()
-            .then(data => {
-                if (!data?.providers) return;
-                const statuses: Record<string, ProviderInstallStatus> = {};
-                for (const p of data.providers) {
-                    if (p.installStatus) {
-                        statuses[p.id] = p.installStatus;
-                    }
+    /** Loads the values from a freshly-fetched resolved config. */
+    const hydrate = useCallback((resolved: any) => {
+        const loaded = readSettings(resolved);
+        savedRef.current = loaded;
+        show(loaded);
+    }, [show]);
+
+    /** Shows `patch` at once and saves it. Saves run one at a time; one failure drops every change not yet saved. */
+    const update = useCallback((patch: Partial<ProviderSettings>): Promise<boolean> => {
+        show({ ...settingsRef.current, ...patch });
+        pendingSaves.current++;
+        setSaving(true);
+        const run = saveQueue.current.then(async () => {
+            const target = settingsRef.current;
+            const changes = configChanges(savedRef.current, target);
+            try {
+                // An earlier save in the queue already carried this change.
+                if (Object.keys(changes).length === 0) return true;
+                const result = await updateServerConfig(changes as AdminConfigUpdate, adminServer.client);
+                savedRef.current = target;
+                if (result?.restartRequired) setRestartPending(true);
+                if (!adminServer.isRemote) {
+                    applyRuntimeConfigPatch({
+                        defaultProvider: target.defaultProvider,
+                        codexEnabled: target.enabled.codex,
+                        claudeEnabled: target.enabled.claude,
+                        freehandEnabled: target.enabled.freehand,
+                        autoAgentProviderRoutingEnabled: target.autoRouting,
+                    });
                 }
-                setSdkInstallStatuses(statuses);
-            })
+                return true;
+            } catch (err: unknown) {
+                addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
+                show(savedRef.current);
+                return false;
+            } finally {
+                pendingSaves.current--;
+                if (pendingSaves.current === 0) setSaving(false);
+            }
+        });
+        saveQueue.current = run;
+        return run;
+    }, [adminServer, addToast, show]);
+
+    const setProviderEnabled = useCallback((provider: OptionalProvider, on: boolean) => {
+        const { enabled, defaultProvider, autoConfig } = settingsRef.current;
+        // Copilot can't be turned off, so it takes over wherever this provider was the choice.
+        return update({
+            enabled: { ...enabled, [provider]: on },
+            ...(!on && defaultProvider === provider ? { defaultProvider: 'copilot' as const } : {}),
+            ...(!on && autoConfig.fallbackProvider === provider ? { autoConfig: { ...autoConfig, fallbackProvider: 'copilot' as const } } : {}),
+        });
+    }, [update]);
+
+    const loadStatuses = useCallback(() => {
+        const api = agentProvidersApi(adminServer.client);
+        api.sdkAvailability().then(setAvailability).catch(() => { /* rows keep saying "Checking" */ });
+        api.list()
+            .then(data => setInstallStatuses(Object.fromEntries(
+                (data?.providers ?? []).flatMap(p => p.installStatus ? [[p.id, p.installStatus]] : []))))
             .catch(() => { /* non-fatal */ });
     }, [adminServer]);
 
-    // Provider availability + SDK install status load once on mount.
-    useEffect(() => {
-        agentProvidersApi(adminServer.client).sdkAvailability()
-            .then(setProviderAvailability)
-            .catch(() => { });
-        loadSdkInstallStatuses();
-    }, [loadSdkInstallStatuses]);
+    useEffect(() => { loadStatuses(); }, [loadStatuses]);
 
-    const defaultProviderDirty = defaultProvider !== defaultProviderSnapshot.provider ||
-        codexEnabled !== defaultProviderSnapshot.codexEnabled ||
-        claudeEnabled !== defaultProviderSnapshot.claudeEnabled ||
-        freehandEnabled !== defaultProviderSnapshot.freehandEnabled ||
-        autoAgentProviderRoutingEnabled !== defaultProviderSnapshot.autoAgentProviderRouting ||
-        !autoRoutingConfigsEqual(autoRoutingConfig, defaultProviderSnapshot.autoRoutingConfig);
-
-    const handleSaveDefaultProvider = useCallback(async () => {
-        setDefaultProviderSaving(true);
+    /** Installs an optional provider and turns it on once it's there. */
+    const install = useCallback(async (provider: 'codex' | 'claude') => {
+        const settle = (status: ProviderInstallStatus, error?: string) => {
+            setInstallStatuses(prev => ({ ...prev, [provider]: status }));
+            setInstallErrors(prev => ({ ...prev, [provider]: error }));
+        };
+        settle('installing');
+        const api = agentProvidersApi(adminServer.client);
         try {
-            const normalizedAutoRouting = normalizeAutoProviderRoutingConfig(autoRoutingConfig);
-            const payload: Record<string, unknown> = {
-                defaultProvider,
-                'codex.enabled': codexEnabled,
-                'claude.enabled': claudeEnabled,
-                'freehand.enabled': freehandEnabled,
-                'features.autoAgentProviderRouting': autoAgentProviderRoutingEnabled,
-            };
-            if (autoAgentProviderRoutingEnabled) {
-                payload['agentProviderRouting.auto'] = normalizedAutoRouting;
-            }
-            await updateServerConfig(payload, adminServer.client);
-            addToast('AI provider settings saved — restart required to apply changes', 'success');
-            setAutoRoutingConfig(normalizedAutoRouting);
-            setDefaultProviderSnapshot({ provider: defaultProvider, codexEnabled, claudeEnabled, freehandEnabled, autoAgentProviderRouting: autoAgentProviderRoutingEnabled, autoRoutingConfig: normalizedAutoRouting });
+            await api.installProvider(provider);
         } catch (err: unknown) {
-            addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
-        } finally {
-            setDefaultProviderSaving(false);
-        }
-    }, [adminServer, defaultProvider, autoAgentProviderRoutingEnabled, codexEnabled, claudeEnabled, freehandEnabled, autoRoutingConfig, addToast]);
-
-    const handleCancelDefaultProvider = useCallback(() => {
-        setDefaultProvider(defaultProviderSnapshot.provider);
-        setCodexEnabled(defaultProviderSnapshot.codexEnabled);
-        setClaudeEnabled(defaultProviderSnapshot.claudeEnabled);
-        setFreehandEnabled(defaultProviderSnapshot.freehandEnabled);
-        setAutoAgentProviderRoutingEnabled(defaultProviderSnapshot.autoAgentProviderRouting);
-        setAutoRoutingConfig(defaultProviderSnapshot.autoRoutingConfig);
-    }, [defaultProviderSnapshot]);
-
-    /** Starts npm install for the given optional provider (codex|claude). */
-    const handleInstallSdk = useCallback(async (provider: 'codex' | 'claude') => {
-        setSdkInstallStatuses(prev => ({ ...prev, [provider]: 'installing' }));
-        setSdkInstallErrors(prev => ({ ...prev, [provider]: undefined }));
-        try {
-            await agentProvidersApi(adminServer.client).installProvider(provider);
-        } catch (err: unknown) {
-            const msg = getSpaCocClientErrorMessage(err, 'Install request failed');
-            setSdkInstallStatuses(prev => ({ ...prev, [provider]: 'install-failed' }));
-            setSdkInstallErrors(prev => ({ ...prev, [provider]: msg }));
+            settle('install-failed', getSpaCocClientErrorMessage(err, 'Install request failed'));
             return;
         }
-        // Poll until status resolves (installed or install-failed).
-        if (sdkPollRef.current) clearInterval(sdkPollRef.current);
-        sdkPollRef.current = setInterval(async () => {
+        if (installPollRef.current) clearInterval(installPollRef.current);
+        installPollRef.current = setInterval(async () => {
             try {
-                const res = await agentProvidersApi(adminServer.client).getProviderInstallStatus(provider);
-                setSdkInstallStatuses(prev => ({ ...prev, [provider]: res.status }));
-                if (res.status === 'install-failed') {
-                    setSdkInstallErrors(prev => ({ ...prev, [provider]: res.error }));
-                }
-                if (res.status === 'installed' || res.status === 'install-failed') {
-                    if (sdkPollRef.current) { clearInterval(sdkPollRef.current); sdkPollRef.current = null; }
-                    // Reload providers list so the main UI reflects the change.
-                    loadSdkInstallStatuses();
+                const res = await api.getProviderInstallStatus(provider);
+                if (res.status !== 'installed' && res.status !== 'install-failed') return;
+                if (!installPollRef.current) return;
+                clearInterval(installPollRef.current);
+                installPollRef.current = null;
+                settle(res.status, res.error);
+                if (res.status === 'installed') {
+                    void setProviderEnabled(provider, true);
+                    loadStatuses();
                 }
             } catch { /* ignore transient poll errors */ }
         }, 2000);
-    }, [adminServer, loadSdkInstallStatuses]);
+    }, [adminServer, loadStatuses, setProviderEnabled]);
 
-    // Stop polling when the component unmounts.
-    useEffect(() => () => { if (sdkPollRef.current) clearInterval(sdkPollRef.current); }, []);
+    useEffect(() => () => {
+        if (installPollRef.current) clearInterval(installPollRef.current);
+        installPollRef.current = null;
+    }, []);
 
-    const handleRefreshQuota = useCallback(async (options: { force?: boolean } = {}) => {
+    const loadQuota = useCallback(async (force: boolean) => {
         setQuotaLoading(true);
         setQuotaError(null);
         try {
-            setQuotaData(await fetchProviderQuota(adminServer.client, options.force === true));
+            setQuotaData(await fetchProviderQuota(adminServer.client, force));
         } catch (err: unknown) {
             setQuotaError(getSpaCocClientErrorMessage(err, 'Failed to fetch quota'));
         } finally {
@@ -190,23 +206,19 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     }, [adminServer]);
 
     useEffect(() => {
-        if (!quotaActive) return;
-        void handleRefreshQuota();
-    }, [quotaActive, handleRefreshQuota]);
+        if (quotaActive) void loadQuota(false);
+    }, [quotaActive, loadQuota]);
+
+    /** Checks every provider and its usage again. */
+    const refresh = useCallback(() => {
+        loadStatuses();
+        void loadQuota(true);
+    }, [loadStatuses, loadQuota]);
 
     return {
-        defaultProvider, setDefaultProvider,
-        codexEnabled, setCodexEnabled,
-        claudeEnabled, setClaudeEnabled,
-        freehandEnabled, setFreehandEnabled,
-        autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled,
-        autoRoutingConfig, setAutoRoutingConfig,
-        providerAvailability,
-        sdkInstallStatuses, sdkInstallErrors,
-        handleInstallSdk,
-        defaultProviderDirty, defaultProviderSaving,
-        handleSaveDefaultProvider, handleCancelDefaultProvider,
-        quotaData, quotaLoading, quotaError, handleRefreshQuota,
+        settings, update, setProviderEnabled, saving, restartPending,
+        availability, installStatuses, installErrors, install,
+        quotaData, quotaLoading, quotaError, refresh,
         hydrate,
     };
 }
