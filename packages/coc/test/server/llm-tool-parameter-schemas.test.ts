@@ -1,7 +1,7 @@
 /**
- * Covers the display-only mirror of tool input schemas
- * (`LLM_TOOL_PARAMETER_SCHEMAS`) and the `withToolParameterMetadata` helper
- * that attaches the additive `params` summary to registry metadata.
+ * Covers coc-native's display-only mirror of tool input schemas
+ * (`llmToolParameterSchemas()`) against coc's tools, and the `params` summary
+ * the settings list attaches to registry metadata.
  *
  * Includes a drift guard: for every tool that is cheap to construct, the
  * summary derived from the mirror must equal the summary derived from the
@@ -9,12 +9,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    LLM_TOOL_PARAMETER_SCHEMAS,
-    withToolParameterMetadata,
-} from '../../src/server/llm-tools/llm-tool-parameter-schemas';
-import { summarizeToolParameters } from '../../src/server/llm-tools/llm-tool-parameters';
-import { LLM_TOOL_REGISTRY, type LlmToolMeta } from '../../src/server/llm-tools/llm-tool-registry';
+import { llmToolParameterSchemas, llmToolSettingsList, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
+import { LLM_TOOL_REGISTRY } from '../../src/server/llm-tools/llm-tool-registry';
 import { createSuggestFollowUpsTool } from '../../src/server/llm-tools/suggest-follow-ups-tool';
 import { createSearchConversationsTool } from '../../src/server/llm-tools/search-conversations-tool';
 import { createGetConversationTool } from '../../src/server/llm-tools/get-conversation-tool';
@@ -37,6 +33,7 @@ import { createChecklistTool } from '../../src/server/llm-tools/checklist-tool';
  * (Currently empty — every registered tool declares a mirrored schema.)
  */
 const SCHEMA_EXCLUDED_TOOLS = new Set<string>([]);
+const LLM_TOOL_PARAMETER_SCHEMAS = llmToolParameterSchemas();
 
 describe('LLM_TOOL_PARAMETER_SCHEMAS', () => {
     it('covers every registry tool except the documented exclusions', () => {
@@ -66,55 +63,25 @@ describe('LLM_TOOL_PARAMETER_SCHEMAS', () => {
     });
 });
 
-describe('withToolParameterMetadata', () => {
+describe('settings list params', () => {
+    const allFlags = {
+        cronEnabled: true, canvasExtensionsEnabled: true, kustoEnabled: true,
+        browserControlEnabled: true, llmToolSystemOneEnabled: true, chatPadEnabled: true,
+    };
+    const settingsTool = (name: string) => llmToolSettingsList(allFlags).find(tool => tool.name === name);
+
     it('attaches a params summary to tools that have a mirrored schema', () => {
-        const meta: LlmToolMeta = {
-            name: 'suggest_follow_ups',
-            label: 'Follow-Up Suggestions',
-            description: 'desc',
-            enabledByDefault: true,
-        };
-        const [result] = withToolParameterMetadata([meta]);
-        expect(result.params).toEqual([{ name: 'suggestions', type: '[...]', required: true }]);
+        expect(settingsTool('suggest_follow_ups')?.params).toEqual([{ name: 'suggestions', type: '[...]', required: true }]);
     });
 
     it('exposes the optional Ralph entry point in delegated conversation settings', () => {
-        const tool = LLM_TOOL_REGISTRY.find(tool => tool.name === 'send_message');
-        expect(tool).toBeDefined();
-        const [result] = withToolParameterMetadata([tool!]);
-        expect(result.params).toContainEqual({ name: 'entryPoint', type: 'string', required: false });
+        expect(settingsTool('send_message')?.params).toContainEqual({ name: 'entryPoint', type: 'string', required: false });
     });
 
-    it('omits params for tools without a mirrored schema', () => {
-        const meta: LlmToolMeta = {
-            name: 'tool_without_schema',
-            label: 'Tool Without Schema',
-            description: 'desc',
-            enabledByDefault: true,
-        };
-        const [result] = withToolParameterMetadata([meta]);
-        expect(result.params).toBeUndefined();
-        expect('params' in result).toBe(false);
-    });
-
-    it('preserves all existing contract fields and does not mutate the input', () => {
-        const input: LlmToolMeta[] = [
-            { name: 'example_tool', label: 'Example Tool', description: 'd', enabledByDefault: false },
-        ];
-        const frozenSnapshot = JSON.stringify(input);
-        const [result] = withToolParameterMetadata(input);
-        expect(result.name).toBe('example_tool');
-        expect(result.label).toBe('Example Tool');
-        expect(result.description).toBe('d');
-        expect(result.enabledByDefault).toBe(false);
-        // Input is untouched (no params field added in place).
-        expect(JSON.stringify(input)).toBe(frozenSnapshot);
-        expect(result).not.toBe(input[0]);
-    });
-
-    it('preserves registry order', () => {
-        const result = withToolParameterMetadata(LLM_TOOL_REGISTRY);
+    it('preserves registry order and every registry field', () => {
+        const result = llmToolSettingsList(allFlags);
         expect(result.map(t => t.name)).toEqual(LLM_TOOL_REGISTRY.map(t => t.name));
+        result.forEach((tool, i) => expect(tool).toMatchObject(LLM_TOOL_REGISTRY[i]));
     });
 });
 
