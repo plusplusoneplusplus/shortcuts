@@ -32,8 +32,17 @@ use crate::transcripts::json::Json;
 
 pub use adapters::{dispatch, prepare_runtime, resolve_definition_root, PreparedRuntime};
 pub use find_executable::find_executable_on_path;
-pub use installer::{install_failure_message, InstallCommand, InstallPlan};
+pub use installer::{
+    install_failure_message, installable_definition_ids, plan_install, InstallCommand, InstallPlan,
+};
 pub use native::{native_is_executable, NativeHost};
+
+/// The packages CoC ships that an adapter asks [`RuntimeHost::resolve_bundled`] for.
+pub const BUNDLED_SPECIFIERS: [&str; 3] = [
+    typescript::SERVER_CLI_SPECIFIER,
+    typescript::TYPESCRIPT_MANIFEST_SPECIFIER,
+    python::PYRIGHT_SERVER_SPECIFIER,
+];
 
 /// A probe the caller's callback threw from. The TypeScript let the
 /// exception propagate unless it caught it at that step; so does `?`.

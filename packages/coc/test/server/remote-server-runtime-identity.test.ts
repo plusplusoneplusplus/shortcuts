@@ -152,6 +152,7 @@ describe('remote runtime destination identity', () => {
             status: 'offline', effectiveUrl: server.url, lastChecked: 2, error: 'down' });
         await service.healthById(server.id);
         expect(observed).toHaveBeenCalledTimes(2);
-        expect(service.runtimeById(server.id)).toMatchObject({ status: 'offline', serverIdentity: undefined });
+        expect(service.runtimeById(server.id)?.status).toBe('offline');
+        expect(service.runtimeById(server.id)?.serverIdentity).toBeUndefined();
     });
 });
