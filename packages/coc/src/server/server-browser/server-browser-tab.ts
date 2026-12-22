@@ -172,6 +172,8 @@ export class ServerBrowserTab implements BrowserCommandView, BrowserCdpTransport
     /** Gives a navigation started by the last input time to begin and end, then reports one that was blocked. */
     async waitForControlReady(signal: AbortSignal): Promise<void> {
         await delay(50, undefined, { signal });
+        // On a busy machine that is not always enough. The page answers in order, so once it does, whatever the input started has been reported.
+        await this.cdp('Runtime.evaluate', { expression: '0' }).catch(() => {}); // fails when a new document replaced the page
         // A redirect outside is only blocked once the first server has answered, which can take any time.
         while (this.loading) await delay(25, undefined, { signal });
         this.throwIfBlocked();
