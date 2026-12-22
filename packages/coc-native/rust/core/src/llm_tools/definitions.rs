@@ -13,13 +13,26 @@ static DEFINITIONS: LazyLock<Js> = LazyLock::new(|| {
 ///
 /// `add_sandbox_repo` takes `options.repos`, the names it may add; `ask_user`
 /// offers `sensitive-input` questions with `options.sensitive`;
-/// `send_message` is a project thread's with `options.projectThread`. The three
+/// `send_message` is a project thread's with `options.projectThread`;
+/// `run_tool_script` lists `options.toolNames` and `options.mcpServers` and
+/// names `options.limits` (`calls`, `inFlight`, `depth`). The three
 /// server tools have no description here: coc's `server/servers` words it for
 /// them and for its MCP server.
 pub fn definition(tool: &str, options: &Js) -> Option<Js> {
     let in_thread = tool == "send_message" && options.prop("projectThread").truthy();
     let tool = if in_thread { "send_message.projectThread" } else { tool };
+    if tool == "browser" {
+        let constants = &crate::shared_helpers::data()["constants"];
+        return Some(Js::obj(vec![
+            ("description", Js::from_value(&constants["BROWSER_TOOL_DESCRIPTION"])),
+            ("parameters", Js::from_value(&constants["BROWSER_TOOL_PARAMETERS"])),
+        ]));
+    }
     let mut definition = DEFINITIONS.get(tool)?.clone();
+    if tool == "run_tool_script" {
+        let description = script_description(&definition.prop("description").js_string(), options);
+        definition.set("description", Js::Str(description));
+    }
     if tool == "add_sandbox_repo" {
         let repos = options.prop("repos");
         let names = match &repos {
@@ -45,6 +58,36 @@ pub fn definition(tool: &str, options: &Js) -> Option<Js> {
         }
     }
     Some(definition)
+}
+
+/// What a script may call, and how much of it.
+fn script_description(template: &str, options: &Js) -> String {
+    let names = |key: &str| match options.prop(key) {
+        Js::Arr(names) => names.iter().map(Js::js_string).collect(),
+        _ => Vec::new(),
+    };
+    let (mut tools, servers): (Vec<String>, Vec<String>) =
+        (names("toolNames"), names("mcpServers"));
+    let call = if tools.iter().any(|name| name == "mcp_call") {
+        " and tools.mcp_call({ server, tool, args }) to call one (resolves to its text, parsed as JSON when possible)"
+    } else {
+        ""
+    };
+    let mcp = if servers.is_empty() {
+        String::new()
+    } else {
+        let servers = servers.join(", ");
+        format!("MCP servers: {servers}; use tools.mcp_list_tools({{ server }}) to see their tools{call}. ")
+    };
+    tools.push("run_tool_script".into());
+    let callable: Vec<String> = tools.iter().map(|name| format!("tools.{name}")).collect();
+    let limit = |key: &str| options.prop("limits").prop(key).js_string();
+    template
+        .replace("{calls}", &limit("calls"))
+        .replace("{inFlight}", &limit("inFlight"))
+        .replace("{depth}", &limit("depth"))
+        .replace("{mcp}", &mcp)
+        .replace("{callable}", &callable.join(", "))
 }
 
 /// `value[path[0]][path[1]]… = new`.

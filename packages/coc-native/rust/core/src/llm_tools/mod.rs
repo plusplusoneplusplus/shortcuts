@@ -15,6 +15,8 @@
 
 mod artifacts;
 mod ask_user;
+mod browser;
+mod browser_sites;
 mod chat;
 mod conversations;
 mod cron;
@@ -26,6 +28,7 @@ mod kusto;
 mod project;
 mod projects;
 mod send;
+mod system_one;
 mod threads;
 mod web_search;
 
@@ -132,6 +135,16 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "diffs.parse" => Ok(diffs::parsed(args)),
         "diffs.locate" => diffs::located(args),
         "diffs.text" => Ok(diffs::text_of(args)),
+        "browser" => Ok(browser::browser(args, ctx, host).await),
+        "browser.enqueue" => Ok(Js::Num(browser::enqueue(ctx))),
+        "browser.forget" => Ok(browser::forget(ctx)),
+        "browser.snapshot" => Ok(browser::format_snapshot(args)),
+        "browser.delta" => Ok(browser::format_delta(args)),
+        "browserSites.list" => Ok(browser_sites::list(args)),
+        "browserSites.replace" => browser_sites::replace(args),
+        "browserSites.add" => browser_sites::add(args),
+        "system_one" => system_one::system_one(args, ctx, host).await,
+        "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
     }
 }
