@@ -38,7 +38,10 @@ const mockClearContent = vi.fn();
 const mockSetTextSelection = vi.fn();
 const stableMockEditor = {
     commands: { setContent: mockSetContent, clearContent: mockClearContent, setTextSelection: mockSetTextSelection },
-    chain: () => ({ focus: () => ({ run: vi.fn() }) }),
+    chain: () => ({
+        focus: () => ({ run: vi.fn() }),
+        setMeta: () => ({ setContent: (...args: unknown[]) => ({ run: () => mockSetContent(...args) }) }),
+    }),
     getHTML: () => '<p>hello</p>',
     state: { selection: { empty: true }, doc: { descendants: vi.fn() } },
     on: vi.fn(),
