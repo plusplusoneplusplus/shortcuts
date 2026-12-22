@@ -70,7 +70,7 @@ const { ProcessWebSocketServer } = require('../../../coc/dist/server/streaming/w
 const { buildChatTurnContext } = require('../../../coc/dist/server/executors/chat-turn-context-builder');
 const { BrowserToolStateStore } = require('../../../coc/dist/server/llm-tools/browser-tools');
 const { CocToolRuntime } = require('@plusplusoneplusplus/coc/agents');
-const fixtureConfig = { browserControl: { enabled: true, framesEnabled: frameWorkflow } };
+const fixtureConfig = { browserControl: { enabled: true } };
 const renderer = buildSync({
     entryPoints: [path.join(__dirname, 'browser-control-workflow-renderer.tsx')],
     bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
@@ -92,11 +92,13 @@ const page = `<!doctype html><title>Workflow fixture</title>
             });
         }
     </script>`;
+// Large, but within the 1,000,000 characters one read or snapshot may walk.
 const largePage = `<!doctype html><title>Large bounded fixture</title><h1>Large content</h1>
-    <pre></pre><button id="large-name">Large name</button><button>After large name</button>
+    <pre></pre><button id="large-name">Large name</button><div id="many"></div><button>After large name</button>
     <script>
-        document.querySelector('pre').textContent = '0123456789'.repeat(110000) + 'TAIL_MARKER';
-        document.getElementById('large-name').setAttribute('aria-label', 'quoted"slash\\\\'.repeat(110000));
+        document.querySelector('pre').textContent = '0123456789'.repeat(40000) + 'TAIL_MARKER';
+        for (let i = 0; i < 60; i++) document.getElementById('many').append(Object.assign(document.createElement('button'), { title: 'long '.repeat(50) + i }));
+        document.getElementById('large-name').setAttribute('aria-label', 'quoted"slash\\\\'.repeat(30000));
     </script>`;
 const cancellations = [];
 const turnControllers = new Map();
@@ -137,11 +139,10 @@ const server = createServer((req, res) => {
         : frameWorkflow && req.url.startsWith('/route-frame')
             ? '<!doctype html><title>Synthetic route frame</title><p>Route frame sentinel</p><input aria-label="Route frame input"><button onclick="document.querySelector(\'p\').textContent=document.querySelector(\'input\').value">Route frame save</button>'
         : req.url.startsWith('/large') ? largePage : req.url.startsWith('/page') ? page
-            : `<!doctype html><link rel="stylesheet" href="/style.css"><script>window.__DASHBOARD_CONFIG__={features:{browserControlEnabled:true,browserFrameControlEnabled:${frameWorkflow}},apiBasePath:"/api"}</script><div id="root"></div><script src="/renderer.js"></script>`);
+            : `<!doctype html><link rel="stylesheet" href="/style.css"><script>window.__DASHBOARD_CONFIG__={features:{browserControlEnabled:true},apiBasePath:"/api"}</script><div id="root"></div><script src="/renderer.js"></script>`);
 });
 const ws = new ProcessWebSocketServer();
 ws.browserControl.setEnabledGetter(() => fixtureConfig.browserControl.enabled);
-if (frameWorkflow) ws.browserControl.setFramesEnabledGetter(() => fixtureConfig.browserControl.framesEnabled);
 ws.attach(server);
 const browserState = new BrowserToolStateStore(path.join(data, 'coc-data'));
 let lastBrowserResult;
@@ -240,7 +241,7 @@ app.whenReady().then(async () => {
     await call({ action: 'type', ref: input, text: 'isolated relay works' });
     await call({ action: 'click', ref: button });
     const read = await call({ action: 'read' });
-    const parseEvaluation = text => JSON.parse(frameWorkflow ? text.slice(text.indexOf('\n') + 1) : text);
+    const parseEvaluation = text => JSON.parse(text.slice(text.indexOf('\n') + 1));
     const report = parseEvaluation(await call({ action: 'eval', js: '({events:window.events, bridge:typeof window.cocDesktop, require:typeof require})' }));
     assert(read.includes('Published: isolated relay works'), `Live page read failed: ${read}; ${JSON.stringify(report)}`);
     assert(report.events.length >= 2 && report.events.every(event => event.trusted), 'Input was not trusted CDP input');
@@ -304,13 +305,8 @@ app.whenReady().then(async () => {
         const releasedFrame = await context.tools.find(tool => tool.name === 'browser').handler({ action: 'read', frame });
         assert(releasedFrame.resultType === 'failure' && releasedFrame.textResultForLlm.includes('stale frame'),
             'Idle frame release retained a usable context handle');
-        fixtureConfig.browserControl.framesEnabled = false;
-        const disabledFrame = await context.tools.find(tool => tool.name === 'browser').handler({ action: 'read', frame });
-        assert(disabledFrame.resultType === 'failure' && disabledFrame.textResultForLlm.includes('disabled'), 'Live frame policy disable did not reject the old handle');
-        const disabledRead = await call({ action: 'read' });
-        assert(disabledRead.includes('Published: isolated relay works') && !disabledRead.includes('[frame '), 'Frame disable did not preserve legacy root reading');
         console.log('E2E::' + JSON.stringify({ engine, frameRoute: true, automaticSnapshot: true,
-            frameReadEval: true, frameOwnedInput: true, defaultContext: true, liveFrameDisabled: true,
+            frameReadEval: true, frameOwnedInput: true, defaultContext: true,
             frameOwnerIsolation: true, frameCloneIsolation: true, frameFileExcluded: true }));
         context.dispose();
         await disposeBrowserViews();
@@ -330,7 +326,7 @@ app.whenReady().then(async () => {
     // Only a width just under 800 means both applied: the old view is at most 640 (100%) or 320 (200%)
     // CSS pixels, the resized one about 1600 before the zoom lands.
     const highDpiViewport = await until(async () => {
-        const viewport = JSON.parse(await call({ action: 'eval', js: '({width:innerWidth})' }));
+        const viewport = parseEvaluation(await call({ action: 'eval', js: '({width:innerWidth})' }));
         return viewport.width > 700 && viewport.width <= 800 ? viewport : false;
     }, 'high-DPI viewport exceeding the unscaled screenshot budget');
     const browserTool = context.tools.find(tool => tool.name === 'browser');
@@ -388,19 +384,22 @@ app.whenReady().then(async () => {
     const largeTab = lastBrowserResult.tab;
     const largeRead = await largeCall({ action: 'read' });
     const firstPage = lastBrowserResult;
-    assert(largeRead.length <= 8000 && firstPage.text.length === 8000 && firstPage.textTotal > 1100000, 'Large read was not paged before transport');
+    assert(largeRead.length <= 8000 && firstPage.text.length === 8000 && firstPage.textTotal > 400000, 'Large read was not paged before transport');
     const nextOffset = Number(largeRead.match(/offset=(\d+)/)?.[1]);
-    assert(nextOffset === largeRead.split('\ntruncated')[0].length, 'Read continuation skips characters');
+    assert(nextOffset === largeRead.slice(largeRead.indexOf('\n') + 1).split('\n[/frame ')[0].length, 'Read continuation skips characters');
     await largeCall({ action: 'read', offset: nextOffset });
     assert(lastBrowserResult.text.startsWith(firstPage.text.slice(nextOffset)), 'Large read applied its offset twice');
-    const largeTail = await largeCall({ action: 'read', offset: firstPage.textTotal - 80 });
-    assert(largeTail.includes('TAIL_MARKER'), 'Large read tail is inaccessible');
+    const largeTail = await largeCall({ action: 'read', offset: firstPage.textTotal - 200 });
+    assert(largeTail.includes('TAIL_MARKER'), `Large read tail is inaccessible: ${largeTail.slice(0, 500)}`);
     const largeSnapshot = await largeCall({ action: 'snapshot', all: true });
     assert(largeSnapshot.length <= 6000 && largeSnapshot.includes('truncated'), 'Large snapshot exceeded its display budget');
     assert(lastBrowserResult.interactiveElements.some(element => element.name === 'After large name')
-        && lastBrowserResult.interactiveElements.some(element => element.name.length > 1100000), 'Snapshot paging lost complete interactive baselines');
+        && lastBrowserResult.interactiveElements.length >= 62
+        && lastBrowserResult.interactiveElements.every(element => element.name.length <= 160), 'Snapshot lost interactive baselines or sent unbounded names');
+    // A key press needs the page focused, as a click on it does.
+    await largeCall({ action: 'click', ref: lastBrowserResult.interactiveElements.find(element => element.name === 'After large name').ref });
     const quietDelta = await largeCall({ action: 'press', key: 'Escape' });
-    assert(!quietDelta.includes('\n'), 'Paged snapshot lost the delta baseline');
+    assert(quietDelta.split('\n').length === 2 && quietDelta.split('\n')[1].startsWith('[frame '), `Paged snapshot lost the delta baseline: ${quietDelta.slice(0, 500)}`);
     const largeEval = await largeCall({ action: 'eval', js: "'x'.repeat(1100000)" });
     assert(largeEval.length === 4000 && largeEval.endsWith('truncated - return a smaller result'), 'Large eval was not bounded before transport');
     await largeCall({ action: 'eval', js: "document.title = 'x'.repeat(1100000); true" });
@@ -438,7 +437,7 @@ app.whenReady().then(async () => {
     await call({ action: 'type', ref: popupInput, text: 'popup relay works' });
     await call({ action: 'click', ref: popupPublish });
     assert((await call({ action: 'read' })).includes('Published: popup relay works'), 'Native popup trusted input/read failed');
-    const popupReport = JSON.parse(await call({ action: 'eval',
+    const popupReport = parseEvaluation(await call({ action: 'eval',
         js: '({events:window.events, bridge:typeof window.cocDesktop, require:typeof require})' }));
     assert(popupReport.events.length >= 2 && popupReport.events.every(event => event.trusted)
         && popupReport.bridge === 'undefined' && popupReport.require === 'undefined', 'Native popup input or attachment policy failed');
