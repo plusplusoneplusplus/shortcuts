@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { orchestrateSubmitCompletion } from '../../../src/server/ralph/orchestrate-submit';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 
 const WORKSPACE_ID = 'ws-01';
 const SESSION_ID = 'sess-01';

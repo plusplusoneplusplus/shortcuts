@@ -16,7 +16,7 @@ const helper = process.env.COC_WKWEBVIEW_PATH || [
 ].find(file => existsSync(file)) || '';
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || process.platform !== 'darwin' || Number(release().split('.')[0]) < 23
-    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/wkwebview-browser-host.js'));
+    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/native-browser-host.js'));
 
 describe.skipIf(skip)('annotation crops from a real WKWebView view', () => {
     it('match the painted device pixels at every page zoom and viewport edge, and reject late captures', async () => {

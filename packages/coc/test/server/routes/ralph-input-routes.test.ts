@@ -14,7 +14,7 @@ import { registerRalphInputRoutes } from '../helpers/ralph-op-routes';
 import { registerRalphSubmitRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphPendingInput, RalphSessionRecord } from '../../../src/server/ralph/types';
 
 function post(baseUrl: string, urlPath: string, body?: unknown): Promise<{ status: number; json: () => any }> {

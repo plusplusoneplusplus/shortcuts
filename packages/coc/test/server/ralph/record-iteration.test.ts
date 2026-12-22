@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { recordRalphIteration } from '../../../src/server/ralph/record-iteration';
-import { RalphSessionStore, parseProgressSections } from '../../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore, parseProgressSections } from '@plusplusoneplusplus/coc-native';
 
 let dataDir: string;
 const WS = 'ws-1';
@@ -212,7 +212,7 @@ describe('recordRalphIteration', () => {
         const pathMod = await import('path');
         // Pre-create the journal with an AI-written section. mtime > startMs.
         const startMs = Date.now() - 60_000;
-        const journalPath = new (await import('../../../src/server/ralph/ralph-session-store')).RalphSessionStore({ dataDir }).getProgressPath(WS, SID);
+        const journalPath = new RalphSessionStore({ dataDir }).getProgressPath(WS, SID);
         fs.mkdirSync(pathMod.dirname(journalPath), { recursive: true });
         fs.writeFileSync(journalPath, '# header\n\n## Iteration 1 — RALPH_NEXT — t\nai-wrote\n', 'utf-8');
 
@@ -242,7 +242,7 @@ describe('recordRalphIteration', () => {
             shouldContinue: true, iterationStartMs: future,
         });
         expect(result.aiWroteSection).toBe(false);
-        const md = await new (await import('../../../src/server/ralph/ralph-session-store')).RalphSessionStore({ dataDir }).readProgress(WS, SID);
+        const md = await new RalphSessionStore({ dataDir }).readProgress(WS, SID);
         expect(md).toContain('safety-net body');
     });
 });

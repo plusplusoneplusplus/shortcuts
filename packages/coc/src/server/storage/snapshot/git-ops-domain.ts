@@ -6,10 +6,9 @@
  * `git-ops.json` files on wipe.
  */
 
-import * as fs from 'fs';
+import { deleteStorageFiles, listStorageRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type { StorageSnapshotDomain } from './types';
 import { EMPTY_COLLECT_RESULT } from './types';
-import { getErrorMessage, listRepoFiles } from './snapshot-fs';
 
 export function createGitOpsDomain(): StorageSnapshotDomain<{ gitOpsFiles: string[] }> {
     return {
@@ -24,7 +23,7 @@ export function createGitOpsDomain(): StorageSnapshotDomain<{ gitOpsFiles: strin
             // Git operation records are wiped but are not part of the export schema.
         },
         planWipe(ctx) {
-            const gitOpsFiles = listRepoFiles(ctx.dataDir, 'git-ops.json');
+            const gitOpsFiles = listStorageRepoFiles(ctx.dataDir, 'git-ops.json');
             return {
                 plan: { gitOpsFiles },
                 counts: { deletedGitOps: gitOpsFiles.length },
@@ -32,13 +31,7 @@ export function createGitOpsDomain(): StorageSnapshotDomain<{ gitOpsFiles: strin
             };
         },
         executeWipe(_ctx, plan, result) {
-            for (const filePath of plan?.gitOpsFiles ?? []) {
-                try {
-                    fs.unlinkSync(filePath);
-                } catch (err) {
-                    result.errors.push(`Failed to delete ${filePath}: ${getErrorMessage(err)}`);
-                }
-            }
+            result.errors.push(...deleteStorageFiles(plan?.gitOpsFiles ?? [], 'Failed to delete '));
         },
     };
 }

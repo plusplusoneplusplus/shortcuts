@@ -5,7 +5,7 @@
  */
 
 import { RalphOpError } from '../ralph/ralph-op-error';
-import { RalphSessionStore } from '../ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { findInFlightRalphTask, recoverIterationPaths } from './ralph-route-utils';

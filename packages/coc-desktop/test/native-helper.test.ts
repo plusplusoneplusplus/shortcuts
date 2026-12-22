@@ -6,8 +6,8 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserHostError } from '../src/browser-host-contract';
 import { BROWSER_ANNOTATION_WORLD, BrowserAnnotationTab, BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
-import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
-import { WkWebViewProcess } from '../src/wkwebview-process';
+import { NativeBrowserControl } from '../src/native-browser-control';
+import { NativeHelperProcess } from '../src/native-browser-process';
 
 // An explicit path, else the debug skiff build in coc-native/rust/target, else the binary `build:native` stages (CI's artifact).
 const binary = process.env.COC_WKWEBVIEW_PATH || [
@@ -32,7 +32,7 @@ describe.skipIf(!available)('WKWebView helper transport (real helper)', () => {
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
         const events: Record<string, unknown>[] = [];
         const failure = vi.fn<(error: BrowserHostError) => void>();
-        const transport = new WkWebViewProcess(() => binary, profile, message => events.push(message), failure);
+        const transport = new NativeHelperProcess('WKWebView', () => binary, profile, message => events.push(message), failure);
         cleanup.push(() => transport.dispose());
 
         await transport.request('open', { viewId: 'tab', url, visible: false });
@@ -75,16 +75,16 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
         const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-control-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
-        let control: WkWebViewBrowserControl | undefined;
+        let control: NativeBrowserControl | undefined;
         const states: Record<string, unknown>[] = [];
-        const transport = new WkWebViewProcess(() => binary, profile, message => {
+        const transport = new NativeHelperProcess('WKWebView', () => binary, profile, message => {
             if (message.event !== 'state' || message.viewId !== 'tab') return;
             const state = message.state as { loading: boolean; url: string };
             states.push(state);
             control?.stateChanged(state);
         }, () => {});
         cleanup.push(() => transport.dispose());
-        control = new WkWebViewBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'tab' }));
+        control = new NativeBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'tab' }));
 
         await transport.request('open', { viewId: 'tab', url, visible: true, bounds: { x: 40, y: 40, width: 640, height: 480 } });
         await transport.request('background', { viewId: 'tab', enabled: true });
@@ -136,16 +136,16 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
         const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-hidden-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
-        let control: WkWebViewBrowserControl | undefined;
+        let control: NativeBrowserControl | undefined;
         let loaded = false;
-        const transport = new WkWebViewProcess(() => binary, profile, message => {
+        const transport = new NativeHelperProcess('WKWebView', () => binary, profile, message => {
             if (message.event !== 'state' || message.viewId !== 'hidden') return;
             const state = message.state as { loading: boolean; url: string };
             loaded = !state.loading && state.url === url;
             control?.stateChanged(state);
         }, () => {});
         cleanup.push(() => transport.dispose());
-        control = new WkWebViewBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'hidden' }));
+        control = new NativeBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'hidden' }));
 
         await transport.request('open', { viewId: 'hidden', url, visible: false, bounds: { x: 40, y: 40, width: 640, height: 480 } });
         await vi.waitFor(() => expect(loaded).toBe(true), { timeout: 20_000 });
@@ -171,9 +171,9 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
         const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-annotation-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
-        let control: WkWebViewBrowserControl | undefined;
+        let control: NativeBrowserControl | undefined;
         const states: Record<string, unknown>[] = [];
-        const transport = new WkWebViewProcess(() => binary, profile, message => {
+        const transport = new NativeHelperProcess('WKWebView', () => binary, profile, message => {
             if (message.viewId !== 'tab') return;
             if (message.event === 'frame-navigated' || message.event === 'frame-detached') {
                 control?.frameEvent(message as never, message);
@@ -185,7 +185,7 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
             control?.stateChanged(state);
         }, () => {});
         cleanup.push(() => transport.dispose());
-        control = new WkWebViewBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'tab' }));
+        control = new NativeBrowserControl((op, payload) => transport.request(op as 'evaluate', { ...payload, viewId: 'tab' }));
         await transport.request('open', { viewId: 'tab', url, visible: false });
         await vi.waitFor(() => expect(states.at(-1)).toMatchObject({ url, loading: false }), { timeout: 20_000 });
         const overlays = async () => (await transport.request('evaluate', {

@@ -429,8 +429,15 @@ app.whenReady().then(async () => {
         emit('navigation', { redirect, failure, retried });
         reports.delete('main');
         command('main', 'permission');
-        await waitFor(() => reports.get('main')?.permission, 'permission denial');
-        emit('permissions', { report: reports.get('main'), refused: await call(main, 'navigate', 'main', 'javascript:alert(1)') });
+        let permission;
+        if (engine === 'webview2') {
+            // WebView2 asks the user in its own prompt; leaving the page puts it away.
+            await delay(1000);
+            permission = reports.get('main')?.permission ?? 'asked';
+            await call(main, 'navigate', 'main', base + '/?tab=main&asked');
+            await settled(main, 'main', s => s.url.endsWith('&asked') && s.title === 'Home');
+        } else permission = await waitFor(() => reports.get('main')?.permission, 'permission denial');
+        emit('permissions', { permission, refused: await call(main, 'navigate', 'main', 'javascript:alert(1)') });
         command('main', 'popup');
         await waitFor(() => reports.get('main')?.popupMessage === 'authenticated', 'popup authentication');
         emit('popup', { report: reports.get('main'), popup: reports.get('popup') });

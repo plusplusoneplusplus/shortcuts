@@ -16,7 +16,7 @@ const helper = process.env.COC_WKWEBVIEW_PATH || [
 ].find(file => existsSync(file)) || '';
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || process.platform !== 'darwin' || Number(release().split('.')[0]) < 23
-    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/wkwebview-browser-host.js'));
+    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/native-browser-host.js'));
 
 it.skipIf(skip)('waits for approval and preserves a cross-host sign-in POST in a real WKWebView', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'coc-approval-wkwebview-'));

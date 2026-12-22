@@ -190,6 +190,7 @@ export interface ConversationAreaProps {
     onCancelPendingMessage?: (messageId: string) => void;
     /** Process-level failure reason (from `processDetails.error`). */
     processError?: string | null;
+    unavailableModel?: string;
     /** Optional handle to the chat follow-up input. */
     inputRef?: React.RefObject<{ focus: () => void } | null> | null;
     /** Sends a generated raw follow-up for interrupted assistant turns. Falls back to focusing input when omitted. */
@@ -316,6 +317,7 @@ export function ConversationArea({
     onSendInterruptedTurnFollowUp,
     mcpOAuth,
     processError,
+    unavailableModel,
     provider,
     rewindProvider,
     activeProviderSegment,
@@ -464,6 +466,7 @@ export function ConversationArea({
                             <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
                             <div className="min-w-0">
                                 <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
                                 <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                             </div>
@@ -735,6 +738,7 @@ export function ConversationArea({
                                 <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
                                 <div className="min-w-0">
                                     <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                    {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
                                     <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                                 </div>

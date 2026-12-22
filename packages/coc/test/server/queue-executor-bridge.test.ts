@@ -42,7 +42,7 @@ import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '../../src/server/ralph/ralph-session-store';
+import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
 import { _clearFinalCheckEnqueuedSet } from '../../src/server/ralph/enqueue-final-check';

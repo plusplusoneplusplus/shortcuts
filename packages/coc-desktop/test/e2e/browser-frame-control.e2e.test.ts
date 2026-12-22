@@ -55,8 +55,8 @@ describe.skipIf(skip).each(engines)('%s isolated cross-site frame control', engi
                 });
             });
             expect(result).toMatchObject({
-                // WebKit keeps cross-origin frames in process; the helper's frame tracking replaces OOPIF sessions.
-                engine, oopif: engine !== 'wkwebview', contextAssociation: true, automaticSnapshot: true,
+                // Native engines: the helper's frame tracking replaces OOPIF sessions.
+                engine, oopif: engine === 'electron', contextAssociation: true, automaticSnapshot: true,
                 explicitReadEval: true, uniqueSameOrigin: true, boundaries: true,
                 trustedNestedInput: true, nestedScroll: true, keyboardFocus: true,
                 scaledBorderGeometry: true, pageZoom: true, occlusionRejected: true, conflictRejected: true,
@@ -67,7 +67,7 @@ describe.skipIf(skip).each(engines)('%s isolated cross-site frame control', engi
                 richPaste: process.env.COC_DESKTOP_RICH_CLIPBOARD_E2E === '1', absoluteClipping: true,
                 containingBlockClipping: true, clippedKeysRejected: true, focusedSelectionPreserved: true,
             });
-            if (engine === 'wkwebview') expect(result.childFrames).toBeGreaterThanOrEqual(3);
+            if (engine !== 'electron') expect(result.childFrames).toBeGreaterThanOrEqual(3);
             else expect(result.iframeSessions).toBeGreaterThanOrEqual(2);
             expect(result.sessionEvaluations).toBeGreaterThan(0);
             expect(result.maxProtocolBytes).toBeLessThanOrEqual(900_000);

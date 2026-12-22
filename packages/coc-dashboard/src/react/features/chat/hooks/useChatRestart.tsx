@@ -93,6 +93,7 @@ export function useChatRestart({
         <RestartWithProviderButton
             currentProvider={conversationProvider}
             error={plainChatFailure(processDetails?.error) ?? null}
+            restartWithAuto={conversationProvider === 'copilot' && typeof processDetails?.unavailableModel === 'string'}
             laterMessageCount={laterUserMessageCount}
             baseUrl={owningServerBaseUrl}
             quotaTarget={owningServerBaseUrl ?? workspaceId}
