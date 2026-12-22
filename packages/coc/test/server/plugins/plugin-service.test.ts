@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PluginService } from '../../../src/server/plugins/plugin-service';
+import { PluginService, pluginSourceUrl } from '../../../src/server/plugins/plugin-service';
 import { PluginSourceAccessError } from '../../../src/server/plugins/github-source';
 import { fakeGitHub, sha, type FakeRepo, type TarFile } from './fake-github';
 
@@ -89,6 +89,29 @@ describe('PluginService', () => {
         await expect(service.install('inside@team')).rejects.toThrow(/already installed/);
         await expect(service.install('nope@team')).rejects.toThrow(/not found/);
         expect((await service.browse('team')).filter(e => e.installed).map(e => e.name)).toEqual(['inside', 'own-repo', 'mono']);
+    });
+
+    it('previews what a catalog plugin adds without installing or keeping it', async () => {
+        await service.addMarketplace('acme/market');
+        expect((await service.preview('inside@team')).components.skills).toEqual(['inside-skill']);
+        expect((await service.preview('mono@team')).components.skills).toEqual(['mono-skill']);
+        expect(await service.list()).toEqual([]);
+        expect(fs.existsSync(path.join(dataDir, 'plugins', 'cache'))).toBe(false);
+        expect(fs.readdirSync(path.join(dataDir, 'plugins', 'tmp'))).toEqual([]);
+        await expect(service.preview('gitlab@team')).rejects.toThrow(/not support yet/);
+        await expect(service.preview('nope@team')).rejects.toThrow(/not found/);
+    });
+
+    it('links a plugin to its folder on GitHub', async () => {
+        const market = await service.addMarketplace('acme/market');
+        const url = (name: string) => pluginSourceUrl(market.catalog.find(e => e.name === name)!.source, market);
+        expect(url('inside')).toBe(`https://github.com/acme/market/tree/${sha(1)}/plugins/inside`);
+        expect(url('own-repo')).toBe('https://github.com/acme/own-repo');
+        expect(url('mono')).toBe('https://github.com/acme/mono/tree/HEAD/tools/mono');
+        expect(url('gitlab')).toBeUndefined();
+        const inside = await service.install('inside@team');
+        expect(pluginSourceUrl(inside.source, market)).toBe(`https://github.com/acme/market/tree/${sha(1)}/plugins/inside`);
+        expect(pluginSourceUrl({ kind: 'local', path: '/x' })).toBeUndefined();
     });
 
     it('installs directly from GitHub and from a local folder (loaded in place)', async () => {

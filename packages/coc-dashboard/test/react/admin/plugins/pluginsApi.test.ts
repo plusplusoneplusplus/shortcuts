@@ -75,6 +75,22 @@ describe('pluginsApi over ExtensionService', () => {
         ]);
     });
 
+    it('reads what a catalog plugin adds, dropping links that are not https', async () => {
+        const entry = { ...fmt, installed: false, displayName: 'Formatter', author: 'Acme', homepage: 'javascript:alert(1)' };
+        const fetchMock = vi.fn().mockImplementation(async () => ok({ extension: entry }));
+        const details = await pluginsApi(client(fetchMock)).details('fmt@tools');
+        expect(String(fetchMock.mock.calls[0][0])).toContain('/GetExtension');
+        expect(bodyOf(fetchMock, 0)).toEqual({ id: 'plugin:fmt@tools' });
+        expect(details).toMatchObject({ id: 'fmt@tools', displayName: 'Formatter', author: 'Acme', installed: false, components: { skills: ['fmt'], hooks: true } });
+        expect(details.homepage).toBeUndefined();
+    });
+
+    it("sets one marketplace's own auto-update", async () => {
+        const fetchMock = vi.fn().mockImplementation(async () => ok({ extension: tools }));
+        await pluginsApi(client(fetchMock)).setMarketplaceAutoUpdate('tools', true);
+        expect(bodyOf(fetchMock, 0)).toEqual({ extension: { id: 'marketplace:tools', autoUpdate: 'EXTENSION_SETTING_ON' }, updateMask: 'autoUpdate' });
+    });
+
     it('tells "plugins off" and old servers apart from other errors', () => {
         expect(isPluginsOff(new ConnectError('plugins are turned off (plugins.enabled)', Code.FailedPrecondition))).toBe(true);
         expect(isPluginsOff(new ConnectError('HTTP 404', Code.Unimplemented))).toBe(true);
