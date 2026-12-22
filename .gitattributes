@@ -27,3 +27,4 @@ packages/coc-core/src/errors/generated-codes.ts text eol=lf
 
 # Ralph session store golden: file bytes are compared exactly.
 packages/coc-native/rust/core/tests/fixtures/ralph_session_store/** -text
+packages/coc-native/rust/core/tests/fixtures/ralph_grilling/** -text

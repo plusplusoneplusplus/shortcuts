@@ -10,7 +10,7 @@ import type { RemoteDelegationClaim } from '../../../src/server/delegation/remot
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
-import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
+import { RalphGrillingStore } from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const workspaceId = 'destination-repo';
