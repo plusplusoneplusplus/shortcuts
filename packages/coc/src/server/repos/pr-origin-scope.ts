@@ -11,8 +11,6 @@ export interface PullRequestStorageScope {
     storageOriginId: string;
 }
 
-export type PullRequestStorageScopeInput = PullRequestStorageScope | string | undefined;
-
 type PullRequestScopeProcessStore = Pick<ProcessStore, 'getWorkspaces' | 'updateWorkspace'>;
 
 export interface ResolvePullRequestStorageScopeOptions {
@@ -26,23 +24,6 @@ export interface ResolvePullRequestStorageScopeOptions {
 function trimNonEmpty(value: string | null | undefined): string | undefined {
     const trimmed = value?.trim();
     return trimmed || undefined;
-}
-
-export function resolvePullRequestStorageId(
-    workspaceId: string,
-    scope?: PullRequestStorageScopeInput,
-): string {
-    if (typeof scope === 'string') return scope.trim() || workspaceId;
-    return scope?.storageOriginId?.trim() || workspaceId;
-}
-
-export function isPullRequestOriginScoped(
-    workspaceId: string,
-    scope?: PullRequestStorageScopeInput,
-): boolean {
-    if (!scope) return false;
-    if (typeof scope === 'string') return true;
-    return Boolean(scope.storageOriginId?.trim());
 }
 
 export async function resolvePullRequestStorageScope(

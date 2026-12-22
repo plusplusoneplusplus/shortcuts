@@ -893,6 +893,25 @@ export declare class NativeProcessStoreHandle {
   promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
 }
 
+/**
+ * Review progress and "Recently opened" records in the `documents` table.
+ * Every call is synchronous on the writer connection.
+ */
+export declare class NativePrReviewStateHandle {
+  /** Opens the collections, creating the `documents` table when missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** The record's JSON text (the empty record's when the head moved). */
+  readReviewProgress(workspaceId: string, repoId: string, prId: string, headSha: string, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Store a PR's progress; answers the stored record's JSON text. */
+  writeReviewProgress(workspaceId: string, repoId: string, prId: string, record: NativeReviewProgressWrite, updatedAt: string | undefined | null, nowMs: number, scope?: string | NativePrStorageScope | undefined | null): string
+  /** The scope's newest entries as a JSON array text. */
+  listRecentOpened(workspaceId: string, repoId: string, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Record a PR (newest first, capped); answers the list as JSON text. */
+  recordRecentOpened(workspaceId: string, repoId: string, entry: NativeRecentOpenedWrite, openedAt: string | undefined | null, nowMs: number, scope?: string | NativePrStorageScope | undefined | null): string
+  /** Remove a PR's entry; answers the list as JSON text. */
+  removeRecentOpened(workspaceId: string, repoId: string, number: number, scope?: string | NativePrStorageScope | undefined | null): string
+}
+
 export declare class NativePty {
   /**
    * Spawn `options.file` on a new PTY. Throws when the PTY cannot be
@@ -2438,6 +2457,9 @@ export declare function cleanWhisperOutput(stdout: string): string
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
 
+/** Forget every root's cached git reads (tests). */
+export declare function clearRepoGitInfoCache(): void
+
 /** `clearWorkspaceExecutionCaches`. */
 export declare function clearWorkspaceExecutionCaches(): void
 
@@ -3183,6 +3205,9 @@ export interface EffectiveSkillsFolder {
   /** Skill folders of plugins that lost a name to a higher layer. */
   shadowedPluginSkills: Array<string>
 }
+
+/** `emptyReviewProgress` as JSON text. */
+export declare function emptyReviewProgressJson(repoId: string, prId: string, headSha: string): string
 
 /**
  * Add `folder` to `trusted_folders` unless it is listed. Throws when the
@@ -5199,6 +5224,11 @@ export interface NativePromptCompletion {
   source: string
 }
 
+/** `{ storageOriginId }` of a `PullRequestStorageScopeInput`. */
+export interface NativePrStorageScope {
+  storageOriginId?: string
+}
+
 /**
  * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
  * `exitCode`, and `signal` on Unix, `0` for a normal exit).
@@ -5228,6 +5258,13 @@ export interface NativeQueueControlState {
   autopilotPausedUntil?: number
   taskDelayMinutes?: number
   autopilotTaskDelayMinutes?: number
+}
+
+/** A "Recently opened" entry to record. */
+export interface NativeRecentOpenedWrite {
+  number: number
+  title: string
+  webUrl?: string
 }
 
 export interface NativeRecentProcessFilter {
@@ -5260,6 +5297,19 @@ export interface NativeRepoEventSnapshotLimits {
 }
 
 /**
+ * The REST `RepoInfo` (`remoteUrl` absent when neither the workspace nor
+ * git's origin has one).
+ */
+export interface NativeRepoInfo {
+  id: string
+  name?: string
+  localPath: string
+  headSha: string
+  clonedAt: string
+  remoteUrl?: string
+}
+
+/**
  * `kind` is `entry` (with `entryJson`), `ignored`, `top-level-triggers` or
  * `invalid-on` (with `error`).
  */
@@ -5269,10 +5319,27 @@ export interface NativeRepoScheduleFile {
   error?: string
 }
 
+/** The workspace fields `toRepoInfo` reads. */
+export interface NativeRepoWorkspace {
+  id: string
+  /** Carried through as given (older registries may lack it). */
+  name?: string
+  rootPath: string
+  remoteUrl?: string
+}
+
 export interface NativeResetStart {
   provider: string
   model?: string
   reasoningEffort?: string
+}
+
+/** A review progress write (`lastSelectedFile: null` clears it). */
+export interface NativeReviewProgressWrite {
+  headSha: string
+  reviewedFiles: Array<string>
+  visitedFiles: Array<string>
+  lastSelectedFile?: string
 }
 
 export interface NativeRunResult {
@@ -6669,6 +6736,12 @@ export interface RepoIdentityInput {
   rootPath?: string | null
 }
 
+/**
+ * `RepoTreeService.toRepoInfo`: head sha and origin URL from git (shared
+ * by concurrent callers and reused for 15 s per root from `nowMs`).
+ */
+export declare function repoInfoFromWorkspace(workspace: NativeRepoWorkspace, nowMs: number): Promise<NativeRepoInfo>
+
 /** Listing options; `maxEntries` caps each directory (or the file walk). */
 export interface RepoListOptions {
   showIgnored: boolean
@@ -7658,6 +7731,15 @@ export declare function validateLanguageServerDefinitionsJson(rawJson: string): 
  * `{searchPaths, errors}` JSON.
  */
 export declare function validateLanguageServerSearchPaths(rawJson: string, win32: boolean): string
+
+/** `validateRecentOpenedPullRequestInput` over `JSON.stringify(input)`. */
+export declare function validateRecentOpenedPullRequestInput(inputJson: string): string
+
+/**
+ * `validateReviewProgressInput` over `JSON.stringify(input)`; answers the
+ * result's JSON text.
+ */
+export declare function validateReviewProgressInput(inputJson: string): string
 
 /**
  * `invalid` or `size-limit` for an outbound attachment that must not be

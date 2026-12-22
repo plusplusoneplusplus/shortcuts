@@ -67,6 +67,7 @@ mod queue_state;
 mod queue_store;
 mod remote_connectors;
 mod repo_files;
+mod repos;
 mod sandbox_cache;
 mod sandbox_lifecycle;
 mod sandbox_manager;
