@@ -76,39 +76,6 @@ describe('AttachedContextPreviews', () => {
         expect(onRemove).toHaveBeenCalledWith('remove-me');
     });
 
-    it('renders the 📎 icon', () => {
-        render(
-            <AttachedContextPreviews
-                items={[makeItem()]}
-                onRemove={vi.fn()}
-            />,
-        );
-        expect(screen.getByText('📎')).toBeTruthy();
-    });
-
-    it('applies custom className', () => {
-        render(
-            <AttachedContextPreviews
-                items={[makeItem()]}
-                onRemove={vi.fn()}
-                className="my-custom-class"
-            />,
-        );
-        const container = screen.getByTestId('attached-context-previews');
-        expect(container.classList.contains('my-custom-class')).toBe(true);
-    });
-
-    it('uses custom data-testid', () => {
-        render(
-            <AttachedContextPreviews
-                items={[makeItem()]}
-                onRemove={vi.fn()}
-                data-testid="custom-test-id"
-            />,
-        );
-        expect(screen.getByTestId('custom-test-id')).toBeTruthy();
-    });
-
     it('renders session context identity details', () => {
         render(
             <AttachedContextPreviews

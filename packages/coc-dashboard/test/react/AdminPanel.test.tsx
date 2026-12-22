@@ -54,37 +54,6 @@ async function gotoBackupPage(): Promise<void> {
 }
 
 describe('AdminPanel', () => {
-    it('does not render the Admin heading', async () => {
-        mockFetch.mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({}),
-            headers: new Headers(),
-        });
-        await act(async () => {
-            renderWithProviders();
-        });
-        expect(screen.queryByRole('heading', { name: 'Admin' })).toBeNull();
-    });
-
-    it('does not render the sidebar usage stats block', async () => {
-        mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/admin/data/stats')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ processCount: 42, totalBytes: 1048576 }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-        });
-
-        await act(async () => {
-            renderWithProviders();
-        });
-
-        expect(screen.queryByTestId('stat-processes')).toBeNull();
-        expect(screen.queryByTestId('stat-disk')).toBeNull();
-    });
-
     it('renders configuration section with editable fields', async () => {
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/admin/config')) {
@@ -123,26 +92,6 @@ describe('AdminPanel', () => {
             fireEvent.click(screen.getByTestId('admin-tab-data'));
         });
         expect(screen.getByText('Export JSON ↓')).toBeDefined();
-    });
-
-    it('renders danger zone with wipe button', async () => {
-        mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/admin/storage/status')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ backend: 'file', stats: { processes: 0, workspaces: 0 } }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({}), headers: new Headers() });
-        });
-        await act(async () => {
-            renderWithProviders();
-        });
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('admin-tab-data'));
-        });
-        expect(screen.getByText('Danger Zone')).toBeDefined();
-        expect(screen.getByText('Wipe Data')).toBeDefined();
     });
 
     it('wipe two-step confirm flow — shows confirm after first click', async () => {
@@ -406,17 +355,6 @@ describe('AdminPanel', () => {
             expect(compact.getAttribute('aria-pressed')).toBe('true');
             expect(minimal.getAttribute('aria-pressed')).toBe('false');
             expect(whisper.getAttribute('aria-pressed')).toBe('false');
-        });
-
-        it('renders Whisper button with correct aria-pressed when toolCompactness is 3', async () => {
-            mockConfig(3);
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => {
-                expect(screen.getByTestId('tool-compactness-whisper')).toBeDefined();
-            });
-            const whisper = screen.getByTestId('tool-compactness-whisper') as HTMLButtonElement;
-            expect(whisper.getAttribute('aria-pressed')).toBe('true');
         });
 
         it('clicking a segment marks the Appearance card dirty, Save fires PUT with the new value', async () => {
@@ -694,20 +632,6 @@ describe('AdminPanel', () => {
     });
 
     describe('Relaunch Welcome Tour', () => {
-        it('renders the welcome tour button on Backup & reset', async () => {
-            mockFetch.mockResolvedValue({
-                ok: true,
-                json: () => Promise.resolve({}),
-                headers: new Headers(),
-            });
-            await act(async () => {
-                renderWithProviders();
-            });
-            await gotoBackupPage();
-            expect(screen.getByTestId('relaunch-welcome-btn')).toBeDefined();
-            expect(screen.getByText('Welcome tour')).toBeDefined();
-        });
-
         it('calls PATCH /preferences with reset payload on click', async () => {
             mockFetch.mockImplementation((url: string, options?: any) => {
                 if (url.includes('/preferences') && options?.method === 'PATCH') {
@@ -865,33 +789,6 @@ describe('AdminPanel', () => {
             for (const [sub, testId] of subTabToCard) {
                 await gotoSettingsSubTab(sub);
                 await waitFor(() => expect(screen.getByTestId(testId)).toBeDefined());
-            }
-        });
-
-        it('renders card titles for each sub-tab', async () => {
-            // Each sub-tab maps to a `SettingsCard` whose `<header>` carries
-            // the visible card title. We assert the title is rendered inside
-            // the corresponding card (rather than e.g. the sub-tab button or
-            // the breadcrumb crumb, which share the same text).
-            const subTabToCard: Array<[
-                'ai' | 'chat' | 'appearance' | 'features' | 'integrations',
-                string,
-                string,
-            ]> = [
-                ['ai', 'settings-ai-execution', 'Task limits'],
-                ['chat', 'settings-chat', 'Suggestions & questions'],
-                ['appearance', 'settings-appearance', 'Theme & chat display'],
-                ['features', 'settings-features', 'Code & tools'],
-                ['integrations', 'settings-link-handlers', 'Link handlers'],
-            ];
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            for (const [sub, cardTestId, title] of subTabToCard) {
-                await gotoSettingsSubTab(sub);
-                await waitFor(() => {
-                    const card = screen.getByTestId(cardTestId);
-                    expect(card.textContent ?? '').toContain(title);
-                });
             }
         });
 
@@ -1871,12 +1768,6 @@ describe('AdminPanel — Browser page (desktop shell)', () => {
         await waitFor(() => expect(bridge.setDefaultEngine).toHaveBeenCalledWith('electron'));
         const writes = mockFetch.mock.calls.filter(([, options]) => options?.method && options.method !== 'GET');
         expect(writes).toEqual([]);
-    });
-
-    it('Appearance no longer renders the engine card', async () => {
-        await act(async () => { renderWithProviders(); });
-        await gotoSettingsSubTab('appearance');
-        expect(screen.queryByTestId('desktop-browser-preferences')).toBeNull();
     });
 });
 

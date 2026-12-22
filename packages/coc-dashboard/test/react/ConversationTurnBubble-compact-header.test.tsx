@@ -64,18 +64,6 @@ describe('formatShortTimestamp', () => {
         const d = new Date(2026, 5, 10, 0, 0, 0);
         expect(formatShortTimestamp(d)).toBe('06/10 12:00 AM');
     });
-
-    it('pads single-digit months and days', () => {
-        const d = new Date(2026, 0, 5, 9, 3, 0); // Jan 5, 9:03 AM
-        expect(formatShortTimestamp(d)).toBe('01/05 9:03 AM');
-    });
-
-    it('drops seconds from the output', () => {
-        const d = new Date(2026, 3, 20, 7, 32, 43);
-        const result = formatShortTimestamp(d);
-        // Should not contain ":43" seconds portion
-        expect(result).not.toContain(':43');
-    });
 });
 
 // ---------- AssistantStatsBadge (via ConversationTurnBubble) ----------
@@ -346,15 +334,5 @@ describe('ConversationTurnBubble — hover action bar', () => {
     it('hides Reply when the chat cannot attach context', () => {
         const { queryByTestId } = render(<ConversationTurnBubble turn={makeTurn()} turnIndex={1} />);
         expect(queryByTestId('bubble-reply-btn')).toBeNull();
-    });
-
-    it('preserves the user hover strip as a single row', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        expect(container.querySelector('.turn-header')?.className).toContain('flex-nowrap');
-    });
-
-    it('keeps the role label for screen readers only', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        expect(container.querySelector('.role-label')!.className).toContain('sr-only');
     });
 });

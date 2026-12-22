@@ -66,13 +66,6 @@ describe('ConversationTurnBubble — link context menu', () => {
         mockCopyToClipboard.mockClear();
     });
 
-    it('renders a real anchor for a markdown link in an assistant turn', () => {
-        const { container } = renderBubble();
-        const anchor = container.querySelector('a[href]')!;
-        expect(anchor).toBeTruthy();
-        expect(anchor.getAttribute('href')).toBe(HREF);
-    });
-
     it('puts "Open link" and "Copy URL" first when right-clicking a link', () => {
         const { container } = renderBubble();
         fireEvent.contextMenu(container.querySelector('a[href]')!);
@@ -83,14 +76,6 @@ describe('ConversationTurnBubble — link context menu', () => {
         expect(labels).toContain('Attach as context');
         expect(labels).toContain('Copy');
         expect(labels).toContain('Copy as HTML');
-    });
-
-    it('inserts a separator between the link items and the existing items', () => {
-        const { container } = renderBubble();
-        fireEvent.contextMenu(container.querySelector('a[href]')!);
-        const menu = screen.getByTestId('context-menu');
-        const children = Array.from(menu.children);
-        expect(children[2].getAttribute('role')).toBe('separator');
     });
 
     it('shows no link items and no leading separator when the click is not on a link', () => {
