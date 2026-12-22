@@ -1,9 +1,9 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { Ic3ChatClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import {
-    MessageStore, type StoreAccount, type TeamsIc3Cursor, type TeamsIc3LiveEvent, type TeamsIc3NotifyPolicy,
+    Ic3ChatClient, isSameTeamsUser, MessageStore, readTeamsChatSettings, saveTeamsChatSettings, storeConversationId, TeamsOperationError,
+    type Ic3DirectMessageOptions, type StoreAccount, type TeamsChatSettings, type TeamsIc3Cursor, type TeamsIc3LiveEvent,
+    type TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
@@ -22,15 +22,6 @@ export type TeamsChatsState = 'not-configured' | 'signed-out' | 'ready';
 
 /** What a messages subscription receives: live Teams events plus status changes. */
 export type TeamsChatsEvent = TeamsIc3LiveEvent | { kind: 'status'; state: TeamsChatsState };
-
-export interface TeamsChatsSettings {
-    /** Group chat alerts: `all`, `mentionsAndReplies` (default) or `off`. */
-    groups: 'all' | 'mentionsAndReplies' | 'off';
-    doNotDisturb: boolean;
-    muted: string[];
-    /** The account whose chats the local store last held, so they show before Teams answers. */
-    storeAccount?: StoreAccount;
-}
 
 export interface TeamsChatsRuntimeOptions {
     teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'> & Partial<Pick<TeamsMessagingManager, 'adoptIc3Region'>>;
@@ -71,7 +62,7 @@ export class TeamsChatsRuntime {
     /** Opaque page tokens for native cursors: 30 minutes, at most 500. */
     private readonly cursors: CacheHandle<TeamsIc3Cursor> = createCache({ namespace: 'teams-chats:cursors', ttlMs: 30 * 60_000, maxSize: 500 });
     private readonly subscribers = new Set<(event: TeamsChatsEvent) => void>();
-    private settings: TeamsChatsSettings;
+    private settings: TeamsChatSettings;
     private retryTimer?: ReturnType<typeof setTimeout>;
     private retryDelay: number;
     private generation = 0;
@@ -90,12 +81,12 @@ export class TeamsChatsRuntime {
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
         this.retryDelay = options.retryDelayMs ?? 5_000;
         this.enabled = options.enabled ?? true;
-        this.settings = this.loadSettings();
+        this.settings = readTeamsChatSettings(this.settingsPath());
         this.configure();
         this.unsubscribeRegion = options.teams.onIc3RegionChange(() => this.configure());
     }
 
-    get status(): { state: TeamsChatsState; account?: { userId: string; displayName?: string }; error?: string; settings: TeamsChatsSettings } {
+    get status(): { state: TeamsChatsState; account?: { userId: string; displayName?: string }; error?: string; settings: TeamsChatSettings } {
         return { state: this.state, account: this.account, error: this.lastError, settings: { ...this.settings, muted: [...this.settings.muted] } };
     }
 
@@ -167,7 +158,7 @@ export class TeamsChatsRuntime {
         if (!this.client) {return undefined;}
         const store = this.openStore();
         const account = this.settings.storeAccount;
-        if (!store || !account || (this.account && !sameUser(account, this.account.userId))) {return undefined;}
+        if (!store || !account || (this.account && !isSameTeamsUser(account.userId, this.account.userId))) {return undefined;}
         try {
             return await work(store, account);
         } catch (error) {
@@ -237,7 +228,7 @@ export class TeamsChatsRuntime {
         if (this.client?.isWatching) {this.client.setChatMuted(chatId, muted);}
     }
 
-    setPolicy(policy: Pick<TeamsChatsSettings, 'groups' | 'doNotDisturb'>): void {
+    setPolicy(policy: Pick<TeamsChatSettings, 'groups' | 'doNotDisturb'>): void {
         this.settings = { ...this.settings, ...policy };
         this.saveSettings();
         if (this.client?.isWatching) {this.client.setNotifyPolicy(this.nativePolicy());}
@@ -447,51 +438,7 @@ export class TeamsChatsRuntime {
         return path.join(this.options.dataDir, 'messaging', 'teams-chats.json');
     }
 
-    private loadSettings(): TeamsChatsSettings {
-        const fallback: TeamsChatsSettings = { groups: 'mentionsAndReplies', doNotDisturb: false, muted: [] };
-        try {
-            const raw = JSON.parse(fs.readFileSync(this.settingsPath(), 'utf8')) as Partial<TeamsChatsSettings>;
-            return {
-                groups: raw.groups === 'all' || raw.groups === 'off' ? raw.groups : 'mentionsAndReplies',
-                doNotDisturb: raw.doNotDisturb === true,
-                muted: Array.isArray(raw.muted) ? raw.muted.filter((id): id is string => typeof id === 'string') : [],
-                storeAccount: raw.storeAccount && typeof raw.storeAccount.provider === 'string' && typeof raw.storeAccount.userId === 'string'
-                    ? { provider: raw.storeAccount.provider, userId: raw.storeAccount.userId } : undefined,
-            };
-        } catch {
-            return fallback;
-        }
-    }
-
     private saveSettings(): void {
-        const file = this.settingsPath();
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        const tmp = `${file}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(this.settings, null, 2));
-        fs.renameSync(tmp, file);
+        saveTeamsChatSettings(this.settingsPath(), this.settings);
     }
-}
-
-/** The store's id for an IC3 chat id: `chat/` plus the id with every non-alphanumeric byte percent-encoded. */
-export function storeConversationId(chatId: string): string {
-    return `chat/${Array.from(new TextEncoder().encode(chatId), byte => {
-        const c = String.fromCharCode(byte);
-        return /[A-Za-z0-9]/.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
-    }).join('')}`;
-}
-
-/** The IC3 chat id for a store conversation id; `undefined` for channels, threads or malformed ids. */
-export function chatIdFromStore(conversationId: string): string | undefined {
-    if (!conversationId.startsWith('chat/')) {return undefined;}
-    try {
-        const id = decodeURIComponent(conversationId.slice('chat/'.length));
-        return id || undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** True when a store account and a Teams user id name the same user (store ids may carry an `8:orgid:` prefix). */
-function sameUser(account: StoreAccount, userId: string): boolean {
-    return account.userId === userId || account.userId.endsWith(`:${userId}`) || userId.endsWith(`:${account.userId}`);
 }

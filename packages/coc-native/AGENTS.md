@@ -25,6 +25,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Messaging text:** Teams and WhatsApp answer, question and failure text (`rust/core/src/messaging/`). `markdown.rs` ports the `marked` 12 lexer exactly, quirks included, because sent parts are matched against their echoes; do not swap in another Markdown crate.
 - **Messaging commands:** chat command replies, topic ranking, job notices and bot control identities (same module). Lists return styled segments; each bridge applies its own styling.
 - **Messaging state:** the bridges' selections, bindings, request receipts, notice ledger, Teams connection history and waiting images (same module). Rust owns the file formats and checks; receipt and ledger rows stay JavaScript objects their callers change and save whole.
+- **Teams answer relay:** its receipts, thread selections and found threads, what a finished request should post, and sending an answer part by part (`teams_receipts.rs`, `teams_delivery.rs`; wrapper `src/teams-relay.ts`), plus the Messages view's settings. Every change is on disk before it is in memory; an answer whose send can't be confirmed is `ambiguous` and never resent. coc keeps the queue, chat store and Teams sends.
 - **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Voice:** dictation text fixes and the learned-fix store, the AI pass's prompt and edit checks (the model call stays in `packages/coc/src/server/voice/dictation-ai-fixes.ts`), whisper.cpp model downloads and one-click install, the warm `whisper-server` pool, whisper-cli and Foundry Local transcription (`voice`). `rust/core/tests/fixtures/voice/golden.json` pins the TypeScript it replaced.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
@@ -89,7 +90,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### LLM tool registry
 
-- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups, the off and approval list rules, and the structural mirror of each tool's input schema behind the settings page's parameter summaries. Tables cross as JSON text and keep the old key order. The live schemas are in `llm_tools` (below) or, for tools not yet ported, `packages/coc/src/server/llm-tools`; coc's `llm-tool-parameter-schemas.test.ts` keeps the mirror in step with them, so update `registry.json` when a tool's parameters change.
+- `llm_tool_registry` holds coc's user-toggleable LLM tool table (`registry.json`: names, settings labels and descriptions, default on/off, `scriptable`, `readOnly`, in display order), its feature groups and the off and approval list rules. Tables cross as JSON text and keep the old key order. The settings page's parameter summaries come from the live schemas in `llm_tools` (below).
 - `rust/core/tests/fixtures/llm_tool_registry/golden.json` pins the TypeScript it replaced (`tests/llm_tool_registry.rs`, `test/llm-tool-registry-boundary.test.ts`).
 
 ### LLM tools
@@ -149,6 +150,15 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `rust/core/tests/fixtures/repo_groups/golden.json` pins the TypeScript it replaced, files on disk included (`tests/repo_groups.rs`, `test/repo-groups-boundary.test.ts`; both take their ops from it). Known differences: times are read as ISO 8601 only, and text cut inside a surrogate pair ends in U+FFFD.
 - The project files beside it go through the same `repoGroupRun` call: `context.rs` (`src/project-context.ts`: folders and repos as one list, repos by URL, pins, clone plans), `project_access.rs` (`src/project-access.ts`: what the "add to project" card shows), `chat_context.rs` (`src/project-chat-context.ts`: the `<repo_group_context>` section and folder grants of project, member-repo and sandbox chats) and `remote_refs.rs` (`src/remote-repo-refs.ts`: `#repo@server` mentions). `extensions.rs` (`src/project-extensions.ts`) packs and keeps a sandbox's project skills and MCP servers; those two run on the blocking pool (`projectExtensionsRun`). coc keeps the `git clone` runs (`ProjectRepoClones`), sandbox record lookup and the decision to repeat the section.
 - `context-golden.json` pins their TypeScript in the same format (`generate-context-golden.cjs`). Known difference: `vs-ssh.visualstudio.com` URLs name their Azure DevOps repo; the TypeScript refused them by mistake.
+
+### Project activity
+
+- `project_activity` holds what a project shows across its repos. Stateless decisions are ops of one `projectActivityRun(opJson)` call (`src/project-activity.ts`, `src/workspace-mcp.ts`): usage sums, group search quotas and ranking, notification texts and switches, which resolved threads to archive, the repo pickers' lists, and the MCP server merge.
+- `feed.rs` (`src/project-chat-feed.ts`) is the aggregated chat list, one `NativeProjectChatFeed` per request. The caller adds each source (queue records, the store's `processHeadsJson` text, search hits) and gets back references to its own records. Pass the heads text through unparsed: a project can have thousands of chats.
+- `chats.rs` (`ProjectChatsStore`) runs the SQL: moving idle chats between a repo and the project that owns it, message search, chat folders and pull request counts. A caller that caches `documents` rows must drop them after `reconcile`.
+- `notifications.rs` (`ProjectChatWatcher`) remembers up to 5,000 chats and tells what changed. The first sight of a chat only sets the baseline.
+- MCP configs hold secrets. They only pass through; never log an op or a fingerprint.
+- `rust/core/tests/fixtures/project_activity/golden.json` pins the TypeScript it replaced (`tests/project_activity.rs`, `test/project-activity-boundary.test.ts`). coc keeps the store, queue and network reads, subscriptions and row building in `server/workspaces/`.
 
 ### Workspace folders
 

@@ -131,12 +131,25 @@ pub fn ensure_directory(dir: &str) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| node_error(&e, "mkdir", Some(dir), None))
 }
 
+/// Windows removes a folder's symlink or junction as a folder, not as a file.
+#[cfg(windows)]
+fn is_directory_link(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::FileTypeExt;
+    meta.file_type().is_symlink_dir()
+}
+
+#[cfg(not(windows))]
+fn is_directory_link(_: &fs::Metadata) -> bool {
+    false
+}
+
 /// `fs.rmSync(path, { recursive: true, force: true })`.
 pub fn remove_all(path: &str) -> Result<(), String> {
     let result = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
         Err(e) => Err(e),
         Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(meta) if is_directory_link(&meta) => fs::remove_dir(path),
         Ok(_) => fs::remove_file(path),
     };
     result.map_err(|e| node_error(&e, "rm", Some(path), None))

@@ -14,6 +14,9 @@
 //! - [`control`]: which bridge controls a conversation.
 //! - [`whatsapp_state`], [`teams_state`]: the selections, bindings and request
 //!   receipts each bridge saves.
+//! - [`teams_receipts`], [`teams_delivery`]: the requests the Teams answer relay
+//!   took on, the chat each thread continues, and sending the answers.
+//! - [`teams_chats`]: the Messages view's settings, and its ids in the local store.
 //! - [`attempts`]: the Teams connection history.
 //! - [`job_ledger`]: which completion notices are owed, sent or done.
 //! - [`echo`]: telling CoC's own messages from requests.
@@ -39,6 +42,9 @@ pub mod questions;
 pub mod relay;
 pub mod status;
 pub mod teams;
+pub mod teams_chats;
+pub mod teams_delivery;
+pub mod teams_receipts;
 pub mod teams_state;
 pub mod topics;
 pub mod whatsapp;

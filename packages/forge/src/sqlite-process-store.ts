@@ -331,9 +331,13 @@ export class SqliteProcessStore implements ProcessStore {
         if (process) this.onProcessChange({ type: 'process-updated', process });
     }
 
-    async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
+    processHeadsJson(filter: { workspaceId: string; status?: AIProcessStatus[] }): string {
         const statuses = filter.status ?? [];
-        const { heads } = this.db.prepare(processHeadsSql(statuses.length)).get<{ heads: string }>(filter.workspaceId, ...statuses)!;
+        return this.db.prepare(processHeadsSql(statuses.length)).get<{ heads: string }>(filter.workspaceId, ...statuses)!.heads;
+    }
+
+    async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
+        const heads = this.processHeadsJson(filter);
         type HeadRow = [string, string, AIProcessStatus, number | null, string | null, string, string | null, string | null, number, number];
         return (JSON.parse(heads) as HeadRow[]).map(([id, type, status, archived, pinnedAt, startTime, endTime, lastEventAt, dream, marks]) => ({
             id,

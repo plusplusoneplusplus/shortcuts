@@ -47,9 +47,17 @@ fn safe_relative(path: &str) -> bool {
     !path.contains('\\') && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
-/// Adds a skill folder's files to `files`, while they fit in the limits.
+/// Adds a skill folder's files to `files`, while they fit in the limits. The
+/// skill's own `SKILL.md` goes first: without it the skill can't be sent, and
+/// Windows lists it after files such as `assets`. The rest go by name, so every
+/// platform sends the same files.
 fn pack(dir: &str, rel: &str, total: &mut u64, files: &mut Vec<Js>) -> Result<(), OpError> {
-    for child in node_fs::read_dir(dir).unwrap_or_default() {
+    let mut children = node_fs::read_dir(dir).unwrap_or_default();
+    children.sort_by(|a, b| {
+        let later = |name: &str| !(rel.is_empty() && name == "SKILL.md");
+        (later(&a.name), &a.name).cmp(&(later(&b.name), &b.name))
+    });
+    for child in children {
         let path = join(&[dir, &child.name]);
         let rel = if rel.is_empty() { child.name } else { format!("{rel}/{}", child.name) };
         if child.is_dir {
@@ -219,7 +227,7 @@ mod tests {
         let skill = dir.path().join("skills").join("big");
         fs::create_dir_all(&skill).unwrap();
         fs::write(skill.join("SKILL.md"), "x").unwrap();
-        for (name, size) in [("a", 0), ("b", 0), ("c", 0), ("d", 0), ("over", 1), ("z", 2)] {
+        for (name, size) in [("A", 0), ("b", 0), ("c", 0), ("d", 0), ("over", 1), ("z", 2)] {
             let bytes = if size == 2 { 8 } else { SKILL_FILE_MAX_BYTES as usize + size };
             fs::write(skill.join(name), vec![0; bytes]).unwrap();
         }
@@ -229,13 +237,13 @@ mod tests {
         let mut names: Vec<_> = files.iter().map(|f| f.prop("path").js_string()).collect();
         names.sort();
         // Three full files and the small ones fit in 4 MiB; `d` and `over` do not.
-        assert_eq!(names, ["SKILL.md", "a", "b", "c", "z"]);
+        assert_eq!(names, ["A", "SKILL.md", "b", "c", "z"]);
 
         let data_dir = dir.path().to_string_lossy().into_owned();
         save(&data_dir, "sandbox-x", &packed).unwrap();
         let kept = read_saved(&data_dir, "sandbox-x").prop("skillsDir").js_string();
         let kept = std::path::Path::new(&kept).join("big");
-        assert_eq!(fs::metadata(kept.join("a")).unwrap().len(), SKILL_FILE_MAX_BYTES);
+        assert_eq!(fs::metadata(kept.join("A")).unwrap().len(), SKILL_FILE_MAX_BYTES);
         assert!(!kept.join("d").exists());
     }
 }
