@@ -5,7 +5,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const { app, BrowserWindow, Menu, nativeImage } = require('electron');
-const { WkWebViewBrowserHost } = require('../../dist/wkwebview-browser-host.js');
+const { NativeBrowserHost } = require('../../dist/native-browser-host.js');
 
 const userData = process.env.COC_BROWSER_E2E_USER_DATA;
 app.setPath('userData', userData);
@@ -80,7 +80,7 @@ function difference(bitmap, crop, origin, reference, referenceWidth, referenceHe
     Menu.setApplicationMenu(null);
     const window = new BrowserWindow({ width: 700, height: 500, show: true });
     await window.loadURL('data:text/html,<body style="margin:0;background:%23888">');
-    const host = new WkWebViewBrowserHost(path.join(userData, 'coc', 'browser', 'wkwebview'));
+    const host = new NativeBrowserHost('wkwebview', path.join(userData, 'coc', 'browser', 'wkwebview'));
     const availability = await host.availability();
     if (!availability.available) throw new Error('WKWebView unavailable: ' + JSON.stringify(availability));
     const sink = { state() {}, newTab() {}, download() {}, closeRequested() {}, openMenuRequested() {} };

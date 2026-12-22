@@ -6,9 +6,7 @@ const path = require('node:path');
 const { BrowserHostManager } = require('../../dist/browser-host-manager');
 // The same flow runs on WebView2 (Windows) and WKWebView (macOS).
 const engine = process.env.COC_APPROVAL_ENGINE || 'webview2';
-const BrowserHost = engine === 'wkwebview'
-    ? require('../../dist/wkwebview-browser-host').WkWebViewBrowserHost
-    : require('../../dist/webview2-browser-host').WebView2BrowserHost;
+const { NativeBrowserHost } = require('../../dist/native-browser-host');
 
 app.setPath('userData', process.env.COC_APPROVAL_TEST_DATA);
 app.whenReady().then(async () => {
@@ -37,7 +35,7 @@ app.whenReady().then(async () => {
         }
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const host = new BrowserHost(path.join(process.env.COC_APPROVAL_TEST_DATA, 'profile'));
+    const host = new NativeBrowserHost(engine, path.join(process.env.COC_APPROVAL_TEST_DATA, 'profile'));
     let manager;
     let checks = 0;
     let pendingDecisions = 0;

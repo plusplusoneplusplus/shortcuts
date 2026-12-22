@@ -5,10 +5,10 @@ import type {
 } from '@plusplusoneplusplus/coc/browser-control';
 
 /** Sends one per-view helper op; replies carry the op's `result`. */
-export type WkWebViewControlRequest = (op: string, payload: Record<string, unknown>) => Promise<unknown>;
+export type NativeControlRequest = (op: string, payload: Record<string, unknown>) => Promise<unknown>;
 
 /** The top-level frame id; child frame ids come from the helper's frame tracker. */
-export const WKWEBVIEW_MAIN_FRAME = 'main';
+export const NATIVE_MAIN_FRAME = 'main';
 /** Helper-only world for layout metrics, so page scripts cannot spoof the viewport. */
 const CONTROL_WORLD = 'coc-control';
 /** The helper's frame-tracking world: its per-document token and frame owner elements live there. */
@@ -33,23 +33,23 @@ interface Document { token: string; url: string; origin: string; main: number }
 interface ChildFrame { id: string; parentId: string; owner: number; token: string; url: string; origin: string; name: string }
 
 /** A `frame-navigated` event or `frames` entry from the helper. */
-export interface WkWebViewFrameMessage { frameId?: unknown; parentFrameId?: unknown; owner?: unknown; token?: unknown; url?: unknown; origin?: unknown; name?: unknown }
+export interface NativeFrameMessage { frameId?: unknown; parentFrameId?: unknown; owner?: unknown; token?: unknown; url?: unknown; origin?: unknown; name?: unknown }
 
 function opaque(origin: string): string {
     return origin === 'null' ? 'opaque' : origin;
 }
 
 function frameInfo(document: Document): BrowserControlFrameInfo {
-    return { id: WKWEBVIEW_MAIN_FRAME, loaderId: document.token, url: document.url, origin: opaque(document.origin) };
+    return { id: NATIVE_MAIN_FRAME, loaderId: document.token, url: document.url, origin: opaque(document.origin) };
 }
 
 function childInfo(frame: ChildFrame): BrowserControlFrameInfo {
     return { id: frame.id, parentId: frame.parentId, loaderId: frame.token, url: frame.url, origin: opaque(frame.origin), name: frame.name };
 }
 
-function childFrame(message: WkWebViewFrameMessage): ChildFrame | undefined {
+function childFrame(message: NativeFrameMessage): ChildFrame | undefined {
     const { frameId, parentFrameId, owner, token, url, origin, name } = message;
-    if (typeof frameId !== 'string' || frameId === WKWEBVIEW_MAIN_FRAME || frameId.length > 512 || typeof parentFrameId !== 'string'
+    if (typeof frameId !== 'string' || frameId === NATIVE_MAIN_FRAME || frameId.length > 512 || typeof parentFrameId !== 'string'
         || typeof owner !== 'number' || !Number.isSafeInteger(owner) || owner <= 0 || typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)
         || typeof url !== 'string' || typeof origin !== 'string') return undefined;
     return { id: frameId, parentId: parentFrameId, owner, token, url: url.slice(0, 8192), origin: origin.slice(0, 256), name: typeof name === 'string' ? name.slice(0, 1024) : '' };
@@ -59,14 +59,14 @@ function unavailable(): Error {
     return new Error('Isolated world is unavailable.');
 }
 
-type HeldFrameEvent = [event: 'frame-navigated' | 'frame-detached', message: WkWebViewFrameMessage];
+type HeldFrameEvent = [event: 'frame-navigated' | 'frame-detached', message: NativeFrameMessage];
 
 /**
- * `BrowserControl` for a WKWebView view, over the helper's `input`, content-world `evaluate`
+ * `BrowserControl` for a native view, over the helper's `input`, content-world `evaluate`
  * and `screenshot` ops. Context ids are main-owned handles for (world, document) pairs; a call on
  * a context whose document is gone fails like a destroyed CDP context.
  */
-export class WkWebViewBrowserControl implements BrowserControl {
+export class NativeBrowserControl implements BrowserControl {
     private readonly listeners = new Set<BrowserControlEventListener>();
     private readonly contexts = new Map<number, Context>();
     private readonly children = new Map<string, ChildFrame>();
@@ -81,17 +81,17 @@ export class WkWebViewBrowserControl implements BrowserControl {
     private heldFrameEvents?: HeldFrameEvent[];
     private closed?: 'detached' | 'crashed';
 
-    constructor(private readonly request: WkWebViewControlRequest) {}
+    constructor(private readonly request: NativeControlRequest) {}
 
     private emit(event: BrowserControlEvent): void {
         for (const listener of [...this.listeners]) listener(event);
     }
 
     /** `then` post-processes the expression's value; `guard` runs first in the same call. Both are helper-side, so no page `eval` is involved. */
-    private async evaluateIn(world: string, expression: string, frame = WKWEBVIEW_MAIN_FRAME, extra: { then?: string; guard?: string } = {}): Promise<BrowserControlEvaluation> {
+    private async evaluateIn(world: string, expression: string, frame = NATIVE_MAIN_FRAME, extra: { then?: string; guard?: string } = {}): Promise<BrowserControlEvaluation> {
         if (this.closed) throw new BrowserHostError('not-found', 'Browser tab is closed.');
         try {
-            const result = await this.request('evaluate', { expression, world, ...(frame === WKWEBVIEW_MAIN_FRAME ? {} : { frame }), ...defined(extra) }) as { value?: unknown } | undefined;
+            const result = await this.request('evaluate', { expression, world, ...(frame === NATIVE_MAIN_FRAME ? {} : { frame }), ...defined(extra) }) as { value?: unknown } | undefined;
             return { value: result?.value ?? null };
         } catch (error) {
             // The frame's owner element is gone, and with it every context in the frame.
@@ -116,15 +116,15 @@ export class WkWebViewBrowserControl implements BrowserControl {
             if (previous?.token === value.token) {
                 if (previous.url !== value.url) {
                     previous.url = value.url;
-                    if (this.frameEvents) this.emit({ type: 'frame-same-document', frameId: WKWEBVIEW_MAIN_FRAME });
+                    if (this.frameEvents) this.emit({ type: 'frame-same-document', frameId: NATIVE_MAIN_FRAME });
                 }
                 return previous;
             }
             const document: Document = { token: value.token, url: value.url, origin: value.origin, main: ++this.sequence };
             this.document = document;
             // Child frames retire through the helper's own frame-detached events.
-            this.retireContexts(WKWEBVIEW_MAIN_FRAME, !!previous);
-            this.contexts.set(document.main, { id: document.main, world: PAGE, token: document.token, frame: WKWEBVIEW_MAIN_FRAME });
+            this.retireContexts(NATIVE_MAIN_FRAME, !!previous);
+            this.contexts.set(document.main, { id: document.main, world: PAGE, token: document.token, frame: NATIVE_MAIN_FRAME });
             if (this.frameEvents && previous) this.emit({ type: 'frame-navigated', frame: frameInfo(document) });
             if (this.contextEvents) this.created(document);
             return document;
@@ -134,7 +134,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
     }
 
     private created(document: Document): void {
-        this.emit({ type: 'context-created', context: document.main, frameId: WKWEBVIEW_MAIN_FRAME, origin: document.origin, isDefault: true });
+        this.emit({ type: 'context-created', context: document.main, frameId: NATIVE_MAIN_FRAME, origin: document.origin, isDefault: true });
     }
 
     private retireContexts(frameId: string, report = true): void {
@@ -146,7 +146,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
     }
 
     /** Called by the host for the helper's `frame-navigated` and `frame-detached` events of this view. */
-    frameEvent(event: 'frame-navigated' | 'frame-detached', message: WkWebViewFrameMessage): void {
+    frameEvent(event: 'frame-navigated' | 'frame-detached', message: NativeFrameMessage): void {
         if (this.closed) return;
         if (this.heldFrameEvents) {
             this.heldFrameEvents.push([event, message]);
@@ -156,7 +156,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
             if (typeof message.frameId === 'string') this.detach(message.frameId);
             return;
         }
-        if (message.frameId === WKWEBVIEW_MAIN_FRAME) {
+        if (message.frameId === NATIVE_MAIN_FRAME) {
             if (typeof message.token !== 'string' || message.token === this.mainFrameToken) return;
             const previous = this.mainFrameToken;
             this.mainFrameToken = message.token;
@@ -232,8 +232,8 @@ export class WkWebViewBrowserControl implements BrowserControl {
         const reply = await this.request('frames', {}) as { frames?: unknown } | undefined;
         if (!Array.isArray(reply?.frames)) throw new Error('Browser frame tree unavailable');
         const current = new Set<string>();
-        for (const message of reply.frames.slice(0, MAX_FRAMES + 1) as WkWebViewFrameMessage[]) {
-            if (message?.frameId === WKWEBVIEW_MAIN_FRAME) {
+        for (const message of reply.frames.slice(0, MAX_FRAMES + 1) as NativeFrameMessage[]) {
+            if (message?.frameId === NATIVE_MAIN_FRAME) {
                 if (typeof message.token === 'string') this.mainFrameToken = message.token;
                 continue;
             }
@@ -250,7 +250,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
         if (this.closed) return;
         if (state.errorCode === 'runtime-crashed') { this.close('crashed'); return; }
         if (this.frameEvents && state.loading !== this.loading) {
-            this.emit({ type: state.loading ? 'frame-loading' : 'frame-stopped-loading', frameId: WKWEBVIEW_MAIN_FRAME });
+            this.emit({ type: state.loading ? 'frame-loading' : 'frame-stopped-loading', frameId: NATIVE_MAIN_FRAME });
         }
         this.loading = state.loading;
         if (this.frameEvents || this.contextEvents) void this.sync().catch(() => undefined);
@@ -286,7 +286,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
         if (options.target !== undefined) throw new Error('No target with given id found');
         // The page world's CSP may refuse `eval`, so user source and the context check go to the helper apart.
         const [script, then] = options.source === undefined ? [expression, undefined] : [options.source, expression];
-        if (options.context === undefined) return this.evaluateIn(PAGE, script, WKWEBVIEW_MAIN_FRAME, { then });
+        if (options.context === undefined) return this.evaluateIn(PAGE, script, NATIVE_MAIN_FRAME, { then });
         const context = this.contexts.get(options.context);
         if (!context) throw new Error('Cannot find context with specified id');
         // Checked in the same call, so a navigation between check and run cannot redirect it.
@@ -295,7 +295,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
     }
 
     private child(frameId: string): ChildFrame | undefined {
-        if (frameId === WKWEBVIEW_MAIN_FRAME) return undefined;
+        if (frameId === NATIVE_MAIN_FRAME) return undefined;
         const frame = this.children.get(frameId);
         if (!frame) throw new Error('No frame for given id found');
         return frame;
@@ -311,7 +311,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
             if (!context) throw new Error('Cannot find context with specified id');
             if (context.frame !== frame.parentId) return undefined;
         }
-        const parentToken = frame.parentId === WKWEBVIEW_MAIN_FRAME ? this.mainFrameToken : this.children.get(frame.parentId)?.token;
+        const parentToken = frame.parentId === NATIVE_MAIN_FRAME ? this.mainFrameToken : this.children.get(frame.parentId)?.token;
         if (!parentToken) throw new Error('Cannot find context with specified id');
         // Owner elements are per-world wrappers, so the call runs in the frame world of the parent's known document.
         const reply = await this.evaluateIn(FRAME_WORLD, `(() => { const frame = globalThis[Symbol.for('skiff.frame')];
@@ -331,18 +331,18 @@ return owner ? { owned: true, value: (${functionDeclaration}).apply(owner, ${JSO
         const reply = await this.evaluateIn(worldName, TOKEN);
         if (reply.exception !== undefined || typeof reply.value !== 'string' || this.document !== document) throw unavailable();
         const id = ++this.sequence;
-        this.contexts.set(id, { id, world: worldName, token: reply.value, frame: WKWEBVIEW_MAIN_FRAME });
+        this.contexts.set(id, { id, world: worldName, token: reply.value, frame: NATIVE_MAIN_FRAME });
         // The page world token proves the isolated world token belongs to the same document.
         if ((await this.sync()) !== document) throw unavailable();
         return id;
     }
 
     async addDocumentStartScript(): Promise<string> {
-        throw new Error('unsupported-runtime: WKWebView document-start scripts are not available yet');
+        throw new Error('unsupported-runtime: document-start scripts are not available yet');
     }
 
     async removeDocumentStartScript(): Promise<void> {
-        throw new Error('unsupported-runtime: WKWebView document-start scripts are not available yet');
+        throw new Error('unsupported-runtime: document-start scripts are not available yet');
     }
 
     async frameTree(target?: string): Promise<BrowserControlFrameTree> {
@@ -350,13 +350,14 @@ return owner ? { owned: true, value: (${functionDeclaration}).apply(owner, ${JSO
         const document = await this.sync();
         // Read in a helper-only world: page scripts can redefine `document.contentType` in theirs.
         const type = await this.evaluateIn(CONTROL_WORLD, 'document.contentType');
-        await this.snapshot();
+        // Nobody follows the frames, so the page itself is all that is asked for.
+        if (this.frameEvents || this.contextEvents) await this.snapshot();
         if ((await this.sync()) !== document) throw new Error('Browser frame tree unavailable');
         const children = (parentId: string, depth: number): BrowserControlFrameTree[] => depth > 8 ? [] : [...this.children.values()]
             .filter(frame => frame.parentId === parentId)
             .map(frame => ({ frame: childInfo(frame), children: children(frame.id, depth + 1) }));
         const mimeType = type.exception === undefined && typeof type.value === 'string' ? type.value : undefined;
-        return { frame: { ...frameInfo(document), ...(mimeType ? { mimeType } : {}) }, children: children(WKWEBVIEW_MAIN_FRAME, 1) };
+        return { frame: { ...frameInfo(document), ...(mimeType ? { mimeType } : {}) }, children: children(NATIVE_MAIN_FRAME, 1) };
     }
 
     async enableFrameEvents(target?: string): Promise<void> {
@@ -364,7 +365,11 @@ return owner ? { owned: true, value: (${functionDeclaration}).apply(owner, ${JSO
         this.frameEvents = true;
     }
 
-    async disableFrameEvents(): Promise<void> { this.frameEvents = false; }
+    /** On Windows the helper follows frames only from `frames` until told to stop, because pages can notice it. */
+    async disableFrameEvents(): Promise<void> {
+        this.frameEvents = false;
+        if (!this.closed) await this.request('frames', { enabled: false });
+    }
 
     async enableContextEvents(target?: string): Promise<void> {
         if (target !== undefined) throw new Error('No target with given id found');
@@ -379,7 +384,7 @@ return owner ? { owned: true, value: (${functionDeclaration}).apply(owner, ${JSO
 
     async disableContextEvents(): Promise<void> { this.contextEvents = false; }
 
-    /** Child frames share the view's target on WKWebView. */
+    /** Child frames share the view's target. */
     async setChildFrameAttach(): Promise<void> {}
 
     async detachTarget(): Promise<void> {}
@@ -393,7 +398,7 @@ return view ? { clientWidth: view.width, clientHeight: view.height, pageX: view.
         return viewport;
     }
 
-    /** From the helper: the page's devicePixelRatio leaves page zoom out before macOS 26. */
+    /** From the helper: on macOS before 26 the page's devicePixelRatio leaves page zoom out. */
     async pixelRatio(): Promise<number> {
         const result = await this.request('pixel-ratio', {}) as { value?: unknown } | undefined;
         if (typeof result?.value !== 'number' || !Number.isFinite(result.value) || result.value <= 0) throw new Error('Browser pixel ratio unavailable');
@@ -410,7 +415,7 @@ return view ? { clientWidth: view.width, clientHeight: view.height, pageX: view.
         return result.data;
     }
 
-    /** The helper reports the panel as key to WebKit only; it never takes keyboard focus. */
+    /** The page believes it has the keyboard; nothing takes it from the user. */
     async setFocusEmulation(enabled: boolean): Promise<void> {
         if (this.closed) throw new BrowserHostError('not-found', 'Browser tab is closed.');
         await this.request('focus-emulation', { enabled });

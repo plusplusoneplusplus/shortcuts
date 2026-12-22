@@ -59,7 +59,7 @@ it('runs the approval fixture with valid commands when open returns before the s
             };
             if (name === 'node:http') return { createServer: (handler: typeof serve) => { serve = handler; return server; } };
             if (name === '../../dist/browser-host-manager') return { BrowserHostManager: manager };
-            if (name.includes('webview2-browser-host')) return { WebView2BrowserHost: class {} };
+            if (name === '../../dist/native-browser-host') return { NativeBrowserHost: class {} };
             if (name === 'node:events') return { once };
             if (name === 'node:path') return { join: (...parts: string[]) => parts.join('/') };
             throw new Error(`Unexpected fixture import: ${name}`);

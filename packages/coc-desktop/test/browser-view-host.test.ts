@@ -47,12 +47,12 @@ vi.mock('../src/electron-browser-host', () => ({ ElectronBrowserHost: class {
         return withCdpControl(view);
     }
 } }));
-vi.mock('../src/webview2-browser-host', async () => {
+vi.mock('../src/native-browser-host', async () => {
     const { ElectronBrowserHost } = await import('../src/electron-browser-host');
-    return { WebView2BrowserHost: class extends ElectronBrowserHost {
-        engine = 'webview2' as any;
-        constructor(profile: string, downloads: BrowserDownloadStore, choose: typeof mocks.chooseDownload, current: typeof mocks.downloadOwnerCurrent) {
-            super(profile, downloads); mocks.chooseDownload = choose; mocks.downloadOwnerCurrent = current;
+    return { NativeBrowserHost: class extends ElectronBrowserHost {
+        engine: any;
+        constructor(engine: string, profile: string, downloads: BrowserDownloadStore, choose: typeof mocks.chooseDownload, current: typeof mocks.downloadOwnerCurrent) {
+            super(profile, downloads); this.engine = engine; mocks.chooseDownload = choose; mocks.downloadOwnerCurrent = current;
         }
     } };
 });

@@ -3,7 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserDownloadStore } from '../src/browser-downloads';
-import { WKWEBVIEW_FAVICON_LINKS, WKWEBVIEW_LOAD_SETTLE_MS, WkWebViewBrowserHost, wkWebViewCertificate, wkWebViewParentWindow } from '../src/wkwebview-browser-host';
+import { NATIVE_FAVICON_LINKS, NATIVE_LOAD_SETTLE_MS, NativeBrowserHost, nativeCertificate } from '../src/native-browser-host';
+import { WKWEBVIEW } from '../src/native-browser-engine';
+import type { BrowserWindow } from 'electron';
 import { BrowserHostError, type BrowserEventSink, type BrowserHostedView } from '../src/browser-host-contract';
 import { captureWebView2Annotation } from '../src/webview2-annotation-capture';
 
@@ -17,6 +19,7 @@ const mocks = vi.hoisted(() => {
         mediaSourceId: 'window:4242:0',
         isDestroyed: () => mocks.window.destroyed,
         isFullScreen: () => mocks.window.fullscreen,
+        setFullScreen: vi.fn(),
         isVisible: () => mocks.window.visible,
         isMinimized: () => mocks.window.minimized,
         getMediaSourceId: () => mocks.window.mediaSourceId,
@@ -56,9 +59,9 @@ vi.mock('../src/webview2-annotation-capture', () => ({
     }),
 }));
 
-vi.mock('../src/wkwebview-process', () => ({
-    WkWebViewProcess: class {
-        constructor(_binary: () => string, profile: string, onEvent: (message: Record<string, unknown>) => void, onFailure: (error: BrowserHostError) => void) {
+vi.mock('../src/native-browser-process', () => ({
+    NativeHelperProcess: class {
+        constructor(_name: string, _binary: () => string, profile: string, onEvent: (message: Record<string, unknown>) => void, onFailure: (error: BrowserHostError) => void) {
             mocks.profile = profile;
             mocks.onEvent.mockImplementation(onEvent);
             mocks.onFailure.mockImplementation(onFailure);
@@ -71,7 +74,7 @@ vi.mock('../src/wkwebview-process', () => ({
 }));
 
 const bounds = { x: 10, y: 20, width: 300, height: 200 };
-const placed = { x: 110, y: 220, width: 300, height: 200 };
+const placed = { ...bounds, contentOrigin: { x: 100, y: 200 } };
 const state = { url: 'https://tab.test/', title: 'Tab', canGoBack: false, canGoForward: false, loading: false };
 
 function makeSink(extra: Partial<BrowserEventSink> = {}): BrowserEventSink {
@@ -83,7 +86,7 @@ function makeSink(extra: Partial<BrowserEventSink> = {}): BrowserEventSink {
 }
 
 async function open(sink = makeSink(), request: { pageZoomPercent?: number } = {}) {
-    const host = new WkWebViewBrowserHost('/data/browser/wkwebview');
+    const host = new NativeBrowserHost('wkwebview', '/data/browser/wkwebview');
     const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url, ...request }, sink);
     return { host, view, sink };
 }
@@ -98,7 +101,7 @@ beforeEach(() => {
 describe('WKWebView engine availability', () => {
     it('reports macOS-only availability without spawning the helper elsewhere', async () => {
         if (process.platform === 'darwin') return;
-        const availability = await new WkWebViewBrowserHost('profile').availability();
+        const availability = await new NativeBrowserHost('wkwebview', 'profile').availability();
         expect(availability).toMatchObject({ engine: 'wkwebview', available: false, reason: 'unsupported-platform' });
     });
 
@@ -110,7 +113,7 @@ describe('WKWebView engine availability', () => {
         const previous = process.env.COC_WKWEBVIEW_PATH;
         process.env.COC_WKWEBVIEW_PATH = helper;
         try {
-            const host = new WkWebViewBrowserHost('profile');
+            const host = new NativeBrowserHost('wkwebview', 'profile');
             const [first, second] = await Promise.all([host.availability(), host.availability()]);
             expect(first).toEqual({ engine: 'wkwebview', available: false, reason: 'unsupported-platform', message: 'WebKit (WKWebView) requires macOS 14 or later. Use Electron.' });
             expect(await host.availability()).toBe(first);
@@ -123,9 +126,9 @@ describe('WKWebView engine availability', () => {
     });
 
     it('reads the AppKit window number from the macOS media source id', () => {
-        expect(wkWebViewParentWindow({ getMediaSourceId: () => 'window:4242:0' })).toBe(4242);
+        expect(WKWEBVIEW.parent({ getMediaSourceId: () => 'window:4242:0' } as BrowserWindow)).toBe('4242');
         for (const id of ['screen:1:0', 'window:0:0', 'window::0', ''])
-            expect(() => wkWebViewParentWindow({ getMediaSourceId: () => id })).toThrow(BrowserHostError);
+            expect(() => WKWEBVIEW.parent({ getMediaSourceId: () => id } as BrowserWindow)).toThrow(BrowserHostError);
     });
 });
 
@@ -134,14 +137,14 @@ describe('WKWebView overlay placement', () => {
         const { host } = await open(undefined, { pageZoomPercent: 125 });
         expect(mocks.profile).toBe('/data/browser/wkwebview');
         expect(mocks.request).toHaveBeenCalledExactlyOnceWith('open', {
-            viewId: '7:tab:1', url: state.url, parentWindow: 4242, visible: true, pageZoomPercent: 125,
+            viewId: '7:tab:1', url: state.url, parent: '4242', visible: true, pageZoomPercent: 125,
         });
         await host.dispose();
     });
 
     it('rejects a closed owner window before starting the helper', async () => {
         mocks.window.destroyed = true;
-        const host = new WkWebViewBrowserHost('profile');
+        const host = new NativeBrowserHost('wkwebview', 'profile');
         await expect(host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, makeSink()))
             .rejects.toMatchObject({ reason: 'no-window' });
         expect(mocks.request).not.toHaveBeenCalled();
@@ -149,22 +152,22 @@ describe('WKWebView overlay placement', () => {
 
     it('rolls back registration when the helper refuses to open', async () => {
         mocks.request.mockRejectedValueOnce(new BrowserHostError('profile-locked', 'locked'));
-        const host = new WkWebViewBrowserHost('profile');
+        const host = new NativeBrowserHost('wkwebview', 'profile');
         await expect(host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, makeSink()))
             .rejects.toMatchObject({ reason: 'profile-locked' });
         expect(mocks.window.listenerCount()).toBe(0);
     });
 
-    it('pushes screen bounds in owner content coordinates, unplaces on hide and fills the window in fullscreen', async () => {
+    it('places the view in the owner window, unplaces it on hide and keeps its place when the window goes full screen', async () => {
         const { host, view } = await open();
         await view.setBounds(bounds);
         expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: placed });
         await view.setBounds(null);
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1' });
+        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: null });
         await view.setBounds(bounds);
         mocks.window.fullscreen = true;
         mocks.window.emit('enter-full-screen');
-        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: { x: 100, y: 200, width: 640, height: 480 } });
+        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: placed });
         await host.dispose();
     });
 
@@ -187,6 +190,17 @@ describe('WKWebView overlay placement', () => {
         mocks.request.mockClear();
         mocks.window.emit('move');
         expect(mocks.request).not.toHaveBeenCalled();
+    });
+
+    it('gives a page the whole window while it is full screen, then puts the window back', async () => {
+        const { host, view } = await open();
+        await view.setBounds(bounds);
+        mocks.onEvent({ event: 'fullscreen', viewId: '7:tab:1', fullscreen: true });
+        expect(mocks.window.setFullScreen).toHaveBeenLastCalledWith(true);
+        expect(mocks.request).toHaveBeenLastCalledWith('bounds', { viewId: '7:tab:1', bounds: { x: 0, y: 0, width: 640, height: 480, contentOrigin: { x: 100, y: 200 } } });
+        await view.close();
+        expect(mocks.window.setFullScreen).toHaveBeenLastCalledWith(false);
+        await host.dispose();
     });
 
     it('hides the panel while the owner is minimized or hidden and shows it again on restore', async () => {
@@ -274,7 +288,7 @@ describe('WKWebView navigation and page state', () => {
             mocks.partitions.length = 0;
             mocks.fetch.mockReset().mockImplementation(async () => new Response(png));
             mocks.request.mockImplementation(async (op: string, payload: { expression?: string }) =>
-                op === 'evaluate' && payload.expression === WKWEBVIEW_FAVICON_LINKS ? { value: links } : undefined);
+                op === 'evaluate' && payload.expression === NATIVE_FAVICON_LINKS ? { value: links } : undefined);
         });
 
         it('loads the page icon in the control world when a load finishes and keeps it until the next document', async () => {
@@ -282,9 +296,9 @@ describe('WKWebView navigation and page state', () => {
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { ...state, loading: true } });
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state });
             await vi.waitFor(() => expect(view.snapshot().favicon).toBe(icon));
-            expect(mocks.request).toHaveBeenCalledWith('evaluate', { viewId: '7:tab:1', expression: WKWEBVIEW_FAVICON_LINKS, world: 'coc-control' });
+            expect(mocks.request).toHaveBeenCalledWith('evaluate', { viewId: '7:tab:1', expression: NATIVE_FAVICON_LINKS, world: 'coc-control' });
             expect(mocks.fetch).toHaveBeenCalledExactlyOnceWith(links[0], expect.objectContaining({ redirect: 'follow' }));
-            expect(mocks.partitions).toEqual(['coc-wkwebview-favicons']);
+            expect(mocks.partitions).toEqual(['coc-native-browser-favicons']);
             expect(sink.state).toHaveBeenLastCalledWith(expect.objectContaining({ favicon: icon }));
             // Later state keeps the icon; an error page hides it; a new main document drops it.
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state: { ...state, title: 'Renamed' } });
@@ -330,7 +344,7 @@ describe('WKWebView navigation and page state', () => {
             mocks.onEvent({ event: 'state', viewId: '7:tab:1', state });
             await new Promise(resolve => setTimeout(resolve, 10));
             expect(mocks.request.mock.calls.filter(([op]) => op === 'evaluate')).toEqual([
-                ['evaluate', { viewId: '7:tab:1', expression: WKWEBVIEW_FAVICON_LINKS, world: 'coc-control' }],
+                ['evaluate', { viewId: '7:tab:1', expression: NATIVE_FAVICON_LINKS, world: 'coc-control' }],
             ]);
             expect(mocks.fetch).not.toHaveBeenCalled();
             expect(view.snapshot()).toEqual({ viewId: 'tab', engine: 'wkwebview', ...state });
@@ -349,7 +363,7 @@ describe('WKWebView navigation and page state', () => {
         await view.nav('reload');
         expect(mocks.request.mock.calls).toEqual([
             ['close', { viewId: '7:tab:1' }],
-            ['open', { viewId: '7:tab:1', url: state.url, parentWindow: 4242, visible: true, pageZoomPercent: 75, bounds: placed, tabShortcuts: true }],
+            ['open', { viewId: '7:tab:1', url: state.url, parent: '4242', visible: true, pageZoomPercent: 75, bounds: placed, tabShortcuts: true }],
             ['background', { viewId: '7:tab:1', enabled: true }],
         ]);
         expect(view.snapshot()).toMatchObject({ loading: true, errorCode: undefined, error: undefined });
@@ -654,7 +668,7 @@ describe('WKWebView agent navigation approval gate', () => {
         const popups = new Map<string, BrowserHostedView>();
         const gateSink = makeSink({ navigationGate: vi.fn(navigationGate ?? (() => true)),
             controlPopoutOpened: vi.fn((id, popup) => popups.set(id, popup)), controlPopoutClosed: vi.fn(id => popups.delete(id)) });
-        const host = new WkWebViewBrowserHost('/data/browser/wkwebview');
+        const host = new NativeBrowserHost('wkwebview', '/data/browser/wkwebview');
         const root = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url, navigationGate: true }, gateSink);
         return { host, root, sink: gateSink, popups };
     }
@@ -720,19 +734,19 @@ describe('WKWebView agent navigation approval gate', () => {
             const waiting = h.root.waitForControlReady!(controller.signal).then(() => { ready = true; });
             // WebKit reports the load finished, then starts the page's scripted form submit.
             pageState(false, 'https://tab.test/login');
-            await new Promise(resolve => setTimeout(resolve, WKWEBVIEW_LOAD_SETTLE_MS / 3));
+            await new Promise(resolve => setTimeout(resolve, NATIVE_LOAD_SETTLE_MS / 3));
             expect(ready).toBe(false);
             pageState(true, 'https://tab.test/login');
-            await new Promise(resolve => setTimeout(resolve, WKWEBVIEW_LOAD_SETTLE_MS * 1.5));
+            await new Promise(resolve => setTimeout(resolve, NATIVE_LOAD_SETTLE_MS * 1.5));
             expect(ready).toBe(false);
             const stopped = performance.now();
             pageState(false, 'https://tab.test/home');
             await waiting;
-            expect(performance.now() - stopped).toBeGreaterThanOrEqual(WKWEBVIEW_LOAD_SETTLE_MS - 5);
+            expect(performance.now() - stopped).toBeGreaterThanOrEqual(NATIVE_LOAD_SETTLE_MS - 5);
             // A page that settled long ago is ready at once.
             const start = performance.now();
             await h.root.waitForControlReady!(controller.signal);
-            expect(performance.now() - start).toBeLessThan(WKWEBVIEW_LOAD_SETTLE_MS);
+            expect(performance.now() - start).toBeLessThan(NATIVE_LOAD_SETTLE_MS);
         } finally {
             controller.abort();
             await h.host.dispose();
@@ -872,16 +886,16 @@ describe('WKWebView profile data', () => {
 
     it('accepts only well-formed helper certificates', () => {
         const certificate = { subject: 'a', issuer: 'b', validStart: 1, validExpiry: 2 };
-        expect(wkWebViewCertificate(certificate)).toEqual(certificate);
-        expect(wkWebViewCertificate({ ...certificate, extra: 'dropped' })).toEqual(certificate);
-        expect(wkWebViewCertificate({ ...certificate, subject: 7 })).toBeUndefined();
-        expect(wkWebViewCertificate({ ...certificate, validStart: Number.NaN })).toBeUndefined();
-        expect(wkWebViewCertificate(null)).toBeUndefined();
-        expect(wkWebViewCertificate('cert')).toBeUndefined();
+        expect(nativeCertificate(certificate)).toEqual(certificate);
+        expect(nativeCertificate({ ...certificate, extra: 'dropped' })).toEqual(certificate);
+        expect(nativeCertificate({ ...certificate, subject: 7 })).toBeUndefined();
+        expect(nativeCertificate({ ...certificate, validStart: Number.NaN })).toBeUndefined();
+        expect(nativeCertificate(null)).toBeUndefined();
+        expect(nativeCertificate('cert')).toBeUndefined();
     });
 
     it('clears the profile store through the helper on macOS only', async () => {
-        const host = new WkWebViewBrowserHost('/data/browser/wkwebview');
+        const host = new NativeBrowserHost('wkwebview', '/data/browser/wkwebview');
         await onPlatform('darwin', () => host.clearData());
         expect(mocks.request).toHaveBeenCalledExactlyOnceWith('clear');
         mocks.request.mockClear();
@@ -896,7 +910,7 @@ describe('WKWebView managed native downloads', () => {
     async function managed(choose: (ownerId: number, filename: string) => Promise<string | undefined>) {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-download-host-'));
         const store = new BrowserDownloadStore(dir);
-        const host = new WkWebViewBrowserHost('/data/browser/wkwebview', store, choose, ownerId => ownerId === 7);
+        const host = new NativeBrowserHost('wkwebview', '/data/browser/wkwebview', store, choose, ownerId => ownerId === 7);
         const approval = { current: vi.fn(() => true), dispose: vi.fn() };
         const sink = makeSink({ downloadApproval: vi.fn(() => approval) });
         const view = await host.create({ ownerId: 7, viewId: 'tab', sessionKey: 'workspace', url: state.url }, sink);
