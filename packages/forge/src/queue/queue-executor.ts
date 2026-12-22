@@ -1,10 +1,9 @@
 /**
  * Executes tasks from the queue with configurable concurrency.
- * Uses ConcurrencyLimiter for execution control.
  */
 
 import { EventEmitter } from 'events';
-import { ConcurrencyLimiter, CancellationError } from '../runtime/concurrency-limiter';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { TaskQueueManager } from './task-queue-manager';
 import {
     QueuedTask,
@@ -15,6 +14,33 @@ import {
     DEFAULT_EXECUTOR_OPTIONS,
     DEFAULT_TASK_CONFIG,
 } from './types';
+
+/**
+ * Execution slots for one task class. The dispatch loop reserves a slot
+ * before marking a task started and the task releases it when it ends; a
+ * replaced instance (after a limit change) still takes its own releases.
+ */
+class ConcurrencyLimiter {
+    private running = 0;
+
+    constructor(private readonly maxConcurrency: number) {
+        if (maxConcurrency < 1) {
+            throw new Error('maxConcurrency must be at least 1');
+        }
+    }
+
+    tryAcquire(): boolean {
+        if (this.running < this.maxConcurrency) {
+            this.running++;
+            return true;
+        }
+        return false;
+    }
+
+    releaseSlot(): void {
+        this.running--;
+    }
+}
 
 export class QueueExecutor extends EventEmitter {
     /** The queue manager to pull tasks from */

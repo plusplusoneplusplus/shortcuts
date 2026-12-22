@@ -12,7 +12,7 @@ import {
     TaskExecutionResult,
     TaskPriority,
 } from '../../src/queue';
-import { CancellationError } from '../../src/runtime/concurrency-limiter';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 
 describe('QueueExecutor', () => {
     let queueManager: TaskQueueManager;

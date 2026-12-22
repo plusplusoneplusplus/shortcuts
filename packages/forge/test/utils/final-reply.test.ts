@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finalReplyText, latestNoteText } from '../../src/utils/final-reply';
+import { finalReplyText, latestNoteText } from '@plusplusoneplusplus/coc-native';
 import { computeReplyPreview } from '../../src/utils/message-preview';
 import type { ConversationTurn, TimelineItem, ToolCall } from '../../src/ai/process-interfaces';
 import { restoreTimelineArgs } from '../../src/tool-output-dedupe';

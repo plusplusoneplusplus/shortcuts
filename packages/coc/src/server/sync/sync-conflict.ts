@@ -9,7 +9,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { safeReadFileAsync } from '@plusplusoneplusplus/forge';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 import type { SyncGitRepository } from './sync-git';
 import type { SyncLogger } from './sync-types';
@@ -167,9 +166,8 @@ export class SyncConflictResolver {
         for (const file of conflictedFiles) {
             const filePath = path.join(this.syncRepoDir, file);
             try {
-                const readResult = await safeReadFileAsync(filePath);
-                if (!readResult.success) throw readResult.error!;
-                const outcome = await this.resolveFileConflict(file, readResult.data!);
+                const content = await fs.promises.readFile(filePath, 'utf8');
+                const outcome = await this.resolveFileConflict(file, content);
                 await fs.promises.writeFile(filePath, outcome.content, 'utf8');
                 await this.git.add(file);
                 resolved.push({ path: file, strategy: outcome.strategy });

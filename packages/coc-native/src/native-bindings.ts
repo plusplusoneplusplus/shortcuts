@@ -2789,7 +2789,8 @@ export declare function findEffectiveSkillsFolder(skillDirectories?: Array<strin
 
 export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
 
-export declare function forgeBuildPasteFileReference(filePath: string, charCount: number, questionPrefix?: string | undefined | null): string
+/** `cleanupAllStalePasteFiles`: stale paste files deleted across all workspaces. */
+export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: number | undefined | null): Promise<number>
 
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
@@ -2963,6 +2964,9 @@ export declare function forgeQueueToProcessId(taskId: string): string
 
 export declare function forgeQueueToTaskId(processId: string): string | null
 
+/** Best-effort delete of a file written by `forgeRewriteLargePrompt`. */
+export declare function forgeRemovePasteFile(filePath: string): void
+
 export declare function forgeReplyPreview(content?: string | undefined | null): string | null
 
 export declare function forgeReviewAssessment(errors: number, warnings: number): string
@@ -2978,7 +2982,11 @@ export declare function forgeReviewParseFindings(response: string): string
 /** `ReviewStats` as JSON text so key order survives the boundary. */
 export declare function forgeReviewStats(comments: Array<any>): string
 
-export declare function forgeSeparateQuestionFromPaste(text: string): SeparatedPaste
+/**
+ * `rewriteLargePrompt`: null when the prompt is under the threshold, else the
+ * rewritten prompt and the file now holding the pasted part.
+ */
+export declare function forgeRewriteLargePrompt(prompt: string, dataDir: string, workspaceId: string): Promise<RewrittenPastePrompt | null>
 
 /** `autoInstallDefaultSkills(installPath, names)` over `bundledRoot`. */
 export declare function forgeSkillsAutoInstallDefaults(bundledRoot: string, installPath: string, names: Array<string>): Promise<string>
@@ -3033,9 +3041,6 @@ export declare function forgeSkillsScan(sourceJson: string, installPath: string)
 
 /** `parseSkillVersionFromFile(path)`. Synchronous. */
 export declare function forgeSkillsVersionFromFile(skillMdPath: string): string | null
-
-/** `.json`, `.md` or `.txt`. */
-export declare function forgeSniffContentExtension(content: string): string
 
 export declare function forgeTasksApplyDeepPrefix(prompt: string): string
 
@@ -5561,6 +5566,11 @@ export interface RestartResumeState {
   fired?: boolean
 }
 
+export interface RewrittenPastePrompt {
+  rewrittenPrompt: string
+  filePath: string
+}
+
 /**
  * Where a follow-up goes: `direct`, `buffer`, `steer` or `enqueue`. Proved in
  * coc-api-core: a new turn never starts while one is live for the chat or a
@@ -5805,11 +5815,6 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
-
-export interface SeparatedPaste {
-  question?: string
-  pastedContent: string
-}
 
 /**
  * A tool result (JSON text) as `{ content: [...] }` JSON text when it holds
