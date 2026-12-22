@@ -1,7 +1,11 @@
 /**
- * Single-file process store using coc-native's SQLite driver.
- * All methods are synchronous at the SQLite level, wrapped in async
- * to satisfy the ProcessStore interface's Promise return types.
+ * Single-file process store over coc-native's process database. Row queries
+ * and the mapping between rows and AIProcess / ConversationTurn /
+ * WorkspaceInfo (metadata envelope, flags, tool calls, fork, reset, prompt
+ * history) run in Rust (`NativeProcessStore`); this class keeps the change
+ * events, flush handlers, reply-preview cache and WAL watch. Most methods are
+ * synchronous at the SQLite level, wrapped in async to satisfy the
+ * ProcessStore interface's Promise return types.
  *
  * Designed for the standalone CoC server.
  */
@@ -21,7 +25,6 @@ import {
     SearchFilter,
     ConversationSearchResult,
     PromptAutocompleteContext,
-    PromptAutocompleteHistoryItem,
     ProcessHistoryOptions,
     ConversationTurnsPage,
     ForkProcessOptions,
@@ -36,15 +39,9 @@ import {
     AIProcessStatus,
     ConversationTurn,
     TimelineItem,
-    ToolCall,
-    ToolCallPermissionRequest,
-    ToolCallPermissionResult,
-    ProcessEvent,
     ProcessCompactionState,
 } from './ai/process-types';
-import type { BotControlMetadata, PendingMessage, ActiveProviderSession } from './ai/process-interfaces';
-import type { AIBackendType } from './ai/types';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
+import type { BotControlMetadata, PendingMessage } from './ai/process-interfaces';
 import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './sqlite-schema';
 
 /** How often the store checks that the WAL is being checkpointed. */
@@ -54,26 +51,13 @@ const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { finalReplyText, latestNoteText } from './utils/final-reply';
-import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();
 
 // ============================================================================
 // Options
 // ============================================================================
-
-/**
- * One process row without the big columns (full prompt, result; turns live
- * in their own table). Same column set as coc-native's exclude-conversation
- * process reads.
- */
-const PROCESS_INFO_SQL = `SELECT id, workspace_id, type, prompt_preview, NULL AS full_prompt, status,
-    start_time, end_time, error, NULL AS result, result_file_path,
-    raw_stdout_file_path, metadata, group_metadata, NULL AS structured_result,
-    parent_process_id, sdk_session_id, active_provider_session, backend, working_directory,
-    title, custom_title, last_message_preview, token_limit, current_tokens,
-    cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at
-    FROM processes WHERE id = ?`;
 
 /** Uses the (process_id, turn_index) index: no turn rows are read. */
 const NEXT_TURN_INDEX_SQL = `SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx, COUNT(*) AS turn_count
@@ -88,41 +72,22 @@ export interface SqliteProcessStoreOptions {
 // Row types (snake_case, matching SQLite columns)
 // ============================================================================
 
+/** The process columns the chat-list reads (summaries, pinned, recent) map to index entries. */
 interface ProcessRow {
     id: string;
     workspace_id: string;
     type: string | null;
     prompt_preview: string | null;
-    full_prompt: string | null;
     status: string;
     start_time: string;
     end_time: string | null;
     error: string | null;
-    result: string | null;
-    result_file_path: string | null;
-    raw_stdout_file_path: string | null;
-    metadata: string | null;
-    group_metadata: string | null;
-    structured_result: string | null;
     parent_process_id: string | null;
-    sdk_session_id: string | null;
-    active_provider_session: string | null;
-    backend: string | null;
-    working_directory: string | null;
     title: string | null;
     custom_title: string | null;
     last_message_preview: string | null;
-    token_limit: number | null;
-    current_tokens: number | null;
-    system_tokens: number | null;
-    tool_definitions_tokens: number | null;
-    conversation_tokens: number | null;
-    cumulative_token_usage: string | null;
-    stale: number;
-    data_file_path: string | null;
     archived: number;
     pinned_at: string | null;
-    seen_at: string | null;
     last_event_at: string | null;
 }
 
@@ -135,84 +100,9 @@ export interface ToolOutputCompactionResult {
     bytesAfter: number;
 }
 
-interface TurnRow {
-    id: number;
-    process_id: string;
-    turn_index: number;
-    role: string;
-    content: string | null;
-    timestamp: string;
-    streaming: number;
-    interrupted: number;
-    interruption_reason: string | null;
-    tool_calls: string | null;
-    timeline: string | null;
-    images: string | null;
-    historical: number;
-    suggestions: string | null;
-    token_usage: string | null;
-    paste_externalized: number;
-    model: string | null;
-    mode: string | null;
-    deleted_at: string | null;
-    pinned_at: string | null;
-    archived: number;
-    sdk_event_id: string | null;
-    display_only: number;
-    compaction_summary: string | null;
-    repo_group_context: string | null;
-    chat_mode_context: string | null;
-    provider: string | null;
-    segment_id: string | null;
-    relay_request_id: string | null;
-    turn_source: string | null;
-}
-
-interface PromptAutocompleteHistoryRow {
-    text: string;
-    source: 'initial' | 'follow-up';
-    workspaceId: string;
-    processId: string;
-    timestamp: string;
-}
-
-interface WorkspaceRow {
-    id: string;
-    name: string;
-    root_path: string;
-    color: string | null;
-    remote_url: string | null;
-    description: string | null;
-    enabled_mcp_servers: string | null;
-    disabled_skills: string | null;
-    extra_skill_folders: string | null;
-    virtual: number;
-}
-
-// ============================================================================
-// Metadata envelope stored in the `metadata` TEXT column.
-// Folds legacy metadata fields + pendingMessages alongside GenericProcessMetadata.
-// ============================================================================
-
-interface MetadataEnvelope {
-    [key: string]: unknown;
-    __codeReviewMetadata?: unknown;
-    __discoveryMetadata?: unknown;
-    __codeReviewGroupMetadata?: unknown;
-    __pendingMessages?: unknown;
-    __pendingAskUser?: unknown;
-    __pendingAskUserAnswer?: unknown;
-    __decisions?: unknown;
-}
-
 // ============================================================================
 // Helpers
 // ============================================================================
-
-function jsonStringify(value: unknown): string | null {
-    if (value === undefined || value === null) return null;
-    return JSON.stringify(value);
-}
 
 function jsonParse<T>(value: string | null): T | undefined {
     if (value === null || value === undefined) return undefined;
@@ -223,124 +113,13 @@ function jsonParse<T>(value: string | null): T | undefined {
     }
 }
 
-function boolToInt(value: boolean | undefined): number {
-    return value ? 1 : 0;
-}
-
 function intToBool(value: number): boolean | undefined {
     return value ? true : undefined;
-}
-
-function dateToIso(date: Date | undefined): string | null {
-    if (!date) return null;
-    return date.toISOString();
 }
 
 function isoToDate(iso: string | null): Date | undefined {
     if (!iso) return undefined;
     return new Date(iso);
-}
-
-/** Parse an ISO date string, returning a fallback for invalid/missing values. */
-function safeDate(value: unknown, fallback?: Date): Date {
-    if (!value) return fallback ?? new Date(0);
-    const d = new Date(value as string);
-    return isNaN(d.getTime()) ? (fallback ?? new Date(0)) : d;
-}
-
-/** Parse an optional ISO date string, returning undefined for missing values. */
-function safeDateOptional(value: unknown): Date | undefined {
-    if (!value) return undefined;
-    const d = new Date(value as string);
-    return isNaN(d.getTime()) ? undefined : d;
-}
-
-/** Serialize a ToolCall's Date fields to ISO strings for JSON storage. */
-function serializeToolCall(tc: ToolCall): Record<string, unknown> {
-    return {
-        id: tc.id,
-        name: tc.name,
-        status: tc.status,
-        startTime: tc.startTime.toISOString(),
-        endTime: tc.endTime?.toISOString(),
-        args: tc.args,
-        result: tc.result,
-        error: tc.error,
-        parentToolCallId: tc.parentToolCallId,
-        progressMessage: tc.progressMessage,
-        approvalOutcome: tc.approvalOutcome,
-        permissionRequest: tc.permissionRequest ? {
-            kind: tc.permissionRequest.kind,
-            timestamp: tc.permissionRequest.timestamp.toISOString(),
-            resource: tc.permissionRequest.resource,
-            operation: tc.permissionRequest.operation,
-        } : undefined,
-        permissionResult: tc.permissionResult ? {
-            approved: tc.permissionResult.approved,
-            timestamp: tc.permissionResult.timestamp.toISOString(),
-            reason: tc.permissionResult.reason,
-        } : undefined,
-    };
-}
-
-/** Deserialize a ToolCall from JSON with ISO string dates. */
-function deserializeToolCall(raw: Record<string, unknown>): ToolCall {
-    return {
-        id: (raw.id ?? '') as string,
-        name: (raw.name ?? '') as string,
-        status: (raw.status ?? 'completed') as ToolCall['status'],
-        startTime: safeDate(raw.startTime),
-        endTime: safeDateOptional(raw.endTime),
-        args: (raw.args ?? {}) as Record<string, unknown>,
-        result: raw.result as string | undefined,
-        error: raw.error as string | undefined,
-        parentToolCallId: raw.parentToolCallId as string | undefined,
-        progressMessage: raw.progressMessage as string | undefined,
-        approvalOutcome: raw.approvalOutcome as ToolCall['approvalOutcome'],
-        permissionRequest: raw.permissionRequest ? {
-            kind: (raw.permissionRequest as Record<string, unknown>).kind as string,
-            timestamp: safeDate((raw.permissionRequest as Record<string, unknown>).timestamp),
-            resource: (raw.permissionRequest as Record<string, unknown>).resource as string | undefined,
-            operation: (raw.permissionRequest as Record<string, unknown>).operation as string | undefined,
-        } as ToolCallPermissionRequest : undefined,
-        permissionResult: raw.permissionResult ? {
-            approved: (raw.permissionResult as Record<string, unknown>).approved as boolean,
-            timestamp: safeDate((raw.permissionResult as Record<string, unknown>).timestamp),
-            reason: (raw.permissionResult as Record<string, unknown>).reason as string | undefined,
-        } as ToolCallPermissionResult : undefined,
-    };
-}
-
-/** Serialize a TimelineItem's Date fields to ISO strings for JSON storage. */
-function serializeTimelineItem(item: TimelineItem): Record<string, unknown> {
-    return {
-        type: item.type,
-        timestamp: item.timestamp.toISOString(),
-        content: item.content,
-        steeringId: item.steeringId,
-        contentOffset: item.contentOffset,
-        timelineIndex: item.timelineIndex,
-        eventOffset: item.eventOffset,
-        compaction: item.compaction,
-        goalCheck: item.goalCheck,
-        toolCall: item.toolCall ? serializeToolCall(item.toolCall) : undefined,
-    };
-}
-
-/** Deserialize a TimelineItem from JSON with ISO string dates. */
-function deserializeTimelineItem(raw: Record<string, unknown>): TimelineItem {
-    return {
-        type: raw.type as TimelineItem['type'],
-        timestamp: safeDate(raw.timestamp),
-        content: raw.content as string | undefined,
-        steeringId: raw.steeringId as string | undefined,
-        contentOffset: raw.contentOffset as number | undefined,
-        timelineIndex: raw.timelineIndex as number | undefined,
-        eventOffset: raw.eventOffset as number | undefined,
-        ...(raw.compaction ? { compaction: raw.compaction as TimelineItem['compaction'] } : {}),
-        ...(raw.goalCheck ? { goalCheck: raw.goalCheck as TimelineItem['goalCheck'] } : {}),
-        toolCall: raw.toolCall ? deserializeToolCall(raw.toolCall as Record<string, unknown>) : undefined,
-    };
 }
 
 /** A history page size (1–200, default {@link PAGE_TURNS}) and cursor, or a `RangeError`. */
@@ -353,295 +132,6 @@ function validateProcessHistoryOptions(options: ProcessHistoryOptions = {}): { l
         throw new RangeError('History cursor must be a non-negative safe integer');
     }
     return { limit, beforeTurnIndex: options.beforeTurnIndex };
-}
-
-// ============================================================================
-// Process ↔ Row conversion
-// ============================================================================
-
-function processToRow(process: AIProcess): Record<string, unknown> {
-    // Fold legacy metadata + process-runtime state into the metadata JSON blob
-    const envelope: MetadataEnvelope = { ...(process.metadata ?? {}) };
-    if (process.codeReviewMetadata) envelope.__codeReviewMetadata = process.codeReviewMetadata;
-    if (process.discoveryMetadata) envelope.__discoveryMetadata = process.discoveryMetadata;
-    if (process.codeReviewGroupMetadata) envelope.__codeReviewGroupMetadata = process.codeReviewGroupMetadata;
-    if (process.pendingMessages && process.pendingMessages.length > 0) envelope.__pendingMessages = process.pendingMessages;
-    if (process.pendingAskUser) envelope.__pendingAskUser = process.pendingAskUser;
-    if (process.pendingAskUserAnswer) envelope.__pendingAskUserAnswer = process.pendingAskUserAnswer;
-    if (process.decisions?.length) envelope.__decisions = process.decisions;
-
-    const hasMetadataContent = process.metadata || process.codeReviewMetadata ||
-        process.discoveryMetadata || process.codeReviewGroupMetadata ||
-        (process.pendingMessages && process.pendingMessages.length > 0) ||
-        process.pendingAskUser || process.pendingAskUserAnswer || process.decisions?.length;
-
-    return {
-        id: process.id,
-        workspace_id: process.metadata?.workspaceId ?? '',
-        type: process.type ?? null,
-        prompt_preview: process.promptPreview ?? null,
-        full_prompt: process.fullPrompt ?? null,
-        status: process.status,
-        start_time: process.startTime.toISOString(),
-        end_time: dateToIso(process.endTime),
-        error: process.error ?? null,
-        result: process.result ?? null,
-        result_file_path: process.resultFilePath ?? null,
-        raw_stdout_file_path: process.rawStdoutFilePath ?? null,
-        metadata: hasMetadataContent ? JSON.stringify(envelope) : null,
-        group_metadata: jsonStringify(process.groupMetadata),
-        structured_result: process.structuredResult ?? null,
-        parent_process_id: process.parentProcessId ?? null,
-        sdk_session_id: process.sdkSessionId ?? null,
-        active_provider_session: jsonStringify(process.activeProviderSession),
-        backend: process.backend ?? null,
-        working_directory: process.workingDirectory ?? null,
-        title: process.title ?? null,
-        custom_title: process.customTitle ?? null,
-        last_message_preview: process.lastMessagePreview ?? null,
-        token_limit: process.tokenLimit ?? null,
-        current_tokens: process.currentTokens ?? null,
-        system_tokens: process.systemTokens ?? null,
-        tool_definitions_tokens: process.toolDefinitionsTokens ?? null,
-        conversation_tokens: process.conversationTokens ?? null,
-        cumulative_token_usage: jsonStringify(process.cumulativeTokenUsage),
-        stale: boolToInt(process.stale),
-        data_file_path: process.dataFilePath ?? null,
-        archived: boolToInt(process.archived),
-        pinned_at: process.pinnedAt ?? null,
-        last_event_at: dateToIso(process.lastEventAt ?? process.startTime),
-    };
-}
-
-function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
-    // Parse the metadata envelope and extract legacy/folded fields
-    const envelope = jsonParse<MetadataEnvelope>(row.metadata);
-    let metadata: AIProcess['metadata'] | undefined;
-    let codeReviewMetadata: AIProcess['codeReviewMetadata'] | undefined;
-    let discoveryMetadata: AIProcess['discoveryMetadata'] | undefined;
-    let codeReviewGroupMetadata: AIProcess['codeReviewGroupMetadata'] | undefined;
-    let pendingMessages: AIProcess['pendingMessages'] | undefined;
-    let pendingAskUser: AIProcess['pendingAskUser'] | undefined;
-    let pendingAskUserAnswer: AIProcess['pendingAskUserAnswer'] | undefined;
-    let decisions: AIProcess['decisions'] | undefined;
-
-    if (envelope) {
-        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, __decisions, ...rest } = envelope;
-        metadata = Object.keys(rest).length > 0 ? rest as AIProcess['metadata'] : undefined;
-        codeReviewMetadata = __codeReviewMetadata as AIProcess['codeReviewMetadata'];
-        discoveryMetadata = __discoveryMetadata as AIProcess['discoveryMetadata'];
-        codeReviewGroupMetadata = __codeReviewGroupMetadata as AIProcess['codeReviewGroupMetadata'];
-        pendingMessages = __pendingMessages as AIProcess['pendingMessages'];
-        pendingAskUser = __pendingAskUser as AIProcess['pendingAskUser'];
-        pendingAskUserAnswer = __pendingAskUserAnswer as AIProcess['pendingAskUserAnswer'];
-        decisions = Array.isArray(__decisions) ? __decisions as AIProcess['decisions'] : undefined;
-    }
-
-    const process: AIProcess = {
-        id: row.id,
-        type: (row.type ?? 'clarification') as AIProcess['type'],
-        promptPreview: row.prompt_preview ?? '',
-        fullPrompt: row.full_prompt ?? '',
-        status: row.status as AIProcessStatus,
-        startTime: new Date(row.start_time),
-        endTime: isoToDate(row.end_time),
-        error: row.error ?? undefined,
-        result: row.result ?? undefined,
-        resultFilePath: row.result_file_path ?? undefined,
-        rawStdoutFilePath: row.raw_stdout_file_path ?? undefined,
-        metadata,
-        groupMetadata: jsonParse(row.group_metadata),
-        codeReviewMetadata,
-        discoveryMetadata,
-        codeReviewGroupMetadata,
-        structuredResult: row.structured_result ?? undefined,
-        parentProcessId: row.parent_process_id ?? undefined,
-        sdkSessionId: row.sdk_session_id ?? undefined,
-        activeProviderSession: jsonParse<ActiveProviderSession>(row.active_provider_session),
-        backend: (row.backend ?? undefined) as AIBackendType | undefined,
-        workingDirectory: row.working_directory ?? undefined,
-        title: row.title ?? undefined,
-        customTitle: row.custom_title ?? undefined,
-        lastMessagePreview: row.last_message_preview ?? undefined,
-        tokenLimit: row.token_limit ?? undefined,
-        currentTokens: row.current_tokens ?? undefined,
-        systemTokens: row.system_tokens ?? undefined,
-        toolDefinitionsTokens: row.tool_definitions_tokens ?? undefined,
-        conversationTokens: row.conversation_tokens ?? undefined,
-        cumulativeTokenUsage: jsonParse<TokenUsage>(row.cumulative_token_usage),
-        stale: intToBool(row.stale),
-        dataFilePath: row.data_file_path ?? undefined,
-        pendingMessages,
-        pendingAskUser,
-        pendingAskUserAnswer,
-        ...(decisions?.length ? { decisions } : {}),
-        lastEventAt: isoToDate(row.last_event_at),
-        pinnedAt: row.pinned_at ?? undefined,
-        archived: intToBool(row.archived),
-    };
-
-    if (turns) {
-        process.conversationTurns = turns;
-    }
-
-    return process;
-}
-
-// ============================================================================
-// Turn ↔ Row conversion
-// ============================================================================
-
-/**
- * A turn's `tool_calls` and `timeline` columns as JSON. The native store
- * keeps each value shared between them once and restores it on read.
- */
-function turnToolColumns(turn: Pick<ConversationTurn, 'toolCalls' | 'timeline'>): { tool_calls: string | null; timeline: string } {
-    return {
-        tool_calls: turn.toolCalls ? JSON.stringify(turn.toolCalls.map(serializeToolCall)) : null,
-        timeline: JSON.stringify((turn.timeline ?? []).map(serializeTimelineItem)),
-    };
-}
-
-function turnToRow(turn: ConversationTurn, processId: string): Record<string, unknown> {
-    return {
-        process_id: processId,
-        turn_index: turn.turnIndex,
-        role: turn.role,
-        content: turn.content ?? null,
-        timestamp: turn.timestamp.toISOString(),
-        streaming: boolToInt(turn.streaming),
-        interrupted: boolToInt(turn.interrupted),
-        interruption_reason: turn.interruptionReason ?? null,
-        ...turnToolColumns(turn),
-        images: turn.images ? JSON.stringify(turn.images) : null,
-        historical: boolToInt(turn.historical),
-        suggestions: turn.suggestions ? JSON.stringify(turn.suggestions) : null,
-        token_usage: jsonStringify(turn.tokenUsage),
-        paste_externalized: boolToInt(turn.pasteExternalized),
-        model: turn.model ?? null,
-        mode: turn.mode ?? null,
-        sdk_event_id: turn.sdkEventId ?? null,
-        display_only: boolToInt(turn.displayOnly),
-        compaction_summary: turn.compactionSummary ?? null,
-        repo_group_context: turn.repoGroupContext ?? null,
-        chat_mode_context: turn.chatModeContext ?? null,
-        provider: turn.provider ?? null,
-        segment_id: turn.segmentId ?? null,
-        relay_request_id: turn.relayRequestId ?? null,
-        turn_source: jsonStringify(turn.turnSource),
-        deleted_at: dateToIso(turn.deletedAt),
-        pinned_at: dateToIso(turn.pinnedAt),
-        archived: boolToInt(turn.archived),
-    };
-}
-
-function rowToTurn(row: TurnRow): ConversationTurn {
-    const rawToolCalls = jsonParse<Record<string, unknown>[]>(row.tool_calls);
-    const rawTimeline = jsonParse<Record<string, unknown>[]>(row.timeline);
-
-    let toolCalls: ToolCall[] | undefined;
-    if (rawToolCalls && Array.isArray(rawToolCalls)) {
-        toolCalls = [];
-        for (const raw of rawToolCalls) {
-            if (!raw || typeof raw !== 'object') continue;
-            try {
-                toolCalls.push(deserializeToolCall(raw));
-            } catch (err) {
-                logger.warn('sqlite-process-store', `Skipping malformed tool call in turn ${row.turn_index}: ${err instanceof Error ? err.message : String(err)}`);
-            }
-        }
-        if (toolCalls.length === 0) toolCalls = undefined;
-    }
-
-    let timeline: TimelineItem[] = [];
-    if (rawTimeline && Array.isArray(rawTimeline)) {
-        for (const raw of rawTimeline) {
-            if (!raw || typeof raw !== 'object') continue;
-            try {
-                timeline.push(deserializeTimelineItem(raw));
-            } catch (err) {
-                logger.warn('sqlite-process-store', `Skipping malformed timeline item in turn ${row.turn_index}: ${err instanceof Error ? err.message : String(err)}`);
-            }
-        }
-    }
-
-    const steering = row.role === 'user' ? timeline.find(item => item.type === 'steering' && item.steeringId) : undefined;
-    return {
-        role: row.role as ConversationTurn['role'],
-        content: row.content ?? '',
-        timestamp: new Date(row.timestamp),
-        turnIndex: row.turn_index,
-        streaming: intToBool(row.streaming),
-        interrupted: intToBool(row.interrupted),
-        interruptionReason: row.interruption_reason ?? undefined,
-        toolCalls,
-        timeline,
-        ...(steering ? { optimisticId: steering.steeringId, steered: true } : {}),
-        images: jsonParse<string[]>(row.images),
-        historical: intToBool(row.historical),
-        suggestions: jsonParse<string[]>(row.suggestions),
-        tokenUsage: jsonParse<TokenUsage>(row.token_usage),
-        pasteExternalized: intToBool(row.paste_externalized),
-        displayOnly: intToBool(row.display_only),
-        ...(row.compaction_summary ? { compactionSummary: row.compaction_summary } : {}),
-        ...(row.repo_group_context ? { repoGroupContext: row.repo_group_context } : {}),
-        ...(row.chat_mode_context ? { chatModeContext: row.chat_mode_context } : {}),
-        ...(row.model ? { model: row.model } : {}),
-        ...(row.mode ? { mode: row.mode } : {}),
-        ...(row.provider ? { provider: row.provider as ConversationTurn['provider'] } : {}),
-        ...(row.segment_id ? { segmentId: row.segment_id } : {}),
-        ...(row.relay_request_id !== null ? { relayRequestId: row.relay_request_id } : {}),
-        ...(row.turn_source ? { turnSource: jsonParse<ConversationTurn['turnSource']>(row.turn_source) } : {}),
-        ...(row.sdk_event_id ? { sdkEventId: row.sdk_event_id } : {}),
-        deletedAt: isoToDate(row.deleted_at),
-        pinnedAt: isoToDate(row.pinned_at),
-        archived: intToBool(row.archived),
-    };
-}
-
-// ============================================================================
-// Workspace ↔ Row conversion
-// ============================================================================
-
-function workspaceToRow(ws: WorkspaceInfo): Record<string, unknown> {
-    return {
-        id: ws.id,
-        name: ws.name,
-        root_path: ws.rootPath,
-        color: ws.color ?? null,
-        remote_url: ws.remoteUrl ?? null,
-        description: ws.description ?? null,
-        enabled_mcp_servers: ws.enabledMcpServers === null ? null :
-            ws.enabledMcpServers !== undefined ? JSON.stringify(ws.enabledMcpServers) : null,
-        disabled_skills: jsonStringify(ws.disabledSkills),
-        extra_skill_folders: jsonStringify(ws.extraSkillFolders),
-        virtual: boolToInt(ws.virtual),
-    };
-}
-
-function rowToWorkspace(row: WorkspaceRow): WorkspaceInfo {
-    const ws: WorkspaceInfo = {
-        id: row.id,
-        name: row.name,
-        rootPath: row.root_path,
-        color: row.color ?? undefined,
-        remoteUrl: row.remote_url ?? undefined,
-        description: row.description ?? undefined,
-        virtual: intToBool(row.virtual),
-    };
-
-    // enabledMcpServers: null in DB means null/undefined; JSON string means parsed array
-    if (row.enabled_mcp_servers !== null) {
-        ws.enabledMcpServers = jsonParse<string[]>(row.enabled_mcp_servers);
-    }
-    if (row.disabled_skills !== null) {
-        ws.disabledSkills = jsonParse<string[]>(row.disabled_skills);
-    }
-    if (row.extra_skill_folders !== null) {
-        ws.extraSkillFolders = jsonParse<string[]>(row.extra_skill_folders);
-    }
-
-    return ws;
 }
 
 // ============================================================================
@@ -677,100 +167,6 @@ function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFi
         until: filter.until?.toISOString(),
         archived: filter.archived,
     };
-}
-
-/**
- * Column assignments for a partial process update. Metadata-envelope fields
- * merge into `existingRow`'s envelope and are skipped without one. A bare
- * `sdkSessionId` also moves the active binding's session id
- * (`syncSessionId`).
- */
-function processUpdateAssignments(
-    updates: Partial<Omit<AIProcess, 'conversationTurns'>>,
-    existingRow: ProcessRow | undefined,
-): { assignments: Record<string, unknown>; syncSessionId?: string } {
-    const assignments: Record<string, unknown> = {};
-    let syncSessionId: string | undefined;
-
-    const mapField = (column: string, value: unknown, transform?: (v: unknown) => unknown) => {
-        if (value !== undefined) {
-            assignments[column] = transform ? transform(value) : value;
-        }
-    };
-
-    mapField('type', updates.type);
-    mapField('prompt_preview', updates.promptPreview);
-    mapField('full_prompt', updates.fullPrompt);
-    mapField('status', updates.status);
-    mapField('start_time', updates.startTime, v => (v as Date).toISOString());
-    mapField('end_time', updates.endTime, v => v ? (v as Date).toISOString() : null);
-    mapField('error', updates.error);
-    mapField('result', updates.result);
-    mapField('result_file_path', updates.resultFilePath);
-    mapField('raw_stdout_file_path', updates.rawStdoutFilePath);
-    mapField('structured_result', updates.structuredResult);
-    mapField('parent_process_id', updates.parentProcessId);
-    mapField('sdk_session_id', updates.sdkSessionId);
-    mapField('active_provider_session', updates.activeProviderSession, v => jsonStringify(v));
-    // `sdkSessionId` is a compatibility projection of the binding. A caller
-    // that writes only the projection must not leave the binding pointing at
-    // the previous session, so the binding's session id moves in the same
-    // UPDATE — provider and segment stay put.
-    if (updates.sdkSessionId !== undefined && updates.activeProviderSession === undefined) {
-        syncSessionId = updates.sdkSessionId;
-    }
-    mapField('backend', updates.backend);
-    mapField('working_directory', updates.workingDirectory);
-    mapField('title', updates.title);
-    mapField('custom_title', updates.customTitle, v => (v === '' ? null : v));
-    mapField('last_message_preview', updates.lastMessagePreview, v => (v === '' ? null : v));
-    mapField('token_limit', updates.tokenLimit);
-    mapField('current_tokens', updates.currentTokens);
-    mapField('system_tokens', updates.systemTokens);
-    mapField('tool_definitions_tokens', updates.toolDefinitionsTokens);
-    mapField('conversation_tokens', updates.conversationTokens);
-    mapField('cumulative_token_usage', updates.cumulativeTokenUsage, v => jsonStringify(v));
-    mapField('group_metadata', updates.groupMetadata, v => jsonStringify(v));
-    if (updates.stale !== undefined) {
-        assignments.stale = boolToInt(updates.stale);
-    }
-    mapField('data_file_path', updates.dataFilePath);
-    mapField('pinned_at', updates.pinnedAt);
-    if (updates.archived !== undefined) {
-        assignments.archived = boolToInt(updates.archived);
-    }
-
-    // Handle metadata envelope if any metadata-related fields are updated
-    if (existingRow && ('metadata' in updates || 'codeReviewMetadata' in updates ||
-        'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
-        'pendingMessages' in updates || 'pendingAskUser' in updates ||
-        'pendingAskUserAnswer' in updates || 'decisions' in updates)) {
-        const existingEnvelope = jsonParse<MetadataEnvelope>(existingRow.metadata) ?? {};
-        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, __decisions, ...existingMeta } = existingEnvelope;
-
-        const newMeta = 'metadata' in updates ? (updates.metadata ?? {}) : existingMeta;
-        const newCrm = 'codeReviewMetadata' in updates ? updates.codeReviewMetadata : __codeReviewMetadata;
-        const newDm = 'discoveryMetadata' in updates ? updates.discoveryMetadata : __discoveryMetadata;
-        const newCrgm = 'codeReviewGroupMetadata' in updates ? updates.codeReviewGroupMetadata : __codeReviewGroupMetadata;
-        const newPm = 'pendingMessages' in updates ? updates.pendingMessages : __pendingMessages;
-        const newAskUser = 'pendingAskUser' in updates ? updates.pendingAskUser : __pendingAskUser;
-        const newAskUserAnswer = 'pendingAskUserAnswer' in updates ? updates.pendingAskUserAnswer : __pendingAskUserAnswer;
-        const newDecisions = 'decisions' in updates ? updates.decisions : __decisions;
-
-        const envelope: MetadataEnvelope = { ...(newMeta as object) };
-        if (newCrm) envelope.__codeReviewMetadata = newCrm;
-        if (newDm) envelope.__discoveryMetadata = newDm;
-        if (newCrgm) envelope.__codeReviewGroupMetadata = newCrgm;
-        if (newPm && (newPm as unknown[]).length > 0) envelope.__pendingMessages = newPm;
-        if (newAskUser) envelope.__pendingAskUser = newAskUser;
-        if (newAskUserAnswer) envelope.__pendingAskUserAnswer = newAskUserAnswer;
-        if (Array.isArray(newDecisions) && newDecisions.length > 0) envelope.__decisions = newDecisions;
-
-        const hasContent = Object.keys(envelope).length > 0;
-        assignments.metadata = hasContent ? JSON.stringify(envelope) : null;
-    }
-
-    return { assignments, syncSessionId };
 }
 
 /** A chat in one of these is done with its latest run, so its row shows that run's final answer. */
@@ -867,8 +263,8 @@ export class SqliteProcessStore implements ProcessStore {
         this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
         this.walWatch.unref?.();
 
-        this.repairInjectedPromptPreviews();
         this.native = new NativeProcessStore(this.db);
+        this.repairInjectedPromptPreviews();
     }
 
     /**
@@ -881,19 +277,8 @@ export class SqliteProcessStore implements ProcessStore {
      */
     private repairInjectedPromptPreviews(): void {
         try {
-            const openTags = INJECTED_PROMPT_BLOCK_TAGS.map(tag => `<${tag}>`);
-            const where = openTags.map(() => 'substr(prompt_preview, 1, ?) = ?').join(' OR ');
-            const rows = this.db
-                .prepare(`SELECT id, full_prompt FROM processes WHERE ${where}`)
-                .all<{ id: string; full_prompt: string | null }>(...openTags.flatMap(tag => [tag.length, tag]));
-            if (rows.length === 0) return;
-            const update = this.db.prepare('UPDATE processes SET prompt_preview = ? WHERE id = ?');
-            this.db.transaction(() => {
-                for (const row of rows) {
-                    update.run(buildPromptPreview(row.full_prompt) || null, row.id);
-                }
-            })();
-            getLogger().info('sqlite-process-store', `Repaired ${rows.length} prompt preview(s) that started with an injected block`);
+            const repaired = this.native.repairInjectedPromptPreviews();
+            if (repaired > 0) getLogger().info('sqlite-process-store', `Repaired ${repaired} prompt preview(s) that started with an injected block`);
         } catch (err) {
             getLogger().warn('sqlite-process-store', `Prompt preview repair failed: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -913,18 +298,13 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async addProcess(process: AIProcess): Promise<void> {
-        this.native.insertProcess(
-            processToRow(process),
-            (process.conversationTurns ?? []).map(turn => turnToRow(turn, process.id)),
-        );
+        this.native.insertDomainProcess(process);
         this.onProcessChange?.({ type: 'process-added', process });
     }
 
     async getProcess(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
         // On a native worker: a long chat's every turn no longer holds the server's thread.
-        const record = await this.native.getProcessAsync(id);
-        if (!record) return undefined;
-        return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
+        return await this.native.getDomainProcess(id) as AIProcess | undefined;
     }
 
     async getProcessInfo(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
@@ -937,8 +317,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     private readProcessInfo(id: string): AIProcess | undefined {
-        const row = this.db.prepare(PROCESS_INFO_SQL).get<ProcessRow>(id);
-        return row ? rowToProcess(row, undefined) : undefined;
+        return this.native.getDomainProcessHead(id, true) as AIProcess | undefined;
     }
 
     /**
@@ -974,13 +353,12 @@ export class SqliteProcessStore implements ProcessStore {
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {
         const { limit, beforeTurnIndex } = validateProcessHistoryOptions(options);
         // On a native worker (read connection): the page read never holds the server's thread.
-        const history = await this.native.getProcessHistoryAsync(id, workspaceId, limit, beforeTurnIndex, options?.light);
+        const history = await this.native.getDomainHistory(id, workspaceId, limit, beforeTurnIndex, options?.light);
         if (!history) return undefined;
-        const row = history.process as unknown as ProcessRow & { history_revision: number };
-        const turns = (history.turns as unknown as TurnRow[]).map(rowToTurn);
+        const turns = history.turns as ConversationTurn[];
         const oldestTurnIndex = turns[0]?.turnIndex ?? null;
-        const page = { turns, oldestTurnIndex, hasMore: history.hasMore, totalTurns: history.totalTurns, historyRevision: row.history_revision };
-        return { process: rowToProcess(row, turns), page };
+        const page = { turns, oldestTurnIndex, hasMore: history.hasMore, totalTurns: history.totalTurns, historyRevision: history.historyRevision };
+        return { process: history.process as AIProcess, page };
     }
 
     /**
@@ -998,9 +376,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     getProcessBySdkSessionId(sdkSessionId: string): AIProcess | undefined {
-        const record = this.native.getProcessBySdkSessionId(sdkSessionId);
-        if (!record) return undefined;
-        return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
+        return this.native.getDomainProcessBySdkSessionId(sdkSessionId) as AIProcess | undefined;
     }
 
     getSdkSessionIds(workspaceId: string): Set<string> {
@@ -1013,84 +389,19 @@ export class SqliteProcessStore implements ProcessStore {
         upToTurnIndex?: number,
         options: ForkProcessOptions = {},
     ): Promise<AIProcess> {
-        const forkTxn = this.db.transaction(() => {
-            const sourceRow = this.native.getProcessRow(sourceId) as ProcessRow | undefined;
-            if (!sourceRow) throw new Error(`Source process not found: ${sourceId}`);
-
-            const sourceProcess = rowToProcess(sourceRow);
-            const sourceTitle = sourceProcess.title || sourceProcess.promptPreview || '';
-            const forkTitle = options.keepTitle ? (sourceProcess.title ?? null) : `[Fork] ${sourceTitle}`;
-
-            const metadata: Record<string, unknown> = {
-                ...(jsonParse<Record<string, unknown>>(sourceRow.metadata) ?? {}),
-                forkSourceId: sourceId,
-                ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
-            };
-            delete metadata.stoppedChatResume;
-            delete metadata.rewindHistory;
-            delete metadata.botControl;
-            // Per-chat Sentinel instructions never carry into another chat.
-            delete metadata.additionalInstructions;
-
-            const now = new Date();
-            const newRow: Record<string, unknown> = {
-                id: newId,
-                workspace_id: options.workspaceId ?? sourceRow.workspace_id,
-                type: sourceRow.type,
-                prompt_preview: sourceRow.prompt_preview
-                    ? (options.keepTitle ? sourceRow.prompt_preview : `[Fork] ${sourceRow.prompt_preview}`) : null,
-                full_prompt: sourceRow.full_prompt,
-                status: 'completed',
-                start_time: now.toISOString(),
-                end_time: now.toISOString(),
-                error: null,
-                result: null,
-                result_file_path: null,
-                raw_stdout_file_path: null,
-                metadata: JSON.stringify(metadata),
-                group_metadata: null,
-                structured_result: null,
-                parent_process_id: null,
-                sdk_session_id: null,
-                active_provider_session: null,
-                backend: sourceRow.backend,
-                working_directory: options.workingDirectory ?? sourceRow.working_directory,
-                title: forkTitle,
-                custom_title: sourceRow.custom_title,
-                last_message_preview: sourceRow.last_message_preview,
-                token_limit: null,
-                current_tokens: null,
-                system_tokens: null,
-                tool_definitions_tokens: null,
-                conversation_tokens: null,
-                cumulative_token_usage: null,
-                stale: 0,
-                data_file_path: null,
-                archived: 0,
-                pinned_at: null,
-                last_event_at: now.toISOString(),
-            };
-            this.native.insertProcess(newRow);
-
-            // Copy conversation turns from source
-            // SQLite orders every number before any text or blob, so a
-            // non-numeric bound (some callers pass a session id) copied every turn.
-            this.native.copyTurns(newId, sourceId, typeof upToTurnIndex === 'number' ? upToTurnIndex : undefined);
-
-            // Read back the new process
-            const created = this.native.getProcess(newId)!;
-            return rowToProcess(created.process as unknown as ProcessRow, (created.turns as unknown as TurnRow[]).map(rowToTurn));
-        });
-
-        const forked = forkTxn();
+        // SQLite orders every number before any text or blob, so a
+        // non-numeric bound (some callers pass a session id) copied every turn.
+        const forked = this.native.forkProcess(sourceId, newId, typeof upToTurnIndex === 'number' ? upToTurnIndex : undefined, {
+            workspaceId: options.workspaceId,
+            workingDirectory: options.workingDirectory,
+            keepTitle: options.keepTitle,
+        }) as AIProcess;
         this.onProcessChange?.({ type: 'process-added', process: forked });
         return forked;
     }
 
     async getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]> {
-        const excludeConversation = filter?.exclude?.includes('conversation');
-        const excludeToolCalls = filter?.exclude?.includes('toolCalls');
-        const rows = await this.db.getAllProcesses({
+        const processes = await this.native.getDomainProcesses({
             workspaceId: filter?.workspaceId,
             parentProcessId: filter?.parentProcessId,
             statuses: filter?.status === undefined ? undefined :
@@ -1101,32 +412,10 @@ export class SqliteProcessStore implements ProcessStore {
             until: filter?.until?.toISOString(),
             limit: filter?.limit,
             offset: filter?.offset,
-            excludeConversation,
+            excludeConversation: filter?.exclude?.includes('conversation'),
             archived: filter?.archived,
-        });
-        const results: AIProcess[] = [];
-        for (const entry of rows) {
-            let turns: ConversationTurn[] | undefined;
-            if (!excludeConversation) {
-                turns = entry.turns?.map(row => rowToTurn(row as unknown as TurnRow));
-                if (excludeToolCalls && turns) {
-                    turns = turns.map(t => {
-                        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                        const { toolCalls, ...rest } = t;
-                        return rest as ConversationTurn;
-                    });
-                }
-            }
-
-            const process = rowToProcess(entry.process as unknown as ProcessRow, turns);
-            if (excludeConversation) {
-                const { conversationTurns: _ct, fullPrompt: _fp, result: _r, ...rest } = process;
-                results.push(rest as AIProcess);
-            } else {
-                results.push(process);
-            }
-        }
-        return results;
+        }, filter?.exclude?.includes('toolCalls') === true);
+        return processes as AIProcess[];
     }
 
     async getProcessCount(filter?: ProcessFilter): Promise<number> {
@@ -1277,8 +566,8 @@ export class SqliteProcessStore implements ProcessStore {
         if (cached?.stamp === stamp) return cached.preview;
         let preview: string | undefined;
         try {
-            const history = await this.native.getProcessHistoryAsync(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
-            const turns = ((history?.turns ?? []) as unknown as TurnRow[]).map(rowToTurn);
+            const history = await this.native.getDomainHistory(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
+            const turns = (history?.turns ?? []) as ConversationTurn[];
             const text = read(turns);
             preview = text === undefined ? computeReplyPreview(opening) : computeReplyPreview(text);
         } catch {
@@ -1299,15 +588,8 @@ export class SqliteProcessStore implements ProcessStore {
             throw new Error('Use appendConversationTurn/upsertStreamingTurn/updateTurnContent to modify conversationTurns');
         }
 
-        const needsEnvelope = 'metadata' in updates || 'codeReviewMetadata' in updates ||
-            'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
-            'pendingMessages' in updates || 'pendingAskUser' in updates ||
-            'pendingAskUserAnswer' in updates || 'decisions' in updates;
-        // Re-read the existing process to merge metadata
-        const existing = needsEnvelope ? this.native.getProcessRow(id) as ProcessRow | undefined : undefined;
-        const { assignments, syncSessionId } = processUpdateAssignments(updates, existing);
-        if (Object.keys(assignments).length === 0 && syncSessionId === undefined) return;
-        this.native.updateProcess(id, assignments, syncSessionId);
+        // Metadata fields merge into the stored envelope in the same native call.
+        if (!this.native.updateDomainProcess(id, updates)) return;
 
         this.emitProcessUpdated(id);
     }
@@ -1485,7 +767,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Get all pinned turns for a process.
      */
     getPinnedTurns(processId: string): ConversationTurn[] {
-        return (this.native.getPinnedTurnRows(processId) as unknown as TurnRow[]).map(rowToTurn);
+        return this.native.getDomainPinnedTurns(processId) as ConversationTurn[];
     }
 
     // ========================================================================
@@ -1556,13 +838,7 @@ export class SqliteProcessStore implements ProcessStore {
         streaming: boolean,
         timeline?: TimelineItem[],
     ): Promise<void> {
-        await this.db.upsertStreamingTurn(
-            processId,
-            content,
-            streaming,
-            turnToolColumns({ timeline: timeline ?? [] }).timeline,
-            new Date().toISOString(),
-        );
+        await this.native.upsertDomainStreamingTurn(processId, content, streaming, timeline ?? [], new Date().toISOString());
         this.onProcessChange?.({ type: 'process-updated' });
     }
 
@@ -1583,13 +859,13 @@ export class SqliteProcessStore implements ProcessStore {
         // another append claim the same index or commit a turn before a callback throws.
         const appendTxn = this.db.transaction(() => {
             // Check process exists
-            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
-            if (!processRow) return;
+            const current = this.native.getDomainProcessHead(processId, false) as AIProcess | undefined;
+            if (!current) return;
 
             const turnIndex = this.native.claimTurnIndex(processId, options?.filterStreaming === true);
             const turn = makeTurn(turnIndex);
 
-            this.native.insertTurns([turnToRow(turn, processId)]);
+            this.native.insertDomainTurn(processId, turn);
 
             // Update last_event_at to current time. Refresh the denormalized
             // last_message_preview snapshot only when the new turn is a USER
@@ -1601,19 +877,17 @@ export class SqliteProcessStore implements ProcessStore {
             this.native.touchProcess(processId, new Date().toISOString(), previewText);
 
             if (options?.additionalUpdates) {
-                const currentProcess = rowToProcess(processRow);
                 const extraUpdates = typeof options.additionalUpdates === 'function'
-                    ? options.additionalUpdates(currentProcess)
+                    ? options.additionalUpdates(current)
                     : options.additionalUpdates;
 
                 if (extraUpdates && Object.keys(extraUpdates).length > 0) {
-                    this.applyProcessUpdatesInline(processId, extraUpdates, processRow);
+                    this.native.updateDomainProcess(processId, extraUpdates);
                 }
             }
 
             // Read all turns for return value
-            const allTurnRows = this.native.getTurnRows(processId) as unknown as TurnRow[];
-            const allTurns = allTurnRows.map(rowToTurn);
+            const allTurns = this.native.getDomainTurns(processId) as ConversationTurn[];
 
             appendResult = { turn, allTurns };
         });
@@ -1642,14 +916,13 @@ export class SqliteProcessStore implements ProcessStore {
         let result: PendingMessage[] | undefined;
 
         const appendTxn = this.db.transaction(() => {
-            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
-            if (!processRow) return;
+            const currentProcess = this.native.getDomainProcessHead(processId, false) as AIProcess | undefined;
+            if (!currentProcess) return;
 
-            const currentProcess = rowToProcess(processRow);
             const pendingMessages = update(currentProcess.pendingMessages ?? []);
 
             // Read-update-persist shares one transaction with every pending-message mutation.
-            this.applyProcessUpdatesInline(processId, { pendingMessages }, processRow);
+            this.native.updateDomainProcess(processId, { pendingMessages });
 
             result = pendingMessages;
         });
@@ -1715,19 +988,17 @@ export class SqliteProcessStore implements ProcessStore {
         let result: { removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined;
 
         const txn = this.db.transaction(() => {
-            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
-            if (!processRow) return;
+            if (!this.native.getProcessRow(processId)) return;
 
             // Snapshot and hard-delete the turns being dropped (turn_index >=
             // fromTurnIndex), in order, so the caller can repopulate the composer
             // from the removed user message — destructive in-place truncation,
             // mirroring the SDK history events that a rewind permanently drops.
-            const removed = (this.native.truncateTurns(processId, fromTurnIndex) as unknown as TurnRow[]).map(rowToTurn);
+            const removed = this.native.truncateDomainTurns(processId, fromTurnIndex) as ConversationTurn[];
 
             // Recompute conversation-derived process metadata from the survivors.
             // Remaining turns keep their original turn_index (no renumbering).
-            const allTurnRows = this.native.getTurnRows(processId) as unknown as TurnRow[];
-            const allTurns = allTurnRows.map(rowToTurn);
+            const allTurns = this.native.getDomainTurns(processId) as ConversationTurn[];
             const lastTurn = allTurns[allTurns.length - 1];
             const lastUserTurn = [...allTurns].reverse().find(t => t.role === 'user');
             const lastEventAt = lastTurn ? lastTurn.timestamp.toISOString() : null;
@@ -1747,39 +1018,7 @@ export class SqliteProcessStore implements ProcessStore {
 
     /** Clear the canonical transcript and native-session binding in one transaction. */
     async resetConversation(processId: string, start?: ConversationResetStart): Promise<boolean> {
-        const reset = this.db.transaction(() => {
-            const row = this.native.getProcessRow(processId) as ProcessRow | undefined;
-            if (!row) return false;
-            const metadata = jsonParse<MetadataEnvelope>(row.metadata) ?? {};
-            const autoCompact = metadata.autoCompact as { enabled?: boolean; thresholdTokens?: number } | undefined;
-            for (const key of ['compaction', 'autoCompact', 'rewind', 'rewindHistory', 'stoppedChatResume',
-                '__pendingMessages', '__pendingAskUser', '__pendingAskUserAnswer', '__decisions']) {
-                delete metadata[key];
-            }
-            if (typeof autoCompact?.enabled === 'boolean' && typeof autoCompact.thresholdTokens === 'number') {
-                metadata.autoCompact = { enabled: autoCompact.enabled, thresholdTokens: autoCompact.thresholdTokens };
-            }
-            // Preserve the selected provider even for a conversation that has switched providers.
-            const binding = jsonParse<ActiveProviderSession>(row.active_provider_session);
-            if (binding) metadata.provider = binding.provider;
-            if (start?.provider) {
-                // A model or effort the old provider used may not exist on the new one.
-                metadata.provider = start.provider;
-                if (start.model) metadata.model = start.model; else delete metadata.model;
-                if (start.reasoningEffort) metadata.reasoningEffort = start.reasoningEffort; else delete metadata.reasoningEffort;
-            }
-            this.native.truncateTurns(processId, 0);
-            this.native.updateProcess(processId, {
-                metadata: JSON.stringify(metadata), sdk_session_id: null, active_provider_session: null,
-                prompt_preview: '', full_prompt: '', result: null, error: null, title: null,
-                result_file_path: null, raw_stdout_file_path: null, structured_result: null,
-                token_limit: null, current_tokens: null, system_tokens: null,
-                tool_definitions_tokens: null, conversation_tokens: null, cumulative_token_usage: null,
-                status: 'completed', stale: 0,
-            });
-            this.native.setLastActivity(processId, null, null);
-            return true;
-        })();
+        const reset = this.native.resetConversation(processId, start);
         if (reset) this.emitProcessUpdated(processId);
         return reset;
     }
@@ -1789,11 +1028,11 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async registerWorkspace(workspace: WorkspaceInfo): Promise<void> {
-        this.native.registerWorkspace({ ...workspaceToRow(workspace) });
+        this.native.registerDomainWorkspace(workspace);
     }
 
     async getWorkspaces(): Promise<WorkspaceInfo[]> {
-        return (this.native.getWorkspaceRows() as unknown as WorkspaceRow[]).map(rowToWorkspace);
+        return this.native.getDomainWorkspaces() as WorkspaceInfo[];
     }
 
     async removeWorkspace(id: string): Promise<boolean> {
@@ -1801,25 +1040,8 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async updateWorkspace(id: string, updates: Partial<Omit<WorkspaceInfo, 'id'>>): Promise<WorkspaceInfo | undefined> {
-        const assignments: Record<string, unknown> = {};
-
-        if (updates.name !== undefined) assignments.name = updates.name;
-        if (updates.rootPath !== undefined) assignments.root_path = updates.rootPath;
-        if (updates.color !== undefined) assignments.color = updates.color;
-        if (updates.remoteUrl !== undefined) assignments.remote_url = updates.remoteUrl;
-        if (updates.description !== undefined) assignments.description = updates.description;
-        if ('enabledMcpServers' in updates) {
-            assignments.enabled_mcp_servers = updates.enabledMcpServers === null ? null :
-                updates.enabledMcpServers !== undefined ? JSON.stringify(updates.enabledMcpServers) : null;
-        }
-        if ('disabledSkills' in updates) assignments.disabled_skills = jsonStringify(updates.disabledSkills);
-        if ('extraSkillFolders' in updates) assignments.extra_skill_folders = jsonStringify(updates.extraSkillFolders);
-        if (updates.virtual !== undefined) assignments.virtual = boolToInt(updates.virtual);
-
         // No assignments just returns the existing workspace.
-        this.native.updateWorkspace(id, assignments);
-        const row = this.native.getWorkspaceRow(id) as unknown as WorkspaceRow | undefined;
-        return row ? rowToWorkspace(row) : undefined;
+        return this.native.updateDomainWorkspace(id, updates) as WorkspaceInfo | undefined;
     }
 
     /**
@@ -2014,32 +1236,13 @@ export class SqliteProcessStore implements ProcessStore {
         rawPrefix: string,
         opts?: { minPrefixLen?: number },
     ): { completion: string; source: 'initial' | 'follow-up' } | null {
-        const minLen = opts?.minPrefixLen ?? 3;
-        // Strip leading whitespace; we match historical text from its start.
-        const trimmed = (rawPrefix ?? '').replace(/^\s+/, '');
-        if (trimmed.length < minLen) return null;
-        if (trimmed.length > 500) return null;
-
-        // Escape SQL LIKE wildcards in the user-supplied prefix.
-        const escaped = trimmed.replace(/[\\%_]/g, c => '\\' + c);
-        const likePattern = escaped + '%';
-        const prefLen = trimmed.length;
-
         try {
-            const row = this.native.bestPromptCompletion(likePattern, prefLen);
-            if (!row) return null;
-            // Strip exactly the prefix length from the historical text.
-            // We matched LIKE which is case-insensitive in SQLite for ASCII,
-            // so the historical text's first `prefLen` characters may differ
-            // in case from the user's typed prefix. We always return the
-            // historical text's suffix verbatim.
-            const completion = row.text.slice(prefLen);
-            if (!completion) return null;
-            return { completion, source: row.source as 'initial' | 'follow-up' };
+            const found = this.native.promptCompletion(rawPrefix ?? '', opts?.minPrefixLen ?? 3);
+            return found ? { completion: found.text, source: found.source as 'initial' | 'follow-up' } : null;
         } catch (err) {
             logger.warn(
                 'getBestPromptCompletion',
-                `Query failed for prefix "${trimmed.slice(0, 32)}…": ${String(err)}`,
+                `Query failed for prefix "${(rawPrefix ?? '').replace(/^\s+/, '').slice(0, 32)}…": ${String(err)}`,
             );
             return null;
         }
@@ -2054,78 +1257,13 @@ export class SqliteProcessStore implements ProcessStore {
             includeGlobalHistory?: boolean;
         },
     ): PromptAutocompleteContext {
-        const trimmed = (rawPrefix ?? '').replace(/^\s+/, '');
-        const limit = Math.max(1, Math.min(opts?.limit ?? 12, 50));
-        const includeGlobalHistory = opts?.includeGlobalHistory === true;
-        const workspaceId = opts?.workspaceId;
-        const processId = opts?.processId;
-        const scoped = includeGlobalHistory || !!workspaceId;
-
-        if (!scoped) {
-            return {
-                exactPrefixMatches: [],
-                recentWorkspacePrompts: [],
-                recentProcessTurns: [],
-                historyFingerprint: '0::0',
-            };
-        }
-
-        const escaped = trimmed.replace(/[\\%_]/g, c => '\\' + c);
-        const likePattern = escaped + '%';
-        const rows = this.native.promptAutocompleteRows({
-            likePattern,
-            workspaceId,
-            processId,
-            limit,
-            includeGlobalHistory,
+        const context = this.native.promptAutocompleteContext(rawPrefix ?? '', {
+            workspaceId: opts?.workspaceId,
+            processId: opts?.processId,
+            limit: opts?.limit,
+            includeGlobalHistory: opts?.includeGlobalHistory,
         });
-        const exactPrefixMatches = this.mapPromptAutocompleteRows(
-            rows.exactPrefixMatches as unknown as PromptAutocompleteHistoryRow[],
-            trimmed,
-        );
-        const recentWorkspacePrompts = this.mapPromptAutocompleteRows(
-            rows.recentWorkspacePrompts as unknown as PromptAutocompleteHistoryRow[],
-            trimmed,
-        );
-        const recentProcessTurns = this.mapPromptAutocompleteRows(
-            rows.recentProcessTurns as unknown as PromptAutocompleteHistoryRow[],
-            trimmed,
-        );
-
-        const allItems = [
-            ...exactPrefixMatches,
-            ...recentWorkspacePrompts,
-            ...recentProcessTurns,
-        ];
-        const latest = allItems.reduce(
-            (max, item) => item.timestamp > max ? item.timestamp : max,
-            '',
-        );
-        const prefixCount = allItems.filter(item => item.prefixMatch).length;
-
-        return {
-            exactPrefixMatches,
-            recentWorkspacePrompts,
-            recentProcessTurns,
-            historyFingerprint: `${allItems.length}:${latest}:${prefixCount}`,
-        };
-    }
-
-    private mapPromptAutocompleteRows(
-        rows: PromptAutocompleteHistoryRow[],
-        prefix: string,
-    ): PromptAutocompleteHistoryItem[] {
-        const normalizedPrefix = prefix.toLocaleLowerCase();
-        return rows.map(row => ({
-            text: row.text,
-            source: row.source,
-            workspaceId: row.workspaceId || undefined,
-            processId: row.processId || undefined,
-            timestamp: row.timestamp,
-            prefixMatch: normalizedPrefix.length > 0
-                ? row.text.toLocaleLowerCase().startsWith(normalizedPrefix)
-                : false,
-        }));
+        return context as PromptAutocompleteContext;
     }
 
     /**
@@ -2157,8 +1295,7 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async getConversationTurns(processId: string): Promise<ConversationTurn[]> {
-        const turnRows = await this.db.getConversationTurns(processId);
-        return turnRows.map(row => rowToTurn(row as unknown as TurnRow));
+        return await this.native.getDomainConversationTurns(processId) as ConversationTurn[];
     }
 
     // ========================================================================
@@ -2267,22 +1404,5 @@ export class SqliteProcessStore implements ProcessStore {
         if (this.walWatch) clearInterval(this.walWatch);
         this.walWatch = undefined;
         this.db.close();
-    }
-
-    // ========================================================================
-    // Private helpers
-    // ========================================================================
-
-    /**
-     * Apply partial process updates inline within a transaction (no re-read).
-     * Used by appendConversationTurn for additionalUpdates.
-     */
-    private applyProcessUpdatesInline(
-        processId: string,
-        updates: Partial<Omit<AIProcess, 'conversationTurns'>>,
-        existingRow: ProcessRow,
-    ): void {
-        const { assignments, syncSessionId } = processUpdateAssignments(updates, existingRow);
-        this.native.updateProcess(processId, assignments, syncSessionId);
     }
 }

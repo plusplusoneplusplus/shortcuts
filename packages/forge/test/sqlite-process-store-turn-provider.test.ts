@@ -17,8 +17,6 @@ import {
     AIProcess,
     AIProcessStatus,
     ConversationTurn,
-    serializeProcess,
-    deserializeProcess,
 } from '../src/index';
 
 let tmpDir: string;
@@ -120,22 +118,6 @@ describe('SqliteProcessStore — conversation turn `provider` round-trip', () =>
     });
 });
 
-describe('process serialization — conversation turn `provider`', () => {
-    it('survives a serialize/deserialize round trip (file-store path)', () => {
-        const proc = makeProcess('proc-provider-serialize', {
-            conversationTurns: [
-                makeUserTurn(0, { provider: 'copilot' }),
-                makeUserTurn(1),
-            ],
-        });
-
-        const restored = deserializeProcess(serializeProcess(proc));
-
-        expect(restored.conversationTurns?.[0].provider).toBe('copilot');
-        expect(restored.conversationTurns?.[1].provider).toBeUndefined();
-    });
-});
-
 describe('SqliteProcessStore — conversation turn `segmentId` round-trip', () => {
     it('persists `segmentId` alongside `provider`', async () => {
         await store.addProcess(makeProcess('proc-segment-1'));
@@ -196,21 +178,5 @@ describe('SqliteProcessStore — conversation turn `segmentId` round-trip', () =
         const turn = (await store.getProcess('proc-segment-5'))?.conversationTurns?.[0];
         expect(turn?.streaming).toBe(true);
         expect(turn?.segmentId).toBeUndefined();
-    });
-});
-
-describe('process serialization — conversation turn `segmentId`', () => {
-    it('survives a serialize/deserialize round trip (file-store path)', () => {
-        const proc = makeProcess('proc-segment-serialize', {
-            conversationTurns: [
-                makeUserTurn(0, { provider: 'copilot', segmentId: 'seg-a' }),
-                makeUserTurn(1),
-            ],
-        });
-
-        const restored = deserializeProcess(serializeProcess(proc));
-
-        expect(restored.conversationTurns?.[0].segmentId).toBe('seg-a');
-        expect(restored.conversationTurns?.[1].segmentId).toBeUndefined();
     });
 });

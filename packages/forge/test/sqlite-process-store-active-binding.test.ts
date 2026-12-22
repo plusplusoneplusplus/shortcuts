@@ -17,8 +17,6 @@ import {
     AIProcess,
     AIProcessStatus,
     ActiveProviderSession,
-    serializeProcess,
-    deserializeProcess,
 } from '../src/index';
 
 let tmpDir: string;
@@ -132,16 +130,5 @@ describe('activeProviderSession persistence', () => {
         expect(reloaded?.sdkSessionId).toBeUndefined();
         // The source keeps its own binding.
         expect((await store.getProcess('p7'))?.activeProviderSession).toEqual(binding);
-    });
-
-    it('survives serialize/deserialize for the file store', () => {
-        const process = makeProcess('p8', { activeProviderSession: binding });
-        const restored = deserializeProcess(serializeProcess(process));
-        expect(restored.activeProviderSession).toEqual(binding);
-    });
-
-    it('serializes an unbound process without inventing a binding', () => {
-        const restored = deserializeProcess(serializeProcess(makeProcess('p9')));
-        expect(restored.activeProviderSession).toBeUndefined();
     });
 });

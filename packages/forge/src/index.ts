@@ -91,8 +91,6 @@ export {
     ToolCallPermissionRequest,
     ToolCallPermissionResult,
     SerializedToolCall,
-    serializeProcess,
-    deserializeProcess,
     ProcessEventType,
     ProcessEvent,
     ProcessCounts,

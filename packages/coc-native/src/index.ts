@@ -536,15 +536,22 @@ export {
     processSchemaInfo,
 } from './process-store';
 export type {
+    NativeAutocompleteOptions,
     NativeCompactionBatch,
+    NativeDomainHistoryPage,
+    NativeDomainObject,
+    NativeForkOptions,
     NativeProcessFilter,
     NativeProcessHistoryPage,
     NativeProcessRecord,
     NativeProcessSchemaInfo,
+    NativePromptAutocompleteContext,
+    NativePromptAutocompleteItem,
     NativePromptAutocompleteQuery,
     NativePromptAutocompleteRows,
     NativePromptCompletion,
     NativeProcessStoreAddon,
+    NativeResetStart,
     NativeRelayProjection,
     NativeStorageCounts,
 } from './process-store';
