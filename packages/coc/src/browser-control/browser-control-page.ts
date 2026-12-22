@@ -220,7 +220,8 @@ export class BrowserControlPage {
                     if (snapshot.truncated) this.frames.truncated = snapshot.truncated;
                 }
                 this.frames.assert(revision);
-                const info = await this.frames.evaluate<{ title: string; url: string }>('({title:document.title,url:location.href})');
+                // Same caps as the page-side snapshot: a page-sized title would exceed the CDP transport limit.
+                const info = await this.frames.evaluate<{ title: string; url: string }>('({title:document.title.slice(0,160),url:location.href.slice(0,2048)})');
                 return { ...info, elements, nextRef: this.nextRef };
             } finally { this.executionFrame = undefined; this.budget = undefined; }
         }
