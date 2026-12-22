@@ -253,7 +253,7 @@ describe('ServersView', () => {
         }));
         queueMocks.byApiBase.set('/api', { running: 0, queued: 0 });
         render(<ServersView />);
-        await waitFor(() => expect(screen.getByText(/offline · last checked/)).toBeTruthy());
+        await waitFor(() => expect(screen.getByText(/last checked/)).toBeTruthy());
         fireEvent.click(screen.getByText('Box A'));
         expect(screen.getByText(/Last checked/)).toBeTruthy();
         expect(screen.queryByText(/last seen/i)).toBeNull();
@@ -263,6 +263,35 @@ describe('ServersView', () => {
     it('defaults to split view', () => {
         render(<ServersView />);
         expect(screen.getByRole('heading', { name: 'This Server' })).toBeTruthy();
+    });
+
+    it('opens a server and returns to the list in a narrow container', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(375);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        render(<ServersView />);
+
+        const row = await screen.findByRole('button', { name: 'View Box A details' });
+        expect(screen.queryByTestId('server-detail-head')).toBeNull();
+        fireEvent.click(row);
+        expect(screen.getByTestId('server-detail-title').textContent).toBe('Box A');
+        expect(screen.queryByRole('button', { name: 'View Box A details' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Back to servers/ }));
+        expect(screen.queryByTestId('server-detail-head')).toBeNull();
+        expect(screen.getByRole('button', { name: 'View Box A details' })).toBeTruthy();
+    });
+
+    it('opens details from the other view modes in a narrow container', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(375);
+        registryMocks.listRemoteServers.mockResolvedValue([URL_REMOTE]);
+        render(<ServersView />);
+        await screen.findByRole('button', { name: 'View Box A details' });
+
+        for (const mode of ['grid', 'list']) {
+            fireEvent.click(screen.getByTitle(mode));
+            fireEvent.click(screen.getByRole('button', { name: 'View Box A details' }));
+            expect(screen.getByTestId('server-detail-title').textContent).toBe('Box A');
+            fireEvent.click(screen.getByRole('button', { name: /Back to servers/ }));
+        }
     });
 
     it('always renders the local "This Server" card first', async () => {
@@ -826,13 +855,12 @@ describe('ServersView — detail header layout', () => {
         expect(screen.getByTestId('server-detail-actions').className).toContain('flex-wrap');
     });
 
-    it('truncates a long server name instead of wrapping mid-word, keeping the kind badge visible', async () => {
+    it('allows long server names to wrap without breaking ordinary words', async () => {
         const head = await openSshDetail();
         const title = within(head).getByTestId('server-detail-title');
         expect(title.textContent).toBe('ubuntu-arm');
-        // Truncation + min-w-0 prevents mid-word wrap and stops the name from
-        // overflowing under the action buttons.
-        expect(title.className).toContain('truncate');
+        expect(title.className).toContain('break-words');
+        expect(title.className).not.toContain('break-all');
         expect(title.className).toContain('min-w-0');
         // Full name stays available on hover.
         expect(title.getAttribute('title')).toBe('ubuntu-arm');
