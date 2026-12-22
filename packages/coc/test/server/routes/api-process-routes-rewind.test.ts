@@ -165,11 +165,7 @@ describe('POST /api/processes/:id/turns/:turnIndex/rewind', () => {
             gitOpsStore: {} as any,
             getWsServer: getWsServer as any,
             getLiveFeatureFlags: () => ({
-                excalidrawEnabled: false,
-                canvasEnabled: false,
                 kustoEnabled: false,
-                chatStyleSelectorEnabled: false,
-                chatProviderSwitchingEnabled: true,
                 defaultChatStyle: 'default',
             }),
         };

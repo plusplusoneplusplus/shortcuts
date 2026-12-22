@@ -44,8 +44,7 @@ describe('owner-scoped preview HTTP contract', () => {
         const routes: Route[] = [];
         {
             const readCtx: ApiRouteContext = { routes, store, getLiveFeatureFlags: () => ({
-            excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
-            chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
+            kustoEnabled: false,
             defaultChatStyle: 'default',
         }), bridge: {
             executeFollowUp: vi.fn(), isSessionAlive: vi.fn(), cancelProcess: vi.fn(),

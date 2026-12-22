@@ -7,6 +7,7 @@ import { BrowserStreamServer } from '../../../src/server/server-browser/browser-
 import { findChromium } from '../../../src/server/server-browser/chromium-executable';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
 import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-browser-runtime';
+import type { ServerBrowserTab } from '../../../src/server/server-browser/server-browser-tab';
 
 function installedChromium(): string | undefined {
     try { return findChromium(); } catch { return undefined; }
@@ -23,6 +24,17 @@ function jpegSize(jpeg: Buffer): [number, number] {
         if (jpeg[at + 1] >= 0xc0 && jpeg[at + 1] <= 0xc3) return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
     }
     throw new Error('not a JPEG');
+}
+
+/** Two corners and the middle of a picture of `/tall`'s 80 by 40 target. */
+async function targetColors(page: ServerBrowserTab, dataUrl: string): Promise<string[]> {
+    const { result } = await page.cdp('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+        const image = await createImageBitmap(await (await fetch(${JSON.stringify(dataUrl)})).blob());
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        canvas.drawImage(image, 0, 0);
+        return [[0, 0], [79, 39], [40, 20]].map(([x, y]) => [...canvas.getImageData(x, y, 1, 1).data].join());
+    })()` }) as { result: { value: string[] } };
+    return result.value;
 }
 
 class Viewer {
@@ -63,12 +75,10 @@ describe('BrowserStreamServer', () => {
     let browser: ServerBrowser;
     let stream: BrowserStreamServer;
     let enabled: boolean;
-    let commentsEnabled: boolean;
     const listen = (server: http.Server) => new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 
     beforeEach(async () => {
         enabled = true;
-        commentsEnabled = true;
         pages = http.createServer((request, response) => {
             response.setHeader('Content-Type', 'text/html');
             response.end(request.url === '/tall' ? '<title>Tall</title><style>body{margin:0;height:3000px} div{position:absolute;top:1200px;left:50px;width:80px;height:40px;background:#00c800}</style><div id="target" onclick="document.title=\'Clicked\'"></div>'
@@ -80,7 +90,7 @@ describe('BrowserStreamServer', () => {
         });
         base = `http://localhost:${await listen(pages)}`;
         browser = new ServerBrowser({ args: ['--no-sandbox'] });
-        stream = new BrowserStreamServer(store, browser, () => enabled, () => commentsEnabled);
+        stream = new BrowserStreamServer(store, browser, () => enabled);
         streams = http.createServer().on('upgrade', (request, socket, head) => stream.handleUpgrade(request, socket, head));
         url = `ws://127.0.0.1:${await listen(streams)}`;
     });
@@ -159,6 +169,22 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
         }, 60_000);
 
+        it('takes a comment picture while a sharp frame is taken', async () => {
+            const viewer = new Viewer(url);
+            await eventually(() => expect(viewer.comments).toBe(true));
+            viewer.send({ type: 'open', tab: 'v', url: `${base}/tall` });
+            await eventually(() => expect(viewer.tabs).toMatchObject([{ title: 'Tall', loading: false }]), CHROMIUM_START_MS);
+            const page = browser.currentTabs('["ws","p"]')[0];
+            await page.cdp('Runtime.evaluate', { expression: 'scrollTo(0, 1070)' });
+            for (let i = 0; i < 5; i++) {
+                const [image] = await Promise.all([
+                    page.captureAnnotation({ x: 50, y: 130, width: 80, height: 40 }),
+                    page.cdp('Page.captureScreenshot', { format: 'jpeg', clip: { x: 0, y: 0, ...page.size(), scale: 1 } }),
+                ]);
+                expect(await targetColors(page, image.dataUrl)).toEqual(Array(3).fill('0,200,0,255'));
+            }
+        }, 60_000);
+
         it('lets the user comment on the page, and shows saved comments as pins', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
             const viewer = new Viewer(url);
@@ -187,13 +213,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(events()).toMatchObject([{ type: 'selection', kind: 'element', element: { id: 'target' }, image: { width: 80, height: 40 } }]));
             const { image } = events()[0] as { image: { dataUrl: string } };
             const page = browser.currentTabs('["ws","p"]')[0];
-            const { result } = await page.cdp('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
-                const image = await createImageBitmap(await (await fetch(${JSON.stringify(image.dataUrl)})).blob());
-                const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
-                canvas.drawImage(image, 0, 0);
-                return [[0, 0], [79, 39], [40, 20]].map(([x, y]) => [...canvas.getImageData(x, y, 1, 1).data].join());
-            })()` }) as { result: { value: string[] } };
-            expect(result.value).toEqual(Array(3).fill('0,200,0,255'));
+            expect(await targetColors(page, image.dataUrl)).toEqual(Array(3).fill('0,200,0,255'));
             viewer.send({ type: 'input', tab: 'v', input: { kind: 'text', text: 'Make it blue' } });
             for (const [key, code, keyCode] of [['Tab', 'Tab', 9], ['Enter', 'Enter', 13]] as const) {
                 for (const event of ['down', 'up'] as const) viewer.send({ type: 'input', tab: 'v', input: { kind: 'key', event, key, code, keyCode } });
@@ -217,16 +237,15 @@ describe('BrowserStreamServer', () => {
             // A viewer with its own editor only gets the selection; leaving ends the mode.
             viewer.send({ type: 'annotate', tab: 'v', requestId: 'r2', action: 'start', pick: true });
             await eventually(() => expect(viewer.annotation.at(-1)).toEqual({ requestId: 'r2', type: 'started', active: true }));
+            // It can still scroll to what it wants to pick.
+            const scrollY = async () => (await page.cdp('Runtime.evaluate', { returnByValue: true, expression: 'scrollY' }) as { result: { value: number } }).result.value;
+            const top = await scrollY() + 10;
+            viewer.send({ type: 'input', tab: 'v', input: { kind: 'wheel', x: 0.2, y: 0.5, deltaX: 0, deltaY: 10 } });
+            await eventually(async () => expect(await scrollY()).toBe(top));
             click(90, 150);
-            await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0 }, image: { width: 80 } }));
+            await eventually(() => expect(events().at(-1)).toMatchObject({ type: 'selection', scroll: { x: 0, y: top }, image: { width: 80 } }));
             viewer.close();
             await eventually(() => expect(browser.currentTabs('["ws","p"]')[0].commenting).toBe(false));
-
-            commentsEnabled = false;
-            const later = new Viewer(url);
-            await eventually(() => expect(later.comments).toBe(false));
-            later.send({ type: 'annotate', tab: 'v', requestId: 'r3', action: 'start' });
-            await eventually(() => expect(later.annotation).toEqual([{ requestId: 'r3', type: 'started', active: false }]));
         }, 60_000);
 
         it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {

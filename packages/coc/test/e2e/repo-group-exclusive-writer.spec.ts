@@ -152,7 +152,7 @@ test('remote owner capability, authoritative save and writer links stay separate
     const remoteDir = path.join(dataDir, 'remote-owner');
     fs.mkdirSync(remoteDir);
     const configPath = path.join(remoteDir, 'config.yaml');
-    fs.writeFileSync(configPath, 'features:\n  repoGroupExclusiveWriter: true\n  scopeSwitcher: false\n');
+    fs.writeFileSync(configPath, 'features:\n  repoGroupExclusiveWriter: true\n');
     const memoryDir = path.join(remoteDir, 'memory');
     fs.mkdirSync(memoryDir);
     fs.writeFileSync(path.join(remoteDir, 'memory-config.json'), JSON.stringify({ storageDir: memoryDir }));

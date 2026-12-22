@@ -32,9 +32,6 @@ vi.mock('../../../src/react/layout/Router', async () => {
     const routes = await import('../../../src/react/layout/dashboardRoutes');
     return { buildRepoSubTabSuffix: routes.buildRepoSubTabSuffix };
 });
-vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({
-    useSchedulesInScheduledSlideEnabled: () => false,
-}));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({
         breakpoint: mockBreakpoint,

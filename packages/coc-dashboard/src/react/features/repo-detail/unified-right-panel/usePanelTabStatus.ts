@@ -6,7 +6,7 @@
  *   find. Typing into a preview promotes it.
  * - Each file tab's "Reload from disk" control; the toolbar shows the active tab's, and a tab unregisters itself when
  *   it unmounts.
- * - Git blame (`features.fileBlame`) is a per-tab view choice kept in memory only: every file view starts without it.
+ * - Git blame is a per-tab view choice kept in memory only: every file view starts without it.
  *   A view reports whether its file can carry blame (repo-relative text shown in the code editor).
  */
 

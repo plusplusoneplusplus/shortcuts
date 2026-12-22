@@ -64,8 +64,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
     }),
 }));
 
-// historyGrouping=true so plan-file grouping path runs alongside ralph.
-let mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false, historyGrouping: true };
+let mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
     invalidateDisplaySettings: vi.fn(),
@@ -101,7 +100,6 @@ vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
 vi.mock('../../../src/react/utils/config', () => ({
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isChatFoldersEnabled: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => true,
     isCronEnabled: () => mockLoopsEnabled,
@@ -244,7 +242,7 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         mockSessionContextAttachmentsEnabled = false;
         mockLoopsEnabled = false;
         mockListAllLoops.mockResolvedValue([]);
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false, historyGrouping: true };
+        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 
@@ -297,7 +295,7 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         const dataTransfer = { setData: vi.fn(), effectAllowed: 'move' as DataTransfer['effectAllowed'] };
         fireEvent.dragStart(body, { dataTransfer });
 
-        expect(dataTransfer.effectAllowed).toBe('copy');
+        expect(dataTransfer.effectAllowed).toBe('copyMove');
         const [, rawPayload] = dataTransfer.setData.mock.calls.find((call: any[]) => call[0] === RALPH_SESSION_CONTEXT_DRAG_MIME)!;
         const payload = JSON.parse(rawPayload);
         expect(payload).toMatchObject({
@@ -842,7 +840,7 @@ describe('ChatListPane Activity tab — ralph session context menu', () => {
         mockPinnedChatIds = new Set();
         mockArchivedChatIds = new Set();
         mockSessionContextAttachmentsEnabled = false;
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false, historyGrouping: true };
+        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
         try { window.localStorage.removeItem('coc-activity-scope'); } catch { /* ignore */ }
     });
 

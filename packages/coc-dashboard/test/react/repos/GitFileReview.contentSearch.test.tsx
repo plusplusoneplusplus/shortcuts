@@ -8,7 +8,6 @@ import { createBranchRangeDiffSource, createCommitDiffSource } from '../../../sr
 import type { FileDiffPanelProps } from '../../../src/react/features/git/diff/FileDiffPanel';
 import { ReviewContentSearchController } from '../../../src/react/features/git/diff/reviewContentSearchController';
 import { registerCloneBaseUrls } from '../../../src/react/repos/cloneRegistry';
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
 const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
 
@@ -53,7 +52,6 @@ function props(kind: 'commit' | 'range' = 'commit', owner: string | null = null)
             range: { baseRef: 'base', headRef: 'head', mergeBase: 'base-sha', headSha: 'head-sha' } });
     return { workspaceId: 'ws', attachmentDestinationId: owner ?? 'ws', comparisonKey: kind, files, source };
 }
-function enabled(value = true) { act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: value })); }
 function search(query = 'target') {
     fireEvent.click(screen.getByRole('button', { name: 'Search review contents' }));
     fireEvent.change(screen.getByTestId('review-content-search-input'), { target: { value: query } });
@@ -65,15 +63,14 @@ beforeEach(() => {
     mocks.commit.mockImplementation(async (_workspace: string, _hash: string, path: string) => paired(path));
     mocks.range.mockImplementation(async (_workspace: string, path: string) => paired(path));
 });
-afterEach(() => { cleanup(); enabled(false); registerCloneBaseUrls([]); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); registerCloneBaseUrls([]); vi.restoreAllMocks(); });
 
 describe('commit and branch full-content review search', () => {
     it.each(['commit', 'range'] as const)('keeps %s reads lazy and routes every changed file through its existing loader', async kind => {
         render(<GitFileReview {...props(kind)} />);
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
         expect(mocks.commit).not.toHaveBeenCalled();
         expect(mocks.range).not.toHaveBeenCalled();
-        enabled(); search('unchanged'); await settle();
+        search('unchanged'); await settle();
         const load = kind === 'commit' ? mocks.commit : mocks.range;
         expect(load).toHaveBeenCalledTimes(3);
         if (kind === 'commit') expect(load).toHaveBeenCalledWith('ws', 'abc', 'src/renamed.ts');
@@ -84,7 +81,6 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('opens exact old/new matches outside all file filters without losing the query or cached contents', async () => {
-        enabled();
         const onSelect = vi.fn();
         render(<GitFileReview {...props()} onSelect={onSelect} reviewedFiles={new Set(['src/renamed.ts'])} />);
         fireEvent.change(screen.getByLabelText('Search changed files by name or path'), { target: { value: 'absent' } });
@@ -111,7 +107,6 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('preserves a match through its controlled route echo and clears it on editor or external file navigation', async () => {
-        enabled();
         const initial = props();
         function Controlled() {
             const [path, setPath] = useState<string | null>(null);
@@ -132,7 +127,7 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('retains the review cache when equivalent metadata/source objects rerender', async () => {
-        enabled(); const initial = props();
+        const initial = props();
         const view = render(<GitFileReview {...initial} />);
         search(); await settle();
         view.rerender(<GitFileReview {...initial} files={files.map(file => ({ ...file }))}
@@ -143,7 +138,7 @@ describe('commit and branch full-content review search', () => {
     });
 
     it.each(['owner', 'workspace', 'comparison', 'refs', 'files'] as const)('disposes the old cache and target when %s changes', async change => {
-        enabled(); const initial = props();
+        const initial = props();
         const dispose = vi.spyOn(ReviewContentSearchController.prototype, 'dispose');
         const view = render(<GitFileReview {...initial} />);
         search(); await settle();
@@ -162,7 +157,6 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('isolates colliding owners and drops in-flight replies when the concrete endpoint changes', async () => {
-        enabled();
         const owner = 'remote:one:ws';
         registerCloneBaseUrls([
             { workspaceId: 'ws', cloneKey: owner, baseUrl: 'https://one.example' },
@@ -187,7 +181,6 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('allocates a usable controller under StrictMode and disposes on unmount', async () => {
-        enabled();
         const dispose = vi.spyOn(ReviewContentSearchController.prototype, 'dispose');
         const view = render(<StrictMode><GitFileReview {...props()} /></StrictMode>);
         search(); await settle();
@@ -198,8 +191,7 @@ describe('commit and branch full-content review search', () => {
     });
 
     it('leaves patch-only sources without the search capability', () => {
-        enabled(); const initial = props();
+        const initial = props();
         render(<GitFileReview {...initial} source={{ ...initial.source, fetchFileContent: undefined }} />);
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
     });
 });

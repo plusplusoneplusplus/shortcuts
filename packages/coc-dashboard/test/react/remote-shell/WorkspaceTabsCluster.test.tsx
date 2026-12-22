@@ -12,7 +12,6 @@ let mockAppState: any = { activeTab: 'repos', activeRepoSubTab: 'chats' };
 let mockQueueState: any = { repoQueueMap: {} };
 let mockGitInfo: any = { ahead: 0, behind: 0 };
 let mockUnseenCounts: Record<string, number> = {};
-let mockSchedulesInScheduledSlideEnabled = false;
 let mockPageTabsEnabled = true;
 
 vi.mock('../../../src/react/api/cocClient', () => ({
@@ -27,9 +26,7 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({ useApp: () => ({ stat
 vi.mock('../../../src/react/contexts/QueueContext', () => ({ useQueue: () => ({ state: mockQueueState, dispatch: vi.fn() }) }));
 vi.mock('../../../src/react/contexts/ReposContext', () => ({ useRepos: () => ({ fetchRepos: vi.fn(), repos: [], unseenCounts: mockUnseenCounts }) }));
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({ useTerminalEnabled: () => true }));
-vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({ usePullRequestsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useDreamsEnabled', () => ({ useDreamsEnabled: () => mockPageTabsEnabled }));
-vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({ useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled }));
 vi.mock('../../../src/react/queue/hooks/useRepoQueueStats', () => ({ isHidden: () => false }));
 vi.mock('../../../src/react/features/git/hooks/useGitInfo', () => ({ useGitInfo: () => mockGitInfo }));
 vi.mock('../../../src/react/features/remote-shell/useShellNavigation', () => ({
@@ -58,7 +55,6 @@ beforeEach(() => {
     mockGitInfo = { ahead: 0, behind: 0 };
     mockUnseenCounts = {};
 
-    mockSchedulesInScheduledSlideEnabled = false;
     mockPageTabsEnabled = true;
 });
 
@@ -111,17 +107,17 @@ describe('WorkspaceTabsCluster', () => {
         const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
         render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
 
-        const schedules = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'schedules')!;
-        fireEvent.click(schedules);
-        expect(mockSwitchSubTab).toHaveBeenCalledWith('schedules');
+        const dreams = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'dreams')!;
+        fireEvent.click(dreams);
+        expect(mockSwitchSubTab).toHaveBeenCalledWith('dreams');
     });
 
     it('returns to the workspace when the active clone tab is clicked again', () => {
-        mockAppState = { activeTab: 'repos', activeRepoSubTab: 'schedules' };
+        mockAppState = { activeTab: 'repos', activeRepoSubTab: 'dreams' };
         const selected = repo('a', 'shortcuts');
         render(<WorkspaceTabsCluster repo={selected as any} repos={[selected] as any} />);
-        const schedules = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'schedules')!;
-        fireEvent.click(schedules);
+        const dreams = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'dreams')!;
+        fireEvent.click(dreams);
         expect(mockSwitchSubTab).toHaveBeenCalledWith('activity');
     });
 
@@ -185,16 +181,7 @@ describe('WorkspaceTabsCluster', () => {
         expect(active).toHaveLength(0);
     });
 
-    it('shows the schedules tab by default (flag off)', () => {
-        const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
-        render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
-
-        const cloneTabs = screen.getAllByTestId('clone-scope-tab').map(el => el.getAttribute('data-subtab'));
-        expect(cloneTabs).toContain('schedules');
-    });
-
-    it('hides the standalone schedules tab when schedules-in-scheduled-slide is enabled', () => {
-        mockSchedulesInScheduledSlideEnabled = true;
+    it('has no standalone schedules tab', () => {
         const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
         render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
 
@@ -442,7 +429,6 @@ describe('flat clone strip identity', () => {
 describe('clone strip width allocation', () => {
     it('gives the strip all available space when no page tabs are enabled, including after flag changes', () => {
         mockPageTabsEnabled = false;
-        mockSchedulesInScheduledSlideEnabled = true;
         const repos = Array.from({ length: 12 }, (_, i) => repo(`c${i}`, `shortcuts-${i}`));
         const { rerender } = render(<WorkspaceTabsCluster repo={repos[11]} repos={repos} />);
 
@@ -480,18 +466,17 @@ describe('clone strip width allocation', () => {
             disconnect = disconnect;
         });
         try {
-            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'schedules' };
+            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'activity' };
             const selected = repo('a', 'shortcuts');
             const { unmount } = render(<WorkspaceTabsCluster repo={selected} repos={[selected]} />);
             const region = screen.getByTestId('clone-tab-region');
-            let width = 100;
+            let width = 40;
             Object.defineProperty(region, 'clientWidth', { get: () => width });
             for (const el of screen.getByTestId('workspace-tabs-cluster').querySelectorAll('[data-measure-key]')) {
                 Object.defineProperty(el, 'offsetWidth', { value: 80 });
             }
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab)).toEqual(['schedules']);
-            expect(screen.getByTestId('clone-scope-tab').getAttribute('aria-current')).toBe('page');
+            expect(screen.queryByTestId('clone-scope-tab')).toBeNull();
             const more = screen.getByRole('button', { name: 'More clone tabs' });
             fireEvent.click(more);
             expect(more.getAttribute('aria-expanded')).toBe('true');
@@ -501,7 +486,7 @@ describe('clone strip width allocation', () => {
 
             width = 500;
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(2);
+            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(1);
             expect(screen.queryByTestId('subbar-overflow-toggle')).toBeNull();
             unmount();
             expect(disconnect).toHaveBeenCalled();

@@ -1,6 +1,6 @@
 /**
  * ScheduleMainPane — the schedule create / view-edit surface rendered in the chat-list "main pane" (RepoChatTab's
- * detail region) when the `schedulesInScheduledSlide` flag is ON.
+ * detail region).
  *
  * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It reuses the existing schedule components —
  * `ScheduleForm` for the create / edit form and `ScheduleDetail` for the read view + action bar — and drives them

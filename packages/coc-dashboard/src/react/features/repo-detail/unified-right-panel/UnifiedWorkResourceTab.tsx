@@ -2,15 +2,12 @@ import { useEffect, useState } from 'react';
 import { PullRequestsTab } from '../../pull-requests/PullRequestsTab';
 import { WorkspaceSettingsApiProvider } from '../../repo-settings/workspaceSettingsClient';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { usePullRequestsEnabled } from '../../../hooks/feature-flags/usePullRequestsEnabled';
 import { WorkResourceNavigationContext } from './workResourceNavigation';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { getRepoGit } from '../../../repos/repoGitRead';
 
 export function UnifiedWorkResourceTab({ tab, scopeId }: { tab: UnifiedPanelTab; scopeId: string }) {
-    const enabled = usePullRequestsEnabled();
     const ownerId = tab.ownerRoutingRef ?? tab.ownerWorkspaceId;
-    if (tab.kind === 'pull-requests' && !enabled) return <div role="status" className="p-3">Pull Requests are disabled.</div>;
     return <WorkspaceSettingsApiProvider workspaceId={tab.ownerWorkspaceId} selectionId={ownerId}>
         <WorkResourceNavigationContext.Provider value={{ tab, scopeId }}>
             <WorkResourceContent tab={tab} ownerId={ownerId} />

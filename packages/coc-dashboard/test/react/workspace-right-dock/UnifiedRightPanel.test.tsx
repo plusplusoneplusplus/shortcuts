@@ -640,7 +640,7 @@ describe('UnifiedRightPanel', () => {
     describe('browser tabs', () => {
         const browserTabs = () => screen.queryAllByRole('tab').filter(tab => (tab.getAttribute('data-testid') ?? '').includes('browser'));
 
-        it('opens blank and pasted-URL tabs, keeps them across chats, and never persists them', async () => {
+        it('opens blank and pasted-URL tabs, keeps them with their chat, and never persists them', async () => {
             const { rerender } = renderPanel({ chatId: 'chat-1' });
             await openViaMenu('unified-panel-open-browser');
             expect(browserTabs()).toHaveLength(1);
@@ -656,8 +656,8 @@ describe('UnifiedRightPanel', () => {
             expect(browserTabs()[1].getAttribute('aria-selected')).toBe('true');
 
             rerender(<UnifiedRightPanel workspaceId={WS} chatId="chat-2" dock={dockStub()} />);
-            expect(browserTabs()).toHaveLength(2);
-            rerender(<UnifiedRightPanel workspaceId={WS} chatId={null} dock={dockStub()} />);
+            expect(browserTabs()).toHaveLength(0);
+            rerender(<UnifiedRightPanel workspaceId={WS} chatId="chat-1" dock={dockStub()} />);
             expect(browserTabs()).toHaveLength(2);
 
             const closeId = browserTabs()[0].getAttribute('data-testid')!.replace('unified-panel-tab-', '');

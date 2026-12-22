@@ -33,7 +33,7 @@ export interface UseChatFolderMembershipResult {
 const EMPTY_MAP: ReadonlyMap<string, string> = new Map();
 const EMPTY_OVERRIDES: ReadonlyMap<string, string | null> = new Map();
 
-export function useChatFolderMembership(workspaceId: string | undefined, enabled: boolean): UseChatFolderMembershipResult {
+export function useChatFolderMembership(workspaceId: string | undefined): UseChatFolderMembershipResult {
     const [baseMap, setBaseMap] = useState<ReadonlyMap<string, string>>(EMPTY_MAP);
     // `null` means "optimistically unfiled" — it must mask a base entry, which a plain merged map could not express.
     const [overrides, setOverrides] = useState<ReadonlyMap<string, string | null>>(EMPTY_OVERRIDES);
@@ -48,7 +48,7 @@ export function useChatFolderMembership(workspaceId: string | undefined, enabled
     }, []);
 
     const refresh = useCallback(() => {
-        if (!enabled || !workspaceId) {
+        if (!workspaceId) {
             setBaseMap(EMPTY_MAP);
             setOverrides(EMPTY_OVERRIDES);
             return;
@@ -76,7 +76,7 @@ export function useChatFolderMembership(workspaceId: string | undefined, enabled
                 // A failed fetch must never blank the map; keep whatever we
                 // last had and let the next refresh reconcile.
             });
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     useEffect(() => { refresh(); }, [refresh]);
 

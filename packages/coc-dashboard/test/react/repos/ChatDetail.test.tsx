@@ -75,7 +75,6 @@ const { mockState } = vi.hoisted(() => ({
         models: [] as Array<Record<string, unknown>>,
         // Per-test toggle for the follow-up Style chip. Off by default so existing
         // tests keep the pre-experiment toolbar.
-        chatStyleSelectorEnabled: false,
         realMinimap: false,
         sseOptions: undefined as any,
     },
@@ -86,6 +85,7 @@ vi.mock('../../../src/react/utils/config', () => ({
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
     isServerBrowserEnabled: () => false,
+    isBrowserShareSignInEnabled: () => false,
     getFeatureValue: () => undefined,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
@@ -96,11 +96,8 @@ vi.mock('../../../src/react/utils/config', () => ({
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,
     isEffortLevelsEnabled: () => mockState.effortLevelsEnabled,
-    isChatStyleSelectorEnabled: () => mockState.chatStyleSelectorEnabled,
-    isChatProviderSwitchingEnabled: () => false,
     getDefaultChatStyle: () => mockState.defaultChatStyle,
     isSessionContextAttachmentsEnabled: () => mockState.sessionContextAttachmentsEnabled,
-    isCanvasEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -4311,23 +4308,9 @@ describe('ChatDetail — per-conversation chat style', () => {
         return screen.getByTestId('follow-up-chat-style-selector').getAttribute('data-style-value');
     }
 
-    it('hides the Style chip when the owning server has the flag off', async () => {
-        mockState.chatStyleSelectorEnabled = false;
-        setupStandardFetch(
-            makeTask({ status: 'completed', processId: 'proc-1' }),
-            makeProcess({ metadata: { sessionId: 'sess-1', chatStyle: 'direct' } }),
-        );
-
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
-
-        await waitFor(() => expect(screen.getByTestId('follow-up-attach-btn')).toBeTruthy());
-        expect(screen.queryByTestId('follow-up-chat-style-selector')).toBeNull();
-    });
-
     it.each(['default', 'human', 'direct', 'terse', 'structured'])(
         'restores %s from the conversation metadata',
         async (style) => {
-            mockState.chatStyleSelectorEnabled = true;
             setupStandardFetch(
                 makeTask({ status: 'completed', processId: 'proc-1' }),
                 makeProcess({ metadata: { sessionId: 'sess-1', chatStyle: style } }),
@@ -4340,7 +4323,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     );
 
     it('shows Default for a conversation that has no stored style', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         setupStandardFetch(
             makeTask({ status: 'completed', processId: 'proc-1' }),
             makeProcess({ metadata: { sessionId: 'sess-1' } }),
@@ -4353,7 +4335,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     });
 
     it('shows Default when the stored style is not a stable wire value', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         setupStandardFetch(
             makeTask({ status: 'completed', processId: 'proc-1' }),
             makeProcess({ metadata: { sessionId: 'sess-1', chatStyle: 'friendly' } }),
@@ -4366,7 +4347,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     });
 
     it('applies a change immediately and does not revert it when the process record refreshes', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         setupStandardFetch(
             makeTask({ status: 'completed', processId: 'proc-1' }),
             makeProcess({ metadata: { sessionId: 'sess-1', chatStyle: 'human' } }),
@@ -4433,7 +4413,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     // features.defaultChatStyle — a conversation with nothing recorded seeds
     // the follow-up composer from the server-wide default instead of Default.
     it('seeds the chip from the configured server default when nothing is recorded', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         mockState.defaultChatStyle = 'direct';
         setupStandardFetch(
             makeTask({ status: 'completed', processId: 'proc-1' }),
@@ -4446,7 +4425,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     });
 
     it('lets the recorded style beat the configured server default', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         mockState.defaultChatStyle = 'direct';
         setupStandardFetch(
             makeTask({ status: 'completed', processId: 'proc-1' }),
@@ -4459,7 +4437,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     });
 
     it('picks up the style when it only arrives on a later process snapshot', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         const { refreshRef } = renderWithLateProcessStyle('human');
 
         await waitFor(() => expect(selectorStyle()).toBe('default'));
@@ -4472,7 +4449,6 @@ describe('ChatDetail — per-conversation chat style', () => {
     });
 
     it('keeps a user pick when a later process snapshot carries a different style', async () => {
-        mockState.chatStyleSelectorEnabled = true;
         const { refreshRef } = renderWithLateProcessStyle('human');
 
         await waitFor(() => expect(selectorStyle()).toBe('default'));

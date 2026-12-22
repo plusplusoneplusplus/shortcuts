@@ -7,7 +7,6 @@ import { Button, cn } from '../../ui';
 import { getRepoDisplayName } from './RepoTabStrip';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { RepoChatTab } from '../chat/RepoChatTab';
-import { RepoSchedulesTab } from '../schedules/RepoSchedulesTab';
 import { RepoGitTab } from '../git/RepoGitTab';
 import { SplitWorkspacePanel } from './SplitWorkspacePanel';
 import { useWorkspaceDock } from './useWorkspaceDock';
@@ -43,7 +42,6 @@ import { useSplitGitPanel } from './unified-right-panel/useSplitGitPanel';
 import { ContentSearchOverlayHost } from './content-search/ContentSearchOverlayHost';
 import type { ContentSearchOverlayMatch } from './content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from './content-search/contentSearchOpen';
-import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { MobileTabBar } from '../../layout/MobileTabBar';
 import { buildRepoSubTabSuffix } from '../../layout/Router';
 import { TAB_GROUP_INDEX, computeVisibleSubTabs } from './repoSubTabs';
@@ -130,7 +128,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     // Split "Workspace" panel: which of the two left lists last drove the shared detail pane, plus the detail-slot
     // DOM node both tabs portal their detail into. State-backed (not a plain ref) so the portal mounts on the second
     // render once the slot node exists — see AC-04 (single shared detail pane, last-selection-wins).
@@ -194,8 +191,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const visibleSubTabs = useMemo(() => computeVisibleSubTabs({
         isGitRepo, terminalEnabled,
         dreamsEnabled,
-        schedulesInScheduledSlideEnabled,
-    }), [isGitRepo, terminalEnabled, dreamsEnabled, schedulesInScheduledSlideEnabled]);
+    }), [isGitRepo, terminalEnabled, dreamsEnabled]);
 
     // Rendering cannot depend on an effect correcting route state. A panel-only
     // route may be restored again while navigation updates are being batched.
@@ -631,7 +627,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                 every sub-tab so its terminal/explorer session survives tab changes. */}
             <div className="flex flex-row flex-1 min-h-0 min-w-0 overflow-hidden">
             <div id="repo-sub-tab-content" className={cn("flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden")} style={dockExpanded ? { display: 'none' } : undefined}>
-                <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
+                <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
                         <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                             <SplitWorkspacePanel
                                 workspaceId={ws.id}
@@ -706,7 +702,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                 }
                             />
                         </div>
-                    {contentSubTab === 'schedules' && <RepoSchedulesTab key={ws.id} workspaceId={ws.id} />}
                     <div style={{ display: contentSubTab === 'explorer' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                         {wasVisited('explorer') && (
                             <ExplorerPanel

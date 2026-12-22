@@ -80,7 +80,7 @@ import { ChatPadCard } from './pad/ChatPadCard';
 import { latestUserTurnMode, resolveLoadedTaskMode } from './chatMode';
 import { useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
-import { isRalphEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled, getDefaultProvider } from '../../utils/config';
 import type { ChatMode } from '../../repos/modeConfig';
 import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
@@ -463,14 +463,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     });
     const cronEnabled = isCronEnabled();
-    const canvasEnabled = isCanvasEnabled();
     const browserEnabled = useBrowserToolEnabled(workspaceClosed ? undefined : browserRoutingRef);
     const handleBrowserModeChange = useCallback((browserMode: boolean) => {
         const update = (prev: any) => prev ? { ...prev, metadata: { ...prev.metadata, browserMode } } : prev;
         setProcessDetails(update);
         setTask(update);
     }, []);
-    const slashCommandFeatures = useMemo(() => ({ cronEnabled, canvasEnabled, browserEnabled }), [cronEnabled, canvasEnabled, browserEnabled]);
+    const slashCommandFeatures = useMemo(() => ({ cronEnabled, browserEnabled }), [cronEnabled, browserEnabled]);
     const augmentedSkills = useMemo(
         () => mergeSkillsWithMeta(skills, getMetaSkillItems(slashCommandFeatures), slashCommandFeatures),
         [skills, slashCommandFeatures],
@@ -550,12 +549,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [reposCtx, reposCtx?.repos, workspaceId, workspaceName, workspaceRootPath, workspaceRemoteUrl, sourceRemoteInfo]);
 
     const composerSettings = useFollowUpComposerSettings({
-        client, taskId, processId, workspaceId, owningServerBaseUrl, styleServerBaseUrl: sourceRemoteInfo.baseUrl,
+        client, taskId, processId, workspaceId, owningServerBaseUrl,
         // The composer's provider lists are not needed to show the messages; ask for them once the messages are in.
         providerDetailsReady: !loading,
         conversationProvider, sessionModel, processDetails, setProcessDetails,
     });
-    const { pendingProvider, setPendingProvider, chatProviderSwitchingEnabled, activeProviderModels } = composerSettings;
+    const { pendingProvider, setPendingProvider, activeProviderModels } = composerSettings;
 
     const canRetrieveConversations = useConversationRetrievalCapability(workspaceId, !workspaceClosed);
 
@@ -1813,21 +1812,19 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         : !!getRalphContext(task)
             || loadedConversationMode === 'ralph'
             || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
-    const providerSwitchDisabledReason = !chatProviderSwitchingEnabled
-        ? 'locked to this conversation'
-        : workflowOwnsProvider
-            ? 'Provider switching is unavailable for workflow conversations'
-            : pendingAskUserBatch
-                ? 'Answer the pending question before switching provider'
-                : isCompacting
-                    ? 'Wait for compaction to finish before switching provider'
-                    : rewind.pending || rewind.targetIndex !== null
-                        ? 'Finish or cancel the rewind before switching provider'
-                        : sending || isActiveGeneration || isPending || (pendingQueue?.length ?? 0) > 0
-                            ? 'Wait for the conversation to become idle before switching provider'
-                            : inputDisabled
-                                ? 'Provider switching is unavailable for this conversation'
-                                : undefined;
+    const providerSwitchDisabledReason = workflowOwnsProvider
+        ? 'Provider switching is unavailable for workflow conversations'
+        : pendingAskUserBatch
+            ? 'Answer the pending question before switching provider'
+            : isCompacting
+                ? 'Wait for compaction to finish before switching provider'
+                : rewind.pending || rewind.targetIndex !== null
+                    ? 'Finish or cancel the rewind before switching provider'
+                    : sending || isActiveGeneration || isPending || (pendingQueue?.length ?? 0) > 0
+                        ? 'Wait for the conversation to become idle before switching provider'
+                        : inputDisabled
+                            ? 'Provider switching is unavailable for this conversation'
+                            : undefined;
 
     // Inline "Edit message" editor: at most one turn is in edit mode at a time, so a single index is the whole state
     // — opening a second editor implicitly discards the first. Unlike `rewindAction`, the handler is passed even
@@ -1907,7 +1904,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const { retryingTask, onRetryTask, restartAction, waitingOnUsageLimit, restartNotices, noSessionNotice } = useChatRestart({
         client, processId, bareTaskId, workspaceId, sourceSelectionId, owningServerBaseUrl, standalone, readOnly, sending, turns,
         effectiveStatus, processDetails, metadataProcess, conversationProvider, canRetryFailedTask,
-        canSwitchOrchestratorProvider: isProjectOrchestrator && chatProviderSwitchingEnabled && !providerSwitchDisabledReason,
+        canSwitchOrchestratorProvider: isProjectOrchestrator && !providerSwitchDisabledReason,
         setPendingProvider, sendFollowUp, setError, onOpenProcess,
     });
 

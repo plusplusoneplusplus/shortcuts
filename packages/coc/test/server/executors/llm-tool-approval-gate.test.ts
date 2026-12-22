@@ -428,7 +428,7 @@ describe('buildChatToolBundle approval gate wiring', () => {
         });
         const searchConversations = vi.fn();
         const bundle = build(undefined, undefined, undefined, {
-            unattendedScript: true, askUser: undefined, toolScriptingEnabled: true,
+            unattendedScript: true, askUser: undefined,
             store: { searchConversations } as any,
         });
         for (const name of ['search_conversations', 'run_tool_script']) {
@@ -446,7 +446,7 @@ describe('buildChatToolBundle approval gate wiring', () => {
         const searchConversations = vi.fn();
         const bundle = build(undefined, emitQuestions, undefined, {
             unattendedScript: true,
-            toolScriptingEnabled: true,
+           
             store: { searchConversations } as any,
         });
         const runtime = new CocToolRuntime(bundle.tools, { workspaceId: WS, processId: 'owner' });

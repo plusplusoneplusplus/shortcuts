@@ -244,7 +244,7 @@ describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
         setGroupFolder.mockResolvedValue({ group: null } as any);
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true });
+        applyRuntimeConfigPatch({ ralphEnabled: true });
     });
 
     it('writes the group flavour alongside the session-context payload on a ralph row', async () => {

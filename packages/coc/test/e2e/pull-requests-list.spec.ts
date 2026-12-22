@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { seedWorkspace } from './fixtures/seed';
 import { setupPrRoutes, toRpcPullRequest } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { expandPrPanel, openPrPanel, prPanelHash } from './fixtures/pr-navigation';
@@ -15,14 +15,6 @@ import {
     createMockPullRequest,
 } from './fixtures/pr-fixtures';
 import { routeRepoGit } from './fixtures/repo-git-rpc';
-
-/** Enable the Pull Requests feature flag on the running server. */
-async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
-    const res = await updateServerSettings(serverUrl, { 'pullRequests.enabled': true });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable PR feature: ${res.status} ${res.body}`);
-    }
-}
 
 /**
  * Fake the repo's git summary (ProjectService.ListRepos) so the SPA treats the seeded workspace as a
@@ -51,7 +43,6 @@ async function seedPrWorkspace(
 
 /** Navigate to a workspace and open its PR resource from the panel menu. */
 async function openPrTab(page: any, serverUrl: string, wsId: string) {
-    await enablePullRequestsFeature(serverUrl);
     await mockGitInfo(page, wsId);
     await gotoWorkspace(page, serverUrl, wsId);
     await openPrPanel(page);
@@ -72,7 +63,6 @@ test.describe('Pull Requests panel — list', () => {
         const { id: repoId, cleanup } = await seedPrWorkspace(serverUrl, 'ws-1', 'My Repo');
         const routeCleanup = await setupPrRoutes(page, serverUrl, repoId);
         try {
-            await enablePullRequestsFeature(serverUrl);
             await mockGitInfo(page, repoId);
             await gotoWorkspace(page, serverUrl, repoId);
             const workspaceUrl = page.url();

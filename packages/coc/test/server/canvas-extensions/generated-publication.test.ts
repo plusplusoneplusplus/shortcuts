@@ -229,8 +229,12 @@ describe('generated extension publications with a real Node host', () => {
     });
     it('keeps closed siblings closed and advances their revisions when replacing a package', async () => {
         const created = await publish();
-        deps.config = () => ({ canvasExtensions: { enabled, singletonPerSession: false } });
-        const sibling: any = await tool('manage_canvas', { action: 'open', canvasId: `${created.extensionKey}/counter`, input: { count: 2 } });
+        // A second instance, as chats saved before each canvas had one instance per chat.
+        deps.canvasStore.createCanvas({
+            ...owner, title: 'Counter', type: 'copilot-extension', editor: 'ai',
+            content: JSON.stringify({ extensionKey: created.extensionKey, canvasId: 'counter', instanceId: 'sibling', title: 'Counter', closed: true }),
+        });
+        const sibling: any = await tool('manage_canvas', { action: 'open', canvasId: `${created.extensionKey}/counter`, instanceId: 'sibling', input: { count: 2 } });
         expect(sibling.canvasId).not.toBe(created.canvasId);
         await tool('manage_canvas', { action: 'close', instanceId: sibling.instanceId });
         const before = deps.canvasStore.getCanvas(owner.workspaceId, sibling.canvasId)!;

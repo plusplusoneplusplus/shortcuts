@@ -61,7 +61,7 @@ export type AdminSettingValueSpec =
 
 // ── UI specs (admin Features card) ────────────────────────────────────────────
 
-export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
+export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
 
 export interface FeatureGroupSpec {
     id: FeatureGroupId;
@@ -74,7 +74,6 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'dashboard', heading: 'My Work', testId: 'feature-group-dashboard' },
     { id: 'uiGeneral', heading: 'Layout', testId: 'feature-group-ui-general' },
     { id: 'uiChat', heading: 'Chat list & review chat', testId: 'feature-group-ui-chat' },
-    { id: 'editorFiles', heading: 'Files & diffs', testId: 'feature-group-editor-files' },
     { id: 'devTools', heading: 'Pull requests & terminal', testId: 'feature-group-dev-tools' },
     { id: 'aiModes', heading: 'Agent behavior', testId: 'feature-group-ai-modes' },
     { id: 'review', heading: 'Artifacts & AI tools', testId: 'feature-group-review' },

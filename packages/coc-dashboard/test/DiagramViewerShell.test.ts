@@ -142,7 +142,7 @@ describe('DiagramViewerShell component source', () => {
         expect(source).toContain('data-testid="diagram-viewer-canvas"');
     });
 
-    it('checks both compile-time and runtime feature flags', () => {
+    it('checks the compile-time feature flag', () => {
         source = fs.readFileSync(
             path.join(
                 __dirname, '..', 'src', 'react', 'features', 'diagrams', 'DiagramViewerShell.tsx',
@@ -150,7 +150,6 @@ describe('DiagramViewerShell component source', () => {
             'utf-8',
         );
         expect(source).toContain('SHOW_EXCALIDRAW_DIAGRAMS');
-        expect(source).toContain('isExcalidrawEnabled');
     });
 
     it('shows "Page not found" when feature flag is off', () => {
@@ -235,9 +234,4 @@ describe('DiagramViewerShell canvas-store repoint', () => {
         expect(source).not.toContain('diagramPath');
     });
 
-    it('shows the viewer whenever the canvas or excalidraw feature is enabled', () => {
-        const source = readSource();
-        expect(source).toContain('isCanvasEnabled');
-        expect(source).toContain('isExcalidrawEnabled');
-    });
 });

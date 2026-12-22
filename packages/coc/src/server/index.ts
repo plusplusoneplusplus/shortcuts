@@ -338,7 +338,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     //   Non-admin-editable (no migration needed):
     //     - monitoring.heapCheck → heap monitor
     //     - skills.autoUpdate, skills.defaultSkills → startup skill install
-    //     - features.autoMemoryPromotion → auto-promote scheduler
     //
     // Route handlers and SPA feature flags use runtimeConfigService for live
     // reads (see registerAllRoutes and spaHtml closure below). Queue execution
@@ -576,10 +575,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => sendMessageCapability,
         // Runtime provider/tier helpers for `send_message`.
         () => sendToConversationRuntime,
-        // Live read of the chat-style experiment flag. Checked as each new
-        // conversation starts, so turning the feature off immediately stops
-        // prompt injection even for an older client.
-        () => runtimeConfigService.config.features.chatStyleSelector === true,
         // Live read of the server-wide default chat style. Applied to a new
         // conversation only when the request carried no explicit style, so an
         // API caller or an older client inherits the admin's choice.
@@ -710,7 +705,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const cronEnabled = resolvedConfig.cron?.enabled ?? false;
-    const canvasEnabled = resolvedConfig.canvas?.enabled ?? false;
 
     if (cronEnabled) {
         cronInfra = await createCronInfrastructure({
@@ -810,7 +804,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Feature-backed skills are installed only when their underlying tools are available.
     const defaultSkillsToInstall = getDefaultSkillsToInstall(
         resolvedConfig.skills.defaultSkills,
-        { cronEnabled, canvasEnabled },
+        { cronEnabled },
     );
     if (defaultSkillsToInstall.length > 0) {
         const globalSkillsDir = path.join(dataDir, 'skills');
@@ -1105,7 +1099,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
     const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled(),
-        () => runtimeConfigService.config.browserControl.annotationEnabled !== false);
+        () => runtimeConfigService.config.browserControl.shareSignInEnabled === true);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
@@ -1142,10 +1136,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     remoteChangeRelay.start();
     server.on('close', () => remoteChangeRelay.stop());
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
-    wsServer.browserControl.setFramesEnabledGetter(() => runtimeConfigService.config.browserControl.framesEnabled === true);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
-    wsServer.browserControl.setRichPasteEnabledGetter(() => runtimeConfigService.config.browserControl.richPasteEnabled === true);
-    wsServer.browserControl.setBackgroundEnabledGetter(() => runtimeConfigService.config.browserControl.backgroundEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);

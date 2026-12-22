@@ -13,14 +13,14 @@ function Sender({ send }: { send: (chip: BrowserAnnotationChip) => Promise<void>
     usePublishBrowserAnnotationSend(props().chatOwner, send);
     return null;
 }
-const mock = vi.hoisted(() => ({ enabled: true, takeover: false, route: 'local', request: vi.fn(), get: vi.fn(), sendMessage: vi.fn(), baseUrl: undefined as string | undefined }));
+const mock = vi.hoisted(() => ({ takeover: false, route: 'local', request: vi.fn(), get: vi.fn(), sendMessage: vi.fn(), baseUrl: undefined as string | undefined }));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({ processes: { get: mock.get, sendMessage: mock.sendMessage } }),
     getSpaCocClient: () => ({ options: {} }),
 }));
 vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'config',
-    getFeatureValue: (key: string) => key === 'browserAnnotationEnabled' ? mock.enabled : mock.takeover,
+    getFeatureValue: () => mock.takeover,
 }));
 vi.mock('../../../src/react/repos/cloneRouting', () => ({
     useCocClient: () => client, useCloneBaseUrl: () => mock.baseUrl,
@@ -37,7 +37,7 @@ const props = (): BrowserAnnotationButtonProps => ({ bridge, sessionKey: 'clone:
 const button = () => screen.getByRole('button', { name: 'Comment on page' });
 const owner = { workspaceId: 'w', processId: 'p', turnId: 'turn', routingRef: 'clone:w', viewIds: ['view'] };
 beforeEach(() => {
-    mock.enabled = true; mock.takeover = false; mock.route = 'local'; mock.baseUrl = undefined;
+    mock.takeover = false; mock.route = 'local'; mock.baseUrl = undefined;
     mock.request.mockReset(); listeners = new Set();
     mock.get.mockReset(); mock.sendMessage.mockReset();
     bridge = { supported: true, start: vi.fn(async () => true), stop: vi.fn(async () => {}), remove: vi.fn(async () => {}), setEnabled: vi.fn(async () => {}),
@@ -184,16 +184,11 @@ describe('annotation toolbar mode', () => {
         render(<BrowserAnnotationButton {...props()} {...patch} />);
         expect(button()).toBeDisabled(); fireEvent.click(button()); expect(bridge.start).not.toHaveBeenCalled();
     });
-    it('hides excluded previews and live-disabled policy, removing the overlay', async () => {
+    it('hides excluded previews, removing the overlay', async () => {
         const view = render(<BrowserAnnotationButton {...props()} />); await start();
-        act(() => { mock.enabled = false; window.dispatchEvent(new Event('config')); });
-        expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
-        await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
-        expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', false);
-        act(() => { mock.enabled = true; window.dispatchEvent(new Event('config')); });
-        await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
         view.rerender(<BrowserAnnotationButton {...props()} excluded />);
         expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull();
+        await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
     });
     it.each([{ active: false }, { documentKey: 'doc2' }, { ready: false }])('tears down on scope/document departure: %j', async patch => {
         const view = render(<BrowserAnnotationButton {...props()} />); await start();
@@ -270,33 +265,21 @@ describe('annotation toolbar mode', () => {
         expect(button()).toBeDisabled(); expect(button().title).toContain('unavailable');
         fireEvent.click(button()); expect(bridge.start).not.toHaveBeenCalled();
     });
-    it('drops stale remote policy reads after a server change and fails closed on read failure', async () => {
+    it('reads human takeover from the tab\'s own server, dropping stale and failed reads', async () => {
         mock.route = 'remote'; mock.baseUrl = 'https://one.test';
         let old!: (value: unknown) => void;
         mock.request.mockReturnValueOnce(new Promise(done => { old = done; })).mockRejectedValueOnce(new Error('offline'));
         const view = render(<BrowserAnnotationButton {...props()} />);
-        expect(screen.queryByRole('button')).toBeNull();
-        mock.baseUrl = 'https://two.test'; view.rerender(<BrowserAnnotationButton {...props()} />);
-        await act(async () => { old({ features: { browserAnnotationEnabled: true } }); });
-        expect(screen.queryByRole('button')).toBeNull();
-        mock.request.mockResolvedValue({ features: { browserAnnotationEnabled: true, browserHumanTakeoverEnabled: true } });
-        act(() => emitServerConnected(''));
-        await waitFor(() => expect(button()).not.toBeDisabled());
         act(() => setBrowserTakeover({ ...owner, status: 'agent' }));
-        await waitFor(() => expect(button().title).toContain('Take over'));
-    });
-    it('keeps exact remote policy isolated and refreshes only matching server config events', async () => {
-        mock.route = 'remote'; mock.baseUrl = 'https://remote.test';
-        mock.request.mockResolvedValue({ features: { browserAnnotationEnabled: true } });
-        render(<BrowserAnnotationButton {...props()} />);
-        await waitFor(() => expect(button()).not.toBeDisabled()); await start();
-        mock.request.mockResolvedValue({ features: { browserAnnotationEnabled: false } });
+        mock.baseUrl = 'https://two.test'; view.rerender(<BrowserAnnotationButton {...props()} />);
+        await act(async () => { old({ features: { browserHumanTakeoverEnabled: true } }); });
+        expect(button()).toBeDisabled(); expect(button().title).toContain('Enable human takeover');
+        mock.request.mockResolvedValue({ features: { browserHumanTakeoverEnabled: true } });
+        const reads = mock.request.mock.calls.length;
         act(() => emitServerChange('config', [], [], 'https://other.test'));
-        expect(mock.request).toHaveBeenCalledTimes(1);
-        act(() => emitServerChange('config', [], [], ''));
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Comment on page' })).toBeNull());
-        await waitFor(() => expect(bridge.stop).toHaveBeenCalledTimes(1));
-        expect(bridge.setEnabled).toHaveBeenCalledWith('clone:w', false);
+        expect(mock.request).toHaveBeenCalledTimes(reads);
+        act(() => emitServerConnected(''));
+        await waitFor(() => expect(button().title).toContain('Take over'));
     });
     it('fails closed for unresolved owners without reading the local server', () => {
         mock.route = 'unresolved-remote'; render(<BrowserAnnotationButton {...props()} />);

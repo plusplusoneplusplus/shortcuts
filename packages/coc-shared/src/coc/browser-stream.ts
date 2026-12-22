@@ -15,6 +15,22 @@ export interface BrowserStreamTab {
     loading: boolean;
     canGoBack: boolean;
     canGoForward: boolean;
+    /** Sites whose sign-in the viewer shared with the page's private window; absent for the chat's own pages. */
+    signedIn?: readonly string[];
+}
+
+/** One cookie of a shared sign-in. */
+export interface BrowserStreamCookie {
+    name: string;
+    value: string;
+    /** With a leading dot the cookie also goes to subdomains; without one only to this host. */
+    domain: string;
+    path: string;
+    secure: boolean;
+    httpOnly: boolean;
+    sameSite?: 'Strict' | 'Lax' | 'None';
+    /** Unix seconds; absent for a session cookie. */
+    expires?: number;
 }
 
 export interface BrowserStreamModifiers {
@@ -55,7 +71,16 @@ export type BrowserStreamClientMessage =
     /** Take a comment that is saved now off the overlay. */
     | { type: 'annotate'; tab: string; requestId: string; action: 'remove'; id: string }
     /** Replace the saved comments' pins on the page; answered with `pins`. */
-    | { type: 'pins'; tab: string; command: BrowserPinsCommand };
+    | { type: 'pins'; tab: string; command: BrowserPinsCommand }
+    /**
+     * Open `url` signed in with these cookies, in a window of its own that only viewers holding `key` can
+     * see. `tab` is where errors belong. Later shares with the same key add to that window.
+     */
+    | { type: 'share'; key: string; tab: string; url: string; cookies: BrowserStreamCookie[] }
+    /** Show the window of an earlier `share` again after reconnecting. */
+    | { type: 'resume'; key: string }
+    /** Close the viewer's signed-in window and forget its cookies. */
+    | { type: 'stopSharing' };
 
 export type BrowserStreamServerMessage =
     /** `comments`: this server takes `annotate` and `pins`. */
@@ -66,7 +91,9 @@ export type BrowserStreamServerMessage =
         | { type: 'ended'; reason: BrowserAnnotationEndReason; error?: string } }
     /** No report: the pins could not be drawn. */
     | { type: 'pins'; tab: string; report?: BrowserPinsReport }
-    | { type: 'error'; tab: string; message: string };
+    | { type: 'error'; tab: string; message: string }
+    /** The `share` sent for `tab` is open. */
+    | { type: 'shared'; tab: string };
 
 /** Close code of a server whose own browser is off; the viewer does not reconnect. */
 export const BROWSER_STREAM_OFF = 4003;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * AC-01 / AC-05 (wiring): ExplorerPanel behind `features.explorerEditorTabs`.
+ * AC-01 / AC-05 (wiring): ExplorerPanel editor tabs.
  *
  * The tab rules themselves are pinned by explorerTabsModel.test.ts and the strip
  * by ExplorerTabStrip.test.tsx; this file covers the join — that the Explorer's
@@ -97,7 +97,6 @@ import {
 } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import { isExplorerDirty, clearExplorerDirty } from '../../../../src/react/features/repo-detail/explorer/explorerDirtyStore';
 import { TRUSTED_PATH_PREFIX } from '../../../../src/react/features/repo-detail/explorer/ExactOpen';
-import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
 
 const ROOT_ENTRIES: TreeEntry[] = [
@@ -147,12 +146,10 @@ beforeEach(() => {
     trustedBlobSpy.mockReset();
     trustedBlobSpy.mockResolvedValue({ content: '', encoding: 'utf8' });
     registeredSaves.clear();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: true });
 });
 
 afterEach(() => {
     cleanup();
-    applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
 });
 
 describe('ExplorerPanel — editor tabs (flag on)', () => {
@@ -388,24 +385,6 @@ describe('ExplorerPanel — editor tabs (flag on)', () => {
         fireEvent.doubleClick(screen.getByTestId('tree-node-a.ts'));
         await waitFor(() => expect(readTabs('ws-1').tabs.map(t => t.id)).toEqual(['file:a.ts']));
         expect(localStorage.getItem(explorerTabsStorageKey('ws-2'))).toBeNull();
-    });
-});
-
-describe('ExplorerPanel — editor tabs (flag off)', () => {
-    beforeEach(() => {
-        applyRuntimeConfigPatch({ explorerEditorTabsEnabled: false });
-    });
-
-    it('keeps the single replaceable preview pane and renders no tab strip', async () => {
-        await renderPanel();
-        fireEvent.click(screen.getByTestId('tree-node-a.ts'));
-        await waitFor(() => expect(screen.getByTestId('mock-preview-a.ts')).toBeInTheDocument());
-        expect(screen.queryByTestId('explorer-tab-strip')).toBeNull();
-
-        fireEvent.click(screen.getByTestId('tree-node-b.ts'));
-        await waitFor(() => expect(screen.getByTestId('mock-preview-b.ts')).toBeInTheDocument());
-        expect(screen.queryByTestId('mock-preview-a.ts')).toBeNull();
-        expect(localStorage.getItem(explorerTabsStorageKey('ws-1'))).toBeNull();
     });
 });
 

@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { seedWorkspace } from './fixtures/seed';
 import { createMockPullRequest } from './fixtures/pr-fixtures';
 import { setupPrRoutes, unconfiguredError } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -14,14 +14,6 @@ import { routeRepoGit } from './fixtures/repo-git-rpc';
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Enable the Pull Requests feature flag on the running server. */
-async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
-    const res = await updateServerSettings(serverUrl, { 'pullRequests.enabled': true });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable PR feature: ${res.status} ${res.body}`);
-    }
-}
 
 /**
  * Fake the repo's git summary (ProjectService.ListRepos) so the SPA treats the seeded workspace as a
@@ -49,7 +41,6 @@ async function seedPrWorkspace(
 
 /** Open the workspace's owner-specific PR resource from the panel menu. */
 async function openPrTab(page: any, serverUrl: string, wsId: string): Promise<void> {
-    await enablePullRequestsFeature(serverUrl);
     await mockGitInfo(page, wsId);
     await gotoWorkspace(page, serverUrl, wsId);
     await openPrPanel(page);
@@ -140,7 +131,6 @@ test.describe('Pull Requests — hash navigation', () => {
             title: 'Deep-link target PR',
             number: prId,
         });
-        await enablePullRequestsFeature(serverUrl);
         await mockGitInfo(page, repoId);
         await setupPrRoutes(page, serverUrl, repoId, {
             pullRequests: [deepLinkPr],

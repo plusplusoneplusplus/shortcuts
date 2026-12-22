@@ -21,7 +21,6 @@ import { CronIcon } from '../icons/CronIcon';
 import { CheckIcon, CopyIcon, EditIcon, MoreIcon, ReplyIcon } from './MessageActionIcons';
 import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySettings';
 import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
-import { isExcalidrawEnabled, isCanvasEnabled } from '../../../utils/config';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
@@ -1433,10 +1432,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
     const onArtifactLinkClick = useChatArtifactLinkClick(wsId, taskId);
     const htmlEmbedEnabled = useHtmlEmbedPreference(wsId) && !turn.streaming;
-    // Excalidraw diagrams are now canvases, so enable inline embeds whenever the
-    // canvas feature is on (the legacy excalidraw flag still enables it too).
-    const canvasEmbedEnabled = isCanvasEnabled() && !turn.streaming;
-    const excalidrawEmbedEnabled = SHOW_EXCALIDRAW_DIAGRAMS && (isExcalidrawEnabled() || isCanvasEnabled()) && !turn.streaming;
+    const canvasEmbedEnabled = !turn.streaming;
+    const excalidrawEmbedEnabled = SHOW_EXCALIDRAW_DIAGRAMS && !turn.streaming;
     // Shared with nested chat-markdown renderers (e.g. the expanded task_complete
     // body) so they resolve the same workspace and embed options as this turn.
     const chatRenderContext = useMemo<ChatRenderContextValue>(

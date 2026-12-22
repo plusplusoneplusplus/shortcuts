@@ -3,8 +3,7 @@
  *
  * Owns settings sub-tab parsing, tab labels/icons/descriptions, sidebar nav group construction, active-key
  * derivation, breadcrumb group, page description, and mobile <select> option shaping. Everything here is a pure
- * function of its inputs — `serversEnabled` is passed in explicitly rather than read from module-level globals — so
- * the routing policy can be unit-tested without mounting `AdminPanel`.
+ * function of its inputs, so the routing policy can be unit-tested without mounting `AdminPanel`.
  */
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
 import { matchesSettingsTerms } from './adminSettingsSearch';
@@ -180,16 +179,12 @@ export function toolNavItem(tab: DashboardTab): AdminNavItem {
     };
 }
 
-export interface AdminNavContext {
-    serversEnabled: boolean;
-}
-
 /**
- * Builds the sidebar nav groups for the given runtime context. Every page is one row; there is no second level. The
+ * Builds the sidebar nav groups. Every page is one row; there is no second level. The
  * Browser row always shows: its server-backed browser features apply everywhere, and its desktop-only preferences
  * render an availability state outside the desktop shell.
  */
-export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminNavGroup[] {
+export function buildAdminNavGroups(): AdminNavGroup[] {
     return [
         {
             label: 'General',
@@ -215,7 +210,7 @@ export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminN
             label: 'Connections',
             items: [
                 settingsNavItem('providers'),
-                ...(serversEnabled ? [toolNavItem('servers')] : []),
+                toolNavItem('servers'),
                 adminNavItem('phones'),
                 settingsNavItem('integrations'),
                 adminNavItem('messaging'),
@@ -285,7 +280,7 @@ export function deriveActiveNav({
     const activeTabLabel = activeTab === 'settings'
         ? getSettingsSubTabMeta(settingsSubTab).label
         : getAdminTabLabel(activeTab);
-    const activeBreadcrumbGroup = buildAdminNavGroups({ serversEnabled: true })
+    const activeBreadcrumbGroup = buildAdminNavGroups()
         .find(group => group.items.some(item => item.key === activeNavKey))?.label ?? 'General';
     const activePageDescription = activeTab === 'settings'
         ? SETTINGS_SUBTAB_DESCRIPTIONS[settingsSubTab]

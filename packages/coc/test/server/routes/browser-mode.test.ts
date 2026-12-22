@@ -30,9 +30,9 @@ describe('browser mode live config and durable owner-scoped activation', () => {
         const ctx: ApiRouteContext = { routes, store, dataDir: dir,
             gitOpsStore: new GitOpsStore({ dataDir: dir }),
             bridge: { executeFollowUp: vi.fn(async () => {}), isSessionAlive: vi.fn(async () => true) },
-            getLiveFeatureFlags: () => ({ browserControlEnabled: enabled, excalidrawEnabled: false,
-                canvasEnabled: false, kustoEnabled: false, chatStyleSelectorEnabled: false,
-                chatProviderSwitchingEnabled: false, defaultChatStyle: 'default' }) };
+            getLiveFeatureFlags: () => ({ browserControlEnabled: enabled,
+                kustoEnabled: false,
+                defaultChatStyle: 'default' }) };
         registerChatMessageTestRoutes(routes, ctx);
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         registerLlmToolsRpcRoutes(routes, { store, dataDir: dir, getLiveFeatureFlags: ctx.getLiveFeatureFlags });

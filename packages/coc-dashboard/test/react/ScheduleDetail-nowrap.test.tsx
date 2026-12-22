@@ -54,7 +54,7 @@ function Wrap({ children }: { children: ReactNode }) {
 
 async function getScheduleDetail() {
     const { ScheduleDetail } = await import(
-        '../../src/react/features/schedules/RepoSchedulesTab'
+        '../../src/react/features/schedules/ScheduleDetail'
     );
     return ScheduleDetail;
 }
@@ -136,32 +136,5 @@ describe('ScheduleDetail — path wrapping', () => {
         const outputFolder = screen.getByTestId('output-folder');
         expect(outputFolder.className).not.toContain('truncate');
         expect(outputFolder.className).toContain('break-all');
-    });
-});
-
-describe('RepoSchedulesTab — max-width constraint', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
-        mockFetchApi.mockResolvedValue({ schedules: [LONG_PATH_SCHEDULE], history: [] });
-    });
-
-    it('detail panel content is wrapped in max-w-3xl container', async () => {
-        const { RepoSchedulesTab } = await import(
-            '../../src/react/features/schedules/RepoSchedulesTab'
-        );
-
-        render(
-            <Wrap>
-                <RepoSchedulesTab workspaceId="ws-1" />
-            </Wrap>,
-        );
-
-        await waitFor(() => {
-            expect(screen.getByTestId('schedules-detail-panel')).toBeTruthy();
-        });
-        const detailPanel = screen.getByTestId('schedules-detail-panel');
-        const maxWidthWrapper = detailPanel.firstElementChild as HTMLElement;
-        expect(maxWidthWrapper.className).toContain('max-w-3xl');
     });
 });

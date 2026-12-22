@@ -4,7 +4,6 @@ import { useQueue } from '../../contexts/QueueContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
-import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
 import { useGitInfo } from '../git/hooks/useGitInfo';
 import { computeVisibleSubTabs, subTabClickTarget, type SubTabDef } from '../repo-detail/repoSubTabs';
@@ -50,7 +49,6 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
 
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     const isGitRepo = !!repo.gitInfo?.isGitRepo;
     // The Workspace surface has no header tab; 'chats' normalizes to its
     // 'activity' alias. Top-level pages have no active workspace sub-tab.
@@ -62,8 +60,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
     const tabs = useMemo(() => computeVisibleSubTabs({
         isGitRepo, terminalEnabled,
         dreamsEnabled,
-        schedulesInScheduledSlideEnabled,
-    }), [isGitRepo, terminalEnabled, dreamsEnabled, schedulesInScheduledSlideEnabled]);
+    }), [isGitRepo, terminalEnabled, dreamsEnabled]);
     const { clone: cloneTabs } = useMemo(() => partitionShellTabs(tabs), [tabs]);
 
     const group = useMemo(() => {

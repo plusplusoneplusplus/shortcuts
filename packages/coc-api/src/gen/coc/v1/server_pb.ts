@@ -991,7 +991,7 @@ export type Server = Message<"coc.v1.Server"> & {
 
   /**
    * The dashboard's feature flags and capability signals from the live
-   * config, for example {"serversEnabled": true}; servers older than this
+   * config, for example {"browserControlEnabled": true}; servers older than this
    * field leave it unset.
    *
    * @generated from field: google.protobuf.Struct features = 13;

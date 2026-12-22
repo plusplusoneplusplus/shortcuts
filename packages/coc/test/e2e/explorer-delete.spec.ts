@@ -1,17 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
 import { registerRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 
 const WORKSPACE = 'ws-delete-fixture';
 test.setTimeout(60_000);
-
-async function enable(baseUrl: string) {
-    const result = await updateServerSettings(baseUrl, { 'features.explorerDelete': true, 'features.explorerEditorTabs': true });
-    expect(result.status).toBe(200);
-}
 
 test('confirms and permanently deletes isolated file/folder fixtures, retaining symlink targets', async ({ page, serverUrl, dataDir }, info) => {
     const errors: string[] = [];
@@ -25,7 +20,6 @@ test('confirms and permanently deletes isolated file/folder fixtures, retaining 
     fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep');
     fs.symlinkSync(outside, path.join(root, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
     await seedWorkspace(serverUrl, WORKSPACE, 'Deletion fixture', root);
-    await enable(serverUrl);
     await gotoWorkspace(page, serverUrl, WORKSPACE);
     await openExplorerPanel(page);
     const tree = page.locator('[data-testid="unified-panel-explorer-mode"]');
@@ -65,7 +59,6 @@ test('blocks real unsaved Monaco edits and preserves the buffer after an API fai
     fs.mkdirSync(root);
     fs.writeFileSync(path.join(root, 'file.ts'), 'const fixture = 1;\n');
     await seedWorkspace(serverUrl, WORKSPACE, 'Deletion fixture', root);
-    await enable(serverUrl);
     await gotoWorkspace(page, serverUrl, WORKSPACE);
     await openExplorerPanel(page);
     const node = page.locator('[data-testid="unified-panel-explorer-mode"]').getByTestId('tree-node-file.ts');
@@ -106,7 +99,6 @@ test('keeps the destructive menu and confirmation usable in a narrow desktop pan
     const name = 'a-long-workspace-relative-filename-for-confirmation.txt';
     fs.writeFileSync(path.join(root, name), 'keep');
     await seedWorkspace(serverUrl, WORKSPACE, 'Deletion fixture', root);
-    await enable(serverUrl);
     await gotoWorkspace(page, serverUrl, WORKSPACE);
     await openExplorerPanel(page);
     await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
@@ -154,7 +146,6 @@ test('deletes on the remote owning server and never falls back to a same-id loca
         }
         await seedWorkspace(serverUrl, WORKSPACE, 'Local deletion fixture', local);
         await seedWorkspace(secondary.url, WORKSPACE, 'Remote deletion fixture', remote);
-        await enable(secondary.url);
         await registerRemoteServer(serverUrl, 'Fixture host', secondary.url);
         await page.goto(serverUrl);
         await selectRepoNamed(page, 'Remote deletion fixture');

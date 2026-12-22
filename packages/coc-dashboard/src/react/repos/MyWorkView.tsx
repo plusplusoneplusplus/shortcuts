@@ -10,10 +10,8 @@ import { useMemo } from 'react';
 import { NotesView } from '../features/notes/NotesView';
 import { RepoChatTab } from '../features/chat/RepoChatTab';
 import { NotesGitTab } from '../features/notes/NotesGitTab';
-import { RepoSchedulesTab } from '../features/schedules/RepoSchedulesTab';
 import { RepoSettingsTab } from '../features/repo-settings/RepoSettingsTab';
 import { MyWorkTodayTab } from '../features/my-work/MyWorkTodayTab';
-import { useSchedulesInScheduledSlideEnabled } from '../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkTodayViewEnabled';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useApp } from '../contexts/AppContext';
@@ -29,7 +27,6 @@ const MY_WORK_TABS: VirtualWorkspaceHeaderConfig['tabs'] = [
     { key: 'notes', label: 'Notes', shortcut: 'Alt+N' },
     { key: 'activity', label: 'Activity', shortcut: 'Alt+A' },
     { key: 'git', label: 'Git', shortcut: 'Alt+G' },
-    { key: 'schedules', label: 'Automations', shortcut: 'Alt+S' },
     { key: 'settings', label: 'Settings', shortcut: 'Alt+C' },
 ];
 
@@ -75,17 +72,11 @@ export function MyWorkView() {
     // (`VirtualWorkspaceShellHeader`); render the in-body header everywhere else.
     const headerInTopBar = !isMobile;
 
-    // Hide the standalone Schedules tab when schedule management has moved into the chat-list "Scheduled" slide
-    // (feature flag). The Activity tab reuses RepoChatTab, which hosts that slide, so nothing is stranded.
-    const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     // Today view (default-off flag): prepends a Today tab that becomes the
     // landing tab. Off → tabs + default are byte-for-byte today's behavior.
     const todayViewEnabled = useMyWorkTodayViewEnabled();
     const headerConfig = useMemo(() => getMyWorkHeaderConfig(todayViewEnabled), [todayViewEnabled]);
-    const visibleTabs = useMemo(
-        () => (schedulesInScheduledSlideEnabled ? headerConfig.tabs.filter(t => t.key !== 'schedules') : headerConfig.tabs),
-        [schedulesInScheduledSlideEnabled, headerConfig.tabs],
-    );
+    const visibleTabs = headerConfig.tabs;
 
     // Landing tab when the current sub-tab is not one of the visible My Work tabs. Mirrors useVirtualWorkspaceHeader
     // so the highlighted header tab and the content pane always agree.
@@ -124,11 +115,6 @@ export function MyWorkView() {
                 <div style={{ display: activeTab === 'git' ? undefined : 'none' }} className="h-full min-w-0 overflow-hidden">
                     <NotesGitTab workspaceId={MY_WORK_WORKSPACE_ID} dockStatusFooter />
                 </div>
-                {!schedulesInScheduledSlideEnabled && (
-                    <div style={{ display: activeTab === 'schedules' ? undefined : 'none' }} className="h-full min-w-0 overflow-hidden">
-                        <RepoSchedulesTab workspaceId={MY_WORK_WORKSPACE_ID} />
-                    </div>
-                )}
                 {activeTab === 'settings' && <RepoSettingsTab workspaceId={MY_WORK_WORKSPACE_ID} repo={VIRTUAL_REPO} dockStatusFooter />}
             </div>
         </div>

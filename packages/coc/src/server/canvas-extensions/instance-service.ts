@@ -175,10 +175,6 @@ export function openCanvasExtensionByKey(deps: CanvasExtensionInstanceDeps, exte
     });
 }
 
-export function isCanvasExtensionSingleton(config: Pick<CLIConfig, 'canvasExtensions'>): boolean {
-    return config.canvasExtensions?.singletonPerSession !== false;
-}
-
 /**
  * The conversation's instance of one canvas: an open one first, else a closed one,
  * most recently updated first. Older duplicates stay saved and reopenable by ID.
@@ -213,8 +209,8 @@ async function openInstance(deps: CanvasExtensionInstanceDeps, args: OpenCanvasE
     if (existing && (existing.instance.extensionKey !== extension.extensionKey || existing.instance.canvasId !== canvasId)) {
         throw new Error('Canvas instance belongs to another canvas');
     }
-    // Singleton mode: a new or unknown instance ID resolves to this chat's saved instance.
-    if (!existing && isCanvasExtensionSingleton(deps.config())) existing = reusableInstance(saved, extension.extensionKey, canvasId);
+    // One instance per chat: a new or unknown instance ID resolves to this chat's saved instance.
+    if (!existing) existing = reusableInstance(saved, extension.extensionKey, canvasId);
     const instanceId = existing?.instance.instanceId ?? args.instanceId ?? randomUUID();
     const input = args.input ?? existing?.instance.input;
     const result = await deps.hosts.open(owner, extension, { canvasId, instanceId, ...(input ? { input } : {}) });

@@ -68,7 +68,6 @@ export function createQueueInfrastructure(
     getEnqueueChat?: () => import('../llm-tools/send-to-conversation-tool').EnqueueChatFn | undefined,
     getSendMessage?: () => import('../llm-tools/send-to-conversation-tool').SendMessageFn | undefined,
     getSendToConversationRuntime?: () => import('../llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined,
-    getChatStyleSelectorEnabled?: () => boolean,
     getDefaultChatStyle?: () => import('@plusplusoneplusplus/coc-shared/coc').ChatStyle,
     getTurnPerformanceStore?: () => import('../executors/turn-performance-tracker').TurnPerformanceRecorder | undefined,
     getDecisionService?: () => import('../decisions/decision-service').DecisionService | undefined,
@@ -113,7 +112,6 @@ export function createQueueInfrastructure(
         getDecisionService,
         getAskUserQuestionRelay,
         getGlobalSystemPrompt,
-        getChatStyleSelectorEnabled,
         getDefaultChatStyle,
         resolveAiServiceForProvider,
     };

@@ -23,7 +23,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { request, seedWorkspace } from './fixtures/seed';
-import { enableExplorerEditorTabs } from './fixtures/explorer-tabs-seed';
 import {
     createDecoyRepoFixture,
     createPythonRepoFixture,
@@ -670,7 +669,6 @@ test.describe('Explorer deterministic LSP completion', () => {
         fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
         fs.writeFileSync(path.join(repoDir, 'src', `app.${extension}`), 'documentFallbackWord srvDocumentWord\n\n');
         await seedWorkspace(serverUrl, WORKSPACE_ID, 'completion-repo', repoDir);
-        await enableExplorerEditorTabs(serverUrl);
         const languages: Record<string, string> = {
             ts: 'typescript', js: 'javascript', py: 'python', rs: 'rust', c: 'c', cpp: 'cpp',
         };
@@ -772,7 +770,6 @@ test.describe('Explorer language support – status', () => {
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             // Language support is always available: reads strip saved enable
             // fields, so a legacy explicit off still serves the open file.
             await disableLanguageServers(serverUrl, WORKSPACE_ID);
@@ -793,7 +790,6 @@ test.describe('Explorer language support – status', () => {
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -830,7 +826,6 @@ test.describe('Explorer language support – TypeScript and definition features'
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -851,7 +846,6 @@ test.describe('Explorer language support – TypeScript and definition features'
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -922,7 +916,6 @@ test.describe('Explorer language support – TypeScript and definition features'
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -994,7 +987,6 @@ test.describe('Explorer language support – TypeScript and definition features'
         try {
             const repoDir = createCppSymbolRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'cpp-symbol-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
             await gotoExplorer(page, serverUrl);
             await openSourceFile(page, 'app.cpp');
@@ -1067,7 +1059,6 @@ test.describe('Explorer language support – TypeScript and definition features'
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -1114,7 +1105,6 @@ test.describe('Explorer language support – recovery', () => {
         try {
             const repoDir = createTypeScriptRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID);
 
             await gotoExplorer(page, serverUrl);
@@ -1162,7 +1152,6 @@ test.describe('Explorer language support – Python', () => {
         try {
             const repoDir = createPythonRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'python-lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID, 'python');
 
             await gotoExplorer(page, serverUrl);
@@ -1292,7 +1281,6 @@ test.describe('Explorer language support – Rust', () => {
         try {
             const repoDir = createRustRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'rust-lsp-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
             await enableLanguageServers(serverUrl, WORKSPACE_ID, 'rust');
 
             await gotoExplorer(page, serverUrl);
@@ -1534,7 +1522,6 @@ test.describe('Explorer language support – direct remote clone', () => {
             initGitCheckout(decoyDir, 'https://github.com/acme/decoy-lsp.git');
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'Decoy Python Repo', decoyDir);
 
-            await enableExplorerEditorTabs(serverUrl);
             // Language support is turned on for the REMOTE workspace only. The
             // dashboard host keeps its shipped-off config, so a document that
             // read its configuration locally would report "Language support off"
