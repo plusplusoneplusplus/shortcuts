@@ -7460,6 +7460,21 @@ export declare function ralphFormatHumanInputSection(inputJson: string, requestC
 /** `formatProgressSection`. */
 export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
 
+/** `extractGoalSpecFromGrillingResponse`. */
+export declare function ralphGrillingExtractGoalSpec(text?: string | undefined | null): string | null
+
+/** `RalphGrillingStore.goalPath`. */
+export declare function ralphGrillingGoalPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** `goalRevision`: sha256 (hex) of the trimmed text. */
+export declare function ralphGrillingGoalRevision(text: string): string
+
+/** `isValidRalphGoal`. */
+export declare function ralphGrillingIsValidGoal(text: string): boolean
+
+/** Runs one grilling operation (see `grilling::run`). */
+export declare function ralphGrillingRun(dataDir: string, opJson: string): Promise<string>
+
 /** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
 export declare function ralphParseProgressSections(progressMd: string): string
 

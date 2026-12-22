@@ -61,7 +61,7 @@ pub struct StoreError {
 }
 
 impl StoreError {
-    fn plain(message: impl Into<String>) -> Self {
+    pub(crate) fn plain(message: impl Into<String>) -> Self {
         StoreError { kind: StoreErrorKind::Plain, message: message.into() }
     }
 
@@ -134,7 +134,7 @@ fn sessions_root(data_dir: &str, workspace_id: &str) -> String {
 // File helpers with Node's semantics
 // ============================================================================
 
-fn mkdir_p(dir: &str) -> Result<()> {
+pub(crate) fn mkdir_p(dir: &str) -> Result<()> {
     fs::create_dir_all(dir).map_err(|e| StoreError::fs(&e, "mkdir", Some(dir)))
 }
 
@@ -144,7 +144,7 @@ fn path_exists(path: &str) -> bool {
 }
 
 /// `fs.readFile(p, 'utf-8')` (lossy decoding); `None` for ENOENT.
-fn read_text(path: &str) -> Result<Option<String>> {
+pub(crate) fn read_text(path: &str) -> Result<Option<String>> {
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
@@ -1000,7 +1000,7 @@ static LOCKS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The lock every operation on one session directory holds.
-fn session_lock(dir: &str) -> Arc<Mutex<()>> {
+pub(crate) fn session_lock(dir: &str) -> Arc<Mutex<()>> {
     let mut locks = LOCKS.lock().unwrap_or_else(|p| p.into_inner());
     locks.entry(dir.to_owned()).or_default().clone()
 }

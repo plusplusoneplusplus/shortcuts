@@ -1472,6 +1472,25 @@ export type {
     RalphWorktreeMetadata,
 } from './ralph';
 export {
+    admitRalphGrilling,
+    extractGoalSpecFromGrillingResponse,
+    goalRevision,
+    isValidRalphGoal,
+    loadNativeRalphGrilling,
+    projectRalphGrillingState,
+    RalphGrillingStore,
+    reconcileRalphGrillingGoal,
+    resolveRalphExecutionOwner,
+} from './ralph-grilling';
+export type {
+    NativeRalphGrillingAddon,
+    RalphGoalReadiness,
+    RalphGrillingMetadataPatch,
+    RalphGrillingProcessView,
+    RalphGrillingState,
+    RalphExecutionOwner,
+} from './ralph-grilling';
+export {
     loadNativeRalphSessionStore,
     RalphSessionStore,
     registerRalphSessionChangeListener,
