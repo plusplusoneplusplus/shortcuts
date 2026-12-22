@@ -153,7 +153,7 @@ function PinButton({ pinned, label, onClick }: { pinned: boolean; label: string;
     return (
         <button type="button" onClick={onClick} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`} aria-pressed={pinned} title={pinned ? 'Unpin' : 'Pin'}
             data-testid="projects-pin-toggle"
-            className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]">
+            className="pointer-events-none absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] opacity-0 hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(pointer:coarse)]:hidden dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]">
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
                 <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
             </svg>
@@ -352,7 +352,7 @@ export function ProjectSidebar({
             <>
                 <a href={projectHash(project.selectionId)}
                     data-testid={testId} data-project-id={project.selectionId}
-                    className={cn(ROW, 'pr-8 [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
+                    className={cn(ROW, 'pr-8', onProjectAction && '[@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
                     <ProjectIcon icon={project.icon} color={project.color} />
                     <span className="truncate">{project.name}</span>
                     {runningProjects?.has(project.selectionId) && (
@@ -439,7 +439,7 @@ export function ProjectSidebar({
                         {pinnedThreads.map(thread => (
                             <div key={thread.key} className="group relative">
                                 <a href={thread.href} data-testid="projects-pinned-thread" data-thread-id={thread.threadId}
-                                    className={cn(ROW, 'pr-8 [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12', isActiveThread(thread) && ACTIVE)}>
+                                    className={cn(ROW, 'pr-8', isActiveThread(thread) && ACTIVE)}>
                                     <Icon name="chat" />
                                     <span className="min-w-0 flex-1 truncate">{thread.title}</span>
                                     {thread.project && <span data-testid="projects-pinned-thread-project" className="max-w-[40%] flex-none truncate text-[11px] text-[#8a8a8a]">{thread.project.name}</span>}
@@ -501,7 +501,7 @@ export function ProjectSidebar({
                         {unpinnedRecents.slice(0, 40).map(chat => (
                             <div key={chat.summary.id} className="group relative">
                                 <a href={chatHash(GLOBAL_WORKSPACE_ID, chat.summary.id)} data-testid="projects-recent-row"
-                                    className={cn(ROW, 'py-1 pr-8 [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12', taskId === chat.summary.id && ACTIVE)}>
+                                    className={cn(ROW, 'py-1 pr-8', taskId === chat.summary.id && ACTIVE)}>
                                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                                     {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
                                 </a>
