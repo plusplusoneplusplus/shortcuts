@@ -82,6 +82,8 @@ pub struct Options {
     /// A stream with nothing (not even a heartbeat) for this long is dropped.
     pub stream_idle: Duration,
     pub retry_min: Duration,
+    /// Longest wait between tries to reach a peer. Short, because a try is one
+    /// small request and a restarted peer should be back within seconds.
     pub retry_max: Duration,
     /// How long to wait before trying a peer without an event channel again.
     pub unsupported_retry: Duration,
@@ -96,7 +98,7 @@ impl Options {
             identity: identity.into(),
             stream_idle: Duration::from_secs(45),
             retry_min: Duration::from_secs(1),
-            retry_max: Duration::from_secs(60),
+            retry_max: Duration::from_secs(10),
             unsupported_retry: Duration::from_secs(600),
             expire_every: Duration::from_secs(600),
         }
