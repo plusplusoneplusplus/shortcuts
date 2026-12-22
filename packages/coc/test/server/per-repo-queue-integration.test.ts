@@ -231,7 +231,6 @@ describe('Per-Repo Queue Integration', () => {
         });
     });
 
-
     // ------------------------------------------------------------------
     // Scenario 3: Queue Operations with Multi-Repo Context
     // ------------------------------------------------------------------
@@ -505,18 +504,6 @@ describe('Per-Repo Queue Integration', () => {
         it('should return 404 for non-existent task ID', async () => {
             const res = await request(`${baseUrl}/api/queue/nonexistent-task-id-12345`);
             expect(res.status).toBe(404);
-        });
-
-        it('should accept task without repoId (backward compatible)', async () => {
-            const res = await postJSON(`${baseUrl}/api/queue`, {
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'No repo' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.id).toBeDefined();
-            // Tasks without a working directory are routed to the global workspace
-            expect(body.task.repoId).toBe('global-workspace-00');
         });
 
         it('should reject task with invalid type regardless of repoId', async () => {

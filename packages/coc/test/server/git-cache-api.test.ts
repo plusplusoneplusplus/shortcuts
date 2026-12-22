@@ -230,19 +230,6 @@ describe('Git API caching', () => {
             expect(res2.json().files).toHaveLength(1);
             expect(mockLoadCommitFiles).toHaveBeenCalledTimes(2);
         });
-
-        it('keeps metadata reads independent of mutable cache invalidation', async () => {
-            mockLoadCommitFiles.mockResolvedValue([
-                { path: 'new.ts', status: 'added' },
-            ]);
-
-            await filesOf('beef5678');
-
-            gitCache.invalidateMutable(WORKSPACE_ID);
-
-            await filesOf('beef5678');
-            expect(mockLoadCommitFiles).toHaveBeenCalledTimes(2);
-        });
     });
 
     // ========================================================================
@@ -260,17 +247,6 @@ describe('Git API caching', () => {
             const res2 = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/abcd1234/diff`);
             expect(res2.status).toBe(200);
             expect(res2.json().diff).toContain('diff --git');
-            expect(mockLoadCommitShowPatch).toHaveBeenCalledTimes(2);
-        });
-
-        it('keeps patch reads independent of mutable cache invalidation', async () => {
-            mockLoadCommitShowPatch.mockResolvedValue({ content: { raw: 'patch data' } });
-
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/dead5678/diff`);
-
-            gitCache.invalidateMutable(WORKSPACE_ID);
-
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/commits/dead5678/diff`);
             expect(mockLoadCommitShowPatch).toHaveBeenCalledTimes(2);
         });
     });

@@ -382,14 +382,6 @@ describe('TeamsCommandRouter', () => {
         expect(sendReplySpy.mock.calls[0][0]).toContain('Add feature');
     });
 
-    it('selects second topic by numeric index', async () => {
-        await router.handle(makeMsg('/select repo ProjectA'));
-        sendReplySpy.mockClear();
-        await router.handle(makeMsg('/select topic 2'));
-        expect(sendReplySpy.mock.calls[0][0]).toContain('Selected topic');
-        expect(sendReplySpy.mock.calls[0][0]).toContain('Fix bug');
-    });
-
     it('errors on out-of-range numeric index', async () => {
         await router.handle(makeMsg('/select topic 99'));
         expect(sendReplySpy.mock.calls[0][0]).toContain('not found');

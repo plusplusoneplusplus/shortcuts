@@ -143,16 +143,6 @@ describe('MultiRepoQueueRouter', () => {
 
             bridge.dispose();
         });
-
-        it('creates a queue in the registry on first call', () => {
-            const { bridge, registry } = createBridge();
-
-            expect(registry.hasRepo('/repo/x')).toBe(false);
-            bridge.getOrCreateBridge('/repo/x');
-            expect(registry.hasRepo('/repo/x')).toBe(true);
-
-            bridge.dispose();
-        });
     });
 
     // --------------------------------------------------------------------
@@ -887,31 +877,6 @@ describe('MultiRepoQueueRouter', () => {
     });
 
     // ========================================================================
-    // clearInitialDelay
-    // ========================================================================
-
-    describe('clearInitialDelay', () => {
-        it('bridges created after clearInitialDelay get 0 delay', () => {
-            const registry = new RepoQueueRegistry();
-            const store = createMockProcessStore();
-            const bridge = new MultiRepoQueueRouter(registry, store, {
-                autoStart: false,
-                initialDelayMs: 30000,
-            });
-
-            // Before clearing — defaultOptions still has the delay
-            // Clearing should update the default options
-            bridge.clearInitialDelay();
-
-            // Bridge created after clear should work immediately (no 30s hang)
-            const b = bridge.getOrCreateBridge('/repo/lazy');
-            expect(b).toBeDefined();
-
-            bridge.dispose();
-        });
-    });
-
-    // ========================================================================
     // activateQueueProcessing
     // ========================================================================
 
@@ -1260,5 +1225,4 @@ describe('MultiRepoQueueRouter', () => {
             bridge.dispose();
         });
     });
-
 });

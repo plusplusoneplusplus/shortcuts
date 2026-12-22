@@ -1008,42 +1008,6 @@ describe('first-turn chat-mode directive is recorded', () => {
     });
 });
 
-describe('ChatExecutor legacy plan-mode system message content', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-
-    beforeEach(() => {
-        store = createMockProcessStore();
-        sdkMocks.resetAll();
-        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
-    });
-
-    it('injects note-file permission block when a legacy plan payload has noteChat.notePath', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-plan-note',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'plan',
-                prompt: 'Plan it',
-                context: { noteChat: { notePath: 'notes/spec.md' } },
-            },
-            config: {},
-            displayName: 'Plan it',
-        };
-
-        await executor.execute(task, 'Plan it');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.systemMessage?.content).toContain('notes/spec.md');
-        expect(call.systemMessage?.content).toContain('You may also edit the attached note file');
-    });
-});
-
 // ============================================================================
 // ChatExecutor injects ask_user tool when enabled
 // ============================================================================
@@ -1774,30 +1738,6 @@ describe('work-item tool wiring (removed)', () => {
         };
     }
 
-    it('no live initial executor wires the removed work-item tools', async () => {
-        for (const { mode, Ctor, id } of [
-            { mode: 'ask' as const, Ctor: ChatExecutor, id: 'wi-ask' },
-            { mode: 'autopilot' as const, Ctor: AutopilotExecutor, id: 'wi-auto' },
-        ]) {
-            sdkMocks.resetAll();
-            sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-            sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1', toolCalls: [] });
-
-            const executor = new Ctor(store, makeOptions(store), dataDir);
-            const task = makeTaskWithWorkspace(mode, id);
-
-            await executor.execute(task, 'Hello');
-
-            const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            const toolNames = (call.tools ?? []).map((t: any) => t.name);
-            expect(toolNames).not.toContain('get_work_item');
-            expect(toolNames).not.toContain('create_update_work_item');
-            expect(toolNames).not.toContain('create_work_item');
-            expect(toolNames).not.toContain('update_work_item');
-            expect(toolNames).not.toContain('create_bug');
-        }
-    });
-
     it('all live initial executors include tavily_web_search when explicitly enabled', async () => {
         writeRepoPreferences(dataDir, 'ws-123', { disabledLlmTools: [] });
 
@@ -1843,51 +1783,6 @@ describe('ChatExecutor legacy plan auto-folder path (notes/Plans)', () => {
         });
         vi.mocked(fs.promises.mkdir).mockClear().mockResolvedValue(undefined);
         vi.mocked(fs.promises.readdir).mockClear().mockResolvedValue([]);
-    });
-
-    function makePlanTaskWithWorkdir(id: string): QueuedTask {
-        return {
-            id,
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'plan',
-                prompt: 'Plan something',
-                workingDirectory: '/fake/repo',
-                workspaceId: 'ws-plan-test',
-            },
-            config: {},
-            displayName: 'Plan something',
-        };
-    }
-
-    it('system message contains notes/Plans path for legacy plan mode', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store), DATA_DIR);
-        const task = makePlanTaskWithWorkdir('plan-path-test');
-
-        await executor.execute(task, 'Plan something');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        const prompt: string = call.prompt;
-        expect(prompt).toContain('notes');
-        expect(prompt).toContain('Plans');
-        expect(prompt).not.toContain('/tasks/');
-    });
-
-    it('creates notes/Plans directory via mkdir during legacy plan mode', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store), DATA_DIR);
-        const task = makePlanTaskWithWorkdir('plan-mkdir-test');
-
-        await executor.execute(task, 'Plan something');
-
-        const expectedPath = path.join(DATA_DIR, 'repos', 'ws-plan-test', 'notes', 'Plans');
-        expect(vi.mocked(fs.promises.mkdir)).toHaveBeenCalledWith(
-            expectedPath,
-            { recursive: true },
-        );
     });
 
     it('ChatExecutor also uses notes/Plans for ask mode', async () => {

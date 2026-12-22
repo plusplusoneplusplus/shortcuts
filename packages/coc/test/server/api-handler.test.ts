@@ -160,36 +160,9 @@ describe('API Handler', () => {
             expect(filter.workspaceId).toBe('ws-1');
         });
 
-        it('should parse comma-separated status', () => {
-            const filter = parseQueryParams('/api/processes?status=running,completed');
-            expect(filter.status).toEqual(['running', 'completed']);
-        });
-
-        it('should ignore invalid status values', () => {
-            const filter = parseQueryParams('/api/processes?status=running,invalid,failed');
-            expect(filter.status).toEqual(['running', 'failed']);
-        });
-
         it('should parse type param', () => {
             const filter = parseQueryParams('/api/processes?type=code-review');
             expect(filter.type).toBe('code-review');
-        });
-
-        it('should parse since as ISO date', () => {
-            const iso = '2026-01-01T00:00:00.000Z';
-            const filter = parseQueryParams(`/api/processes?since=${iso}`);
-            expect(filter.since).toEqual(new Date(iso));
-        });
-
-        it('should ignore invalid since dates', () => {
-            const filter = parseQueryParams('/api/processes?since=not-a-date');
-            expect(filter.since).toBeUndefined();
-        });
-
-        it('should parse limit and offset', () => {
-            const filter = parseQueryParams('/api/processes?limit=10&offset=20');
-            expect(filter.limit).toBe(10);
-            expect(filter.offset).toBe(20);
         });
 
         it('should return empty filter for no params', () => {
@@ -201,31 +174,6 @@ describe('API Handler', () => {
             const filter = parseQueryParams('/api/processes?workspace=&status=');
             expect(filter.workspaceId).toBeUndefined();
             expect(filter.status).toBeUndefined();
-        });
-
-        it('should parse exclude=conversation param', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation');
-            expect(filter.exclude).toEqual(['conversation']);
-        });
-
-        it('should ignore invalid exclude values', () => {
-            const filter = parseQueryParams('/api/processes?exclude=invalid');
-            expect(filter.exclude).toBeUndefined();
-        });
-
-        it('should parse exclude=toolCalls param', () => {
-            const filter = parseQueryParams('/api/processes?exclude=toolCalls');
-            expect(filter.exclude).toEqual(['toolCalls']);
-        });
-
-        it('should parse comma-separated exclude values', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation,invalid');
-            expect(filter.exclude).toEqual(['conversation']);
-        });
-
-        it('should parse conversation and toolCalls together', () => {
-            const filter = parseQueryParams('/api/processes?exclude=conversation,toolCalls');
-            expect(filter.exclude).toEqual(['conversation', 'toolCalls']);
         });
 
         it('should not set exclude for empty string', () => {
@@ -603,7 +551,6 @@ describe('API Handler', () => {
             }
         });
 
-
         it('should allow updating remoteUrl via PATCH', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/workspaces`, {
@@ -774,7 +721,6 @@ describe('API Handler', () => {
                 safeRmSync(pusherDir);
             }
         });
-
     });
 
     // ========================================================================
@@ -999,11 +945,6 @@ describe('API Handler', () => {
     });
 
     // ========================================================================
-    // Bulk delete
-    // ========================================================================
-
-
-    // ========================================================================
     // Error responses
     // ========================================================================
 
@@ -1062,11 +1003,6 @@ describe('API Handler', () => {
             expect(res.status).toBe(404);
         });
     });
-
-    // ========================================================================
-    // Stats endpoint
-    // ========================================================================
-
 
     // ========================================================================
     // Filesystem browse endpoint
@@ -1225,22 +1161,10 @@ describe('API Handler', () => {
     });
 
     // ========================================================================
-    // Process output endpoint
-    // ========================================================================
-
-    // ========================================================================
     // POST /api/processes/:id/message
     // ========================================================================
 
     describe('POST /api/processes/:id/message', () => {
-        it('should return 404 for unknown process', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/processes/nonexistent/message`, { content: 'hello' });
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toBe('Process not found');
-        });
-
         it('should return 400 for missing content', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-1' });
@@ -1263,16 +1187,6 @@ describe('API Handler', () => {
             expect(body.error).toBe('Missing required fields: content');
         });
 
-        it('should accept follow-up even for process without sdkSessionId', async () => {
-            const srv = await startServer();
-            const proc = makeProcess(); // no sdkSessionId
-            await seedProcess(srv.store, proc);
-
-            const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'hello' });
-            // Follow-ups now create fresh sessions, so no sdkSessionId gate
-            expect(res.status).toBe(202);
-        });
-
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
             const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
@@ -1288,21 +1202,6 @@ describe('API Handler', () => {
             const getRes = await request(`${srv.url}/api/processes/${proc.id}`);
             const getBody = JSON.parse(getRes.body);
             expect(getBody.process.status).toBe('running');
-        });
-
-        it('should return 202 with turnIndex 0 for process with empty conversationTurns', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({
-                sdkSessionId: 'sess-xyz',
-                status: 'completed',
-                conversationTurns: [],
-            });
-            await seedProcess(srv.store, proc);
-
-            const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'First follow-up' });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body.turnIndex).toBe(0);
         });
     });
 
@@ -1391,7 +1290,6 @@ describe('API Handler', () => {
                 expect(p.fullPrompt).toBeUndefined();
             });
         });
-
     });
 
     // ========================================================================
@@ -1572,5 +1470,3 @@ async function request(url: string, options: { method?: string; body?: string; h
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
-
-

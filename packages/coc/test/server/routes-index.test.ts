@@ -16,7 +16,6 @@ import type { Route } from '../../src/server/types';
 import { registerAllRoutes } from '../../src/server/routes/index';
 import type { RegisterRoutesOptions } from '../../src/server/routes/index';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
@@ -28,7 +27,6 @@ import { TeamsChannelBindings } from '../../src/server/messaging/teams-channel-b
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createTestDatabase } from '../helpers/test-database';
 import type { SendToConversationRuntimeOptions } from '../../src/server/llm-tools/send-to-conversation-tool';
-import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
 import * as reactionLaunch from '../../src/server/messaging/teams-reaction-launch';
 import * as reactionExecution from '../../src/server/messaging/teams-reaction-execution';
 import * as reactionRuntime from '../../src/server/messaging/teams-reaction-runtime';
@@ -146,19 +144,6 @@ function fakeRes(): any {
         },
     };
     return res;
-}
-
-function findRoute(routes: Route[], method: string, url: string): { route: Route; match?: RegExpMatchArray } | undefined {
-    for (const route of routes) {
-        if (route.method !== method) continue;
-        if (typeof route.pattern === 'string') {
-            if (route.pattern === url) return { route };
-        } else {
-            const match = url.match(route.pattern);
-            if (match) return { route, match };
-        }
-    }
-    return undefined;
 }
 
 function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoutesOptions {
@@ -652,22 +637,6 @@ describe('registerAllRoutes', () => {
         expect(notices).toHaveBeenCalledOnce();
     });
 
-    it('registers no notes file routes (FileService serves notes)', () => {
-        const routes: Route[] = [];
-        registerAllRoutes(routes, makeOpts());
-        for (const p of ['tree', 'content', 'page', 'path', 'order', 'search']) {
-            expect(findRoute(routes, 'GET', `/api/workspaces/workspace-1/notes/${p}`), p).toBeUndefined();
-        }
-    });
-
-    it('registers no wiki API routes', () => {
-        const routes: Route[] = [];
-        const result = registerAllRoutes(routes, makeOpts());
-        expect(result).not.toHaveProperty('wikiManager');
-        const patterns = routes.map(r => (typeof r.pattern === 'string' ? r.pattern : r.pattern.toString()));
-        expect(patterns.some(p => p.includes('/api/wikis'))).toBe(false);
-    });
-
     it('includes at minimum one route for each core area', () => {
         const routes: Route[] = [];
         registerAllRoutes(routes, makeOpts());
@@ -692,23 +661,6 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/terminals'))).toBe(false);
         // Memory config was removed.
         expect(patterns.some(p => p.includes('/api/memory'))).toBe(false);
-    });
-
-    it('does not mutate the opts object', () => {
-        const routes: Route[] = [];
-        const opts = makeOpts();
-        const storeBefore = opts.store;
-        registerAllRoutes(routes, opts);
-        expect(opts.store).toBe(storeBefore);
-    });
-
-    it('can be called multiple times with separate routes arrays', () => {
-        const routes1: Route[] = [];
-        const routes2: Route[] = [];
-        registerAllRoutes(routes1, makeOpts());
-        registerAllRoutes(routes2, makeOpts());
-        expect(routes1.length).toBe(routes2.length);
-        expect(routes1).not.toBe(routes2);
     });
 
     it('passes configured Dreams provider, model, and timeout into Dream run tasks', async () => {

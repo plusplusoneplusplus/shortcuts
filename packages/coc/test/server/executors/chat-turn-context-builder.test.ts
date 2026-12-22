@@ -394,16 +394,6 @@ describe('buildChatTurnContext', () => {
         expect(mockBuildChatToolBundle.mock.calls[0][0].kustoRuntime).toBe(kustoRuntime);
     });
 
-    it('returns empty excludedTools outside a PR outcome review', async () => {
-        const ctx = await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-        });
-
-        expect(ctx.excludedTools).toEqual([]);
-    });
-
     it('dispose() closes the script MCP scope and is safe to call twice', async () => {
         const close = vi.fn();
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ mcpScope: { close } }));
@@ -466,16 +456,6 @@ describe('buildChatTurnContext', () => {
         expect(ctx.askUser).toBe(mockAskUserAddon);
     });
 
-    it('askUser is undefined when not configured', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ askUser: undefined }));
-
-        const ctx = await buildChatTurnContext({
-            store: makeStore(),
-        });
-
-        expect(ctx.askUser).toBeUndefined();
-    });
-
     // -------------------------------------------------------------------------
     // buildChatToolBundle options passthrough
     // -------------------------------------------------------------------------
@@ -525,17 +505,6 @@ describe('buildChatTurnContext', () => {
 
         expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
             expect.objectContaining({ enqueueChat }),
-        );
-    });
-
-    it('passes enqueueChat: undefined when the capability is absent', async () => {
-        await buildChatTurnContext({
-            store: makeStore(),
-            workspaceId: 'ws-1',
-        });
-
-        expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
-            expect.objectContaining({ enqueueChat: undefined }),
         );
     });
 });

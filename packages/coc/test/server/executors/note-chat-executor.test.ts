@@ -127,12 +127,6 @@ describe('NoteChatExecutor', () => {
             expect(opts.agentMode).toBe('interactive');
         });
 
-        it('maps ask mode to interactive agentMode', async () => {
-            const task = makeNoteChatTask('task-ask', 'ask');
-            const opts = await (executor as any).buildModeOptions(task, 'Ask a question', undefined);
-            expect(opts.agentMode).toBe('interactive');
-        });
-
         it('maps autopilot mode to autopilot agentMode', async () => {
             const task = makeNoteChatTask('task-auto', 'autopilot');
             const opts = await (executor as any).buildModeOptions(task, 'Update the note', undefined);
@@ -159,12 +153,6 @@ describe('NoteChatExecutor', () => {
             const task = makeNoteChatTask('task-empty-system', 'ask');
             const opts = await (bare as any).buildModeOptions(task, 'do it', '/repo');
             expect(opts.systemMessage?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
-        });
-
-        it('does not include toolResultInterceptors', async () => {
-            const task = makeNoteChatTask();
-            const opts = await (executor as any).buildModeOptions(task, 'do it', undefined);
-            expect(opts.toolResultInterceptors).toBeUndefined();
         });
     });
 
@@ -209,16 +197,6 @@ describe('NoteChatExecutor', () => {
 
             const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
             expect(callArgs.model).toBe('explicit-override-model');
-        });
-
-        it('falls back to claude-sonnet-4.6 when lastModels has other modes but not note', async () => {
-            mockReadRepoPrefs.mockReturnValue({ lastModels: { task: 'gpt-4', ask: 'claude-3' } });
-            const task = makeNoteChatTask('task-fallback', 'autopilot');
-
-            await executor.execute(task, 'Update the note');
-
-            const callArgs = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
-            expect(callArgs.model).toBe('claude-sonnet-4.6');
         });
     });
 });

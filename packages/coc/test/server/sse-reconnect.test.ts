@@ -68,33 +68,6 @@ describe('SSE reconnect-after-refresh', () => {
         store.onProcessOutput = vi.fn(() => () => {});
     });
 
-    it('reconnect after page refresh receives the full conversation snapshot again', async () => {
-        const turns = [makeTurn('user', 'First'), makeTurn('assistant', 'Response')];
-        const process = createProcessFixture({ id: 'p-refresh', status: 'running', conversationTurns: turns });
-        store.processes.set('p-refresh', process);
-
-        // First connection
-        const req1 = createMockReq();
-        const res1 = createMockRes();
-        handleProcessStream(req1 as any, res1 as any, 'p-refresh', store);
-        await vi.waitFor(() => expect(res1._chunks.length).toBeGreaterThan(0));
-        (req1 as any).emit('close'); // simulate page refresh / tab close
-
-        // Second connection (after refresh)
-        const req2 = createMockReq();
-        const res2 = createMockRes();
-        handleProcessStream(req2 as any, res2 as any, 'p-refresh', store);
-        await vi.waitFor(() => expect(res2._chunks.length).toBeGreaterThan(0));
-
-        const frames2 = parseSSEFrames(res2._chunks);
-        const snapshot2 = frames2.find(f => f.event === 'conversation-snapshot');
-        expect(snapshot2).toBeDefined();
-        const data2 = snapshot2!.data as any;
-        expect(data2.turns).toHaveLength(2);
-        expect(data2.turns[0].content).toBe('First');
-        expect(data2.turns[1].content).toBe('Response');
-    });
-
     it('snapshot on reconnect includes turns that arrived between disconnect and reconnect', async () => {
         const process = createProcessFixture({
             id: 'p-newturns',

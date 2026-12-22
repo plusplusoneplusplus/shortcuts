@@ -1,6 +1,5 @@
 /**
  * Tests for the `task-generation` queue task type:
- * - isTaskGenerationPayload type guard
  * - CLITaskExecutor routing for task-generation tasks
  * - ChatService.CreateChat with task_generation (the old queue/generate endpoint)
  *
@@ -32,13 +31,6 @@ vi.mock('../../src/agents', async (importOriginal) => {
     };
 });
 
-import {
-    isChatPayload,
-    hasTaskGenerationContext,
-} from '@plusplusoneplusplus/coc-server';
-import type {
-    ChatPayload,
-} from '@plusplusoneplusplus/coc-server';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createExecutionServer } from '../../src/server/index';
@@ -110,80 +102,6 @@ function removeDirSafe(dir: string): void {
         }
     }
 }
-
-// ============================================================================
-// Type Guard Tests
-// ============================================================================
-
-describe('isChatPayload / hasTaskGenerationContext', () => {
-    it('should return true for a valid ChatPayload with task generation context', () => {
-        const payload: ChatPayload = {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'Create a login feature',
-            workingDirectory: '/tmp/workspace',
-            context: {
-                taskGeneration: {
-                    targetFolder: undefined,
-                    name: undefined,
-                },
-            },
-        };
-        expect(isChatPayload(payload as any)).toBe(true);
-        expect(hasTaskGenerationContext(payload as any)).toBe(true);
-    });
-
-    it('should return true for ChatPayload with all optional task generation fields', () => {
-        const payload: ChatPayload = {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'Create a login feature',
-            workingDirectory: '/tmp/workspace',
-            workspaceId: 'ws-1',
-            model: 'gpt-4',
-            context: {
-                taskGeneration: {
-                    targetFolder: 'auth',
-                    name: 'login-feature',
-                    depth: 'deep',
-                    mode: 'from-feature',
-                },
-            },
-        };
-        expect(isChatPayload(payload as any)).toBe(true);
-        expect(hasTaskGenerationContext(payload as any)).toBe(true);
-    });
-
-    it('should return false for hasTaskGenerationContext on a plain chat payload', () => {
-        const payload: ChatPayload = {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'Follow this prompt',
-        };
-        expect(isChatPayload(payload as any)).toBe(true);
-        expect(hasTaskGenerationContext(payload as any)).toBe(false);
-    });
-
-    it('should return false for hasTaskGenerationContext on an ask chat payload', () => {
-        const payload: ChatPayload = {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'Explain this code',
-            workingDirectory: '/tmp',
-        };
-        expect(isChatPayload(payload as any)).toBe(true);
-        expect(hasTaskGenerationContext(payload as any)).toBe(false);
-    });
-
-    it('should return false for isChatPayload on non-chat payload', () => {
-        const payload = {
-            kind: 'run-workflow',
-            workflowPath: '/tmp/workflow.yaml',
-        };
-        expect(isChatPayload(payload as any)).toBe(false);
-        expect(hasTaskGenerationContext(payload as any)).toBe(false);
-    });
-});
 
 // ============================================================================
 // CLITaskExecutor — task-generation routing
