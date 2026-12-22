@@ -20,12 +20,7 @@ let mockSelectedRepoId: string | null = null;
 let mockLastWorkspaceRepoId: string | null = null;
 let mockRepos: any[] = [];
 let mockWorkspaces: any[] = [];
-let mockServersEnabled = false;
 
-vi.mock('../../../src/react/utils/config', async () => {
-    const actual = await vi.importActual<any>('../../../src/react/utils/config');
-    return { ...actual, isServersEnabled: () => mockServersEnabled };
-});
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         preferences: {
@@ -97,7 +92,6 @@ beforeEach(() => {
     mockLastWorkspaceRepoId = null;
     mockRepos = [];
     mockWorkspaces = [];
-    mockServersEnabled = false;
 });
 
 describe('MobileScopeBar', () => {
@@ -158,7 +152,7 @@ describe('MobileScopeBar', () => {
         fireEvent.click(screen.getByTestId('mobile-scope-more-btn'));
         const sheet = screen.getByTestId('mobile-scope-more-sheet');
         expect([...sheet.querySelectorAll('button[data-tab]')].map(b => b.getAttribute('data-tab')))
-            .toEqual(['skills', 'stats', 'logs']);
+            .toEqual(['skills', 'stats', 'servers', 'logs']);
 
         fireEvent.click(sheet.querySelector('button[data-tab="logs"]')!);
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_TAB', tab: 'logs' });

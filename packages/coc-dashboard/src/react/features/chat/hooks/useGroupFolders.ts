@@ -43,7 +43,6 @@ const EMPTY_OVERRIDES: ReadonlyMap<string, string | null> = new Map();
 
 export function useGroupFolders(
     workspaceId: string | undefined,
-    enabled: boolean,
     options: UseGroupFoldersOptions = {},
 ): UseGroupFoldersResult {
     const { onError } = options;
@@ -61,7 +60,7 @@ export function useGroupFolders(
     }, []);
 
     const refresh = useCallback(() => {
-        if (!enabled || !workspaceId) {
+        if (!workspaceId) {
             setBaseMap(EMPTY_MAP);
             setOverrides(EMPTY_OVERRIDES);
             return;
@@ -86,7 +85,7 @@ export function useGroupFolders(
                 // A failed fetch must never blank the map; keep whatever we
                 // last had and let the next refresh reconcile.
             });
-    }, [enabled, workspaceId]);
+    }, [workspaceId]);
 
     useEffect(() => { refresh(); }, [refresh]);
 

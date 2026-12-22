@@ -1,5 +1,5 @@
 /**
- * fileBlameDecorations — paints a file's `HEAD` blame into a Monaco editor (`features.fileBlame`).
+ * fileBlameDecorations — paints a file's `HEAD` blame into a Monaco editor.
  *
  * Every buffer line gets a fixed-width label injected before its text, so the code stays aligned: the first line of a
  * run names its commit (author and date) or "Not committed yet", the rest of the run is blank. Hovering a line shows

@@ -32,7 +32,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isRalphEnabled: () => false,
     getRawApiBase: () => 'http://localhost:4000/api',
     getHostname: () => 'localhost',
-    isServersEnabled: () => false,
 }));
 
 vi.mock('../../../src/react/hooks/useApi', () => ({

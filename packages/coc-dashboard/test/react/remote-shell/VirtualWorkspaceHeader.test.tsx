@@ -13,7 +13,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const mockDispatch = vi.fn();
 let mockActiveRepoSubTab = 'notes';
-let mockSchedulesInScheduledSlideEnabled = false;
 
 vi.mock('../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: { activeRepoSubTab: mockActiveRepoSubTab }, dispatch: mockDispatch }),
@@ -25,9 +24,6 @@ vi.mock('../../../src/react/layout/Router', async () => {
     const routes = await import('../../../src/react/layout/dashboardRoutes');
     return { buildRepoSubTabSuffix: routes.buildRepoSubTabSuffix };
 });
-vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({
-    useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled,
-}));
 vi.mock('../../../src/react/ui', () => ({
     cn: (...args: any[]) => args.filter(Boolean).join(' '),
 }));
@@ -107,7 +103,6 @@ beforeEach(() => {
     syncRun.mockReset().mockResolvedValue('Synced 3 items');
     generateRun.mockReset().mockResolvedValue('Summary saved to Weekly/w.md');
     mockActiveRepoSubTab = 'notes';
-    mockSchedulesInScheduledSlideEnabled = false;
     location.hash = '';
 });
 
@@ -148,12 +143,6 @@ describe('VirtualWorkspaceShellHeader', () => {
 
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_REPO_SUB_TAB', tab: 'activity' });
         expect(location.hash).toBe('#repos/demo_ws/activity');
-    });
-
-    it('hides the Schedules tab when schedules-in-scheduled-slide is enabled', () => {
-        mockSchedulesInScheduledSlideEnabled = true;
-        render(<VirtualWorkspaceShellHeader config={makeConfig()} repos={[]} onSelectRepo={mockOnSelectRepo} />);
-        expect(screen.queryByTestId('demo-shell-tab-schedules')).toBeNull();
     });
 
     it('runs an action and shows its status message', async () => {
@@ -399,11 +388,5 @@ describe('VirtualWorkspaceInlineHeader', () => {
         expect(await screen.findByTestId('demo-status')).toBeTruthy();
         expect(screen.getByTestId('demo-status').textContent).toBe('Summary saved to Weekly/w.md');
         expect(location.hash).toBe('#repos/demo_ws/notes/Weekly%2Fw.md');
-    });
-
-    it('hides the Schedules tab when schedules-in-scheduled-slide is enabled', () => {
-        mockSchedulesInScheduledSlideEnabled = true;
-        render(<VirtualWorkspaceInlineHeader config={makeConfig()} />);
-        expect(screen.queryByTestId('demo-tab-schedules')).toBeNull();
     });
 });

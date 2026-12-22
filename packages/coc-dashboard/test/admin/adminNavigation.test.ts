@@ -1,7 +1,7 @@
 /**
  * Unit tests for the pure `adminNavigation` policy module extracted from
  * `AdminPanel`. Covers settings sub-tab hash parsing, sidebar nav group
- * construction across serversEnabled inputs, and the
+ * construction, and the
  * active-nav derivation (highlight key, breadcrumb group, page description).
  */
 import { describe, it, expect } from 'vitest';
@@ -80,11 +80,11 @@ describe('getAdminTabLabel / getAdminTabIcon', () => {
 });
 
 describe('buildAdminNavGroups', () => {
-    const shape = (serversEnabled: boolean) =>
-        Object.fromEntries(buildAdminNavGroups({ serversEnabled }).map(g => [g.label, g.items.map(i => i.label)]));
+    const shape = () =>
+        Object.fromEntries(buildAdminNavGroups().map(g => [g.label, g.items.map(i => i.label)]));
 
     it('lists every page as one row under a plain-language group', () => {
-        expect(shape(true)).toEqual({
+        expect(shape()).toEqual({
             General: ['Appearance', 'Chat', 'Voice'],
             AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
@@ -93,15 +93,8 @@ describe('buildAdminNavGroups', () => {
         });
     });
 
-    it('hides only the Servers row when servers are off', () => {
-        expect(shape(false)).toEqual({
-            ...shape(true),
-            Connections: ['Accounts', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
-        });
-    });
-
     it('gives every row a unique key and reaches every settings page', () => {
-        const items = buildAdminNavGroups({ serversEnabled: true }).flatMap(g => g.items);
+        const items = buildAdminNavGroups().flatMap(g => g.items);
         expect(new Set(items.map(i => i.key)).size).toBe(items.length);
         for (const { id } of SETTINGS_SUBTABS) {
             expect(items.find(i => i.key === `settings:${id}`)).toMatchObject({
@@ -115,7 +108,7 @@ describe('buildAdminNavGroups', () => {
 });
 
 describe('findAdminPages', () => {
-    const groups = buildAdminNavGroups({ serversEnabled: true });
+    const groups = buildAdminNavGroups();
     const find = (...terms: string[]) => findAdminPages(groups, terms).map(i => i.label);
 
     it('finds a page by its label or by common words for it', () => {

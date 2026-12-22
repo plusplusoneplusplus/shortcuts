@@ -346,8 +346,9 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         ['canvas://bad id', 'Not a valid canvas:// address'],
         ['canvas://plan-1', 'Open a chat to view a canvas'],
     ])('rejects %j inline without leaving the page', (text, message) => {
-        seed(WS, webTab());
-        renderPanel({ chatId: text === 'canvas://plan-1' ? null : 'chat-1' });
+        const chatId = text === 'canvas://plan-1' ? null : 'chat-1';
+        seed(WS, browserOpenInput({ ownerWorkspaceId: WS, chatId }));
+        renderPanel({ chatId });
         typeAddress(text);
         expect(screen.getByTestId('browser-address-error').textContent).toBe(message);
         expect(cocPage()).toBeNull();
@@ -355,7 +356,7 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
     });
 
     it('refuses coc://canvas without a chat', () => {
-        seed(WS, webTab());
+        seed(WS, browserOpenInput({ ownerWorkspaceId: WS, chatId: null }));
         renderPanel({ chatId: null });
         typeAddress('coc://canvas/plan-1');
         expect(screen.getByTestId('browser-address-error').textContent).toBe('Open a chat to view a canvas');

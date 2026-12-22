@@ -246,7 +246,7 @@ describe('ChatListPane — Move a chat group to a folder from the context menu (
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
         setGroupFolder.mockResolvedValue({ group: null } as any);
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true });
+        applyRuntimeConfigPatch({ ralphEnabled: true });
     });
 
     it('files a ralph session with one group PATCH, not a per-child batch', async () => {

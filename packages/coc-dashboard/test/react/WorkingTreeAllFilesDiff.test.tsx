@@ -7,7 +7,6 @@ const h = vi.hoisted(() => ({
     client: { git: { getWorkingTreeChanges: vi.fn(), getWorkingTreeFileContent: vi.fn(), revertWorkingTreeChange: vi.fn() }, comments: { listAll: vi.fn() } },
     endpoint: undefined as string | undefined,
     unresolved: false,
-    searchEnabled: false,
     panel: vi.fn(), mount: vi.fn(), unmount: vi.fn(), save: vi.fn(), openTab: vi.fn(),
     createComment: vi.fn(), reviewClientFor: vi.fn(), readBlob: vi.fn(),
 }));
@@ -27,9 +26,6 @@ vi.mock('../../src/react/features/repo-detail/explorer/explorerApi', async impor
     const actual = await importOriginal<typeof import('../../src/react/features/repo-detail/explorer/explorerApi')>();
     return { explorerApi: { ...actual.explorerApi, readBlob: h.readBlob } };
 });
-vi.mock('../../src/react/hooks/feature-flags/useDiffContentSearchEnabled', () => ({
-    useDiffContentSearchEnabled: () => h.searchEnabled,
-}));
 vi.mock('../../src/react/features/git/diff/diffSource', () => ({
     getGitReviewClient: (...args: unknown[]) => { h.reviewClientFor(...args); return { comments: { create: h.createComment } }; },
 }));
@@ -78,7 +74,7 @@ const props = { workspaceId: 'ws-1', attachmentDestinationId: 'ws-1', repoRoot: 
 beforeEach(() => {
     writeText.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText }, configurable: true } }));
-    vi.clearAllMocks(); h.endpoint = undefined; h.unresolved = false; h.searchEnabled = false;
+    vi.clearAllMocks(); h.endpoint = undefined; h.unresolved = false;
     h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: CHANGES });
     h.client.comments.listAll.mockResolvedValue([]);
     h.save.mockResolvedValue(true);
@@ -197,12 +193,12 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         const trigger = screen.getByRole('button', { name: 'Files · 3' });
         fireEvent.click(trigger);
         expect(document.activeElement).toBe(screen.getByRole('textbox'));
-        const groups = within(nav()).getByRole('button', { name: 'Groups', exact: true });
-        groups.focus();
-        fireEvent.keyDown(groups, { key: 'Tab', shiftKey: true });
+        const files = within(nav()).getByRole('button', { name: 'Files', exact: true });
+        files.focus();
+        fireEvent.keyDown(files, { key: 'Tab', shiftKey: true });
         expect(document.activeElement).toBe(row('Untracked'));
         fireEvent.keyDown(row('Untracked'), { key: 'Tab' });
-        expect(document.activeElement).toBe(groups);
+        expect(document.activeElement).toBe(files);
         fireEvent.keyDown(nav(), { key: 'Escape' });
         expect(document.activeElement).toBe(trigger);
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -471,17 +467,13 @@ describe('working changes full-content search', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Search review contents' }));
         return searchInput();
     }
-    it('is default-off and performs no full-content reads before a nonempty query', async () => {
-        const view = render(<WorkingTreeAllFilesDiff {...props} />);
+    it('performs no full-content reads before a nonempty query', async () => {
+        render(<WorkingTreeAllFilesDiff {...props} />);
         await screen.findByTestId('full-working-diff');
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
-        h.searchEnabled = true;
-        view.rerender(<WorkingTreeAllFilesDiff {...props} />);
         await openSearch();
         expect(h.client.git.getWorkingTreeFileContent).not.toHaveBeenCalled();
     });
     it('searches HEAD/index, index/disk and untracked new only, with stage-qualified result activation', async () => {
-        h.searchEnabled = true;
         render(<WorkingTreeAllFilesDiff {...props} />);
         fireEvent.change(await openSearch(), { target: { value: 'needle' } });
         await screen.findByText('Searched 3 of 3 files');
@@ -509,7 +501,6 @@ describe('working changes full-content search', () => {
         expect(current().contentSearchTarget).toBeUndefined();
     });
     it('steps F3 across staged old/new and unstaged old on the same path with exact-side targets', async () => {
-        h.searchEnabled = true;
         render(<WorkingTreeAllFilesDiff {...props} />);
         fireEvent.change(await openSearch(), { target: { value: 'needle' } });
         await screen.findByText('Searched 3 of 3 files');
@@ -533,7 +524,6 @@ describe('working changes full-content search', () => {
         expect((searchInput() as HTMLInputElement).value).toBe('needle');
     });
     it('bypasses file-list filters, preserves search state and reuses cached reads across controls', async () => {
-        h.searchEnabled = true;
         render(<WorkingTreeAllFilesDiff {...props} />);
         await screen.findByTestId('full-working-diff');
         fireEvent.change(screen.getByPlaceholderText('Search files or path…'), { target: { value: 'new.txt' } });
@@ -552,7 +542,6 @@ describe('working changes full-content search', () => {
         expect(h.client.git.getWorkingTreeFileContent).toHaveBeenCalledTimes(3);
     });
     it('guards result navigation without losing the buffer or target on cancel/failed save', async () => {
-        h.searchEnabled = true;
         render(<WorkingTreeAllFilesDiff {...props} />);
         fireEvent.change(await openSearch(), { target: { value: 'needle' } });
         await screen.findByText('Searched 3 of 3 files');
@@ -571,7 +560,6 @@ describe('working changes full-content search', () => {
         expect(current()).toMatchObject({ stage: 'untracked', contentSearchTarget: { side: 'new', filePath: '/repo/new.txt' } });
     });
     it('limits concurrent reads to four and caches across query edits', async () => {
-        h.searchEnabled = true;
         h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: Array.from({ length: 7 }, (_, i) => change(`${i}.ts`, 'unstaged')) });
         const finish: Array<(data: any) => void> = [];
         h.client.git.getWorkingTreeFileContent.mockImplementation(() => new Promise(resolve => finish.push(resolve)));
@@ -589,7 +577,6 @@ describe('working changes full-content search', () => {
         expect(h.client.git.getWorkingTreeFileContent).toHaveBeenCalledTimes(7);
     });
     it('invalidates search caches/targets on refresh without remounting dirty editors', async () => {
-        h.searchEnabled = true;
         const view = render(<WorkingTreeAllFilesDiff {...props} refreshKey={0} />);
         fireEvent.change(await openSearch(), { target: { value: 'needle' } });
         await screen.findByText('Searched 3 of 3 files');
@@ -604,7 +591,6 @@ describe('working changes full-content search', () => {
         expect(h.unmount).not.toHaveBeenCalled();
     });
     it('ignores late replies after owner/endpoint replacement and starts fresh controls/cache', async () => {
-        h.searchEnabled = true;
         let finish!: (data: any) => void;
         h.client.git.getWorkingTreeFileContent.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
         const view = render(<WorkingTreeAllFilesDiff {...props} />);
@@ -622,7 +608,6 @@ describe('working changes full-content search', () => {
         view.unmount();
     });
     it('distinguishes same-display-path matches from separate repositories', async () => {
-        h.searchEnabled = true;
         h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: [
             change('a.ts', 'staged'), { ...change('a.ts', 'staged'), repositoryRoot: '/other', filePath: '/other/a.ts' },
         ] });
@@ -636,7 +621,6 @@ describe('working changes full-content search', () => {
         expect(h.client.git.getWorkingTreeFileContent.mock.calls.map(call => call[1])).toEqual(['/repo/a.ts', '/other/a.ts']);
     });
     it('shows skips and retryable failures through the actual search panel', async () => {
-        h.searchEnabled = true;
         h.client.git.getWorkingTreeFileContent.mockResolvedValueOnce({ binary: true }).mockRejectedValueOnce(new Error('read failed'))
             .mockResolvedValueOnce({ tooLarge: true });
         render(<WorkingTreeAllFilesDiff {...props} />);
@@ -651,7 +635,6 @@ describe('working changes full-content search', () => {
         expect(h.client.git.getWorkingTreeFileContent).toHaveBeenLastCalledWith('ws-1', '/repo/a.ts', 'unstaged');
     });
     it('replaces the searchable file inventory after a refresh without retaining missing result rows', async () => {
-        h.searchEnabled = true;
         const view = render(<WorkingTreeAllFilesDiff {...props} refreshKey={0} />);
         fireEvent.change(await openSearch(), { target: { value: 'needle' } });
         await screen.findByText('Searched 3 of 3 files');
@@ -663,7 +646,6 @@ describe('working changes full-content search', () => {
         expect(h.client.git.getWorkingTreeFileContent).toHaveBeenLastCalledWith('ws-1', '/repo/fresh.ts', 'unstaged');
     });
     it('does not schedule remaining reads after unmount, including StrictMode effect replay', async () => {
-        h.searchEnabled = true;
         h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: Array.from({ length: 8 }, (_, i) => change(`${i}.ts`, 'unstaged')) });
         const finish: Array<(value: any) => void> = [];
         h.client.git.getWorkingTreeFileContent.mockImplementation(() => new Promise(resolve => finish.push(resolve)));

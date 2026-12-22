@@ -238,7 +238,7 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         });
     });
 
-    it('renders embedded tool rows in their task groups by default (servers disabled)', async () => {
+    it('renders embedded tool rows in their task groups by default', async () => {
         delete (window as any).__DASHBOARD_CONFIG__;
         await act(async () => { renderAdmin(); });
         await waitFor(() => {
@@ -246,25 +246,13 @@ describe('AdminPanel — grouped sidebar navigation', () => {
             expect(document.getElementById('logs-toggle')).toBeTruthy();
             expect(document.getElementById('stats-toggle')).toBeTruthy();
         });
-        // Models and Servers are not in tool nav (models moved to Agent Provider, servers gated).
-        expect(document.getElementById('servers-toggle')).toBeNull();
-    });
-
-    it('renders Servers row when serversEnabled is true', async () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            serversEnabled: true,
-        };
-        await act(async () => { renderAdmin(); });
-        await waitFor(() => expect(document.getElementById('servers-toggle')).toBeTruthy());
+        expect(document.getElementById('servers-toggle')).toBeTruthy();
     });
 
     it('orders embedded tools by their user-intent groups', async () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            serversEnabled: true,
         };
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('servers-toggle')).toBeTruthy());
@@ -289,7 +277,6 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            serversEnabled: true,
         };
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('servers-toggle')).toBeTruthy());
@@ -393,7 +380,6 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            serversEnabled: true,
         };
         mockDreamsAdminConfig();
         await act(async () => { renderAdmin(); });

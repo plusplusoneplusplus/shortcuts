@@ -12,10 +12,8 @@ import { renderHook, act } from '@testing-library/react';
 import {
     explorerExpandedStorageKey,
     explorerSelectedStorageKey,
-    explorerPreviewStorageKey,
     useExplorerExpandedPaths,
     useExplorerSelectedPath,
-    useExplorerPreviewFile,
     explorerViewStorageKey,
     explorerContentQueryStorageKey,
     explorerContentModesStorageKey,
@@ -35,7 +33,6 @@ describe('explorerStateStore — storage keys', () => {
     it('scopes keys per workspace under the split-workspace convention', () => {
         expect(explorerExpandedStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-expanded');
         expect(explorerSelectedStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-selected');
-        expect(explorerPreviewStorageKey('ws-1')).toBe('split-workspace:ws-1:explorer-preview');
     });
 
     it('produces distinct keys for distinct workspaces', () => {
@@ -118,51 +115,6 @@ describe('useExplorerSelectedPath', () => {
         const { result } = renderHook(() => useExplorerSelectedPath('ws-1'));
         act(() => result.current[1]('src/index.ts'));
         act(() => result.current[1](null));
-        expect(result.current[0]).toBeNull();
-    });
-});
-
-describe('useExplorerPreviewFile', () => {
-    it('starts null and round-trips a preview file', () => {
-        const { result } = renderHook(() => useExplorerPreviewFile('ws-1'));
-        expect(result.current[0]).toBeNull();
-        act(() => result.current[1]({ path: 'src/index.ts', name: 'index.ts' }));
-        expect(result.current[0]).toEqual({ path: 'src/index.ts', name: 'index.ts' });
-    });
-
-    it('restores a preview file from pre-seeded localStorage (reload)', () => {
-        localStorage.setItem(
-            explorerPreviewStorageKey('ws-1'),
-            JSON.stringify({ path: 'a/b.ts', name: 'b.ts' }),
-        );
-        const { result } = renderHook(() => useExplorerPreviewFile('ws-1'));
-        expect(result.current[0]).toEqual({ path: 'a/b.ts', name: 'b.ts' });
-    });
-
-    it('round-trips symbol-candidate provenance with a preview file', () => {
-        const { result, unmount } = renderHook(() => useExplorerPreviewFile('ws-1'));
-        act(() => result.current[1]({
-            path: 'include/widget.hpp',
-            name: 'widget.hpp',
-            line: 5,
-            column: 3,
-            symbolCandidate: true,
-        }));
-        unmount();
-
-        const restored = renderHook(() => useExplorerPreviewFile('ws-1'));
-        expect(restored.result.current[0]).toEqual({
-            path: 'include/widget.hpp',
-            name: 'widget.hpp',
-            line: 5,
-            column: 3,
-            symbolCandidate: true,
-        });
-    });
-
-    it('ignores malformed preview payloads', () => {
-        localStorage.setItem(explorerPreviewStorageKey('ws-1'), JSON.stringify({ path: 5 }));
-        const { result } = renderHook(() => useExplorerPreviewFile('ws-1'));
         expect(result.current[0]).toBeNull();
     });
 });
@@ -287,31 +239,5 @@ describe('useExplorerContentResults', () => {
 
         act(() => clearExplorerContentResults());
         expect(b.result.current[0].status).toBe('idle');
-    });
-});
-
-describe('useExplorerPreviewFile — reveal line', () => {
-    beforeEach(() => localStorage.clear());
-
-    it('round-trips the line a content-search hit was opened at', () => {
-        const { result } = renderHook(() => useExplorerPreviewFile('ws-1'));
-        act(() => result.current[1]({ path: 'src/app.ts', name: 'app.ts', line: 17 }));
-        expect(renderHook(() => useExplorerPreviewFile('ws-1')).result.current[0])
-            .toEqual({ path: 'src/app.ts', name: 'app.ts', line: 17 });
-    });
-
-    it('omits the line for a file opened from the tree', () => {
-        localStorage.setItem(explorerPreviewStorageKey('ws-1'), JSON.stringify({ path: 'a.ts', name: 'a.ts' }));
-        expect(renderHook(() => useExplorerPreviewFile('ws-1')).result.current[0])
-            .toEqual({ path: 'a.ts', name: 'a.ts' });
-    });
-
-    it('drops a non-numeric stored line rather than passing it to Monaco', () => {
-        localStorage.setItem(
-            explorerPreviewStorageKey('ws-1'),
-            JSON.stringify({ path: 'a.ts', name: 'a.ts', line: 'seventeen' }),
-        );
-        expect(renderHook(() => useExplorerPreviewFile('ws-1')).result.current[0])
-            .toEqual({ path: 'a.ts', name: 'a.ts' });
     });
 });

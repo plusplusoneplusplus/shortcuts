@@ -23,8 +23,7 @@ import {
     isRepoGroupWorkspaceId,
 } from '../repos/virtualWorkspaceIds';
 import type { DashboardTab } from '../types/dashboard';
-import { getNavItems } from './navDestinations';
-import { isServersEnabled } from '../utils/config';
+import { NAV_ITEMS } from './navDestinations';
 
 interface ActiveScope {
     /** Emoji marker for a virtual scope; repo groups use the drawn glyph instead. */
@@ -59,7 +58,6 @@ function MobileScopeBarBody() {
     const [pickerOpen, setPickerOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
     const barRef = useRef<HTMLElement>(null);
-    const navItems = useMemo(() => getNavItems(isServersEnabled()), []);
 
     // The scope the chip names: the current selection, else the workspace the
     // user was last in, so backing out to the list still says where "back" goes.
@@ -157,7 +155,7 @@ function MobileScopeBarBody() {
 
             <BottomSheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="More" height={50}>
                 <div data-testid="mobile-scope-more-sheet" className="pb-4">
-                    {navItems.map(({ tab, label, icon }) => {
+                    {NAV_ITEMS.map(({ tab, label, icon }) => {
                         const active = state.activeTab === tab;
                         return (
                             <button

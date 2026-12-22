@@ -20,7 +20,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { seedPlainChat } from './fixtures/chat-groups-seed';
-import { createChatFolder, enableChatFolders, folderMembers, gotoActivity, reloadActivity } from './fixtures/chat-folders-seed';
+import { createChatFolder, folderMembers, gotoActivity, reloadActivity } from './fixtures/chat-folders-seed';
 
 // See chat-folder-tree.spec.ts: `folderId` reaches the SPA only via the SQLite
 // summaries index, which is the product default.
@@ -41,7 +41,6 @@ test.describe('Chat folders — drag and drop (AC-07)', () => {
 
         await seedPlainChat(serverUrl, wsId, 'proc-dnd-a', 0, 'draggable chat');
         await seedPlainChat(serverUrl, wsId, 'proc-dnd-b', 1, 'bystander chat');
-        await enableChatFolders(serverUrl);
         const folderId = await createChatFolder(serverUrl, wsId, 'Auth rewrite');
 
         await gotoActivity(page, serverUrl, wsId);

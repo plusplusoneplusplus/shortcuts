@@ -3,11 +3,10 @@
  * used by both `VirtualWorkspaceShellHeader` (remote-first desktop TopBar) and `VirtualWorkspaceInlineHeader`
  * (classic shell / mobile).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useQueue } from '../../contexts/QueueContext';
 import { buildRepoSubTabSuffix } from '../../layout/Router';
-import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import type { RepoSubTab } from '../../types/dashboard';
 import type {
     VirtualWorkspaceHeaderAction,
@@ -30,14 +29,8 @@ export interface VirtualWorkspaceHeaderState {
 export function useVirtualWorkspaceHeader(config: VirtualWorkspaceHeaderConfig): VirtualWorkspaceHeaderState {
     const { state, dispatch } = useApp();
     const { state: queueState } = useQueue();
-    const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
 
-    // Hide the standalone Schedules tab when schedule management has moved into the chat-list "Scheduled" slide
-    // (feature flag). The Activity tab reuses RepoChatTab, which hosts that slide, so nothing is stranded.
-    const visibleTabs = useMemo(
-        () => (schedulesInScheduledSlideEnabled ? config.tabs.filter(t => t.key !== 'schedules') : config.tabs),
-        [schedulesInScheduledSlideEnabled, config.tabs],
-    );
+    const visibleTabs = config.tabs;
 
     // Fall back to the config's landing tab (default `notes`) when the current sub-tab is not one of the visible
     // tabs. Guard the fallback against being a hidden tab so we never land on something the header doesn't show; a

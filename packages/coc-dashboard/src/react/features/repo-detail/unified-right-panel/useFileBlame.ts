@@ -1,5 +1,5 @@
 /**
- * useFileBlame — reads one repo file's `HEAD` blame from the tab's owner (`features.fileBlame`) while blame is shown.
+ * useFileBlame — reads one repo file's `HEAD` blame from the tab's owner while blame is shown.
  *
  * Reads go through the owner's own client (local id or remote clone key), never the page-origin server.
  */

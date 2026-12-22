@@ -17,9 +17,7 @@ vi.stubGlobal('ResizeObserver', vi.fn().mockImplementation(function () { return 
 
 // ── Mock config ───────────────────────────────────────────────────────
 
-let mockServersEnabled = false;
 vi.mock('../../../src/react/utils/config', () => ({
-    isServersEnabled: () => mockServersEnabled,
     isRalphEnabled: () => false,
 }));
 
@@ -51,7 +49,6 @@ describe('BottomNav', () => {
         mockActiveTab = 'skills';
         mockSelectedRepoId = null;
         mockActiveRepoSubTab = 'info';
-        mockServersEnabled = false;
     });
 
     afterEach(() => {
@@ -64,7 +61,7 @@ describe('BottomNav', () => {
         render(<BottomNav />);
         expect(screen.getByTestId('bottom-nav')).toBeTruthy();
         const buttons = screen.getAllByRole('button');
-        expect(buttons).toHaveLength(3); // skills, stats, logs (servers disabled by default)
+        expect(buttons).toHaveLength(4); // skills, stats, servers, logs
     });
 
     it('hides on the repos tab, where MobileScopeBar owns the row', () => {
@@ -186,16 +183,8 @@ describe('BottomNav', () => {
         expect(screen.queryByText('Models')).toBeNull();
     });
 
-    it('hides Servers tab when servers are disabled', () => {
-        viewportCleanup = mockViewport(375);
-        mockServersEnabled = false;
-        render(<BottomNav />);
-        expect(screen.queryByText('Servers')).toBeNull();
-    });
-
     it('shows Servers tab when servers are enabled', () => {
         viewportCleanup = mockViewport(375);
-        mockServersEnabled = true;
         render(<BottomNav />);
         expect(screen.getByText('Servers')).toBeTruthy();
         expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="servers"]')).toBeTruthy();
@@ -203,7 +192,6 @@ describe('BottomNav', () => {
 
     it('renders 6 buttons when servers are enabled', () => {
         viewportCleanup = mockViewport(375);
-        mockServersEnabled = true;
         render(<BottomNav />);
         const buttons = screen.getAllByRole('button');
         expect(buttons).toHaveLength(4); // skills, stats, servers, logs
@@ -211,7 +199,6 @@ describe('BottomNav', () => {
 
     it('highlights active servers tab', () => {
         viewportCleanup = mockViewport(375);
-        mockServersEnabled = true;
         mockActiveTab = 'servers';
         render(<BottomNav />);
         const serversBtn = screen.getByText('Servers').closest('button')!;
@@ -220,7 +207,6 @@ describe('BottomNav', () => {
 
     it('nav has overflow-x-auto for scrollable mobile layout', () => {
         viewportCleanup = mockViewport(375);
-        mockServersEnabled = true;
         render(<BottomNav />);
         const nav = screen.getByTestId('bottom-nav');
         expect(nav.className).toContain('overflow-x-auto');
@@ -247,4 +233,3 @@ describe('BottomNav', () => {
         });
     });
 });
-

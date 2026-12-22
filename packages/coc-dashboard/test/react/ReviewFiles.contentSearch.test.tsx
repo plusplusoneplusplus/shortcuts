@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ReviewFiles, type ReviewFileRenderContext } from '../../src/react/features/git/diff/ReviewFiles';
 import { ReviewContentSearchController } from '../../src/react/features/git/diff/reviewContentSearchController';
-import { applyRuntimeConfigPatch, isDiffContentSearchEnabled } from '../../src/react/utils/config';
 
 const files = [{ id: 'staged:a', path: 'a.ts', status: 'M' }, { id: 'unstaged:a', path: 'a.ts', status: 'M' }];
 const controllers: ReviewContentSearchController[] = [];
@@ -22,21 +21,16 @@ function setup(entries = files, load = vi.fn(async () => paired())) {
     const props = { identity: 'owner:comparison', files: entries, renderFile: ({ file }: ReviewFileRenderContext) => <div>{file.id}</div>, contentSearch: { controller, onOpenMatch } };
     return { ...render(<ReviewFiles {...props} />), props, controller, load, onOpenMatch };
 }
-function enabled(value = true) { act(() => applyRuntimeConfigPatch({ diffContentSearchEnabled: value })); }
 function search(value = 'target') {
     fireEvent.click(screen.getByRole('button', { name: 'Search review contents' }));
     fireEvent.change(screen.getByTestId('review-content-search-input'), { target: { value } });
 }
 async function settle() { await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }); }
-afterEach(() => { cleanup(); controllers.splice(0).forEach(controller => controller.dispose()); enabled(false); });
+afterEach(() => { cleanup(); controllers.splice(0).forEach(controller => controller.dispose()); });
 
 describe('shared review content search capability', () => {
-    it('defaults off and mounts no search controls or loads until explicitly enabled', async () => {
-        expect(isDiffContentSearchEnabled()).toBe(false);
+    it('mounts the search controls without loading anything until a query is typed', async () => {
         const { load } = setup();
-        expect(screen.queryByRole('group', { name: 'Review navigator' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
-        enabled();
         expect(screen.getByRole('group', { name: 'Review navigator' })).toBeDefined();
         expect(screen.queryByRole('region', { name: 'Review content search' })).toBeNull();
         await settle();
@@ -46,8 +40,7 @@ describe('shared review content search capability', () => {
         expect(screen.getByRole('region', { name: 'Review content search' })).toBeDefined();
     });
 
-    it('leaves chat and other callers without the capability unchanged even when enabled', () => {
-        enabled();
+    it('leaves chat and other callers without the capability unchanged', () => {
         render(<ReviewFiles identity="chat" files={files} renderFile={() => null} />);
         expect(screen.queryByRole('group', { name: 'Review navigator' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
@@ -55,7 +48,7 @@ describe('shared review content search capability', () => {
     });
 
     it('preserves file filters, query, options and cached reads across Files/Search switches', async () => {
-        enabled(); const { load } = setup();
+        const { load } = setup();
         fireEvent.change(screen.getByLabelText('Search changed files by name or path'), { target: { value: 'absent' } });
         search(); await settle();
         expect(document.activeElement).toBe(screen.getByTestId('review-content-search-input'));
@@ -72,7 +65,7 @@ describe('shared review content search capability', () => {
     });
 
     it('keeps drawer keyboard focus within the visible navigator mode', async () => {
-        enabled(); setup(); search(); await settle();
+        setup(); search(); await settle();
         const first = screen.getByRole('button', { name: 'Files' });
         const last = screen.getAllByRole('button', { name: 'a.ts, NEW line 1, column 5' })[1];
         const nav = screen.getByRole('complementary', { name: 'Changed files' });
@@ -84,7 +77,7 @@ describe('shared review content search capability', () => {
     });
 
     it('passes stage-qualified IDs and exact side coordinates through click and Enter', async () => {
-        enabled(); const { onOpenMatch } = setup(); search(); await settle();
+        const { onOpenMatch } = setup(); search(); await settle();
         fireEvent.click(screen.getAllByRole('button', { name: 'a.ts, NEW line 1, column 5' })[1]);
         expect(onOpenMatch).toHaveBeenLastCalledWith(files[1], {
             side: 'new', line: 1, startColumn: 5, endColumn: 11, text: 'new target',
@@ -94,7 +87,7 @@ describe('shared review content search capability', () => {
     });
 
     it('guards result navigation and only clears file filters after the guard proceeds', async () => {
-        enabled(); const view = setup();
+        const view = setup();
         let proceed!: () => void;
         const onSelect = vi.fn();
         view.rerender(<ReviewFiles {...view.props} beforeNavigate={next => { proceed = next; }} onSelect={onSelect} />);
@@ -111,27 +104,8 @@ describe('shared review content search capability', () => {
         expect((screen.getByTestId('review-content-search-input') as HTMLInputElement).value).toBe('target');
     });
 
-    it('stops dispatch on live disable and removes hidden search controls and query state', async () => {
-        enabled();
-        let release!: (content: GitFileDiffContentResponse) => void;
-        const pending = new Promise<GitFileDiffContentResponse>(resolve => { release = resolve; });
-        const load = vi.fn(() => pending);
-        const many = Array.from({ length: 8 }, (_, n) => ({ id: String(n), path: `${n}.ts`, status: 'M' }));
-        const { controller } = setup(many, load);
-        search(); await settle(); expect(load).toHaveBeenCalledTimes(4);
-        enabled(false);
-        expect(screen.queryByRole('button', { name: 'Search review contents' })).toBeNull();
-        expect(screen.queryByTestId('review-content-search-input')).toBeNull();
-        expect(controller.getSnapshot().running).toBe(false);
-        release(paired()); await settle(); expect(load).toHaveBeenCalledTimes(4);
-        enabled();
-        expect(screen.getByLabelText('Search changed files by name or path')).toBeDefined();
-        fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-        expect((screen.getByTestId('review-content-search-input') as HTMLInputElement).value).toBe('');
-    });
-
     it('stops dispatch on unmount while leaving controller disposal to its host', async () => {
-        enabled(); const { unmount, controller } = setup();
+        const { unmount, controller } = setup();
         const dispose = vi.spyOn(controller, 'dispose');
         search(); unmount(); await settle();
         expect(controller.getSnapshot().running).toBe(false);
@@ -139,7 +113,7 @@ describe('shared review content search capability', () => {
     });
 
     it('resets panel state when the review identity changes', async () => {
-        enabled(); const view = setup(); search(); await settle();
+        const view = setup(); search(); await settle();
         const nextLoad = vi.fn(async () => paired());
         const next = new ReviewContentSearchController([{ id: 'new', path: 'b.ts' }], nextLoad);
         controllers.push(next);

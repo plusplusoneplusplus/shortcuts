@@ -48,8 +48,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    pullRequestsEnabled: false,
-                    serversEnabled: false,
                     ralphEnabled: true,
                     vimNavigationEnabled: false,
                     cronEnabled: false,
@@ -102,8 +100,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    pullRequestsEnabled: false,
-                    serversEnabled: false,
                     ralphEnabled: false,
                     vimNavigationEnabled: false,
                     cronEnabled: false,
@@ -131,8 +127,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    pullRequestsEnabled: false,
-                    serversEnabled: false,
                     ralphEnabled: false,
                     vimNavigationEnabled: false,
                     cronEnabled: false,

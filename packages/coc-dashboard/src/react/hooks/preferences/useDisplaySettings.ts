@@ -7,7 +7,6 @@ import { useState, useEffect } from 'react';
 import {
     isDreamsEnabled,
     isMyWorkEnabled,
-    isPullRequestsEnabled,
     isTerminalEnabled,
     isVimNavigationEnabled,
 } from '../../utils/config';
@@ -17,11 +16,9 @@ interface DisplaySettings {
     showReportIntent: boolean;
     toolCompactness: 0 | 1 | 2 | 3;
     taskCardDensity: 'compact' | 'dense';
-    historyGrouping: boolean;
     groupSingleLineMessages: boolean;
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
-    pullRequestsEnabled: boolean;
     dreamsEnabled: boolean;
     vimNavigationEnabled: boolean;
 }
@@ -30,11 +27,9 @@ const DEFAULT_SETTINGS: DisplaySettings = {
     showReportIntent: false,
     toolCompactness: 3,
     taskCardDensity: 'dense',
-    historyGrouping: true,
     groupSingleLineMessages: true,
     terminalEnabled: true,
     myWorkEnabled: false,
-    pullRequestsEnabled: false,
     dreamsEnabled: false,
     vimNavigationEnabled: false,
 };
@@ -45,7 +40,6 @@ function getInitialSettings(): DisplaySettings {
         ...DEFAULT_SETTINGS,
         terminalEnabled: isTerminalEnabled(),
         myWorkEnabled: isMyWorkEnabled(),
-        pullRequestsEnabled: isPullRequestsEnabled(),
         dreamsEnabled: isDreamsEnabled(),
         vimNavigationEnabled: isVimNavigationEnabled(),
     };
@@ -62,11 +56,9 @@ async function fetchDisplaySettings(): Promise<DisplaySettings> {
             showReportIntent: resolved?.showReportIntent ?? false,
             toolCompactness: (resolved?.toolCompactness ?? 3) as 0 | 1 | 2 | 3,
             taskCardDensity: (resolved?.taskCardDensity === 'compact' ? 'compact' : 'dense') as 'compact' | 'dense',
-            historyGrouping: resolved?.historyGrouping ?? true,
             groupSingleLineMessages: resolved?.groupSingleLineMessages ?? true,
             terminalEnabled: resolved?.terminal?.enabled ?? true,
             myWorkEnabled: resolved?.myWork?.enabled ?? false,
-            pullRequestsEnabled: resolved?.pullRequests?.enabled ?? false,
             dreamsEnabled: resolved?.dreams?.enabled ?? false,
             vimNavigationEnabled: resolved?.vimNavigation?.enabled ?? false,
         };

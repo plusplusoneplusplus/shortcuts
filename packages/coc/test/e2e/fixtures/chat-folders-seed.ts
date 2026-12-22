@@ -2,29 +2,17 @@
  * ProjectService's chat-folder RPCs plus ChatService.UpdateChat is the fastest way to put a workspace into a
  * known folder state before the SPA loads, so the browser part of a spec can
  * stay focused on the interaction under test rather than on setup clicking.
- *
- * `features.chatFolders` defaults to false and the shared E2E server config
- * keeps it off. It is a `runtime: 'live'` flag, so `enableChatFolders` must run
- * BEFORE the page load that should see folders.
  */
 
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { request, updateServerSettings } from './seed';
+import { request } from './seed';
 
 export interface SeededChatFolder {
     id: string;
     name: string;
     color: string;
     sortIndex: number;
-}
-
-/** Turn the folder feature on for the whole server. Call before `page.goto`. */
-export async function enableChatFolders(baseURL: string): Promise<void> {
-    const res = await updateServerSettings(baseURL, { 'features.chatFolders': true });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable chat folders: ${res.status} ${res.body}`);
-    }
 }
 
 /** Create one folder through ProjectService.CreateChatFolder. Returns its id. */

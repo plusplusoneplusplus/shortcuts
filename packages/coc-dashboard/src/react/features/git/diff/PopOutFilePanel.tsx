@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { ReviewContentSearchPanel, type ReviewContentSearchPanelProps } from './ReviewContentSearchPanel';
-import { useDiffContentSearchEnabled } from '../../../hooks/feature-flags/useDiffContentSearchEnabled';
 import { REVIEW_SEARCH_OPEN_EVENT } from './useReviewContentSearchShortcut';
 import {
     FileTreeView,
@@ -50,8 +49,7 @@ export function PopOutFilePanel({
     visitedFiles,
 }: PopOutFilePanelProps) {
     const [collapsed, setCollapsed] = useState(loadCollapsed);
-    const enabled = useDiffContentSearchEnabled();
-    const canSearch = enabled && !!contentSearch;
+    const canSearch = !!contentSearch;
     const [navigatorMode, setNavigatorMode] = useState<'files' | 'search'>('files');
     const searching = canSearch && navigatorMode === 'search';
     const inputRef = useRef<HTMLInputElement>(null);
