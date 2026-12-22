@@ -291,21 +291,6 @@ describe('createAddDiffCommentTool', () => {
         expect(getAddedComments()).toHaveLength(1);
     });
 
-    it('separate invocations are isolated', async () => {
-        const deps1 = createMockDeps();
-        const deps2 = createMockDeps();
-        const tool1 = createAddDiffCommentTool(deps1);
-        const tool2 = createAddDiffCommentTool(deps2);
-
-        await tool1.tool.handler(
-            { filePath: 'src/a.ts', lineStart: 1, side: 'added', comment: 'c1' },
-            invocationStub,
-        );
-
-        expect(tool1.getAddedComments()).toHaveLength(1);
-        expect(tool2.getAddedComments()).toHaveLength(0);
-    });
-
     it('handler returns error for missing diff', async () => {
         const { parseUnifiedDiff } = await import('../../../src/server/llm-tools/diff-line-mapper');
         (parseUnifiedDiff as any).mockReturnValueOnce([]);

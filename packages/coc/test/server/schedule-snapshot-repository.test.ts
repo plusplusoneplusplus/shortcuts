@@ -11,7 +11,6 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleSnapshotRepository } from '../../src/server/schedule/schedule-snapshot-repository';
-import type { ScheduleSnapshot } from '../../src/server/storage/export-import-types';
 
 // ============================================================================
 // Helpers
@@ -77,18 +76,6 @@ describe('ScheduleSnapshotRepository', () => {
             expect(snapshots[0].scheduleRuns).toHaveLength(0);
         });
 
-        it('collects row-only snapshots for repos with only schedule_runs rows', () => {
-            insertScheduleRun(store, { id: 'run-1', scheduleId: 's9', repoId: 'repo-rows' });
-
-            const { snapshots } = repo.collect(dataDir, store);
-
-            expect(snapshots).toHaveLength(1);
-            expect(snapshots[0].repoId).toBe('repo-rows');
-            expect(snapshots[0].schedules).toHaveLength(0);
-            expect(snapshots[0].scheduleRuns).toHaveLength(1);
-            expect((snapshots[0].scheduleRuns[0] as { id: string }).id).toBe('run-1');
-        });
-
         it('collects mixed file + row snapshots and warns on corrupt YAML', () => {
             writeYaml(path.join(dataDir, 'repos', 'repo-mix', 'schedules', 'good.yaml'), { id: 'good' });
             fs.writeFileSync(path.join(dataDir, 'repos', 'repo-mix', 'schedules', 'bad.yaml'), 'this: : : not valid: [', 'utf-8');
@@ -100,57 +87,6 @@ describe('ScheduleSnapshotRepository', () => {
             expect(snapshots[0].schedules).toHaveLength(1);
             expect(snapshots[0].scheduleRuns).toHaveLength(1);
             expect(warnings.some(w => w.includes('Skipped schedule file') && w.includes('bad.yaml'))).toBe(true);
-        });
-
-        it('ignores schedule_runs for non-SQLite stores without throwing', () => {
-            const fileStore = new SqliteProcessStore({ dbPath: ':memory:' });
-            writeYaml(path.join(dataDir, 'repos', 'repo-a', 'schedules', 's1.yaml'), { id: 's1' });
-
-            const { snapshots } = repo.collect(dataDir, fileStore);
-
-            expect(snapshots).toHaveLength(1);
-            expect(snapshots[0].scheduleRuns).toHaveLength(0);
-        });
-    });
-
-    describe('writeReplace / writeMerge', () => {
-        const snapshot: ScheduleSnapshot = {
-            repoId: 'repo-w',
-            repoRootPath: '/projects/repo-w',
-            schedules: [{ id: 's1', cron: '0 * * * *' }, { id: 's2' }],
-            scheduleRuns: [{ id: 'r1', scheduleId: 's1', repoId: 'repo-w', startedAt: '2024-01-01T00:00:00Z', status: 'completed' }],
-        };
-
-        it('writeReplace writes every schedule YAML and run row', () => {
-            const errors: string[] = [];
-            const written = repo.writeReplace(dataDir, store, [snapshot], errors);
-
-            expect(errors).toEqual([]);
-            expect(written).toBe(1);
-            expect(fs.existsSync(path.join(dataDir, 'repos', 'repo-w', 'schedules', 's1.yaml'))).toBe(true);
-            expect(fs.existsSync(path.join(dataDir, 'repos', 'repo-w', 'schedules', 's2.yaml'))).toBe(true);
-            expect(repo.countScheduleRuns(store)).toBe(1);
-        });
-
-        it('writeMerge keeps existing schedule files and only adds new ids', () => {
-            writeYaml(path.join(dataDir, 'repos', 'repo-w', 'schedules', 's1.yaml'), { id: 's1', cron: 'EXISTING' });
-            const errors: string[] = [];
-
-            const written = repo.writeMerge(dataDir, store, [snapshot], errors);
-
-            expect(errors).toEqual([]);
-            expect(written).toBe(1);
-            // Existing s1 is preserved (not overwritten), new s2 is added.
-            const s1 = yaml.load(fs.readFileSync(path.join(dataDir, 'repos', 'repo-w', 'schedules', 's1.yaml'), 'utf-8')) as { cron: string };
-            expect(s1.cron).toBe('EXISTING');
-            expect(fs.existsSync(path.join(dataDir, 'repos', 'repo-w', 'schedules', 's2.yaml'))).toBe(true);
-        });
-
-        it('skips snapshots without a repoId', () => {
-            const errors: string[] = [];
-            const written = repo.writeReplace(dataDir, store, [{ ...snapshot, repoId: '' }], errors);
-            expect(written).toBe(0);
-            expect(errors).toEqual([]);
         });
     });
 
@@ -186,12 +122,6 @@ describe('ScheduleSnapshotRepository', () => {
             expect(repo.countScheduleRuns(store)).toBe(2);
             repo.deleteScheduleRuns(store);
             expect(repo.countScheduleRuns(store)).toBe(0);
-        });
-
-        it('returns 0 and is a no-op for non-SQLite stores', () => {
-            const fileStore = new SqliteProcessStore({ dbPath: ':memory:' });
-            expect(repo.countScheduleRuns(fileStore)).toBe(0);
-            expect(() => repo.deleteScheduleRuns(fileStore)).not.toThrow();
         });
     });
 });

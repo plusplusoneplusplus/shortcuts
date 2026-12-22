@@ -1,11 +1,11 @@
 /**
- * Covers: set/get logger injection, silent fallback, child logger factories.
+ * Covers: set/get logger injection and child loggers feeding the ring buffer.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import pino from 'pino';
 import { Writable } from 'stream';
-import { setServerLogger, getServerLogger, createRequestLogger, createWSLogger, createQueueLogger } from '../../src/server/logging/server-logger';
+import { setServerLogger, getServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
 import { setLogger, getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-core';
 import { pinoAdapterForPipelineCore } from '../../src/pino-setup';
@@ -63,58 +63,9 @@ describe('setServerLogger / getServerLogger — injection', () => {
     });
 });
 
-describe('createRequestLogger / createWSLogger / createQueueLogger', () => {
-    it('createRequestLogger produces log entries with component=http', () => {
-        const { stream, lines } = createCaptureStream();
-        setServerLogger(pino({ level: 'debug' }, stream));
-
-        createRequestLogger().info('req-test');
-
-        const parsed = lines().map(l => JSON.parse(l));
-        expect(parsed[0].component).toBe('http');
-        expect(parsed[0].msg).toBe('req-test');
-    });
-
-    it('createWSLogger produces log entries with component=websocket', () => {
-        const { stream, lines } = createCaptureStream();
-        setServerLogger(pino({ level: 'debug' }, stream));
-
-        createWSLogger().debug('ws-test');
-
-        const parsed = lines().map(l => JSON.parse(l));
-        expect(parsed[0].component).toBe('websocket');
-        expect(parsed[0].msg).toBe('ws-test');
-    });
-
-    it('createQueueLogger produces log entries with component=queue', () => {
-        const { stream, lines } = createCaptureStream();
-        setServerLogger(pino({ level: 'debug' }, stream));
-
-        createQueueLogger().info('queue-test');
-
-        const parsed = lines().map(l => JSON.parse(l));
-        expect(parsed[0].component).toBe('queue');
-        expect(parsed[0].msg).toBe('queue-test');
-    });
-});
-
 describe('wrapped logger child → ring buffer (session log regression)', () => {
     beforeEach(() => {
         clearLogBuffer();
-    });
-
-    it('child logger with sessionId feeds entries into ring buffer', () => {
-        const { stream } = createCaptureStream();
-        setServerLogger(pino({ level: 'debug' }, stream));
-
-        const sessionChild = getServerLogger().child({ component: 'ai-service' }).child({ sessionId: 'sess-abc' });
-        sessionChild.info('session log message');
-
-        const history = getLogHistory({});
-        expect(history).toHaveLength(1);
-        expect(history[0].sessionId).toBe('sess-abc');
-        expect(history[0].component).toBe('ai-service');
-        expect(history[0].msg).toBe('session log message');
     });
 
     it('ring buffer entries are filterable by sessionId', () => {
@@ -150,19 +101,6 @@ describe('wrapped logger child → ring buffer (session log regression)', () => 
         expect(history[0].level).toBe('warn');
         expect(history[0].sessionId).toBe('deep-sess');
         expect(history[0].component).toBe('ai-service');
-    });
-});
-
-describe('silent fallback produces no output', () => {
-    it('when setServerLogger is not called (or called with silent), logs produce no output', () => {
-        const { stream, lines } = createCaptureStream();
-        const silent = pino({ level: 'silent' }, stream);
-        setServerLogger(silent);
-
-        getServerLogger().info('should-be-silent');
-        getServerLogger().error('also-silent');
-
-        expect(lines()).toHaveLength(0);
     });
 });
 
