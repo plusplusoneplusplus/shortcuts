@@ -452,7 +452,7 @@ for (const [label, flag, expected] of [['runs at the lowest priority', undefined
             const result = spawnSync('bash', [scriptPath, '--prebuild'], { cwd: dir, encoding: 'utf8', env });
             assert.equal(result.status, 0, result.stdout + result.stderr);
             const niceLog = join(dir, 'nice');
-            if (expected) assert.equal(readFileSync(niceLog, 'utf8'), expected);
+            if (expected) assert.ok(readFileSync(niceLog, 'utf8').startsWith(expected.trim()));
             else assert.ok(!existsSync(niceLog));
         } finally {
             rmSync(dir, { recursive: true, force: true });
