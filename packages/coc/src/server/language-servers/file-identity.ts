@@ -1,7 +1,7 @@
+import { normalizeRelativePath } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import { isInsideRoot } from './uri-mapping';
-import { normalizeRelativePath } from './file-match';
 
 /** Directory spelling, without coalescing symlinks or hard links. */
 export function resolveFileIdentity(root: string, relative: string): string {

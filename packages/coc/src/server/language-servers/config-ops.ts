@@ -8,17 +8,20 @@
  * knows that TypeScript ships as a preset.
  */
 
+import {
+    builtInLanguageServerDefinitions,
+    mergeWithBuiltIns,
+    type LanguageServerDefinition,
+} from '@plusplusoneplusplus/coc-native';
 import { getActiveLanguageServerManager } from './active';
 import { installableDefinitionIds, installLanguageServer } from './installer';
 import type { LanguageServerManager } from './manager';
-import { builtInLanguageServerDefinitions, mergeWithBuiltIns } from './presets';
 import type { LanguageServerConfig } from './repository';
 import {
     readLanguageServerConfigWithStatus,
     resolveLanguageServerDefinitionsFromConfig,
     writeLanguageServerConfig,
 } from './repository';
-import type { LanguageServerDefinition } from './types';
 
 /** Body of a read response: stored config plus what the workspace would start. */
 export interface LanguageServerConfigResponse {

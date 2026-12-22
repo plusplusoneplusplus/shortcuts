@@ -4,6 +4,7 @@
  * how an install reports success, failure and concurrent requests.
  */
 
+import { languageServerPreset } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,7 +17,6 @@ import {
     managedServerRoot,
 } from '../../../src/server/language-servers/installer';
 import { resolveToolchainRuntime } from '../../../src/server/language-servers/toolchain-adapter';
-import { GO_PRESET, YAML_PRESET } from '../../../src/server/language-servers/presets';
 
 const onPath = (tools: Record<string, string>) => (command: string) => tools[command];
 
@@ -131,7 +131,7 @@ describe('installLanguageServer', () => {
 describe('discovery of a managed install', () => {
     it('finds gopls in the managed bin folder before toolchain folders', () => {
         const gopls = path.join(managedServerDirs(dataDir, 'go')[0], 'gopls');
-        const runtime = resolveToolchainRuntime(GO_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('go'), {
             dataDir,
             env: {},
             resolveOnPath: () => undefined,
@@ -146,7 +146,7 @@ describe('discovery of a managed install', () => {
         const root = 'C:\\coc\\language-servers\\yaml';
         const shim = path.win32.join(root, 'node_modules', '.bin', 'yaml-language-server.cmd');
         const manifest = path.win32.join(root, 'node_modules', 'yaml-language-server', 'package.json');
-        const runtime = resolveToolchainRuntime(YAML_PRESET, {
+        const runtime = resolveToolchainRuntime(languageServerPreset('yaml'), {
             platform: 'win32',
             env: {},
             resolveOnPath: () => shim,

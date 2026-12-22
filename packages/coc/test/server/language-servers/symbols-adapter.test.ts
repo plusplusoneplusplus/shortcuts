@@ -3,23 +3,22 @@
  * runs, which index it opens, and what stays out of a browser payload.
  */
 
+import { languageServerPreset, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { prepareDefinitionForRoot, resolveDefinitionRoot } from '../../../src/server/language-servers/adapters';
-import { CLANGD_PRESET, COC_SYMBOLS_PRESET } from '../../../src/server/language-servers/presets';
 import {
     SYMBOLS_LSP_BUILD_COMMAND,
     resolveSymbolsRuntime,
     symbolIndexDatabasePath,
 } from '../../../src/server/language-servers/symbols-adapter';
-import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 
 const BINARY = path.join('/opt', 'coc', 'coc-symbols-lsp.linux-x64-gnu');
 const DATA_DIR = path.join('/var', 'coc-data');
 const WORKSPACE_ID = 'repo-42';
 
 function preset(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
-    return { ...COC_SYMBOLS_PRESET, ...overrides };
+    return { ...languageServerPreset('coc-symbols'), ...overrides };
 }
 
 function deps(overrides: Record<string, unknown> = {}) {
@@ -108,7 +107,7 @@ describe('prepareDefinitionForRoot for the symbol index', () => {
 
     it('does not claim clangd, which keeps its own runtime discovery', () => {
         const prepared = prepareDefinitionForRoot(
-            { ...CLANGD_PRESET },
+            { ...languageServerPreset('clangd') },
             '/work/repo',
             deps({ resolveOnPath: () => '/usr/bin/clangd' }),
         );

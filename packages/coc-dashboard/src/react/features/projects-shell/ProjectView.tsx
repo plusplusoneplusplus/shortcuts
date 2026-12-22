@@ -1100,7 +1100,7 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
                 {listProblem && <option disabled value="">{listProblem === 'loading' ? 'Loading projects…' : 'Projects did not load'}</option>}
             </select>
             {listProblem === 'error' && list.retry && (
-                <button type="button" onClick={list.retry} data-testid="projects-chip-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
+                <button type="button" onClick={() => list.retry?.()} data-testid="projects-chip-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
             )}
         </label>
     );

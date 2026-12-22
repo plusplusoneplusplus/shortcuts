@@ -1,17 +1,17 @@
 /**
  * Unit tests for the CI infrastructure-failure classifier: every signature in
- * `CI_INFRA_SIGNATURES`, the before-checkout rule, and real failures that
+ * the known signatures (`CI_INFRA_REASONS`), the before-checkout rule, and real failures that
  * must stay unclassified (a wrong "infra" verdict re-runs CI instead of
  * fixing the PR).
  */
 
 import { describe, it, expect } from 'vitest';
 import {
-    CI_INFRA_SIGNATURES,
+    CI_INFRA_REASONS,
     classifyCiInfraFailure,
     failedBeforeCheckout,
     matchInfraSignature,
-} from '../../../src/server/triggers/ci-infra-classifier';
+} from '../src/triggers';
 
 describe('matchInfraSignature', () => {
     it.each([
@@ -48,7 +48,9 @@ describe('matchInfraSignature', () => {
     });
 
     it('keeps the signature list small and explicit', () => {
-        expect(CI_INFRA_SIGNATURES.map(s => s.reason)).toEqual(['registry limit', 'container pull', 'runner lost', 'network timeout']);
+        expect(CI_INFRA_REASONS).toEqual(['registry limit', 'container pull', 'runner lost', 'network timeout']);
+        const samples = ['toomanyrequests', 'Docker pull failed with exit code 1', 'The runner has received a shutdown signal', 'curl: (28) timeout'];
+        expect(samples.map(matchInfraSignature)).toEqual([...CI_INFRA_REASONS]);
     });
 });
 

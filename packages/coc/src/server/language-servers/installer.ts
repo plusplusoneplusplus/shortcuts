@@ -19,7 +19,6 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { findExecutableOnPath } from './rust-adapter';
-import { CSHARP_PRESET, GO_PRESET, PHP_PRESET, RUBY_PRESET, SHELL_PRESET, YAML_PRESET } from './presets';
 
 /** Folder under the CoC data dir that holds installed servers. */
 export const MANAGED_SERVERS_DIR = 'language-servers';
@@ -39,12 +38,12 @@ interface InstallerSpec {
 }
 
 const INSTALLERS: Record<string, InstallerSpec> = {
-    [GO_PRESET.id]: { kind: 'go', target: 'golang.org/x/tools/gopls@latest' },
-    [CSHARP_PRESET.id]: { kind: 'dotnet', target: 'csharp-ls' },
-    [RUBY_PRESET.id]: { kind: 'gem', target: 'ruby-lsp' },
-    [PHP_PRESET.id]: { kind: 'npm', target: 'intelephense' },
-    [SHELL_PRESET.id]: { kind: 'npm', target: 'bash-language-server' },
-    [YAML_PRESET.id]: { kind: 'npm', target: 'yaml-language-server' },
+    ['go']: { kind: 'go', target: 'golang.org/x/tools/gopls@latest' },
+    ['csharp']: { kind: 'dotnet', target: 'csharp-ls' },
+    ['ruby']: { kind: 'gem', target: 'ruby-lsp' },
+    ['php']: { kind: 'npm', target: 'intelephense' },
+    ['shell']: { kind: 'npm', target: 'bash-language-server' },
+    ['yaml']: { kind: 'npm', target: 'yaml-language-server' },
 };
 
 const TOOL_COMMAND: Record<InstallerKind, string> = {
