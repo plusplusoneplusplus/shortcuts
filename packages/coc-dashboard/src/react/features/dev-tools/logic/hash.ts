@@ -11,6 +11,8 @@
  * React-free; a missing WebCrypto comes back as an error, never a throw.
  */
 
+import { tr } from '../../../../i18n';
+
 export type HashResult = { ok: true; value: string } | { ok: false; error: string };
 
 export type HashAlgorithm = 'SHA-1' | 'SHA-256' | 'SHA-512';
@@ -41,16 +43,16 @@ export async function hashText(
     subtle: SubtleLike | null = defaultSubtle(),
 ): Promise<HashResult> {
     if (!HASH_ALGORITHMS.includes(algorithm)) {
-        return { ok: false, error: `Unsupported algorithm "${algorithm}"` };
+        return { ok: false, error: tr('devTools.unsupportedAlgorithmAlgorithm', { algorithm }) };
     }
     if (!subtle) {
-        return { ok: false, error: 'Web Crypto (crypto.subtle) is unavailable in this browser' };
+        return { ok: false, error: tr('devTools.webCryptoCryptoSubtleIsUnavailable') };
     }
     try {
         const digest = await subtle.digest(algorithm, new TextEncoder().encode(text));
         return { ok: true, value: bytesToHex(new Uint8Array(digest)) };
     } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : 'Hashing failed' };
+        return { ok: false, error: error instanceof Error ? error.message : tr('devTools.hashingFailed') };
     }
 }
 

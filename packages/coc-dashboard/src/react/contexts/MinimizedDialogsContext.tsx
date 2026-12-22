@@ -8,6 +8,7 @@
 
 import { createContext, useContext, useCallback, useMemo, useRef, useState, useEffect, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
+import { tr } from '../../i18n';
 
 // ── types ────────────────────────────────────────────────────────────────────
 
@@ -155,14 +156,14 @@ export function MinimizedDialogsTray() {
                         className="ml-1 text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                         onClick={e => { e.stopPropagation(); entry.onRestore(); }}
                     >
-                        Restore
+                        {tr('layout.restore')}
                     </span>
                     {entry.onClose && (
                         <button
                             className="ml-1 text-xs text-[#848484] hover:text-red-500 focus:outline-none"
                             onClick={e => { e.stopPropagation(); entry.onClose!(); }}
-                            aria-label={`Close ${entry.label}`}
-                            title="Close"
+                            aria-label={tr('layout.closeLabel', { label: entry.label })}
+                            title={tr('common.close')}
                         >
                             ✕
                         </button>

@@ -18,6 +18,7 @@ import type { CanvasDoc } from '../canvasRecords';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 import { commentsApi } from '../../../api/comments';
 import { startLiveRead } from '../../../api/liveRead';
+import { tr } from '../../../../i18n';
 
 export interface UseCanvasCommentsOptions {
     client: CocClient;

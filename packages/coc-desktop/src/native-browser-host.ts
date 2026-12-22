@@ -17,6 +17,7 @@ import { isClickOnceRequest, type BrowserApplicationRequest } from './browser-cl
 import { NativeBrowserControl } from './native-browser-control';
 import { WEBVIEW2, WKWEBVIEW, type NativeBrowserEngine } from './native-browser-engine';
 import { NativeHelperProcess } from './native-browser-process';
+import { tr } from './i18n';
 
 const execFileAsync = promisify(execFile);
 
@@ -129,13 +130,14 @@ export class NativeBrowserHost implements BrowserEngineHost {
 
     private async check(): Promise<BrowserAvailability> {
         const { engine, system } = this;
-        if (!system.supported()) return { engine, available: false, reason: 'unsupported-platform', message: system.unsupported };
+        if (!system.supported()) return { engine, available: false, reason: 'unsupported-platform', message: tr(system.unsupported) };
         try {
             const { stdout } = await execFileAsync(system.binary(), ['--check'], { timeout: 10_000, windowsHide: true });
             const result = browserMessage(JSON.parse(stdout));
             if (result?.available === true) { return { engine, available: true }; }
             const known = typeof result?.reason === 'string' ? system.unavailable[result.reason] : undefined;
-            return { engine, available: false, ...(known ?? { reason: 'native-unavailable', message: `${system.name} capability check failed. Reinstall CoC.` }) };
+            const { reason, message } = known ?? { reason: 'native-unavailable' as const, message: system.checkFailed };
+            return { engine, available: false, reason, message: tr(message) };
         } catch (error) {
             return { engine, available: false, reason: 'native-unavailable', message: error instanceof Error ? error.message : String(error) };
         }
@@ -576,7 +578,7 @@ export class NativeBrowserHost implements BrowserEngineHost {
             entry.documentGeneration++;
         } else if (message.event === 'download-error') {
             entry.sink.download({ viewId: entry.request.viewId, url: 'Local or private source', ok: false,
-                error: 'The native download could not be managed safely.' });
+                error: tr('browser.nativeDownloadUnsafe') });
         } else if (message.event === 'application') {
             this.application(entry, message);
         }

@@ -263,5 +263,7 @@
     "countGroups_other": "{{count}} groups",
     "countRemotes_one": "{{count}} remote",
     "countRemotes_other": "{{count}} remotes",
-    "clonesInGroups": "{{clones}} in {{groups}}"
+    "clonesInGroups": "{{clones}} in {{groups}}",
+    "projectQueueScope": "Project queue",
+    "projectScope": "Project"
 }

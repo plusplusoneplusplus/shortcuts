@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     buildRalphSynthesisPrompt,
     RALPH_SYNTHESIS_HINT_MAX_LENGTH,
-} from '../../../src/server/ralph/synthesis-prompt';
+} from '@plusplusoneplusplus/coc-native';
 
 describe('buildRalphSynthesisPrompt', () => {
     it('returns the base prompt when no extraGuidance is supplied', () => {

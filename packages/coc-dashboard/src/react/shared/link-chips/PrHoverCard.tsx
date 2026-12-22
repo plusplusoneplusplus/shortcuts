@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { formatRelativeTime } from '../../utils/format';
 import { PR_CHIP_STATE_LABELS, type PrChipState } from './linkChipModel';
 import type { PrStatusLine, PrStatusTone } from './prStatusModel';
+import { tr } from '../../../i18n';
 
 export const HOVER_OPEN_MS = 300;
 export const HOVER_CLOSE_MS = 150;
@@ -131,7 +132,7 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                 </span>
             )}
             {changedFiles !== undefined && (additions !== undefined || deletions !== undefined) && <Dot />}
-            {changedFiles !== undefined && <span>{changedFiles.toLocaleString()} file{changedFiles === 1 ? '' : 's'}</span>}
+            {changedFiles !== undefined && <span>{tr('shared.changedFilesFiles', { count: changedFiles, changedFiles: changedFiles.toLocaleString() })}</span>}
         </span>
     );
     const pillClass = state
@@ -170,7 +171,7 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                     {merge && <StatusRow line={merge} testId="pr-card-merge" />}
                 </div>
             )}
-            {info.stateNote && state && <div className="mt-1 text-[11.5px] text-[#8a8a8a]">State {info.stateNote}.</div>}
+            {info.stateNote && state && <div className="mt-1 text-[11.5px] text-[#8a8a8a]">{tr('shared.stateStateNote', { stateNote: info.stateNote })}</div>}
         </div>
     );
 }

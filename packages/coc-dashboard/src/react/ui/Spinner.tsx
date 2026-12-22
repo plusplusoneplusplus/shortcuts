@@ -1,4 +1,5 @@
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 export interface SpinnerProps {
     size?: 'sm' | 'md' | 'lg';
@@ -19,7 +20,7 @@ export function Spinner({ size = 'md', className }: SpinnerProps) {
                 sizeMap[size],
                 className
             )}
-            aria-label="Loading"
+            aria-label={tr('ui.loading')}
         />
     );
 }

@@ -183,7 +183,7 @@ export function useGitSkillActions({
             pendingSkillRun.type === 'commit' && pendingSkillRun.commit
                 ? pendingSkillRun.commit.shortHash
                 : pendingSkillRun.type === 'multi-commit' && pendingSkillRun.commits?.length
-                    ? `${pendingSkillRun.commits.length} commits`
+                    ? tr('git.countCommitsLower', { count: pendingSkillRun.commits.length })
                     : branchName || 'branch';
 
         await enqueueChat({

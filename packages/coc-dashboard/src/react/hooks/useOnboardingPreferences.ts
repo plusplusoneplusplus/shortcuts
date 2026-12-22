@@ -1,8 +1,9 @@
 import { useCallback } from 'react';
 import { useApp, type OnboardingProgress } from '../contexts/AppContext';
 import { patchGlobalPreferences, type GlobalPreferencePatch } from '../utils/preferencesApi';
+import { tr } from '../../i18n';
 
-const SAVE_FAILURE_MESSAGE = 'Failed to save onboarding preferences. The welcome tour may reappear after reload.';
+const SAVE_FAILURE_MESSAGE = tr('servers.failedToSaveOnboardingPreferencesThe');
 
 const DEFAULT_ONBOARDING_PROGRESS: OnboardingProgress = {
     hasRunWorkflow: false,
@@ -68,7 +69,7 @@ export function useOnboardingPreferences(onFailure?: (message: string) => void) 
             hasSeenWelcome: false,
             onboardingProgress: DEFAULT_ONBOARDING_PROGRESS,
             dismissedTips: [],
-        }, 'Failed to reset welcome tour');
+        }, tr('servers.failedToResetWelcomeTour'));
         dispatch({
             type: 'SET_WELCOME_PREFERENCES',
             payload: {

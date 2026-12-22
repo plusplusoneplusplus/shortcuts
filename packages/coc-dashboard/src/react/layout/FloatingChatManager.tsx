@@ -13,6 +13,7 @@ import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { useApp } from '../contexts/AppContext';
 import { ChatPreferencesProvider } from '../contexts/ChatPreferencesContext';
 import { WorkspaceOwnerContext } from '../repos/workspaceOwnerContext';
+import { tr } from '../../i18n';
 
 // ── Per-chat item ─────────────────────────────────────────────────────────────
 
@@ -39,7 +40,7 @@ function FloatingChatItem({ entry }: FloatingChatItemProps) {
         const repoName = entry.workspaceId
             ? workspaces.find((w: any) => w.id === entry.workspaceId)?.name
             : undefined;
-        const shortTitle = entry.title || 'Chat';
+        const shortTitle = entry.title || tr('common.chat');
         const label = repoName ? `[${repoName}] ${shortTitle}` : shortTitle;
         return {
             id: `floating-chat-${entry.stateKey ?? entry.taskId}`,
@@ -58,7 +59,7 @@ function FloatingChatItem({ entry }: FloatingChatItemProps) {
             open={true}
             onClose={handleClose}
             onMinimize={handleMinimize}
-            title={entry.title || 'Chat'}
+            title={entry.title || tr('common.chat')}
             resizable
             minWidth={480}
             minHeight={400}

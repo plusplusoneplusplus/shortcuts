@@ -1,15 +1,17 @@
 import { screen, type BrowserWindow } from 'electron';
 import { BrowserHostError } from './browser-host-contract';
 import type { BrowserAvailability } from './browser-view-policy';
+import type { MessageKey } from './i18n';
 
-type Unavailable = Pick<BrowserAvailability, 'reason' | 'message'>;
+type Unavailable = Pick<BrowserAvailability, 'reason'> & { message: MessageKey };
 
 /** Everything `NativeBrowserHost` needs to know about the system it runs on. */
 export interface NativeBrowserEngine {
     readonly engine: 'webview2' | 'wkwebview';
     readonly name: string;
     supported(): boolean;
-    readonly unsupported: string;
+    readonly unsupported: MessageKey;
+    readonly checkFailed: MessageKey;
     /** What the helper's `--check` may report besides being available. */
     readonly unavailable: Readonly<Record<string, Unavailable | undefined>>;
     binary(): string;
@@ -34,9 +36,10 @@ export const WEBVIEW2: NativeBrowserEngine = {
     engine: 'webview2',
     name: 'WebView2',
     supported: () => process.platform === 'win32' && process.arch === 'x64',
-    unsupported: 'WebView2 is available only on Windows x64. Use Electron on this platform.',
+    unsupported: 'browser.webview2Platform',
+    checkFailed: 'browser.webview2CheckFailed',
     unavailable: {
-        'missing-runtime': { reason: 'missing-runtime', message: 'Install the Microsoft Edge WebView2 Runtime, then retry. CoC does not install it automatically.' },
+        'missing-runtime': { reason: 'missing-runtime', message: 'browser.webview2Install' },
     },
     binary: () => native().loadWebView2Binary(),
     parent: window => {
@@ -57,9 +60,10 @@ export const WKWEBVIEW: NativeBrowserEngine = {
     engine: 'wkwebview',
     name: 'WebKit (WKWebView)',
     supported: () => process.platform === 'darwin',
-    unsupported: 'WebKit (WKWebView) is available only on macOS. Use Electron on this platform.',
+    unsupported: 'browser.webkitPlatform',
+    checkFailed: 'browser.webkitCheckFailed',
     unavailable: {
-        'unsupported-platform': { reason: 'unsupported-platform', message: 'WebKit (WKWebView) requires macOS 14 or later. Use Electron.' },
+        'unsupported-platform': { reason: 'unsupported-platform', message: 'browser.webkitVersion' },
     },
     binary: () => native().loadWkWebViewBinary(),
     // macOS media source ids are `window:<CGWindowID>:0`, and a CGWindowID is the NSWindow's windowNumber.

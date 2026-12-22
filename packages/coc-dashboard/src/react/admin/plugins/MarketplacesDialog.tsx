@@ -26,7 +26,7 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
                 <form className="flex gap-2" data-testid="plugins-add-marketplace" onSubmit={async e => {
                     e.preventDefault();
                     const value = source.trim();
-                    if (value && await act('add', () => api.addMarketplace(value), `Added ${value}`)) setSource('');
+                    if (value && await act('add', () => api.addMarketplace(value), tr('admin.addedName', { name: value }))) setSource('');
                 }}>
                     <input data-dialog-initial-focus className={cn(FIELD, 'min-w-0 flex-1')} value={source} onChange={e => setSource(e.target.value)}
                         placeholder={tr('admin.ownerRepoGitHubUrlOrFolder')} aria-label={tr('admin.marketplaceSource')} data-testid="plugins-marketplace-input" />
@@ -45,7 +45,7 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
                                     {removing === m.name ? (
                                         <span className="flex gap-2">
                                             <Button variant="danger" size="sm" data-testid="marketplace-remove-confirm"
-                                                onClick={() => { setRemoving(null); void act(m.name, () => api.removeMarketplace(m.name, true), `Removed ${m.name}`); }}>{tr('admin.removeWithItsPlugins')}</Button>
+                                                onClick={() => { setRemoving(null); void act(m.name, () => api.removeMarketplace(m.name, true), tr('admin.removedName', { name: m.name })); }}>{tr('admin.removeWithItsPlugins')}</Button>
                                             <Button variant="secondary" size="sm" onClick={() => setRemoving(null)}>{tr('admin.keep')}</Button>
                                         </span>
                                     ) : (
@@ -54,7 +54,7 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
                                             <Switch checked={m.autoUpdate ?? settings.autoUpdate} label={tr('admin.updatePluginsFromNameAutomatically', { name: m.name })} data-testid="marketplace-auto-update"
                                                 onChange={on => { void run(() => api.setMarketplaceAutoUpdate(m.name, on), on ? tr('admin.pluginsFromNameUpdateAutomatically', { name: m.name }) : tr('admin.pluginsFromNameUpdateOnlyWhen', { name: m.name })); }} />
                                             <Button variant="secondary" size="sm" disabled={busy !== null} aria-label={tr('admin.refreshName', { name: m.name })} data-testid="marketplace-refresh"
-                                                onClick={() => { void act(m.name, () => api.refreshMarketplace(m.name), `Refreshed ${m.name}`); }}>{tr('common.refresh')}</Button>
+                                                onClick={() => { void act(m.name, () => api.refreshMarketplace(m.name), tr('admin.refreshedName', { name: m.name })); }}>{tr('common.refresh')}</Button>
                                             <Button variant="ghost" size="sm" disabled={busy !== null} aria-label={tr('admin.removeName', { name: m.name })} data-testid="marketplace-remove" onClick={() => setRemoving(m.name)}>{tr('common.remove')}</Button>
                                         </span>
                                     )}
@@ -79,8 +79,8 @@ export function MarketplacesDialog({ api, state, run, onClose }: { api: PluginsA
 
 function marketplaceFacts(m: MarketplaceView): string {
     return [
-        m.source, `${m.plugins} plugin${m.plugins === 1 ? '' : 's'}`,
-        m.fetchedAt ? `refreshed ${formatRelativeTime(m.fetchedAt)}` : '', m.fetchedWith ? `read with ${m.fetchedWith}` : '',
+        m.source, tr('admin.countPlugins2', { count: m.plugins }),
+        m.fetchedAt ? tr('admin.refreshedTime', { time: formatRelativeTime(m.fetchedAt) }) : '', m.fetchedWith ? tr('admin.readWith', { account: m.fetchedWith }) : '',
     ].filter(Boolean).join(' · ');
 }
 
@@ -102,7 +102,7 @@ export function SuggestedMarketplaces({ api, marketplaces, run, heading }: { api
                         <Button variant="secondary" size="sm" loading={adding === s.source} disabled={adding !== null} aria-label={tr('admin.addLabel', { label: s.label })} data-testid="suggested-marketplace-add"
                             onClick={async () => {
                                 setAdding(s.source);
-                                await run(() => api.addMarketplace(s.source), `Added ${s.label}`);
+                                await run(() => api.addMarketplace(s.source), tr('admin.addedName', { name: s.label }));
                                 setAdding(null);
                             }}>{tr('common.add')}</Button>
                     </li>

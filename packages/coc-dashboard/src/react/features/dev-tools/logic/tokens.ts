@@ -6,6 +6,7 @@
  */
 
 import { bytesToBase64 } from './encoders';
+import { tr } from '../../../../i18n';
 
 export type TokenResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -56,9 +57,9 @@ export function generateBase64Token(byteLength: number, random: RandomSource): s
 export type TokenKind = 'uuid' | 'hex' | 'base64';
 
 export const TOKEN_KINDS: readonly { id: TokenKind; label: string }[] = [
-    { id: 'uuid', label: 'UUID v4' },
-    { id: 'hex', label: 'Hex token' },
-    { id: 'base64', label: 'Base64 token' },
+    { id: 'uuid', label: tr('devTools.uuidV4') },
+    { id: 'hex', label: tr('devTools.hexToken') },
+    { id: 'base64', label: tr('devTools.base64Token') },
 ];
 
 export const MIN_TOKEN_BYTES = 1;
@@ -77,13 +78,13 @@ export interface TokenRequest {
 export function generateTokens(request: TokenRequest, random: RandomSource): TokenResult<string[]> {
     const { kind, byteLength, count } = request;
     if (!Number.isInteger(count) || count < MIN_TOKEN_COUNT || count > MAX_TOKEN_COUNT) {
-        return { ok: false, error: `Count must be a whole number from ${MIN_TOKEN_COUNT} to ${MAX_TOKEN_COUNT}` };
+        return { ok: false, error: tr('devTools.countMustBeAWholeNumber', { MIN_TOKEN_COUNT, MAX_TOKEN_COUNT }) };
     }
     if (kind !== 'uuid') {
         if (!Number.isInteger(byteLength) || byteLength < MIN_TOKEN_BYTES || byteLength > MAX_TOKEN_BYTES) {
             return {
                 ok: false,
-                error: `Length must be a whole number of bytes from ${MIN_TOKEN_BYTES} to ${MAX_TOKEN_BYTES}`,
+                error: tr('devTools.lengthMustBeAWholeNumber', { MIN_TOKEN_BYTES, MAX_TOKEN_BYTES }),
             };
         }
     }

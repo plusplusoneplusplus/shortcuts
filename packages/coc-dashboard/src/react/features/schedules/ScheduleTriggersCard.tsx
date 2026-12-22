@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
 import { copyToClipboard, formatRelativeTime } from '../../utils/format';
 import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
-import { describeScheduleTimer, type Schedule } from './scheduleTypes';
+import { describeEventTrigger, describeScheduleTimer, type Schedule } from './scheduleTypes';
 import { RepoEventTriggerEditor } from './RepoEventTriggerEditor';
 import { schedulesApi } from '../../api/automations';
+import { tr } from '../../../i18n';
 
 const SKIP_REASON_LABELS: Record<string, string> = {
-    filtered: 'filters did not match',
-    duplicate: 'already handled',
-    'loop-guard': 'a run for it was in progress',
-    cap: 'hourly cap reached',
-    'queue-full': 'queue full',
+    filtered: tr('schedules.filtersDidNotMatch'),
+    duplicate: tr('schedules.alreadyHandled'),
+    'loop-guard': tr('schedules.aRunWasInProgress'),
+    cap: tr('schedules.hourlyCapReached'),
+    'queue-full': tr('schedules.queueFull'),
 };
 
 const dtClass = 'text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium';
@@ -125,11 +126,11 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
     return (
         <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden" data-testid="schedule-triggers">
             <header className="px-4 py-2.5 text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
-                Triggers
+                {tr('schedules.triggers')}
             </header>
             <div className="px-4 py-3">
                 <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-3 text-xs items-baseline">
-                    <dt className={dtClass}>Timer</dt>
+                    <dt className={dtClass}>{tr('schedules.timer')}</dt>
                     <dd className={ddClass} data-testid="trigger-timer">
                         {schedule.cron ? (
                             <>
@@ -139,11 +140,11 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                 </code>
                             </>
                         ) : (
-                            <span className={mutedClass}>None</span>
+                            <span className={mutedClass}>{tr('common.none')}</span>
                         )}
                     </dd>
 
-                    <dt className={dtClass}>Repo events</dt>
+                    <dt className={dtClass}>{tr('schedules.repoEvents')}</dt>
                     <dd className={ddClass} data-testid="trigger-events">
                         {editingEvents ? (
                             <RepoEventTriggerEditor
@@ -154,18 +155,18 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                         ) : (
                             <div className="flex flex-col gap-1.5">
                                 <div className="flex flex-wrap items-center gap-1">
-                                    {events.length === 0 && <span className={mutedClass}>None</span>}
+                                    {events.length === 0 && <span className={mutedClass}>{tr('common.none')}</span>}
                                     {events.map((t, i) => (
                                         <span
                                             key={i}
                                             className="text-[11px] px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] leading-4"
                                             data-testid={`event-chip-${i}`}
                                         >
-                                            {describeRepoEventTrigger(t)}
+                                            {describeEventTrigger(t)}
                                         </span>
                                     ))}
                                     <button type="button" className={`${linkClass} ml-1`} onClick={() => setEditingEvents(true)} data-testid="edit-events-btn">
-                                        {events.length ? 'Edit' : 'Add'}
+                                        {events.length ? tr('common.edit') : tr('common.add')}
                                     </button>
                                 </div>
                                 {canReuseChats && (
@@ -177,21 +178,23 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                             onChange={() => { void toggleChatPolicy(); }}
                                             data-testid="chat-policy-toggle"
                                         />
-                                        <span>Continue one chat per PR or issue</span>
-                                        <span className={mutedClass}>(later events on it go into the chat the first run started)</span>
+                                        <span>{tr('schedules.continueOneChatPerPrOr')}</span>
+                                        <span className={mutedClass}>{tr('schedules.laterEventsOnItGoInto')}</span>
                                     </label>
                                 )}
                                 {source && (
                                     <span className={source.state === 'ok' ? mutedClass : 'text-[#9a6700] dark:text-amber-300'} data-testid="event-source-status">
-                                        {source.state === 'ok' && `Watching ${source.repo ?? 'repo'}${source.lastPolledAt ? `, checked ${formatRelativeTime(source.lastPolledAt)}` : ''}`}
-                                        {source.state === 'idle' && 'Not watching: the automation is paused.'}
-                                        {(source.state === 'unavailable' || source.state === 'error') && `Not watching: ${source.reason ?? 'unknown error'}`}
+                                        {source.state === 'ok' && (source.lastPolledAt
+                                            ? tr('schedules.watchingRepoCheckedTime', { repo: source.repo ?? tr('schedules.repoLower'), time: formatRelativeTime(source.lastPolledAt) })
+                                            : tr('schedules.watchingRepo', { repo: source.repo ?? tr('schedules.repoLower') }))}
+                                        {source.state === 'idle' && tr('schedules.notWatchingTheAutomationIsPaused')}
+                                        {(source.state === 'unavailable' || source.state === 'error') && tr('schedules.notWatchingReason', { reason: source.reason ?? tr('schedules.unknownError') })}
                                     </span>
                                 )}
                                 {skips.length > 0 && (
                                     <div>
                                         <button type="button" className={linkClass} onClick={() => setShowSkips(s => !s)} data-testid="event-skips-toggle">
-                                            {showSkips ? 'Hide' : 'Show'} {skips.length} skipped event{skips.length === 1 ? '' : 's'}
+                                            {tr('schedules.valueCountSkippedEvents', { count: skips.length, value: showSkips ? tr('schedules.hide') : tr('schedules.show') })}
                                         </button>
                                         {showSkips && (
                                             <ul className="mt-1 flex flex-col gap-0.5" data-testid="event-skips">
@@ -209,43 +212,43 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                         )}
                     </dd>
 
-                    <dt className={dtClass}>API</dt>
+                    <dt className={dtClass}>{tr('schedules.api')}</dt>
                     <dd className={ddClass} data-testid="trigger-api">
                         <div className="flex flex-wrap items-center gap-2">
                             {schedule.api ? (
-                                <span>On since {formatRelativeTime(schedule.api.createdAt)}</span>
+                                <span>{tr('schedules.onSinceCreatedAt', { createdAt: formatRelativeTime(schedule.api.createdAt) })}</span>
                             ) : (
-                                <span className={mutedClass}>Off</span>
+                                <span className={mutedClass}>{tr('common.off')}</span>
                             )}
                             <Button size="sm" variant="secondary" disabled={apiBusy} onClick={generateToken} data-testid="api-token-btn">
-                                {schedule.api ? 'Regenerate token' : 'Generate token'}
+                                {schedule.api ? tr('schedules.regenerateToken') : tr('schedules.generateToken')}
                             </Button>
                             {schedule.api && (
                                 <Button size="sm" variant="secondary" disabled={apiBusy} onClick={turnOffApi} data-testid="api-off-btn">
-                                    Turn off
+                                    {tr('schedules.turnOff')}
                                 </Button>
                             )}
                         </div>
                         {apiError && <div className="mt-1 text-[#cf222e]" role="alert">{apiError}</div>}
                         {token && (
                             <div className="mt-2 flex flex-col gap-1.5 p-2.5 rounded border border-[#d4a72c] bg-[#fff8c5] dark:bg-amber-900/30 dark:border-amber-700/60" data-testid="api-token-reveal">
-                                <span>Copy this token now. It is shown only once; regenerate it if it is lost.</span>
+                                <span>{tr('schedules.copyThisTokenNowItIs')}</span>
                                 <div className="flex items-center gap-2">
                                     <code className="font-mono text-[11px] break-all flex-1" data-testid="api-token-value">{token}</code>
-                                    <button type="button" className={linkClass} onClick={() => copy('token', token)}>{copied === 'token' ? 'Copied' : 'Copy'}</button>
+                                    <button type="button" className={linkClass} onClick={() => copy('token', token)}>{copied === 'token' ? tr('common.copied') : tr('common.copy')}</button>
                                 </div>
                                 <pre className="font-mono text-[10px] whitespace-pre-wrap break-all bg-white/60 dark:bg-black/20 p-1.5 rounded m-0" data-testid="api-curl">
                                     {buildCurlSnippet(fireUrl, token)}
                                 </pre>
                                 <div className="flex items-center gap-3">
-                                    <button type="button" className={linkClass} onClick={() => copy('curl', buildCurlSnippet(fireUrl, token))}>{copied === 'curl' ? 'Copied' : 'Copy curl'}</button>
-                                    <button type="button" className={linkClass} onClick={() => setToken(null)}>Done</button>
+                                    <button type="button" className={linkClass} onClick={() => copy('curl', buildCurlSnippet(fireUrl, token))}>{copied === 'curl' ? tr('common.copied') : tr('schedules.copyCurl')}</button>
+                                    <button type="button" className={linkClass} onClick={() => setToken(null)}>{tr('common.done')}</button>
                                 </div>
                             </div>
                         )}
                         {schedule.api && !token && (
                             <code className="block mt-1 text-[10px] font-mono break-all text-[#656d76] dark:text-[#848484]" data-testid="api-fire-url">
-                                POST {fireUrl}
+                                {tr('schedules.postFireUrl', { fireUrl })}
                             </code>
                         )}
                     </dd>

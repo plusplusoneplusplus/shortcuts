@@ -9,6 +9,7 @@
 import type { CanvasComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { canvasIdOf, canvasLanguageOf, canvasTypeOf, revisionOf, type CanvasDoc } from './canvasRecords';
 import { getMonacoLanguage } from '../repo-detail/explorer/MonacoFileEditor';
+import { tr } from '../../../i18n';
 
 export type ViewMode = 'preview' | 'edit';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
@@ -154,9 +155,9 @@ export function previewMarkdownFor(
 
 /** Short save-status text shown in the header; empty when there is nothing to say. */
 export function saveStatusLabel(saveState: SaveState, dirty: boolean): string {
-    return saveState === 'saving' ? 'Saving…'
-        : saveState === 'saved' ? 'Saved'
-        : saveState === 'conflict' ? 'Save conflict'
-        : saveState === 'error' ? 'Save failed'
-        : dirty ? 'Unsaved edits' : '';
+    return saveState === 'saving' ? tr('common.saving')
+        : saveState === 'saved' ? tr('canvas.saved')
+        : saveState === 'conflict' ? tr('canvas.saveConflict')
+        : saveState === 'error' ? tr('common.saveFailed')
+        : dirty ? tr('canvas.unsavedEdits') : '';
 }

@@ -5,6 +5,8 @@ import { Button } from '../../ui';
 import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { installSkills, listBundledSkills, scanSkills } from './skillExtensions';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export function SkillsBundledPanel() {
     const adminServer = useAdminServer();
@@ -71,7 +73,7 @@ export function SkillsBundledPanel() {
             const result = await scanSkills(adminServer.client, '', sourceInput);
             setScanResult(result);
         } catch {
-            setScanResult({ success: false, error: 'Scan failed', skills: [] });
+            setScanResult({ success: false, error: tr('skills.scanFailed'), skills: [] });
         } finally {
             setScanning(false);
         }
@@ -93,15 +95,14 @@ export function SkillsBundledPanel() {
     }, [adminServer, scanResult, sourceInput, loadBundled]);
 
     if (loading) {
-        return <div className="p-4 text-sm text-[#848484]">Loading gallery…</div>;
+        return <div className="p-4 text-sm text-[#848484]">{tr('skills.loadingGallery')}</div>;
     }
 
     return (
         <div className="p-3 flex flex-col gap-4">
             <div className="flex items-center justify-end">
-                <Button variant="ghost" size="sm" onClick={loadBundled} disabled={loading} title="Refresh Gallery" data-testid="skills-gallery-refresh-btn">
-                    <span className={loading ? 'inline-block animate-spin' : 'inline-block'}>↻</span> Refresh
-                </Button>
+                <Button variant="ghost" size="sm" onClick={loadBundled} disabled={loading} title={tr('skills.refreshGallery')} data-testid="skills-gallery-refresh-btn">
+                    <Tr k="skills.refresh" tags={{ span: <span className={loading ? 'inline-block animate-spin' : 'inline-block'} /> }} /></Button>
             </div>
             {/* Source toggle */}
             <div className="flex items-center gap-2">
@@ -109,39 +110,39 @@ export function SkillsBundledPanel() {
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'bundled' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => setInstallSource('bundled')}
                 >
-                    Built-in Skills
+                    {tr('skills.builtInSkills2')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'github' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('github'); setScanResult(null); setSourceInput(''); }}
                 >
-                    GitHub URL
+                    {tr('skills.gitHubUrl')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'clawhub' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('clawhub'); setScanResult(null); setSourceInput(''); }}
                 >
-                    ClawHub
+                    {tr('skills.clawHub')}
                 </button>
                 <button
                     className={`text-xs px-3 py-1.5 rounded ${installSource === 'local' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('local'); setScanResult(null); setSourceInput(''); }}
                 >
-                    Local Path
+                    {tr('skills.localPath')}
                 </button>
             </div>
 
             {installSource === 'bundled' && (
                 <div>
                     <div className="flex items-center justify-between mb-2">
-                        <div className="text-xs text-[#848484]">{bundledSkills.length} skill(s) available</div>
+                        <div className="text-xs text-[#848484]">{tr('skills.countSkillSAvailable', { count: bundledSkills.length })}</div>
                         <button
                             className="text-xs px-2 py-1 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                             disabled={installing}
                             onClick={handleInstallAllBundled}
                             data-testid="skills-install-all-btn"
                         >
-                            Install All
+                            {tr('skills.installAll')}
                         </button>
                     </div>
                     <ul className="flex flex-col gap-1.5">
@@ -158,7 +159,7 @@ export function SkillsBundledPanel() {
                                         <span className="text-sm text-[#1e1e1e] dark:text-[#cccccc]">{skill.name}</span>
                                         {skill.alreadyExists && (
                                             <span className="text-[10px] bg-[#e6f4ea] dark:bg-[#0d3f1f] text-[#137333] dark:text-[#81c995] px-1.5 py-0.5 rounded">
-                                                installed
+                                                {tr('skills.installed')}
                                             </span>
                                         )}
                                     </div>
@@ -175,7 +176,7 @@ export function SkillsBundledPanel() {
                             disabled={installing}
                             onClick={handleInstallBundled}
                         >
-                            Install Selected ({selectedBundled.size})
+                            {tr('skills.installSelectedSize', { size: selectedBundled.size })}
                         </button>
                     )}
                 </div>
@@ -196,15 +197,15 @@ export function SkillsBundledPanel() {
                             disabled={scanning || !sourceInput.trim()}
                             onClick={handleScanUrl}
                         >
-                            {scanning ? 'Scanning…' : 'Scan'}
+                            {scanning ? tr('skills.scanning') : tr('skills.scan')}
                         </button>
                     </div>
                     {scanResult && !scanResult.success && (
-                        <div className="text-xs text-[#f14c4c]">{scanResult.error || 'Scan failed'}</div>
+                        <div className="text-xs text-[#f14c4c]">{scanResult.error || tr('skills.scanFailed')}</div>
                     )}
                     {scanResult && scanResult.skills.length > 0 && (
                         <div>
-                            <div className="text-xs text-[#848484] mb-1">Found {scanResult.skills.length} skill(s):</div>
+                            <div className="text-xs text-[#848484] mb-1">{tr('skills.foundCountSkillS', { count: scanResult.skills.length })}</div>
                             <ul className="flex flex-col gap-1">
                                 {scanResult.skills.map(s => (
                                     <li key={s.name} className="text-sm text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 bg-[#f3f3f3] dark:bg-[#333] rounded">
@@ -217,7 +218,7 @@ export function SkillsBundledPanel() {
                                 disabled={installing}
                                 onClick={handleInstallFromUrl}
                             >
-                                Install All
+                                {tr('skills.installAll')}
                             </button>
                         </div>
                     )}

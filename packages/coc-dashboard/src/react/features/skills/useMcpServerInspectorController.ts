@@ -27,6 +27,7 @@ import type { DiscoveryState, InspectorTab, McpAuthFlowState } from './mcp-serve
 import { ExtensionKind, ExtensionService, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../api/rpc';
 import { MCP_KINDS, mcpDiscovery, mcpExtensionId, mcpExtensions } from './mcpExtensions';
+import { tr } from '../../../i18n';
 
 export interface McpInspectorControllerOptions {
     /**
@@ -125,7 +126,7 @@ export function useMcpServerInspectorController(
             setDiscoveryState('loaded');
         } catch (e) {
             if (genRef.current !== gen || seq !== discoverySeq.current) return;
-            setDiscoveryError(getSpaCocClientErrorMessage(e, 'Failed to discover tools'));
+            setDiscoveryError(getSpaCocClientErrorMessage(e, tr('skills.failedToDiscoverTools')));
             setDiscoveryState('error');
         }
     }, [workspaceId]);
@@ -264,7 +265,7 @@ export function useMcpServerInspectorController(
             }
             const requestId = answer.request?.id;
             if (!requestId) {
-                throw new Error('Server did not return a request id');
+                throw new Error(tr('skills.serverDidNotReturnARequest'));
             }
 
             const authorizationUrl = answer.request?.authorizationUrl || undefined;

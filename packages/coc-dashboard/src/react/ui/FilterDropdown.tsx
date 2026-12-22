@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { cn } from './cn';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 export interface FilterItem {
     value: string;
@@ -16,7 +17,7 @@ export interface FilterDropdownProps {
     'data-testid'?: string;
 }
 
-export function FilterDropdown({ items, excludedValues, onChange, label = 'Filter', ...rest }: FilterDropdownProps) {
+export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui.filter'), ...rest }: FilterDropdownProps) {
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
 
@@ -130,7 +131,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                             className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                             data-testid="filter-dropdown-select-all"
                         >
-                            Select All
+                            {tr('ui.selectAll')}
                         </button>
                         <button
                             type="button"
@@ -138,7 +139,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                             className="text-xs text-[#616161] dark:text-[#a0a0a0] hover:underline"
                             data-testid="filter-dropdown-clear"
                         >
-                            ✕ Clear
+                            {tr('ui.clear')}
                         </button>
                     </div>
                 </div>

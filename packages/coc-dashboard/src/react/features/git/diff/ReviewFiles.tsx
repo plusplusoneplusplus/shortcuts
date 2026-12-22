@@ -199,7 +199,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         const payload = rowDrag?.(file);
         return <button type="button" key={reviewFileKey(file)} className={`git-review-file${(selected && reviewFileKey(selected)) === reviewFileKey(file) && !scan ? ' selected' : ''}`}
             aria-current={(selected && reviewFileKey(selected)) === reviewFileKey(file) && !scan ? 'true' : undefined} title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-            aria-label={`${file.path}${file.label ? `, ${file.label}` : ''}, ${STATUS_LABELS[code] ?? file.status}${viewed.has(reviewFileKey(file)) ? ", viewed" : ""}`}
+            aria-label={`${file.path}${file.label ? `, ${file.label}` : ''}, ${STATUS_LABELS[code] ?? file.status}${viewed.has(reviewFileKey(file)) ? `, ${tr('git.viewedLower')}` : ""}`}
             draggable={!!payload}
             data-session-context-source={payload ? 'true' : undefined}
             data-session-context-kind={payload ? 'git-file' : undefined}

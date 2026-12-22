@@ -8,9 +8,9 @@ import { invalidateRepoPreferences } from '../../api/repoPreferences';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../../api/staticConfigCache';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { tr } from '../../../i18n';
+import { serverText, tr } from '../../../i18n';
 
-const toolLabel = (tool: Extension) => tool.llmTool?.label || tool.name;
+const toolLabel = (tool: Extension) => serverText(tool.llmTool?.label ?? '') || tool.name;
 
 interface LlmToolsPanelProps {
     workspaceId: string;
@@ -224,7 +224,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-[10px] leading-tight text-[#848484] mt-0.5 line-clamp-2">{tool.description}</p>
+                                    <p className="text-[10px] leading-tight text-[#848484] mt-0.5 line-clamp-2">{serverText(tool.description)}</p>
                                 </div>
                             </label>
                             <div className="pl-[46px] pr-2.5 pb-1.5 flex flex-col gap-1">

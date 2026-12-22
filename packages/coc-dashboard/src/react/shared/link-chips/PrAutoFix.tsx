@@ -13,6 +13,7 @@ import { parsePrLinkHref } from './linkChipModel';
 import type { PrStatusLine } from './prStatusModel';
 import { StatusRow } from './PrHoverCard';
 import { startLiveRead } from '../../api/liveRead';
+import { tr } from '../../../i18n';
 
 /** Where a thread's PR watches live: the server running the chat, its workspace and the chat. */
 export interface PrAutoFixOwner {
@@ -51,11 +52,11 @@ export function prAutoFixLine(watch: Trigger | null): PrStatusLine {
     const status = watch?.event.monitor === 'ci-failure' ? watch.event.repairStatus : undefined;
     const conflicts = watch?.event.monitor === 'ci-failure' && watch.event.repairScope === 'ci-and-conflicts';
     switch (state) {
-        case 'off': return { text: 'Auto-fix off', tone: 'neutral' };
-        case 'paused': return { text: 'Auto-fix paused', tone: 'neutral' };
-        case 'fixing': return { text: status && /conflict/i.test(status) ? 'Auto-fix: fixing merge conflict…' : 'Auto-fix: fixing…', tone: 'running' };
-        case 'gave-up': return { text: `Auto-fix gave up: ${plainReason(status ?? 'needs a person')}`, tone: 'fail' };
-        default: return { text: conflicts ? 'Auto-fix on (CI & conflicts)' : 'Auto-fix on (CI only)', tone: 'pass' };
+        case 'off': return { text: tr('shared.autoFixOff'), tone: 'neutral' };
+        case 'paused': return { text: tr('shared.autoFixPaused'), tone: 'neutral' };
+        case 'fixing': return { text: status && /conflict/i.test(status) ? tr('shared.autoFixFixingMergeConflict') : tr('shared.autoFixFixing'), tone: 'running' };
+        case 'gave-up': return { text: tr('shared.autoFixGaveUpStatus', { status: plainReason(status ?? tr('shared.needsAPerson')) }), tone: 'fail' };
+        default: return { text: conflicts ? tr('shared.autoFixOnCiConflicts') : tr('shared.autoFixOnCiOnly'), tone: 'pass' };
     }
 }
 
@@ -118,14 +119,14 @@ export function usePrAutoFix(owner: PrAutoFixOwner | undefined, prUrl: string): 
                 setWatch(null);
             } else {
                 const originId = sandboxPrOriginId(owner.workspaceId, prUrl);
-                if (!originId) {throw new Error('This pull request link is not recognized.');}
+                if (!originId) {throw new Error(tr('shared.thisPullRequestLinkIsNot'));}
                 setWatch(await api().create(owner.workspaceId, {
                     processId: owner.processId,
                     event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope: 'ci-and-conflicts' },
                 }));
             }
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, watch ? 'Could not turn auto-fix off.' : 'Could not turn auto-fix on.'));
+            setError(getSpaCocClientErrorMessage(err, watch ? tr('shared.couldNotTurnAutoFixOff') : tr('shared.couldNotTurnAutoFixOn')));
         } finally {
             setBusy(false);
         }
@@ -144,8 +145,8 @@ export function PrAutoFixRow({ autoFix }: { autoFix: UsePrAutoFixResult }) {
             <div className="flex min-w-0 items-center gap-2">
                 <div className="min-w-0 flex-1"><StatusRow line={prAutoFixLine(watch)} testId="pr-card-autofix-status" /></div>
                 <button type="button" role="switch" aria-checked={on} disabled={busy}
-                    aria-label={on ? 'Turn auto-fix off' : 'Turn auto-fix on for CI and merge conflicts'}
-                    title={on ? 'Stop fixing CI failures and merge conflicts on this PR' : 'Fix CI failures and merge conflicts on this PR in its thread'}
+                    aria-label={on ? tr('shared.turnAutoFixOff') : tr('shared.turnAutoFixOnForCi')}
+                    title={on ? tr('shared.stopFixingCiFailuresAndMerge') : tr('shared.fixCiFailuresAndMergeConflicts')}
                     data-testid="pr-card-autofix-toggle"
                     onClick={event => { event.preventDefault(); event.stopPropagation(); void toggle(); }}
                     className={`relative h-4 w-7 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#4a4a4a]'}`}>

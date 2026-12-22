@@ -8,6 +8,8 @@ import { timeUntil } from './scheduleClock';
 import { ScheduleForm, scheduleFormValues } from './ScheduleForm';
 import { ScheduleTriggersCard } from './ScheduleTriggersCard';
 import { useState, useCallback, useMemo } from 'react';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface ScheduleDetailProps {
     schedule: Schedule;
@@ -90,7 +92,7 @@ const TrashIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
 );
 
 interface TypeLabelInfo {
-    text: 'Notes' | 'Repo' | 'Script' | 'Prompt';
+    text: string;
     pillClass: string;
     testId: string;
 }
@@ -98,27 +100,27 @@ interface TypeLabelInfo {
 function typeLabel(schedule: Schedule): TypeLabelInfo {
     if (schedule.name === 'Notes Auto-Commit') {
         return {
-            text: 'Notes',
+            text: tr('schedules.notes'),
             pillClass: 'bg-[#ffeff7] dark:bg-pink-900/40 text-[#bf3989] dark:text-pink-300 border-[#ffadda] dark:border-pink-700/60',
             testId: 'type-label-notes',
         };
     }
     if (schedule.source === 'repo') {
         return {
-            text: 'Repo',
+            text: tr('schedules.repo'),
             pillClass: 'bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border-[#cdc7f8] dark:border-[#316dca]',
             testId: 'type-label-repo',
         };
     }
     if (schedule.targetType === 'script') {
         return {
-            text: 'Script',
+            text: tr('schedules.script'),
             pillClass: 'bg-[#fff8c5] dark:bg-amber-900/40 text-[#9a6700] dark:text-amber-300 border-[#d4a72c] dark:border-amber-700/60',
             testId: 'type-label-script',
         };
     }
     return {
-        text: 'Prompt',
+        text: tr('schedules.prompt'),
         pillClass: 'bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border-[#d8dee4] dark:border-[#3c3c3c]',
         testId: 'type-label-prompt',
     };
@@ -149,7 +151,7 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
 
     const lastRun = useMemo(() => history.find(r => r.status !== 'running'), [history]);
     const successRate = useMemo(() => computeSuccessRate(history), [history]);
-    const crumbParent = schedule.source === 'repo' ? 'Repo schedules' : 'My schedules';
+    const crumbParent = schedule.source === 'repo' ? tr('schedules.repoSchedules') : tr('schedules.mySchedules');
     const tLabel = typeLabel(schedule);
     const promptMode = normalizePromptScheduleMode(schedule.mode, 'autopilot');
 
@@ -188,7 +190,7 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                             {schedule.isRunning && (
                                 <span
                                     className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin flex-shrink-0"
-                                    aria-label="Running"
+                                    aria-label={tr('schedules.running')}
                                     data-testid="running-spinner"
                                 />
                             )}
@@ -212,31 +214,30 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                 <span
                                     className="text-[10px] px-1.5 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 font-medium"
                                     data-testid="repo-source-badge"
-                                >
-                                    Defined in <code className="font-mono">.github/schedules/</code>
+                                ><Tr k="schedules.definedInGithubSchedules" tags={{ code: <code className="font-mono" /> }} />
                                 </span>
                             )}
                         </h2>
                         <div className="mt-2.5 flex items-center gap-x-5 gap-y-1 flex-wrap text-xs">
                             <span data-testid="schedule-next-run" title={describeScheduleNextRun(schedule)}>
                                 {schedule.isRunning
-                                    ? 'Running now…'
+                                    ? tr('schedules.runningNow')
                                     : schedule.status === 'active' && schedule.nextRun
-                                        ? (<><span className="text-[#656d76] dark:text-[#848484]">Next run:</span>{' '}<b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{timeUntil(schedule.nextRun)}</b></>)
+                                        ? (<><span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.nextRun')}</span>{' '}<b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{timeUntil(schedule.nextRun)}</b></>)
                                         : schedule.status === 'paused'
-                                            ? 'Paused'
+                                            ? tr('schedules.paused')
                                             : ''}
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">Triggers</span>{' '}
+                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.triggers')}</span>{' '}
                                 <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{describeScheduleTriggers(schedule)}</b>
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">Last run</span>{' '}
+                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.lastRun')}</span>{' '}
                                 <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{lastRun ? formatRelativeTime(lastRun.startedAt) : '—'}</b>
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">Success 30d</span>{' '}
+                                <span className="text-[#656d76] dark:text-[#848484]">{tr('schedules.success30d')}</span>{' '}
                                 <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{successRate == null ? '—' : `${successRate}%`}</b>
                             </span>
                         </div>
@@ -249,42 +250,42 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                             size="sm"
                             disabled={schedule.isRunning}
                             onClick={() => onRunNow(schedule.id)}
-                            aria-label="Run schedule now"
+                            aria-label={tr('schedules.runScheduleNow')}
                         >
                             <PlayIcon />
-                            Run now
+                            {tr('schedules.runNow')}
                         </Button>
                         <span className="flex-1" />
                         <Button
                             variant="secondary"
                             size="sm"
                             onClick={() => onPauseResume(schedule)}
-                            aria-label={schedule.status === 'active' ? 'Pause schedule' : 'Resume schedule'}
+                            aria-label={schedule.status === 'active' ? tr('schedules.pauseSchedule') : tr('schedules.resumeSchedule')}
                         >
                             {schedule.status === 'active' ? <PauseIcon /> : <PlayIcon />}
-                            {schedule.status === 'active' ? 'Pause' : 'Resume'}
+                            {schedule.status === 'active' ? tr('schedules.pause') : tr('schedules.resume')}
                         </Button>
                         <Button
                             variant="secondary"
                             size="sm"
                             disabled={schedule.isRunning}
                             onClick={() => onEdit(schedule.id)}
-                            aria-label="Edit schedule"
+                            aria-label={tr('schedules.editSchedule')}
                             data-testid="edit-btn"
                         >
                             <EditIcon />
-                            Edit
+                            {tr('common.edit')}
                         </Button>
                         {showDuplicate && (
                             <Button
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => onDuplicate(schedule)}
-                                aria-label="Duplicate schedule"
+                                aria-label={tr('schedules.duplicateSchedule')}
                                 data-testid="duplicate-btn"
                             >
                                 <CopyIcon />
-                                Duplicate
+                                {tr('schedules.duplicate')}
                             </Button>
                         )}
                         <span className="flex-1" />
@@ -292,10 +293,10 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                             variant="danger"
                             size="sm"
                             onClick={() => onDelete(schedule.id)}
-                            aria-label="Delete schedule"
+                            aria-label={tr('schedules.deleteSchedule')}
                         >
                             <TrashIcon />
-                            Delete
+                            {tr('common.delete')}
                         </Button>
                     </div>
 
@@ -306,12 +307,12 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                             data-testid="commit-reminder"
                         >
                             <span className="flex-1">
-                                Schedule updated. Changes saved to <code className="font-mono">.github/schedules/</code> — commit to share with your team.
+                                {tr('schedules.scheduleUpdatedChangesSavedTo')}{' '}<code className="font-mono">{tr('schedules.githubSchedules')}</code>{' '}{tr('schedules.commitToShareWithYourTeam')}
                             </span>
                             <button
                                 className="text-teal-500 hover:text-teal-700 dark:hover:text-teal-200 font-bold leading-none flex-shrink-0"
                                 onClick={() => setShowCommitReminder(false)}
-                                aria-label="Dismiss reminder"
+                                aria-label={tr('schedules.dismissReminder')}
                             >
                                 ×
                             </button>
@@ -325,11 +326,11 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                         {/* Configuration card */}
                         <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden">
                             <header className="px-4 py-2.5 text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
-                                Configuration
+                                {tr('schedules.configuration')}
                             </header>
                             <div className="px-4 py-3" data-testid="schedule-info">
                                 <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2 text-xs items-baseline">
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Target</dt>
+                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.target')}</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
                                         <span
                                             className="font-medium block whitespace-pre-wrap break-words"
@@ -345,10 +346,10 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                         )}
                                     </dd>
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Params</dt>
+                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.params')}</dt>
                                     <dd className="min-w-0 m-0">
                                         {paramEntries.length === 0 ? (
-                                            <span className="text-[#656d76] dark:text-[#848484]">None</span>
+                                            <span className="text-[#656d76] dark:text-[#848484]">{tr('common.none')}</span>
                                         ) : (
                                             <div className="flex flex-wrap gap-1" data-testid="params-pills">
                                                 {paramEntries.map(([k, v]) => (
@@ -364,13 +365,13 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                         )}
                                     </dd>
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">On Failure</dt>
+                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.onFailure')}</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] m-0">{failureLabel(schedule.onFailure)}</dd>
 
                                     {/* Output Folder — only when set */}
                                     {schedule.outputFolder && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Output</dt>
+                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.output')}</dt>
                                             <dd className="text-[10px] font-mono text-[#1f2328] dark:text-[#cccccc] break-all m-0" title={schedule.outputFolder} data-testid="output-folder">
                                                 {schedule.outputFolder}
                                             </dd>
@@ -380,7 +381,7 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                     {/* Provider — only when set (else server default) */}
                                     {schedule.provider && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Provider</dt>
+                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.provider')}</dt>
                                             <dd className="text-[#1f2328] dark:text-[#cccccc] m-0" data-testid="schedule-provider">{schedule.provider}</dd>
                                         </>
                                     )}
@@ -388,12 +389,12 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                                     {/* Model — only when set */}
                                     {schedule.model && (
                                         <>
-                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Model</dt>
+                                            <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('common.model')}</dt>
                                             <dd className="text-[#1f2328] dark:text-[#cccccc] m-0" data-testid="schedule-model">{schedule.model}</dd>
                                         </>
                                     )}
 
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Created</dt>
+                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">{tr('schedules.created')}</dt>
                                     <dd className="text-[#656d76] dark:text-[#848484] m-0">{formatRelativeTime(schedule.createdAt)}</dd>
                                 </dl>
                             </div>

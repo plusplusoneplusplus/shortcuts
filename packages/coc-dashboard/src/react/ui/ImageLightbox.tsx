@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { usePortalContainer } from './usePortalContainer';
+import { tr } from '../../i18n';
 
 export interface ImageLightboxProps {
     /** Base64 data URL (or resolved image URL) to show, or null to hide the lightbox */
@@ -230,7 +231,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => zoomFromCenter(view.scale / BUTTON_ZOOM_STEP)}
                     disabled={view.scale <= MIN_SCALE}
-                    aria-label="Zoom out"
+                    aria-label={tr('ui.zoomOut')}
                     data-testid="lightbox-zoom-out"
                 >
                     −
@@ -240,7 +241,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => zoomFromCenter(view.scale * BUTTON_ZOOM_STEP)}
                     disabled={view.scale >= MAX_SCALE}
-                    aria-label="Zoom in"
+                    aria-label={tr('ui.zoomIn')}
                     data-testid="lightbox-zoom-in"
                 >
                     +
@@ -250,7 +251,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
                     className={controlBtn}
                     onClick={() => setView(FIT_VIEW)}
                     disabled={view.scale === MIN_SCALE && view.x === 0 && view.y === 0}
-                    aria-label="Reset zoom"
+                    aria-label={tr('ui.resetZoom')}
                     data-testid="lightbox-reset"
                 >
                     ⤢
@@ -259,7 +260,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
             <button
                 className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-black/50 text-white text-lg leading-none cursor-pointer border-none hover:bg-black/70"
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
-                aria-label="Close lightbox"
+                aria-label={tr('ui.closeLightbox')}
                 data-testid="lightbox-close"
             >
                 ×

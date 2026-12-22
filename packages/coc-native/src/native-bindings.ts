@@ -2768,6 +2768,9 @@ export interface CommitChatContext {
   commitMessage?: string
 }
 
+/** The compact type label of one property schema given as JSON text. */
+export declare function compactLlmToolParamTypeJson(propJson: string): string
+
 export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
 
 /** Count a finished tick: outcome `ignored`, `paused` or `reschedule`. */
@@ -3286,6 +3289,9 @@ export declare function dreamsResolveLimits(inputJson: string): string
 /** Why an entry is skipped before its turns are read, or `null`. */
 export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
+/** `JSON.stringify` of the registry without the tools of features that are off. */
+export declare function effectiveLlmToolRegistryJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
+
 /** A staged "effective skills" folder (`core::skills::effective`). */
 export interface EffectiveSkillsFolder {
   /** The staged folder: one subfolder per winning skill. */
@@ -3371,6 +3377,12 @@ export interface FileMatchRanking {
   /** Position in the index snapshot, used for stable within-repo ties. */
   snapshotIndex: number
 }
+
+/** An approval-required list without non-gateable, removed or repeated names. */
+export declare function filterApprovalRequiredLlmToolNames(toolNames: Array<string>): Array<string>
+
+/** `toolNames` without removed tools. */
+export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Array<string>
 
 export declare function findAllOccurrences(content: string, search: string): Array<number>
 
@@ -4415,14 +4427,23 @@ export declare function isImageFilePath(filePath: string): boolean
 
 export declare function isLinuxAbsolutePath(p: string): boolean
 
+/** Whether a repo may mark the tool "require approval". */
+export declare function isLlmToolApprovalGateable(toolName: string): boolean
+
 export declare function isOrderedListItem(line: string): boolean
 
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
 export declare function isRasterImageMimeType(mimeType: string): boolean
 
+/** Whether the tool no longer exists. */
+export declare function isRemovedLlmToolName(toolName: string): boolean
+
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
+
+/** Whether `run_tool_script` may call the tool. */
+export declare function isScriptableLlmTool(toolName: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -4581,6 +4602,52 @@ export interface LineColumn {
   line: number
   column: number
 }
+
+/**
+ * For each tool name, whether it stays enabled under `disabled` (the default
+ * list when absent).
+ */
+export declare function llmToolEnabledMask(toolNames: Array<string>, disabled?: Array<string> | undefined | null): Array<boolean>
+
+/** The tool-name groups. */
+export declare function llmToolGroups(): LlmToolGroups
+
+/** The tool-name groups of the registry. */
+export interface LlmToolGroups {
+  canvas: Array<string>
+  canvasExtension: Array<string>
+  kusto: Array<string>
+  systemOne: Array<string>
+  toolScripting: Array<string>
+  queryPullRequest: Array<string>
+  chatPad: Array<string>
+  nonGateable: Array<string>
+  defaultApprovalRequired: Array<string>
+  defaultDisabled: Array<string>
+  removed: Array<string>
+}
+
+/** `JSON.stringify` of the parameter-schema mirror. */
+export declare function llmToolParameterSchemasJson(): string
+
+/** Feature flags that hide tools; absent or false hides the feature's tools. */
+export interface LlmToolRegistryFlags {
+  cronEnabled?: boolean
+  canvasExtensionsEnabled?: boolean
+  kustoEnabled?: boolean
+  browserControlEnabled?: boolean
+  llmToolSystemOneEnabled?: boolean
+  chatPadEnabled?: boolean
+}
+
+/** `JSON.stringify` of the full tool table, in display order. */
+export declare function llmToolRegistryJson(): string
+
+/**
+ * `JSON.stringify` of the settings page's tool list: the effective registry
+ * with parameter summaries and `approvalGateable`.
+ */
+export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
 
 /**
  * The overrides file's value as JSON text; `{}` when it is missing or
@@ -6645,6 +6712,18 @@ export interface QueueStateStats {
   pauseReason?: string
 }
 
+/** `buildFinalCheckPrompt`. */
+export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
+
+/** `buildRalphIterationPrompt`. */
+export declare function ralphBuildIterationPrompt(inputJson: string): string
+
+/** `buildRalphSubmitPrompt`. */
+export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSynthesisPrompt`. */
+export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
+
 export interface RalphContext {
   originalGoal: string
   maxIterations?: number
@@ -6656,6 +6735,27 @@ humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;
 finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
 submit?: {kind:'submit-pr';submitIndex:number}
 }
+
+/** `decideRalphFinalCheckActions` without `adapterContext`, as JSON; `nowIso` is required. */
+export declare function ralphDecideFinalCheckActions(inputJson: string, jsonError: (arg: string) => string): string
+
+/** `decideRalphIterationActions` without `adapterContext`, as JSON. */
+export declare function ralphDecideIterationActions(inputJson: string, jsonError: (arg: string) => string): string
+
+/** `formatHumanInputSection`; `request_context` is the asking request's `context`. */
+export declare function ralphFormatHumanInputSection(inputJson: string, requestContext?: string | undefined | null): string
+
+/** `formatProgressSection`. */
+export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
+
+/** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
+export declare function ralphParseProgressSections(progressMd: string): string
+
+/** `parseRalphSubmitResult`, as JSON. */
+export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `RALPH_SYNTHESIS_HINT_MAX_LENGTH`. */
+export declare function ralphSynthesisHintMaxLength(): number
 
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
@@ -7399,6 +7499,12 @@ export declare function stripJsoncComments(text: string): string
 
 /** The text after a leading `[global]` (any case) and whitespace, or `null`. */
 export declare function stripWhatsAppGlobalPrefix(text: string): string | null
+
+/**
+ * The compact parameter list of a JSON schema given as JSON text, as JSON
+ * text; undefined when it is not an object schema.
+ */
+export declare function summarizeLlmToolParametersJson(schemaJson: string): string | null
 
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage

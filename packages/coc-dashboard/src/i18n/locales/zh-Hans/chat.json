@@ -1544,5 +1544,18 @@
     "waitMinutes": "{{n}} 分钟",
     "subJobs_other": "{{count}} 个子任务",
     "askSend": "提问",
-    "readOnly": "只读"
+    "readOnly": "只读",
+    "remoteLower": "远程",
+    "nameCurrent": "{{name}}（当前）",
+    "valueTurnsCount_other": "{{value}} 轮",
+    "approvedOfTotalReviewersApproved": "{{approved}}/{{total}} 位评审者已批准",
+    "passingOfTotalChecks": "{{passing}}/{{total}} 项检查通过",
+    "neverLower": "从未",
+    "agentRunning": "运行中",
+    "agentFailed": "失败",
+    "agentDone": "完成",
+    "agentQueued": "排队中",
+    "agentLive": "进行中",
+    "allowToolToRun": "允许运行“{{tool}}”工具吗？",
+    "allowCommandToRun": "允许运行此命令吗？"
 }

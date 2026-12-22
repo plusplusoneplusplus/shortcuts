@@ -35,6 +35,7 @@ import {
 import { FileView, PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
 import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
 import { base64Of } from '../../features/chat/source-canvas/previewResponse';
+import { tr } from '../../../i18n';
 
 interface WorkspaceInfo {
     id: string;
@@ -187,7 +188,7 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
             return await fetchFilePreview(workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null),
                 projectFile.group.id, projectFile.absolutePath);
         } catch (err) {
-            throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
+            throw new Error(getSpaCocClientErrorMessage(err, tr('shared.failedToLoadPreview')));
         }
     }
     const target = resolveSourceCanvasTarget(
@@ -205,7 +206,7 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
         lastResolvedRootPath = owner?.rootPath ? normalizePath(owner.rootPath) : '';
         return preview;
     } catch (err) {
-        throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
+        throw new Error(getSpaCocClientErrorMessage(err, tr('shared.failedToLoadPreview')));
     }
 }
 
@@ -606,12 +607,12 @@ function renderPreview(data: FilePreview): void {
         `<span class="file-preview-line-content">${escapeHtml(line) || '\u200B'}</span>` +
         '</div>'
     ).join('');
-    const totalLabel = data.truncated ? ` (${data.totalLines} total)` : '';
+    const totalLabel = data.truncated ? ` ${tr('shared.totalLinesTotal', { totalLines: data.totalLines })}` : '';
 
     const taskRelativePath = getTaskRelativePath(data.path);
     const isTaskFile = taskRelativePath !== null;
     const gotoBtn = isTaskFile
-        ? `<button class="file-preview-goto-btn" data-task-path="${escapeHtml(taskRelativePath)}" title="Reveal in Tasks Panel">\u2B08</button>`
+        ? `<button class="file-preview-goto-btn" data-task-path="${escapeHtml(taskRelativePath)}" title="${tr('shared.revealInTasksPanel')}">\u2B08</button>`
         : '';
 
     tip.innerHTML =
@@ -638,8 +639,8 @@ function renderDirectoryPreview(data: FilePreview): void {
         '</div>'
     ).join('');
 
-    const summary = `${folderCount} folder${folderCount !== 1 ? 's' : ''}, ${fileCount} file${fileCount !== 1 ? 's' : ''}`;
-    const totalLabel = data.truncated ? ` (${data.totalEntries} total)` : '';
+    const summary = tr('shared.foldersAndFiles', { folders: tr('shared.folderCount', { count: folderCount }), files: tr('shared.fileCount', { count: fileCount }) });
+    const totalLabel = data.truncated ? ` ${tr('shared.totalEntriesTotal', { totalEntries: data.totalEntries })}` : '';
 
     tip.innerHTML =
         '<div class="file-preview-tooltip-header">' +
@@ -677,7 +678,7 @@ function renderImagePreview(data: FilePreview): void {
             if (container) {
                 container.innerHTML =
                     '<div class="file-preview-image-error">' +
-                    `\u26A0\uFE0F Unable to preview image` +
+                    `${tr('shared.unableToPreviewImage')}` +
                     '</div>';
             }
         });
@@ -692,7 +693,7 @@ function renderImageTooLarge(data: FilePreview): void {
         '<div class="file-preview-tooltip-body file-preview-image-container">' +
         '<div class="file-preview-image-error">' +
         `\uD83D\uDCC4 ${escapeHtml(data.name)}` +
-        `<br><span class="file-preview-tooltip-info">Image too large to preview (${escapeHtml(formatFileSize(Number(data.size)))})</span>` +
+        `<br><span class="file-preview-tooltip-info">${escapeHtml(tr('shared.imageTooLargeToPreviewSize', { size: formatFileSize(Number(data.size)) }))}</span>` +
         '</div>' +
         '</div>';
     tip.style.display = 'block';
@@ -749,7 +750,7 @@ async function showTooltip(target: HTMLElement): Promise<void> {
         renderResponse(data);
         positionTooltip(target);
     } catch (err: any) {
-        const msg = err?.message || 'Failed to load preview';
+        const msg = err?.message || tr('shared.failedToLoadPreview');
         setCache(fullPath, null, msg, cacheScope);
         if (activeTarget !== target || reqId !== activeRequestId) return;
         renderError(msg);

@@ -7,6 +7,7 @@
 
 import { useEffect } from 'react';
 import { copyToClipboard } from '../../utils/format';
+import { tr } from '../../../i18n';
 
 /**
  * Attach delegated click handlers for code-block interactive elements.
@@ -28,9 +29,9 @@ export function useCodeBlockActions(
         const copyButtons = container.querySelectorAll<HTMLButtonElement>('.code-block-copy');
         for (const button of copyButtons) {
             button.type = 'button';
-            button.textContent = button.closest('.code-block-compact') ? 'Copy' : 'Copy all';
-            button.title = 'Copy all';
-            button.setAttribute('aria-label', 'Copy all');
+            button.textContent = button.closest('.code-block-compact') ? tr('common.copy') : tr('servers.copyAll');
+            button.title = tr('servers.copyAll');
+            button.setAttribute('aria-label', tr('servers.copyAll'));
             button.setAttribute('aria-live', 'polite');
         }
 
@@ -51,17 +52,17 @@ export function useCodeBlockActions(
                 btn.title = 'Copied!';
             } catch {
                 if (!active) return;
-                btn.textContent = 'Copy failed';
+                btn.textContent = tr('servers.copyFailed');
                 btn.setAttribute('data-copy-state', 'failed');
-                btn.setAttribute('aria-label', 'Copy failed. Try again');
-                btn.title = 'Copy failed. Try again';
+                btn.setAttribute('aria-label', tr('servers.copyFailedTryAgain'));
+                btn.title = tr('servers.copyFailedTryAgain');
             } finally {
                 pending.delete(btn);
             }
             if (active) timers.set(btn, setTimeout(() => {
-                btn.textContent = btn.closest('.code-block-compact') ? 'Copy' : 'Copy all';
-                btn.setAttribute('aria-label', 'Copy all');
-                btn.title = 'Copy all';
+                btn.textContent = btn.closest('.code-block-compact') ? tr('common.copy') : tr('servers.copyAll');
+                btn.setAttribute('aria-label', tr('servers.copyAll'));
+                btn.title = tr('servers.copyAll');
                 // Feedback keeps a hover-revealed Copy visible until it resets.
                 btn.removeAttribute('data-copy-state');
                 timers.delete(btn);
@@ -115,11 +116,11 @@ function handleCollapse(btn: HTMLElement): void {
     if (isCollapsed) {
         block.setAttribute('data-collapsed', 'false');
         btn.textContent = '\u25BC';
-        btn.title = 'Collapse code block';
+        btn.title = tr('servers.collapseCodeBlock');
     } else {
         block.setAttribute('data-collapsed', 'true');
         btn.textContent = '\u25B6';
-        btn.title = 'Expand code block';
+        btn.title = tr('servers.expandCodeBlock');
     }
 }
 
@@ -131,7 +132,7 @@ function handleExpandFromIndicator(indicator: HTMLElement): void {
     const collapseBtn = block.querySelector('.code-block-collapse');
     if (collapseBtn) {
         collapseBtn.textContent = '\u25BC';
-        (collapseBtn as HTMLElement).title = 'Collapse code block';
+        (collapseBtn as HTMLElement).title = tr('servers.collapseCodeBlock');
     }
 }
 

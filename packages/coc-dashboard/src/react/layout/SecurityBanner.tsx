@@ -13,6 +13,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { getBindAddress, isExposedBinding } from '../utils/config';
+import { tr } from '../../i18n';
+import { Tr } from '../../i18n/Tr';
 
 const ACK_STORAGE_KEY = 'coc:security-ack';
 const SAFE_RESTART_COMMAND = 'coc serve --host 127.0.0.1';
@@ -95,11 +97,9 @@ export function SecurityBanner(): JSX.Element | null {
                     <span aria-hidden="true" className="text-lg leading-tight">🔓</span>
                     <div className="text-sm leading-snug">
                         <div className="font-semibold">
-                            Security Warning: Server exposed on all network interfaces
+                            {tr('layout.securityWarningServerExposedOnAll')}
                         </div>
-                        <div>
-                            Bound to <code className="font-mono">{target}</code> — anyone on your network can access conversations, files, and terminals.
-                        </div>
+                        <div><Tr k="layout.boundToTargetAnyoneOnYour" vars={{ target }} tags={{ code: <code className="font-mono" /> }} /></div>
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -109,7 +109,7 @@ export function SecurityBanner(): JSX.Element | null {
                         data-testid="security-banner-copy"
                         className="rounded border border-red-400 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-300 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
                     >
-                        {copied ? '✓ Copied' : 'Copy safe restart command'}
+                        {copied ? tr('layout.copied') : tr('layout.copySafeRestartCommand')}
                     </button>
                     <button
                         type="button"
@@ -117,7 +117,7 @@ export function SecurityBanner(): JSX.Element | null {
                         data-testid="security-banner-ack"
                         className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-400"
                     >
-                        I understand the risk
+                        {tr('layout.iUnderstandTheRisk')}
                     </button>
                 </div>
             </div>

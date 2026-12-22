@@ -14,10 +14,10 @@ export function SourceBadge({ source, isDefault }: { source?: string; isDefault?
                 s === 'file' || s === 'config' ? 'ar-src-config' :
                     '';
     const modifiedClass = isDefault === false ? ' ar-src-modified' : '';
-    const label = isDefault === false ? 'modified' : s;
+    const label = isDefault === false ? tr('admin.modifiedLower') : s;
     const title = isDefault === false
         ? tr('admin.valueDiffersFromTheBuiltIn', { s })
-        : `Source: ${s}`;
+        : tr('admin.sourceOf', { source: s });
     return <span className={`ar-src ${variant}${modifiedClass}`.trim()} title={title}>{label}</span>;
 }
 

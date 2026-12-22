@@ -1,4 +1,5 @@
 import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 export type Skill = SkillInfo;
 export type SkillDetail = SkillInfo;
@@ -77,7 +78,7 @@ export function groupSkillsByFolder(
     if (globalSkills.length > 0) {
         groups.push({
             key: 'global',
-            label: '🌐 Global',
+            label: tr('skills.global2'),
             folderPath: globalSkills[0].folderPath ?? '',
             source: 'global',
             skills: globalSkills,
@@ -91,7 +92,7 @@ export function groupSkillsByFolder(
     if (repoSkills.length > 0) {
         groups.push({
             key: 'repo',
-            label: '📁 .github/skills',
+            label: tr('skills.githubSkills'),
             folderPath: repoSkills[0].folderPath ?? '',
             source: 'repo',
             skills: repoSkills,
@@ -173,7 +174,7 @@ export function buildSkillsSources(
     const sources: SkillsSourceItem[] = [{
         id: 'all',
         kind: 'all',
-        name: 'All skills',
+        name: tr('skills.allSkills'),
         path: '',
         count: skills.length,
         removable: false,
@@ -184,7 +185,7 @@ export function buildSkillsSources(
             sources.push({
                 id: 'group:repo',
                 kind: 'repo',
-                name: 'This repository',
+                name: tr('skills.thisRepository'),
                 path: '.github/skills/',
                 count: group.skills.length,
                 removable: false,
@@ -196,7 +197,7 @@ export function buildSkillsSources(
             sources.push({
                 id: 'group:global',
                 kind: 'global',
-                name: 'Global',
+                name: tr('skills.global3'),
                 path: '~/.coc/skills/',
                 count: group.skills.length,
                 removable: false,
@@ -310,7 +311,7 @@ export function buildSkillsResolutionItems(
             items.push({
                 id: 'repo',
                 kind: 'repo',
-                label: 'This repository',
+                label: tr('skills.thisRepository'),
                 path: '.github/skills/',
                 reorderable: false,
             });
@@ -318,7 +319,7 @@ export function buildSkillsResolutionItems(
             items.push({
                 id: 'global',
                 kind: 'global',
-                label: 'Global',
+                label: tr('skills.global3'),
                 path: '~/.coc/skills/',
                 reorderable: false,
             });
@@ -348,7 +349,7 @@ export function getSkillSourcePresentation(
 ): SkillSourcePresentation {
     const kind = getSkillSourceKind(skill);
     if (kind === 'global') {
-        return { kind, sourceLabel: '~/.coc/skills/', sourcePillLabel: 'Global', hideDelete: true };
+        return { kind, sourceLabel: '~/.coc/skills/', sourcePillLabel: tr('skills.global3'), hideDelete: true };
     }
     if (kind === 'linked') {
         const repo = skill.sourceRepoId ? repoById.get(skill.sourceRepoId) : undefined;
@@ -356,7 +357,7 @@ export function getSkillSourcePresentation(
             kind,
             // `folderLabel` carries the member repo name for repo-group members the UI has no workspace summary for.
             sourceLabel: repo?.name ?? skill.folderLabel ?? skill.folderPath ?? 'linked',
-            sourcePillLabel: repo?.name ?? skill.folderLabel ?? 'Linked',
+            sourcePillLabel: repo?.name ?? skill.folderLabel ?? tr('skills.linkedFolder'),
             hideDelete: true,
         };
     }
@@ -364,9 +365,9 @@ export function getSkillSourcePresentation(
         return {
             kind,
             sourceLabel: skill.folderPath ?? 'extra',
-            sourcePillLabel: 'Extra',
+            sourcePillLabel: tr('skills.extra'),
             hideDelete: true,
         };
     }
-    return { kind, sourceLabel: '.github/skills/', sourcePillLabel: 'Repo', hideDelete: false };
+    return { kind, sourceLabel: '.github/skills/', sourcePillLabel: tr('skills.repo'), hideDelete: false };
 }
