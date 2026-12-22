@@ -101,7 +101,9 @@ export * from './preferences';
 export * from './process-store';
 export * from './process-tree';
 export * from './project-access';
+export * from './project-activity';
 export * from './project-chat-context';
+export * from './project-chat-feed';
 export * from './project-context';
 export * from './project-extensions';
 export * from './project-files';
@@ -195,3 +197,4 @@ export type {
 } from './whatsapp-bot';
 export * from './wkwebview';
 export * from './workspace-id';
+export * from './workspace-mcp';

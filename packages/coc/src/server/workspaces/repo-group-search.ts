@@ -1,5 +1,7 @@
-/** Shared request controls, membership split, ordered fan-out and status for repository-group searches. */
+/** Shared request controls, membership split and ordered fan-out for repository-group searches. */
 import type { RepoGroupMember } from './repo-group-workspace';
+
+export { groupSearchSummary } from '@plusplusoneplusplus/coc-native';
 
 export const GROUP_SEARCH_CONCURRENCY = 4;
 
@@ -17,18 +19,6 @@ export function partitionGroupMembers(members: readonly RepoGroupMember[]): {
         else live.push({ member: member as LiveGroupMember, memberIndex });
     });
     return { live, stale };
-}
-
-/** Member counters and the status they imply, shared by file and content group search. */
-export function groupSearchSummary(memberCount: number, searchableMemberCount: number, failedMemberCount: number) {
-    const searchedMemberCount = searchableMemberCount - failedMemberCount;
-    const unavailableMemberCount = memberCount - searchableMemberCount;
-    const status = searchableMemberCount === 0
-        ? 'no-searchable-members' as const
-        : searchedMemberCount === 0
-            ? 'failed' as const
-            : failedMemberCount > 0 || unavailableMemberCount > 0 ? 'partial' as const : 'complete' as const;
-    return { status, memberCount, searchableMemberCount, searchedMemberCount, unavailableMemberCount, failedMemberCount };
 }
 
 /** Dispatch at most `concurrency` jobs, retaining the input membership order. */

@@ -29,7 +29,7 @@ mod project;
 mod projects;
 mod send;
 mod system_one;
-mod threads;
+pub(crate) mod threads;
 mod web_search;
 
 use std::future::Future;

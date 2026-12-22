@@ -151,6 +151,15 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - The project files beside it go through the same `repoGroupRun` call: `context.rs` (`src/project-context.ts`: folders and repos as one list, repos by URL, pins, clone plans), `project_access.rs` (`src/project-access.ts`: what the "add to project" card shows), `chat_context.rs` (`src/project-chat-context.ts`: the `<repo_group_context>` section and folder grants of project, member-repo and sandbox chats) and `remote_refs.rs` (`src/remote-repo-refs.ts`: `#repo@server` mentions). `extensions.rs` (`src/project-extensions.ts`) packs and keeps a sandbox's project skills and MCP servers; those two run on the blocking pool (`projectExtensionsRun`). coc keeps the `git clone` runs (`ProjectRepoClones`), sandbox record lookup and the decision to repeat the section.
 - `context-golden.json` pins their TypeScript in the same format (`generate-context-golden.cjs`). Known difference: `vs-ssh.visualstudio.com` URLs name their Azure DevOps repo; the TypeScript refused them by mistake.
 
+### Project activity
+
+- `project_activity` holds what a project shows across its repos. Stateless decisions are ops of one `projectActivityRun(opJson)` call (`src/project-activity.ts`, `src/workspace-mcp.ts`): usage sums, group search quotas and ranking, notification texts and switches, which resolved threads to archive, the repo pickers' lists, and the MCP server merge.
+- `feed.rs` (`src/project-chat-feed.ts`) is the aggregated chat list, one `NativeProjectChatFeed` per request. The caller adds each source (queue records, the store's `processHeadsJson` text, search hits) and gets back references to its own records. Pass the heads text through unparsed: a project can have thousands of chats.
+- `chats.rs` (`ProjectChatsStore`) runs the SQL: moving idle chats between a repo and the project that owns it, message search, chat folders and pull request counts. A caller that caches `documents` rows must drop them after `reconcile`.
+- `notifications.rs` (`ProjectChatWatcher`) remembers up to 5,000 chats and tells what changed. The first sight of a chat only sets the baseline.
+- MCP configs hold secrets. They only pass through; never log an op or a fingerprint.
+- `rust/core/tests/fixtures/project_activity/golden.json` pins the TypeScript it replaced (`tests/project_activity.rs`, `test/project-activity-boundary.test.ts`). coc keeps the store, queue and network reads, subscriptions and row building in `server/workspaces/`.
+
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).

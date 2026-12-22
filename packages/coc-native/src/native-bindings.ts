@@ -1096,6 +1096,59 @@ export declare class NativeProcessStoreHandle {
   promptAutocompleteContextJson(prefix: string, options?: NativeAutocompleteOptions | undefined | null): string
 }
 
+/** One request's aggregated chat list (see `feed::ChatFeed`). */
+export declare class NativeProjectChatFeed {
+  constructor(workspaceIds: Array<string>, queryJson: string)
+  isSelected(source: number): boolean
+  fail(source: number): void
+  addQueue(source: number, queueJson: string): void
+  addChats(source: number, headsJson: string): string
+  addActive(source: number, chatsJson: string): void
+  /** `hits`: the ids whose messages match, when there is a search. */
+  finish(source: number, hits?: Array<string> | undefined | null): void
+  /**
+   * The page, or `{"error": "stale" | "invalid"}` for a cursor that is not
+   * this list's.
+   */
+  page(): string
+  /** The workspace each chat is listed from; null when it is not listed. */
+  ownersOf(idsJson: string): string
+  /**
+   * Unread finished chats of a source. `heads_json` when they were not
+   * added.
+   */
+  unread(source: number, seenJson: string, headsJson?: string | undefined | null): number
+  counts(unread?: number | undefined | null): string
+}
+
+/** What a project reads and moves in the process database. */
+export declare class NativeProjectChats {
+  constructor(database: NativeDatabaseHandle)
+  /**
+   * `[chat id, snippet]` of each chat of the workspace whose messages hold
+   * every word of `query`.
+   */
+  search(workspaceId: string, query: string): Array<Array<string>>
+  /** `[chat id, folder id, folder name]` of each chat in a shown folder. */
+  folders(workspaceId: string): Array<Array<string>>
+  /** The tasks bound to a pull request of any repo, with how many. */
+  pullRequestCounts(taskIds: Array<string>): Array<TaskPullRequests>
+  /**
+   * Moves idle chats between repos and the projects that own them (see
+   * `chats::ProjectChats::reconcile`); answers the moves made.
+   */
+  reconcile(owners: Array<Array<string>>, registered: Array<string>, padsCollection: string): string
+}
+
+/** What each chat looked like last (see `notifications::Notifier`). */
+export declare class NativeProjectNotifier {
+  constructor()
+  /** Notes a chat's state; answers what changed since the last one. */
+  changed(id: string, status: string, asks: number, openDecisionIds: Array<string>): ProjectChatChange | null
+  /** The same for a thread's chat on another server, named by `key`. */
+  remoteChanged(key: string, status: string, endTime: string, asks: number, openDecisions: number): ProjectChatChange | null
+}
+
 /**
  * Review progress and "Recently opened" records in the `documents` table.
  * Every call is synchronous on the writer connection.
@@ -3851,6 +3904,12 @@ export declare function findWhisperBinary(configuredPath?: string | undefined | 
 
 /** `whisper-server` next to the whisper-cli binary, if it is there. */
 export declare function findWhisperServerBinary(cliBinary?: string | undefined | null): string | null
+
+/** The files under a folder. */
+export interface FolderSize {
+  count: number
+  bytes: number
+}
 
 /** `cleanupAllStalePasteFiles`: stale paste files deleted across all workspaces. */
 export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: number | undefined | null): Promise<number>
@@ -7802,6 +7861,20 @@ export interface ProcessTreeTermination {
 }
 
 /**
+ * Runs one stateless operation (`op` names it; see
+ * `project_activity::run`). Answers `null` for no value.
+ */
+export declare function projectActivityRun(opJson: string): string
+
+/** What changed in a chat that may notify. */
+export interface ProjectChatChange {
+  /** `ask`, `decision`, `failed` or `finished`. */
+  change: string
+  /** The decision card that opened (local chats). */
+  decisionId?: string
+}
+
+/**
  * Packs a project's own skills and MCP servers for another server's sandbox,
  * or keeps what another server sent (see `repo_groups::extensions::run`).
  * Whole skill folders move, so it runs on the blocking pool.
@@ -7819,6 +7892,12 @@ export declare function projectFilesRun(root: string, opJson: string): string
 
 /** Writes a project file, creating its folders; answers its entry. */
 export declare function projectFilesWrite(root: string, relative: string, data: Buffer): string
+
+/**
+ * Number and total size of the files under `dir` (0 when it is missing),
+ * counted on the blocking pool.
+ */
+export declare function projectFolderSize(dir: string): Promise<FolderSize>
 
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
@@ -9471,6 +9550,12 @@ export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, 
 
 /** A task comment as a resolve prompt item. */
 export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
+/** How many pull requests a task is bound to. */
+export interface TaskPullRequests {
+  taskId: string
+  count: number
+}
 
 /** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
 export declare function taskRootPathComparisonKey(canonicalPath: string, lowercase: boolean, win32?: boolean | undefined | null): string
