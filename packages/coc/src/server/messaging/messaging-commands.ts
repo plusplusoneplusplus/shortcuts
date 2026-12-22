@@ -14,7 +14,7 @@ import {
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { APIError } from '../errors';
-import type { MessagingJobOrigin } from './job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { CompactProcessOutcome } from '../processes/compact-process';
 import { resolveChatWorkspace } from './chat-target';
 import { listRemotesReply, listRemoteTopicsReply, type MessagingRemoteDirectory, type RemoteRefSlot } from './remote-browse';

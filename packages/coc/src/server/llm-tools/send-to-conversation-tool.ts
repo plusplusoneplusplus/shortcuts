@@ -6,7 +6,7 @@
  */
 
 import { DEFAULT_CONFIG } from '../../config';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
+import { getStoppedChatResumeUnavailableMessage, type MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { AutoCompactSettingsRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AIProcess, ChatRelaySource, CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
@@ -14,7 +14,6 @@ import { mergeEffortTiersWithDefaults, resolveModelForProvider, type StoredEffor
 import type { AttachmentPayload } from '../core/attachment-utils';
 import { APIError } from '../errors';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
-import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { resolveActiveSessionId } from '../processes/active-provider-session';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
 import { resolveChatImages } from '../processes/chat-image-ids';

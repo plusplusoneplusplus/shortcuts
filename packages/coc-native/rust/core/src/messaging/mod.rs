@@ -12,23 +12,37 @@
 //! - [`status`]: quota, Git status and compaction replies.
 //! - [`notices`]: completion notices of jobs started from a chat.
 //! - [`control`]: which bridge controls a conversation.
+//! - [`whatsapp_state`], [`teams_state`]: the selections, bindings and request
+//!   receipts each bridge saves.
+//! - [`attempts`]: the Teams connection history.
+//! - [`job_ledger`]: which completion notices are owed, sent or done.
+//! - [`echo`]: telling CoC's own messages from requests.
+//! - [`pending_images`]: images waiting for their instructions.
 //! - `markdown`: the marked 12 lexer the first two render from.
 //!
-//! Pure and synchronous. Lengths and split points are UTF-16 code units or
+//! Synchronous; only the saved state touches files or the database. Lengths and split points are UTF-16 code units or
 //! UTF-8 bytes exactly where the TypeScript this replaced counted them;
-//! `tests/messaging.rs` and `tests/messaging_commands.rs` replay its answers.
+//! `tests/messaging.rs`, `tests/messaging_commands.rs` and
+//! `tests/messaging_state.rs` replay its answers.
 
+pub mod attempts;
 pub mod control;
+pub mod echo;
+pub mod files;
 mod grammar;
+pub mod job_ledger;
 mod js;
 mod markdown;
 pub mod notices;
+pub mod pending_images;
 pub mod questions;
 pub mod relay;
 pub mod status;
 pub mod teams;
+pub mod teams_state;
 pub mod topics;
 pub mod whatsapp;
+pub mod whatsapp_state;
 
 /// Block tokens of `text` with every quotation replaced by a line break, so a
 /// quoted command is never taken for the sender's own.

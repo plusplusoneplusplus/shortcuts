@@ -10,7 +10,7 @@ import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channe
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/server/messaging/ask-user-relay';
 import { teamsQuestionChatKey } from '../../../src/server/messaging/teams-answer-relay';
-import type { MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { formatTeamsQuestion, formatTeamsQuestionChunks, escapeTeamsHtml } from '@plusplusoneplusplus/coc-native';
 import { createAskUserTool, type AskUserPostedResult, type AskUserQuestion } from '../../../src/server/llm-tools/ask-user-tool';
 import { createPostedAnswers } from './helpers/posted-answers';

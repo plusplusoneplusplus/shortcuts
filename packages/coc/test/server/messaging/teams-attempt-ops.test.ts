@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { TeamsAttemptStore } from '../../../src/server/messaging/teams-attempt-store';
+import { TeamsAttemptStore } from '@plusplusoneplusplus/coc-native';
 import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';

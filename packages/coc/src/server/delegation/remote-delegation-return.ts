@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { MessagingJobOrigin } from '../messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { buildDashboardChatReference, parseDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteChatAdmissionError } from '../servers/workspace-directory';

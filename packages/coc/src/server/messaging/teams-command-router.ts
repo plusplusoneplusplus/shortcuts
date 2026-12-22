@@ -8,25 +8,23 @@
  */
 
 import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import { chunkWhatsAppText, escapeTeamsMarkdown, findChatWorkspace, teamsCodeSpan } from '@plusplusoneplusplus/coc-native';
+import {
+    chunkWhatsAppText, escapeTeamsMarkdown, findChatWorkspace, MAX_MESSAGING_IMAGES, PendingImages, PendingImagesError,
+    PENDING_IMAGE_TTL_MS, TeamsChannelBindingError, teamsCodeSpan, TeamsUserStateStore, type InboundTeamsMessage,
+    type MessagingJobOrigin, type PendingImageContext, type PendingImageScope, type TeamsEventType,
+} from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
 import { formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, type MessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
-import { TeamsUserStateStore } from './teams-user-state';
-import type { TeamsEventType } from './teams-attempt-store';
 import { resolveChatWorkspace } from './chat-target';
 import {
     compactChatReply, handleMessagingCommand, invalidCommandReply, NO_CHAT_WORKSPACE_REPLY, readQuotaReply,
     type MessagingCompactor, type MessagingQuotaSource,
 } from './messaging-commands';
 import { RemoteRefMemory, type MessagingRemoteDirectory } from './remote-browse';
-import type { MessagingJobOrigin } from './job-notices';
 import { LocalTopicMemory, localTopicsReply, resolveLocalTopic, type LocalTopicQueue } from './local-topics';
-import { IncomingImagesError, MAX_MESSAGING_IMAGES } from './incoming-images';
-import { PendingImages, PendingImagesError, PENDING_IMAGE_TTL_MS, type PendingImageContext, type PendingImageScope } from './pending-images';
+import { IncomingImagesError } from './incoming-images';
 import { createCache } from '../cache';
-import { TeamsChannelBindingError } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 

@@ -9,7 +9,8 @@
  */
 
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { MessagingJobOrigin, MessagingOriginAuthority } from './job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import type { MessagingOriginAuthority } from './job-notices';
 import type { WhatsAppBindings } from './whatsapp-bindings';
 
 export interface AutoCompactionOriginDeps {

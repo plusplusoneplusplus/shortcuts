@@ -19,7 +19,7 @@ import { parseRalphAiSelection } from '../routes/ralph-route-utils';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { createRalphLaunchWorktree, attachWorktreeToRalphSession } from './ralph-worktree-launch';
 import { captureRalphBaselineSha } from './capture-baseline-sha';
-import type { MessagingJobOrigin } from '../messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { getRepoDataPath } from '../paths';
