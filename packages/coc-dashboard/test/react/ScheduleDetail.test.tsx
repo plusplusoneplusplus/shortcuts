@@ -299,6 +299,49 @@ describe('ScheduleDetail — header zone', () => {
         expect(nextRun.textContent).toContain('Next run:');
     });
 
+    it.each([
+        ['30 seconds away', 30_000],
+        ['one minute overdue', -60_000],
+    ])('shows due now when the next run is %s', async (_label, offsetMs) => {
+        const now = Date.parse('2026-01-02T03:04:05.000Z');
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const ScheduleDetail = await getScheduleDetail();
+            render(
+                <Wrap>
+                    <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, nextRun: new Date(now + offsetMs).toISOString() })} />
+                </Wrap>,
+            );
+            expect(screen.getByTestId('schedule-next-run').textContent).toBe('Next run: due now');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('keeps prompt text out of the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        const target = 'Review the src/api folder and report issues.';
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail({ ...MOCK_SCHEDULE, target, params: {} })} />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('schedule-breadcrumb').textContent).toBe('My schedules');
+        expect(screen.getByTestId('target-basename').textContent).toBe(target);
+    });
+
+    it('keeps a path basename in the breadcrumb', async () => {
+        const ScheduleDetail = await getScheduleDetail();
+        render(
+            <Wrap>
+                <ScheduleDetail {...renderDetail()} />
+            </Wrap>,
+        );
+        const breadcrumb = screen.getByTestId('schedule-breadcrumb');
+        expect(breadcrumb.children).toHaveLength(3);
+        expect(breadcrumb.lastElementChild?.textContent).toBe('pipeline.yaml');
+    });
+
     it('shows Paused in next-run area for paused schedule', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
