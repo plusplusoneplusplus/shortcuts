@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import { createProcessEventBus } from './process-event-bus';
-import { NativeDatabase, NativeProcessStore, type NativeProcessFilter } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, NativeProcessStore, type NativeCompactionBatch, type NativeProcessFilter } from '@plusplusoneplusplus/coc-native';
 
 import {
     ProcessStore,
@@ -28,8 +28,9 @@ import {
     ProcessHead,
     LiveStreamingTurn,
     ConversationResetStart,
+    ProcessOwnerProjection,
+    RelayRequestProjection,
 } from './process-store';
-import { validateProcessHistoryOptions } from './process-history';
 import {
     AIProcess,
     AIProcessStatus,
@@ -43,7 +44,6 @@ import {
 } from './ai/process-types';
 import type { BotControlMetadata, PendingMessage, ActiveProviderSession } from './ai/process-interfaces';
 import type { AIBackendType } from './ai/types';
-import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './sqlite-schema';
 
@@ -54,14 +54,7 @@ const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { finalReplyText, latestNoteText } from './utils/final-reply';
-import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-native';
-import {
-    compactStoredProcessResult,
-    compactStoredTurn,
-    packTurnToolData,
-    restoreTimelineArgs,
-    restoreToolCalls,
-} from './tool-output-dedupe';
+import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();
 
@@ -350,6 +343,18 @@ function deserializeTimelineItem(raw: Record<string, unknown>): TimelineItem {
     };
 }
 
+/** A history page size (1–200, default {@link PAGE_TURNS}) and cursor, or a `RangeError`. */
+function validateProcessHistoryOptions(options: ProcessHistoryOptions = {}): { limit: number; beforeTurnIndex?: number } {
+    const limit = options.limit ?? PAGE_TURNS;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+        throw new RangeError('History limit must be an integer between 1 and 200');
+    }
+    if (options.beforeTurnIndex !== undefined && (!Number.isSafeInteger(options.beforeTurnIndex) || options.beforeTurnIndex < 0)) {
+        throw new RangeError('History cursor must be a non-negative safe integer');
+    }
+    return { limit, beforeTurnIndex: options.beforeTurnIndex };
+}
+
 // ============================================================================
 // Process ↔ Row conversion
 // ============================================================================
@@ -486,13 +491,15 @@ function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
 // Turn ↔ Row conversion
 // ============================================================================
 
-/** A turn's `tool_calls` and `timeline` columns, each shared value stored once. */
-function packTurnToolColumns(turn: Pick<ConversationTurn, 'toolCalls' | 'timeline'>): { tool_calls: string | null; timeline: string } {
-    const packed = packTurnToolData(
-        (turn.timeline ?? []).map(serializeTimelineItem),
-        turn.toolCalls?.map(serializeToolCall),
-    );
-    return { tool_calls: packed.toolCalls, timeline: packed.timeline };
+/**
+ * A turn's `tool_calls` and `timeline` columns as JSON. The native store
+ * keeps each value shared between them once and restores it on read.
+ */
+function turnToolColumns(turn: Pick<ConversationTurn, 'toolCalls' | 'timeline'>): { tool_calls: string | null; timeline: string } {
+    return {
+        tool_calls: turn.toolCalls ? JSON.stringify(turn.toolCalls.map(serializeToolCall)) : null,
+        timeline: JSON.stringify((turn.timeline ?? []).map(serializeTimelineItem)),
+    };
 }
 
 function turnToRow(turn: ConversationTurn, processId: string): Record<string, unknown> {
@@ -505,7 +512,7 @@ function turnToRow(turn: ConversationTurn, processId: string): Record<string, un
         streaming: boolToInt(turn.streaming),
         interrupted: boolToInt(turn.interrupted),
         interruption_reason: turn.interruptionReason ?? null,
-        ...packTurnToolColumns(turn),
+        ...turnToolColumns(turn),
         images: turn.images ? JSON.stringify(turn.images) : null,
         historical: boolToInt(turn.historical),
         suggestions: turn.suggestions ? JSON.stringify(turn.suggestions) : null,
@@ -531,10 +538,6 @@ function turnToRow(turn: ConversationTurn, processId: string): Record<string, un
 function rowToTurn(row: TurnRow): ConversationTurn {
     const rawToolCalls = jsonParse<Record<string, unknown>[]>(row.tool_calls);
     const rawTimeline = jsonParse<Record<string, unknown>[]>(row.timeline);
-    if (Array.isArray(rawTimeline)) {
-        restoreTimelineArgs(rawTimeline);
-        if (Array.isArray(rawToolCalls)) restoreToolCalls(rawToolCalls, rawTimeline);
-    }
 
     let toolCalls: ToolCall[] | undefined;
     if (rawToolCalls && Array.isArray(rawToolCalls)) {
@@ -1491,7 +1494,7 @@ export class SqliteProcessStore implements ProcessStore {
 
     /**
      * Rewrite stored turns and run results so each tool call's args and
-     * result are kept once (see tool-output-dedupe.ts). Meant for an offline
+     * result are kept once (coc-native `store::tool_output`). Meant for an offline
      * maintenance run before VACUUM: it walks every row in batches, each in
      * its own write transaction, and skips live (streaming) turns. Safe to
      * run again; packed rows are skipped.
@@ -1505,54 +1508,24 @@ export class SqliteProcessStore implements ProcessStore {
             turnsScanned: 0, turnsRewritten: 0, resultsRewritten: 0, bytesBefore: 0, bytesAfter: 0,
         };
 
-        const turnBatch = this.db.prepare(
-            'SELECT id, tool_calls, timeline FROM conversation_turns WHERE id > ? AND streaming = 0 ORDER BY id LIMIT ?',
-        );
-        const updateTurn = this.db.prepare('UPDATE conversation_turns SET tool_calls = ?, timeline = ? WHERE id = ?');
         let batches = 0;
-        let lastId = 0;
-        for (;;) {
-            const rows = turnBatch.all<{ id: number; tool_calls: string | null; timeline: string | null }>(lastId, batchSize);
-            if (rows.length === 0) break;
-            lastId = rows[rows.length - 1].id;
-            this.db.transaction(() => {
-                for (const row of rows) {
-                    totals.turnsScanned++;
-                    const packed = compactStoredTurn(row.tool_calls, row.timeline);
-                    if (!packed) continue;
-                    totals.bytesBefore += (row.tool_calls?.length ?? 0) + (row.timeline?.length ?? 0);
-                    totals.bytesAfter += (packed.toolCalls?.length ?? 0) + packed.timeline.length;
-                    updateTurn.run(packed.toolCalls, packed.timeline, row.id);
-                    totals.turnsRewritten++;
-                }
-            })();
-            options.onProgress?.({ ...totals });
-            // Keep the WAL from growing to the size of everything rewritten.
-            if (++batches % CHECKPOINT_EVERY_BATCHES === 0) checkpointWal(this.db);
-        }
-
-        const resultBatch = this.db.prepare(
-            'SELECT rowid AS rid, result FROM process_results WHERE rowid > ? ORDER BY rowid LIMIT ?',
-        );
-        const updateResult = this.db.prepare('UPDATE process_results SET result = ? WHERE rowid = ?');
-        let lastRowId = 0;
-        for (;;) {
-            const rows = resultBatch.all<{ rid: number; result: string | null }>(lastRowId, batchSize);
-            if (rows.length === 0) break;
-            lastRowId = rows[rows.length - 1].rid;
-            this.db.transaction(() => {
-                for (const row of rows) {
-                    const compacted = compactStoredProcessResult(row.result);
-                    if (compacted === undefined) continue;
-                    totals.bytesBefore += row.result?.length ?? 0;
-                    totals.bytesAfter += compacted.length;
-                    updateResult.run(compacted, row.rid);
-                    totals.resultsRewritten++;
-                }
-            })();
-            options.onProgress?.({ ...totals });
-            if (++batches % CHECKPOINT_EVERY_BATCHES === 0) checkpointWal(this.db);
-        }
+        const run = (batch: (after: number) => NativeCompactionBatch, rewritten: 'turnsRewritten' | 'resultsRewritten') => {
+            let after = 0;
+            for (;;) {
+                const step = batch(after);
+                if (step.scanned === 0) break;
+                after = step.lastId;
+                if (rewritten === 'turnsRewritten') totals.turnsScanned += step.scanned;
+                totals[rewritten] += step.rewritten;
+                totals.bytesBefore += step.bytesBefore;
+                totals.bytesAfter += step.bytesAfter;
+                options.onProgress?.({ ...totals });
+                // Keep the WAL from growing to the size of everything rewritten.
+                if (++batches % CHECKPOINT_EVERY_BATCHES === 0) checkpointWal(this.db);
+            }
+        };
+        run(after => this.native.compactTurnToolOutput(after, batchSize), 'turnsRewritten');
+        run(after => this.native.compactProcessResults(after, batchSize), 'resultsRewritten');
         checkpointWal(this.db);
         return totals;
     }
@@ -1587,7 +1560,7 @@ export class SqliteProcessStore implements ProcessStore {
             processId,
             content,
             streaming,
-            packTurnToolColumns({ timeline: timeline ?? [] }).timeline,
+            turnToolColumns({ timeline: timeline ?? [] }).timeline,
             new Date().toISOString(),
         );
         this.onProcessChange?.({ type: 'process-updated' });
