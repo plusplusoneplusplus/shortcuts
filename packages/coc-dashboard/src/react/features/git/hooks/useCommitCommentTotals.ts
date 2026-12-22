@@ -1,13 +1,9 @@
 /**
  * useCommitCommentTotals — fetch open and resolved comment counts per commit hash.
  *
- * Reads the diff comment totals for the commits twice (CommentService
- * ListComments, totals view: once for open, once for resolved) and returns a
- * Map<commitHash, { open: number; resolved: number }>.
- * Returns an empty Map while loading or on error — comment counts are
- * non-critical and should never break the UI.
- *
- * Automatically refreshes when wsId or the set of commit hashes changes.
+ * Reads the diff comment totals for the commits twice (CommentService ListComments, totals view: once for open, once
+ * for resolved) and returns a Map<commitHash, { open: number; resolved: number }>. Returns an empty Map while loading
+ * or on error — comment counts are non-critical and should never break the UI.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -26,12 +22,10 @@ export function useCommitCommentTotals(
     commitHashes: string[],
 ): Map<string, CommitCommentCounts> {
     const [totals, setTotals] = useState<Map<string, CommitCommentCounts>>(new Map());
-    // Route the totals fetch to the workspace's clone server (AC-07); the
-    // live-update listener below follows the same server.
+    // Route the totals fetch to the workspace's clone server; the live-update listener below follows the same server.
     const cloneClient = useCocClient(wsId);
 
-    // Stable key for the hash list so the effect only re-runs when the
-    // set of commits actually changes.
+    // Stable key for the hash list so the effect only re-runs when the set of commits actually changes.
     const commitsKey = commitHashes.join(',');
 
     const fetchTotals = useCallback(() => {

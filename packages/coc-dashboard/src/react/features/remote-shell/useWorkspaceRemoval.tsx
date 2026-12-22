@@ -1,15 +1,11 @@
 /**
- * useWorkspaceRemoval — the single "Remove from CoC" flow, shared by every
- * surface that offers removal (the repo-tab context menu in
- * `WorkspaceTabsCluster` and the remotes-picker row menu in
- * `WorkspaceIdentityChip`).
+ * useWorkspaceRemoval — the single "Remove from CoC" flow, shared by every surface that offers removal (the repo-tab
+ * context menu in `WorkspaceTabsCluster` and the remotes-picker row menu in `WorkspaceIdentityChip`).
  *
- * It owns the confirm dialog, the in-flight state, the selection fallback to a
- * sibling clone, the toast, and the repo refetch — so `removeWorkspace()` has
- * exactly one call site in the SPA feature code (AC-01).
+ * It owns the confirm dialog, the in-flight state, the selection fallback to a sibling clone, the toast, and the repo
+ * refetch — so `removeWorkspace()` has exactly one call site in the SPA feature code.
  *
- * Removal is *unregister only*: the checkout on disk and `~/.coc/repos/<id>`
- * are left untouched.
+ * Removal is *unregister only*: the checkout on disk and `~/.coc/repos/<id>` are left untouched.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useQueue } from '../../contexts/QueueContext';
@@ -52,8 +48,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
     const [target, setTarget] = useState<RepoData | null>(null);
     const [removing, setRemoving] = useState(false);
 
-    // AC-03: warn, never block. No queue entry (remote clone, offline, not yet
-    // loaded) simply means no warning line.
+    // warn, never block. No queue entry (remote clone, offline, not yet loaded) simply means no warning line.
     const activeWork = target
         ? describeActiveWork(queueState?.repoQueueMap?.[String(target.workspace.id)], isHiddenTask)
         : null;

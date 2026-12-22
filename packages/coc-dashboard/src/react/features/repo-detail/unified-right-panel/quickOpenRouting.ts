@@ -1,21 +1,17 @@
 /**
  * Who answers Ctrl/Cmd+P (Quick Open) and Ctrl/Cmd+O (Exact Open).
  *
- * Two surfaces can host a file picker at the same time: the Explorer sub-tab in
- * the main area, and the unified right panel. Both used to listen on `document`,
- * so with both mounted one keypress opened two dialogs — and once the Explorer
- * became a *column* of the panel rather than a tab, collapsing that column left
- * no listener at all. Routing is therefore decided in one place, from four
- * facts, and exactly one owner acts on a keypress.
+ * Two surfaces can host a file picker at the same time: the Explorer sub-tab in the main area, and the unified right
+ * panel. Both used to listen on `document`, so with both mounted one keypress opened two dialogs — and once the
+ * Explorer became a *column* of the panel rather than a tab, collapsing that column left no listener at all.
  *
  * The rule, in order:
  *
- *  1. Focus inside the right panel → the panel. It is the surface the user is
- *     typing in, whether or not its file-tree column is open.
+ *  1. Focus inside the right panel → the panel. It is the surface the user is typing in, whether or not its file-tree
+ *     column is open.
  *  2. Focus inside a mounted Explorer tab → the Explorer tab.
- *  3. Focus anywhere else (the chat composer, `document.body`, nothing) → the
- *     Explorer tab when it is mounted, otherwise the panel. That keeps today's
- *     behaviour for a user who has no right panel open.
+ *  3. Focus anywhere else (the chat composer, `document.body`, nothing) → the Explorer tab when it is mounted,
+ *     otherwise the panel. That keeps today's behaviour for a user who has no right panel open.
  *
  * `null` means nobody owns it and the browser keeps its own shortcut.
  */
@@ -58,9 +54,8 @@ export function quickOpenOwner(context: QuickOpenOwnerContext): QuickOpenOwner |
 /**
  * The keys this router claims, or `null` for anything else.
  *
- * `Ctrl+,` (Go To All) is claimed here rather than by the palette itself so
- * that panel-vs-explorer ownership stays one decision: two surfaces listening
- * separately is exactly how Ctrl+P once opened two dialogs at a time.
+ * `Ctrl+,` (Go To All) is claimed here rather than by the palette itself so that panel-vs-explorer ownership stays
+ * one decision: two surfaces listening separately is exactly how Ctrl+P once opened two dialogs at a time.
  */
 export function quickOpenShortcut(
     event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'key'>,
@@ -88,9 +83,8 @@ type FocusProbe = () => boolean;
 const explorerProbes = new Set<FocusProbe>();
 
 /**
- * Register an Explorer sub-tab. Only `mode: 'editor'` mounts do this: a
- * navigator/sidebar Explorer is somebody else's column and never owns Ctrl+P.
- * Returns the unregister function for the effect's cleanup.
+ * Register an Explorer sub-tab. Only `mode: 'editor'` mounts do this: a navigator/sidebar Explorer is somebody else's
+ * column and never owns Ctrl+P.
  */
 export function registerExplorerQuickOpen(hasFocus: FocusProbe): () => void {
     explorerProbes.add(hasFocus);

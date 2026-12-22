@@ -1,16 +1,13 @@
 /**
  * KustoChart — interactive in-browser charts for a Kusto canvas.
  *
- * The chart is drawn with Recharts, which is NOT part of the SPA bundle: it is
- * fetched at runtime from the vendored `/canvas-vendor/recharts.js` bundle (see
- * `rechartsLoader.ts`). While that load is in flight we show a small
- * placeholder, and if it fails we fall back to the hand-drawn SVG renderer in
- * `KustoChartStaticSvg.tsx` — the chart always draws, only interactivity is
- * lost.
+ * The chart is drawn with Recharts, which is NOT part of the SPA bundle: it is fetched at runtime from the vendored
+ * `/canvas-vendor/recharts.js` bundle (see `rechartsLoader.ts`). While that load is in flight we show a small
+ * placeholder, and if it fails we fall back to the hand-drawn SVG renderer in `KustoChartStaticSvg.tsx` — the chart
+ * always draws, only interactivity is lost.
  *
- * The pure data helpers (`isNumericColumn`, `buildChartSeries`, …) live in
- * `chartSeries.ts` and are re-exported here so existing importers and tests are
- * unaffected.
+ * The pure data helpers (`isNumericColumn`, `buildChartSeries`, …) live in `chartSeries.ts` and are re-exported here
+ * so existing importers and tests are unaffected.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -47,9 +44,8 @@ function truncateLabel(label: string): string {
 }
 
 /**
- * Tooltip values are printed unrounded — reading the exact number off a hover is
- * the whole point of the interactive chart, so no compact/abbreviated formatting
- * here (the y-axis ticks may still be terse).
+ * Tooltip values are printed unrounded — reading the exact number off a hover is the whole point of the interactive
+ * chart, so no compact/abbreviated formatting here (the y-axis ticks may still be terse).
  */
 function exactValue(value: number): string {
     return String(value);
@@ -91,10 +87,9 @@ interface TooltipContentProps {
 }
 
 /**
- * A shared tooltip: it lists *every* visible series at the hovered x, not just
- * the nearest mark. We read the values straight out of `ChartData` rather than
- * off the recharts payload so the list is complete and in series order even for
- * chart kinds whose payload only carries the hovered item.
+ * A shared tooltip: it lists *every* visible series at the hovered x, not just the nearest mark. We read the values
+ * straight out of `ChartData` rather than off the recharts payload so the list is complete and in series order even
+ * for chart kinds whose payload only carries the hovered item.
  */
 function makeSharedTooltip(data: ChartData, visible: number[]) {
     return function SharedTooltip({ active, label, payload }: TooltipContentProps) {

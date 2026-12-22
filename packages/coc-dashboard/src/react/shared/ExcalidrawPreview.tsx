@@ -1,10 +1,9 @@
 /**
  * ExcalidrawPreview — read-only Excalidraw canvas for inline chat previews.
  *
- * Reads the scene from the canvas store (FileService `GetFile` on an artifacts root)
- * and renders it with @excalidraw/excalidraw in view-only mode. Pan/zoom are
- * enabled. Excalidraw diagrams are canvases, so this shares the canvas store and
- * the scene-normalization stack with the side panel.
+ * Reads the scene from the canvas store (FileService `GetFile` on an artifacts root) and renders it with
+ * @excalidraw/excalidraw in view-only mode. Excalidraw diagrams are canvases, so this shares the canvas store and the
+ * scene-normalization stack with the side panel.
  */
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -23,9 +22,7 @@ interface ExcalidrawApiLike {
     scrollToContent?: (target?: readonly any[], opts?: { fitToContent?: boolean }) => void;
 }
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+// ── Types ──
 
 export interface ExcalidrawPreviewProps {
     /** Workspace ID that owns the canvas. */
@@ -40,20 +37,14 @@ export interface ExcalidrawPreviewProps {
 
 type LoadState = 'loading' | 'loaded' | 'error';
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
+// ── Constants ──
 
 const DEFAULT_HEIGHT = 400;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ── Helpers ──
 
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+// ── Component ──
 
 export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFAULT_HEIGHT }: ExcalidrawPreviewProps) {
     const enabled = SHOW_EXCALIDRAW_DIAGRAMS || isCanvasEnabled();
@@ -69,9 +60,8 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
         [sceneData],
     );
 
-    // Same fit-to-content scroll as the full-page viewer — without it the
-    // inline preview parks at scroll (0,0) and elements drawn at non-zero
-    // coordinates are off-screen, so the preview renders blank.
+    // Same fit-to-content scroll as the full-page viewer — without it the inline preview parks at scroll (0,0) and
+    // elements drawn at non-zero coordinates are off-screen, so the preview renders blank.
     useEffect(() => {
         if (state !== 'loaded' || !initialData) return;
         const elements = initialData.elements as readonly any[];
@@ -138,7 +128,6 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
 
     return (
         <div className="md-excalidraw-preview" ref={containerRef} data-canvas-id={canvasId}>
-            {/* Toolbar */}
             <div className="md-excalidraw-preview-toolbar">
                 <span className="md-excalidraw-preview-title" title={name}>
                     📐 {name}

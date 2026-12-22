@@ -1,37 +1,27 @@
 /**
- * MyWorkTodayTab — actionable "Today" view for a virtual workspace (My Work,
- * and later My Life via the `workspaceId` prop).
+ * MyWorkTodayTab — actionable "Today" view for a virtual workspace (My Work, and later My Life via the `workspaceId`
+ * prop).
  *
- * Reads the task model exposed by the My Work task routes via
- * `useMyWorkTasks`, which parses `Action Items.md` and `Follow Ups.md` as the
- * single source of truth. The snapshot is then sorted into three urgency
- * buckets for display — Needs you today, Waiting on others, Everything else —
- * so the tab reads as a triage surface rather than an every-open-item backlog.
+ * Reads the task model exposed by the My Work task routes via `useMyWorkTasks`, which parses `Action Items.md` and
+ * `Follow Ups.md` as the single source of truth. The snapshot is then sorted into three urgency buckets for display —
+ * Needs you today, Waiting on others, Everything else — so the tab reads as a triage surface rather than an
+ * every-open-item backlog.
  *
- * Bucketing is purely a view concern (`taskBuckets.ts`): the notes keep their
- * on-disk order and users go on editing them by hand.
+ * The list-level controls (the filter, `Clear completed`, both `Open note` links) sit in the header rather than on a
+ * section, because any single bucket can be empty — and an empty bucket renders nothing at all. Beside them the
+ * header carries the triage chip: how much is overdue, due today, or stalled, rather than a done-count that can only
+ * ever trend downward on a list that never empties.
  *
- * The list-level controls (the filter, `Clear completed`, both `Open note`
- * links) sit in the header rather than on a section, because any single bucket
- * can be empty — and an empty bucket renders nothing at all. Beside them the
- * header carries the triage chip: how much is overdue, due today, or stalled,
- * rather than a done-count that can only ever trend downward on a list that
- * never empties.
+ * Above the buckets sits the "What changed" strip, which reads a different file (`notes/Work/timeline.md`) through
+ * its own endpoint and renders zero pixels when that file is absent, empty or unreadable — see `WhatChangedStrip`.
  *
- * Above the buckets sits the "What changed" strip, which reads a different
- * file (`notes/Work/timeline.md`) through its own endpoint and renders zero
- * pixels when that file is absent, empty or unreadable — see
- * `WhatChangedStrip`.
+ * Rows can be edited in place and snoozed (a `@due(...)` bump), so an item can leave the list without being marked
+ * done — the notes are also what the weekly summary is generated from, and a box ticked for something you did not do
+ * writes a false "Completed" line into it.
  *
- * Rows can be edited in place and snoozed (a `@due(...)` bump), so an item can
- * leave the list without being marked done — the notes are also what the
- * weekly summary is generated from, and a box ticked for something you did not
- * do writes a false "Completed" line into it.
- *
- * This component owns the state the keyboard layer drives (selection, which
- * editor and which menu is open, which sections are expanded) so that `j`/`k`
- * step through exactly the rows that are on screen and every shortcut lands on
- * the same handler its click does. See `useTaskKeyboardTriage`.
+ * This component owns the state the keyboard layer drives (selection, which editor and which menu is open, which
+ * sections are expanded) so that `j`/`k` step through exactly the rows that are on screen and every shortcut lands on
+ * the same handler its click does.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
@@ -85,9 +75,8 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
         [visibleActionItems],
     );
     const followUpGroups = useMemo(() => groupFollowUpsByAge(visibleFollowUps, new Date()), [visibleFollowUps]);
-    // The chip reports the whole snapshot, not the filtered view: "2 overdue"
-    // is a fact about your day, and having it change as you type in the filter
-    // box would make it useless as a standing signal.
+    // The chip reports the whole snapshot, not the filtered view: "2 overdue" is a fact about your day, and having it
+    // change as you type in the filter box would make it useless as a standing signal.
     const triage = useMemo(
         () => formatTriageSummary(triageSummary(actionItems, followUps, new Date())),
         [actionItems, followUps],
@@ -101,9 +90,8 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
     );
     const elseExpanded = filterActive || everythingElseExpanded;
 
-    // Nav order for `j`/`k`: exactly the rows on screen, top to bottom. Rows
-    // inside a collapsed disclosure are deliberately absent — stepping onto a
-    // row nobody can see is the classic way a selection ring gets lost.
+    // Nav order for `j`/`k`: exactly the rows on screen, top to bottom. Rows inside a collapsed disclosure are
+    // deliberately absent — stepping onto a row nobody can see is the classic way a selection ring gets lost.
     const visibleRows = useMemo<WorkItem[]>(() => [
         ...needsYou,
         ...followUpGroups.flatMap(g => (peopleExpanded.has(g.person ?? '') ? g.items : [])),
@@ -122,8 +110,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
         onToggle: id => { const t = findTask(id); if (t && !busy) toggle(t); },
         onEdit: id => { if (!busy) setEditingId(id); },
         onSetDue: setSnoozeMenuId,
-        // `s` is the one-keystroke defer — "not today". Anything more specific
-        // is what `d` and its picker are for.
+        // `s` is the one-keystroke defer — "not today". Anything more specific is what `d` and its picker are for.
         onSnooze: id => {
             const t = findTask(id);
             if (t && !busy) void snooze(t, isoDaysFromNow(new Date(), 1));
@@ -179,9 +166,8 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
             style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
             data-testid="my-work-today-tab"
         >
-            {/* One row from `md:` up. Below it the controls drop under the
-                heading and the filter takes the full width, rather than fighting
-                the title for the ~120px a `w-32` box wants. */}
+            {/* One row from `md:` up. Below it the controls drop under the heading and the filter takes the full
+                width, rather than fighting the title for the ~120px a `w-32` box wants. */}
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
                 <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Today</h2>
                 <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
@@ -195,9 +181,8 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                             value={filter}
                             onChange={e => setFilter(e.target.value)}
                             onKeyDown={e => {
-                                // Escape leaves the box rather than clearing it:
-                                // the shortcuts are suppressed while it has focus,
-                                // so getting out is what you need first.
+                                // Escape leaves the box rather than clearing it: the shortcuts are suppressed while
+                                // it has focus, so getting out is what you need first.
                                 if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); }
                             }}
                             data-testid="my-work-today-filter"
@@ -248,9 +233,8 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
                 </div>
             </div>
 
-            {/* Pinned above the buckets: what changed overnight, before what you
-                have to do about it. Renders nothing at all — not an empty box —
-                when there is no timeline note, which is currently the norm. */}
+            {/* Pinned above the buckets: what changed overnight, before what you have to do about it. Renders nothing
+                at all — not an empty box — when there is no timeline note, which is currently the norm. */}
             <WhatChangedStrip workspaceId={workspaceId} active={active} />
 
             {firstLoad && <TodaySkeleton />}

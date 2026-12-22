@@ -1,11 +1,8 @@
 /**
  * Registry-driven feature setting cards.
  *
- * Pure presentation over registry-driven feature values: grouped
- * toggle/select rows derived from `FEATURE_CARD_GROUPS`, one card per settings
- * tab. All state and the save/cancel behaviour live in
- * `useAdminFeatureSettings`; these components only render and report edits
- * back up. Rows are `AdminRow`s, so the admin settings search filters them.
+ * All state and the save/cancel behaviour live in `useAdminFeatureSettings`; these components only render and report
+ * edits back up. Rows are `AdminRow`s, so the admin settings search filters them.
  */
 import { useId } from 'react';
 import { SettingsCard } from './SettingsCard';
@@ -26,10 +23,9 @@ const FEATURE_BADGES: Record<string, { className: string; label: string }> = {
 /**
  * Badge to render next to a feature's label, or undefined for none.
  *
- * A feature that ships enabled is no longer experimental in practice, so the
- * "Experimental" pill is suppressed once its default flips to `true`. Other
- * badges are unaffected: 'restart' describes how the setting applies rather
- * than how mature it is, and 'preview' is set deliberately per feature.
+ * A feature that ships enabled is no longer experimental in practice, so the "Experimental" pill is suppressed once
+ * its default flips to `true`. Other badges are unaffected: 'restart' describes how the setting applies rather than
+ * how mature it is, and 'preview' is set deliberately per feature.
  */
 export function resolveFeatureBadge(def: AdminSettingDefinition) {
     const badge = def.ui?.badge;
@@ -202,11 +198,8 @@ export interface TabFeatureSettingsCardProps {
 }
 
 /**
- * Registry-driven "Features" section for a settings tab. Lists
- * only toggles placed on `tab`, with group headings shown when the tab spans
- * more than one `FEATURE_CARD_GROUPS` group. Each group carries the DOM id
- * `<tab>-group-<groupId>` for in-page navigation. Renders nothing when no
- * visible toggle is placed on the tab.
+ * Registry-driven "Features" section for a settings tab. Lists only toggles placed on `tab`, with group headings
+ * shown when the tab spans more than one `FEATURE_CARD_GROUPS` group.
  */
 export function TabFeatureSettingsCard({
     tab,

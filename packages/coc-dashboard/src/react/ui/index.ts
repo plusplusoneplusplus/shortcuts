@@ -1,9 +1,4 @@
-/**
- * ui/ — Pure UI primitives for the CoC SPA.
- *
- * These are dependency-free (or near-dependency-free) presentational
- * components. Feature-level shared components remain in ../shared/.
- */
+/** ui/ — Pure UI primitives for the CoC SPA. */
 
 // ── Core primitives ────────────────────────────────────────────────────
 export { Button } from './Button';

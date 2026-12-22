@@ -1,9 +1,4 @@
-/**
- * useSlashCommands — manages slash-command autocomplete state.
- *
- * Integrates with the slash-command parser to provide menu visibility,
- * filtering, keyboard navigation, and skill selection/extraction.
- */
+/** useSlashCommands — manages slash-command autocomplete state. */
 
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { parseSlashCommands, getSlashCommandContext, getActiveMetaCommands, type ParsedSlashCommands, type SlashCommandFeatureState } from '../slash-command-parser';
@@ -36,9 +31,8 @@ export interface UseSlashCommandsResult {
 }
 
 /**
- * Meta-commands that activate a bundled skill of the same name. Feature-backed
- * commands are filtered by `getActiveMetaCommands`, so an inactive command
- * never matches here.
+ * Meta-commands that activate a bundled skill of the same name. Feature-backed commands are filtered by
+ * `getActiveMetaCommands`, so an inactive command never matches here.
  */
 const SKILL_BACKED_COMMANDS = ['cron', 'delegate', 'artifact', 'canvas'] as const;
 
@@ -57,9 +51,8 @@ const TRAILING_COMMAND_REGEX = /(?:^|\s)\/([a-zA-Z][a-zA-Z0-9_-]*)\s*$/;
 /**
  * Read the feature flags backing slash commands from the dashboard config.
  *
- * Only called while parsing submitted text — never during render — so surfaces
- * that merely mount this hook (Resolve Context, markdown editors, follow-up
- * composers) don't depend on the config module at mount time.
+ * Only called while parsing submitted text — never during render — so surfaces that merely mount this hook (Resolve
+ * Context, markdown editors, follow-up composers) don't depend on the config module at mount time.
  */
 function readSlashCommandFeatures(): SlashCommandFeatureState {
     return { cronEnabled: isCronEnabled(), canvasEnabled: isCanvasEnabled() };
@@ -74,8 +67,7 @@ export function useSlashCommands(skills: SkillItem[], configuredFeatures?: Slash
 
     const skillNames = skills.map(s => s.name).filter(name => !PROMPT_COMMANDS.has(name));
 
-    // Must match SlashCommandMenu's ordering so the highlighted row lines up
-    // with the selected item.
+    // Must match SlashCommandMenu's ordering so the highlighted row lines up with the selected item.
     const filteredSkills = menuVisible
         ? filterAndOrderSkillItems(skills, menuFilter)
         : [];
@@ -162,9 +154,8 @@ export function useSlashCommands(skills: SkillItem[], configuredFeatures?: Slash
     const parseAndExtract = useCallback((text: string) => {
         const activeMeta = getActiveMetaCommands(configuredFeatures ?? readSlashCommandFeatures());
         const result = parseSlashCommands(text, skillNames, activeMeta);
-        // These meta-commands are thin entry points onto a bundled skill of the
-        // same name: the command activates the skill and the agent reads the
-        // remaining text as its argument.
+        // These meta-commands are thin entry points onto a bundled skill of the same name: the command activates the
+        // skill and the agent reads the remaining text as its argument.
         for (const name of SKILL_BACKED_COMMANDS) {
             if (result.metaCommands.includes(name) && !result.skills.includes(name)) {
                 result.skills.push(name);

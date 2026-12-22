@@ -1,7 +1,6 @@
-// Shared readers for the dashboard's conversation tool calls, used by the
-// agent-canvas data model. The run-tree builder (`buildAgentRunTree`) and the
-// per-sub-agent conversation reconstructor (`buildSubAgentTurns`) both read tool
-// calls the same way, so the readers live here to stay in lockstep.
+// Shared readers for the dashboard's conversation tool calls, used by the agent-canvas data model. The run-tree
+// builder (`buildAgentRunTree`) and the per-sub-agent conversation reconstructor (`buildSubAgentTurns`) both read
+// tool calls the same way, so the readers live here to stay in lockstep.
 
 import type { ClientConversationTurn, ClientToolCall } from '../../../types/dashboard';
 
@@ -29,9 +28,8 @@ export function asString(v: unknown): string {
     return typeof v === 'string' ? v.trim() : '';
 }
 
-// Live (SSE) tool calls carry `toolName` + `args`; persisted ones (forge's
-// ToolCall read model) carry `name` + `args`/`parameters`. Read both so a
-// sub-agent is detected the same way mid-run and after the chat completes.
+// Live (SSE) tool calls carry `toolName` + `args`; persisted ones (forge's ToolCall read model) carry `name` +
+// `args`/`parameters`. Read both so a sub-agent is detected the same way mid-run and after the chat completes.
 export function rawToolName(tc: ClientToolCall): string | undefined {
     return tc.toolName ?? (tc as { name?: string }).name;
 }
@@ -55,12 +53,10 @@ export function nonEmptyArgs(tc: ClientToolCall): Record<string, unknown> | unde
 // tool-call id appears in both `turn.toolCalls` and the timeline.
 const STATUS_RANK: Record<string, number> = { pending: 0, running: 1, completed: 2, failed: 2 };
 
-// A single tool call surfaces as several snapshots (live `tool-start` /
-// `tool-complete`, plus the persisted row), and each stamps its own *receipt*
-// time — so the terminal snapshot's `startTime` is actually the completion
-// moment. Merge a run's true span as the earliest observed start and the latest
-// observed end; otherwise a late snapshot's start wins and collapses the run to
-// a 0:00 duration in the canvas. Returns the original value to preserve its type
+// A single tool call surfaces as several snapshots (live `tool-start` / `tool-complete`, plus the persisted row), and
+// each stamps its own *receipt* time — so the terminal snapshot's `startTime` is actually the completion moment.
+// Merge a run's true span as the earliest observed start and the latest observed end; otherwise a late snapshot's
+// start wins and collapses the run to a 0:00 duration in the canvas. Returns the original value to preserve its type
 // (ISO string or epoch ms).
 function earliestTime(a: unknown, b: unknown): unknown {
     const ta = parseTime(a);
@@ -106,9 +102,8 @@ export function collectToolCalls(turns: ClientConversationTurn[]): ClientToolCal
         const keepNew = (STATUS_RANK[tc.status] ?? 0) >= (STATUS_RANK[existing.status] ?? 0);
         const better = keepNew ? tc : existing;
         const worse = keepNew ? existing : tc;
-        // The terminal snapshot (e.g. a timeline `tool-complete`) often carries
-        // EMPTY args while an earlier snapshot has the full invocation args —
-        // keep whichever args are non-empty so name/model/type survive.
+        // The terminal snapshot (e.g. a timeline `tool-complete`) often carries EMPTY args while an earlier snapshot
+        // has the full invocation args — keep whichever args are non-empty so name/model/type survive.
         const mergedArgs = nonEmptyArgs(better) ?? nonEmptyArgs(worse);
         const mergedToolName = usefulToolName(better) ?? usefulToolName(worse);
         byId.set(tc.id, {

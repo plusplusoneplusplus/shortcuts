@@ -1,14 +1,10 @@
 /**
  * ScopePickerSheet — the mobile presentation of the desktop scope picker.
  *
- * Same model (`useScopePickerModel`), same section order, same footer actions
- * and the same `PickerSection` / `PickerRow` / `PickerEmpty` primitives as
- * `WorkspaceIdentityChip`'s dropdown; only the container differs — a
- * `BottomSheet` instead of an absolutely-positioned popover, because a 300px
- * dropdown anchored to a 40px bar is unusable at 390px wide.
- *
- * Row actions are the same too, but they open through the shared `ContextMenu`,
- * which already renders as a bottom sheet on mobile.
+ * Same model (`useScopePickerModel`), same section order, same footer actions and the same `PickerSection` /
+ * `PickerRow` / `PickerEmpty` primitives as `WorkspaceIdentityChip`'s dropdown; only the container differs — a
+ * `BottomSheet` instead of an absolutely-positioned popover, because a 300px dropdown anchored to a 40px bar is
+ * unusable at 390px wide.
  */
 import { BottomSheet } from '../../ui/BottomSheet';
 import type { RepoData } from '../../repos/repoGrouping';

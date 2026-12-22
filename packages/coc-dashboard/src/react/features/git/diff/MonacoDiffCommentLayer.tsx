@@ -1,17 +1,16 @@
 /**
- * MonacoDiffCommentLayer — diff comments inside the Monaco diff editor (AC-05).
+ * MonacoDiffCommentLayer — diff comments inside the Monaco diff editor.
  *
- * Renders no editor itself. Given the attached `DiffEditorAdapter` it:
+ * Given the attached `DiffEditorAdapter` it:
  *   - decorates commented ranges (open / resolved / recovered);
- *   - hosts one view zone per placed thread and portals the caller's thread
- *     component into it, so the app's React context survives inside Monaco;
+ *   - hosts one view zone per placed thread and portals the caller's thread component into it, so the app's React
+ *     context survives inside Monaco;
  *   - feeds each thread's measured height back to its zone (ResizeObserver);
- *   - shows an add-comment glyph beside a selection and adds Add comment /
- *     Ask AI / Copy as context to the editor context menu;
+ *   - shows an add-comment glyph beside a selection and adds Add comment / Ask AI / Copy as context to the editor
+ *     context menu;
  *   - lists orphaned comments (anchor text gone) above the editor.
  *
- * Coordinates go through `diffCoords` only; zone bookkeeping lives in
- * `monacoCommentThreads`.
+ * Coordinates go through `diffCoords` only; zone bookkeeping lives in `monacoCommentThreads`.
  */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -72,9 +71,8 @@ export interface MonacoDiffCommentLayerHandle {
     revealComment(id: string): boolean;
 }
 
-// Monaco handles mouse-down on its own DOM (moving the cursor, collapsing the
-// selection, stealing focus). Thread and glyph content is ours: stop those
-// events at the node so textareas and buttons behave normally.
+// Monaco handles mouse-down on its own DOM (moving the cursor, collapsing the selection, stealing focus). Thread and
+// glyph content is ours: stop those events at the node so textareas and buttons behave normally.
 const EDITOR_CAPTURED_EVENTS = ['mousedown', 'pointerdown', 'contextmenu'] as const;
 
 function createIsolatedNode(className: string): HTMLElement {

@@ -1,12 +1,9 @@
 /**
  * RalphFinalCheckNode — single final-check node card for the workflow pane.
  *
- * Pure presentational. Renders a status dot, a header line
- * (`Final check #N · STATUS`), and a gap-outcome summary derived from the
- * `RalphFinalCheckRecord`. When a `processId` is present and an `onSelect`
- * handler is supplied, the node is clickable and forwards that process id so
- * the host can open the final-check chat in the detail pane. Without a
- * `processId` (or handler) it renders as a disabled, non-clickable card.
+ * When a `processId` is present and an `onSelect` handler is supplied, the node is clickable and forwards that
+ * process id so the host can open the final-check chat in the detail pane. Without a `processId` (or handler) it
+ * renders as a disabled, non-clickable card.
  */
 
 import type React from 'react';

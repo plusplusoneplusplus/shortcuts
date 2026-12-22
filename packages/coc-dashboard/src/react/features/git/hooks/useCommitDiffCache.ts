@@ -1,15 +1,11 @@
 /**
- * Commit diff cache helpers. Whole-commit diffs are split per file and primed
- * into the DiffSource cache (`../diff/diffSource`), so opening one file of a
- * commit whose whole diff is already loaded needs no request.
+ * Commit diff cache helpers. Whole-commit diffs are split per file and primed into the DiffSource cache
+ * (`../diff/diffSource`), so opening one file of a commit whose whole diff is already loaded needs no request.
  */
 
 import { evictDiffCache, primeDiffCache } from '../diff/diffSource';
 
-/**
- * Split a full unified diff into per-file sections and return
- * `[filePath, sectionText]` pairs.
- */
+/** Split a full unified diff into per-file sections and return `[filePath, sectionText]` pairs. */
 export function splitDiffByFile(fullDiff: string): Array<[string, string]> {
     const results: Array<[string, string]> = [];
     // Split on the `diff --git` boundary (keep the marker with each section).

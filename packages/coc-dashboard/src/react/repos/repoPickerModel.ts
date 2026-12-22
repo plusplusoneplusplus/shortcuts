@@ -1,16 +1,14 @@
 /**
- * repoPickerModel — pure, presentation-facing helpers shared by the two remote
- * repo-picker dropdowns (WorkspaceIdentityChip's remote picker and the virtual
- * workspace header's repo picker). Kept dependency-light (no React) so both the
- * headless hook and the presentational rows can reuse one source of truth.
+ * repoPickerModel — pure, presentation-facing helpers shared by the two remote repo-picker dropdowns
+ * (WorkspaceIdentityChip's remote picker and the virtual workspace header's repo picker). Kept dependency-light (no
+ * React) so both the headless hook and the presentational rows can reuse one source of truth.
  */
 
 import { isRemoteRepo, type RepoData } from './repoGrouping';
 
 /**
- * Resolve a remote repo's server display name from its AC-01 `remote` marker,
- * falling back to the aggregated `baseUrl` and finally the literal "remote".
- * Only meaningful for remote checkouts (see `isRemoteRepo`).
+ * Resolve a remote repo's server display name from its AC-01 `remote` marker, falling back to the aggregated
+ * `baseUrl` and finally the literal "remote". Only meaningful for remote checkouts (see `isRemoteRepo`).
  */
 export function getServerName(repo: RepoData): string {
     const remote = (repo.workspace as any).remote as { serverLabel?: string; serverId?: string } | null;
@@ -35,19 +33,14 @@ export function shortPath(fullPath: string): string {
     return parts.slice(-2).join('/');
 }
 
-/**
- * Marker the server attaches to a WSL-hosted workspace. Mirrors
- * `WorkspaceWslInfo` in the coc-client contracts; restated here so this
- * presentation helper stays dependency-light.
- */
+/** Marker the server attaches to a WSL-hosted workspace. */
 export interface RepoWslInfo {
     distro: string | null;
 }
 
 /**
- * The workspace's WSL marker, or `null` when the checkout is not WSL-hosted.
- * The server owns the decision (`src/server/wsl-workspace.ts`); this only reads
- * the field off the payload — never sniffs the path itself.
+ * The workspace's WSL marker, or `null` when the checkout is not WSL-hosted. The server owns the decision
+ * (`src/server/wsl-workspace.ts`); this only reads the field off the payload — never sniffs the path itself.
  */
 export function getRepoWsl(repo: RepoData): RepoWslInfo | null {
     const wsl = (repo.workspace as any)?.wsl as { distro?: unknown } | null | undefined;
@@ -56,15 +49,11 @@ export function getRepoWsl(repo: RepoData): RepoWslInfo | null {
 }
 
 /**
- * A group's WSL marker under the all-or-nothing rule: a group row shows the
- * `WSL` pill only when it has clones and **every** clone is WSL-hosted. A mixed
- * group (some WSL, some native) shows nothing at the group level — the
- * distinction is visible per clone once the group is expanded — and an empty
- * group shows nothing either.
+ * A group's WSL marker under the all-or-nothing rule: a group row shows the `WSL` pill only when it has clones and
+ * **every** clone is WSL-hosted.
  *
- * The distro is carried through only when all clones agree on it; clones spread
- * across different distros report `null`, so the label degrades to the generic
- * `Hosted in WSL`.
+ * The distro is carried through only when all clones agree on it; clones spread across different distros report
+ * `null`, so the label degrades to the generic `Hosted in WSL`.
  */
 export function getGroupWsl(group: { repos: RepoData[] }): RepoWslInfo | null {
     const repos = group?.repos ?? [];
@@ -86,13 +75,12 @@ export function getGroupWsl(group: { repos: RepoData[] }): RepoWslInfo | null {
 }
 
 /**
- * Server display names of a group's remote clones, deduped and alphabetically
- * ordered; empty when the group is local-only.
+ * Server display names of a group's remote clones, deduped and alphabetically ordered; empty when the group is
+ * local-only.
  *
- * Unlike WSL's all-or-nothing rule this is deliberately **any**-semantics: the
- * question the picker answers is "does this collection reach out to another CoC
- * server at all?", so a single remote clone among local ones is enough to mark
- * the row. The names feed the marker's hover/accessible text only.
+ * Unlike WSL's all-or-nothing rule this is deliberately **any**-semantics: the question the picker answers is "does
+ * this collection reach out to another CoC server at all?", so a single remote clone among local ones is enough to
+ * mark the row. The names feed the marker's hover/accessible text only.
  */
 export function getGroupRemoteServers(group: { repos: RepoData[] }): string[] {
     const names = new Set<string>();

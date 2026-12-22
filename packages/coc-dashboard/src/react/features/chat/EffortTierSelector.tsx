@@ -1,17 +1,9 @@
 /**
- * EffortTierSelector — a single-chip dropdown that lets the user pick
- * Very Low / Low / Medium / High as a composite effort tier in the composer toolbar.
+ * EffortTierSelector — a single-chip dropdown that lets the user pick Very Low / Low / Medium / High as a composite
+ * effort tier in the composer toolbar.
  *
- * Unconfigured tiers (no model set in Admin) are shown greyed-out with a
- * "Not configured in Admin" tooltip and cannot be selected.
- *
- * When `onCustomChange` is set, a "Custom model & effort…" row opens a panel to
- * pick an exact model (from the provider's own `models` catalog) and one of that
- * model's reasoning efforts. The owner keeps the pick and clears it when a tier
- * is chosen or the provider changes.
- *
- * Visual style mirrors EffortPillSelector: a ghost button (label + chevron)
- * that opens a small popover listing the tier options.
+ * Unconfigured tiers (no model set in Admin) are shown greyed-out with a "Not configured in Admin" tooltip and cannot
+ * be selected.
  */
 
 import { useState, useRef, useEffect } from 'react';
@@ -102,9 +94,8 @@ export interface EffortTierSelectorProps {
     className?: string;
     mobileTapTarget?: boolean;
     /**
-     * Container-narrow signal (AC-03): when true, drop the "Effort:" prefix and
-     * show only the selected tier value, regardless of viewport. Fires in
-     * addition to the viewport `sm:` compaction driven by `mobileTapTarget`.
+     * Container-narrow signal: when true, drop the "Effort:" prefix and show only the selected tier value, regardless
+     * of viewport.
      */
     compact?: boolean;
     /** Extra classes for the `Effort:` prefix span (e.g. a container-query hide). */
@@ -159,9 +150,8 @@ export function EffortTierSelector({
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    // Portaled and fixed to the viewport, so a clipped or transformed host (the
-    // Notes chat lens) cannot cut off the tier list. Inside a modal dialog it stays
-    // there so the focus trap keeps working.
+    // Portaled and fixed to the viewport, so a clipped or transformed host (the Notes chat lens) cannot cut off the
+    // tier list. Inside a modal dialog it stays there so the focus trap keeps working.
     const menuPosition = useAnchoredPanelPosition({
         open: open && !disabled, placement: 'up', align: 'left', constrainHeight: true,
         triggerRef, panelRef: menuRef, anchorKey: view,

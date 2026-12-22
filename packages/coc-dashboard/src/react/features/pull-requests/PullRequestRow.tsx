@@ -1,10 +1,4 @@
-/**
- * PullRequestRow — single PR queue row in the redesigned review command
- * queue. Shows a state dot, the PR title, a `#number / files` meta line,
- * and a deterministic risk pill.
- *
- * Real provider/git diff stats drive file count and risk.
- */
+/** PullRequestRow — single PR queue row in the redesigned review command queue. */
 
 import { cn } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
@@ -26,20 +20,11 @@ interface PullRequestRowProps {
     isChecked?: boolean;
     /** When true, the selection checkbox is rendered. Hidden by default. */
     batchMode?: boolean;
-    /**
-     * When true, the row collapses to a centered state-dot only.
-     * Used by the collapsed PR queue rail.
-     */
+    /** When true, the row collapses to a centered state-dot only. */
     compact?: boolean;
-    /**
-     * Optional override for the state dot. When omitted, the dot is
-     * derived from the PR status and the deterministic risk level.
-     */
+    /** Optional override for the state dot. */
     dotState?: QueueDotState;
-    /**
-     * Optional override for the risk pill. When omitted, the risk is
-     * derived from real diff stats.
-     */
+    /** Optional override for the risk pill. */
     risk?: QueueRiskBadge;
     /** Pointer-only context payload used by chat/task composer drag targets. */
     sessionContextPayload?: PullRequestContextDragPayload | null;

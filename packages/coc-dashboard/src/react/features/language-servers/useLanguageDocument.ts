@@ -1,23 +1,17 @@
 /**
- * `useLanguageDocument` — the React seam between a file-viewer host and the
- * authoritative buffer in `documentStore.ts` (AC-02).
+ * `useLanguageDocument` — the React seam between a file-viewer host and the authoritative buffer in
+ * `documentStore.ts`.
  *
- * A host calls this with the identity of a *live repo document* and gets back
- * the handle it needs to drive Monaco: the shared view, the current status, and
- * the diagnostics as Monaco markers. Everything else stays where it already is
- * — loading, saving, read-only rules and tab chrome all belong to the host.
+ * Everything else stays where it already is — loading, saving, read-only rules and tab chrome all belong to the host.
  *
- * Two rules shape the hook, and both exist because a document outlives the
- * component that shows it:
+ * Two rules shape the hook, and both exist because a document outlives the component that shows it:
  *
- *   - Language support is opt-in. A host that passes `enabled: false`, or no
- *     path, gets an inert result and the store is never touched. That is what
- *     keeps diffs, search buffers, generated snippets and truncated previews
- *     from being mistaken for live repo files.
- *   - The `text` prop is *disk* text, not the buffer. It seeds the document on
- *     open and is offered to `setDiskText` on later reads, which the store
- *     refuses while the buffer is dirty. The buffer, not the prop, is the truth
- *     once the user has typed.
+ *   - Language support is opt-in. A host that passes `enabled: false`, or no path, gets an inert result and the store
+ *     is never touched. That is what keeps diffs, search buffers, generated snippets and truncated previews from
+ *     being mistaken for live repo files.
+ *   - The `text` prop is *disk* text, not the buffer. It seeds the document on open and is offered to `setDiskText`
+ *     on later reads, which the store refuses while the buffer is dirty. The buffer, not the prop, is the truth once
+ *     the user has typed.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -92,9 +86,8 @@ export function useLanguageDocument(options: UseLanguageDocumentOptions): UseLan
     const [snapshot, setSnapshot] = useState<LanguageDocumentSnapshot | null>(null);
     const [diagnostics, setDiagnostics] = useState<LspDiagnostic[]>(NO_DIAGNOSTICS);
 
-    // The opening text must not be a dependency of the open effect: it changes
-    // on every keystroke the host echoes back, and reopening the document per
-    // keystroke would close and replay it against the server each time.
+    // The opening text must not be a dependency of the open effect: it changes on every keystroke the host echoes
+    // back, and reopening the document per keystroke would close and replay it against the server each time.
     const textRef = useRef(text);
     textRef.current = text;
     const fallbackRef = useRef(fallbackLanguageId);
@@ -130,10 +123,8 @@ export function useLanguageDocument(options: UseLanguageDocumentOptions): UseLan
         };
     }, [active, workspaceId, routingRef, editingScope, path, injectedStore]);
 
-    // A later read from disk — a refresh, or a watcher — is offered to the
-    // store, which refuses it while the buffer is dirty. Skipping the offer
-    // when the text already matches keeps a re-render from touching the
-    // version sequence.
+    // A later read from disk — a refresh, or a watcher — is offered to the store, which refuses it while the buffer
+    // is dirty.
     useEffect(() => {
         if (!view || view.getText() === text) {
             return;

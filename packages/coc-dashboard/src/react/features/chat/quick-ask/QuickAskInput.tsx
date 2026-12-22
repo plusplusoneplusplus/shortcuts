@@ -1,12 +1,10 @@
 /**
- * QuickAskInput — inline single-line question box shown in place of the ✨ Ask AI
- * pill once it's triggered (click or Cmd/Ctrl+J). The user types a custom
- * question about the selected text; Enter submits, Escape cancels. Submitting
- * with empty/whitespace text still submits (the default "Briefly explain"
- * behavior), so the one-click fast path is never regressed.
+ * QuickAskInput — inline single-line question box shown in place of the ✨ Ask AI pill once it's triggered (click or
+ * Cmd/Ctrl+J). The user types a custom question about the selected text; Enter submits, Escape cancels. Submitting
+ * with empty/whitespace text still submits (the default "Briefly explain" behavior), so the one-click fast path is
+ * never regressed.
  *
- * Portals to document.body and reuses the pill's floating placement so it sits
- * exactly where the pill did.
+ * Portals to document.body and reuses the pill's floating placement so it sits exactly where the pill did.
  */
 
 import { useEffect, useRef, useState } from 'react';

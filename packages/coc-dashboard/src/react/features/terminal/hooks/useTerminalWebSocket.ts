@@ -1,9 +1,4 @@
-/**
- * WebSocket hook for the dedicated /ws/terminal endpoint.
- * Unlike useWebSocket (general /ws), this targets the terminal-specific
- * endpoint with workspace/dimension query params and exposes explicit
- * connect/disconnect/sendInput/sendResize methods.
- */
+/** WebSocket hook for the dedicated /ws/terminal endpoint. */
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { getWsPath } from '../../../utils/config';
@@ -47,9 +42,8 @@ export type TerminalServerMessage =
     | { type: 'terminal-error'; sessionId: string | null; message: string }
     | { type: 'terminal-replay'; sessionId: string; data: string; truncated: boolean }
     /**
-     * Synthesized client-side (never sent by the server): a one-line status
-     * note for the user, e.g. the AC-07 fallback when a reattach finds the
-     * session gone and a fresh shell is spawned instead.
+     * Synthesized client-side (never sent by the server): a one-line status note for the user, e.g. the AC-07
+     * fallback when a reattach finds the session gone and a fresh shell is spawned instead.
      */
     | { type: 'terminal-notice'; sessionId: string | null; message: string }
     | { type: 'pong' };
@@ -98,9 +92,8 @@ export function useTerminalWebSocket({
     const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const manualCloseRef = useRef(false);
     /**
-     * True once a create-mode tab has adopted the session id the server handed
-     * back (AC-07). Only an adopted attach may fall back to creating a new
-     * shell — an attach the caller asked for explicitly keeps failing loudly.
+     * True once a create-mode tab has adopted the session id the server handed back. Only an adopted attach may fall
+     * back to creating a new shell — an attach the caller asked for explicitly keeps failing loudly.
      */
     const adoptedRef = useRef(false);
     const onMessageRef = useRef(onMessage);
@@ -130,8 +123,8 @@ export function useTerminalWebSocket({
         if (!params) return;
 
         cleanup();
-        // Keep the id a create-mode tab already adopted: a reconnect reattaches
-        // to that PTY instead of spawning a second shell (AC-07).
+        // Keep the id a create-mode tab already adopted: a reconnect reattaches to that PTY instead of spawning a
+        // second shell.
         if (params.mode === 'attach') {
             sessionIdRef.current = params.sessionId ?? null;
         }
@@ -140,9 +133,8 @@ export function useTerminalWebSocket({
         }
 
         const basePath = getWsPath();
-        // Route the terminal PTY socket to the workspace's clone (AC-07): a remote
-        // clone targets its server's baseUrl; a local clone resolves to undefined →
-        // the legacy page-origin URL, so local behavior is unchanged.
+        // Route the terminal PTY socket to the workspace's clone: a remote clone targets its server's baseUrl; a
+        // local clone resolves to undefined → the legacy page-origin URL, so local behavior is unchanged.
         const cloneBaseUrl = routingRef === null ? undefined : lookupCloneBaseUrl(routingRef ?? params.workspaceId);
         const wsUrl = cloneWsUrl(
             `${basePath}/terminal?workspaceId=${encodeURIComponent(params.workspaceId)}&cols=${params.cols}&rows=${params.rows}`,
@@ -186,9 +178,8 @@ export function useTerminalWebSocket({
                 const msg = JSON.parse(event.data);
                 if (msg.type === 'terminal-created' && msg.session?.id) {
                     sessionIdRef.current = msg.session.id;
-                    // AC-07: adopt the session the server just spawned, so a
-                    // dropped socket reattaches to it rather than creating a
-                    // second PTY behind the same tab.
+                    // Adopt the session the server just spawned, so a dropped socket reattaches to it rather than
+                    // creating a second PTY behind the same tab.
                     if (params.mode === 'create') {
                         params.mode = 'attach';
                         params.sessionId = msg.session.id;
@@ -201,10 +192,9 @@ export function useTerminalWebSocket({
                     && params.mode === 'attach'
                     && msg.sessionId === params.sessionId
                 ) {
-                    // The adopted PTY is genuinely gone (server restart, kill
-                    // from elsewhere). Fall back to a fresh shell on the same
-                    // socket and tell the user why, instead of leaving the tab
-                    // showing a bare error.
+                    // The adopted PTY is genuinely gone (server restart, kill from elsewhere). Fall back to a fresh
+                    // shell on the same socket and tell the user why, instead of leaving the tab showing a bare
+                    // error.
                     adoptedRef.current = false;
                     params.mode = 'create';
                     params.sessionId = undefined;
@@ -256,9 +246,8 @@ export function useTerminalWebSocket({
     }, [doConnect]);
 
     /**
-     * Detach from the terminal without ending it (AC-02). Unmounting the panel,
-     * navigating away, or losing the tab closes the socket only — the PTY keeps
-     * running on the server and can be reattached later.
+     * Detach from the terminal without ending it. Unmounting the panel, navigating away, or losing the tab closes the
+     * socket only — the PTY keeps running on the server and can be reattached later.
      */
     const disconnect = useCallback(() => {
         manualCloseRef.current = true;
@@ -273,9 +262,8 @@ export function useTerminalWebSocket({
     }, [cleanup]);
 
     /**
-     * End the server-side session. This is the only client path that kills a
-     * PTY, and it must be driven by an explicit user action (the tab's close
-     * control), never by a lifecycle or network event.
+     * End the server-side session. This is the only client path that kills a PTY, and it must be driven by an
+     * explicit user action (the tab's close control), never by a lifecycle or network event.
      */
     const killSession = useCallback(() => {
         if (wsRef.current?.readyState === WebSocket.OPEN && sessionIdRef.current) {

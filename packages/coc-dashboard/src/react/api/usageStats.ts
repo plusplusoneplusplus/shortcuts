@@ -1,8 +1,6 @@
 /**
- * Token usage and turn performance over ServerService (ListTokenUsage,
- * ListTurnPerformance), aimed at the server behind the `CocClient` the caller
- * holds. Answers in the REST-era stats shapes so the stats views keep their
- * types.
+ * Token usage and turn performance over ServerService (ListTokenUsage, ListTurnPerformance), aimed at the server
+ * behind the `CocClient` the caller holds. Answers in the REST-era stats shapes so the stats views keep their types.
  */
 
 import { timestampDate, type Timestamp, type Value } from '@bufbuild/protobuf/wkt';

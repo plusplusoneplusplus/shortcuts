@@ -1,12 +1,10 @@
 /**
  * routePath — pure helpers for hash-based SPA routing.
  *
- * The dashboard encodes navigation state in `location.hash`. Route parsers and
- * hash builders all share one contract: strip the leading `#`, split the path
- * on `/`, decode each segment on its own (so an encoded `/` — `%2F` — inside a
- * segment survives), and keep any `?query` metadata separate from the path.
- * Centralizing that contract here keeps generated links round-tripping with the
- * parsers that read them, instead of each helper re-implementing the dance.
+ * The dashboard encodes navigation state in `location.hash`. Route parsers and hash builders all share one contract:
+ * strip the leading `#`, split the path on `/`, decode each segment on its own (so an encoded `/` — `%2F` — inside a
+ * segment survives), and keep any `?query` metadata separate from the path. Centralizing that contract here keeps
+ * generated links round-tripping with the parsers that read them, instead of each helper re-implementing the dance.
  */
 
 /** Remove a single leading `#` from a raw `location.hash` value. */
@@ -54,11 +52,7 @@ export interface TokenizedHash {
     query: string | null;
 }
 
-/**
- * Split a hash into its path segments and its `?query` metadata. The query is
- * returned verbatim (without the leading `?`); the path segments stay encoded so
- * callers decode only the segments they consume.
- */
+/** Split a hash into its path segments and its `?query` metadata. */
 export function tokenizeHash(hash: string): TokenizedHash {
     const cleaned = stripHash(hash);
     const qIndex = cleaned.indexOf('?');

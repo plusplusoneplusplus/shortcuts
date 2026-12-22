@@ -1,8 +1,4 @@
-/**
- * New project and Attach dialogs for the Projects shell. Both pick from the
- * repos and folders already registered on this server, and can register a new
- * folder by path. A new project with nothing picked is an empty project.
- */
+/** New project and Attach dialogs for the Projects shell. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog } from '../../ui';
@@ -176,11 +172,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
     );
 }
 
-/**
- * Attach repos or folders to a project. A multi-repo project gains members;
- * a single-repo project becomes a new multi-repo project holding the repo and
- * what was picked, and the shell opens it.
- */
+/** Attach repos or folders to a project. */
 export function AttachDialog({ open, project, members, onClose, onAttached }: {
     open: boolean;
     project: ShellProject;

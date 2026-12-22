@@ -45,9 +45,8 @@ export interface CanvasRecord {
     setSaveState: React.Dispatch<React.SetStateAction<SaveState>>;
     remoteUpdatePending: boolean;
     /**
-     * Bumped after every successful load. The version/comment kernels key their
-     * best-effort refetches off it, so a live-update or conflict reload refreshes
-     * them exactly as the original single load path did.
+     * Bumped after every successful load. The version/comment kernels key their best-effort refetches off it, so a
+     * live-update or conflict reload refreshes them exactly as the original single load path did.
      */
     loadNonce: number;
     /** Re-fetch from the server, discarding any local draft. */
@@ -57,11 +56,10 @@ export interface CanvasRecord {
     /** Adopt a canvas saved elsewhere (interactive views, version restore) as the clean state. */
     adoptSaved: (saved: CanvasDoc) => void;
     /**
-     * Write the current draft immediately, skipping the autosave debounce, and
-     * report whether the canvas ended up clean. A clean canvas saves nothing and
-     * succeeds; a rejected save, a 409, and a draft the user kept typing into
-     * while the write was in flight all report `false`, so a caller closing the
-     * canvas knows the edits are still unwritten.
+     * Write the current draft immediately, skipping the autosave debounce, and report whether the canvas ended up
+     * clean. A clean canvas saves nothing and succeeds; a rejected save, a 409, and a draft the user kept typing into
+     * while the write was in flight all report `false`, so a caller closing the canvas knows the edits are still
+     * unwritten.
      */
     saveNow: () => Promise<boolean>;
 }
@@ -112,14 +110,12 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         } finally {
             setLoading(false);
         }
-        // `client` is intentionally out of the dep list: it is memoized per
-        // workspaceId, and adding it would re-run the load effect on unrelated
-        // identity changes.
+        // `client` is intentionally out of the dep list: it is memoized per workspaceId, and adding it would re-run
+        // the load effect on unrelated identity changes.
     }, [workspaceId, canvasId, applyLoaded]);
 
-    // Initial load / canvas switch. A copy this page already loaded paints at
-    // once and is re-read in the background; edits typed meanwhile are never
-    // overwritten (a newer server revision flags a pending update instead).
+    // Initial load / canvas switch. A copy this page already loaded paints at once and is re-read in the background;
+    // edits typed meanwhile are never overwritten (a newer server revision flags a pending update instead).
     useEffect(() => {
         const cached = readCachedCanvas(workspaceId, canvasId);
         setCanvas(cached);
@@ -175,9 +171,8 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         }
     }, [liveEvent, canvasId, reload]);
 
-    // The one write path: revision-checked save of whatever the draft holds
-    // right now. Both the autosave timer and an explicit `saveNow` go through
-    // it, so a save triggered by a close behaves exactly like the debounced one.
+    // The one write path: revision-checked save of whatever the draft holds right now. Both the autosave timer and an
+    // explicit `saveNow` go through it, so a save triggered by a close behaves exactly like the debounced one.
     const writeDraft = useCallback(async (): Promise<boolean> => {
         const current = canvasRef.current;
         if (!current) return false;

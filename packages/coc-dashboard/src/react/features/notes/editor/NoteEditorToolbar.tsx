@@ -61,13 +61,11 @@ export interface NoteEditorToolbarProps {
 /**
  * Layout for the notes editing command surface.
  *
- * Composition only: the formatting group, the find/replace row, the contextual
- * table strip and the host-owned right-end actions each own their own state, so
- * this component just decides which rows exist and in what order.
+ * Composition only: the formatting group, the find/replace row, the contextual table strip and the host-owned
+ * right-end actions each own their own state, so this component just decides which rows exist and in what order.
  *
- * The one thing it owns for everybody is reactivity: the children all read
- * editor state while rendering, and nothing above them re-renders on a
- * selection-only transaction, so the tick is subscribed once here.
+ * The one thing it owns for everybody is reactivity: the children all read editor state while rendering, and nothing
+ * above them re-renders on a selection-only transaction, so the tick is subscribed once here.
  */
 export function NoteEditorToolbar(props: NoteEditorToolbarProps) {
     const { editor, hidden, modeToggle, onInsertPdf } = props;

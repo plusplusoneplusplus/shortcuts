@@ -27,10 +27,9 @@ export function resolveLoadedTaskMode(task: unknown): ChatMode | undefined {
 }
 
 /**
- * Mode of the newest user turn that recorded one. A follow-up can switch the
- * conversation's mode (from this composer, another tab, the orchestrator or
- * `send_message`), and the turn is the only record of it: the queue payload
- * keeps the first message's mode.
+ * Mode of the newest user turn that recorded one. A follow-up can switch the conversation's mode (from this composer,
+ * another tab, the orchestrator or `send_message`), and the turn is the only record of it: the queue payload keeps
+ * the first message's mode.
  */
 export function latestUserTurnMode(turns: ReadonlyArray<{ role?: string; mode?: unknown }> | null | undefined): ChatMode | undefined {
     if (!turns) {

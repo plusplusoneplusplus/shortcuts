@@ -1,11 +1,8 @@
 /**
- * useAdminProviderSettings — controller for the AI Provider page (non-container
- * Agents tab).
+ * useAdminProviderSettings — controller for the AI Provider page (non-container Agents tab).
  *
- * Owns the default-provider selection, per-provider enable flags, Auto routing
- * config, provider availability, optional-SDK install status + polling, and the
- * provider quota snapshot. The card is pure UI (`AIProviderPage`); all state,
- * validation, and API calls live here.
+ * Owns the default-provider selection, per-provider enable flags, Auto routing config, provider availability,
+ * optional-SDK install status + polling, and the provider quota snapshot.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdminAutoProviderRoutingConfig, AdminDefaultProvider, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';

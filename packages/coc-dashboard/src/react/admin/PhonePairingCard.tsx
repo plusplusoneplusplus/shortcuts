@@ -39,9 +39,8 @@ function minutesLeft(expiresAt: string, now: number): number {
 }
 
 /**
- * Pair a phone with this server by QR code, over SSH, the server's Dev
- * Tunnel or Tailscale, and list or remove paired phones. A pairing window lasts 10 minutes
- * and closes when the dialog closes.
+ * Pair a phone with this server by QR code, over SSH, the server's Dev Tunnel or Tailscale, and list or remove paired
+ * phones. A pairing window lasts 10 minutes and closes when the dialog closes.
  */
 export function PhonePairingCard() {
     const server = useAdminServer();

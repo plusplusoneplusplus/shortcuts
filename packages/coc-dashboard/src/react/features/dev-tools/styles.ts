@@ -1,7 +1,6 @@
 /**
- * The Tailwind light/dark class pairs shared by every Dev Tools card, kept in
- * one place so the cards stay visually consistent with the rest of the
- * dashboard (same palette as the workspace dock and admin surfaces).
+ * The Tailwind light/dark class pairs shared by every Dev Tools card, kept in one place so the cards stay visually
+ * consistent with the rest of the dashboard (same palette as the workspace dock and admin surfaces).
  */
 
 export const inputClass =

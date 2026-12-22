@@ -1,9 +1,7 @@
 /**
- * Auto-compact context controls shared by every chat mode. Drafts outlive the
- * popover; writes are serialized and bound to the exact
- * conversation/workspace/client owner. Refrain job chats show their job's
- * setting read-only; read-only or owner-unresolved views cannot write; providers
- * without compaction cannot be turned on.
+ * Auto-compact context controls shared by every chat mode. Drafts outlive the popover; writes are serialized and
+ * bound to the exact conversation/workspace/client owner. Refrain job chats show their job's setting read-only;
+ * read-only or owner-unresolved views cannot write; providers without compaction cannot be turned on.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type CocClient } from '../../api/coc-client';
@@ -232,8 +230,7 @@ export function useChatAutoCompact({ available, readOnly, providerUnsupported, p
             if (active.current !== session) return;
             session.saveState = { kind: 'error', message: getSpaCocClientErrorMessage(error, 'Request failed.') };
             const latest = draft();
-            // Duplicate Enter/blur never retries a failure, but a newer committed
-            // setting still gets its own attempt.
+            // Duplicate Enter/blur never retries a failure, but a newer committed setting still gets its own attempt.
             session.commitPending = session.commitPending && (latest.enabled !== submitted.enabled
                 || parseThresholdInput(latest.threshold) !== parseThresholdInput(submitted.threshold));
         } finally {

@@ -5,10 +5,8 @@ import { useReviewToolbarPopover } from './useReviewToolbarPopover';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /**
- * Compact review-toolbar disclosure: the trigger shows a short file summary and
- * opens a non-modal panel with the less frequent file controls (overview,
- * previous/next, viewed state). The panel stays open while those controls are
- * used; Escape, the trigger or an outside click closes it.
+ * Compact review-toolbar disclosure: the trigger shows a short file summary and opens a non-modal panel with the less
+ * frequent file controls (overview, previous/next, viewed state).
  */
 export function GitReviewFileMenu({ summary, label, children }: {
     /** Visible trigger content. */

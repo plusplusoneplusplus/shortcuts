@@ -1,39 +1,32 @@
 /**
- * UnifiedDiffTab — the body of a `diff` tab in the unified right panel (AC-04).
+ * UnifiedDiffTab — the body of a `diff` tab in the unified right panel.
  *
- * The panel reuses the chat's own read-only whisper diff surface
- * (`WhisperDiffPanel` over `useWhisperDiffState`); this component is only the
- * lookup between a persisted tab descriptor and the in-memory group it points
- * at. The descriptor's `resourceId` is a source id from `unifiedDiffSources`,
- * so:
+ * The panel reuses the chat's own read-only whisper diff surface (`WhisperDiffPanel` over `useWhisperDiffState`);
+ * this component is only the lookup between a persisted tab descriptor and the in-memory group it points at. The
+ * descriptor's `resourceId` is a source id from `unifiedDiffSources`, so:
  *
- *  - a live group renders exactly the diff the chat's own dock would show,
- *    including the file navigator and the files with no diff;
- *  - a source that is gone — the tab survived a reload, or its transcript is no
- *    longer loaded — renders the explicit expired state instead of a blank
- *    panel, because a diff is reconstructed from a chat group rather than
- *    fetched, so there is nothing to retry against.
+ *  - a live group renders exactly the diff the chat's own dock would show, including the file navigator and the files
+ *    with no diff;
+ *  - a source that is gone — the tab survived a reload, or its transcript is no longer loaded — renders the explicit
+ *    expired state instead of a blank panel, because a diff is reconstructed from a chat group rather than fetched,
+ *    so there is nothing to retry against.
  *
- * A chat's own **Changes** tab is the exception to that second point, because
- * it is the one diff that *can* come back: its source id is fixed per chat
- * (`chatChangesSourceId`) and the chat republishes the whole-chat context from
- * its restored history. So when this tab is that tab, it reads the chat's
- * published entry directly and claims the source id for it. Three states fall
- * out of the entry rather than out of the registry:
+ * A chat's own **Changes** tab is the exception to that second point, because it is the one diff that *can* come
+ * back: its source id is fixed per chat (`chatChangesSourceId`) and the chat republishes the whole-chat context from
+ * its restored history. So when this tab is that tab, it reads the chat's published entry directly and claims the
+ * source id for it. Three states fall out of the entry rather than out of the registry:
  *
- *  - unresolved (no entry) — the transcript is still loading, so the tab shows
- *    loading rather than announcing an expiry that has not happened;
- *  - resolved with nothing — the retained history holds no file change, so the
- *    panel renders its ordinary empty diff;
- *  - resolved with changes — the diff, with the source registered so later
- *    edits refresh it through `publishUnifiedChatChanges` as usual.
+ *  - unresolved (no entry) — the transcript is still loading, so the tab shows loading rather than announcing an
+ *    expiry that has not happened;
+ *  - resolved with nothing — the retained history holds no file change, so the panel renders its ordinary empty diff;
+ *  - resolved with changes — the diff, with the source registered so later edits refresh it through
+ *    `publishUnifiedChatChanges` as usual.
  *
- * Claiming happens *here*, in a mounted tab, which is what keeps publishing
- * from ever creating a tab: a tab the user never opened, or has closed, has no
- * component to claim its id.
+ * Claiming happens *here*, in a mounted tab, which is what keeps publishing from ever creating a tab: a tab the user
+ * never opened, or has closed, has no component to claim its id.
  *
- * The expired state is reported upward as an error so the strip marks the tab:
- * a stale diff behind another tab has to be findable without selecting it.
+ * The expired state is reported upward as an error so the strip marks the tab: a stale diff behind another tab has to
+ * be findable without selecting it.
  */
 
 import { useEffect } from 'react';
@@ -60,30 +53,26 @@ export function UnifiedDiffTab({
     sourceId, label, scopeWorkspaceId, chatId, onClose, onErrorChange,
 }: UnifiedDiffTabProps) {
     const source = useUnifiedDiffSource(sourceId);
-    // Only a tab that *is* a chat's Changes tab may resolve itself from the
-    // chat: a whisper group's content-addressed source has no publisher, and
-    // must keep expiring exactly as before.
+    // Only a tab that *is* a chat's Changes tab may resolve itself from the chat: a whisper group's content-addressed
+    // source has no publisher, and must keep expiring exactly as before.
     const changesChatId = chatId !== null && sourceId === chatChangesSourceId(chatId) ? chatId : null;
     const entry = useUnifiedChatChangesEntry(scopeWorkspaceId, changesChatId);
     const published = entry ?? null;
 
-    // Hooks stay unconditional: `useWhisperDiffState` is pure and synchronous,
-    // and returns its idle state for a null context.
+    // Hooks stay unconditional: `useWhisperDiffState` is pure and synchronous, and returns its idle state for a null
+    // context.
     //
-    // The tab's own `sourceId` is the selection key: it is exactly as stable as
-    // the thing the tab points at. A whisper group is content-addressed, so a
-    // different group is a different id and the panel resets as before; a chat's
-    // Changes source keeps one id while its context is rebuilt on every streamed
-    // edit, so the file the user picked survives the update.
+    // A whisper group is content-addressed, so a different group is a different id and the panel resets as before; a
+    // chat's Changes source keeps one id while its context is rebuilt on every streamed edit, so the file the user
+    // picked survives the update.
     const ctx = source?.ctx ?? published?.ctx ?? null;
     const workspaceRootPath = source !== null ? source.workspaceRootPath : published?.workspaceRootPath;
     const state = useWhisperDiffState(ctx, { selectionKey: sourceId });
 
-    // Claim the source id for the published context. The registry is module
-    // state, so after a reload this is the only thing that fills it — and it
-    // runs only because this tab is mounted, which is the invariant that keeps a
-    // publish from resurrecting a closed tab. The registration is idempotent for
-    // an unchanged context, so it settles after one pass.
+    // Claim the source id for the published context. The registry is module state, so after a reload this is the only
+    // thing that fills it — and it runs only because this tab is mounted, which is the invariant that keeps a publish
+    // from resurrecting a closed tab. The registration is idempotent for an unchanged context, so it settles after
+    // one pass.
     useEffect(() => {
         if (source !== null || published === null) return;
         registerUnifiedDiffSource(published.ctx, {

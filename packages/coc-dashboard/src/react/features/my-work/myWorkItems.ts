@@ -1,8 +1,6 @@
 /**
- * My Work's data over the generated clients: its tasks are WorkItemService
- * work items of repo `my_work` (a follow-up has a `person`), and its timeline
- * is a note read through FileService. Shared by the Today tab's hook and the
- * "What changed" strip.
+ * My Work's data over the generated clients: its tasks are WorkItemService work items of repo `my_work` (a follow-up
+ * has a `person`), and its timeline is a note read through FileService.
  */
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';

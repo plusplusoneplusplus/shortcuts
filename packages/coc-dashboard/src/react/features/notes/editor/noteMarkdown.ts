@@ -1,11 +1,4 @@
-/**
- * noteMarkdown — the Notes Markdown ↔ HTML codec.
- *
- * The generic conversion lives in tiptap-kit's `createMarkdownCodec`. This file
- * adds the Notes syntax on top: map and PDF embeds (from tiptap-embeds), `[[note:…]]` links, bare
- * file-path references, Quick Ask side notes, TeX math and code-fence language
- * aliases. It also keeps the comment export and the image URL rewriting.
- */
+/** noteMarkdown — the Notes Markdown ↔ HTML codec. */
 
 import type { MarkedExtension } from 'marked';
 import { mathMarkdownExtension } from '@plusplusoneplusplus/tiptap-kit/math';
@@ -93,9 +86,8 @@ const filePathExtension: MarkedExtension = {
                 return m ? m.index : -1;
             },
             tokenizer(src: string) {
-                // Never inside a link label: marked lexes the label char by
-                // char, so a URL label like https://www.x.com/a/b.html would
-                // match at `www.` and split into a file-ref chip.
+                // Never inside a link label: marked lexes the label char by char, so a URL label like
+                // https://www.x.com/a/b.html would match at `www.` and split into a file-ref chip.
                 if ((this as { lexer?: { state?: { inLink?: boolean } } }).lexer?.state?.inLink) {
                     return undefined;
                 }
@@ -219,17 +211,13 @@ export function markdownToHtml(md: string): string {
 /**
  * Convert Tiptap HTML (from `editor.getHTML()`) back to markdown.
  *
- * Returns an empty string for empty/blank documents.
  * Non-empty output always ends with a single trailing newline.
  */
 export function htmlToMarkdown(html: string): string {
     return codec.htmlToMarkdown(html);
 }
 
-/**
- * Thread shape expected by the export function.
- * Matches the CommentThread type from the comments system.
- */
+/** Thread shape expected by the export function. */
 export interface ExportCommentThread {
     id: string;
     status: 'open' | 'resolved';
@@ -238,8 +226,7 @@ export interface ExportCommentThread {
 }
 
 /**
- * Convert Tiptap HTML to markdown with comment threads appended as
- * a footnote-style "Comments" section.
+ * Convert Tiptap HTML to markdown with comment threads appended as a footnote-style "Comments" section.
  *
  * - Open threads render as blockquotes under `## Comments`
  * - Resolved threads render under `### Resolved` with strikethrough
@@ -389,9 +376,8 @@ export function rewriteImageSrcToRelative(markdown: string): string {
         },
     );
 
-    // Raw HTML PDF embed placeholders (indented pdfBlock) carrying an API image
-    // URL → relative `.attachments/` path, mirroring rewriteImageSrcToApi so the
-    // persisted Markdown never contains a workspace-specific API URL.
+    // Raw HTML PDF embed placeholders (indented pdfBlock) carrying an API image URL → relative `.attachments/` path,
+    // mirroring rewriteImageSrcToApi so the persisted Markdown never contains a workspace-specific API URL.
     result = result.replace(
         /data-pdf-url="(?:https?:\/\/[^/"\s)]+)?\/api\/raw\?root=notes&(?:amp;)?id=[^&\"\s)]+(?:&(?:amp;)?name=[^&\"\s)]*)?&(?:amp;)?path=([^"]+)"/gi,
         (_match, encodedPath: string) => {

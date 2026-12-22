@@ -15,9 +15,8 @@ export interface UseNotesSelectionResult {
 /**
  * Internal selection state.
  *
- * `baseSelection` is the committed selection that a live shift-range extends
- * from — it holds everything selected by plain/Ctrl clicks but NOT the current
- * shift range. Keeping it separate is what lets a second Shift+Click *re-scope*
+ * `baseSelection` is the committed selection that a live shift-range extends from — it holds everything selected by
+ * plain/Ctrl clicks but NOT the current shift range. Keeping it separate is what lets a second Shift+Click *re-scope*
  * (replace) the range instead of only growing the previous union.
  */
 interface NotesSelectionState {
@@ -31,16 +30,15 @@ function emptySelectionState(): NotesSelectionState {
 }
 
 /**
- * Pure selection reducer. Exported so the grow/re-scope/toggle/reset paths can
- * be exercised directly and reused by keyboard/clipboard callers later.
+ * Pure selection reducer. Exported so the grow/re-scope/toggle/reset paths can be exercised directly and reused by
+ * keyboard/clipboard callers later.
  *
  * Behaviour:
  *   - Plain click → single selection; anchor + base reset to that row.
- *   - Ctrl/Cmd click → toggle the row in/out; the toggled set is committed as
- *     the new base and the anchor moves to the clicked row.
- *   - Shift click → contiguous range from the anchor to the clicked row, unioned
- *     with the committed base. Because the range is always rebuilt from `base`
- *     (never from the previous selection), a second Shift+Click from the same
+ *   - Ctrl/Cmd click → toggle the row in/out; the toggled set is committed as the new base and the anchor moves to
+ *     the clicked row.
+ *   - Shift click → contiguous range from the anchor to the clicked row, unioned with the committed base. Because the
+ *     range is always rebuilt from `base` (never from the previous selection), a second Shift+Click from the same
  *     anchor replaces the earlier range rather than only extending it.
  */
 export function reduceNotesSelection(
@@ -86,10 +84,7 @@ export function reduceNotesSelection(
     return { selectedPaths: single, anchorPath: path, baseSelection: new Set(single) };
 }
 
-/**
- * Hook for managing multi-selection of notes rows (pages and folders).
- * Supports Shift+Click (range), Ctrl/Cmd+Click (toggle), and plain click (single).
- */
+/** Hook for managing multi-selection of notes rows (pages and folders). */
 export function useNotesSelection(): UseNotesSelectionResult {
     const [state, setState] = useState<NotesSelectionState>(emptySelectionState);
 

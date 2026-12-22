@@ -1,6 +1,4 @@
-/**
- * InlineCommentPopup — portal-based floating popup for composing a new comment.
- */
+/** InlineCommentPopup — portal-based floating popup for composing a new comment. */
 
 import { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -61,7 +59,6 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
     const popupContent = (
         <>
             {label && <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] break-all" data-testid="comment-popup-label">{label}</div>}
-            {/* Textarea */}
             <textarea
                 aria-label={label}
                 ref={textareaRef}
@@ -73,7 +70,6 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                 data-testid="comment-textarea"
             />
 
-            {/* Category picker */}
             <div className="flex flex-wrap gap-1" data-testid="category-picker">
                 {ALL_CATEGORIES.map(cat => {
                     const info = CATEGORY_INFO[cat];

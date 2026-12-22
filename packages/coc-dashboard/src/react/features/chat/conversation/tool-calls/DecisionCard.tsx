@@ -1,15 +1,9 @@
 /**
- * DecisionCard — a `request_decision` call renders as a decision card, like
- * the Claude app's: the question, two to four options (one marked
- * Recommended, each with what happens if picked) and why. A tap answers it.
+ * DecisionCard — a `request_decision` call renders as a decision card, like the Claude app's: the question, two to
+ * four options (one marked Recommended, each with what happens if picked) and why.
  *
- * An answered card collapses to the question and the chosen option; a card
- * the agent withdrew (`close_decision` without a choice) greys out to the
- * question and "Closed", and can no longer be answered. `close_decision`
- * calls themselves render nothing: their effect shows on the card.
- *
- * The card's live state comes from the host (ChatDetail): the chat's stored
- * decisions, close_decision results in the conversation, and taps made here.
+ * An answered card collapses to the question and the chosen option; a card the agent withdrew (`close_decision`
+ * without a choice) greys out to the question and "Closed", and can no longer be answered.
  */
 import { createContext, useContext, useState } from 'react';
 import { normalizeToolName } from './toolNormalization';

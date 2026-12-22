@@ -1,10 +1,4 @@
-/**
- * useFilesViewMode — shared hook for flat/tree file-list preference.
- *
- * Reads and writes the `filesViewMode` field in per-repo preferences
- * (SettingService, WORKSPACE scope). All git file-list views
- * (commits, branch changes, working tree) share this single preference.
- */
+/** useFilesViewMode — shared hook for flat/tree file-list preference. */
 
 import { useState, useEffect, useCallback } from 'react';
 import type { FilesViewMode } from '../diff/FileTree';

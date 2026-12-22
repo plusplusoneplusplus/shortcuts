@@ -16,32 +16,22 @@ import {
 } from './WorkspaceDockToggle';
 
 /**
- * `useWorkspaceDock` — the workspace right panel's state controller: whether the
- * panel is open, its selected Search/Explorer mode, how wide it is, and which
- * workspace its contents are pointed at.
- * The body it drives is `UnifiedRightPanel`; this hook holds no DOM of its own.
+ * `useWorkspaceDock` — the workspace right panel's state controller: whether the panel is open, its selected
+ * Search/Explorer mode, how wide it is, and which workspace its contents are pointed at.
  *
- * Call it once per workspace view (RepoDetail, RepoGroupView) and hand the
- * returned controller to the panel. The open flag comes from the cross-tree store
- * in `WorkspaceDockToggle` rather than local state, because the toggle button
- * lives in a different subtree — RepoDetail's chrome header in the classic shell,
- * the global TopBar in the remote-first one.
+ * Call it once per workspace view (RepoDetail, RepoGroupView) and hand the returned controller to the panel. The open
+ * flag comes from the cross-tree store in `WorkspaceDockToggle` rather than local state, because the toggle button
+ * lives in a different subtree — RepoDetail's chrome header in the classic shell, the global TopBar in the
+ * remote-first one.
  *
- * Scope vs. target. `workspaceId` is the panel's SCOPE: it owns the open / mode /
- * width / target persistence, and it is the workspace Notes belongs to. The TARGET is the
- * workspace new terminals and file resources open against; it equals the scope
- * unless the caller passes `targets`. A repo group passes its group root plus its
- * member repos, so the panel gains a picker and its own state (open, tabs, width)
- * survives switching between members — only new content follows the picker.
- *
- * Open, mode, width and target each persist per-scope to localStorage; see the
- * `workspaceDock*StorageKey` helpers for the key formats.
+ * The TARGET is the workspace new terminals and file resources open against; it equals the scope unless the caller
+ * passes `targets`. A repo group passes its group root plus its member repos, so the panel gains a picker and its own
+ * state (open, tabs, width) survives switching between members — only new content follows the picker.
  */
 
 /**
- * Stable identity for a target list, so effects can depend on "the options
- * changed" rather than on the array reference. Includes the disabled flag —
- * a member going stale must be able to knock the current selection off it.
+ * Stable identity for a target list, so effects can depend on "the options changed" rather than on the array
+ * reference. Includes the disabled flag — a member going stale must be able to knock the current selection off it.
  */
 const EMPTY_TARGETS: readonly DockTarget[] = [];
 
@@ -50,12 +40,9 @@ function targetsKeyOf(targets: readonly DockTarget[]): string {
 }
 
 /**
- * Resolve the panel's target from storage: the persisted value when it is still
- * an enabled option, otherwise the first enabled option that is not
- * `deprioritized` (the first live repo-group member, rather than the group's
- * near-empty own root — D-07). With no usable options (none supplied, or every
- * one disabled) the panel targets its own scope, which is exactly today's
- * behavior for a plain repo.
+ * Resolve the panel's target from storage: the persisted value when it is still an enabled option, otherwise the
+ * first enabled option that is not `deprioritized` (the first live repo-group member, rather than the group's
+ * near-empty own root — D-07).
  */
 function readTarget(storageKey: string, targets: readonly DockTarget[], scopeWorkspaceId: string): string {
     const enabled = targets.filter(t => !t.disabled);
@@ -70,15 +57,12 @@ function readTarget(storageKey: string, targets: readonly DockTarget[], scopeWor
 }
 
 /**
- * Persisted target selector — which workspace the panel's terminals and file
- * resources are pointed at. Only an explicit user pick writes, and the value
- * re-resolves from storage whenever the scope or the option list changes (so a
- * group whose members are still loading starts on the scope and lands on the
- * first live member once they arrive).
+ * Persisted target selector — which workspace the panel's terminals and file resources are pointed at. Only an
+ * explicit user pick writes, and the value re-resolves from storage whenever the scope or the option list changes (so
+ * a group whose members are still loading starts on the scope and lands on the first live member once they arrive).
  *
- * Switching goes through `confirmDiscardExplorerEditsOnSwitch`, the same guard a
- * whole-workspace switch gets — without it, picking another member repo would
- * silently drop a dirty Monaco buffer in an open file tab.
+ * Switching goes through `confirmDiscardExplorerEditsOnSwitch`, the same guard a whole-workspace switch gets —
+ * without it, picking another member repo would silently drop a dirty Monaco buffer in an open file tab.
  */
 function useDockTarget(
     storageKey: string,
@@ -133,22 +117,15 @@ export interface WorkspaceDockController {
      * user picked another one — a repo group pointing the panel at a member repo.
      */
     target: string;
-    /**
-     * Point the panel at another target (persisted). No-ops when the current
-     * target has unsaved edits and the user declines to discard them.
-     */
+    /** Point the panel at another target (persisted). */
     setTarget: (target: string) => boolean;
     /** The target options, in picker order; empty when the caller supplied none. */
     targets: readonly DockTarget[];
-    /**
-     * Current panel width in px (persisted, default ~420). Clamped between
-     * `DOCK_MIN_WIDTH` and the live viewport-relative `maxWidth`.
-     */
+    /** Current panel width in px (persisted, default ~420). */
     width: number;
     /**
-     * Current max panel width in px after reserving the live left column, both
-     * resize handles, and `DOCK_MIN_CHAT_WIDTH`. Recomputed as the layout changes;
-     * feeds the resize handle's `aria-valuemax`.
+     * Current max panel width in px after reserving the live left column, both resize handles, and
+     * `DOCK_MIN_CHAT_WIDTH`.
      */
     maxWidth: number;
     /** Whether the resize handle is being dragged. */
@@ -160,10 +137,8 @@ export interface WorkspaceDockController {
 }
 
 /**
- * Owns the per-workspace panel state (open / mode / width / target) so the header
- * controls and the panel body share one source of truth. Call once per RepoDetail
- * (or RepoGroupView) render and pass the returned controller to
- * `UnifiedRightPanel` and the header toggle.
+ * Owns the per-workspace panel state (open / mode / width / target) so the header controls and the panel body share
+ * one source of truth.
  */
 export function useWorkspaceDock(
     workspaceId: string,
@@ -171,9 +146,8 @@ export function useWorkspaceDock(
     /** First-use width before the user drags one (the Projects view starts wider). */
     initialWidth: number = DOCK_INITIAL_WIDTH,
     /**
-     * Measured width of the row the panel shares with the chat, for hosts
-     * whose left column is not the workspace left column (the Projects view).
-     * The panel then leaves the chat at least `DOCK_MIN_CHAT_WIDTH` of it.
+     * Measured width of the row the panel shares with the chat, for hosts whose left column is not the workspace left
+     * column (the Projects view).
      */
     layoutWidth?: number,
 ): WorkspaceDockController {

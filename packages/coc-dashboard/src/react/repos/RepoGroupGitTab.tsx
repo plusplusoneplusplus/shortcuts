@@ -1,47 +1,30 @@
 /**
  * RepoGroupGitTab — the Git tab of a repo-group virtual workspace.
  *
- * A group is not a git repo itself (its root holds only `group.json`), so this
- * is a HOST, not a git implementation: it picks one member repo and renders the
- * ordinary single-repo `RepoGitTab` against that member's `workspaceId`. Every
- * git endpoint is already `/api/workspaces/:id/git*` and every git hook takes an
- * explicit workspace id, so full parity comes for free — including members owned
- * by a remote CoC server, which route through `useCocClient(workspaceId)`.
+ * A group is not a git repo itself (its root holds only `group.json`), so this is a HOST, not a git implementation:
+ * it picks one member repo and renders the ordinary single-repo `RepoGitTab` against that member's `workspaceId`.
+ * Every git endpoint is already `/api/workspaces/:id/git*` and every git hook takes an explicit workspace id, so full
+ * parity comes for free — including members owned by a remote CoC server, which route through
+ * `useCocClient(workspaceId)`.
  *
- * The GROUP stays the selected page while you browse a member's history: the
- * workspace's single `coc://git` page tab carries the member as an explicit
- * `member/{memberId}` address segment, so a reopen or an external open names
- * the same repository even after the remembered member changes.
- *
- * A row of repo chips above the Git list (`RepoGroupGitMemberChips`) switches
- * members in one click, with git badges, Alt+1…9 / Alt+[ ] shortcuts and a
- * searchable "all repositories" picker at its end. The Git page tab's
- * right-click "Switch repository" submenu offers the same choice with the same
- * rules (`canSwitchRepoGroupGitMember`).
+ * The GROUP stays the selected page while you browse a member's history: the workspace's single `coc://git` page tab
+ * carries the member as an explicit `member/{memberId}` address segment, so a reopen or an external open names the
+ * same repository even after the remembered member changes.
  *
  * Switching is meant to feel instant:
- *  - With a desktop panel, the last `KEEP_ALIVE_MEMBERS` visited members stay
- *    mounted (hidden, not unmounted), so switching back keeps their list,
- *    scroll and search, and no request is made.
- *  - Each member remembers what its Git page last showed; a switch lands there,
- *    or on Branch changes on a first visit (`repoGroupGitLandingView`).
- *  - Members are prefetched in the background once the tab is shown, and a
- *    chip prefetches its repo on hover, so a first visit draws from cache.
+ *  - With a desktop panel, the last `KEEP_ALIVE_MEMBERS` visited members stay mounted (hidden, not unmounted), so
+ *    switching back keeps their list, scroll and search, and no request is made.
+ *  - Each member remembers what its Git page last showed; a switch lands there, or on Branch changes on a first visit
+ *    (`repoGroupGitLandingView`).
+ *  - Members are prefetched in the background once the tab is shown, and a chip prefetches its repo on hover, so a
+ *    first visit draws from cache.
  *
- * Stale members
- * (`workspace-removed` / `path-missing`) are listed but disabled and are never
- * selected: they have no usable root path, so the host falls back to the first
- * healthy member.
+ * Stale members (`workspace-removed` / `path-missing`) are listed but disabled and are never selected: they have no
+ * usable root path, so the host falls back to the first healthy member.
  *
- * The pick is remembered per group id in the AppContext per-workspace memory
- * (`repoGroupGitMemberState`, persisted to localStorage), so a group entry with
- * no member named in the page's address lands on the same member. An explicit
+ * The pick is remembered per group id in the AppContext per-workspace memory (`repoGroupGitMemberState`, persisted to
+ * localStorage), so a group entry with no member named in the page's address lands on the same member. An explicit
  * member in the page's address always wins over that preference.
- *
- * The Pull split button's dropdown adds "Pull all N repos": one request to the
- * group's owning server pulls --rebase every live member (skipping dirty or
- * mid-operation trees), then a popover lists one result per repo. Clicking a
- * row switches the picker to that member.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -74,8 +57,8 @@ const PREFETCH_START_MS = 1500;
 const PREFETCH_STAGGER_MS = 400;
 
 /**
- * Warms one member's first commit page and branch range through the member's
- * own routed client (a remote member reads its own server). Renders nothing.
+ * Warms one member's first commit page and branch range through the member's own routed client (a remote member reads
+ * its own server).
  */
 function RepoGitPrefetch({ workspaceId, delayMs }: { workspaceId: string; delayMs: number }) {
     const client = useCocClient(workspaceId);
@@ -96,10 +79,8 @@ export interface RepoGroupGitTabProps {
     /** Members as resolved by `GET /api/repo-groups/:id`; `undefined` = loading. */
     members: readonly Repo[] | undefined;
     /**
-     * Split-workspace wiring, forwarded verbatim to the hosted `RepoGitTab` so a
-     * group's git list can live inside `SplitWorkspacePanel` exactly like a
-     * repo's does (AC-06). On desktop, `rightPanel` routes detail into the
-     * unified Git tab; mobile uses the supplied shared detail container.
+     * Split-workspace wiring, forwarded verbatim to the hosted `RepoGitTab` so a group's git list can live inside
+     * `SplitWorkspacePanel` exactly like a repo's does.
      */
     layout?: 'split-workspace';
     /** Portal target for the git detail pane when `layout === 'split-workspace'`. */
@@ -131,17 +112,14 @@ export function RepoGroupGitTab({
     active,
     baseUrl,
 }: RepoGroupGitTabProps) {
-    // What the user last picked, remembered across reloads. It is a
-    // *preference*, not the answer: it only decides a route that never named a
-    // member, and a member that goes stale (or leaves the group) falls back to
-    // the first healthy one without the user re-picking.
+    // What the user last picked, remembered across reloads. It is a *preference*, not the answer: it only decides a
+    // route that never named a member, and a member that goes stale (or leaves the group) falls back to the first
+    // healthy one without the user re-picking.
     const [preferredId, setPreferredId] = useRepoGroupGitMemberPreference(selectionId);
 
-    // The `coc://git` page's own current address, so an explicit member it
-    // already names wins over the remembered preference — mirrors the old
-    // explicit-URL-wins-over-preference rule, now scoped to one tab's address
-    // instead of a global route. Pop-out shells and unit tests with no panel
-    // simply never see an explicit member here.
+    // The `coc://git` page's own current address, so an explicit member it already names wins over the remembered
+    // preference — mirrors the old explicit-URL-wins-over-preference rule, now scoped to one tab's address instead of
+    // a global route. Pop-out shells and unit tests with no panel simply never see an explicit member here.
     const explicitAddress = useGitPageTabAddress(workspaceId, rightPanel?.ownerRoutingRef);
     const explicitMemberId = explicitAddress?.gitMemberId ?? null;
     const gitPageOpen = explicitAddress !== null;
@@ -153,12 +131,7 @@ export function RepoGroupGitTab({
     const membersLoaded = members !== undefined;
     const explicitMemberIsHealthy = !!explicitMemberId && healthyIds.includes(explicitMemberId);
 
-    /**
-     * The member to mount. An explicit member in the page's address wins
-     * outright — it is either healthy (mount it) or unavailable (mount nothing
-     * and say so). With no explicit member, the remembered preference decides,
-     * and the effect below writes it into the page's address.
-     */
+    /** The member to mount. */
     const selectedId = useMemo(
         () => selectedRepoGroupGitMember(members, explicitMemberId, preferredId),
         [explicitMemberId, members, preferredId],
@@ -171,9 +144,8 @@ export function RepoGroupGitTab({
     });
 
     /**
-     * An explicitly requested member that is stale, removed, or not in the
-     * group. A group with no healthy member at all is a different story — it
-     * keeps its ordinary empty state rather than blaming the link.
+     * An explicitly requested member that is stale, removed, or not in the group. A group with no healthy member at
+     * all is a different story — it keeps its ordinary empty state rather than blaming the link.
      */
     const unavailableMemberId = membersLoaded && explicitMemberId && !explicitMemberIsHealthy && healthyIds.length > 0
         ? explicitMemberId
@@ -226,9 +198,8 @@ export function RepoGroupGitTab({
     const gitInfo = useRepoGroupMemberGitInfo(healthyIds);
 
     /**
-     * Switching member is a NAVIGATION, not a local state change: the page's
-     * address names the new member and the view it lands on (what it last
-     * showed, else Branch changes).
+     * Switching member is a NAVIGATION, not a local state change: the page's address names the new member and the
+     * view it lands on (what it last showed, else Branch changes).
      */
     const handleSelect = useCallback((memberId: string) => {
         if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
@@ -254,9 +225,8 @@ export function RepoGroupGitTab({
         if (target) handleSelect(target);
     }, [healthyIds, selectedId, handleSelect]);
 
-    // Members whose lists stay mounted, most recent first. Only a desktop
-    // panel keeps them: its detail lives in the Git page, which the shown
-    // member alone drives.
+    // Members whose lists stay mounted, most recent first. Only a desktop panel keeps them: its detail lives in the
+    // Git page, which the shown member alone drives.
     const keepAlive = !!rightPanel;
     const [recentIds, setRecentIds] = useState<string[]>([]);
     useEffect(() => {
@@ -383,9 +353,8 @@ export function RepoGroupGitTab({
                         </div>
                     );
                 }) : unavailableMemberId ? (
-                    // The link names a repo this group cannot show. Keep the
-                    // group open and the picker usable rather than silently
-                    // resolving the commit against some other member's history.
+                    // The link names a repo this group cannot show. Keep the group open and the picker usable rather
+                    // than silently resolving the commit against some other member's history.
                     <div
                         className="text-xs text-[#848484] px-3 py-2"
                         data-testid="repo-group-git-unavailable-member"

@@ -1,8 +1,7 @@
 /**
- * The phone-width navigation menu button (☰) that opens the projects sidebar
- * drawer. The shell's top bar shows it; a page with its own header (the
- * project chat) can host it instead, and the shell then drops its top bar so
- * the page has one header row, not two.
+ * The phone-width navigation menu button (☰) that opens the projects sidebar drawer. The shell's top bar shows it; a
+ * page with its own header (the project chat) can host it instead, and the shell then drops its top bar so the page
+ * has one header row, not two.
  */
 import { createContext, useContext, useLayoutEffect } from 'react';
 

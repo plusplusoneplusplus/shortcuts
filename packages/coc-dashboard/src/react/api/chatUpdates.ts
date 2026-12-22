@@ -1,7 +1,6 @@
 /**
- * Chat field changes over ChatService.UpdateChat: pin, archive, resolve, file
- * into a folder, and move to another project or repo. These were one REST
- * route each; UpdateChat is now the only way to change them, and changing
+ * Chat field changes over ChatService.UpdateChat: pin, archive, resolve, file into a folder, and move to another
+ * project or repo. These were one REST route each; UpdateChat is now the only way to change them, and changing
  * several chats is one call per chat.
  */
 
@@ -63,11 +62,7 @@ export async function setChatsFolder(ids: readonly string[], folderId: string | 
     await Promise.all(ids.map(id => setChatFolder(id, folderId, target)));
 }
 
-/**
- * Move a chat into another workspace: a project, a repo, or the Global
- * workspace. The server copies it there and archives the original, so this
- * returns the copy's id.
- */
+/** Move a chat into another workspace: a project, a repo, or the Global workspace. */
 export async function moveChat(id: string, workspaceId: string, target?: ChatRpcTarget): Promise<string> {
     const intoProject = workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(workspaceId);
     const chat = intoProject

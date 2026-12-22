@@ -1,17 +1,13 @@
 /**
  * Identity of one browser editing session.
  *
- * AC-02 requires two browser windows editing the same disk file to have
- * isolated language-server document state. The host keys its sessions on
- * (workspace, editing session, definition, root), so that isolation is only as
- * good as this id: it must differ between windows/tabs and survive a reload of
- * the same tab, otherwise a refresh would strand the previous session's
- * process until its idle timer expires.
+ * AC-02 requires two browser windows editing the same disk file to have isolated language-server document state. The
+ * host keys its sessions on (workspace, editing session, definition, root), so that isolation is only as good as this
+ * id: it must differ between windows/tabs and survive a reload of the same tab, otherwise a refresh would strand the
+ * previous session's process until its idle timer expires.
  *
- * `sessionStorage` has exactly those semantics — per tab, cleared when the tab
- * closes, preserved across reloads. When it is unavailable (SSR, a locked-down
- * browser, tests without jsdom) we fall back to a module-level id, which still
- * gives one id per JS realm.
+ * When it is unavailable (SSR, a locked-down browser, tests without jsdom) we fall back to a module-level id, which
+ * still gives one id per JS realm.
  */
 
 const STORAGE_KEY = 'coc.languageServers.editingSessionId';

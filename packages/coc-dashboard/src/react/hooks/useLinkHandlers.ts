@@ -1,12 +1,6 @@
 /**
  * useLinkHandlers — persisted link-handler config hook.
  *
- * Shares a persisted preference through a module-level store:
- * - Module-level shared state so all hook instances stay in sync.
- * - Reads the user preferences (SettingService) exactly once at startup.
- * - `setHandlerEnabled(name, enabled)` writes back via `patchUserPreferences`
- *   (fire-and-forget) and notifies all subscribers immediately.
- *
  * All built-in handlers are enabled by default (absent key = enabled).
  */
 
@@ -41,8 +35,7 @@ export function __resetForTesting(): void {
 }
 
 /**
- * Returns the current link-handler config snapshot.
- * Safe to call from non-React code (e.g. vanilla event listeners).
+ * Returns the current link-handler config snapshot. Safe to call from non-React code (e.g. vanilla event listeners).
  */
 export function getLinkHandlersConfig(): Record<string, boolean> {
     return currentConfig;

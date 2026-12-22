@@ -1,18 +1,11 @@
 /**
- * WorktreeChip — compact run-visibility chip for a CoC-created Git worktree
- * (AC-05). Shown on process/Ralph session detail and Work Item execution
- * history wherever execution metadata is already displayed.
+ * WorktreeChip — compact run-visibility chip for a CoC-created Git worktree.
  *
- * Surfaces the worktree branch, its base (requested ref or resolved SHA),
- * lifecycle status, and the checkout path with a copy affordance. Kept purely
- * presentational so it renders identically from a Ralph session record, a Work
- * Item execution entry, or a launch response.
+ * Kept purely presentational so it renders identically from a Ralph session record, a Work Item execution entry, or a
+ * launch response.
  *
- * Cleanup (AC-06) is opt-in and prop-driven: pass `onCleanup` and the chip shows
- * a "Clean up" button (only while the worktree is still `active`) that confirms
- * before firing. The parent owns the actual POST, the running/disabled decision
- * (`canCleanup`), the in-flight flag (`cleaningUp`), and any error text
- * (`cleanupError`) — the chip stays presentational.
+ * Cleanup is opt-in and prop-driven: pass `onCleanup` and the chip shows a "Clean up" button (only while the worktree
+ * is still `active`) that confirms before firing.
  */
 import { useState } from 'react';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
@@ -21,14 +14,13 @@ export interface WorktreeChipProps {
     worktree: WorktreeMetadata;
     testId?: string;
     /**
-     * When provided (and the worktree is `active`), a "Clean up" button is shown.
-     * Called only after the user confirms. The parent owns the POST + refresh.
+     * When provided (and the worktree is `active`), a "Clean up" button is shown. Called only after the user
+     * confirms.
      */
     onCleanup?: () => void;
     /**
-     * Whether cleanup is currently allowed. Defaults to `true`. Set `false` while
-     * the linked task/session is still running so the button is disabled; the
-     * server also enforces this (409) as the safety net.
+     * Whether cleanup is currently allowed. Defaults to `true`. Set `false` while the linked task/session is still
+     * running so the button is disabled; the server also enforces this (409) as the safety net.
      */
     canCleanup?: boolean;
     /** Explanatory tooltip shown when the cleanup button is disabled. */

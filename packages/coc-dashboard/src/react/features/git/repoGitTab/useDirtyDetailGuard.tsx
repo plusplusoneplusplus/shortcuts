@@ -1,12 +1,9 @@
 /**
- * useDirtyDetailGuard — the Save / Don't Save / Cancel prompt for leaving a
- * Git detail view that holds unsaved edits (an edited working-tree diff).
+ * useDirtyDetailGuard — the Save / Don't Save / Cancel prompt for leaving a Git detail view that holds unsaved edits
+ * (an edited working-tree diff).
  *
- * The detail reports its dirty state and save function through
- * `onDirtyChange` / `onRegisterSave` (the Explorer editor contract). `guard`
- * wraps a selection change: while the detail is clean it runs at once; while
- * dirty it waits for the prompt. Save runs it only after a successful write;
- * a failed write keeps the prompt (and the buffer) with the error.
+ * `guard` wraps a selection change: while the detail is clean it runs at once; while dirty it waits for the prompt.
+ * Save runs it only after a successful write; a failed write keeps the prompt (and the buffer) with the error.
  */
 
 import { useCallback, useRef, useState, type ReactNode } from 'react';

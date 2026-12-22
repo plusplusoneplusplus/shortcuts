@@ -1,9 +1,6 @@
 /**
- * MarkdownFileView — formatted markdown with a Rendered ⇄ Raw toggle. A line
- * range highlights the rendered blocks whose `data-line-start`/`data-line-end`
- * overlap it in rendered mode, and is
- * delegated to Monaco in raw mode. The `source-canvas-*` test ids are
- * historical: the chat canvas is still the only host that enables this view.
+ * MarkdownFileView — formatted markdown with a Rendered ⇄ Raw toggle. The `source-canvas-*` test ids are historical:
+ * the chat canvas is still the only host that enables this view.
  */
 import type { ResolveImageSrc } from '../../../shared/markdown/safeHtml';
 import { useEffect, useRef, useState } from 'react';
@@ -45,9 +42,8 @@ export function MarkdownFileView({ content, range, codeTestId, resolveImage }: {
         resolveImage,
     });
 
-    // Highlight + scroll the blocks covering the referenced lines once the html
-    // is in the DOM. The blocks live inside dangerouslySetInnerHTML (not
-    // React-managed), so we toggle the class imperatively and clean it up on change.
+    // Highlight + scroll the blocks covering the referenced lines once the html is in the DOM. The blocks live inside
+    // dangerouslySetInnerHTML (not React-managed), so we toggle the class imperatively and clean it up on change.
     useEffect(() => {
         const container = containerRef.current;
         if (raw || !container) { return undefined; }

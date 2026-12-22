@@ -22,21 +22,18 @@ function toMs(value: unknown): number | undefined {
 }
 
 /**
- * True when real work finished AFTER the failed compaction settled, so the
- * "Compaction didn't run" note is stale. A newer successful compaction replaces
- * `metadata.compaction` itself, so it needs no check here.
+ * True when real work finished AFTER the failed compaction settled, so the "Compaction didn't run" note is stale. A
+ * newer successful compaction replaces `metadata.compaction` itself, so it needs no check here.
  *
- * Signals, strictly newer than the failure's `completedAt` (or `startedAt` for
- * older records):
- * - the process settled as `completed` with a newer `endTime` (the server sets
- *   both when a turn ends; a compaction restores status without touching it);
- * - a settled assistant reply with a newer `timestamp` (the server stamps the
- *   final reply when the turn ends). Streaming, stopped, errored and
- *   display-only turns do not count, and the newest reply only counts while the
+ * Signals, strictly newer than the failure's `completedAt` (or `startedAt` for older records):
+ * - the process settled as `completed` with a newer `endTime` (the server sets both when a turn ends; a compaction
+ *   restores status without touching it);
+ * - a settled assistant reply with a newer `timestamp` (the server stamps the final reply when the turn ends).
+ *   Streaming, stopped, errored and display-only turns do not count, and the newest reply only counts while the
  *   process is not `failed`/`cancelled`.
  *
- * A turn that only started (user message, streaming reply, `running` status)
- * never counts. Missing or invalid timestamps never hide the note.
+ * A turn that only started (user message, streaming reply, `running` status) never counts. Missing or invalid
+ * timestamps never hide the note.
  */
 export function isCompactionFailureSuperseded(
     compaction: PersistedCompactionState | undefined,

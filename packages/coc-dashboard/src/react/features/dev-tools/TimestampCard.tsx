@@ -1,10 +1,9 @@
 /**
  * TimestampCard — epoch seconds/milliseconds ↔ ISO 8601 ↔ local string.
  *
- * The card is the only place that reads the wall clock: `logic/timestamp.ts`
- * takes `nowMs` as an argument so it stays deterministic under test. The clock
- * is sampled when the user presses "Now" (and once on mount) rather than on
- * every render, which also keeps the relative label stable while typing.
+ * The card is the only place that reads the wall clock: `logic/timestamp.ts` takes `nowMs` as an argument so it stays
+ * deterministic under test. The clock is sampled when the user presses "Now" (and once on mount) rather than on every
+ * render, which also keeps the relative label stable while typing.
  */
 
 import { useState } from 'react';

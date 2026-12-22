@@ -1,12 +1,10 @@
 /**
  * BranchChanges — collapsible section showing branch-range analysis data.
  *
- * Surfaces commit count, additions/deletions, and changed files for the
- * current feature branch vs the default branch. Hidden when on the default
- * branch or when no range data is provided.
+ * Surfaces commit count, additions/deletions, and changed files for the current feature branch vs the default branch.
+ * Hidden when on the default branch or when no range data is provided.
  *
- * Branch-range data is lifted to the parent (RepoGitTab) so it can be
- * shared with GitPanelHeader. This component receives the data as a prop.
+ * Branch-range data is lifted to the parent (RepoGitTab) so it can be shared with GitPanelHeader.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -53,10 +51,7 @@ interface BranchChangesProps {
     onBranchContextMenu?: (e: React.MouseEvent) => void;
     /** Called when the user clicks the branch-changes section header, to show the branch range overview. */
     onBranchRangeSelect?: () => void;
-    /**
-     * Dense split-workspace skin: flat row instead of a padded card, "Range"
-     * tag, shortened summary and file-count. Full text stays in the tooltips.
-     */
+    /** Dense split-workspace skin: flat row instead of a padded card, "Range" tag, shortened summary and file-count. */
     compact?: boolean;
     /** Comparison base for the range's own file/diff requests. */
     baseMode?: GitRangeBaseMode;

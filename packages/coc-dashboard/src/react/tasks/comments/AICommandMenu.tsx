@@ -1,8 +1,4 @@
-/**
- * AICommandMenu — self-contained dropdown for AI commands (Clarify / Go Deeper / Custom).
- * Rendered as a portal to document.body with overflow-aware positioning.
- * Shared by CommentCard and CommentPopover.
- */
+/** AICommandMenu — self-contained dropdown for AI commands (Clarify / Go Deeper / Custom). */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import ReactDOM from 'react-dom';

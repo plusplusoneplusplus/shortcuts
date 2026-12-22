@@ -1,27 +1,21 @@
 /**
- * The dashboard's read-only Markdown renderer for documents: file previews,
- * release notes, AI replies on comments, work item text and rendered diffs.
- * The Tiptap notes editor is the only other Markdown surface that renders
+ * The dashboard's read-only Markdown renderer for documents: file previews, release notes, AI replies on comments,
+ * work item text and rendered diffs. The Tiptap notes editor is the only other Markdown surface that renders
  * documents, and it is an editor.
  *
- *  - GFM (tables, task lists, strikethrough, autolinks); single newlines do
- *    not break a paragraph, as on GitHub.
- *  - Fenced code goes through forge's `renderCodeBlock` with highlight.js
- *    (line numbers, copy, collapse); `mermaid` fences become diagram
- *    containers that `useMermaid` renders after mount.
- *  - Raw HTML keeps a safe subset (README-style centered paragraphs,
- *    headings, images, picture/source, links, details, tables); other tags
- *    are dropped with their text kept. Relative image paths load through
- *    `resolveImage` when the host gives one. Math renders through KaTeX.
+ *  - GFM (tables, task lists, strikethrough, autolinks); single newlines do not break a paragraph, as on GitHub.
+ *  - Fenced code goes through forge's `renderCodeBlock` with highlight.js (line numbers, copy, collapse); `mermaid`
+ *    fences become diagram containers that `useMermaid` renders after mount.
+ *  - Raw HTML keeps a safe subset (README-style centered paragraphs, headings, images, picture/source, links,
+ *    details, tables); other tags are dropped with their text kept. Relative image paths load through `resolveImage`
+ *    when the host gives one. Math renders through KaTeX.
  *  - Tables get the shared `md-table` styling and a copy-as-Markdown button.
- *  - Headings get GitHub-style ids; `#anchor` links scroll to them through the
- *    delegated `.md-anchor-link` handler instead of touching the router hash.
- *  - Local file links keep their href and open through the shared file-link
- *    click delegation; bare file paths in prose become `.file-path-link`
- *    hover previews, as in chat.
- *  - Every top-level block carries `data-line-start` / `data-line-end`, the
- *    1-based lines it spans in the original text (frontmatter included), so
- *    line ranges and selections map back to the source.
+ *  - Headings get GitHub-style ids; `#anchor` links scroll to them through the delegated `.md-anchor-link` handler
+ *    instead of touching the router hash.
+ *  - Local file links keep their href and open through the shared file-link click delegation; bare file paths in
+ *    prose become `.file-path-link` hover previews, as in chat.
+ *  - Every top-level block carries `data-line-start` / `data-line-end`, the 1-based lines it spans in the original
+ *    text (frontmatter included), so line ranges and selections map back to the source.
  */
 import type { Token, Tokens } from 'marked';
 import { linkifyFilePaths } from '../../react/shared/file-path-utils';

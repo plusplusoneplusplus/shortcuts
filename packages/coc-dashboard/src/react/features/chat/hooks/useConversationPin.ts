@@ -1,13 +1,10 @@
 /**
- * useConversationPin / useConversationArchive — pin and archive state and
- * toggles for the chat header's ⋯ menu.
+ * useConversationPin / useConversationArchive — pin and archive state and toggles for the chat header's ⋯ menu.
  *
- * State starts from the persisted `pinnedAt` / `archived` on the process and
- * follows the chat list's state (`ChatPreferencesContext`) whenever the list
- * changes this chat. Mutations go through the list's own `setChatPinned` /
- * `setChatArchived` when a provider is present (so the list sections update at
- * once) and otherwise through the same clone-routed `pinArchiveApi` helpers,
- * using the chat's owning workspace so remote clones and repo groups land on
+ * State starts from the persisted `pinnedAt` / `archived` on the process and follows the chat list's state
+ * (`ChatPreferencesContext`) whenever the list changes this chat. Mutations go through the list's own `setChatPinned`
+ * / `setChatArchived` when a provider is present (so the list sections update at once) and otherwise through the same
+ * clone-routed `pinArchiveApi` helpers, using the chat's owning workspace so remote clones and repo groups land on
  * their own server.
  */
 
@@ -68,9 +65,8 @@ function useConversationFlag({ processId, workspaceId, persisted, onError, listI
     const [override, setOverride] = useState<{ id: string; value: boolean } | null>(null);
     const [pendingId, setPendingId] = useState<string | null>(null);
 
-    // Follow list-side changes for the same conversation. Switching
-    // conversations or the list's first load (a page that may not include this
-    // chat) is not a change.
+    // Follow list-side changes for the same conversation. Switching conversations or the list's first load (a page
+    // that may not include this chat) is not a change.
     const lastListRef = useRef<{ id: string; value: boolean | undefined }>({ id, value: listValue });
     useEffect(() => {
         const last = lastListRef.current;

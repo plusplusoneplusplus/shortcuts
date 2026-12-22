@@ -1,11 +1,9 @@
 /**
  * Router — hash-based routing for the SPA tabs.
- * Reads activeTab from AppContext, renders the appropriate view.
  *
- * Route parsing, canonicalization, and hash building live in `dashboardRoutes`;
- * this component reads `location.hash`, resolves it into typed effects via
- * `resolveDashboardRoute`, and applies them. Those helpers are re-exported here
- * so existing importers keep working.
+ * Route parsing, canonicalization, and hash building live in `dashboardRoutes`; this component reads `location.hash`,
+ * resolves it into typed effects via `resolveDashboardRoute`, and applies them. Those helpers are re-exported here so
+ * existing importers keep working.
  */
 
 import { buildWorkResourceHash } from './workResourceRoute';
@@ -41,10 +39,9 @@ import {
 // importers that reach for them via `layout/Router` keep working unchanged.
 export * from './dashboardRoutes';
 
-// Admin (and the tool routes it embeds — memory/skills/logs/stats/servers/
-// dreams-admin) no longer render as top-level views. `App` mounts them in the
-// admin overlay dialog instead, and this router keeps showing whatever view the
-// user was on so it stays mounted (and scrolled) behind the dialog.
+// Admin (and the tool routes it embeds — memory/skills/logs/stats/servers/dreams-admin) no longer render as top-level
+// views. `App` mounts them in the admin overlay dialog instead, and this router keeps showing whatever view the user
+// was on so it stays mounted (and scrolled) behind the dialog.
 
 function StubView({ id, label }: { id: string; label: string }) {
     return <div id={id}>{label}</div>;
@@ -114,10 +111,9 @@ export function Router() {
         return () => { delete (window as any).switchTab; };
     }, [switchTab]);
 
-    // Handle hash changes — resolve the current hash into typed route effects and
-    // apply them. useLayoutEffect fires synchronously before browser paint so the
-    // correct repo/section is already set on the first visible render, preventing
-    // a blank-page flash when navigating directly to a deep-link (e.g. on refresh).
+    // Handle hash changes — resolve the current hash into typed route effects and apply them. useLayoutEffect fires
+    // synchronously before browser paint so the correct repo/section is already set on the first visible render,
+    // preventing a blank-page flash when navigating directly to a deep-link (e.g. on refresh).
     useLayoutEffect(() => {
         const handleHash = () => {
             const deepLinkContext = processDeepLinkContextRef.current;
@@ -139,9 +135,8 @@ export function Router() {
         return () => window.removeEventListener('hashchange', handleHash);
     }, [dispatch, queueDispatch]);
 
-    // Keyboard shortcuts for repo sub-tabs:
-    //   Alt+<letter> → switches to the corresponding sub-tab (see REPO_TAB_SHORTCUTS)
-    //   Alt+Q → opens the Queue Task dialog for the selected repo
+    // Keyboard shortcuts for repo sub-tabs: Alt+<letter> → switches to the corresponding sub-tab (see
+    // REPO_TAB_SHORTCUTS) Alt+Q → opens the Queue Task dialog for the selected repo
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
             if (referenceHash !== null) return;
@@ -179,9 +174,8 @@ export function Router() {
             const target = e.target as HTMLElement;
             if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
 
-            // Cmd/Ctrl+B → collapse/expand the whole left workspace sidebar in the
-            // split layout. Input-guarded + repo-scoped (both above); only wired
-            // when the split panel is on screen (AC-04).
+            // Cmd/Ctrl+B → collapse/expand the whole left workspace sidebar in the split layout. Input-guarded +
+            // repo-scoped (both above); only wired when the split panel is on screen.
             if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'b' || e.key === 'B')) {
 
                 e.preventDefault();
@@ -251,9 +245,8 @@ export function Router() {
     if (referenceHash !== null) return <DashboardChatReferenceRoute key={referenceHash} hash={referenceHash} />;
     if (processLinkHash !== null) return <ProcessLinkRoute key={processLinkHash} hash={processLinkHash} />;
 
-    // `renderedTab` (above) is the last non-admin view, so it stays mounted —
-    // and keeps its scroll position — behind the admin dialog, and is simply
-    // revealed again on close.
+    // `renderedTab` (above) is the last non-admin view, so it stays mounted — and keeps its scroll position — behind
+    // the admin dialog, and is simply revealed again on close.
     switch (renderedTab) {
         case 'repos':
             return <ReposView />;

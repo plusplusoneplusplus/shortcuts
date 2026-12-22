@@ -4,12 +4,7 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT, isSchedulesInScheduledSlideEnabled } fr
 /**
  * Live `features.schedulesInScheduledSlide` flag; tracks runtime config updates.
  *
- * When enabled (Admin → Configure → Features → Schedules in Scheduled slide),
- * the chat-list "Scheduled" slide gains schedule-management surfaces — a list of
- * schedule definitions with create/edit/run/pause/delete + run history opening in
- * the main pane — and the standalone Schedules tab is hidden and redirected.
- * Global admin setting; applies to the whole deployment and takes effect on
- * reload. Enabled by default.
+ * Enabled by default.
  */
 export function useSchedulesInScheduledSlideEnabled(): boolean {
     const [enabled, setEnabled] = useState(isSchedulesInScheduledSlideEnabled());

@@ -1,39 +1,25 @@
 /**
- * sidenoteFootnote — the payload-persisting half of Quick Ask side-notes in the
- * WYSIWYG note editor (Goal: notes-quick-ask, AC-03).
+ * sidenoteFootnote — the payload-persisting half of Quick Ask side-notes in the WYSIWYG note editor (Goal:
+ * notes-quick-ask, AC-03).
  *
- * A note side-note is stored **inside the note `.md` file** in footnote form:
- * an inline reference marker at the anchor phrase plus an answer definition
- * block collected at the bottom of the file. The pipeline has no native
- * footnote support, so this module hand-rolls the persistence triple — a
- * `marked` inline tokenizer, helpers to split/rejoin the definition block, and
- * (paired in {@link ../noteMarkdown}) a `turndown` rule — modelled on the
- * payload-persisting `noteLink` atom (never the payload-stripping `comment`
- * mark, whose data is discarded on save).
+ * A note side-note is stored **inside the note `.md` file** in footnote form: an inline reference marker at the
+ * anchor phrase plus an answer definition block collected at the bottom of the file. The pipeline has no native
+ * footnote support, so this module hand-rolls the persistence triple — a `marked` inline tokenizer, helpers to
+ * split/rejoin the definition block, and (paired in {@link ../noteMarkdown}) a `turndown` rule — modelled on the
+ * payload-persisting `noteLink` atom (never the payload-stripping `comment` mark, whose data is discarded on save).
  *
- * ## Markdown form
- *   Inline marker (at the phrase):  `[^qa-<id>]`
- *   Definition block (file bottom): `[^qa-<id>]: {"turns":[{"q":"…","a":"…"},…]}`
+ * The definition payload is a single-line JSON object holding the full multi-turn thread as an ordered `turns` array,
+ * with a fixed key order (`turns` first, then optional `s`/`p`/`x` anchor fields; `q` optional then `a` within each
+ * turn) so the construct round-trips byte-for-byte. A legacy single-pair `{"q","a"}` payload (written before
+ * follow-ups existed) is still decoded — as a one-turn thread — so old notes keep their answer without a migration
+ * pass; it is re-serialized in the turns form on the next save.
  *
- * The definition payload is a single-line JSON object holding the full
- * multi-turn thread as an ordered `turns` array (AC-03), with a fixed key order
- * (`turns` first, then optional `s`/`p`/`x` anchor fields; `q` optional then `a`
- * within each turn) so the construct round-trips byte-for-byte. A legacy
- * single-pair `{"q","a"}` payload (written before follow-ups existed) is still
- * decoded — as a one-turn thread — so old notes keep their answer without a
- * migration pass; it is re-serialized in the turns form on the next save. The
- * `qa-` namespace on every footnote label keeps these markers from colliding
- * with an ordinary `[^1]`-style footnote a user might type (which the pipeline
- * leaves as literal text).
- *
- * ## Why the definition never enters the Tiptap document
- * On load the definition lines are stripped out of the body and folded into the
- * matching marker as data attributes ({@link extractQaFootnoteDefs} +
- * {@link injectQaAnswers}); on save the definition block is rebuilt from the
- * marker nodes still present in the HTML ({@link appendQaFootnoteDefs}). Keeping
- * the answer text out of the editable document guarantees marker and definition
- * can never drift, and makes an orphaned definition (no matching marker) simply
- * fall away rather than corrupt the document (AC-05 tolerance).
+ * ## Why the definition never enters the Tiptap document On load the definition lines are stripped out of the body
+ * and folded into the matching marker as data attributes ({@link extractQaFootnoteDefs} + {@link injectQaAnswers});
+ * on save the definition block is rebuilt from the marker nodes still present in the HTML ({@link
+ * appendQaFootnoteDefs}). Keeping the answer text out of the editable document guarantees marker and definition can
+ * never drift, and makes an orphaned definition (no matching marker) simply fall away rather than corrupt the
+ * document (AC-05 tolerance).
  */
 
 import type { MarkedExtension, Tokens } from 'marked';
@@ -43,10 +29,9 @@ import { escapeHtml as escapeHtmlAttr } from '../../../../utils/format';
 export const QA_SIDENOTE_REF_CLASS = 'qa-sidenote-ref';
 
 /**
- * Leaf glyph rendered inside the marker span. Non-empty content is load-bearing:
- * turndown drops content-less inline nodes as "blank" before any custom rule
- * runs, so both the marked renderer and the Tiptap node must emit a glyph or the
- * marker (and its answer) would silently vanish on save.
+ * Leaf glyph rendered inside the marker span. Non-empty content is load-bearing: turndown drops content-less inline
+ * nodes as "blank" before any custom rule runs, so both the marked renderer and the Tiptap node must emit a glyph or
+ * the marker (and its answer) would silently vanish on save.
  */
 export const QA_MARKER_GLYPH = '✨';
 
@@ -65,17 +50,15 @@ const QA_BARE_REF_SPAN_RE =
 
 /** One ordered turn of a Quick Ask thread: an answer and its optional question. */
 export interface QaTurn {
-    /** The question the user asked for this turn, if any (a default first ask
-     * persists as absent). */
+    /** The question the user asked for this turn, if any (a default first ask persists as absent). */
     question?: string;
     /** The frozen answer text for this turn. */
     answer: string;
 }
 
-/** The full multi-turn Quick Ask thread for one side-note (AC-03). */
+/** The full multi-turn Quick Ask thread for one side-note. */
 export interface QaFootnoteDef {
-    /** The ordered conversation turns. Turn 0 is the original ask. Always at
-     * least one turn for a persisted note. */
+    /** The ordered conversation turns. Turn 0 is the original ask. Always at least one turn for a persisted note. */
     turns: QaTurn[];
     /** Exact text selected when the side-note was created. */
     selectedText?: string;
@@ -88,9 +71,8 @@ export interface QaFootnoteDef {
 // ── payload codec ────────────────────────────────────────────────────────────
 
 /**
- * Serialize one turn to a fixed-key-order object (`q` optional, then `a`), so
- * the same turn always encodes to the same bytes. An empty/absent question is
- * omitted.
+ * Serialize one turn to a fixed-key-order object (`q` optional, then `a`), so the same turn always encodes to the
+ * same bytes.
  */
 function serializeTurn(turn: QaTurn): Record<string, string> {
     const obj: Record<string, string> = {};
@@ -100,9 +82,8 @@ function serializeTurn(turn: QaTurn): Record<string, string> {
 }
 
 /**
- * Serialize just the ordered turns array to its single-line JSON form
- * (`[{"a":"…"},{"q":"…","a":"…"}]`). Shared by {@link encodeQaPayload} (the `.md`
- * definition payload) and the `data-qa-turns` marker attribute so the two forms
+ * Serialize just the ordered turns array to its single-line JSON form (`[{"a":"…"},{"q":"…","a":"…"}]`). Shared by
+ * {@link encodeQaPayload} (the `.md` definition payload) and the `data-qa-turns` marker attribute so the two forms
  * stay byte-identical across a save/reload cycle.
  */
 export function encodeQaTurns(turns: QaTurn[]): string {
@@ -110,10 +91,9 @@ export function encodeQaTurns(turns: QaTurn[]): string {
 }
 
 /**
- * Parse a `data-qa-turns` attribute value (a JSON turns array) back into turns.
- * Returns `null` for anything that is not a non-empty array of `{a:string}`
- * objects, so a corrupt attribute degrades gracefully. Turns whose answer is not
- * a string are dropped.
+ * Parse a `data-qa-turns` attribute value (a JSON turns array) back into turns. Returns `null` for anything that is
+ * not a non-empty array of `{a:string}` objects, so a corrupt attribute degrades gracefully. Turns whose answer is
+ * not a string are dropped.
  */
 export function decodeQaTurns(raw: string): QaTurn[] | null {
     const trimmed = raw.trim();
@@ -143,11 +123,9 @@ function toTurns(arr: unknown): QaTurn[] | null {
 }
 
 /**
- * Serialize a side-note thread to the single-line JSON stored after `:` in a
- * definition. Key order is fixed (`turns`, then `s`/`p`/`x` for the optional
- * selected text/prefix/suffix), so the same payload always encodes to the same
- * bytes. Anchor fields are emitted only when selected text is present, keeping
- * anchorless payloads compact.
+ * Serialize a side-note thread to the single-line JSON stored after `:` in a definition. Key order is fixed (`turns`,
+ * then `s`/`p`/`x` for the optional selected text/prefix/suffix), so the same payload always encodes to the same
+ * bytes. Anchor fields are emitted only when selected text is present, keeping anchorless payloads compact.
  */
 export function encodeQaPayload(def: QaFootnoteDef): string {
     const obj: Record<string, unknown> = {};
@@ -161,12 +139,10 @@ export function encodeQaPayload(def: QaFootnoteDef): string {
 }
 
 /**
- * Parse a definition payload back into a side-note thread. Accepts either the
- * current `{"turns":[…]}` form or a legacy single-pair `{"q","a"}` payload
- * (decoded as a one-turn thread so pre-follow-up notes keep their answer — no
- * migration pass). Returns `null` for anything that is not one of our JSON
- * shapes (e.g. a hand-written definition), so a malformed or foreign definition
- * is ignored rather than crashing the load (AC-05).
+ * Parse a definition payload back into a side-note thread. Accepts either the current `{"turns":[…]}` form or a
+ * legacy single-pair `{"q","a"}` payload (decoded as a one-turn thread so pre-follow-up notes keep their answer — no
+ * migration pass). Returns `null` for anything that is not one of our JSON shapes (e.g. a hand-written definition),
+ * so a malformed or foreign definition is ignored rather than crashing the load.
  */
 export function decodeQaPayload(raw: string): QaFootnoteDef | null {
     const trimmed = raw.trim();
@@ -221,9 +197,8 @@ interface QaRefToken {
 }
 
 /**
- * marked inline extension recognising `[^qa-<id>]` reference markers and
- * emitting the bare marker span. The answer/question attributes are folded in
- * afterwards by {@link injectQaAnswers} (the tokenizer is a module-level
+ * marked inline extension recognising `[^qa-<id>]` reference markers and emitting the bare marker span. The
+ * answer/question attributes are folded in afterwards by {@link injectQaAnswers} (the tokenizer is a module-level
  * singleton and cannot see per-call definitions).
  */
 export const qaFootnoteMarkedExtension: MarkedExtension = {
@@ -249,14 +224,7 @@ export const qaFootnoteMarkedExtension: MarkedExtension = {
 
 // ── load: strip definitions, fold answers into markers ───────────────────────
 
-/**
- * Split the footnote definition block out of a markdown body.
- *
- * Every `[^qa-<id>]: <payload>` line is removed and collected into a map keyed
- * by id. Returns the definition-free body (trailing blank lines trimmed) plus
- * the map. When the body carries no Quick Ask footnotes it is returned
- * unchanged so ordinary notes are byte-for-byte untouched.
- */
+/** Split the footnote definition block out of a markdown body. */
 export function extractQaFootnoteDefs(md: string): {
     body: string;
     defs: Map<string, QaFootnoteDef>;
@@ -281,13 +249,8 @@ export function extractQaFootnoteDefs(md: string): {
 }
 
 /**
- * Fold each definition's thread into its matching marker span produced by the
- * marked tokenizer. A marker with no matching definition (anchorless) is left
- * bare so it still renders without crashing (AC-05).
- *
- * The full thread is folded in as a `data-qa-turns` JSON attribute (the
- * save-path source of truth); turn 0's `data-qa-question`/`data-qa-answer` are
- * also emitted as a display/back-compat mirror.
+ * Fold each definition's thread into its matching marker span produced by the marked tokenizer. A marker with no
+ * matching definition (anchorless) is left bare so it still renders without crashing.
  */
 export function injectQaAnswers(html: string, defs: Map<string, QaFootnoteDef>): string {
     if (defs.size === 0) return html;
@@ -316,21 +279,17 @@ export function injectQaAnswers(html: string, defs: Map<string, QaFootnoteDef>):
 /**
  * Append the footnote definition block to a serialized markdown body.
  *
- * The block is derived purely from the reference-marker spans still present in
- * `html` (editor output), in first-appearance order and de-duplicated by id, so
- * the definitions can never drift from their markers. When no markers remain the
+ * The block is derived purely from the reference-marker spans still present in `html` (editor output), in
+ * first-appearance order and de-duplicated by id, so the definitions can never drift from their markers.
+ *
+ * A marker with an empty/absent answer (a definition the user hand-deleted from the source, leaving the inline marker
+ * behind) emits no definition line, so the body stays byte-stable instead of resurrecting an empty `{"a":""}`
+ * definition (AC-05 manual-md tolerance).
+ *
+ * The spans are read through the DOM (via `getAttribute`) rather than by regex: ProseMirror's serializer leaves
+ * `<`/`>` unescaped inside attribute values, so a string scan would mis-bound the tag on an answer containing an
+ * angle bracket. `htmlToMarkdown` already runs where turndown has a DOM, so parsing here is safe; without one the
  * body is returned unchanged.
- *
- * A marker with an empty/absent answer (a definition the user hand-deleted from
- * the source, leaving the inline marker behind) emits no definition line, so the
- * body stays byte-stable instead of resurrecting an empty `{"a":""}` definition
- * (AC-05 manual-md tolerance).
- *
- * The spans are read through the DOM (via `getAttribute`) rather than by regex:
- * ProseMirror's serializer leaves `<`/`>` unescaped inside attribute values, so
- * a string scan would mis-bound the tag on an answer containing an angle
- * bracket. `htmlToMarkdown` already runs where turndown has a DOM, so parsing
- * here is safe; without one the body is returned unchanged.
  */
 export function appendQaFootnoteDefs(md: string, html: string): string {
     if (!html.includes(QA_SIDENOTE_REF_CLASS)) return md;
@@ -346,9 +305,8 @@ export function appendQaFootnoteDefs(md: string, html: string): string {
         const id = span.getAttribute('data-qa-id');
         if (!id || seen.has(id)) return;
 
-        // Prefer the full thread carried in `data-qa-turns`. A freshly-inserted
-        // marker (turn-0-only persistence) carries no turns attribute, so fall
-        // back to the turn-0 `data-qa-answer`/`data-qa-question` mirror.
+        // Prefer the full thread carried in `data-qa-turns`. A freshly-inserted marker (turn-0-only persistence)
+        // carries no turns attribute, so fall back to the turn-0 `data-qa-answer`/`data-qa-question` mirror.
         const turnsAttr = span.getAttribute('data-qa-turns');
         let turns = turnsAttr ? decodeQaTurns(turnsAttr) : null;
         if (!turns) {
@@ -360,13 +318,11 @@ export function appendQaFootnoteDefs(md: string, html: string): string {
         }
         // Keep only turns with a real answer, dropping any degraded blank turns.
         turns = turns ? turns.filter(t => t.answer !== '') : null;
-        // An answerless marker is a degraded, manually-edited state: the user
-        // hand-deleted the definition line in source view, leaving `[^qa-<id>]`
-        // with nothing to fold back in. Emit no definition rather than
-        // resurrecting a meaningless `{"turns":[{"a":""}]}` line — the marker
-        // stays byte-stable and still renders as a bare chip (AC-05 manual-md
-        // tolerance). A real answered note is never empty (the layer rejects an
-        // empty answer before inserting the marker).
+        // An answerless marker is a degraded, manually-edited state: the user hand-deleted the definition line in
+        // source view, leaving `[^qa-<id>]` with nothing to fold back in. Emit no definition rather than resurrecting
+        // a meaningless `{"turns":[{"a":""}]}` line — the marker stays byte-stable and still renders as a bare chip
+        // (AC-05 manual-md tolerance). A real answered note is never empty (the layer rejects an empty answer before
+        // inserting the marker).
         if (!turns || turns.length === 0) return;
         seen.add(id);
         const selectedText = span.getAttribute('data-qa-selected-text') || undefined;

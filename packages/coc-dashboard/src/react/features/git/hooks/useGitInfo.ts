@@ -1,9 +1,4 @@
-/**
- * useGitInfo — fetches the current branch's remote sync status for a workspace.
- *
- * Calls GET /api/workspaces/:id/git-info on mount and whenever workspaceId changes.
- * Returns ahead/behind counts (0 on error or when no remote tracking branch exists).
- */
+/** useGitInfo — fetches the current branch's remote sync status for a workspace. */
 
 import { useState, useEffect } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
@@ -29,8 +24,8 @@ const DEFAULT_GIT_INFO: GitInfo = {
 
 export function useGitInfo(workspaceId: string): GitInfo {
     const [state, setState] = useState<GitInfo>(DEFAULT_GIT_INFO);
-    // Route to the workspace's clone: a remote clone reads git-info from its own
-    // server, a local clone from the default origin (AC-07).
+    // Route to the workspace's clone: a remote clone reads git-info from its own server, a local clone from the
+    // default origin.
     const client = useCocClient(workspaceId);
 
     useEffect(() => {

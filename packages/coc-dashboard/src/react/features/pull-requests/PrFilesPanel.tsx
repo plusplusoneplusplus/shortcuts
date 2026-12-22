@@ -19,9 +19,8 @@ import type { ReviewProgressClientKey } from '../git/diff/reviewProgressApi';
 export interface PrFilesPanelProps {
     files: FileChange[];
     /**
-     * Combined unified diff text for the whole PR. Sliced per-file (lazily,
-     * for the selected file only) to drive the inline diff panel. When
-     * omitted/empty the panel shows a prompt instead of a diff.
+     * Combined unified diff text for the whole PR. Sliced per-file (lazily, for the selected file only) to drive the
+     * inline diff panel. When omitted/empty the panel shows a prompt instead of a diff.
      */
     diffText?: string;
     /** When true (small viewports), the split stacks vertically. */
@@ -33,21 +32,18 @@ export interface PrFilesPanelProps {
     /** Explicit pop-out action — opens the separate review window for the file. */
     onPopOut?: (filePath: string) => void;
     /**
-     * PR diff source. When supplied (and not on mobile) the right pane renders
-     * the shared {@link FileDiffPanel} — the same component the pop-out review
-     * window uses — so the inline tab gets split/unified, full-file context,
+     * PR diff source. When supplied (and not on mobile) the right pane renders the shared {@link FileDiffPanel} — the
+     * same component the pop-out review window uses — so the inline tab gets split/unified, full-file context,
      * minimap, hunk navigation, inline comments and mark-reviewed.
      *
-     * Without it (or on mobile) the slim `SideBySideDiffViewer` panel sliced
-     * from `diffText` is rendered instead.
+     * Without it (or on mobile) the slim `SideBySideDiffViewer` panel sliced from `diffText` is rendered instead.
      */
     diffSource?: DiffSource;
     /** PR head SHA — scopes review progress; changing it resets reviewed/visited. */
     headSha?: string;
     /**
-     * Persistence key for review progress. Must be the SAME key the pop-out
-     * review window uses ({originId, workspaceId, repoId, prId}) so reviewed
-     * state is shared between the two surfaces by construction. Omit to keep
+     * Persistence key for review progress. Must be the SAME key the pop-out review window uses ({originId,
+     * workspaceId, repoId, prId}) so reviewed state is shared between the two surfaces by construction. Omit to keep
      * progress in-memory only.
      */
     reviewPersistence?: ReviewProgressClientKey;
@@ -91,11 +87,8 @@ function PrFilesBody({
     const reviewProgress = usePrReviewProgress(headSha, reviewProgressOptions);
     const { markVisited, setLastSelectedFile, isReviewed, toggleReviewed } = reviewProgress;
 
-    // Whatever file the diff pane is showing counts as visited (the inline tab
-    // auto-selects the first file, so there is no "nothing selected" state to
-    // wait for like the pop-out has). Wait for hydration first — the fetched
-    // record replaces the sets wholesale, so marking before it lands would be
-    // silently overwritten.
+    // Whatever file the diff pane is showing counts as visited (the inline tab auto-selects the first file, so there
+    // is no "nothing selected" state to wait for like the pop-out has).
     const progressHydrated = reviewProgress.state.hydrated;
     useEffect(() => {
         if (!progressHydrated) return;
@@ -164,17 +157,15 @@ interface PrInlineDiffPanelProps {
 }
 
 /**
- * Slim right-hand panel — the mobile / no-source fallback. Renders the
- * selected file's diff with the shared {@link SideBySideDiffViewer} sliced from
- * the combined diff, so the stacked mobile layout stays light and needs no
- * per-file fetch. Desktop uses {@link FileDiffPanel} instead.
+ * Slim right-hand panel — the mobile / no-source fallback. Renders the selected file's diff with the shared {@link
+ * SideBySideDiffViewer} sliced from the combined diff, so the stacked mobile layout stays light and needs no per-file
+ * fetch. Desktop uses {@link FileDiffPanel} instead.
  */
 function PrInlineDiffPanel({ filePath, diff, hasFiles, onPopOut }: PrInlineDiffPanelProps) {
     const viewerRef = useRef<UnifiedDiffViewerHandle>(null);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
-    // Search scope is exactly what the viewer rendered for the selected file —
-    // `onLinesReady` reports that model, so the "N of M" count always matches
-    // what the user can see.
+    // Search scope is exactly what the viewer rendered for the selected file — `onLinesReady` reports that model, so
+    // the "N of M" count always matches what the user can see.
     const [diffLines, setDiffLines] = useState<DiffLine[]>([]);
 
     const scrollActiveMatchIntoView = useCallback((lineIndex: number) => {

@@ -1,22 +1,18 @@
 /**
- * pinnedScopes — pure model for the scopes a user has pinned as their own
- * segments in the `ScopeSlideSwitcher`, between the virtual scopes
- * (My Work / My Life) and the trailing workspace chip.
+ * pinnedScopes — pure model for the scopes a user has pinned as their own segments in the `ScopeSlideSwitcher`,
+ * between the virtual scopes (My Work / My Life) and the trailing workspace chip.
  *
- * Two different things in this codebase are both called a "repo group", and a
- * pin list of bare strings would silently merge them:
- *   • a `RepoGroup` — the git-remote clustering from `repoGrouping.ts`, keyed by
- *     `groupKey(group)` (a normalizedUrl like `github.com/acme/app`, or the
- *     `workspace:<id>` fallback for an un-remoted clone). This is what the
+ * Two different things in this codebase are both called a "repo group", and a pin list of bare strings would silently
+ * merge them:
+ *   • a `RepoGroup` — the git-remote clustering from `repoGrouping.ts`, keyed by `groupKey(group)` (a normalizedUrl
+ *     like `github.com/acme/app`, or the `workspace:<id>` fallback for an un-remoted clone). This is what the
  *     picker's "Recent remotes" rows are.
- * • a repo-*group virtual workspace* — a local `group-*` id or a remote
- *   server-qualified selection id, what the picker's "Repo groups" rows are.
- * A pin is therefore a discriminated `{ kind, key }` pair, serialized with a
- * `repo:` / `group:` prefix so the two key spaces can never collide in storage.
- * `repo:` holds a `groupKey`; `group:` holds a group selection id.
+ * • a repo-*group virtual workspace* — a local `group-*` id or a remote server-qualified selection id, what the
+ *   picker's "Repo groups" rows are. A pin is therefore a discriminated `{ kind, key }` pair, serialized with a
+ *   `repo:` / `group:` prefix so the two key spaces can never collide in storage. `repo:` holds a `groupKey`;
+ *   `group:` holds a group selection id.
  *
- * Everything here is pure so it unit-tests without React, the dashboard
- * contexts, or the preferences client.
+ * Everything here is pure so it unit-tests without React, the dashboard contexts, or the preferences client.
  */
 import { getWorkspaceSelectionId, pickCloneForGroup } from '../../repos/cloneIdentity';
 import { resolveRepoGroupDisplayName } from '../../repos/repoGroupName';
@@ -46,9 +42,8 @@ export function serializePinnedScope(ref: PinnedScopeRef): string {
 /**
  * Inverse of `serializePinnedScope`, rejecting anything without a known prefix.
  *
- * Splits on the FIRST colon only: a `groupKey` may itself be `workspace:<id>`,
- * so `repo:workspace:abc` has to parse back to the key `workspace:abc` rather
- * than being truncated.
+ * Splits on the FIRST colon only: a `groupKey` may itself be `workspace:<id>`, so `repo:workspace:abc` has to parse
+ * back to the key `workspace:abc` rather than being truncated.
  */
 export function parsePinnedScope(raw: unknown): PinnedScopeRef | null {
     if (typeof raw !== 'string') return null;
@@ -99,9 +94,8 @@ export function qualifyWorkspacePins(pins: PinnedScopeRef[], groups: readonly Re
 }
 
 /**
- * Pin (append) or unpin (remove). Appending past `max` is a no-op rather than an
- * eviction: pins are deliberate, so silently dropping the user's oldest one is
- * worse than refusing the new one.
+ * Pin (append) or unpin (remove). Appending past `max` is a no-op rather than an eviction: pins are deliberate, so
+ * silently dropping the user's oldest one is worse than refusing the new one.
  */
 export function togglePinnedScope(
     pins: readonly PinnedScopeRef[],
@@ -145,11 +139,9 @@ export interface PinnedScopeResolveContext {
     unseenCounts: Record<string, number>;
     badgePartial?: Record<string, boolean>;
     /**
-     * Which clone of each git-remote cluster the user was last on, keyed by
-     * `groupKey(group)` and valued with a repo selection id. Owned by
-     * `AppContext` (persisted to localStorage) and threaded in so this module
-     * stays a pure function. Absent/stale entries fall back to the cluster's
-     * primary clone.
+     * Which clone of each git-remote cluster the user was last on, keyed by `groupKey(group)` and valued with a repo
+     * selection id. Owned by `AppContext` (persisted to localStorage) and threaded in so this module stays a pure
+     * function. Absent/stale entries fall back to the cluster's primary clone.
      */
     lastCloneByRemote?: Record<string, string>;
 }
@@ -158,17 +150,9 @@ export interface ResolvedPinnedScope {
     ref: PinnedScopeRef;
     /** Stable per-pin segment key for refs / `data-*` (the serialized ref). */
     id: string;
-    /**
-     * Workspace id the pop-out and the right-click menu act on. For a `repo:`
-     * pin this is the chosen *clone* (see `targetId`), so popping a pin out
-     * lands on the same machine clicking it would.
-     */
+    /** Workspace id the pop-out and the right-click menu act on. */
     workspaceId: string;
-    /**
-     * What `selectClone` is called with when the segment is clicked. For a
-     * `repo:` pin (a whole cluster) this is the clone `pickCloneForGroup`
-     * chooses: the one you were last on, else the cluster's primary.
-     */
+    /** What `selectClone` is called with when the segment is clicked. */
     targetId: string;
     label: string;
     /** Status dot color; group pins have no member health of their own. */
@@ -180,19 +164,17 @@ export interface ResolvedPinnedScope {
 /**
  * Resolve stored pins against what actually exists right now.
  *
- * Pins whose repo or group has gone away are dropped from the *rendered* set
- * only — exactly like `getPresentRecentRemoteKeys` — never from the stored list,
- * so a pin survives a remote server being briefly offline or a repo list still
- * loading.
+ * Pins whose repo or group has gone away are dropped from the *rendered* set only — exactly like
+ * `getPresentRecentRemoteKeys` — never from the stored list, so a pin survives a remote server being briefly offline
+ * or a repo list still loading.
  */
 export function resolvePinnedScopes(
     pins: readonly PinnedScopeRef[],
     ctx: PinnedScopeResolveContext,
 ): ResolvedPinnedScope[] {
     const groupsByKey = new Map(ctx.groups.map(g => [groupKey(g), g]));
-    // `groupReposByRemote` partitions every repo into exactly one group, so
-    // flattening the clusters reconstructs the full repo list `pickCloneForGroup`
-    // needs to check a remembered clone against — without this module taking a
+    // `groupReposByRemote` partitions every repo into exactly one group, so flattening the clusters reconstructs the
+    // full repo list `pickCloneForGroup` needs to check a remembered clone against — without this module taking a
     // second, redundant input that could disagree with `groups`.
     const allRepos = ctx.groups.flatMap(g => g.repos);
     const workspacesById = new Map(
@@ -204,9 +186,8 @@ export function resolvePinnedScopes(
         if (ref.kind === 'repo') {
             const group = groupsByKey.get(ref.key);
             if (!group) continue;
-            // A cluster has no single workspace, so the pin acts on one of its
-            // clones — the one you were last on, else the cluster's primary.
-            // Shared with the picker's `chooseGroup` so the two can't drift.
+            // A cluster has no single workspace, so the pin acts on one of its clones — the one you were last on,
+            // else the cluster's primary. Shared with the picker's `chooseGroup` so the two can't drift.
             const targetId = pickCloneForGroup(group, allRepos, ctx.lastCloneByRemote?.[ref.key]);
             if (!targetId) continue;
             const summary = summarizeRemote(group, ctx.cloneStatus, ctx.unseenCounts);

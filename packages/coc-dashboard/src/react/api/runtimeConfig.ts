@@ -1,7 +1,6 @@
 /**
- * A server's dashboard runtime config (feature flags, host name, bind
- * address) from ServerService.GetServer (`Server.features`), in the shape the
- * old `GET /api/config/runtime` answered. Servers too old to answer
+ * A server's dashboard runtime config (feature flags, host name, bind address) from ServerService.GetServer
+ * (`Server.features`), in the shape the old `GET /api/config/runtime` answered. Servers too old to answer
  * `Server.features` get that route instead.
  */
 

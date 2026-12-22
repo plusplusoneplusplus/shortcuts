@@ -4,9 +4,7 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT, isRepoGroupAggregatedChatsEnabled } fro
 /**
  * Live `features.repoGroupAggregatedChats` flag; tracks runtime config updates.
  *
- * When enabled, a repo group's Workspace chat list shows group-owned chats and
- * every eligible chat from its member repos. Discovery and navigation only:
- * chats keep their owning workspace, queue and server. Disabled by default.
+ * Discovery and navigation only: chats keep their owning workspace, queue and server. Disabled by default.
  */
 export function useRepoGroupAggregatedChatsEnabled(): boolean {
     const [enabled, setEnabled] = useState(isRepoGroupAggregatedChatsEnabled());

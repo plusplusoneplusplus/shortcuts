@@ -1,12 +1,6 @@
 /**
- * configSettingsCards — presentational cards for the AI & Execution, Chat
- * Experience, and Appearance & Navigation settings sections, plus the
- * Appearance tab's section jump bar.
- *
- * These are pure UI over the values owned by `useAdminConfigForm` and
- * `useAdminPreferencesForm`. They keep the shared primitives (`SettingsCard`,
- * `AdminRow`, `AdminToggle`, `AdminSeg`, `SourceBadge`, `AdminInputSuffix`)
- * and every existing id / data-testid unchanged.
+ * configSettingsCards — presentational cards for the AI & Execution, Chat Experience, and Appearance & Navigation
+ * settings sections, plus the Appearance tab's section jump bar.
  */
 import { SettingsCard } from './SettingsCard';
 import { AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
@@ -191,9 +185,8 @@ export function ChatExperienceCard({
 // ── Appearance & Navigation ─────────────────────────────────────────────────
 
 /**
- * Sections of the Appearance tab, in page order: the preference card's groups
- * followed by the registry "Interface features" groups. Each `id` is the DOM
- * id of the section's group so the jump bar can scroll to it.
+ * Sections of the Appearance tab, in page order: the preference card's groups followed by the registry "Interface
+ * features" groups. Each `id` is the DOM id of the section's group so the jump bar can scroll to it.
  */
 export const APPEARANCE_SECTIONS = [
     { id: 'appearance-group-theme-layout', label: 'Theme & Layout' },

@@ -10,11 +10,7 @@ const heading = 'px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking
 const muted = 'px-2 py-1 text-[#616161] dark:text-[#9d9d9d]';
 const failure = 'px-2 py-1 text-[#a1260d] dark:text-[#f48771]';
 
-/**
- * Star menu for desktop favorites (installation-wide) and most-visited domains
- * (derived from history in main). Entries open through `onOpen`, which the
- * owning tab routes through its own validated navigation.
- */
+/** Star menu for desktop favorites (installation-wide) and most-visited domains (derived from history in main). */
 export function BrowserFavoritesMenu({ open, onOpenChange, favorites, history, currentPage, onOpen }: {
     open: boolean;
     onOpenChange(open: boolean): void;

@@ -1,12 +1,9 @@
 /**
- * ChatFolderDeleteDialog — the confirm shown before deleting a folder that
- * still has chats in it (AC-05).
+ * ChatFolderDeleteDialog — the confirm shown before deleting a folder that still has chats in it.
  *
- * The one thing this dialog exists to say is that nothing is destroyed: a
- * folder is a label, so deleting it unfiles its chats and leaves every
- * conversation intact. Deliberately the app's own Dialog, never
- * `window.confirm` — a native prompt cannot carry that sentence, and an empty
- * folder gets no dialog at all.
+ * The one thing this dialog exists to say is that nothing is destroyed: a folder is a label, so deleting it unfiles
+ * its chats and leaves every conversation intact. Deliberately the app's own Dialog, never `window.confirm` — a
+ * native prompt cannot carry that sentence, and an empty folder gets no dialog at all.
  */
 import React from 'react';
 import { Button, Dialog } from '../../ui';

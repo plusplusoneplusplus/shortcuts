@@ -1,9 +1,4 @@
-/**
- * TemplatesTab — displays saved (model, mode, skills) templates.
- * Clicking a card applies those settings and stays on the Templates tab,
- * showing the card visually selected (blue ring + checkmark).
- * The "Save current" button saves the current Advanced configuration as a new template.
- */
+/** TemplatesTab — displays saved (model, mode, skills) templates. */
 
 import React from 'react';
 import type { SkillTemplate } from '../features/templates/hooks/useSkillTemplates';

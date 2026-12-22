@@ -1,16 +1,11 @@
 /**
- * Everything the pull request views read and write over `PullRequestService`
- * (lists, details, diffs, file sides, checks, reviewers, threads, commits,
- * auto-merge, chat bindings, review progress, recently opened), aimed at the
- * same server (and through the same fetch) as the clone-aware `CocClient` the
- * caller already holds.
+ * Everything the pull request views read and write over `PullRequestService` (lists, details, diffs, file sides,
+ * checks, reviewers, threads, commits, auto-merge, chat bindings, review progress, recently opened), aimed at the
+ * same server (and through the same fetch) as the clone-aware `CocClient` the caller already holds.
  *
- * `prReads(client)` keeps the old `client.pullRequests.*ForOrigin` signatures
- * (the origin argument is ignored: the server resolves it from the repo) and
- * answers in their REST shapes, so the views keep their rendering and tests
- * keep faking `client.pullRequests` (test/shims/pull-requests.ts). Connect
- * errors throw as `CocApiError` with the matching HTTP status, and missing
- * provider credentials carry the old `{ error: 'unconfigured', ... }` body.
+ * `prReads(client)` keeps the old `client.pullRequests.*ForOrigin` signatures (the origin argument is ignored: the
+ * server resolves it from the repo) and answers in their REST shapes, so the views keep their rendering and tests
+ * keep faking `client.pullRequests` (test/shims/pull-requests.ts).
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

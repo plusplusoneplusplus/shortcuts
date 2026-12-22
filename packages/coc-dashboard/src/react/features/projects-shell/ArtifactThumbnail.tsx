@@ -1,9 +1,6 @@
 /**
- * A small first-page preview of an artifact, drawn in the browser from its
- * own content: a page as a scaled-down sandboxed frame, a document as its
- * first rendered lines, an SVG as an image, code as its first lines. A PNG,
- * JPEG, GIF or WebP image shows a small copy of itself, cropped from the top
- * (see imageThumbnail). Other kinds (drawings) show their icon. The content
+ * A small first-page preview of an artifact, drawn in the browser from its own content: a page as a scaled-down
+ * sandboxed frame, a document as its first rendered lines, an SVG as an image, code as its first lines. The content
  * loads only once the thumbnail is on screen and is cached per artifact revision.
  */
 

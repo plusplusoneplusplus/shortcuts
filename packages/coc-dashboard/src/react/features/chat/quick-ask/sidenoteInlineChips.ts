@@ -1,19 +1,16 @@
 /**
- * sidenoteInlineChips — DOM primitives for AC-03: inject a small clickable
- * "💡" chip marker inline in the rendered assistant turn, immediately after a
- * resolved side-note source phrase, so the chip lives at its anchored text
+ * sidenoteInlineChips — DOM primitives for AC-03: inject a small clickable "💡" chip marker inline in the rendered
+ * assistant turn, immediately after a resolved side-note source phrase, so the chip lives at its anchored text
  * instead of only in the detached footer row.
  *
- * The marker element holds NO text node — its glyph is a CSS `::after`
- * pseudo-element (see sidenoteHighlight.css) — so `container.textContent` is
- * unchanged by injection. This is load-bearing: both `resolveSidenoteAnchor`
- * (anchor resolution) and `getQuickAskSelection` (selection capture) read
- * `container.textContent`, and neither must ever see injected characters.
- * Inserting a zero-text element only splits a text node (text-neutral) and adds
- * an element sibling the SHOW_TEXT walkers skip, so both stay accurate.
+ * The marker element holds NO text node — its glyph is a CSS `::after` pseudo-element (see sidenoteHighlight.css) —
+ * so `container.textContent` is unchanged by injection. This is load-bearing: both `resolveSidenoteAnchor` (anchor
+ * resolution) and `getQuickAskSelection` (selection capture) read `container.textContent`, and neither must ever see
+ * injected characters. Inserting a zero-text element only splits a text node (text-neutral) and adds an element
+ * sibling the SHOW_TEXT walkers skip, so both stay accurate.
  *
- * Pure DOM logic with no React dependency, so the primitives are unit-testable
- * (jsdom provides `cloneRange`/`collapse`/`insertNode`/`normalize`).
+ * Pure DOM logic with no React dependency, so the primitives are unit-testable (jsdom provides
+ * `cloneRange`/`collapse`/`insertNode`/`normalize`).
  */
 
 /** Marker attribute stamped on every injected inline chip (used to find + remove). */
@@ -23,9 +20,8 @@ export const SIDENOTE_INLINE_CLASS = 'quick-ask-sidenote-inline-chip';
 /** Extra class for a chip whose side-note is in the error state. */
 export const SIDENOTE_INLINE_ERROR_CLASS = 'quick-ask-sidenote-inline-chip-error';
 /**
- * Test id shared with the footer chips. It matches the `quick-ask-chip` prefix
- * so the outside-click highlight guard (which spares `[data-testid^="quick-ask-chip"]`)
- * treats an inline chip click the same as a footer chip click.
+ * Test id shared with the footer chips. It matches the `quick-ask-chip` prefix so the outside-click highlight guard
+ * (which spares `[data-testid^="quick-ask-chip"]`) treats an inline chip click the same as a footer chip click.
  */
 export const SIDENOTE_INLINE_TESTID = 'quick-ask-chip-inline';
 /** Cap on the `data-tip` hover-tooltip text (the popover already shows the complete text). */
@@ -65,11 +61,9 @@ export interface InlineChipOptions {
 }
 
 /**
- * Inject an inline chip marker immediately after the end boundary of `range`
- * (the resolved source phrase) inside `container`. The marker is a `<button>`
- * so it is keyboard/click focusable and carries no text child. `range` is left
- * intact (a collapsed clone is used for the insertion). Returns the created
- * element, or null when the container has no owner document.
+ * Inject an inline chip marker immediately after the end boundary of `range` (the resolved source phrase) inside
+ * `container`. The marker is a `<button>` so it is keyboard/click focusable and carries no text child. Returns the
+ * created element, or null when the container has no owner document.
  */
 export function injectInlineChip(
     container: HTMLElement,

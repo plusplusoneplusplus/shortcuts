@@ -1,9 +1,8 @@
 /**
  * autoPullStatusView — presentation helpers for the server-owned auto-pull schedule.
  *
- * The server owns the auto-pull timer, so the client never computes *when* the
- * next pull happens; it only renders the `{ nextRunAt, lastRunAt, outcome }`
- * the read API reports. These helpers are kept free of React so the wording and
+ * The server owns the auto-pull timer, so the client never computes *when* the next pull happens; it only renders the
+ * `{ nextRunAt, lastRunAt, outcome }` the read API reports. These helpers are kept free of React so the wording and
  * the rounding rules can be unit-tested directly.
  */
 
@@ -26,9 +25,8 @@ const OUTCOME_LABELS: Record<GitAutoPullOutcome, string> = {
 };
 
 /**
- * Short label for a scheduled instant, e.g. `in 4m` / `in 2h` / `due`.
- * Returns undefined when nothing is scheduled, so callers can omit the row
- * rather than render a placeholder.
+ * Short label for a scheduled instant, e.g. `in 4m` / `in 2h` / `due`. Returns undefined when nothing is scheduled,
+ * so callers can omit the row rather than render a placeholder.
  */
 export function formatTimeUntil(nextRunAt: Timestamp | undefined, nowMs: number): string | undefined {
     if (!nextRunAt) return undefined;
@@ -45,8 +43,7 @@ export function formatTimeUntil(nextRunAt: Timestamp | undefined, nowMs: number)
 }
 
 /**
- * One-line description of the last run, e.g.
- * `skipped — uncommitted changes`. Undefined when the repo has never run.
+ * One-line description of the last run, e.g. `skipped — uncommitted changes`. Undefined when the repo has never run.
  */
 export function describeLastRun(status: AutoPullStatusView | undefined): string | undefined {
     if (!status?.outcome) return undefined;

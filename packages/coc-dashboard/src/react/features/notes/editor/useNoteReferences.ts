@@ -69,10 +69,7 @@ export function useNoteReferences(): UseNoteReferencesReturn {
     };
 }
 
-/**
- * Format note references into an XML block to prepend to the user message.
- * Consistent with the <context> block pattern used by formatAttachedContext.
- */
+/** Format note references into an XML block to prepend to the user message. */
 export function formatNoteReferences(refs: NoteTextReference[]): string {
     if (refs.length === 0) return '';
     return refs.map(r =>

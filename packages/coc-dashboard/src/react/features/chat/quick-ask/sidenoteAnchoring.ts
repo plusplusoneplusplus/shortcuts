@@ -1,16 +1,8 @@
 /**
- * sidenoteAnchoring — resolve a Quick Ask side-note anchor to a DOM Range
- * inside a rendered assistant turn.
+ * sidenoteAnchoring — resolve a Quick Ask side-note anchor to a DOM Range inside a rendered assistant turn.
  *
- * This adapts the Notes-comment anchoring approach (`notes/editor/textAnchor`)
- * from ProseMirror positions to plain-DOM ranges: the plain-text offset
- * resolution (exact → context-scored → fuzzy → orphaned) is reused verbatim,
- * and this module adds the DOM half — mapping the resolved character offsets
- * back onto the container's text nodes to produce a live `Range`.
- *
- * Pure logic with no React dependency; the only DOM APIs used are the standard
- * `TreeWalker`/`Range` (available in the browser and in jsdom tests), so the
- * resolver is directly unit-testable.
+ * Pure logic with no React dependency; the only DOM APIs used are the standard `TreeWalker`/`Range` (available in the
+ * browser and in jsdom tests), so the resolver is directly unit-testable.
  */
 
 import { resolveAnchor, type TextAnchor } from '@plusplusoneplusplus/tiptap-kit/text-anchor';
@@ -36,10 +28,7 @@ export interface TextPoint {
     offset: number;
 }
 
-/**
- * Map a Quick Ask anchor onto the Notes `TextAnchor` shape so the shared
- * offset resolver can be reused unchanged.
- */
+/** Map a Quick Ask anchor onto the Notes `TextAnchor` shape so the shared offset resolver can be reused unchanged. */
 export function anchorToTextAnchor(anchor: QuickAskAnchor): TextAnchor {
     return {
         quotedText: anchor.selectedText ?? '',
@@ -49,9 +38,8 @@ export function anchorToTextAnchor(anchor: QuickAskAnchor): TextAnchor {
 }
 
 /**
- * Collect the container's descendant text nodes in document order. The
- * concatenation of their `.data` equals `container.textContent`, so a
- * plain-text offset maps cleanly onto (node, localOffset).
+ * Collect the container's descendant text nodes in document order. The concatenation of their `.data` equals
+ * `container.textContent`, so a plain-text offset maps cleanly onto (node, localOffset).
  */
 export function collectTextNodes(container: Node): Text[] {
     const doc = container.ownerDocument;
@@ -66,11 +54,7 @@ export function collectTextNodes(container: Node): Text[] {
     return nodes;
 }
 
-/**
- * Locate the (text node, local offset) for a plain-text character offset.
- * Returns the first text node whose accumulated span reaches `offset`; at a
- * node boundary the earlier node's end is chosen (equivalent for range text).
- */
+/** Locate the (text node, local offset) for a plain-text character offset. */
 export function pointAtOffset(nodes: Text[], offset: number): TextPoint | null {
     if (nodes.length === 0) {return null;}
     const clamped = Math.max(0, offset);

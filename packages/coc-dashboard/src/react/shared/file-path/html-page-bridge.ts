@@ -1,9 +1,8 @@
 import { desktopBrowserBridge, type DesktopBrowserBridge } from './browser-bridge';
 
 /**
- * The SPA's sandboxed local HTML page view API. Backed by the merged
- * `cocDesktop.browser` file source when the desktop advertises it, else by the
- * older `cocDesktop.htmlPage` preload API (which has no history control).
+ * The SPA's sandboxed local HTML page view API. Backed by the merged `cocDesktop.browser` file source when the
+ * desktop advertises it, else by the older `cocDesktop.htmlPage` preload API (which has no history control).
  */
 export interface DesktopHtmlPageBridge {
     open(pageId: string, filePath: string): Promise<{ ok: true; embed?: 'webview'; src?: string; partition?: string } | { ok: false; reason: string }>;

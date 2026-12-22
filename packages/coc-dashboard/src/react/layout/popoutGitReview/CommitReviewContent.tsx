@@ -1,10 +1,4 @@
-/**
- * Commit adapter for the pop-out review kernel.
- *
- * Loads commit and file metadata, then configures the shared single-row review
- * toolbar, review model, and layout. Commit review progress is session-local — there is no
- * server persistence for commits.
- */
+/** Commit adapter for the pop-out review kernel. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { Spinner } from '../../ui';

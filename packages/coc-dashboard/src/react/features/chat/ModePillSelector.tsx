@@ -1,14 +1,6 @@
 import { useRef, useState } from 'react';
 
-/**
- * ModePillSelector — rectangular segmented control for picking the chat mode.
- *
- * Visual: a single rounded-md container holding one button per primary mode
- * plus an optional Workflow dropdown segment. Each segment shows a coloured
- * status dot followed by its label. The currently selected mode is highlighted
- * with a subtle sunken background and a thin inset border (matching the
- * OpenDesign chats.html reference's `.mode-seg` / `.mode-opt.active` pattern).
- */
+/** ModePillSelector — rectangular segmented control for picking the chat mode. */
 
 import { cn } from '../../ui/cn';
 import { DEFAULT_CHAT_MODES, MODE_TOOLTIPS, WORKFLOW_REGISTRY, getVisibleChatModes } from '../../repos/modeConfig';
@@ -54,11 +46,7 @@ export function getVisibleModePillOptions(options: VisibleChatModeOptions): read
 
 const DEFAULT_OPTIONS: readonly ModePillOption[] = DEFAULT_CHAT_MODES.map(getModePillOption);
 
-/**
- * Default mode → label/dot mapping used when the caller does not override
- * `options`. Exposed so other components (and tests) can build a consistent
- * pill set if they need to filter by `allowedModes`.
- */
+/** Default mode → label/dot mapping used when the caller does not override `options`. */
 export const DEFAULT_MODE_PILL_OPTIONS = DEFAULT_OPTIONS;
 
 /** Pill option for Ralph mode — appended to DEFAULT_MODE_PILL_OPTIONS when Ralph is enabled. */
@@ -92,12 +80,8 @@ export function ModePillSelector({
             role="radiogroup"
             aria-label="Chat mode"
             className={cn(
-                // h-[22px] + p-px keeps the segmented container at the same
-                // 22px height as the sibling ghost chips (agent / model /
-                // effort), so all four toolbar elements share one baseline
-                // and visual row-height. Without this the bordered
-                // container previously rendered ~24px tall and looked
-                // bulkier than the adjacent chips.
+                // h-[22px] + p-px keeps the segmented container at the same 22px height as the sibling ghost chips
+                // (agent / model / effort), so all four toolbar elements share one baseline and visual row-height.
                 'inline-flex items-center gap-0 h-[22px] rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] p-px',
                 className,
             )}

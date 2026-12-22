@@ -29,9 +29,8 @@ const COPILOT_FALLBACK: AgentProviderStatus = {
 };
 
 /**
- * @param baseUrl Optional owning-clone remote baseUrl. When present, provider
- *   status is read from that clone's server via {@link getCocClientFor}; when
- *   omitted (local clone) the default origin client is used, byte-for-byte
+ * @param baseUrl Optional owning-clone remote baseUrl. When present, provider status is read from that clone's server
+ *   via {@link getCocClientFor}; when omitted (local clone) the default origin client is used, byte-for-byte
  *   unchanged. AC-07: remote clones never fall through to the local client.
  */
 export function useAgentProviders(baseUrl?: string, enabled = true): UseAgentProvidersResult {

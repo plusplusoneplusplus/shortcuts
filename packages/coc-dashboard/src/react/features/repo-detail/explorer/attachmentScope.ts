@@ -1,11 +1,9 @@
 /**
- * attachmentScope — one lifetime for everything attached to a mounted Monaco
- * model: registrations, providers, listeners and asynchronous work.
+ * attachmentScope — one lifetime for everything attached to a mounted Monaco model: registrations, providers,
+ * listeners and asynchronous work.
  *
- * `dispose()` aborts `signal` first, so any request still running sees the
- * attachment as gone before its resources are released, then runs each
- * release once, in reverse registration order. It is idempotent, and a
- * release added after disposal runs immediately: nothing outlives the scope.
+ * `dispose()` aborts `signal` first, so any request still running sees the attachment as gone before its resources
+ * are released, then runs each release once, in reverse registration order.
  */
 
 export interface AttachmentScope {

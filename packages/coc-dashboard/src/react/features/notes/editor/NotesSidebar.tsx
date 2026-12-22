@@ -41,9 +41,8 @@ function getAncestorPaths(notePath: string): string[] {
 }
 
 /**
- * Split a multi-selection into the paths a bulk delete should send. Protected
- * rows (system folders) are skipped, and so are rows inside another selected
- * folder: deleting the folder already removes them, and sending them after it
+ * Split a multi-selection into the paths a bulk delete should send. Protected rows (system folders) are skipped, and
+ * so are rows inside another selected folder: deleting the folder already removes them, and sending them after it
  * would only fail with "not found".
  */
 export function planBulkDelete(
@@ -109,10 +108,8 @@ function countTotalPages(tree: NoteTreeNode[]): number {
 }
 
 /**
- * Flatten the tree into an ordered list of selectable row paths respecting
- * expanded state and optional visibility filter. Both folder rows and page rows
- * are included, in the same top-to-bottom order they render, so range-selection
- * (Shift+Click) can span folders and pages alike.
+ * Flatten the tree into an ordered list of selectable row paths respecting expanded state and optional visibility
+ * filter.
  */
 export function flattenVisibleNodePaths(
     nodes: NoteTreeNode[],
@@ -123,8 +120,7 @@ export function flattenVisibleNodePaths(
     const walk = (children: NoteTreeNode[]) => {
         for (const node of children) {
             if (visiblePaths && !visiblePaths.has(node.path)) continue;
-            // Every visible row — folder or page — is selectable and counts
-            // toward range/bulk selection.
+            // Every visible row — folder or page — is selectable and counts toward range/bulk selection.
             result.push(node.path);
             if (node.type !== 'page' && expandedPaths.has(node.path) && node.children) {
                 walk(node.children);
@@ -155,9 +151,7 @@ interface VisibilityFilter {
 }
 
 /**
- * Build a search-driven visibility filter. A node is visible if its name
- * matches the query or any descendant matches. Ancestors of any match are
- * expanded so the user can actually see the hits.
+ * Build a search-driven visibility filter. Ancestors of any match are expanded so the user can actually see the hits.
  */
 function buildVisibilityFilter(tree: NoteTreeNode[], query: string): VisibilityFilter | null {
     const q = query.trim().toLowerCase();
@@ -217,17 +211,16 @@ export interface NotesSidebarProps {
     /** Callback after root configuration changes so the parent can refresh useNotesRoots state. */
     onRootsChanged?: () => void | Promise<void>;
     /**
-     * Optional element pinned to the very bottom of the sidebar column (below
-     * the note tree). Used by the remote-first shell to dock the status/action
-     * cluster here so the note editor pane keeps full height instead of the
-     * app-wide `GlobalStatusDock` painting a partial-width band beside it.
+     * Optional element pinned to the very bottom of the sidebar column (below the note tree). Used by the
+     * remote-first shell to dock the status/action cluster here so the note editor pane keeps full height instead of
+     * the app-wide `GlobalStatusDock` painting a partial-width band beside it.
      */
     footer?: ReactNode;
 }
 
 export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRenamed, onNoteCreated, onNoteDeleted, onSelectedNoteMissing, canGoBack, onGoBack, canGoForward, onGoForward, onNotesRootReady, onRestoreEditorFocus, markSeenRef, isDefaultRoot = true, selectedRootId, roots, onSelectRoot, onRootsChanged, footer }: NotesSidebarProps) {
     const { addToast } = useGlobalToast();
-    /** Roots in API order — the section stack (AC-01). */
+    /** Roots in API order — the section stack. */
     const orderedRootIds = useMemo(() => roots?.map(r => r.rootId) ?? [], [roots]);
     /**
      * The root every sidebar-level handler acts on: the section last interacted
@@ -235,13 +228,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
      */
     const parentRootId = selectedRootId ?? 'default';
     /**
-     * Sections only render once the roots list agrees with the selected root.
-     * Right after a workspace switch the parent still holds the previous
-     * workspace's roots for a beat, and stacking them would fetch a tree for a
-     * root that does not belong to this workspace.
+     * Sections only render once the roots list agrees with the selected root. Right after a workspace switch the
+     * parent still holds the previous workspace's roots for a beat, and stacking them would fetch a tree for a root
+     * that does not belong to this workspace.
      */
     const hasMultipleRoots = orderedRootIds.length > 1 && orderedRootIds.includes(parentRootId);
-    /** Open/closed state per section, persisted per workspace + root (AC-02). */
+    /** Open/closed state per section, persisted per workspace + root. */
     const sections = useNotesSectionsExpanded(workspaceId, orderedRootIds, selectedRootId);
     const { expandedRootIds } = sections;
     const [focusedRootId, setFocusedRootId] = useState<string | null>(null);
@@ -254,16 +246,15 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     }
     const activeRootId = (lastParentRootId === parentRootId ? focusedRootId : null) ?? parentRootId;
     /**
-     * Mirrors `activeRootId` for handlers that fire in the same tick as the
-     * click that focused a section — the state update has not landed yet, but
-     * the mutation still has to target the section the user just touched.
+     * Mirrors `activeRootId` for handlers that fire in the same tick as the click that focused a section — the state
+     * update has not landed yet, but the mutation still has to target the section the user just touched.
      */
     const activeRootIdRef = useRef(activeRootId);
     activeRootIdRef.current = activeRootId;
     const rootParam = notesRootParam(activeRootId);
     /**
-     * Roots whose trees are held in memory: every expanded section, so a root is
-     * only fetched once its section first opens and is cached after (AC-03).
+     * Roots whose trees are held in memory: every expanded section, so a root is only fetched once its section first
+     * opens and is cached after.
      */
     const activeRootIds = useMemo(
         () => (hasMultipleRoots ? expandedRootIds : [activeRootId]),
@@ -311,13 +302,12 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         [setExpandedForRoot],
     );
     /**
-     * Point the sidebar-level handlers (paste, drop, keyboard, context menu,
-     * range selection) at the section the user just touched. Moving between
-     * sections drops the multi-selection, so only one section can ever hold one
-     * (AC-05) and cut/copy/paste stays inside a single root.
+     * Point the sidebar-level handlers (paste, drop, keyboard, context menu, range selection) at the section the user
+     * just touched. Moving between sections drops the multi-selection, so only one section can ever hold one and
+     * cut/copy/paste stays inside a single root.
      *
-     * Also reports the root upwards: with the root dropdown gone, touching a
-     * section is the only way the parent's persisted root selection moves.
+     * Also reports the root upwards: with the root dropdown gone, touching a section is the only way the parent's
+     * persisted root selection moves.
      */
     const focusRoot = useCallback((rootId: string) => {
         if (activeRootIdRef.current === rootId) return;
@@ -335,11 +325,9 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     const addDropdownRef = useRef<HTMLDivElement>(null);
     const treeAreaRef = useRef<HTMLDivElement>(null);
     /**
-     * Stacked sections share the one `notes-tree-area`, so their scroll belongs
-     * to the whole column — keying it per root would restore a foreign offset
-     * every time the user touched another section. Ready means every expanded
-     * section has settled, otherwise a late tree would shift the restored
-     * offset out from under the user.
+     * Stacked sections share the one `notes-tree-area`, so their scroll belongs to the whole column — keying it per
+     * root would restore a foreign offset every time the user touched another section. Ready means every expanded
+     * section has settled, otherwise a late tree would shift the restored offset out from under the user.
      */
     const scrollReady = useMemo(() => {
         if (!hasMultipleRoots) return !loading && !!tree && tree.length > 0;
@@ -627,7 +615,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         clearSelection();
     }, [clipboard, tree, isSysFolderItem, renameNode, onNoteRenamed, clearClipboard, copyNodeRecursive, onNoteCreated, refresh, clearSelection, closeContextMenu]);
 
-    /** Copy path / link / absolute path for every selected row, newline-joined (AC-05). */
+    /** Copy path / link / absolute path for every selected row, newline-joined. */
     const copySelectionPaths = useCallback((kind: 'path' | 'link' | 'absolute') => {
         const items = collectItemsForPaths(multiSelectedPaths);
         const text = items.map(it => {
@@ -645,9 +633,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
      *
      * - 'inside' → move the dragged item into the target folder
      * - 'before' / 'after' → reorder siblings within the same parent
-     *
-     * For cross-parent moves we call renameNode (PATCH /notes/path).
-     * For same-parent reorder we call reorderNodes (PUT /notes/order).
      */
     const handleNoteDrop = useCallback(async (
         dragged: NoteDragItem,
@@ -709,8 +694,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         const targetParent = getNotesParentPath(target.path);
 
         if (draggedParent === targetParent) {
-            // Same parent → reorder siblings
-            // Find sibling nodes at this level
+            // Same parent → reorder siblings Find sibling nodes at this level
             let siblings: NoteTreeNode[];
             if (draggedParent === '') {
                 siblings = tree;
@@ -911,10 +895,9 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     );
 
     /**
-     * Render state for every expanded section. Each root gets its own search
-     * filter — so a section with zero matches still shows its header and an
-     * empty state instead of vanishing (AC-06) — and its own flat row list, so
-     * a shift-range never spans two roots.
+     * Render state for every expanded section. Each root gets its own search filter — so a section with zero matches
+     * still shows its header and an empty state instead of vanishing — and its own flat row list, so a shift-range
+     * never spans two roots.
      */
     const sectionStates = useMemo(() => {
         const map: Record<string, {
@@ -940,11 +923,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         return map;
     }, [activeRootIds, getTree, getExpanded, searchQuery]);
 
-    /**
-     * Drag payload for the current multi-selection: {path,name,type} for every
-     * selected row, in tree order. Attached to a dragged row so bulk drag-move
-     * carries the whole selection (AC-03).
-     */
+    /** Drag payload for the current multi-selection: {path,name,type} for every selected row, in tree order. */
     const selectionDragItems = useMemo<NoteDragItem[]>(() => {
         if (!tree || multiSelectedPaths.size < 2) return [];
         const items: NoteDragItem[] = [];
@@ -972,12 +951,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         ]);
     }, [onRootsChanged, refresh]);
 
-    /**
-     * Remove one root, driven from that section header's overflow menu. This is
-     * where the old dropdown's multi-select "Remove selected (N)" flow landed:
-     * a stacked layout has no equivalent of shift-picking rows, and each section
-     * already scopes the action to exactly one root.
-     */
+    /** Remove one root, driven from that section header's overflow menu. */
     const handleRemoveRoot = useCallback(async (rootId: string) => {
         if (removingRootId || !removableRootIds.has(rootId)) {
             return;
@@ -1197,7 +1171,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 )}
             </div>
 
-            {/* Tree area */}
             <div
                 ref={treeAreaRef}
                 className="flex-1 overflow-y-auto py-1 outline-none"
@@ -1357,7 +1330,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 classic / mobile via DockedStatusFooter's own gate. */}
             {footer}
 
-            {/* Context menu */}
             {ctxMenu && (
                 <ContextMenu
                     position={{ x: ctxMenu.x, y: ctxMenu.y }}
@@ -1366,7 +1338,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 />
             )}
 
-            {/* Dialogs */}
             <NotesDialogs
                 dialog={dialog}
                 onClose={closeDialog}

@@ -1,12 +1,9 @@
 /**
- * CopyButton — the small "Copy" affordance every Dev Tools card puts next to a
- * readout.
+ * CopyButton — the small "Copy" affordance every Dev Tools card puts next to a readout.
  *
- * `copyToClipboard` can throw *synchronously* when neither the async clipboard
- * API nor `document.execCommand` exists (jsdom, and browsers with the
- * permission denied), so the try/catch has to wrap the call itself rather than
- * only the returned promise. A clipboard-less environment must never break the
- * card — the readout stays selectable either way.
+ * `copyToClipboard` can throw *synchronously* when neither the async clipboard API nor `document.execCommand` exists
+ * (jsdom, and browsers with the permission denied), so the try/catch has to wrap the call itself rather than only the
+ * returned promise. A clipboard-less environment must never break the card — the readout stays selectable either way.
  */
 
 import { useState } from 'react';

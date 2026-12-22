@@ -1,19 +1,8 @@
 /**
- * diffLanguageMount — hover, go-to-definition and friends on the modified side
- * of an unstaged diff (AC-06).
+ * diffLanguageMount — hover, go-to-definition and friends on the modified side of an unstaged diff.
  *
- * The same pieces the explorer's `PreviewPane` mounts on its model, minus the
- * parts that only make sense for an editable tab (navigation history, save):
- *
- *   - the shadow language, so Monaco's bundled TS/JS worker stops answering;
- *   - `registerLanguageProviders`, scoped to this one model;
- *   - the definition preview source, so Peek can load targets in this workspace;
- *   - the Ctrl/Cmd-hover definition cue;
- *   - an `editorNavigation` navigator for jumps that leave this file.
- *
- * Callers must only hand this the model `resolveDiffLanguageTarget` accepted;
- * the adapter enforces that by comparing the model URI before mounting.
- * No Monaco value import: the namespace arrives in the context.
+ * Callers must only hand this the model `resolveDiffLanguageTarget` accepted; the adapter enforces that by comparing
+ * the model URI before mounting.
  */
 
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
@@ -41,8 +30,7 @@ import { toLocationLinks } from '../../language-servers/languageFeatures';
 import { toLspPosition } from '../../language-servers/monacoBridge';
 
 /**
- * Where a definition in another file of this workspace should open; `side`
- * names the diff side the jump started from.
+ * Where a definition in another file of this workspace should open; `side` names the diff side the jump started from.
  */
 export type DiffDefinitionNavigate = (target: LanguageNavigationTarget, side?: DiffEditorSide) => boolean | void;
 

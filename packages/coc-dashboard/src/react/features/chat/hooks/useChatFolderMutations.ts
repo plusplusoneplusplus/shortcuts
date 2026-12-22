@@ -1,14 +1,10 @@
 /**
- * useChatFolderMutations — create / rename / recolor / delete for chat folders,
- * plus the single-level undo that backs a delete (AC-05).
+ * useChatFolderMutations — create / rename / recolor / delete for chat folders, plus the single-level undo that backs
+ * a delete.
  *
- * All of the inline-editing state (which folder is being renamed, whether the
- * create row is open, which delete is awaiting confirmation) lives here rather
- * than in the 4600-line list renderer, and every list transform is a pure
+ * All of the inline-editing state (which folder is being renamed, whether the create row is open, which delete is
+ * awaiting confirmation) lives here rather than in the 4600-line list renderer, and every list transform is a pure
  * function from `chat-folder-mutations`.
- *
- * Mutations are optimistic and reconciled by `refresh()` — there are no
- * dedicated WebSocket events for folder changes, by decision.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
@@ -40,10 +36,7 @@ export interface UseChatFolderMutationsOptions {
     folderIdByProcess: ReadonlyMap<string, string>;
     /** The folder list as rendered, read at drop time by `reorderFolders`. */
     folders: readonly ChatFolder[];
-    /**
-     * Patch the membership map so an optimistic membership change is
-     * visible before the next summaries fetch lands.
-     */
+    /** Patch the membership map so an optimistic membership change is visible before the next summaries fetch lands. */
     onProcessFoldersChanged?: (processIds: string[], folderId: string | null) => void;
     /** Surfaces failures; the list itself never blanks on an error. */
     onError?: (message: string) => void;
@@ -64,8 +57,8 @@ export interface UseChatFolderMutationsResult {
     recolorFolder: (folderId: string, color: ChatFolderColor) => Promise<void>;
 
     /**
-     * Manual folder order, driven by dragging a folder row between folders
-     * (AC-07). A drop that would not change the order issues no request.
+     * Manual folder order, driven by dragging a folder row between folders. A drop that would not change the order
+     * issues no request.
      */
     reorderFolders: (draggedFolderId: string, targetFolderId: string, position: 'above' | 'below') => Promise<void>;
 
@@ -82,9 +75,8 @@ export interface UseChatFolderMutationsResult {
 }
 
 /**
- * The processes API of the CoC server that owns `workspaceId`. Workspace-scoped
- * folder writes must follow the clone — a remote workspace lives on an
- * SSH-forwarded origin, and the page-origin client would 404 on its id.
+ * The processes API of the CoC server that owns `workspaceId`. Workspace-scoped folder writes must follow the clone —
+ * a remote workspace lives on an SSH-forwarded origin, and the page-origin client would 404 on its id.
  */
 /** Folder calls on the server that owns the workspace (a remote clone's, or this page's). */
 function processesApi(workspaceId: string | undefined): any {
@@ -171,11 +163,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
     }, [workspaceId, setFolders, fail]);
 
     // ── Reorder (AC-07) ─────────────────────────────────────────────────────
-    /**
-     * Optimistic, then persisted one PATCH per folder whose `sortIndex` moved —
-     * usually two. `sortIndex` has no dedicated column (it lives in the group's
-     * `extra` blob), so there is no batch endpoint to reach for.
-     */
+    /** Optimistic, then persisted one PATCH per folder whose `sortIndex` moved — usually two. */
     const reorderFolders = useCallback(async (
         draggedFolderId: string,
         targetFolderId: string,
@@ -241,12 +229,7 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
 
     const dismissUndo = useCallback(() => setUndoSnapshot(null), []);
 
-    /**
-     * Restore a deleted folder. The original `group_id` is gone, so this creates
-     * a fresh folder with the same name and color and re-files the remembered
-     * members into it — which is also the correct behaviour when the id has been
-     * re-created elsewhere in the meantime.
-     */
+    /** Restore a deleted folder. */
     const undoDelete = useCallback(async (): Promise<void> => {
         const snapshot = undoSnapshot;
         setUndoSnapshot(null);

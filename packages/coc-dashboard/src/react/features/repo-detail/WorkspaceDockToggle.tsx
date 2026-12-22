@@ -4,14 +4,12 @@ import { cn } from '../../ui';
 import { isMacPlatform } from '../../utils/composerKeyboardShortcuts';
 
 /**
- * Light-weight open/mode plumbing, sizing constants and storage keys for the
- * workspace right panel, kept apart from `UnifiedRightPanel` so consumers that
- * only need the toggle — notably the global TopBar — don't transitively pull in
+ * Light-weight open/mode plumbing, sizing constants and storage keys for the workspace right panel, kept apart from
+ * `UnifiedRightPanel` so consumers that only need the toggle — notably the global TopBar — don't transitively pull in
  * the heavy TerminalView / ExplorerPanel (xterm / Monaco) dependency graph.
  *
- * Open, expansion and selected mode are backed by cross-tree stores. The single
- * control in RepoDetail's chrome header or the remote-first TopBar stays in sync
- * with the panel body, while the mode controls live inside the panel itself.
+ * The single control in RepoDetail's chrome header or the remote-first TopBar stays in sync with the panel body,
+ * while the mode controls live inside the panel itself.
  */
 
 /** localStorage key for whether the dock is open, per workspace. */
@@ -25,9 +23,8 @@ export function workspaceDockWidthStorageKey(workspaceId: string): string {
 }
 
 /**
- * localStorage key for the dock's *target* — which workspace the Terminal and
- * Explorer are pointed at — scoped by the dock's own workspace. Only meaningful
- * when the caller supplies a `targets` list (a repo group offering its member
+ * localStorage key for the dock's *target* — which workspace the Terminal and Explorer are pointed at — scoped by the
+ * dock's own workspace. Only meaningful when the caller supplies a `targets` list (a repo group offering its member
  * repos); a plain repo dock always targets itself and never writes this key.
  */
 export function workspaceDockTargetStorageKey(workspaceId: string): string {
@@ -42,11 +39,9 @@ export function workspaceDockModeStorageKey(workspaceId: string): string {
 }
 
 /**
- * One option in the dock's target picker: a workspace the Terminal and Explorer
- * can be pointed at, with the label to show for it. `disabled` marks an option
- * that exists but cannot be used (a stale repo-group member whose workspace was
- * removed, or whose root path is gone) — it is listed, greyed, and never
- * auto-selected.
+ * One option in the dock's target picker: a workspace the Terminal and Explorer can be pointed at, with the label to
+ * show for it. `disabled` marks an option that exists but cannot be used (a stale repo-group member whose workspace
+ * was removed, or whose root path is gone) — it is listed, greyed, and never auto-selected.
  */
 export interface DockTarget {
     workspaceId: string;
@@ -55,11 +50,10 @@ export interface DockTarget {
     rootPath?: string;
     disabled?: boolean;
     /**
-     * Listed and selectable, but never chosen automatically. Set on a repo
-     * group's own root: it stays offered so a terminal can match the chat's cwd,
-     * but `~/.coc/repos/group-<slug>/` holds only `group.json`, so defaulting
-     * there would make the Explorer look broken on first open (D-07). The dock
-     * falls back to it only when there is no other enabled option.
+     * Listed and selectable, but never chosen automatically. Set on a repo group's own root: it stays offered so a
+     * terminal can match the chat's cwd, but `~/.coc/repos/group-<slug>/` holds only `group.json`, so defaulting
+     * there would make the Explorer look broken on first open (D-07). The dock falls back to it only when there is no
+     * other enabled option.
      */
     deprioritized?: boolean;
 }
@@ -68,21 +62,15 @@ export const DOCK_MIN_WIDTH = 280;
 export const DOCK_INITIAL_WIDTH = 420;
 /** Total width of the two 8px dividers in the three-column workspace row. */
 export const RESIZE_HANDLE_TOTAL = 16;
-/**
- * px reserved for the flexible middle detail pane. The dock's width budget also
- * subtracts the live left-column width and the two resize handles.
- */
+/** px reserved for the flexible middle detail pane. */
 export const DOCK_MIN_CHAT_WIDTH = 360;
 
 /**
- * Cross-tree open/closed store for the dock, keyed by its localStorage key.
- * The dock body (rendered by RepoDetail) and the toggle button (RepoDetail's
- * header in the classic shell, or the global TopBar in the remote-first shell)
- * live in separate component subtrees, so a plain `useState` in each would drift.
- * A tiny module-level pub/sub over localStorage — surfaced via
- * `useSyncExternalStore` — keeps every consumer of the same workspace in sync and
- * still persists across reloads. Explicit controls toggle it, while the unified
- * panel reconciles it idempotently when its selected chat changes.
+ * Cross-tree open/closed store for the dock, keyed by its localStorage key. The dock body (rendered by RepoDetail)
+ * and the toggle button (RepoDetail's header in the classic shell, or the global TopBar in the remote-first shell)
+ * live in separate component subtrees, so a plain `useState` in each would drift. A tiny module-level pub/sub over
+ * localStorage — surfaced via `useSyncExternalStore` — keeps every consumer of the same workspace in sync and still
+ * persists across reloads.
  */
 const dockOpenListeners = new Map<string, Set<() => void>>();
 const dockModeListeners = new Map<string, Set<() => void>>();
@@ -150,13 +138,11 @@ function subscribeDockMode(storageKey: string, listener: () => void): () => void
 }
 
 /**
- * Reveal a workspace's dock from outside React — a chat source link, a canvas
- * event, or a diff action that opens a resource while the panel is collapsed
- * (AC-04/AC-06: "reopen the panel if it was closed").
+ * Reveal a workspace's dock from outside React — a chat source link, a canvas event, or a diff action that opens a
+ * resource while the panel is collapsed (AC-04/AC-06: "reopen the panel if it was closed").
  *
- * Deliberately one-way. Nothing outside an explicit user toggle may *close* the
- * dock, and an already-open dock is left alone rather than rewritten, so a
- * stream of canvas updates does not notify every subscriber per event.
+ * Deliberately one-way. Nothing outside an explicit user toggle may *close* the dock, and an already-open dock is
+ * left alone rather than rewritten, so a stream of canvas updates does not notify every subscriber per event.
  */
 export function openWorkspaceDock(workspaceId: string): void {
     setWorkspaceDockOpen(workspaceId, true);
@@ -177,10 +163,7 @@ export function setWorkspaceDockOpen(workspaceId: string, open: boolean): void {
 const dockRevealListeners = new Map<string, Set<() => void>>();
 
 /**
- * Called whenever something asks `workspaceId`'s dock to show (a chat link, a
- * reveal), even when it is already open. A host that owns the panel's
- * visibility and leading tabs (the Projects view) uses it to switch to the
- * revealed resource.
+ * Called whenever something asks `workspaceId`'s dock to show (a chat link, a reveal), even when it is already open.
  */
 export function subscribeWorkspaceDockReveal(workspaceId: string, listener: () => void): () => void {
     let listeners = dockRevealListeners.get(workspaceId);
@@ -210,11 +193,9 @@ export function useDockOpen(storageKey: string): [boolean, () => void] {
 }
 
 /**
- * Cross-tree "expanded" flag per workspace: the open panel fills the whole
- * workspace row, covering the chat and left column. The header control sets
- * it, and RepoDetail / RepoGroupView hide their main content while it is on.
- * Session-only on purpose (in memory, never localStorage), so a reload always
- * brings the chat back.
+ * Cross-tree "expanded" flag per workspace: the open panel fills the whole workspace row, covering the chat and left
+ * column. The header control sets it, and RepoDetail / RepoGroupView hide their main content while it is on.
+ * Session-only on purpose (in memory, never localStorage), so a reload always brings the chat back.
  */
 const expandedDocks = new Set<string>();
 const dockExpandedListeners = new Map<string, Set<() => void>>();

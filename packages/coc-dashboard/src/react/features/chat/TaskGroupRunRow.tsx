@@ -4,12 +4,8 @@ import { cn } from '../../ui/cn';
 import { formatRelativeTime } from '../../utils/format';
 
 /**
- * TaskGroupRunRow — shared parent-row chrome for hierarchical task groups in
- * the chat list (Ralph sessions, future group types).
- *
- * Feature row components stay as thin wrappers that derive the display
- * config from their group data; all layout, expansion, pin/more affordances,
- * and child rendering live here once.
+ * TaskGroupRunRow — shared parent-row chrome for hierarchical task groups in the chat list (Ralph sessions, future
+ * group types).
  */
 
 export interface TaskGroupRunRowDisplay {
@@ -122,8 +118,8 @@ export function TaskGroupRunRow({
     const [expanded, setExpanded] = useState(false);
     const isExpanded = controlledExpanded ?? expanded;
     const isSelected = selectedRunId === group.runId || !!isRangeSelected;
-    // Partial state only shows when the group is not already fully selected —
-    // the full-selection ring takes precedence (AC-06).
+    // Partial state only shows when the group is not already fully selected — the full-selection ring takes
+    // precedence.
     const showPartial = !!isPartiallySelected && !isSelected;
     const childCount = group.children.length;
     const timestamp = group.latestTimestamp
@@ -150,9 +146,8 @@ export function TaskGroupRunRow({
             className={cn(
                 isExpanded && 'bg-[#f7f7f8] dark:bg-[#1f1f20]/80',
                 isSelected && `ring-1 ${display.selectedRingClassName}`,
-                // Dimmed accent bar for a partially-selected group (some children
-                // selected). Uses the standard light/dark selection accent at
-                // reduced opacity so it reads as a weaker cousin of the full ring.
+                // Dimmed accent bar for a partially-selected group (some children selected). Uses the standard
+                // light/dark selection accent at reduced opacity so it reads as a weaker cousin of the full ring.
                 showPartial && 'border-l-2 border-l-[#5b4bdb]/50 dark:border-l-[#8577f5]/50',
             )}
             data-pinned={isPinned ? 'true' : undefined}

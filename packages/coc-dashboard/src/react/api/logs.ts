@@ -1,7 +1,6 @@
 /**
- * The server log over ServerService.WatchLogs, as a stream of plain entries in
- * the shape the in-process log capture writes (`ts`, `level`, `component`,
- * `sessionId`, `msg`, then the entry's other fields).
+ * The server log over ServerService.WatchLogs, as a stream of plain entries in the shape the in-process log capture
+ * writes (`ts`, `level`, `component`, `sessionId`, `msg`, then the entry's other fields).
  */
 
 import { LogLevel, ServerService, type LogEntry } from '@plusplusoneplusplus/coc-api';

@@ -1,10 +1,4 @@
-/**
- * Filter matching for the Dev Tools panel — pure, no React.
- *
- * A tool matches when the (trimmed, lowercased) query is a substring of its
- * name, its description, or any of its keywords. An empty query matches
- * everything.
- */
+/** Filter matching for the Dev Tools panel — pure, no React. */
 
 export interface FilterableTool {
     id: string;

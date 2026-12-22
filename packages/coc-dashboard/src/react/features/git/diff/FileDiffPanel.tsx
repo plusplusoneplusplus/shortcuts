@@ -1,10 +1,4 @@
-/**
- * FileDiffPanel — unified single-file diff viewer.
- *
- * Replaces the duplicated rendering logic in BranchFileDiff and CommitDetail's
- * per-file view. Driven by a DiffSource strategy that encapsulates all
- * mode-specific behavior (URL building, comment context, AI chat support).
- */
+/** FileDiffPanel — unified single-file diff viewer. */
 
 import { useState, useEffect, useCallback, useContext, useRef, useMemo, type RefObject } from 'react';
 import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
@@ -87,9 +81,8 @@ export interface FileDiffPanelProps {
     isReviewed?: boolean;
     onToggleReviewed?: () => void;
     /**
-     * Extra controls rendered in the right-hand button group of the sticky
-     * header (e.g. the inline PR Files tab's "Pop out" button). Omitting it
-     * leaves the header markup unchanged.
+     * Extra controls rendered in the right-hand button group of the sticky header (e.g. the inline PR Files tab's
+     * "Pop out" button).
      */
     headerActions?: React.ReactNode;
     /** Monaco diff editor factory; wiring tests pass an owned adapter. */
@@ -395,8 +388,7 @@ export function FileDiffPanel({
         live.mounted = true;
         return () => { live.mounted = false; };
     }, []);
-    // At most one in-review jump is being located; a newer jump, a file or
-    // review change, or unmount supersedes it.
+    // At most one in-review jump is being located; a newer jump, a file or review change, or unmount supersedes it.
     const definitionLocateRef = useRef<AbortController | null>(null);
     useEffect(() => () => { definitionLocateRef.current?.abort(); }, [workspaceId, source.cacheKey, filePath]);
     const toast = useContext(ToastContext);

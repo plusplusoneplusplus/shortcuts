@@ -1,11 +1,9 @@
 /**
- * Git on a repo's notes folder over `GitService` with `notes: true`, aimed at
- * the same server (and through the same fetch) as the clone-aware `CocClient`
- * the caller holds.
+ * Git on a repo's notes folder over `GitService` with `notes: true`, aimed at the same server (and through the same
+ * fetch) as the clone-aware `CocClient` the caller holds.
  *
- * `notesGit(client)` keeps the old notes-git method names and answers
- * (`NotesGitStatus`, `NotesGitLogResponse`, ...) so the notes UI keeps its
- * result handling. Connect errors throw as plain `Error`s with the server's message.
+ * `notesGit(client)` keeps the old notes-git method names and answers (`NotesGitStatus`, `NotesGitLogResponse`, ...)
+ * so the notes UI keeps its result handling.
  */
 
 import { ConnectError } from '@connectrpc/connect';

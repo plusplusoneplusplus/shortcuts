@@ -1,11 +1,6 @@
 /**
- * ToolResultPopover — hover popover that shows a preview of a tool call's result.
- * Rendered via React Portal to avoid clipping by parent overflow.
- *
- * For `view` tool calls:
- *   - Markdown files (.md/.markdown/.mdx) render formatted markdown via renderMarkdown
- *   - Other files render a code preview with line-number gutter
- * For all other tools: raw pre/code text (existing behavior).
+ * ToolResultPopover — hover popover that shows a preview of a tool call's result. Rendered via React Portal to avoid
+ * clipping by parent overflow.
  */
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';

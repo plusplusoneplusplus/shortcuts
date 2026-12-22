@@ -1,9 +1,4 @@
-/**
- * ContextMenu — portal-based right-click context menu.
- *
- * Supports viewport clamping (menu stays within the visible area) and
- * visual separators between logical groups of items.
- */
+/** ContextMenu — portal-based right-click context menu. */
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import ReactDOM from 'react-dom';
@@ -22,10 +17,7 @@ export interface ContextMenuItem {
     title?: string;
     separator?: boolean;
     children?: ContextMenuItem[];
-    /**
-     * Render a filter input at the top of this item's submenu. Used when the
-     * child list is long enough that scanning it is slower than typing.
-     */
+    /** Render a filter input at the top of this item's submenu. */
     filterable?: boolean;
     /** Placeholder for the filter input. */
     filterPlaceholder?: string;
@@ -40,9 +32,8 @@ export interface ContextMenuItem {
 /**
  * Apply a submenu filter query to a child list.
  *
- * A blank query is the identity. Otherwise separators drop out (they would
- * bracket nothing) and only label matches plus `keepOnFilter` escape hatches
- * survive.
+ * A blank query is the identity. Otherwise separators drop out (they would bracket nothing) and only label matches
+ * plus `keepOnFilter` escape hatches survive.
  */
 export function filterSubmenuItems(children: ContextMenuItem[], query: string): ContextMenuItem[] {
     const needle = query.trim().toLowerCase();
@@ -60,9 +51,7 @@ export interface ContextMenuProps {
     onClose: () => void;
 }
 
-/**
- * Clamp the menu position so it stays fully inside the viewport.
- */
+/** Clamp the menu position so it stays fully inside the viewport. */
 export function clampMenuPosition(
     pos: { x: number; y: number },
     menuWidth: number,
@@ -89,10 +78,9 @@ export function clampMenuPosition(
 /**
  * Work out where a submenu panel should sit vertically and how tall it may be.
  *
- * The panel is anchored at the top of its parent row. When the content is
- * taller than the room below that anchor, we compare the space below with the
- * space above, keep whichever is larger, and cap the panel to it so the list
- * scrolls instead of spilling off-screen.
+ * The panel is anchored at the top of its parent row. When the content is taller than the room below that anchor, we
+ * compare the space below with the space above, keep whichever is larger, and cap the panel to it so the list scrolls
+ * instead of spilling off-screen.
  */
 export function clampSubmenuVertical(
     anchor: { top: number; bottom: number; height: number },
@@ -335,9 +323,8 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
     useDismiss(true, [menuRef], onClose);
 
     /**
-     * Arrow / Enter navigation. Focus is scoped to whichever panel the event
-     * came from, so ArrowDown inside an open submenu walks that submenu rather
-     * than falling back into the root list.
+     * Arrow / Enter navigation. Focus is scoped to whichever panel the event came from, so ArrowDown inside an open
+     * submenu walks that submenu rather than falling back into the root list.
      */
     const handleMenuKeyDown = useCallback((e: React.KeyboardEvent) => {
         const root = menuRef.current;

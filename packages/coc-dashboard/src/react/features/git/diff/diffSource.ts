@@ -6,18 +6,14 @@ import { prReads } from '../../../api/pullRequests';
 import { gitService } from '../gitService';
 import { compareBaseOf, diffPatchOf, diffSidesOf, readCommitFiles } from '../gitModels';
 
-/**
- * Result of fetching a diff, including truncation metadata.
- * Mirrors the server response shape from truncateDiffIfNeeded().
- */
+/** Result of fetching a diff, including truncation metadata. */
 export interface DiffFetchResult {
     diff: string;
     truncated: boolean;
     totalLines: number;
     /**
-     * True when the caller requested a full-file-context diff but the server
-     * could not produce one after loading/fetching PR commits. The diff field
-     * will contain the normal hunk-only diff as a fallback.
+     * True when the caller requested a full-file-context diff but the server could not produce one after
+     * loading/fetching PR commits. The diff field will contain the normal hunk-only diff as a fallback.
      */
     fullContextUnavailable?: boolean;
 }
@@ -32,10 +28,7 @@ export interface ChatAvailability {
     commitMessage?: string;
 }
 
-/**
- * Context identifiers for PR-level AI chat in the pop-out window.
- * The AI uses these to determine what to read — no diff content in the prompt.
- */
+/** Context identifiers for PR-level AI chat in the pop-out window. */
 export interface PrChatContext {
     workspaceId: string;
     prId: string;
@@ -65,12 +58,7 @@ export interface DiffSource {
     /** Short revision for compact cues, e.g. "abc1234"; absent when there is none. */
     readonly shortRef?: string;
 
-    /**
-     * Load one file's diff. `full` bypasses server truncation (sources with
-     * `supportsTruncation`); `fullContext` asks for whole-file context (sources
-     * with `supportsFullContext`). Callers go through {@link loadSourceFileDiff},
-     * which caches the result.
-     */
+    /** Load one file's diff. */
     fetchFileDiff(filePath: string, options?: DiffFetchOptions): Promise<DiffFetchResult>;
 
     /**
@@ -79,9 +67,8 @@ export interface DiffSource {
      */
     fetchFileContent?(filePath: string): Promise<GitFileDiffContentResponse>;
     /**
-     * Local commits and branch ranges may expose their new side as the real
-     * document (full language server) when the server confirms it equals the
-     * clean working copy. PR sources never set it.
+     * Local commits and branch ranges may expose their new side as the real document (full language server) when the
+     * server confirms it equals the clean working copy. PR sources never set it.
      */
     readonly supportsWorkingCopyLanguage?: boolean;
     /**
@@ -98,18 +85,10 @@ export interface DiffSource {
 
     commentContext(filePath: string): DiffCommentContext;
 
-    /**
-     * Ordered file paths for cross-file navigation.
-     * Populated from props (branch-range) or lazy-fetched (commit).
-     * Empty array when the list is not yet available.
-     */
+    /** Ordered file paths for cross-file navigation. Empty array when the list is not yet available. */
     readonly files: string[];
 
-    /**
-     * When non-null, the source supports an AI chat side-panel.
-     * The returned object contains the props needed to render CommitChatPanel
-     * (minus the onClose callback, which is a UI concern).
-     */
+    /** When non-null, the source supports an AI chat side-panel. */
     readonly chat: ChatAvailability | null;
 
     /**
@@ -118,16 +97,12 @@ export interface DiffSource {
      */
     readonly supportsTruncation: boolean;
 
-    /**
-     * Cache key prefix for this source, used to build module-level cache keys.
-     * E.g. "commit:<hash>" or "branch-range".
-     */
+    /** Cache key prefix for this source, used to build module-level cache keys. */
     readonly cacheKey: string;
 
     /**
-     * Lazy-fetch the ordered file list for this source.
-     * Used by FileDiffPanel when `files` is empty (e.g. commit sources
-     * where the file list isn't known at construction time).
+     * Lazy-fetch the ordered file list for this source. Used by FileDiffPanel when `files` is empty (e.g. commit
+     * sources where the file list isn't known at construction time).
      */
     fetchFileList?(): Promise<string[]>;
 
@@ -265,10 +240,9 @@ export function createBranchRangeDiffSource(
 }
 
 /**
- * Cache of resolved file diffs, keyed by clone + source.cacheKey + file + flags.
- * Makes full-context toggles and revisits instant with zero network; a source's
- * cacheKey carries its revision (commit hash, PR head SHA), so a new revision
- * yields new keys naturally. Bounded, insertion-order LRU.
+ * Cache of resolved file diffs, keyed by clone + source.cacheKey + file + flags. Makes full-context toggles and
+ * revisits instant with zero network; a source's cacheKey carries its revision (commit hash, PR head SHA), so a new
+ * revision yields new keys naturally.
  */
 const DIFF_FETCH_CACHE_MAX = 100;
 const diffFetchCache = new Map<string, DiffFetchResult>();
@@ -305,10 +279,7 @@ export function clearDiffFetchCache(): void {
     diffFetchCache.clear();
 }
 
-/**
- * Load one file's diff from a source, answering from the cache when it can.
- * `workspaceId` is the clone the source routes to (see FileDiffPanel).
- */
+/** Load one file's diff from a source, answering from the cache when it can. */
 export async function loadSourceFileDiff(
     source: Pick<DiffSource, 'cacheKey' | 'fetchFileDiff'>,
     workspaceId: string,
@@ -325,12 +296,7 @@ export async function loadSourceFileDiff(
     return result;
 }
 
-/**
- * Create a DiffSource backed by a pull request's diff endpoint.
- *
- * Reads PullRequestService on the clone's server; the cache key is origin
- * scoped so same-origin clones share cache identity.
- */
+/** Create a DiffSource backed by a pull request's diff endpoint. */
 export function createPrDiffSource(
     workspaceId: string,
     repoId: string,
@@ -345,9 +311,8 @@ export function createPrDiffSource(
     },
 ): DiffSource {
     const prOptions = { workspaceId, repoId };
-    // Resolve the client per call, like the other factories above: the clone
-    // registry fills in asynchronously, so resolving once at construction can
-    // permanently capture the local page-origin client for a remote clone.
+    // Resolve the client per call, like the other factories above: the clone registry fills in asynchronously, so
+    // resolving once at construction can permanently capture the local page-origin client for a remote clone.
     const client = () => getGitReviewClient(workspaceId, options.routingTarget);
 
     return {
@@ -395,10 +360,7 @@ export function createPrDiffSource(
     };
 }
 
-/**
- * Extract file paths from a combined unified diff text.
- * Used by createPrDiffSource to lazily populate the file list.
- */
+/** Extract file paths from a combined unified diff text. */
 export function extractFilePathsFromDiff(diffText: string): string[] {
     const paths: string[] = [];
     for (const line of diffText.split('\n')) {
@@ -414,10 +376,7 @@ export function extractFilePathsFromDiff(diffText: string): string[] {
     return paths;
 }
 
-/**
- * Extract file paths with per-file line stats (additions/deletions)
- * from a combined unified diff text.
- */
+/** Extract file paths with per-file line stats (additions/deletions) from a combined unified diff text. */
 export interface DiffFileStat {
     path: string;
     additions: number;
@@ -448,10 +407,7 @@ export function extractFileStatsFromDiff(diffText: string): DiffFileStat[] {
     return results;
 }
 
-/**
- * Extract the diff text for a single file from a combined unified diff.
- * Returns the raw diff section (from `diff --git` to the next `diff --git` or EOF).
- */
+/** Extract the diff text for a single file from a combined unified diff. */
 export function extractFileDiffFromCombined(combinedDiff: string, filePath: string): string | null {
     const lines = combinedDiff.split('\n');
     let capturing = false;

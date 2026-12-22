@@ -1,8 +1,7 @@
 /**
  * group-pinning — pure helpers for parent-row chat list pins.
  *
- * Group pins identify rendered parent rows by group type + group id and never
- * imply child process pin state.
+ * Group pins identify rendered parent rows by group type + group id and never imply child process pin state.
  */
 
 import type { ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';

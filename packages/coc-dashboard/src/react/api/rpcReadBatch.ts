@@ -1,25 +1,16 @@
 /**
- * Groups RPC reads started together into one `ServerService.BatchReads`
- * request per server.
+ * Groups RPC reads started together into one `ServerService.BatchReads` request per server.
  *
- * A page load starts 70 to 100 unary Get* / List* calls to one server within
- * a few milliseconds, and a browser sends only 6 requests at a time to one
- * server over HTTP/1.1, so most of them used to wait in the browser. Reads
- * that start within {@link BATCH_WINDOW_MS} of each other, for the same
- * server and through the same fetch, now go out as one streaming request;
- * the server runs them together and each caller gets its own Response as
- * soon as its read is answered, exactly as a direct call would have.
+ * A page load starts 70 to 100 unary Get* / List* calls to one server within a few milliseconds, and a browser sends
+ * only 6 requests at a time to one server over HTTP/1.1, so most of them used to wait in the browser.
  *
- * Only servers known to serve BatchReads get batches: a GetServer answer
- * whose `methods` lists it turns batching on for that server (remembered in
- * localStorage, so the next page load batches from its first request), and
- * one that doesn't, or a batch the server refuses, turns it off. The first
- * read to a server the page knows nothing about asks its GetServer once, so
- * servers the page only reads from (remote repos in the sidebar) batch too. Writes,
- * streams and every other request pass straight through.
+ * Only servers known to serve BatchReads get batches: a GetServer answer whose `methods` lists it turns batching on
+ * for that server (remembered in localStorage, so the next page load batches from its first request), and one that
+ * doesn't, or a batch the server refuses, turns it off. The first read to a server the page knows nothing about asks
+ * its GetServer once, so servers the page only reads from (remote repos in the sidebar) batch too.
  *
- * `globalThis.__COC_RPC_BATCH__ = false` turns batching off for the page:
- * end-to-end tests that fake single RPCs with request routes set it.
+ * `globalThis.__COC_RPC_BATCH__ = false` turns batching off for the page: end-to-end tests that fake single RPCs with
+ * request routes set it.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -166,9 +157,8 @@ function encodeRequest(reads: Waiting[]): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Whether `rpcBase` is another origin than the page. A cross-origin batch must
- * send only headers every server's CORS allowlist has: servers before
- * Connect-Accept-Encoding was allowed refuse the preflight, and the batch never leaves.
+ * Whether `rpcBase` is another origin than the page. A cross-origin batch must send only headers every server's CORS
+ * allowlist has: servers before Connect-Accept-Encoding was allowed refuse the preflight, and the batch never leaves.
  */
 function crossOrigin(rpcBase: string): boolean {
     const here = (globalThis as { location?: { href?: string; origin?: string } }).location;
@@ -211,9 +201,8 @@ const wrapped = new WeakMap<object, FetchFn>();
 const GLOBAL_KEY = {};
 
 /**
- * Wraps `base` (default: the global fetch at call time) so reads started
- * together go to the server as one BatchReads request. The same `base`
- * always gets the same wrapper, so callers above it can key on identity.
+ * Wraps `base` (default: the global fetch at call time) so reads started together go to the server as one BatchReads
+ * request. The same `base` always gets the same wrapper, so callers above it can key on identity.
  */
 export function batchRpcReads(base?: FetchFn): FetchFn {
     const key: object = base ?? GLOBAL_KEY;
@@ -223,9 +212,8 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
     const pending = new Map<string, Pending>();
 
     /**
-     * Asks an unknown remote server's GetServer once, to learn whether it takes
-     * batches. The page's own server (a relative base) is left to the page's own
-     * GetServer, so same-origin reads never gain an extra request.
+     * Asks an unknown remote server's GetServer once, to learn whether it takes batches. The page's own server (a
+     * relative base) is left to the page's own GetServer, so same-origin reads never gain an extra request.
      */
     const probe = (rpcBase: string): void => {
         if (!/^https?:\/\//i.test(rpcBase)) {return;}
@@ -266,9 +254,8 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
                 body: encodeRequest(reads),
             });
         } catch {
-            // The batch never got an answer (refused preflight, network): each read
-            // goes alone, so a batch-only failure can't take the page down; a server
-            // that is really down fails them one by one as before.
+            // The batch never got an answer (refused preflight, network): each read goes alone, so a batch-only
+            // failure can't take the page down; a server that is really down fails them one by one as before.
             for (const read of reads) {sendAlone(read);}
             return;
         }

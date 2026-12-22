@@ -1,8 +1,6 @@
 /**
- * The AI's progress checklist, like the Claude app's: a card with its steps
- * (and a header with "N of M done" when the AI titled the list) (done ones struck through, the current one
- * spinning). Long lists show the steps around the current one and fold the
- * rest behind "Show N more".
+ * The AI's progress checklist, like the Claude app's: a card with its steps (and a header with "N of M done" when the
+ * AI titled the list) (done ones struck through, the current one spinning).
  */
 
 import { useState } from 'react';

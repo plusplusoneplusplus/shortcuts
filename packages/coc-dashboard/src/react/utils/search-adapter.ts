@@ -21,10 +21,7 @@ export interface SearchResultTask {
     _searchTurnIndex: number;
 }
 
-/**
- * Deduplicate search results by processId, keeping only the highest-ranked
- * (lowest rank value) result per process.
- */
+/** Deduplicate search results by processId, keeping only the highest-ranked (lowest rank value) result per process. */
 export function deduplicateSearchResults(results: ProcessSearchResult[]): ProcessSearchResult[] {
     const seen = new Map<string, ProcessSearchResult>();
     for (const r of results) {

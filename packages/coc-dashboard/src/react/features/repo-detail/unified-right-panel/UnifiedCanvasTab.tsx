@@ -1,25 +1,20 @@
 /**
  * UnifiedCanvasTab — the body of a `coc://canvas/<id>` page in a web tab.
  *
- * `CanvasPanel` does all the editing work; this component is the wiring that
- * makes a canvas usable outside the chat it belongs to. It resolves three
- * things a tab body cannot get from props alone:
+ * `CanvasPanel` does all the editing work; this component is the wiring that makes a canvas usable outside the chat
+ * it belongs to. It resolves three things a tab body cannot get from props alone:
  *
- *  - the live `canvas-updated` event, keyed by the OWNING clone plus the canvas
- *    id, so a canvas from a repo-group member or a remote workspace reconciles
- *    from its own server's events and never from a similarly named canvas
+ *  - the live `canvas-updated` event, keyed by the OWNING clone plus the canvas id, so a canvas from a repo-group
+ *    member or a remote workspace reconciles from its own server's events and never from a similarly named canvas
  *    elsewhere;
- *  - the ORIGINATING chat's composer actions (`unifiedChatCanvasActions`), so
- *    selection context and comments reach that conversation even while another
- *    chat is selected — and are hidden outright when that chat is not mounted,
+ *  - the ORIGINATING chat's composer actions (`unifiedChatCanvasActions`), so selection context and comments reach
+ *    that conversation even while another chat is selected — and are hidden outright when that chat is not mounted,
  *    rather than silently doing nothing;
- *  - pop-out and Kusto creation, which used to belong to the chat's own canvas
- *    column: the window opens/focuses per canvas, and a created query becomes
- *    its own tab beside this one, linked to the same conversation.
+ *  - pop-out and Kusto creation, which used to belong to the chat's own canvas column: the window opens/focuses per
+ *    canvas, and a created query becomes its own tab beside this one, linked to the same conversation.
  *
- * A tab body is rendered from a switch over the tab kind, where conditional
- * hooks are not an option, so these lookups get their own component — the same
- * shape `UnifiedDiffTab` and `UnifiedNoteTab` already use.
+ * A tab body is rendered from a switch over the tab kind, where conditional hooks are not an option, so these lookups
+ * get their own component — the same shape `UnifiedDiffTab` and `UnifiedNoteTab` already use.
  */
 
 import { useCallback, type ReactNode } from 'react';
@@ -66,9 +61,8 @@ export function UnifiedCanvasTab({
         openCanvasPopOut(workspaceId, canvasId);
     }, [workspaceId, canvasId]);
 
-    // A query created from this canvas is linked to the same conversation, so it
-    // opens as its own tab here (and shows up in the "+" menu's linked list on
-    // its next read). This tab keeps its draft — nothing about it is touched.
+    // A query created from this canvas is linked to the same conversation, so it opens as its own tab here (and shows
+    // up in the "+" menu's linked list on its next read). This tab keeps its draft — nothing about it is touched.
     const handleCanvasCreated = useCallback((createdId: string) => {
         openUnifiedPanelTab(scopeWorkspaceId, canvasOpenInput(
             { id: createdId, title: 'Kusto Query' },

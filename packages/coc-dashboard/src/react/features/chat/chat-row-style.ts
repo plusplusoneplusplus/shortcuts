@@ -1,8 +1,4 @@
-/**
- * Shared look of one chat-list row: the status dot, the mode pill and the row
- * grid. `ChatListPane` and the repo-group aggregated list both render rows with
- * these classes so status, mode and selection styling stay identical.
- */
+/** Shared look of one chat-list row: the status dot, the mode pill and the row grid. */
 // Direct import: these classes are built at module load, so they must not
 // depend on the `ui` barrel (tests commonly mock it without `cn`).
 import { cn } from '../../ui/cn';
@@ -27,9 +23,8 @@ export const CHAT_ROW_SELECTED_CLASSES = cn(
 );
 
 /**
- * Mode badge: tinted border + soft tinted background, font:9.5px/1 mono uppercase.
- * A group child gets a muted variant (lower-contrast border/bg, same text color)
- * so the parent's aggregate-mode pill remains the dominant anchor.
+ * Mode badge: tinted border + soft tinted background, font:9.5px/1 mono uppercase. A group child gets a muted variant
+ * (lower-contrast border/bg, same text color) so the parent's aggregate-mode pill remains the dominant anchor.
  */
 export function getChatRowModeBadgeClasses(modeKey: ChatRowModeKey, isGroupChild = false): string {
     return cn(

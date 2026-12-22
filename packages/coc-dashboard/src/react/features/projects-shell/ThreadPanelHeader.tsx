@@ -1,9 +1,7 @@
 /**
- * ThreadPanelHeader — the one header row of a thread opened inside the
- * Projects panel's Threads tab, as in the Claude app: back to the list, the
- * thread's stage and title, a pin toggle, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
- * the title is never shown twice. Under it, an outputs bar lists the thread's
- * artifacts (its pull requests stay on its row in the list).
+ * ThreadPanelHeader — the one header row of a thread opened inside the Projects panel's Threads tab, as in the Claude
+ * app: back to the list, the thread's stage and title, a pin toggle, the chat's "i" details, a way out to the
+ * full-width chat. The embedded chat hides its own header, so the title is never shown twice.
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
@@ -28,9 +26,8 @@ export interface ThreadPanelHeaderProps {
     /** Where the thread runs: an icon after the title, the machine in its tip. */
     location?: RunLocation;
     /**
-     * Receives the element where the embedded chat puts its own actions (a
-     * sandbox's PR chips, Create PRs and ⋯ menu), so they share this row
-     * instead of drawing a second one.
+     * Receives the element where the embedded chat puts its own actions (a sandbox's PR chips, Create PRs and ⋯
+     * menu), so they share this row instead of drawing a second one.
      */
     actionsRef?: (element: HTMLDivElement | null) => void;
     /** Whether the thread is pinned; the pin toggle shows only with {@link onTogglePin}. */

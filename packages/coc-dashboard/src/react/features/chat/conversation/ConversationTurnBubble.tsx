@@ -134,40 +134,26 @@ interface ConversationTurnBubbleProps {
     /** Called when user archives/unarchives a turn. */
     onArchiveTurn?: (turnIndex: number, archived: boolean) => void;
     /**
-     * Called when user rewinds the conversation to this user turn (destructive
-     * truncate-and-restore). Only offered on `role: 'user'` turns of a
-     * rewind-capable provider; turns with no captured anchor render the action
-     * disabled. The backend is still the enforcement point for idle/eligibility.
+     * Called when user rewinds the conversation to this user turn (destructive truncate-and-restore). Only offered on
+     * `role: 'user'` turns of a rewind-capable provider; turns with no captured anchor render the action disabled.
+     * The backend is still the enforcement point for idle/eligibility.
      */
     onRewindTurn?: (turnIndex: number) => void;
-    /**
-     * Called when the user clicks the "Edit message" pencil in the hover strip
-     * of a user turn. Presented under exactly the same capability rules as
-     * {@link ConversationTurnBubbleProps.onRewindTurn} — saving the edit rewinds
-     * to this turn and resends — so `resolveRewindCapability` stays the single
-     * source of truth for both affordances.
-     */
+    /** Called when the user clicks the "Edit message" pencil in the hover strip of a user turn. */
     onEditTurn?: (turnIndex: number) => void;
     /**
-     * When set, the "Edit message" pencil renders disabled with this string as
-     * its tooltip. Used for the busy/non-idle guard, which must *disable* the
-     * button rather than hide it (unlike the rewind menu item, which is simply
-     * withheld while the conversation is streaming).
+     * When set, the "Edit message" pencil renders disabled with this string as its tooltip. Used for the
+     * busy/non-idle guard, which must *disable* the button rather than hide it (unlike the rewind menu item, which is
+     * simply withheld while the conversation is streaming).
      */
     editTurnDisabledReason?: string;
-    /**
-     * When provided, this node replaces the turn's rendered content — the
-     * in-bubble "Edit message" editor. The bubble stays dumb about editing: the
-     * owner decides which turn (if any) is being edited, which is also what
-     * makes "one editor at a time" impossible to violate from here.
-     */
+    /** When provided, this node replaces the turn's rendered content — the in-bubble "Edit message" editor. */
     inlineEditor?: React.ReactNode;
     /** Process ID — needed for NoteEditCard undo API call. */
     processId?: string;
     /**
-     * Path of the note currently open in the editor. When set (notes panel),
-     * only NoteEditCards whose recorded notePath matches this are rendered.
-     * Undefined elsewhere → no note-scoped filtering.
+     * Path of the note currently open in the editor. When set (notes panel), only NoteEditCards whose recorded
+     * notePath matches this are rendered. Undefined elsewhere → no note-scoped filtering.
      */
     openNotePath?: string;
     /**
@@ -195,11 +181,10 @@ interface ConversationTurnBubbleProps {
      */
     provider?: ChatProvider;
     /**
-     * Provider used *only* to shape the "Rewind to here" action. Kept separate
-     * from {@link ConversationTurnBubbleProps.provider} because that one is a
-     * display/model-picker value that callers may collapse onto the user's
-     * configured default when the conversation's own provider is not one they
-     * recognize. Falls back to `provider` when omitted.
+     * Provider used *only* to shape the "Rewind to here" action. Kept separate from {@link
+     * ConversationTurnBubbleProps.provider} because that one is a display/model-picker value that callers may
+     * collapse onto the user's configured default when the conversation's own provider is not one they recognize.
+     * Falls back to `provider` when omitted.
      */
     rewindProvider?: ChatProvider;
     /** Authoritative active provider-session segment used to gate rewind/edit. */
@@ -829,10 +814,9 @@ function mergeToolCall(target: RenderToolCall, incoming: RenderToolCall): void {
 }
 
 /**
- * Merge consecutive content chunks into a single chunk to avoid rendering
- * multiple bordered boxes for text that is logically one message.
- * Non-content chunks (e.g. hidden tool calls like report_intent) act as
- * potential separators in the array but should not break the visual flow.
+ * Merge consecutive content chunks into a single chunk to avoid rendering multiple bordered boxes for text that is
+ * logically one message. Non-content chunks (e.g. hidden tool calls like report_intent) act as potential separators
+ * in the array but should not break the visual flow.
  */
 export function mergeConsecutiveContentChunks(chunks: RenderChunk[]): RenderChunk[] {
     if (chunks.length === 0) return chunks;
@@ -882,11 +866,10 @@ function toMillis(iso?: string): number | null {
 }
 
 /**
- * Infer parent relationships when events do not include explicit parent IDs.
- * Uses interval-based lookup: a non-task tool is assigned to a task only when
- * exactly one enclosing task interval exists. Ambiguous cases (multiple
- * overlapping tasks, e.g. parallel tasks) are left unassigned.
- * Task-to-task relationships are never inferred — they must come from the SDK.
+ * Infer parent relationships when events do not include explicit parent IDs. Uses interval-based lookup: a non-task
+ * tool is assigned to a task only when exactly one enclosing task interval exists. Ambiguous cases (multiple
+ * overlapping tasks, e.g. parallel tasks) are left unassigned. Task-to-task relationships are never inferred — they
+ * must come from the SDK.
  */
 export function inferParentToolCalls(
     calls: RenderToolCall[],
@@ -1249,9 +1232,8 @@ const BAR_OWNED_MENU_LABELS = new Set(['Open link', 'Copy URL', 'Copy', 'Copy as
 function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTokenUsage; costTimeMs?: number }) {
     const [expanded, setExpanded] = useState(false);
 
-    // Token usage can arrive partially populated (e.g. an SSE token-usage event
-    // that only carries context-window fields, or an SDK result without a full
-    // per-turn breakdown). Coerce each numeric field so a missing value never
+    // Token usage can arrive partially populated (e.g. an SSE token-usage event that only carries context-window
+    // fields, or an SDK result without a full per-turn breakdown). Coerce each numeric field so a missing value never
     // throws on .toLocaleString()/formatTokenCount and crashes the whole dashboard.
     const inputTokens = tokenUsage?.inputTokens ?? 0;
     const outputTokens = tokenUsage?.outputTokens ?? 0;
@@ -1481,11 +1463,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         () => isUser ? extractInjectedBlocks(turn.content || '') : { text: '' },
         [isUser, turn.content],
     );
-    // Prefer the marker the executor recorded: it is the directive actually
-    // sent, so it carries the live plan destination and shows up even on a
-    // re-injection the route could not predict. The block extracted from the
-    // stored content stays as the fallback for older turns, for autopilot
-    // transitions, and for the window before the marker lands.
+    // Prefer the marker the executor recorded: it is the directive actually sent, so it carries the live plan
+    // destination and shows up even on a re-injection the route could not predict.
     const chatModeBlock = useMemo(
         () => isUser
             ? projectChatModeContextForDisplay(turn.chatModeContext) ?? injectedBlocks.chatMode
@@ -1508,9 +1487,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const visibleUserContentText = largePasteParts ? largePasteParts.promptContent : userContentText;
     const userContentHtml = useMemo(() => {
         if (!isUser || !visibleUserContentText.trim()) return '';
-        // Escape-at-generation markdown pipeline shared with assistant bubbles:
-        // `breaks: true` keeps single newlines, linkifyFilePaths skips code
-        // spans/blocks, and raw HTML in the message is escaped, never injected.
+        // Escape-at-generation markdown pipeline shared with assistant bubbles: `breaks: true` keeps single newlines,
+        // linkifyFilePaths skips code spans/blocks, and raw HTML in the message is escaped, never injected.
         return chatMarkdownToHtml(visibleUserContentText, wsId).trim();
     }, [isUser, visibleUserContentText, wsId]);
 
@@ -1518,11 +1496,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const [imageLoadState, setImageLoadState] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
     const [fetchedImages, setFetchedImages] = useState<string[]>([]);
 
-    // Click-to-lightbox for user-message inline images. Assistant content wires
-    // this through MarkdownView; user content is injected via
-    // dangerouslySetInnerHTML and bypasses MarkdownView, so it gets the same
-    // shared handler here. Reuses the exact img.chat-inline-image detection so
-    // both paths open the identical zoomable ImageLightbox.
+    // Click-to-lightbox for user-message inline images. Assistant content wires this through MarkdownView; user
+    // content is injected via dangerouslySetInnerHTML and bypasses MarkdownView, so it gets the same shared handler
+    // here.
     const { lightboxSrc, openFromTarget, closeLightbox } = useInlineImageLightbox();
 
     const hasInlineImages = turn.images && turn.images.length > 0;
@@ -1660,11 +1636,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     onClick: () => onArchiveTurn(turnIndex, !turn.archived),
                 });
             }
-            // Rewind is offered only on user turns. Providers without a native
-            // rewind primitive (codex) hide the item outright; a supported
-            // provider whose turn carries no anchor shows it disabled with an
-            // explanatory tooltip. The backend still gates idle/eligibility and
-            // surfaces an error toast on rejection.
+            // Rewind is offered only on user turns. Providers without a native rewind primitive (codex) hide the item
+            // outright; a supported provider whose turn carries no anchor shows it disabled with an explanatory
+            // tooltip. The backend still gates idle/eligibility and surfaces an error toast on rejection.
             if (onRewindTurn && isUser && rewindCapability !== 'hidden') {
                 const rewindDisabled = rewindCapability !== 'enabled';
                 items.push({
@@ -1681,13 +1655,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         return items;
     }, [linkHref, onAttachContext, turnIndex, turn, logicalTurn, isUser, fetchedImages, showRaw, wsId, onPinTurn, onArchiveTurn, onRewindTurn, rewindCapability]);
 
-    // "Edit message" pencil in the user-turn hover strip. Same gating as the
-    // rewind menu item (saving an edit *is* a rewind + resend), so the capability
-    // resolver is shared rather than duplicated. The busy guard differs: rewind
-    // withholds its menu item, while the pencil stays visible but disabled so the
-    // affordance does not flicker in and out while the agent is streaming.
-    // While this turn is being edited its own content is replaced by the
-    // editor, so the pencil that opened it has nothing left to act on.
+    // "Edit message" pencil in the user-turn hover strip. Same gating as the rewind menu item (saving an edit *is* a
+    // rewind + resend), so the capability resolver is shared rather than duplicated. The busy guard differs: rewind
+    // withholds its menu item, while the pencil stays visible but disabled so the affordance does not flicker in and
+    // out while the agent is streaming. While this turn is being edited its own content is replaced by the editor, so
+    // the pencil that opened it has nothing left to act on.
     const showInlineEditor = isUser && !!inlineEditor;
     const showEditButton = isUser && !showInlineEditor && !!onEditTurn && turnIndex != null && rewindCapability !== 'hidden';
     const editDisabledTooltip = rewindCapability === 'disabled'
@@ -1723,8 +1695,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     }, [isUser, turn.streaming, turn.content]);
     const [viewMode, setViewMode] = useState<'json' | 'rendered'>('json');
 
-    // Parse run-script bodies once per turn so the terminal block + exit-code
-    // suffix in the header stay consistent.
+    // Parse run-script bodies once per turn so the terminal block + exit-code suffix in the header stay consistent.
     const parsedScript = useMemo(
         () => (isScript ? parseScriptOutput(turn.content || '') : null),
         [isScript, turn.content],
@@ -1947,10 +1918,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             !isScript && !toolOnlyReply && 'pb-6')
                 )}
             >
-                {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
-                    ⋯ menu holding the reply's details (provider, model, time,
-                    tokens) and the less common actions. Script output keeps an
-                    inline header because its exit status is part of the result. */}
+                {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a ⋯ menu holding the reply's details
+                    (provider, model, time, tokens) and the less common actions. Script output keeps an inline header
+                    because its exit status is part of the result. */}
                 <div
                     ref={actionBarRef}
                     className={cn(
@@ -2073,9 +2043,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <MoreIcon />
                     </button>
                     </span>
-                    {/* The details and view actions stay mounted (hidden) so the
-                        raw toggle and stats keep their state; the context-menu
-                        actions mount only while open. */}
+                    {/* The details and view actions stay mounted (hidden) so the raw toggle and stats keep their
+                        state; the context-menu actions mount only while open. */}
                     <div
                         role="menu"
                         aria-label="Message actions"
@@ -2530,9 +2499,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     </span>
                 )}
             </div>
-            {/* Zoomable lightbox for inline images in the user-content path
-                (assistant content renders its own via MarkdownView). Portals to
-                document.body and renders null while closed. */}
+            {/* Zoomable lightbox for inline images in the user-content path (assistant content renders its own via
+                MarkdownView). Portals to document.body and renders null while closed. */}
             <ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
         </div>
         </ChatRenderContextProvider>

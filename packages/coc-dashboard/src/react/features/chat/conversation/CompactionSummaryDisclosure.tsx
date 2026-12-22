@@ -11,18 +11,14 @@ export interface CompactionSummaryDisclosureProps {
 }
 
 /**
- * Collapsible "Show summary" disclosure hung under the counts line of a
- * compaction result turn (AC-02).
+ * Collapsible "Show summary" disclosure hung under the counts line of a compaction result turn.
  *
- * The summary lives on the same display-only turn as the "Context compacted —
- * removed N messages, freed ~T tokens" line, so this renders inline in that
- * bubble rather than as a separate turn, panel, or canvas. Collapsed by
- * default; the open/closed state is local and intentionally does not persist
- * across reloads.
+ * The summary lives on the same display-only turn as the "Context compacted — removed N messages, freed ~T tokens"
+ * line, so this renders inline in that bubble rather than as a separate turn, panel, or canvas. Collapsed by default;
+ * the open/closed state is local and intentionally does not persist across reloads.
  *
- * Callers must only render this when a summary exists — a turn without one
- * (the Codex path, and every turn recorded before the field existed) shows no
- * toggle at all (AC-03).
+ * Callers must only render this when a summary exists — a turn without one (the Codex path, and every turn recorded
+ * before the field existed) shows no toggle at all.
  */
 export function CompactionSummaryDisclosure({ summary, wsId }: CompactionSummaryDisclosureProps) {
     const [expanded, setExpanded] = useState(false);

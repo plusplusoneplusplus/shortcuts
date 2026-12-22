@@ -1,18 +1,8 @@
 /**
- * Project settings > Skills and MCP: the project's own skills and MCP servers
- * (kept in the project's folder on its server) and the ones each of its repos
- * brings. The project's own can be added, switched on/off and removed; a
- * repo's can be switched on/off for this project (the repo is not changed).
- * Global ones come from plugins and are not listed here; a project server
- * wins over another definition of the same name.
- *
- * Everything goes through ExtensionService on the server that owns the
- * project, with the project id as the repo: a skill's on/off is its
- * repo_setting; a project server's is the `enabled` flag in the project's
- * `.vscode/mcp.json`, a repo server's the project's MCP policy (its list of
- * servers that are on). Adds go to the project's skills folder and
- * `.vscode/mcp.json` (source "workspace"). The project's sandbox threads get
- * the same set (server side).
+ * Project settings > Skills and MCP: the project's own skills and MCP servers (kept in the project's folder on its
+ * server) and the ones each of its repos brings. The project's own can be added, switched on/off and removed; a
+ * repo's can be switched on/off for this project (the repo is not changed). Global ones come from plugins and are not
+ * listed here; a project server wins over another definition of the same name.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -85,11 +75,7 @@ export function projectMcpServers(extensions: readonly Extension[]): ProjectMcpS
         .sort(byOwner);
 }
 
-/**
- * The project's list of servers that are on after switching one: undefined
- * means no list (every server on). Turning one off with no list starts one
- * from every server the project sees; a list that holds them all is dropped.
- */
+/** The project's list of servers that are on after switching one: undefined means no list (every server on). */
 export function nextEnabledServers(policy: { serversRestricted: boolean; enabledServers: readonly string[] } | undefined, all: readonly string[], name: string, on: boolean): string[] | undefined {
     const current = policy?.serversRestricted ? policy.enabledServers : all;
     const next = on ? [...new Set([...current, name])] : current.filter(n => n !== name);

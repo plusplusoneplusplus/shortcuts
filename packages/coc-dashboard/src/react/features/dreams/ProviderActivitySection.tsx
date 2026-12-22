@@ -1,11 +1,4 @@
-/**
- * ProviderActivitySection — the "Dreams provider activity" queue + history card.
- *
- * Renders active and recent Dream runs attributed to the provider, model, and
- * timeout selected for each run, with an optional Refresh control. Lives in the
- * admin **Dreams** tab (`DreamsView`); the state, fetch, and refresh handler are
- * owned by `AdminPanel` and passed in as props.
- */
+/** ProviderActivitySection — the "Dreams provider activity" queue + history card. */
 import { formatProviderActivityTimeout, type AgentProviderWorkActivity } from '../../shared/providerActivity';
 import { PROVIDER_LABELS, ProviderAvatar } from '../../shared/providerVisuals';
 

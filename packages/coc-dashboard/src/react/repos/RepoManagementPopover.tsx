@@ -1,8 +1,4 @@
-/**
- * RepoManagementPopover — dropdown overlay wrapping the ReposGrid.
- * Opens when the hamburger button is clicked on the repos tab.
- * Closes on outside click or Escape key.
- */
+/** RepoManagementPopover — dropdown overlay wrapping the ReposGrid. */
 
 import { useRef } from 'react';
 import { ReposGrid } from './ReposGrid';

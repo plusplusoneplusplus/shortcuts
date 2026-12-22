@@ -1,7 +1,4 @@
-/**
- * CommentReply — a single reply row inside a CommentCard, with optional
- * edit and delete actions.
- */
+/** CommentReply — a single reply row inside a CommentCard, with optional edit and delete actions. */
 
 import { useRef, useState } from 'react';
 import type { AnyCommentReply } from '../../../comments/shared-comment-types';

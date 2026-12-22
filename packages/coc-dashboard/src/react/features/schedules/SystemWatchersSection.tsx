@@ -1,8 +1,6 @@
 /**
- * SystemWatchersSection — the repo Automations list's read-only footer: every
- * chat's CI auto-fix monitors for this workspace, with
- * Pause/Resume, Delete and a link to the chat each one wakes. Editing stays in
- * the chat's Automation tab.
+ * SystemWatchersSection — the repo Automations list's read-only footer: every chat's CI auto-fix monitors for this
+ * workspace, with Pause/Resume, Delete and a link to the chat each one wakes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';

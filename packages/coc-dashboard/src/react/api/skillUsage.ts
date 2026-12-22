@@ -1,8 +1,6 @@
 /**
- * Skill usage (for ranking skills by recency) is part of a workspace's
- * preferences: `skillUsageMap` (chats) and `commitSkillUsageMap` (Git tab
- * commit skills), skill name -> last used ISO time. Recording one merges a
- * single entry through SettingService; the server deep-merges both maps.
+ * Skill usage (for ranking skills by recency) is part of a workspace's preferences: `skillUsageMap` (chats) and
+ * `commitSkillUsageMap` (Git tab commit skills), skill name -> last used ISO time.
  */
 
 import { patchRepoPreferences, type PreferencesOwner } from './repoPreferences';

@@ -1,16 +1,13 @@
 /**
  * useQuickAskSidenotes — manages Quick Ask side-notes for one process.
  *
- * Holds the merged list of persisted (`ready`) side-notes plus transient
- * optimistic items (`asking`/`error`), and exposes create/retry/delete. The
- * hook is a no-op (stable empty state, no network) when process/workspace are
- * unknown, so it is always safe to call unconditionally.
+ * The hook is a no-op (stable empty state, no network) when process/workspace are unknown, so it is always safe to
+ * call unconditionally.
  *
- * Every call goes to the workspace's OWN server (ChatService side-note RPCs).
- * The server only validates the id SHAPE — it never looks the workspace up — so
- * a local-origin call for a remote clone would write
- * `{dataDir}/repos/<remote-id>/chat-sidenotes/...` on the LOCAL disk (and its
- * create then fails the local chat-exists check anyway).
+ * Every call goes to the workspace's OWN server (ChatService side-note RPCs). The server only validates the id SHAPE
+ * — it never looks the workspace up — so a local-origin call for a remote clone would write
+ * `{dataDir}/repos/<remote-id>/chat-sidenotes/...` on the LOCAL disk (and its create then fails the local chat-exists
+ * check anyway).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -33,15 +30,11 @@ export interface UseQuickAskSidenotesResult {
     /** Remove a side-note (persisted ones are deleted server-side). */
     deleteSidenote: (id: string) => void;
     /**
-     * Ask a follow-up on an answered side-note. The new turn is appended
-     * optimistically and persisted server-side on success, so the thread
-     * survives a reload. A no-op past {@link MAX_QUICK_ASK_TURNS}.
+     * Ask a follow-up on an answered side-note. The new turn is appended optimistically and persisted server-side on
+     * success, so the thread survives a reload.
      */
     followUpSidenote: (id: string, question: string) => void;
-    /**
-     * Re-run one turn of a thread after a failure. Turn 0 re-runs the original
-     * lookup; later turns re-ask that turn's follow-up question in place.
-     */
+    /** Re-run one turn of a thread after a failure. */
     retrySidenoteTurn: (id: string, turnIndex: number) => void;
 }
 
@@ -162,8 +155,8 @@ export function useQuickAskSidenotes(
         const ctx = (selection.contextBefore || selection.contextAfter)
             ? { contextBefore: selection.contextBefore, contextAfter: selection.contextAfter }
             : deriveContext(selection.selectedText, selection.selectedText);
-        // Empty/whitespace-only question stays unset so the server falls back to
-        // its default "Briefly explain" prompt (AC-02).
+        // Empty/whitespace-only question stays unset so the server falls back to its default "Briefly explain"
+        // prompt.
         const trimmedQuestion = question?.trim();
         const draft: ClientSideNote = {
             id: newId(),
@@ -204,11 +197,8 @@ export function useQuickAskSidenotes(
         }
     }, [enabled, processId, workspaceId, api]);
 
-    // Send one follow-up turn and reconcile it into `thread[turnIndex]`. The
-    // server owns the history (it re-reads the persisted thread), so the request
-    // carries only the new question. On success the whole note is replaced by the
-    // server's copy — whose `turns` now include this answer — while any later
-    // in-flight turns of the local thread are preserved.
+    // Send one follow-up turn and reconcile it into `thread[turnIndex]`. The server owns the history (it re-reads the
+    // persisted thread), so the request carries only the new question.
     const postFollowUp = useCallback((id: string, question: string, turnIndex: number) => {
         if (!enabled) {return;}
         api().sendMessage({ chatId: processId!, workspaceId: workspaceId!, text: question, sideNote: { sideNoteId: id } })

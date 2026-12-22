@@ -2,8 +2,6 @@
  * Who answers Ctrl/Cmd+F in the unified right panel.
  *
  * The Explorer navigator owns the shortcut only while it holds the keyboard.
- * Focus in the content column stays with that content: Monaco opens its find
- * widget, diffs open theirs, and terminals may use native find-in-page.
  */
 
 /** Whether this key event is the find shortcut. Mirrors `closeTabShortcut`. */
@@ -25,13 +23,7 @@ export interface FindFilterOwnerContext {
     filterPresent: boolean;
 }
 
-/**
- * `'filter'` — swallow the event and focus the tree filter.
- * `'ignore'` — not ours; leave the event entirely alone.
- *
- * Falling through to native or content-specific find is a valid outcome, so
- * this router has no defensive swallow outcome.
- */
+/** `'filter'` — swallow the event and focus the tree filter. `'ignore'` — not ours; leave the event entirely alone. */
 export function findFilterOwner(context: FindFilterOwnerContext): 'filter' | 'ignore' {
     const { panelOpen, explorerNavigatorVisible, focusInNavigatorColumn, filterPresent } = context;
     return panelOpen && explorerNavigatorVisible && focusInNavigatorColumn && filterPresent

@@ -1,12 +1,10 @@
 /**
- * A PR auto-fix repair turn: the CI-failure or merge-conflict prompt the PR
- * monitor writes into the owner chat. It is not the user's words, so the
- * transcript shows one short system row ("Auto-fix: merge conflict on #1623")
- * that opens to the full prompt.
+ * A PR auto-fix repair turn: the CI-failure or merge-conflict prompt the PR monitor writes into the owner chat. It is
+ * not the user's words, so the transcript shows one short system row ("Auto-fix: merge conflict on #1623") that opens
+ * to the full prompt.
  *
- * Recognised only by the structured `turnSource` the server stores
- * (`source: 'trigger'` with a `prAutoFix` object), never by the prompt text,
- * so a user who types the same words still gets a normal bubble.
+ * Recognised only by the structured `turnSource` the server stores (`source: 'trigger'` with a `prAutoFix` object),
+ * never by the prompt text, so a user who types the same words still gets a normal bubble.
  */
 
 export interface PrAutoFixInfo {
@@ -48,11 +46,7 @@ export function prAutoFixVerb(fix: PrAutoFixInfo): string {
     return 'Auto-fix: failing CI on';
 }
 
-/**
- * The whole row label, e.g. "Auto-fix: merge conflict on #1623". The native
- * search index holds this same text for the turn (coc-native
- * `store/search_index.rs`, `pr_auto_fix_text`); keep the two equal.
- */
+/** The whole row label, e.g. "Auto-fix: merge conflict on #1623". */
 export function prAutoFixLabel(fix: PrAutoFixInfo): string {
     return `${prAutoFixVerb(fix)} #${fix.prNumber}`;
 }

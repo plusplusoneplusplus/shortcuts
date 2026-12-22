@@ -1,6 +1,5 @@
 /**
- * Dated dividers in every chat: a wavy
- * rule with "Today at 9:07 AM" above the first turn and above each user turn
+ * Dated dividers in every chat: a wavy rule with "Today at 9:07 AM" above the first turn and above each user turn
  * that starts a new day or follows a long pause.
  */
 

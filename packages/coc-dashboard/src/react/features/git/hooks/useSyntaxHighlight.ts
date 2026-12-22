@@ -1,9 +1,7 @@
 /**
  * useSyntaxHighlight — language detection and per-line syntax highlighting utilities.
  *
- * Uses highlight.js (selective language imports) to tokenize code content.
  * Returns HTML strings safe for use with dangerouslySetInnerHTML.
- * CSS token colors are provided by the hljs theme stylesheets in html-template.ts.
  */
 import hljs from 'highlight.js/lib/core';
 import langBash from 'highlight.js/lib/languages/bash';
@@ -101,9 +99,8 @@ export function highlightLine(content: string, language: string | null): string 
 }
 
 /**
- * Highlight a block of code (multi-line), returning an array of HTML strings (one per line).
- * Uses full-block highlighting for correct multi-line token handling (e.g. block comments).
- * Falls back to HTML-escaped plain text on error.
+ * Highlight a block of code (multi-line), returning an array of HTML strings (one per line). Falls back to
+ * HTML-escaped plain text on error.
  */
 export function highlightBlock(lines: string[], language: string | null): string[] {
     if (!language || lines.length === 0) return lines.map(l => escapeHtml(l));

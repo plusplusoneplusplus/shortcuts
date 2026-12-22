@@ -1,13 +1,6 @@
 /**
- * Chat reads (one chat with its history, older turns, process lists, the
- * summaries index, full-text search) on ChatService, aimed at the same server
- * (and through the same fetch) as the clone-aware `CocClient` the caller holds.
- *
- * Answers keep the process / turn JSON the dashboard state holds
- * (`ProcessDetailResponse`, `ConversationTurnsPage`, ...), rebuilt from the
- * protos with `processFromChat` / `summaryFromChat` (chatRecords.ts) and
- * coc-api's `turnFromProto`. Connect errors throw as plain `Error`s with the server's
- * message; a missing chat has `status: 404`.
+ * Chat reads (one chat with its history, older turns, process lists, the summaries index, full-text search) on
+ * ChatService, aimed at the same server (and through the same fetch) as the clone-aware `CocClient` the caller holds.
  */
 
 import type { Client } from '@connectrpc/connect';

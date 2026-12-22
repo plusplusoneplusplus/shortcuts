@@ -1,12 +1,10 @@
 /**
  * noteLinkExtension — Tiptap inline Node for `[[note:...]]` wiki-links.
  *
- * Renders note links as clickable chip-styled spans inside the editor.
  * Parsed from `<span class="note-link" data-note-path="..." data-note-heading="...">`.
- * Round-tripped through noteMarkdown.ts (markdownToHtml / htmlToMarkdown).
  *
- * Paste support: `addPasteRules` converts pasted plain-text `[[note:...]]`
- * patterns into noteLink nodes so "Copy Link → paste in rich mode" works.
+ * Paste support: `addPasteRules` converts pasted plain-text `[[note:...]]` patterns into noteLink nodes so "Copy Link
+ * → paste in rich mode" works.
  */
 
 import { Node, mergeAttributes, nodePasteRule } from '@tiptap/core';
@@ -14,9 +12,7 @@ import { Node, mergeAttributes, nodePasteRule } from '@tiptap/core';
 /** Create a regex that matches `[[note:path]]` or `[[note:path#heading]]` in pasted text. */
 export const NOTE_LINK_PASTE_RE = () => /\[\[(?:[^\]|]+\|)?note:([^\]#]+?)(?:#([^\]]*))?\]\]/g;
 
-/**
- * The basename without `.md`, plus ` § heading` when a heading is given.
- */
+/** The basename without `.md`, plus ` § heading` when a heading is given. */
 export function noteLinkLabel(path: string, heading?: string | null): string {
     const basename = path.split('/').pop()?.replace(/\.md$/i, '') ?? path;
     return heading ? `${basename} § ${heading}` : basename;

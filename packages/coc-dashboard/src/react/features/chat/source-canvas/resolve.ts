@@ -1,18 +1,16 @@
 /**
- * Pure path + workspace resolution for the docked source-file canvas (AC-06).
+ * Pure path + workspace resolution for the docked source-file canvas.
  *
- * Given a clicked file reference and the known workspaces, decide which
- * workspace to fetch from and which path to fetch:
+ * Given a clicked file reference and the known workspaces, decide which workspace to fetch from and which path to
+ * fetch:
  *  - relative paths are resolved against the directory of `sourceFilePath`;
- *  - workspace-relative paths are resolved against the selected workspace root,
- *    except repo-group refs, which stay relative for ordered server probing;
- *  - the workspace is chosen by longest-prefix `rootPath` match (mirroring
- *    `FilePreview` and the App-level md-link handler), unless an explicit
- *    `wsId` hint owns the resolved path, and falls back to the first workspace.
+ *  - workspace-relative paths are resolved against the selected workspace root, except repo-group refs, which stay
+ *    relative for ordered server probing;
+ *  - the workspace is chosen by longest-prefix `rootPath` match (mirroring `FilePreview` and the App-level md-link
+ *    handler), unless an explicit `wsId` hint owns the resolved path, and falls back to the first workspace.
  *
- * Returns either a resolvable `{ wsId, path }` target or an error carrying the
- * path we attempted — so the canvas can still open with a clear
- * "couldn't load <path>" message when nothing resolves.
+ * Returns either a resolvable `{ wsId, path }` target or an error carrying the path we attempted — so the canvas can
+ * still open with a clear "couldn't load <path>" message when nothing resolves.
  */
 import {
     deriveHomeDirFromWorkspaces,
@@ -112,13 +110,12 @@ function getRelativePathInsideWorkspace(
 }
 
 /**
- * Map a Linux absolute path (what a WSL-hosted agent writes into chat, e.g.
- * `/home/u/repo/src/foo.ts`) onto the WSL UNC root of a workspace that contains
- * it (`//wsl$/Ubuntu-24.04/home/u/repo/src/foo.ts`), so prefix matching finds
+ * Map a Linux absolute path (what a WSL-hosted agent writes into chat, e.g. `/home/u/repo/src/foo.ts`) onto the WSL
+ * UNC root of a workspace that contains it (`//wsl$/Ubuntu-24.04/home/u/repo/src/foo.ts`), so prefix matching finds
  * the workspace and the preview API gets a path the Windows host can open.
  *
- * Returns `null` unless the rewritten path actually lands inside a WSL
- * workspace root, so plain Linux hosts are untouched.
+ * Returns `null` unless the rewritten path actually lands inside a WSL workspace root, so plain Linux hosts are
+ * untouched.
  */
 function toWslUncPathForWorkspaces(
     linuxPath: string,
@@ -164,9 +161,8 @@ export function resolveSourceCanvasTarget(
     fileRef: SourceCanvasFileRef,
     workspaces: ReadonlyArray<SourceCanvasWorkspace>,
 ): SourceCanvasTarget | SourceCanvasResolveError {
-    // 0. Expand `~`-prefixed CoC note hrefs (e.g. `~/.coc/repos/<wsId>/...`) to
-    // an absolute path through the hinted workspace's home, so they resolve
-    // instead of being treated as workspace-relative.
+    // 0. Expand `~`-prefixed CoC note hrefs (e.g. `~/.coc/repos/<wsId>/...`) to an absolute path through the hinted
+    //    workspace's home, so they resolve instead of being treated as workspace-relative.
     let path = parseFilePathRef(fileRef.fullPath).path;
     if (path.startsWith('~')) {
         path = expandTildePath(path, deriveHomeDirFromWorkspaces(fileRef.wsId, workspaces));
@@ -188,10 +184,9 @@ export function resolveSourceCanvasTarget(
         path = toWslUncPathForWorkspaces(path, workspaces, hintedWorkspace) ?? path;
     }
 
-    // 2. Pick a workspace. An explicit hint remains authoritative when its root
-    // contains the resolved path. When it does not, prefer the longest matching
-    // known root (notably a live member repo beneath a repo-group chat hint).
-    // If nothing matches, preserve the hinted/fallback behavior.
+    // 2. Pick a workspace. An explicit hint remains authoritative when its root contains the resolved path. When it
+    //    does not, prefer the longest matching known root (notably a live member repo beneath a repo-group chat
+    //    hint). If nothing matches, preserve the hinted/fallback behavior.
     const matchedWorkspace = isAbsolutePath(path)
         ? findBestWorkspaceForPath(path, workspaces)
         : undefined;
@@ -216,12 +211,10 @@ export function resolveSourceCanvasTarget(
         return { error: 'No workspace available', attemptedPath: path };
     }
 
-    // 3. Anchor ordinary workspace-relative refs at the chosen workspace root.
-    // Repo-group refs deliberately stay relative: only the server can probe the
-    // live members in stored order and report which workspace owns the result.
-    // So do sandbox refs whose root this dashboard doesn't know: a sandbox's
-    // hidden workspace is never listed, and only its server can probe the
-    // sandbox's repo checkouts.
+    // 3. Anchor ordinary workspace-relative refs at the chosen workspace root. Repo-group refs deliberately stay
+    //    relative: only the server can probe the live members in stored order and report which workspace owns the
+    //    result. So do sandbox refs whose root this dashboard doesn't know: a sandbox's hidden workspace is never
+    //    listed, and only its server can probe the sandbox's repo checkouts.
     if (!isAbsolutePath(path)) {
         if (fileRef.wsId?.startsWith('group-')) {
             return { wsId, path };

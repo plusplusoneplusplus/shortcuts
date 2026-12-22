@@ -1,13 +1,11 @@
 /**
  * Display-name lookup for a repo-group virtual workspace.
  *
- * A LOCAL group is registered in this server's workspace list (`AppContext.workspaces`),
- * but a group that lives on a remote CoC server never appears there — it arrives
- * through the remote workspace aggregation as a `group-*` row on
- * `ReposContext.remoteGroupWorkspaces`. Both the in-body header
- * (`RepoGroupView`) and the TopBar header need the same answer, so the merge
- * lives here instead of being duplicated (and, before this, getting the remote
- * case wrong by falling back to the raw `group-<slug>` id).
+ * A LOCAL group is registered in this server's workspace list (`AppContext.workspaces`), but a group that lives on a
+ * remote CoC server never appears there — it arrives through the remote workspace aggregation as a `group-*` row on
+ * `ReposContext.remoteGroupWorkspaces`. Both the in-body header (`RepoGroupView`) and the TopBar header need the same
+ * answer, so the merge lives here instead of being duplicated (and, before this, getting the remote case wrong by
+ * falling back to the raw `group-<slug>` id).
  */
 
 import { getWorkspaceSelectionId } from './cloneIdentity';
@@ -39,9 +37,8 @@ export function resolveRepoGroupName(
 }
 
 /**
- * Prefix a remote group with its owning machine so identity surfaces can tell
- * servers apart. A local group (no `remote` owner) shows its bare name: the
- * local machine name adds nothing. Ownership comes from `remote`, never from
+ * Prefix a remote group with its owning machine so identity surfaces can tell servers apart. A local group (no
+ * `remote` owner) shows its bare name: the local machine name adds nothing. Ownership comes from `remote`, never from
  * comparing display names.
  */
 export function resolveRepoGroupDisplayName(

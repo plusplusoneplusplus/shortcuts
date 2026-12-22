@@ -1,10 +1,4 @@
-/**
- * ResolveContextDialog — modal dialog shown before AI resolve operations.
- *
- * Lets the user provide additional context and select skills via slash commands
- * before resolving comments with AI. Integrates RichTextInput with
- * useSlashCommands for `/skill` autocomplete.
- */
+/** ResolveContextDialog — modal dialog shown before AI resolve operations. */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Dialog } from '../ui/Dialog';
@@ -164,9 +158,7 @@ export function ResolveContextDialog({
     );
 }
 
-/**
- * Check whether the user has opted to skip the resolve dialog for this session.
- */
+/** Check whether the user has opted to skip the resolve dialog for this session. */
 export function shouldSkipResolveDialog(): boolean {
     try {
         return sessionStorage.getItem(SESSION_KEY) === '1';
@@ -175,9 +167,7 @@ export function shouldSkipResolveDialog(): boolean {
     }
 }
 
-/**
- * Reset the "don't ask again" preference.
- */
+/** Reset the "don't ask again" preference. */
 export function resetSkipResolveDialog(): void {
     try {
         sessionStorage.removeItem(SESSION_KEY);

@@ -1,7 +1,4 @@
-/**
- * Emoji reactions the AI added with the `react` tool. A reaction belongs to
- * the user turn the reply answers; the last successful call wins.
- */
+/** Emoji reactions the AI added with the `react` tool. */
 
 import type { ClientConversationTurn, ClientToolCall } from '../../../types/dashboard';
 import { bareCocToolName } from '../../../utils/conversationScan';

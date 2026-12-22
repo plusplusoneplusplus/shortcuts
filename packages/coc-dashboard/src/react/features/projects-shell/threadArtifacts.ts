@@ -1,10 +1,8 @@
 /**
- * The artifacts a project's sandbox threads saved, as files the Artifacts page
- * and the project's Artifacts strip list beside the project's own. They come
- * from the project's thread listing (one read per project): each host lists
- * the artifacts of its sandboxes' chats from the workspace files, so threads
- * in closed sandboxes and on connected servers show too. A deleted thread
- * leaves the listing, and its artifacts leave with it.
+ * The artifacts a project's sandbox threads saved, as files the Artifacts page and the project's Artifacts strip list
+ * beside the project's own. They come from the project's thread listing (one read per project): each host lists the
+ * artifacts of its sandboxes' chats from the workspace files, so threads in closed sandboxes and on connected servers
+ * show too.
  */
 
 import { create } from '@bufbuild/protobuf';

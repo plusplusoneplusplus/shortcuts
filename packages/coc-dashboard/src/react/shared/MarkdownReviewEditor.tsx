@@ -1,8 +1,4 @@
-/**
- * MarkdownReviewEditor — shared markdown review surface with inline comments.
- *
- * Shown in the markdown review dialog and its popout.
- */
+/** MarkdownReviewEditor — shared markdown review surface with inline comments. */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMarkdownPreview } from '../hooks/ui/useMarkdownPreview';
@@ -248,7 +244,6 @@ export function MarkdownReviewEditor({
     const [activePopoverComment, setActivePopoverComment] = useState<TaskComment | null>(null);
     const [popoverPos, setPopoverPos] = useState({ top: 0, left: 0 });
 
-    // Mobile state
     const { isMobile } = useBreakpoint();
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [mobileActionBarVisible, setMobileActionBarVisible] = useState(false);
@@ -887,7 +882,6 @@ export function MarkdownReviewEditor({
                 />
             )}
 
-            {/* Mobile selection action bar */}
             {mobileActionBarVisible && savedSelection && (
                 <div
                     className="fixed z-[10004] flex items-center gap-1 bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-lg rounded-lg px-2 py-1.5"

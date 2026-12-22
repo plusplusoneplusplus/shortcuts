@@ -1,10 +1,9 @@
 /**
- * Chat Pad sticky note: floats at the top-right of the conversation and shows
- * the chat's key → value rows. Row and note text is plain, selectable text:
- * clicking it does nothing, so the user can select and copy part of it. Editing
- * starts from the row's (or note's) pencil button. The user can copy, edit, add
- * and delete rows and edit the note; saves go through the pad's revision-checked
- * PUT. A stale save reloads the pad and keeps the user's draft open in the editor.
+ * Chat Pad sticky note: floats at the top-right of the conversation and shows the chat's key → value rows. Row and
+ * note text is plain, selectable text: clicking it does nothing, so the user can select and copy part of it. Editing
+ * starts from the row's (or note's) pencil button. The user can copy, edit, add and delete rows and edit the note;
+ * saves go through the pad's revision-checked PUT. A stale save reloads the pad and keeps the user's draft open in
+ * the editor.
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-shared/coc';

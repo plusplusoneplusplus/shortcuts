@@ -1,9 +1,8 @@
 /**
  * Chat placement slots shared by the pop-out review types.
  *
- * The side panel lives inside the review row and the lens floats over it, so
- * the two placements are separate components — but the open/pin/minimize rules
- * that decide which one renders live here, once.
+ * The side panel lives inside the review row and the lens floats over it, so the two placements are separate
+ * components — but the open/pin/minimize rules that decide which one renders live here, once.
  */
 
 import type { ReactNode } from 'react';

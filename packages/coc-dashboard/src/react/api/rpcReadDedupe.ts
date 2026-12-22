@@ -1,19 +1,13 @@
 /**
  * Shares one in-flight request between identical concurrent RPC reads.
  *
- * On page load many components ask the same server the same question at the
- * same moment (six GetSettings for the user scope, three GetExtension per
- * provider, five GetServer, ListChats twice with the same page...). A unary
- * Get* / List* call whose URL and JSON body match one already in flight
- * reuses that response (each caller reads its own clone) instead of sending
- * another request. Every read is shared only while in flight, except the few
- * slow-changing ones in {@link REUSABLE_READS}: their answer also stays
- * shareable for {@link READ_REUSE_MS}, so the staggered repeats of one page
- * load cost nothing. Live data (chats, messages, queue, git state...) is never
- * reused once answered, because a stream event can arrive before the change
- * feed does. A write (RPC or REST), a server change signal
- * ({@link invalidateRpcReads}) and a body that asks for `refresh`/`force` end
- * that reuse.
+ * On page load many components ask the same server the same question at the same moment (six GetSettings for the user
+ * scope, three GetExtension per provider, five GetServer, ListChats twice with the same page...). A unary Get* /
+ * List* call whose URL and JSON body match one already in flight reuses that response (each caller reads its own
+ * clone) instead of sending another request. Every read is shared only while in flight, except the few slow-changing
+ * ones in {@link REUSABLE_READS}: their answer also stays shareable for {@link READ_REUSE_MS}, so the staggered
+ * repeats of one page load cost nothing. Live data (chats, messages, queue, git state...) is never reused once
+ * answered, because a stream event can arrive before the change feed does.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -25,18 +19,16 @@ const READ_METHOD = /\/rpc\/[\w.]+\/(Get|List)[A-Z]\w*$/;
 export const READ_REUSE_MS = 1_000;
 
 /**
- * Reads whose answer may be reused for {@link READ_REUSE_MS} after it arrives,
- * with the only request fields that keep them slow-changing. A body with any
- * other field (git, badges, tasks, access, refresh, dataStats, file paths,
- * update checks, tool discovery, quota...) asks for live or on-demand data and
- * goes to the server. Each read changes only through a write (which ends the
- * sharing) or a server change signal, and one page load asks it many times:
+ * Reads whose answer may be reused for {@link READ_REUSE_MS} after it arrives, with the only request fields that keep
+ * them slow-changing. A body with any other field (git, badges, tasks, access, refresh, dataStats, file paths, update
+ * checks, tool discovery, quota...) asks for live or on-demand data and goes to the server. Each read changes only
+ * through a write (which ends the sharing) or a server change signal, and one page load asks it many times:
  * - ListRepos {ids, all}: the repo list.
  * - GetServer {}: name, version and capabilities (no read mask, so no data stats).
  * - GetSettings {scope, keys}: values change only through UpdateSettings.
  * - GetExtension {id, projectId, chatId, repoId}: one installed skill, MCP server or provider.
- * - ListExtensions {kinds, projectId, chatId, available, repoId}: the installed list.
- * Not listed: GetStatus (working tree, changes with every file save).
+ * - ListExtensions {kinds, projectId, chatId, available, repoId}: the installed list. Not listed: GetStatus (working
+ *   tree, changes with every file save).
  */
 const REUSABLE_READS: Record<string, ReadonlySet<string>> = {
     ListRepos: new Set(['ids', 'all']),
@@ -77,12 +69,10 @@ export function invalidateRpcReads(): void {
 }
 
 /**
- * Unary calls that do not change what a read answers. An explicit list: every
- * other call that is not a Get/List read ends the sharing (ResolveComments and
- * ResolveReviewThread change comments). ReportActiveRepo only marks which repo
- * is open: the git refresh it may start reaches readers through the server's
- * change signals, and letting it end the sharing made the page-load chat and
- * repo lists go out twice (it is sent between their first identical reads).
+ * Unary calls that do not change what a read answers. An explicit list: every other call that is not a Get/List read
+ * ends the sharing (ResolveComments and ResolveReviewThread change comments). ReportActiveRepo only marks which repo
+ * is open: the git refresh it may start reaches readers through the server's change signals, and letting it end the
+ * sharing made the page-load chat and repo lists go out twice (it is sent between their first identical reads).
  */
 const NON_MUTATING = new Set(['Compare', 'Diff', 'ReportActiveRepo', 'SearchChats', 'SearchFiles', 'SearchMessages']);
 
@@ -131,10 +121,8 @@ function cloneFor(shared: Promise<Response>, signal: AbortSignal | null | undefi
 }
 
 /**
- * Wraps `base` (default: the global fetch at call time) so identical
- * concurrent RPC reads share one request. Other calls pass straight through.
- * Reads share by `ownerOf()` (default: `base`), so wrappers over one fetch
- * share with each other.
+ * Wraps `base` (default: the global fetch at call time) so identical concurrent RPC reads share one request. Reads
+ * share by `ownerOf()` (default: `base`), so wrappers over one fetch share with each other.
  */
 export function dedupeRpcReads(base?: FetchFn, ownerOf?: () => object): FetchFn {
     return (input, init) => {

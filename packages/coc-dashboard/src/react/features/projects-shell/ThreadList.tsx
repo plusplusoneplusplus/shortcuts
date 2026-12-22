@@ -1,12 +1,8 @@
 /**
- * ThreadList — the Threads tab's list in the Projects look, like the Claude
- * app's: a search box with view options (group by status, date or nothing;
- * sort by last update or creation), groups of thread rows, a ⋯ menu on each
- * row (open in a new window, rename, mark read or unread, pin, resolve,
- * archive), a state dot and a blue dot on threads with an unread result.
- * Pinned threads list first, under Pinned, newest pin first.
- * When a thread changes state its row slides to its new group, its dot
- * pings and the row flashes (threadRowMotion; none under reduced motion).
+ * ThreadList — the Threads tab's list in the Projects look, like the Claude app's: a search box with view options
+ * (group by status, date or nothing; sort by last update or creation), groups of thread rows, a ⋯ menu on each row
+ * (open in a new window, rename, mark read or unread, pin, resolve, archive), a state dot and a blue dot on threads
+ * with an unread result.
  */
 
 import { ArtifactThumbnail } from './ArtifactThumbnail';
@@ -99,11 +95,10 @@ function safeStorage(): Storage | undefined {
 // ── Grouping ─────────────────────────────────────────────────────────────────
 
 /**
- * Each row PR's state as this dashboard last read it from GitHub / Azure DevOps
- * (the link-chip cache, through a registered workspace for the PR's repo),
- * wins over the sandbox host's stored state, so a PR merged by hand shows as
- * merged, and the thread leaves Ready for review, even when the host has not
- * re-read it yet or runs an older CoC. PRs already merged or closed are not re-read.
+ * Each row PR's state as this dashboard last read it from GitHub / Azure DevOps (the link-chip cache, through a
+ * registered workspace for the PR's repo), wins over the sandbox host's stored state, so a PR merged by hand shows as
+ * merged, and the thread leaves Ready for review, even when the host has not re-read it yet or runs an older CoC. PRs
+ * already merged or closed are not re-read.
  */
 export function withLivePullRequestStates(
     items: ThreadItem[],
@@ -199,11 +194,8 @@ function byPinTime(items: readonly ThreadItem[]): ThreadItem[] {
 }
 
 /**
- * Filter by a search query (title or subtitle), sort newest first by the
- * chosen time, and group by stage, by date, or not at all. Pinned threads
- * leave their group for Pinned, on top (newest pin first); with no grouping
- * they lead the one list. Empty groups are dropped; with no grouping the one
- * group has an empty label.
+ * Filter by a search query (title or subtitle), sort newest first by the chosen time, and group by stage, by date, or
+ * not at all.
  */
 export function groupThreads(items: readonly ThreadItem[], query: string, view: ThreadViewOptions = DEFAULT_THREAD_VIEW, now = Date.now()): ThreadGroup[] {
     const q = query.trim().toLowerCase();
@@ -588,9 +580,8 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
 }
 
 /**
- * An opened thread's outputs bar: one pill per artifact on a single line, or
- * nothing. What does not fit folds into a "+N" button that lists them all. Its
- * pull requests stay on its row in the list; the opened header leaves them out.
+ * An opened thread's outputs bar: one pill per artifact on a single line, or nothing. What does not fit folds into a
+ * "+N" button that lists them all.
  */
 export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];

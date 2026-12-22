@@ -1,8 +1,7 @@
 /**
  * BaseConverterCard — convert an integer between any two bases from 2 to 36.
  *
- * All parsing lives in `logic/baseConverter.ts`; this file only wires the
- * inputs to it and renders the inline error.
+ * All parsing lives in `logic/baseConverter.ts`; this file only wires the inputs to it and renders the inline error.
  */
 
 import { useState } from 'react';
@@ -24,8 +23,7 @@ export function BaseConverterCard() {
 
     const result = convertBase(text, fromBase, toBase);
     const parsed = parseInBase(text, fromBase);
-    // The preset row is a convenience readout, so it only renders once the
-    // input actually parses.
+    // The preset row is a convenience readout, so it only renders once the input actually parses.
     const presets = parsed.ok
         ? COMMON_BASES.map(base => ({ base, text: formatInBase(parsed.value, base) }))
         : [];

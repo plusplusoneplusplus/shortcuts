@@ -1,11 +1,9 @@
 /**
  * Open a clicked `canvas://<id>` or `artifact://<id>` link as a tab in the unified panel.
  *
- * Shared by the markdown file viewer and the Notes editor. The tab is the same
- * one the inline embed's "Open in panel" and the "+" menu file, so the three
- * paths never create duplicate tabs. A canvas tab belongs to a chat, so with
- * no panel or no visible chat the click declines instead of filing an
- * unowned tab.
+ * Shared by the markdown file viewer and the Notes editor. The tab is the same one the inline embed's "Open in panel"
+ * and the "+" menu file, so the three paths never create duplicate tabs. A canvas tab belongs to a chat, so with no
+ * panel or no visible chat the click declines instead of filing an unowned tab.
  */
 
 import type { UnifiedPanelHost } from './unifiedPanelHost';

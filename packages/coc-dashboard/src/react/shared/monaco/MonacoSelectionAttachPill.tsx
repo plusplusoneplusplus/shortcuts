@@ -12,9 +12,8 @@ export interface MonacoSelectionAttachPillProps {
     onComment?: (selection: Selection, model: MonacoEditor.ITextModel, position: { top: number; left: number }) => void;
     buildPayload?: (selection: Selection, model: MonacoEditor.ITextModel) => SessionContextAttachmentDragPayload | null;
     /**
-     * Keep the pill reachable while any part of the selection is in view:
-     * flip above the end line when there is no room below it, and pin to the
-     * bottom edge when the end is scrolled out of view.
+     * Keep the pill reachable while any part of the selection is in view: flip above the end line when there is no
+     * room below it, and pin to the bottom edge when the end is scrolled out of view.
      */
     keepInView?: boolean;
 }

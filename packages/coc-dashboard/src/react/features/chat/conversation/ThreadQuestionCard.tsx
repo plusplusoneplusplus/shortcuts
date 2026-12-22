@@ -1,13 +1,8 @@
 /**
- * ThreadQuestionCard — a project thread's open ask_user questions, shown
- * under its "Needs your answer" result in the project chat, like the Claude
- * app. The card reads the thread's questions from the server that runs it
- * and answers them there, so the thread's own card and this one answer the
- * same question set: whichever is used first wins, and the other closes.
- *
- * It re-reads when the view's listing counts a different number of open
- * questions (answered in the thread, or a new set asked), and shows
- * "Answered" once nothing is open.
+ * ThreadQuestionCard — a project thread's open ask_user questions, shown under its "Needs your answer" result in the
+ * project chat, like the Claude app. The card reads the thread's questions from the server that runs it and answers
+ * them there, so the thread's own card and this one answer the same question set: whichever is used first wins, and
+ * the other closes.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,11 +13,7 @@ import { hydrateAskUserBatch } from '../hooks/hydrateAskUserBatch';
 import type { AskUserBatch, AskUserQuestion } from '../hooks/useChatSSE';
 import { useRelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from './relayThreadContext';
 
-/**
- * The card for one waiting thread; nothing outside a view that lists the thread.
- * `batchId`: the question set the result reported. Once that set is answered the
- * card says so, and a later set shows under the result that reported it.
- */
+/** The card for one waiting thread; nothing outside a view that lists the thread. */
 export function ThreadQuestionCard({ thread, batchId }: { thread: RelayThreadRef; batchId?: string }) {
     const source = useRelayThreadHost()?.questionsFor?.(thread);
     return source ? <ThreadQuestions source={source} batchId={batchId} /> : null;

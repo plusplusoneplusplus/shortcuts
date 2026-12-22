@@ -1,13 +1,7 @@
 /**
  * shellModel — pure helpers for the remote-first shell.
  *
- * Maps the existing per-clone repo data model onto the redesign's remote-first
- * concepts:
- *   • a "remote" is a RepoGroup (clones sharing a normalized origin URL)
- *   • a "clone" is a RepoData (a local checkout / workspace)
- *
- * Everything here is pure and dependency-light so it can be unit-tested without
- * React or the dashboard contexts.
+ * Everything here is pure and dependency-light so it can be unit-tested without React or the dashboard contexts.
  */
 
 import type { RepoData, RepoGroup } from '../../repos/repoGrouping';
@@ -24,12 +18,11 @@ export function partitionShellTabs(tabs: SubTabDef[]): { clone: SubTabDef[] } {
 }
 
 /**
- * Given each clone tab's natural pixel width (in display order) and the
- * available container width, return the set of tab keys that fit. The active tab
- * is always kept visible (swapped in for the last fitting tab if needed).
+ * Given each clone tab's natural pixel width (in display order) and the available container width, return the set of
+ * tab keys that fit. The active tab is always kept visible (swapped in for the last fitting tab if needed).
  *
- * Returns `null` to mean "show everything" — either there is no layout
- * information yet (containerWidth <= 0, e.g. jsdom) or every tab fits.
+ * Returns `null` to mean "show everything" — either there is no layout information yet (containerWidth <= 0, e.g.
+ * jsdom) or every tab fits.
  */
 export function computeVisibleTabKeys(
     measured: { key: string; width: number }[],
@@ -64,8 +57,8 @@ export function computeVisibleTabKeys(
 /**
  * Per-clone status driving the dropdown's status dot.
  *   • Local clones: queue-derived (idle/running/queued/paused), unchanged.
- *   • Remote clones (AC-05): connection-first — `offline` / `connecting` win over
- *     the queue; when the server is online the remote queue status is used.
+ *   • Remote clones: connection-first — `offline` / `connecting` win over the queue; when the server is online the
+ *     remote queue status is used.
  */
 export type CloneStatus = 'idle' | 'running' | 'queued' | 'paused' | 'offline' | 'connecting';
 
@@ -77,9 +70,8 @@ interface RemoteStatusMarker {
 }
 
 /**
- * Read a workspace's remote marker when present. Inlined (not imported from the
- * network-aware aggregation module) to keep shellModel pure and dependency-light;
- * local workspaces return `undefined`.
+ * Read a workspace's remote marker when present. Inlined (not imported from the network-aware aggregation module) to
+ * keep shellModel pure and dependency-light; local workspaces return `undefined`.
  */
 function remoteMarker(workspace: unknown): RemoteStatusMarker | undefined {
     const ws = workspace as { remote?: unknown } | undefined;
@@ -90,10 +82,9 @@ function remoteMarker(workspace: unknown): RemoteStatusMarker | undefined {
 }
 
 /**
- * Blend a remote clone's connection + queue into a single status (AC-05).
- * Connection comes first: a server that is not online shows offline/connecting
- * regardless of its last-known queue; once online, the remote queue status is
- * used (mirroring local semantics).
+ * Blend a remote clone's connection + queue into a single status. Connection comes first: a server that is not online
+ * shows offline/connecting regardless of its last-known queue; once online, the remote queue status is used
+ * (mirroring local semantics).
  */
 export function blendRemoteCloneStatus(marker: RemoteStatusMarker): CloneStatus {
     const connection = marker.connection ?? 'offline';
@@ -110,10 +101,8 @@ export interface CloneActivity {
 }
 
 /**
- * Derive one clone's activity. LOCAL clones read the QueueContext repoQueueMap
- * (hidden tasks excluded). REMOTE clones (carrying an AC-01 marker) blend the
- * marker's connection + remote queue (AC-05); the marker carries no counts, so
- * they report zero. `isHiddenTask` is injected to keep this module pure.
+ * Derive one clone's activity. REMOTE clones (carrying an AC-01 marker) blend the marker's connection + remote queue;
+ * the marker carries no counts, so they report zero.
  */
 export function computeCloneActivity(
     repo: RepoData,
@@ -160,10 +149,9 @@ export function cloneStatusColor(status: CloneStatus | undefined, fallback: stri
 /**
  * Why "Remove from CoC" is unavailable for a clone, or `null` when it can be removed.
  *
- * Removal unregisters the workspace on the server that owns it. A remote clone's
- * owner is another CoC server, so an offline/unreachable one has to block the
- * action up front — the DELETE would otherwise fail after the user confirmed.
- * Local clones are always removable.
+ * Removal unregisters the workspace on the server that owns it. A remote clone's owner is another CoC server, so an
+ * offline/unreachable one has to block the action up front — the DELETE would otherwise fail after the user
+ * confirmed. Local clones are always removable.
  */
 export function describeRemoveBlock(repo: RepoData, status: CloneStatus | undefined): string | null {
     const marker = remoteMarker(repo.workspace);
@@ -176,12 +164,11 @@ export function describeRemoveBlock(repo: RepoData, status: CloneStatus | undefi
 }
 
 /**
- * Warn — do not block — when a clone still has running or queued chats (AC-03).
+ * Warn — do not block — when a clone still has running or queued chats.
  *
- * Best-effort by design: the caller passes the clone's `repoQueueMap` entry, and
- * a missing entry (remote clone, offline server, queue state not loaded yet)
- * simply yields `null`, so the confirm dialog renders without the warning line
- * instead of blocking removal. `isHiddenTask` is injected to keep this pure.
+ * Best-effort by design: the caller passes the clone's `repoQueueMap` entry, and a missing entry (remote clone,
+ * offline server, queue state not loaded yet) simply yields `null`, so the confirm dialog renders without the warning
+ * line instead of blocking removal.
  */
 export function describeActiveWork(
     entry: { running?: any[]; queued?: any[] } | undefined,
@@ -242,10 +229,7 @@ export function summarizeRemote(
 /** Hosting provider a remote resolves to. `remote` is the unknown/other fallback. */
 export type RemoteProviderKind = 'github' | 'ado' | 'remote';
 
-/**
- * Derive the hosting provider from a normalized remote URL (`host/user/repo`).
- * Returns `remote` for unknown or empty hosts.
- */
+/** Derive the hosting provider from a normalized remote URL (`host/user/repo`). */
 export function remoteProviderKind(normalizedUrl: string | null | undefined): RemoteProviderKind {
     if (!normalizedUrl) return 'remote';
     const host = normalizedUrl.split('/')[0]?.toLowerCase() ?? '';

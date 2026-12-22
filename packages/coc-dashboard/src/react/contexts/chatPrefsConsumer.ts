@@ -36,9 +36,8 @@ export interface ChatPrefsAPI {
     pinChat: (taskId: string) => void;
     unpinChat: (taskId: string) => void;
     /**
-     * Pin or unpin regardless of the locally known state, rolling the optimistic
-     * update back and rejecting when the owning server refuses. Used by surfaces
-     * that read persisted pin state from the process itself (the chat header).
+     * Pin or unpin regardless of the locally known state, rolling the optimistic update back and rejecting when the
+     * owning server refuses.
      */
     setChatPinned: (taskId: string, pinned: boolean) => Promise<void>;
     /** Archive or unarchive with the same rollback-and-reject contract as `setChatPinned`. */

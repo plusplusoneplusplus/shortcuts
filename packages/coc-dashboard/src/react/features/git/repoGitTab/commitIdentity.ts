@@ -9,14 +9,9 @@ import type { GitCommitItem } from '../commits/CommitList';
 
 /**
  * Heuristic matching of old commits to new commits after a rewrite.
- * Returns an array of { oldHash, newHash } pairs where identity matched
- * but hash changed.
  *
- * Identity key: `${subject}\0${author}\0${authorEmail}\0${date}`
- *
- * Only 1:1 matches are returned — if multiple old commits share the same
- * identity key (e.g., duplicate "fix typo" commits), none of them match
- * to avoid incorrect rebinding.
+ * Only 1:1 matches are returned — if multiple old commits share the same identity key (e.g., duplicate "fix typo"
+ * commits), none of them match to avoid incorrect rebinding.
  */
 export function matchCommitsByIdentity(
     oldCommits: GitCommitItem[],

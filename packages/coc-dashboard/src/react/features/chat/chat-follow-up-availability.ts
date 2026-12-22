@@ -71,10 +71,7 @@ export function deriveFollowUpAvailability({ effectiveStatus, processDetails, ta
     };
 }
 
-/**
- * The server's queued follow-ups (`process.pendingMessages`) as composer
- * queue entries. A missing or malformed list reads as empty.
- */
+/** The server's queued follow-ups (`process.pendingMessages`) as composer queue entries. */
 export function queuedFollowUpsFromProcess(process: any): QueuedMessage[] {
     const pending = Array.isArray(process?.pendingMessages) ? process.pendingMessages : [];
     return pending.map((m: any) => ({

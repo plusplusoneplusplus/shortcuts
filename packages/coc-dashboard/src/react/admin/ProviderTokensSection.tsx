@@ -1,7 +1,6 @@
 /**
- * ProviderTokensSection — Admin panel card for the Azure DevOps organization
- * and the Tavily key over SettingService ("integrations.*" settings; the
- * key is never read back). GitHub accounts live in AccountsSection.
+ * ProviderTokensSection — Admin panel card for the Azure DevOps organization and the Tavily key over SettingService
+ * ("integrations.*" settings; the key is never read back).
  */
 
 import { useState, useEffect } from 'react';
@@ -102,7 +101,6 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
 
     return (
         <div data-testid="provider-tokens-section-inner">
-            {/* ADO */}
             <div data-testid="ado-subsection">
                 <p className={subHeadClass}>Azure DevOps</p>
                 <p className="text-xs text-[#616161] dark:text-[#999] mb-2">
@@ -142,7 +140,6 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                     </p>
                 )}
             </div>
-            {/* Tavily */}
             <div className="mt-5" data-testid="tavily-subsection">
                 <p className={subHeadClass}>Tavily Web Search</p>
                 {hasTavilyApiKey && (

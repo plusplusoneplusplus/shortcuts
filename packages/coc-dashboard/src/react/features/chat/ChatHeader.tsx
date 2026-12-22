@@ -41,12 +41,10 @@ const ICON_BTN_CLASS =
 /**
  * Chat-header-specific wide breakpoint (CSS px).
  *
- * The header's wide tier renders the full status pill and the inline Resume
- * In CLI controls while the agent tree control, copy, and overflow controls
- * occupy the right. That needs more room than the generic 700px
- * `useContainerWidth` default, so a 700–900px pane (split view, source-canvas
- * layout, browser zoom) uses the medium layout: the status pill goes icon-only
- * and the extra controls fold into the overflow menu.
+ * The header's wide tier renders the full status pill and the inline Resume In CLI controls while the agent tree
+ * control, copy, and overflow controls occupy the right. That needs more room than the generic 700px
+ * `useContainerWidth` default, so a 700–900px pane (split view, source-canvas layout, browser zoom) uses the medium
+ * layout: the status pill goes icon-only and the extra controls fold into the overflow menu.
  */
 const CHAT_HEADER_WIDE_THRESHOLD = 960;
 
@@ -101,10 +99,9 @@ export interface ChatHeaderProps {
     /** Optional control rendered at the start of the right-side action area (e.g. the Thread/Agents view toggle). */
     viewToggle?: ReactNode;
     /**
-     * Extra metadata rows forwarded to the conversation-metadata popover, shown
-     * after its standard rows. Used by read-only surfaces (e.g. native CLI
-     * sessions) to surface fields with no built-in slot — repository, branch,
-     * cwd, host, created/updated, stored summary. Omitted for CoC chats.
+     * Extra metadata rows forwarded to the conversation-metadata popover, shown after its standard rows. Used by
+     * read-only surfaces (e.g. native CLI sessions) to surface fields with no built-in slot — repository, branch,
+     * cwd, host, created/updated, stored summary.
      */
     metadataExtraRows?: MetaRow[];
     /** Persisted pin state of the conversation (drives the Pin / Unpin overflow action). */
@@ -236,7 +233,6 @@ export function buildOverflowItems(
         });
     }
 
-    // Export as PDF
     exportItems.push({
         key: 'export-pdf',
         label: 'Export as PDF',
@@ -371,10 +367,9 @@ export function ChatHeader({
             } else {
                 html = formatConversationAsHtml(turns, (c) => chatMarkdownToHtml(c, wsId));
             }
-            // Rich-HTML flavor: embed self-contained KaTeX styling so rendered
-            // equations survive a paste into a rich-text target (no-op when the
-            // conversation has no math). Plain-text flavor: keep the original
-            // source so math delimiters (TeX) stay intact instead of HTML markup.
+            // Rich-HTML flavor: embed self-contained KaTeX styling so rendered equations survive a paste into a
+            // rich-text target (no-op when the conversation has no math). Plain-text flavor: keep the original source
+            // so math delimiters (TeX) stay intact instead of HTML markup.
             html = embedMathCssForCopy(html);
             await copyHtmlToClipboard(html, formatConversationAsText(turns));
             setCopiedHtml(true);
@@ -445,18 +440,16 @@ export function ChatHeader({
             data-testid="chat-header"
             className={cn(
                 'flex justify-between gap-2',
-                // Narrow panes let the action group wrap onto a full second row
-                // (see the right group's `w-full` below) instead of overlapping
-                // the identity/title. Wider tiers stay on a single centered row.
+                // Narrow panes let the action group wrap onto a full second row (see the right group's `w-full`
+                // below) instead of overlapping the identity/title. Wider tiers stay on a single centered row.
                 isNarrow ? 'flex-wrap items-center' : 'items-center',
                 variant === 'floating'
                     ? 'px-2 py-1'
                     : 'px-4 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
             )}
         >
-            {/* Left side — flexes to the remaining width and clips its own
-                overflow so the title truncates rather than bleeding under the
-                non-shrinking right action group. */}
+            {/* Left side — flexes to the remaining width and clips its own overflow so the title truncates rather than
+                bleeding under the non-shrinking right action group. */}
             <div
                 data-testid="chat-header-identity"
                 className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden"
@@ -472,9 +465,8 @@ export function ChatHeader({
                 )}
                 <span
                     className={cn(
-                        // Truncate on every tier: the title is the only left-group
-                        // child allowed to shrink (`min-w-0`), so it yields space
-                        // first and never forces the desktop header to wrap.
+                        // Truncate on every tier: the title is the only left-group child allowed to shrink
+                        // (`min-w-0`), so it yields space first and never forces the desktop header to wrap.
                         'text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc] min-w-0 truncate',
                         onRenameTitle && 'cursor-text select-none',
                     )}
@@ -517,10 +509,9 @@ export function ChatHeader({
                 <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} planPath={planPath} files={createdFiles} />
             </div>
 
-            {/* Right side — never shrinks. In the narrow tier it wraps onto a
-                full second row and right-aligns its controls, keeping the
-                agent tree control, copy action, and overflow
-                menu reachable instead of overlapping the identity. */}
+            {/* Right side — never shrinks. In the narrow tier it wraps onto a full second row and right-aligns its
+                controls, keeping the agent tree control, copy action, and overflow menu reachable instead of
+                overlapping the identity. */}
             <div
                 data-testid="chat-header-actions"
                 className={cn(
@@ -530,25 +521,18 @@ export function ChatHeader({
             >
                 {/* View toggle (Thread / Agents), when provided by the host. */}
                 {viewToggle}
-                {/*
-                  Vertical divider visually separates the identity/status area
-                  from the action group, matching the redesign mockup's
-                  `.chat-header .divider`. Hidden in floating variant where
-                  the chrome is intentionally minimal.
-                */}
+                {/* Vertical divider visually separates the identity/status area from the action group, matching the
+                    redesign mockup's `.chat-header .divider`. Hidden in floating variant where the chrome is
+                    intentionally minimal. */}
                 {variant !== 'floating' && (
                     <span
                         aria-hidden="true"
                         className="hidden sm:inline-block w-px self-stretch my-1 mx-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] flex-shrink-0"
                     />
                 )}
-                {/*
-                  Action group. `gap-0.5` ties the icon buttons together
-                  visually as a single cluster (matches `.chat-header .actions`
-                  `gap:2px` in the mockup). `flex-wrap` lets the cluster wrap
-                  to a second line on extremely narrow mobile widths instead
-                  of horizontally overflowing.
-                */}
+                {/* Action group. `gap-0.5` ties the icon buttons together visually as a single cluster (matches
+                    `.chat-header .actions` `gap:2px` in the mockup). `flex-wrap` lets the cluster wrap to a second
+                    line on extremely narrow mobile widths instead of horizontally overflowing. */}
                 <div className="inline-flex items-center gap-0.5 flex-wrap justify-end flex-shrink-0">
                 {/* Explorer toggle — persistent across header widths. */}
                 {onToggleExplorer && (

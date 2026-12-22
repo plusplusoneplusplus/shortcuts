@@ -48,14 +48,12 @@ export interface InlineTurnEditorProps {
 /**
  * The in-bubble editor for "Edit message".
  *
- * It is a scaled-down `FollowUpInputArea`: the same `RichTextInput` plus the
- * same `/`, `#repo` and `@file` popups and the same attachment hook, minus the
- * composer toolbar (mode / model / effort), because saving reuses the chat's
+ * It is a scaled-down `FollowUpInputArea`: the same `RichTextInput` plus the same `/`, `#repo` and `@file` popups and
+ * the same attachment hook, minus the composer toolbar (mode / model / effort), because saving reuses the chat's
  * current send settings rather than the original turn's.
  *
- * The component owns only draft state. It never calls the API: "Save & Send"
- * hands the edited text and attachments to `onSubmit`, and the caller decides
- * that this means "rewind to this turn, then send".
+ * The component owns only draft state. It never calls the API: "Save & Send" hands the edited text and attachments to
+ * `onSubmit`, and the caller decides that this means "rewind to this turn, then send".
  */
 export function InlineTurnEditor({
     initialText,
@@ -74,9 +72,8 @@ export function InlineTurnEditor({
     const { attachments, addFromPaste, addFromFileInput, removeAttachment, restoreAttachments, error: attachmentError, clearError } =
         useFileAttachments();
 
-    // Prefill the image chips once, on mount. Only images survive on a turn —
-    // other attachment kinds were never persisted, so there is nothing to
-    // restore for them (the user can attach fresh ones).
+    // Prefill the image chips once, on mount. Only images survive on a turn — other attachment kinds were never
+    // persisted, so there is nothing to restore for them (the user can attach fresh ones).
     const prefilledRef = useRef(false);
     useEffect(() => {
         if (prefilledRef.current) return;

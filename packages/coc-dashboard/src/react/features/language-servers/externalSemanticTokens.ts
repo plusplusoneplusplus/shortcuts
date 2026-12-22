@@ -1,14 +1,10 @@
 /**
  * Semantic colors for an external definition source.
  *
- * Peek and the read-only tab both show text that has no language-server
- * document behind it, so nothing can be asked when Monaco wants tokens. The
- * tokens were fetched once, through the capability, and stored on the
- * external-source record. This provider serves exactly that record to exactly
- * one model and repaints when the record changes; anything else gets null and
- * keeps its basic syntax colors.
- *
- * Runtime-Monaco-free: the namespace is taken structurally.
+ * Peek and the read-only tab both show text that has no language-server document behind it, so nothing can be asked
+ * when Monaco wants tokens. The tokens were fetched once, through the capability, and stored on the external-source
+ * record. This provider serves exactly that record to exactly one model and repaints when the record changes;
+ * anything else gets null and keeps its basic syntax colors.
  */
 
 import { onExternalSourceChange, readExternalSourceRecord } from './externalSourceStore';

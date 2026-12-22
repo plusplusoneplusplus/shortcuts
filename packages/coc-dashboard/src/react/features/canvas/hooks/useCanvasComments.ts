@@ -1,17 +1,14 @@
 /**
- * useCanvasComments — text selection anchoring, comment CRUD, and the
- * "send open comments to the AI" batch.
+ * useCanvasComments — text selection anchoring, comment CRUD, and the "send open comments to the AI" batch.
  *
- * Selection lives here because both selection actions (Ask AI / Comment) are
- * comment-adjacent: the anchor text of a new comment IS the current selection.
- * Delivery uses the caller-supplied `onSendToAi` (the normal follow-up path),
- * so a busy AI receives the batch at the next turn boundary; comments are only
- * marked `sent` once the message is accepted. While any comment is `sent` the
- * list is re-read now and then, so the AI's replies (reply_artifact_comment)
- * show up without a reload.
+ * Selection lives here because both selection actions (Ask AI / Comment) are comment-adjacent: the anchor text of a
+ * new comment IS the current selection. Delivery uses the caller-supplied `onSendToAi` (the normal follow-up path),
+ * so a busy AI receives the batch at the next turn boundary; comments are only marked `sent` once the message is
+ * accepted. While any comment is `sent` the list is re-read now and then, so the AI's replies
+ * (reply_artifact_comment) show up without a reload.
  *
- * `commentAnchor` is the text a comment being written quotes: `''` for a
- * whole-document comment, null when no comment is being written.
+ * `commentAnchor` is the text a comment being written quotes: `''` for a whole-document comment, null when no comment
+ * is being written.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

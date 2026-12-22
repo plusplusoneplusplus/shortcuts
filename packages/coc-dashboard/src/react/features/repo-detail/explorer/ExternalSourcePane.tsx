@@ -1,16 +1,13 @@
 /**
- * ExternalSourcePane — the read-only view of a definition that lives outside
- * every workspace (a libstdc++ header, a dependency source).
+ * ExternalSourcePane — the read-only view of a definition that lives outside every workspace (a libstdc++ header, a
+ * dependency source).
  *
- * There is no file path here and no file API behind it. The host issued a
- * capability with the definition response, the language attachment read the
- * source through it, and the content was handed to this pane. So the pane is a
- * plain read-only editor over text it was given: no save, no dirty state, no
- * language-server document, nothing the repository tree can reveal.
+ * The host issued a capability with the definition response, the language attachment read the source through it, and
+ * the content was handed to this pane. So the pane is a plain read-only editor over text it was given: no save, no
+ * dirty state, no language-server document, nothing the repository tree can reveal.
  *
- * Semantic colors come the same way: whatever tokens Peek received through the
- * capability are on the record, and without them the text keeps basic syntax
- * colors. The pane never asks a server anything.
+ * Semantic colors come the same way: whatever tokens Peek received through the capability are on the record, and
+ * without them the text keeps basic syntax colors. The pane never asks a server anything.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -39,8 +36,7 @@ export interface ExternalSourcePaneProps {
     revealLine?: number;
     /** One-based column within `revealLine`. */
     revealColumn?: number;
-    /** Changes when the same position should be revealed again — see
-     * `MonacoFileEditor`. */
+    /** Changes when the same position should be revealed again — see `MonacoFileEditor`. */
     revealNonce?: number;
     /** Omitted on mobile, where the tab strip owns closing. */
     onClose?: () => void;
@@ -115,9 +111,8 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                         />
                     )
                     : (
-                        // The host says why a read failed — expired capability,
-                        // missing file, too large. Repeating its sentence is the
-                        // only thing here that tells the user what to do next.
+                        // The host says why a read failed — expired capability, missing file, too large. Repeating
+                        // its sentence is the only thing here that tells the user what to do next.
                         <p
                             className="px-3 py-2 m-0 text-xs text-[#848484]"
                             data-testid="external-source-unavailable"

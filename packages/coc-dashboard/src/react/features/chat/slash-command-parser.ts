@@ -1,12 +1,4 @@
-/**
- * Slash-command parser for extracting `/skill-name` tokens from chat input.
- *
- * Pure utility — no React dependency.
- *
- * Supports two token types:
- * - **Skill tokens**: `/skill-name` where the name matches an available skill
- * - **Meta-command tokens**: built-in commands such as `/model` and skill-backed commands
- */
+/** Slash-command parser for extracting `/skill-name` tokens from chat input. */
 
 /** Built-in meta-commands (not skills). */
 export const META_COMMANDS = ['model', 'cron', 'compact', 'delegate', 'artifact', 'canvas', 'browser'] as const;
@@ -18,10 +10,7 @@ export interface SlashCommandFeatureState {
     browserEnabled?: boolean;
 }
 
-/**
- * Return the set of meta-commands available in the current runtime.
- * Filters out commands whose backing feature is disabled.
- */
+/** Return the set of meta-commands available in the current runtime. */
 export function getActiveMetaCommands(features: SlashCommandFeatureState): readonly MetaCommand[] {
     return META_COMMANDS.filter(command =>
         (command !== 'cron' || features.cronEnabled)
@@ -48,10 +37,7 @@ export interface SlashCommandContext {
     startIndex: number;
 }
 
-/**
- * Regex matching `/word` tokens at word boundaries.
- * Must be at start of string or preceded by whitespace.
- */
+/** Regex matching `/word` tokens at word boundaries. Must be at start of string or preceded by whitespace. */
 const SLASH_TOKEN_REGEX = /(?:^|\s)(\/[a-zA-Z][a-zA-Z0-9_-]*)(?=\s|$)/g;
 
 /** Check whether a token name is a built-in meta-command. */
@@ -177,20 +163,14 @@ export interface RepoMentionContext {
     startIndex: number;
 }
 
-/**
- * Characters that may appear in the partial `#repo-name` token being typed.
- * `@` lets the user narrow to a remote server (`#api@work`).
- */
+/** Characters that may appear in the partial `#repo-name` token being typed. */
 const REPO_MENTION_CHAR = /[a-zA-Z0-9_.@-]/;
 
 /**
- * Determine whether the cursor is inside a `#repo-name` token, for the
- * repo-group mention picker. Deliberately mirrors {@link getSlashCommandContext}
- * so both composer triggers behave identically.
+ * Determine whether the cursor is inside a `#repo-name` token, for the repo-group mention picker.
  *
  * Returns context only when:
- * - The `#` is at the start of the input or preceded by whitespace, so
- *   `issue#12` and `abc#` never open the menu
+ * - The `#` is at the start of the input or preceded by whitespace, so `issue#12` and `abc#` never open the menu
  * - Everything between the `#` and the cursor is a legal name character
  * - The cursor is not in the middle of a longer token
  */
@@ -236,14 +216,10 @@ export interface FileMentionContext {
 }
 
 /**
- * Determine whether the caret sits inside a token that should open the file
- * mention picker. Shaped like {@link getRepoMentionContext} so all three
- * composer triggers behave the same way.
+ * Determine whether the caret sits inside a token that should open the file mention picker.
  *
- * The token is the run of non-whitespace characters ending at the caret, and it
- * only opens the picker when it starts with `@`, with that `@` either at the
- * start of the input or preceded by whitespace. Everything else — prose,
- * bare paths like `src/foo.ts`, email addresses — types as ordinary text.
+ * The token is the run of non-whitespace characters ending at the caret, and it only opens the picker when it starts
+ * with `@`, with that `@` either at the start of the input or preceded by whitespace.
  */
 export function getFileMentionContext(text: string, cursorPosition: number): FileMentionContext | null {
     // The caret must sit at the end of the token, not inside a longer one.

@@ -1,12 +1,6 @@
 /**
- * useHistoryStep — gives a transient surface (a file shown over a panel
- * thread) its own browser history entry, so Back dismisses the deepest
- * surface first instead of leaving the route under it.
- *
- * While `active`, one same-URL entry marked {@link HISTORY_STEP_KEY} sits on
- * top of the history. Back pops it and calls `onBack`; closing the surface
- * any other way pops the entry itself. Code that leaves the route under the
- * surface with `history.back()` should use {@link historyStepsToLeave}.
+ * useHistoryStep — gives a transient surface (a file shown over a panel thread) its own browser history entry, so
+ * Back dismisses the deepest surface first instead of leaving the route under it.
  */
 import { useEffect, useRef } from 'react';
 

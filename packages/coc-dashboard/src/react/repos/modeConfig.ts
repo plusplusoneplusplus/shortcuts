@@ -108,14 +108,12 @@ export function getVisibleChatModes({
 /**
  * Per-mode visual identity tokens for chat-input cards.
  *
- * `ring` MUST use the `focus-within:` prefix (not `focus:`) so the colour
- * propagates to the stacked card's `focus-within:ring-2` activator on the
- * parent <div> — the focused element is a contenteditable child, so plain
- * `focus:` wouldn't match the parent and the ring would fall back to
- * Tailwind's default blue, producing a blue/mode-colour border conflict.
+ * `ring` MUST use the `focus-within:` prefix (not `focus:`) so the colour propagates to the stacked card's
+ * `focus-within:ring-2` activator on the parent <div> — the focused element is a contenteditable child, so plain
+ * `focus:` wouldn't match the parent and the ring would fall back to Tailwind's default blue, producing a
+ * blue/mode-colour border conflict.
  *
- * Opacity is held at `/30` so the ring complements rather than competes
- * with the solid mode-coloured border.
+ * Opacity is held at `/30` so the ring complements rather than competes with the solid mode-coloured border.
  */
 export const MODE_BORDER_COLORS: Record<ChatMode, { border: string; ring: string }> =
     Object.fromEntries(WORKFLOW_REGISTRY.map(entry => [
@@ -126,10 +124,7 @@ export const MODE_BORDER_COLORS: Record<ChatMode, { border: string; ring: string
 export const MODE_ICONS: Record<ChatMode, string> =
     Object.fromEntries(WORKFLOW_REGISTRY.map(entry => [entry.mode, entry.icon])) as Record<ChatMode, string>;
 
-/**
- * Per-mode accent text colors for in-conversation labels (e.g. the mode-change divider).
- * Mirrors the border accents from `MODE_BORDER_COLORS` but as text classes.
- */
+/** Per-mode accent text colors for in-conversation labels (e.g. the mode-change divider). */
 export const MODE_TEXT_COLORS: Record<ChatMode, string> =
     Object.fromEntries(WORKFLOW_REGISTRY.map(entry => [entry.mode, entry.text])) as Record<ChatMode, string>;
 

@@ -1,16 +1,8 @@
 /**
- * pasteHtmlToMarkdown — convert a clipboard `text/html` flavor to markdown
- * source for the chat composer paste path.
+ * pasteHtmlToMarkdown — convert a clipboard `text/html` flavor to markdown source for the chat composer paste path.
  *
- * A leaner chat-specific turndown config than the notes editor's
- * (noteMarkdown.ts): no map/PDF embeds, comment spans, resizable images or
- * text-style spans — just the constructs chat messages can express as
- * markdown (bold/italic/strikethrough, headings, lists, links, inline code,
- * fenced code blocks, blockquotes, tables). Inline images are dropped
- * (image paste is handled out-of-band as attachments).
- *
- * The output is markdown TEXT inserted into the contentEditable as plain
- * text; pasted HTML never reaches the DOM unescaped.
+ * The output is markdown TEXT inserted into the contentEditable as plain text; pasted HTML never reaches the DOM
+ * unescaped.
  */
 
 import TurndownService from 'turndown';
@@ -58,8 +50,7 @@ function getTurndown(): TurndownService {
     // Robustness: never let script/style/metadata text leak into the markdown.
     turndown.remove(['script', 'style', 'noscript', 'title', 'meta', 'link']);
 
-    // <br> → plain \n (chat renders with breaks: true; avoids trailing-space
-    // hard-break syntax in the composer).
+    // <br> → plain \n (chat renders with breaks: true; avoids trailing-space hard-break syntax in the composer).
     turndown.addRule('lineBreak', {
         filter: 'br',
         replacement() {
@@ -97,9 +88,8 @@ function getTurndown(): TurndownService {
         },
     });
 
-    // Copying rendered chat resolves local file hrefs against the dashboard
-    // origin (`src/a.rs:3` → `http://127.0.0.1:4000/src/a.rs:3`). Restore the
-    // file href so the pasted link still opens the source file.
+    // Copying rendered chat resolves local file hrefs against the dashboard origin (`src/a.rs:3` →
+    // `http://127.0.0.1:4000/src/a.rs:3`). Restore the file href so the pasted link still opens the source file.
     turndown.addRule('dashboardFileLink', {
         filter(node) {
             return node.nodeName === 'A'
@@ -111,8 +101,7 @@ function getTurndown(): TurndownService {
         },
     });
 
-    // Inline <img> in pasted HTML is dropped — image paste is already handled
-    // out-of-band as attachments.
+    // Inline <img> in pasted HTML is dropped — image paste is already handled out-of-band as attachments.
     turndown.addRule('dropImage', {
         filter: 'img',
         replacement() {
@@ -176,12 +165,8 @@ function getTurndown(): TurndownService {
 }
 
 /**
- * Normalize text for the "is this markup meaningful?" comparison: strip
- * turndown's backslash escapes and collapse all whitespace. When the
- * converted markdown and the plain-text flavor are equal under this
- * normalization, the HTML carried no formatting markdown can express
- * (e.g. a colored-span wrapper from a code editor) and the plain-text
- * paste path should win.
+ * Normalize text for the "is this markup meaningful?" comparison: strip turndown's backslash escapes and collapse all
+ * whitespace.
  */
 function normalizeForComparison(text: string): string {
     return text
@@ -194,9 +179,8 @@ function normalizeForComparison(text: string): string {
 /**
  * Convert a clipboard HTML flavor to markdown.
  *
- * Returns `null` when the plain-text paste path should be used instead:
- * no/blank HTML, conversion failure, or trivial markup whose markdown
- * equals the plain-text flavor.
+ * Returns `null` when the plain-text paste path should be used instead: no/blank HTML, conversion failure, or trivial
+ * markup whose markdown equals the plain-text flavor.
  */
 export function pasteHtmlToMarkdown(html: string, plainText: string): string | null {
     if (!html || !html.trim()) return null;

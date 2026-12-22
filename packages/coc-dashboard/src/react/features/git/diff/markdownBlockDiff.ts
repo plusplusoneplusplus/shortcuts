@@ -1,10 +1,4 @@
-/**
- * Block-level markdown diff for the Rendered mode of the file diff panel.
- *
- * Markdown is split into blocks (paragraphs, headings, list items, fenced
- * code, tables) and the two block lists are diffed. A changed block shows
- * as its base version removed followed by its head version added.
- */
+/** Block-level markdown diff for the Rendered mode of the file diff panel. */
 
 import { diffArrays } from 'diff';
 

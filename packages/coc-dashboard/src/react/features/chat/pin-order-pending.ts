@@ -1,13 +1,8 @@
 /**
- * pin-order-pending — keeps a drag-reordered Pinned section from flashing back
- * to the old order.
+ * pin-order-pending — keeps a drag-reordered Pinned section from flashing back to the old order.
  *
- * A reorder restamps `pinnedAt` optimistically. A history or group-pin fetch
- * that started before the save can land after it with the old stamps, so every
- * fetch result is passed through these helpers: while a pending order exists,
- * still-pinned entries get the pending stamp. Once a fetch already carries the
- * pending stamps (the server caught up), that half of the pending order is
- * settled and can be dropped.
+ * A history or group-pin fetch that started before the save can land after it with the old stamps, so every fetch
+ * result is passed through these helpers: while a pending order exists, still-pinned entries get the pending stamp.
  */
 
 import type { PinOrderEntry, ProcessGroupPin } from '@plusplusoneplusplus/coc-shared/coc';
@@ -34,10 +29,7 @@ export function stampPinOrder(workspaceId: string, entries: readonly PinOrderEnt
     return pending;
 }
 
-/**
- * Re-apply pending chat stamps to still-pinned items. `settled` is true when no
- * item needed a change, i.e. the data already reflects the pending order.
- */
+/** Re-apply pending chat stamps to still-pinned items. */
 export function applyPendingChatStamps<T extends { id: string; pinnedAt?: string }>(
     items: T[],
     stamps: ReadonlyMap<string, string>,

@@ -1,10 +1,6 @@
 /**
- * task-group-grouping — shared helpers for grouping chat history around
- * hierarchical task groups (Ralph sessions and future group types).
- *
- * Pure utility: no React, no side effects. Groups are formed from the tasks
- * themselves; Ralph keeps its bespoke phase/title logic in
- * ralph-session-grouping but shares the helpers below.
+ * task-group-grouping — shared helpers for grouping chat history around hierarchical task groups (Ralph sessions and
+ * future group types).
  */
 
 /** Generic task-group membership tag (`payload.context.taskGroup` on live tasks, `taskGroup` on history items). */

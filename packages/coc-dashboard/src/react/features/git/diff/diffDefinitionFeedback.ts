@@ -1,10 +1,8 @@
 /**
  * "No definition found" feedback for Ctrl/Cmd+Click in a diff side.
  *
- * Monaco mutes its own empty-result message for the mouse gesture, so a click
- * on a word without a definition would otherwise do nothing at all. This
- * watches the same gesture, asks the mount's own resolver, and reports words
- * that resolve to nothing. Keyboard F12 / Alt+F12 keep Monaco's inline message.
+ * Monaco mutes its own empty-result message for the mouse gesture, so a click on a word without a definition would
+ * otherwise do nothing at all.
  */
 import type { editor as monacoEditor } from 'monaco-editor';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';

@@ -1,9 +1,8 @@
 /**
  * PopOutChatShell — standalone shell for a chat popped into a separate window.
  *
- * Rendered when `window.location.hash` starts with `#popout/activity/:taskId`.
- * Bootstraps its own minimal provider stack (AppProvider, QueueProvider,
- * ThemeProvider, ToastProvider) so it is fully independent of the parent window.
+ * Bootstraps its own minimal provider stack (AppProvider, QueueProvider, ThemeProvider, ToastProvider) so it is fully
+ * independent of the parent window.
  *
  * URL format: `/?workspace=<workspaceId>#popout/activity/<taskId>`
  */
@@ -69,10 +68,9 @@ function PopOutContent({
         ? { workspaceId, selectionId: sourceSelectionId, baseUrl: cloneBaseUrl }
         : null, [ownerKey, workspaceId, sourceSelectionId, cloneBaseUrl]);
 
-    // Populate this window's own (otherwise empty) QueueProvider so ChatDetail can
-    // resolve the implement-plan run's live status instead of showing 'Unknown'.
-    // The popout is a separate OS window with its own React realm, so it never
-    // runs App's connect-time bootstrap; fire the same fetch here once on mount.
+    // Populate this window's own (otherwise empty) QueueProvider so ChatDetail can resolve the implement-plan run's
+    // live status instead of showing 'Unknown'. The popout is a separate OS window with its own React realm, so it
+    // never runs App's connect-time bootstrap; fire the same fetch here once on mount.
     const bootstrapQueue = useQueueBootstrap();
     useEffect(() => {
         if (!ownerKey) void bootstrapQueue();

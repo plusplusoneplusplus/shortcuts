@@ -1,12 +1,9 @@
 /**
  * RalphSessionRow — collapsible group row for a Ralph session.
  *
- * Thin wrapper over the shared `TaskGroupRunRow` chrome: it derives the
- * Ralph-specific display (phase status dot, `R` badge, clarifying/iteration
- * sub-label, session-context drag support) and delegates layout, expansion,
- * pin/more affordances, and child rendering to the shared row. Children are
- * rendered by delegating to the caller's `renderTaskCard` with
- * `{ isGroupChild: true }`.
+ * Thin wrapper over the shared `TaskGroupRunRow` chrome: it derives the Ralph-specific display (phase status dot, `R`
+ * badge, clarifying/iteration sub-label, session-context drag support) and delegates layout, expansion, pin/more
+ * affordances, and child rendering to the shared row.
  */
 
 import type React from 'react';
@@ -30,11 +27,7 @@ interface RalphSessionRowProps {
     now: number;
     unseenProcessIds?: Set<string>;
     onSelectTask: (id: string, task?: any) => void;
-    /**
-     * Called when the user clicks the row body (not the chevron). The right
-     * pane uses this to switch to the workflow visualization for this
-     * session. Optional so older callers compile unchanged.
-     */
+    /** Called when the user clicks the row body (not the chevron). Optional so older callers compile unchanged. */
     onSelectSession?: (sessionId: string, event: React.MouseEvent<HTMLDivElement>) => void;
     /** Right-click handler for the group row (context menu). */
     onContextMenu?: (e: React.MouseEvent) => void;
@@ -49,9 +42,8 @@ interface RalphSessionRowProps {
     /** Optional pointer-only context payload used when session-context dragging is enabled. */
     sessionContextPayload?: RalphSessionContextDragPayload | null;
     /**
-     * Writes the chat-folder move flavour onto the SAME drag, so the session row
-     * can be dropped on a folder to file the whole session (AC-04). Called after
-     * the session-context writer so its wider `effectAllowed` wins.
+     * Writes the chat-folder move flavour onto the SAME drag, so the session row can be dropped on a folder to file
+     * the whole session.
      */
     onFolderMoveDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
     onDragEnd?: (e: React.DragEvent<HTMLDivElement>) => void;

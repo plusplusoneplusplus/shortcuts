@@ -1,11 +1,4 @@
-/**
- * RalphWorkflowNode — single-iteration node card for the workflow pane.
- *
- * Pure presentational. Renders a status dot, a header line
- * (`Iter N · SIGNAL · duration`), and a body with parsed Files/Decisions/
- * Remaining lines from the journal section. When clicked, calls the
- * supplied handler with the iteration number.
- */
+/** RalphWorkflowNode — single-iteration node card for the workflow pane. */
 
 import type React from 'react';
 import { cn } from '../../ui/cn';

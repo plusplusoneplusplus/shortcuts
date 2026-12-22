@@ -1,9 +1,4 @@
-/**
- * useCrons — hook to fetch and track cron state for a conversation.
- *
- * Fetches crons associated with the current process, listens for WebSocket
- * cron events to keep state up to date in real time.
- */
+/** useCrons — hook to fetch and track cron state for a conversation. */
 import { useServerChanges } from '../../../hooks/useServerChanges';
 import { changeConcerns } from '../../../api/serverChanges';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -34,14 +29,13 @@ export interface UseCronsResult {
 }
 
 export function useCrons(workspaceId: string | undefined, processId: string | null): UseCronsResult {
-    // AC-02: crons are workspace-scoped, so we fetch the full workspace list and
-    // keep it keyed by workspace only. The per-process view is derived client-side
-    // (below) so switching conversations within the same workspace never re-issues
-    // `crons.list` — the fetch dependency intentionally omits processId.
+    // Crons are workspace-scoped, so we fetch the full workspace list and keep it keyed by workspace only. The
+    // per-process view is derived client-side (below) so switching conversations within the same workspace never
+    // re-issues `crons.list` — the fetch dependency intentionally omits processId.
     const [allCrons, setAllCrons] = useState<CronEntry[]>([]);
     const [loading, setLoading] = useState(false);
     const mountedRef = useRef(true);
-    // AC-07: cron list/pause/resume/cancel target the selected clone's server.
+    // Cron list/pause/resume/cancel target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     const fetchCrons = useCallback(() => {

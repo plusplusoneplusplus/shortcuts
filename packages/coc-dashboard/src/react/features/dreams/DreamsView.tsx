@@ -1,18 +1,14 @@
 // Admin "Dreams" tab — the single home for Dreams configuration and activity.
 //
-// Lives in the dashboard's "Knowledge" nav group (alongside Memory and
-// Skills) and is embedded inside the admin shell. This tab owns:
+// Lives in the dashboard's "Knowledge" nav group (alongside Memory and Skills) and is embedded inside the admin
+// shell. This tab owns:
 //   • the global `dreams.enabled` toggle,
 //   • the running-interval (`dreams.idleCheckIntervalMs`, edited in minutes),
 //   • default provider / model / timeout for idle-triggered Dream runs, and
 //   • the "Dreams provider activity" queue + history.
 //
-// The per-workspace dream-cards review panel (`DreamsPanel`) is a separate,
-// untouched surface under each repo's detail view.
-//
-// Config (form + dirty/save) and the provider-activity feed are owned by
-// `AdminPanel` and passed in as props, so they load with the rest of the admin
-// config and reuse the shared toast + runtime-flag plumbing.
+// Config (form + dirty/save) and the provider-activity feed are owned by `AdminPanel` and passed in as props, so they
+// load with the rest of the admin config and reuse the shared toast + runtime-flag plumbing.
 
 import { SettingsCard } from '../../admin/SettingsCard';
 import { AdminInputSuffix, AdminRow, AdminSeg, AdminToggle } from '../../admin/adminControls';

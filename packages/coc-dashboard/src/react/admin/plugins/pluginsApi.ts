@@ -1,8 +1,7 @@
 /**
- * Plugins over ExtensionService (plugins and marketplaces), aimed at the same
- * server, through the same fetch, as the `CocClient` the caller holds. Answers
- * in the page's own view shapes. `list(context)` reports enablement only for
- * the global scope and the given project/chat, which is all the pages read.
+ * Plugins over ExtensionService (plugins and marketplaces), aimed at the same server, through the same fetch, as the
+ * `CocClient` the caller holds. `list(context)` reports enablement only for the global scope and the given
+ * project/chat, which is all the pages read.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

@@ -1,12 +1,9 @@
-// Adapts the dashboard's real conversation data into the recursive
-// AgentRunNode tree the canvas renders. The orchestrator (this conversation)
-// is the root; each `Task` tool call becomes a sub-agent node, nested under the
-// sub-agent that spawned it via `parentToolCallId` so the tree has real depth
-// (L0 orchestrator → L1 → L2 → …).
+// Adapts the dashboard's real conversation data into the recursive AgentRunNode tree the canvas renders. The
+// orchestrator (this conversation) is the root; each `Task` tool call becomes a sub-agent node, nested under the
+// sub-agent that spawned it via `parentToolCallId` so the tree has real depth (L0 orchestrator → L1 → L2 → …).
 //
-// Every tool call — across all nesting levels — is captured flat in the main
-// conversation and linked by `parentToolCallId`, so the whole hierarchy is the
-// already-loaded, faithful source for the tree: no extra fetch.
+// Every tool call — across all nesting levels — is captured flat in the main conversation and linked by
+// `parentToolCallId`, so the whole hierarchy is the already-loaded, faithful source for the tree: no extra fetch.
 
 import type { ClientConversationTurn, ClientToolCall } from '../../../types/dashboard';
 import { normalizeToolName } from '../conversation/tool-calls/toolNormalization';
@@ -82,8 +79,7 @@ function nodeFromTaskCall(
     const prompt = asString(args.prompt);
     const model = asString(args.model);
     const mode = asString(args.mode);
-    // Prefer the explicit agent name; fall back to the description, then a
-    // truncated prompt.
+    // Prefer the explicit agent name; fall back to the description, then a truncated prompt.
     const name = agentName
         || description
         || (prompt ? (prompt.length > 48 ? `${prompt.slice(0, 45).trimEnd()}…` : prompt) : '')
@@ -110,9 +106,8 @@ function nodeFromTaskCall(
 }
 
 /**
- * True when nesting `childId` under `parentId` would form a cycle — i.e.
- * `childId` is already an ancestor of `parentId` (A↔B), or the ancestor chain
- * itself loops. Such pairs fall back to root level instead of nesting, so a
+ * True when nesting `childId` under `parentId` would form a cycle — i.e. `childId` is already an ancestor of
+ * `parentId` (A↔B), or the ancestor chain itself loops. Such pairs fall back to root level instead of nesting, so a
  * malformed `parentToolCallId` chain can never produce infinite recursion.
  */
 function wouldCreateCycle(
@@ -133,11 +128,8 @@ function wouldCreateCycle(
 }
 
 /**
- * Build the agent-run tree from a conversation's turns. The root is the
- * orchestrator; every `Task` tool call becomes a sub-agent node nested under the
- * sub-agent that spawned it (via `parentToolCallId`), giving the tree real depth.
- * A Task whose parent isn't another captured Task (or is missing/cyclic) attaches
- * directly to the orchestrator. Children at every level are ordered by start time.
+ * Build the agent-run tree from a conversation's turns. A Task whose parent isn't another captured Task (or is
+ * missing/cyclic) attaches directly to the orchestrator.
  */
 export function buildAgentRunTreeFromTurns(
     turns: ClientConversationTurn[] | undefined,
@@ -209,9 +201,8 @@ export function countRuns(node: AgentRunNode): number {
 }
 
 /**
- * Find the `data-turn-index` of the turn that issued a given run (its `Task`
- * tool-call id), so a canvas node click can scroll the thread to that turn.
- * Mirrors ConversationArea's `turn.turnIndex ?? arrayIndex`.
+ * Find the `data-turn-index` of the turn that issued a given run (its `Task` tool-call id), so a canvas node click
+ * can scroll the thread to that turn.
  */
 export function findTurnIndexForRun(
     turns: ClientConversationTurn[] | undefined,
@@ -232,14 +223,8 @@ export function findTurnIndexForRun(
 }
 
 /**
- * The human-visible 1-based turn ordinal that spawned a run: the count of `user`
- * turns at or before the assistant turn carrying the run's `Task` tool-call.
- * Returns null when the run isn't found (or no turns).
- *
- * Unlike `findTurnIndexForRun` — which yields the raw `turnIndex` counting every
- * turn (user + assistant) — this reads as the turn ordinal a human sees in the
- * thread. Turns that spawned no agents therefore leave gaps in the sequence
- * (e.g. … `turn 1`, `turn 4` …), which is exactly what the canvas labels show.
+ * The human-visible 1-based turn ordinal that spawned a run: the count of `user` turns at or before the assistant
+ * turn carrying the run's `Task` tool-call. Returns null when the run isn't found (or no turns).
  */
 export function turnOrdinalForRun(
     turns: ClientConversationTurn[] | undefined,

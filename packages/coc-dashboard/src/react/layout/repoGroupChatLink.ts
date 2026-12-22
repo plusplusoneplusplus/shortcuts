@@ -1,7 +1,6 @@
 /**
- * Project (repo group) member-chat links: `#repos/<group>/chats/member/<owner>/<pid>`.
- * Kept free of heavy imports so light modules (e.g. the quick switcher's
- * recents) can parse them; dashboardRoutes re-exports these.
+ * Project (repo group) member-chat links: `#repos/<group>/chats/member/<owner>/<pid>`. Kept free of heavy imports so
+ * light modules (e.g. the quick switcher's recents) can parse them; dashboardRoutes re-exports these.
  */
 
 import { decodeSegment, encodeSegment, repoHashBase, tokenizeHash } from './routePath';

@@ -1,14 +1,6 @@
 /**
- * Sandboxes for local projects: a project can run each new chat in its own
- * sandbox (a worktree of each repo's URL), on this computer or on a remote CoC
- * server ("Run chats on"). This file holds the UI for that:
- *
- *   - RunOnPicker: the Context tab's "Run chats on" select.
- *   - RemoteComposer: replaces the folder composer while the project runs in sandboxes.
- *   - RemoteChatRows: the project's sandbox chats on its landing page.
- *   - RemoteChatPane: one sandbox chat, read from the server that runs it,
- *     with the sandbox's actions in its header row: PR chips, Create/Update PRs,
- *     and a ⋯ menu with Apply and Discard (sent to that server).
+ * Sandboxes for local projects: a project can run each new chat in its own sandbox (a worktree of each repo's URL),
+ * on this computer or on a remote CoC server ("Run chats on").
  */
 
 import { useNewChatFocus } from '../chat/newChatFocus';
@@ -52,9 +44,8 @@ import { useDismiss } from '../../hooks/ui/useDismiss';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
- * Least gap between reads a change signal starts. Short, so a thread the
- * orchestrator just started shows (preparing) at once; a streaming sandbox
- * chat signals often, so its re-reads are still spaced out.
+ * Least gap between reads a change signal starts. Short, so a thread the orchestrator just started shows (preparing)
+ * at once; a streaming sandbox chat signals often, so its re-reads are still spaced out.
  */
 export const REMOTE_CHATS_SIGNAL_GAP_MS = 2_000;
 /** Safety re-read while the owning server signals sandbox changes. */
@@ -70,10 +61,8 @@ export function notifyRemoteProjectChatsChanged(projectId: string): void {
 interface RemoteChatsState { chats: SandboxThread[] | null; error: string | null }
 
 /**
- * One refresh loop per project (and server), shared by every view that lists
- * its sandbox threads: the Threads panel and the landing page used to poll
- * the same list side by side. Each server read fans out to the project's
- * hosts, so this halves that traffic.
+ * One refresh loop per project (and server), shared by every view that lists its sandbox threads: the Threads panel
+ * and the landing page used to poll the same list side by side.
  */
 interface RemoteChatsFeed {
     listeners: Set<(state: RemoteChatsState) => void>;
@@ -94,9 +83,8 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         feed.state = state;
         for (const listener of [...feed.listeners]) listener(state);
     };
-    // The owning server signals sandbox changes (its own and its remotes', and
-    // each thread it starts or finishes): read again then, at most once per
-    // signal gap, and only rarely otherwise.
+    // The owning server signals sandbox changes (its own and its remotes', and each thread it starts or finishes):
+    // read again then, at most once per signal gap, and only rarely otherwise.
     const live = startLiveRead({
         everyMs: REMOTE_CHATS_REFRESH_MS,
         signals: {
@@ -226,11 +214,7 @@ export function isLocalSandboxChat(chat: Pick<SandboxThread, 'serverId'>): boole
     return chat.serverId === LOCAL_SANDBOX_SERVER_ID;
 }
 
-/**
- * Where to read a sandbox chat from: `{}` for this server, a server's URL and
- * clone key, or null while unreachable. In a project another server owns,
- * that server's own sandboxes ("local" to it) are read through it.
- */
+/** Where to read a sandbox chat from: `{}` for this server, a server's URL and clone key, or null while unreachable. */
 export function sandboxChatRoute(project: Pick<ShellProject, 'baseUrl' | 'serverId'>, chat: Pick<SandboxThread, 'serverId' | 'workspaceId' | 'baseUrl'>): { baseUrl?: string; selectionId?: string } | null {
     if (isLocalSandboxChat(chat)) {
         return project.baseUrl
@@ -481,9 +465,8 @@ export function runServerLabel(runServerId: string, chats: readonly SandboxThrea
 const newThreadDrafts = new Map<string, ThreadDraft>();
 
 /**
- * "New thread" in the Threads panel: starts a sandbox thread straight away,
- * without the project chat (which may be busy or waiting for a usage limit).
- * The composer opens in a dialog; Esc closes it and keeps the draft.
+ * "New thread" in the Threads panel: starts a sandbox thread straight away, without the project chat (which may be
+ * busy or waiting for a usage limit).
  */
 export function NewThreadButton({ project, serverId, serverLabel }: { project: ShellProject; serverId?: string; serverLabel: string }) {
     const [open, setOpen] = useState(false);
@@ -667,8 +650,8 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
 export const SANDBOX_ACTIONS_COMPACT_PX = 440;
 
 /**
- * Whether the row holding `slot` is narrower than SANDBOX_ACTIONS_COMPACT_PX,
- * kept up to date as the panel is resized. False with no slot or no ResizeObserver.
+ * Whether the row holding `slot` is narrower than SANDBOX_ACTIONS_COMPACT_PX, kept up to date as the panel is
+ * resized.
  */
 function useCompactRow(slot: HTMLElement | null | undefined): boolean {
     const [compact, setCompact] = useState(false);
@@ -685,12 +668,10 @@ function useCompactRow(slot: HTMLElement | null | undefined): boolean {
 }
 
 /**
- * A ready sandbox's actions: its PRs as state chips, Create/Update PRs, and a
- * ⋯ menu with Apply (sandboxes on this computer) and Resolve and close. With
- * `slot` (an opened thread's header row) they go into that row, and the PR
- * chips and Create PRs fold into ⋯ when the row is narrow; without it they
- * get a row of their own after `header`. Results show as one line below: it
- * fades on its own when nothing needs the user, and stays until dismissed when
+ * A ready sandbox's actions: its PRs as state chips, Create/Update PRs, and a ⋯ menu with Apply (sandboxes on this
+ * computer) and Resolve and close. With `slot` (an opened thread's header row) they go into that row, and the PR
+ * chips and Create PRs fold into ⋯ when the row is narrow; without it they get a row of their own after `header`.
+ * Results show as one line below: it fades on its own when nothing needs the user, and stays until dismissed when
  * something does.
  */
 function SandboxActions({ project, chat, onChanged, header, slot }: { project: ShellProject; chat: SandboxThread; onChanged: () => void; header: ReactNode; slot?: HTMLElement | null }) {
@@ -749,10 +730,9 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             setBusy(null);
         }
     };
-    // Closing resolves the thread and parks the sandbox: worktrees go, the
-    // branch (with a snapshot of uncommitted work) stays, and the next message
-    // in the chat brings the sandbox back. With chats still running or waiting,
-    // or work outside a PR, the user confirms first and running chats are stopped.
+    // Closing resolves the thread and parks the sandbox: worktrees go, the branch (with a snapshot of uncommitted
+    // work) stays, and the next message in the chat brings the sandbox back. With chats still running or waiting, or
+    // work outside a PR, the user confirms first and running chats are stopped.
     const [confirmClose, setConfirmClose] = useState<SandboxCloseCheck | null>(null);
     const requestClose = async () => {
         setBusy('close');
@@ -848,9 +828,8 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
 
 /** One remote chat: its status line, then the transcript read from the remote server. */
 /**
- * A chat in a sandbox on another server. The sandbox's hidden workspace is not
- * in this dashboard's clone registry, so the chat's workspace is pinned to the
- * server that runs it: every workspace-scoped read below (file previews, the
+ * A chat in a sandbox on another server. The sandbox's hidden workspace is not in this dashboard's clone registry, so
+ * the chat's workspace is pinned to the server that runs it: every workspace-scoped read below (file previews, the
  * folder explorer, follow-ups) goes there instead of to this server.
  */
 export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, chatProps }: {

@@ -19,8 +19,8 @@ interface CloneRepoDialogProps {
     onClose: () => void;
     onSuccess: () => void;
     /**
-     * Server to pre-select when the dialog is launched from a remote context
-     * (the remote picker's "Clone repository"). Omitted = Local.
+     * Server to pre-select when the dialog is launched from a remote context (the remote picker's "Clone
+     * repository").
      */
     serverId?: string;
     /** That server's base URL, so it is targetable before the list loads. */
@@ -28,9 +28,8 @@ interface CloneRepoDialogProps {
 }
 
 /**
- * Derives the default folder name git would use when cloning a given URL.
- * Mirrors the server-side `deriveDefaultCloneDirectoryName` so the UI can
- * predict the clone target without a round-trip.
+ * Derives the default folder name git would use when cloning a given URL. Mirrors the server-side
+ * `deriveDefaultCloneDirectoryName` so the UI can predict the clone target without a round-trip.
  */
 export function deriveRepoName(gitUrl: string): string {
     const trimmed = gitUrl.trim().replace(/[?#].*$/, '').replace(/[/\\]+$/, '');
@@ -78,9 +77,8 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
     const browser = useRepositoryFolderBrowser({ open, server, onSelect: data => setParentDir(data.path) });
     const { browserPath, browserEntries, browserParent, browserLoading, browserError, navigateTo, resetBrowser } = browser;
 
-    // A path only means something on the server it came from, so switching
-    // servers drops every path-scoped bit of state and re-roots at the new
-    // box's home directory.
+    // A path only means something on the server it came from, so switching servers drops every path-scoped bit of
+    // state and re-roots at the new box's home directory.
     const changeServer = useCallback((nextServerId: string) => {
         server.selectServer(nextServerId);
         setParentDir('');
@@ -101,9 +99,8 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
         setCloning(false);
         setError(null);
         resetBrowser();
-        // The target is passed explicitly: `useServerSelection` re-pins to the
-        // launching context on the same flush, so the id captured by this
-        // closure can still be the previous open's pick.
+        // The target is passed explicitly: `useServerSelection` re-pins to the launching context on the same flush,
+        // so the id captured by this closure can still be the previous open's pick.
         void navigateTo('~', serverId || LOCAL_REPO_GROUP_SERVER_ID);
     }, [open, serverId, baseUrl, navigateTo, resetBrowser]);
 
@@ -186,13 +183,10 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 rootPath: clonedPath,
             }, target.baseUrl);
             if (!isCurrent()) return;
-            // Local and remote targets diverge here. A local id is immediately
-            // routable, so we seed the store and jump straight into the repo.
-            // A remote id only becomes routable once `aggregateRemoteWorkspaces`
-            // has re-populated the clone registry, and dispatching it here would
-            // insert a row with no `remote` marker — a remote workspace
-            // masquerading as a local one. So for remotes we just report success
-            // and let the caller's refresh surface it through normal aggregation.
+            // Local and remote targets diverge here. A local id is immediately routable, so we seed the store and
+            // jump straight into the repo. A remote id only becomes routable once `aggregateRemoteWorkspaces` has
+            // re-populated the clone registry, and dispatching it here would insert a row with no `remote` marker — a
+            // remote workspace masquerading as a local one.
             if (!target.baseUrl) {
                 dispatch({ type: 'WORKSPACE_REGISTERED', workspace });
                 navigateToWorkspace(workspace.id);

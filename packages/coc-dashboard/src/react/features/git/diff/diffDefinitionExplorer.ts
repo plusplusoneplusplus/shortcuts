@@ -1,13 +1,4 @@
-/**
- * diffDefinitionExplorer — open a diff's go-to-definition target in Explorer.
- *
- * The 'explorer' route of `resolveDiffDefinitionRoute`: the current version of
- * the file at the definition line, in the unified panel's Explorer file tab
- * when a panel hosts the diff, else the repo's Explorer sub-tab deep link
- * (pop-outs and embedded hosts; that link carries no line, and the browser's
- * own Back returns from it). A panel tab remembers its way back to the diff
- * (`diffDefinitionReturn`).
- */
+/** diffDefinitionExplorer — open a diff's go-to-definition target in Explorer. */
 
 import type { UnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';

@@ -6,18 +6,9 @@ export const SESSION_CONTEXT_DRAG_KIND = 'coc.session-context';
 export const RALPH_SESSION_CONTEXT_DRAG_MIME = 'application/vnd.coc.ralph-session-context+json';
 export const RALPH_SESSION_CONTEXT_DRAG_KIND = 'coc.ralph-session-context';
 export const POINTER_CONTEXT_DRAG_MIME = 'application/vnd.coc.pointer-context+json';
-/**
- * Carries an ordered array of session-context payloads for a drag that started
- * inside an active multi-selection (AC-02). The first entry is the primary
- * (dragged) item and is ALSO written to its single-item MIME, so existing
- * singular readers/drop-targets keep working unchanged.
- */
+/** Carries an ordered array of session-context payloads for a drag that started inside an active multi-selection. */
 export const SESSION_CONTEXT_BUNDLE_DRAG_MIME = 'application/vnd.coc.session-context-bundle+json';
-/**
- * Carries one or more repo-relative file paths dragged out of the workspace
- * Explorer tree. Purely a text-insert payload — composers splice the backticked
- * paths in at the caret; nothing is attached as structured context.
- */
+/** Carries one or more repo-relative file paths dragged out of the workspace Explorer tree. */
 export const FILE_PATH_DRAG_MIME = 'application/vnd.coc.file-path+json';
 export const FILE_PATH_DRAG_KIND = 'coc.file-path';
 export const WORK_ITEM_CONTEXT_DRAG_KIND = 'coc.work-item-context';
@@ -26,17 +17,14 @@ export const GIT_COMMIT_CONTEXT_DRAG_KIND = 'coc.git-commit-context';
 export const GIT_RANGE_CONTEXT_DRAG_KIND = 'coc.git-range-context';
 export const PULL_REQUEST_CONTEXT_DRAG_KIND = 'coc.pull-request-context';
 /**
- * Carries a text selection made inside one file of a Git diff (selected diff
- * lines with their `+`/`-`/space markers plus old/new line ranges and the ref
- * the diff was computed against). Unlike pointer contexts, the snippet itself
- * is the payload.
+ * Carries a text selection made inside one file of a Git diff (selected diff lines with their `+`/`-`/space markers
+ * plus old/new line ranges and the ref the diff was computed against).
  */
 export const DIFF_SELECTION_CONTEXT_DRAG_MIME = 'application/vnd.coc.diff-selection-context+json';
 export const DIFF_SELECTION_CONTEXT_DRAG_KIND = 'coc.diff-selection-context';
 /**
- * Carries a text selection made inside a Monaco file editor: the repo-relative
- * file path, the selected line range, and the selected text itself. Attached
- * from the editor's "Attach as context" pill, never dragged.
+ * Carries a text selection made inside a Monaco file editor: the repo-relative file path, the selected line range,
+ * and the selected text itself. Attached from the editor's "Attach as context" pill, never dragged.
  */
 export const FILE_SELECTION_CONTEXT_KIND = 'coc.file-selection-context';
 export const DIFF_SELECTION_TEXT_SIZE_LIMIT = 4000;
@@ -85,9 +73,8 @@ export interface WorkItemContextDragPayload extends BasePointerContextDragPayloa
 }
 
 /**
- * Whole-file reference, never file content: an immutable reviewed Git snapshot
- * (`base`/`head` with `revision`), or an open source tab's current working-tree
- * file (`working-tree`, no revision).
+ * Whole-file reference, never file content: an immutable reviewed Git snapshot (`base`/`head` with `revision`), or an
+ * open source tab's current working-tree file (`working-tree`, no revision).
  */
 export interface GitFileContextDragPayload extends BasePointerContextDragPayload {
     kind: typeof GIT_FILE_CONTEXT_DRAG_KIND;
@@ -390,12 +377,12 @@ function resolveRalphGoalTitle(source: any, children: any[]): string | null {
 }
 
 function resolveRalphTitle(source: any, children: any[]): string {
-    // 1. Prefer a title already resolved by the grouping layer so the drag
-    //    label, MIME payload, and the rendered row stay in lock-step (AC-04).
+    // 1. Prefer a title already resolved by the grouping layer so the drag label, MIME payload, and the rendered row
+    //    stay in lock-step.
     const resolved = stringFrom(source, [['title']]);
     if (resolved && resolved !== RALPH_FALLBACK_TITLE) return sanitizeDisplayText(resolved);
 
-    // 2. Otherwise derive a goal-based title from raw Ralph metadata (AC-04).
+    // 2. Otherwise derive a goal-based title from raw Ralph metadata.
     const goalTitle = resolveRalphGoalTitle(source, children);
     if (goalTitle) return goalTitle;
 
@@ -709,9 +696,8 @@ function normalizeDiffSelectionRef(value: unknown): DiffSelectionRef | null {
 }
 
 /**
- * Build (or re-validate) a diff-selection drag payload. Returns `null` when the
- * workspace, file path, ref, or snippet is missing, or the file path is not
- * repo-relative, so callers can cancel the drag / ignore the drop.
+ * Build (or re-validate) a diff-selection drag payload. Returns `null` when the workspace, file path, ref, or snippet
+ * is missing, or the file path is not repo-relative, so callers can cancel the drag / ignore the drop.
  */
 export function createDiffSelectionContextDragPayload(source: {
     sourceWorkspaceId?: unknown;
@@ -749,9 +735,8 @@ export function buildFileSelectionLabel(filePath: string, range: DiffSelectionLi
 }
 
 /**
- * Build (or re-validate) a file-selection payload. Returns `null` when the
- * workspace, file path, range, or snippet is missing, or the file path is not
- * repo-relative.
+ * Build (or re-validate) a file-selection payload. Returns `null` when the workspace, file path, range, or snippet is
+ * missing, or the file path is not repo-relative.
  */
 export function createFileSelectionContextPayload(source: {
     sourceWorkspaceId?: unknown;
@@ -811,13 +796,7 @@ function writeSessionContextAttachmentDragData(
     }
 }
 
-/**
- * Write a drag payload carrying one or more session-context items (AC-02).
- * `payloads[0]` is the primary (dragged) item and is written to its single-item
- * MIME so singular readers and existing drop targets keep working; when more
- * than one item is present the full ordered array is also written to the bundle
- * MIME that multi-attach drop targets (the "+ New chat" button) read.
- */
+/** Write a drag payload carrying one or more session-context items. */
 export function writeSessionContextDragBundle(
     dataTransfer: DragDataTransfer,
     payloads: SessionContextAttachmentDragPayload[],
@@ -830,9 +809,8 @@ export function writeSessionContextDragBundle(
 }
 
 /**
- * Build a file-path drag payload from the paths a drag source is offering.
- * Blank entries are dropped; a payload with no workspace or no surviving path
- * is not worth dragging, so the caller gets `null` and should cancel the drag.
+ * Build a file-path drag payload from the paths a drag source is offering. Blank entries are dropped; a payload with
+ * no workspace or no surviving path is not worth dragging, so the caller gets `null` and should cancel the drag.
  */
 export function createFilePathDragPayload(workspaceId: string | null | undefined, paths: readonly string[]): FilePathDragPayload | null {
     const safeWorkspaceId = typeof workspaceId === 'string' ? workspaceId.trim() : '';

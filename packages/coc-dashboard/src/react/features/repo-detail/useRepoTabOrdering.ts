@@ -1,12 +1,8 @@
 /**
  * useRepoTabOrdering — owns repo-tab ordering state and mechanics.
  *
- * Loads/saves/resets the persisted global `repoTabOrder` (and reads
- * `gitGroupOrder`), drives customize mode, and carries all drag/drop reordering
- * plus the polite live-region messages. The pure order math lives in
- * `../../repos/repoOrder`; this hook is the stateful shell around it, kept
- * separate from the tab-strip view so reordering can be reasoned about on its
- * own.
+ * The pure order math lives in `../../repos/repoOrder`; this hook is the stateful shell around it, kept separate from
+ * the tab-strip view so reordering can be reasoned about on its own.
  */
 
 import { useCallback, useEffect, useState, type DragEvent as ReactDragEvent, type MutableRefObject } from 'react';
@@ -22,10 +18,9 @@ export interface UseRepoTabOrderingArgs {
     /** All repo ids (unordered) — used to sanitize saved orders. */
     repoIds: string[];
     /**
-     * Ref to the repo ids in their currently-rendered flat order — used for move
-     * math at event time. A ref (not a value) because the flat order is derived
-     * from this hook's own `repoTabOrder`, so reading it through a ref avoids a
-     * render-time dependency cycle and keeps the drag callbacks stable.
+     * Ref to the repo ids in their currently-rendered flat order — used for move math at event time. A ref (not a
+     * value) because the flat order is derived from this hook's own `repoTabOrder`, so reading it through a ref
+     * avoids a render-time dependency cycle and keeps the drag callbacks stable.
      */
     allRepoIdsRef: MutableRefObject<string[]>;
     /** Global toast surface for persistence failures. */

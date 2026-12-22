@@ -13,9 +13,8 @@ export interface UseEditTurnOptions {
     /** Re-fetch the conversation after the server hard-deleted the truncated turns. */
     refreshConversation: (processId: string) => Promise<void> | void;
     /**
-     * Send the edited message as a normal follow-up. Resolves once the send has
-     * settled — successfully or not; failures are reported by `didSendFail`,
-     * because the underlying `sendFollowUp` surfaces its own error and never
+     * Send the edited message as a normal follow-up. Resolves once the send has settled — successfully or not;
+     * failures are reported by `didSendFail`, because the underlying `sendFollowUp` surfaces its own error and never
      * rejects.
      */
     sendEdited: (text: string, attachments: ChatAttachment[]) => Promise<void>;
@@ -43,17 +42,14 @@ export interface UseEditTurnResult {
 }
 
 /**
- * Orchestrates "Edit message": one turn is editable in place at a time, and
- * saving means *rewind, then send* as a single user action.
+ * Orchestrates "Edit message": one turn is editable in place at a time, and saving means *rewind, then send* as a
+ * single user action.
  *
- * The two steps split the failure handling. Before the rewind lands nothing has
- * changed, so a rejection just keeps the editor open with the draft intact and
- * sends nothing. After it lands the old turns are gone, so the edit has to end
- * up somewhere even when the send fails — it is parked in the main composer,
- * exactly as a plain rewind would have left it.
+ * Before the rewind lands nothing has changed, so a rejection just keeps the editor open with the draft intact and
+ * sends nothing. After it lands the old turns are gone, so the edit has to end up somewhere even when the send fails
+ * — it is parked in the main composer, exactly as a plain rewind would have left it.
  *
- * The rewind's `restored` payload is ignored: the editor already holds the
- * user's version of that message.
+ * The rewind's `restored` payload is ignored: the editor already holds the user's version of that message.
  */
 export function useEditTurn({
     client,
@@ -98,9 +94,8 @@ export function useEditTurn({
             return;
         }
 
-        // Drop the truncated turns before sending, so the optimistic user turn
-        // lands at the position the edited one occupied. A refresh failure must
-        // not block the send.
+        // Drop the truncated turns before sending, so the optimistic user turn lands at the position the edited one
+        // occupied. A refresh failure must not block the send.
         try {
             await refreshConversation(processId);
         } catch {

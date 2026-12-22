@@ -1,10 +1,7 @@
 /**
- * Background reads (Ralph attention, git info, unseen counts, extensions)
- * wait for the open chat on a project page: a browser sends six requests per
- * server at a time, and the chat's own reads queue behind them otherwise.
- * They start once the first chat messages have loaded, or after
- * {@link BACKGROUND_READ_DELAY_MS}, whichever comes first. Pages that open no
- * chat are not held.
+ * Background reads (Ralph attention, git info, unseen counts, extensions) wait for the open chat on a project page: a
+ * browser sends six requests per server at a time, and the chat's own reads queue behind them otherwise. Pages that
+ * open no chat are not held.
  */
 
 export const BACKGROUND_READ_DELAY_MS = 3_000;

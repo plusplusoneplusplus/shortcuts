@@ -1,27 +1,21 @@
 /**
  * unifiedBrowserTabs — pure rules for the panel's general-purpose `browser` tab.
  *
- * A browser tab is workspace-owned and a web page is session-only: it never
- * reaches storage, so restarting CoC starts with none. Each Browser open is a new tab (no dedupe
- * by URL), and the tab carries the concrete owner the dock targeted when it was
- * opened. That identity governs routing; each engine's persistent sign-ins are
- * shared installation-wide. Changing the dock target never retargets a tab.
+ * A browser tab is workspace-owned and a web page is session-only: it never reaches storage, so restarting CoC starts
+ * with none. Each Browser open is a new tab (no dedupe by URL), and the tab carries the concrete owner the dock
+ * targeted when it was opened. That identity governs routing; each engine's persistent sign-ins are shared
+ * installation-wide. Changing the dock target never retargets a tab.
  *
- * With `features.chatScopedBrowserTabs` on, a tab opened while a conversation
- * is selected belongs to that conversation (`browserChatId`) and shows only in
- * its view; a tab opened with no conversation stays workspace-global. Copies
- * of a tab (duplicate, popup, reopen) keep the source's owner exactly.
+ * With `features.chatScopedBrowserTabs` on, a tab opened while a conversation is selected belongs to that
+ * conversation (`browserChatId`) and shows only in its view; a tab opened with no conversation stays
+ * workspace-global.
  *
- * A tab may also show a `coc://` page (Terminal, Settings, To-do, Canvas, Artifact, Notes, Git, Ralph).
- * Such a tab is persisted, and opening a page focuses a visible tab already
- * showing it for the same owner (`openCocPageTab`). Canvas and Artifact pages
- * match by record id and Ralph pages by session id, so each keeps its own tab.
+ * Canvas and Artifact pages match by record id and Ralph pages by session id, so each keeps its own tab.
  *
- * URL handling is deliberately narrow: only http(s) is accepted, a bare domain
- * gets `https://` (loopback hosts get `http://`), and arbitrary text is rejected.
- * Only text the user types in the address bar may become a web search
- * (`resolveTypedBrowserAddress`, `features.browserSearchEngine`); stored tabs,
- * chat links and popups always go through the strict `normalizeBrowserUrl`.
+ * URL handling is deliberately narrow: only http(s) is accepted, a bare domain gets `https://` (loopback hosts get
+ * `http://`), and arbitrary text is rejected. Only text the user types in the address bar may become a web search
+ * (`resolveTypedBrowserAddress`, `features.browserSearchEngine`); stored tabs, chat links and popups always go
+ * through the strict `normalizeBrowserUrl`.
  */
 
 import { isChatScopedBrowserTabsEnabled, type BrowserSearchEngine } from '../../../utils/config';
@@ -126,10 +120,9 @@ const SEARCH_URLS: Record<Exclude<BrowserSearchEngine, 'off'>, string> = {
 };
 
 /**
- * Resolve text typed in the address bar. A web address loads as with
- * `normalizeBrowserUrl`; other text becomes a search with `engine`, unless the
- * engine is off or the text names a scheme (`javascript:`, `file://`, …),
- * which keeps its error.
+ * Resolve text typed in the address bar. A web address loads as with `normalizeBrowserUrl`; other text becomes a
+ * search with `engine`, unless the engine is off or the text names a scheme (`javascript:`, `file://`, …), which
+ * keeps its error.
  */
 export function resolveTypedBrowserAddress(input: string, engine: BrowserSearchEngine): BrowserUrlResult {
     const direct = normalizeBrowserUrl(input);
@@ -177,11 +170,7 @@ export interface BrowserOpenContext {
     ownerRoutingRef?: string | null;
     chatId: string | null;
     repoLabel?: string;
-    /**
-     * The owning conversation, copied from a source tab; `null` keeps the copy
-     * workspace-global. Omitted, the selected `chatId` owns the tab when
-     * `features.chatScopedBrowserTabs` is on.
-     */
+    /** The owning conversation, copied from a source tab; `null` keeps the copy workspace-global. */
     browserChatId?: string | null;
 }
 
@@ -204,9 +193,8 @@ export function browserOpenInput(context: BrowserOpenContext, url?: string): Ope
 }
 
 /**
- * The temporary site-session identity of a tab: its concrete owner. Tabs of
- * one concrete workspace share sign-ins; another workspace or clone host does
- * not.
+ * The temporary site-session identity of a tab: its concrete owner. Tabs of one concrete workspace share sign-ins;
+ * another workspace or clone host does not.
  */
 export function browserSessionKey(tab: { ownerWorkspaceId: string; ownerRoutingRef?: string | null }): string {
     return tab.ownerRoutingRef || tab.ownerWorkspaceId;
@@ -218,11 +206,8 @@ export function canDuplicateBrowserTab(tab: UnifiedPanelTab): boolean {
 }
 
 /**
- * A fresh, independent copy of a browser tab: same owner scope, engine pin and
- * committed http(s) URL, with a new view id so no live guest, control session
- * or page history carries over. `chatId` is the viewing chat, which selects the
- * copy there, as a page-requested tab does; the copy keeps the source's owning
- * conversation. Null when `canDuplicateBrowserTab` is false.
+ * A fresh, independent copy of a browser tab: same owner scope, engine pin and committed http(s) URL, with a new view
+ * id so no live guest, control session or page history carries over. Null when `canDuplicateBrowserTab` is false.
  */
 export function duplicateBrowserTabInput(tab: UnifiedPanelTab, chatId: string | null): OpenUnifiedTabInput | null {
     const normalized = tab.browserUrl ? normalizeBrowserUrl(tab.browserUrl) : null;
@@ -252,10 +237,9 @@ export interface CanvasPageRecord {
 }
 
 /**
- * The web tab a record opens in, kept with the chat that linked it: static
- * output (Markdown, code, SVG, Excalidraw) at `coc://artifact/<id>`, anything
- * else at `coc://canvas/<id>`. The resource id is stable, so opening that
- * record again focuses this tab instead of stacking another.
+ * The web tab a record opens in, kept with the chat that linked it: static output (Markdown, code, SVG, Excalidraw)
+ * at `coc://artifact/<id>`, anything else at `coc://canvas/<id>`. The resource id is stable, so opening that record
+ * again focuses this tab instead of stacking another.
  */
 export function canvasPageInput(
     canvas: CanvasPageRecord,
@@ -274,9 +258,8 @@ export function canvasPageInput(
 }
 
 /**
- * The panel workspace's Notes page. `coc://notes` opens the collection;
- * `coc://notes/<path>` selects that note. One page per workspace, so a later
- * open focuses it and the address follows the path.
+ * The panel workspace's Notes page. One page per workspace, so a later open focuses it and the address follows the
+ * path.
  */
 export function notesPageInput(context: BrowserOpenContext, notePath?: string): OpenUnifiedTabInput {
     const path = notePath?.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -288,9 +271,8 @@ export function notesPageInput(context: BrowserOpenContext, notePath?: string): 
 }
 
 /**
- * The panel workspace's Git page. `coc://git` opens plain history;
- * `coc://git/member/<id>` and a commit/branch/working-tree view deep-link into it.
- * One page per workspace, so a later open focuses it and the address follows the view.
+ * The panel workspace's Git page. One page per workspace, so a later open focuses it and the address follows the
+ * view.
  */
 export function gitPageInput(context: BrowserOpenContext, address?: { gitMemberId?: string; view?: PersistedGitView }): OpenUnifiedTabInput {
     return {
@@ -301,10 +283,9 @@ export function gitPageInput(context: BrowserOpenContext, address?: { gitMemberI
 }
 
 /**
- * The status page of one Ralph session: `coc://ralph/<sessionId>`, owned by the
- * workspace whose server runs the session. Workspace-global (no owning chat),
- * so it stays while the main pane moves between the session's iteration chats.
- * The resource id is stable, so the tab id is keyed by owner plus session.
+ * The status page of one Ralph session: `coc://ralph/<sessionId>`, owned by the workspace whose server runs the
+ * session. Workspace-global (no owning chat), so it stays while the main pane moves between the session's iteration
+ * chats. The resource id is stable, so the tab id is keyed by owner plus session.
  */
 export function ralphPageInput(context: Omit<BrowserOpenContext, 'browserChatId'>, sessionId: string): OpenUnifiedTabInput {
     return {
@@ -326,10 +307,7 @@ export function isSameCocPageTab(tab: UnifiedPanelTab, input: OpenUnifiedTabInpu
     return true;
 }
 
-/**
- * Open a `coc://` page tab, or focus the visible tab already showing that page
- * for the same owner. `input` is a `browserOpenInput` at the page's address.
- */
+/** Open a `coc://` page tab, or focus the visible tab already showing that page for the same owner. */
 export function openCocPageTab(state: UnifiedPanelState, input: OpenUnifiedTabInput): UnifiedPanelState {
     const existing = visibleTabs(state, input.chatId, false).find(tab => isSameCocPageTab(tab, input));
     return existing ? activateTab(state, input.chatId, existing.id) : openTab(state, input);

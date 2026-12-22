@@ -1,8 +1,6 @@
 /**
- * "Restart with… ▾" split button for failed chats. Starts the same job over in
- * a new chat on a chosen provider via CreateChat retry_chat_id (+ model.provider).
- * Nothing is handed over between providers — only the original message is
- * re-sent — so this is not gated by `features.chatProviderSwitching`.
+ * "Restart with… ▾" split button for failed chats. Nothing is handed over between providers — only the original
+ * message is re-sent — so this is not gated by `features.chatProviderSwitching`.
  */
 import { useMemo, useRef, useState } from 'react';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
@@ -91,9 +89,8 @@ export interface RestartWithProviderButtonProps {
     onRestart: (provider: ConcreteChatProvider) => void;
     className?: string;
     /**
-     * `restart` (default): start the job over in a new chat. `switch`: keep
-     * this conversation and continue it on another provider (orchestrator
-     * chats); the current provider is not offered.
+     * `restart` (default): start the job over in a new chat. `switch`: keep this conversation and continue it on
+     * another provider (orchestrator chats); the current provider is not offered.
      */
     variant?: 'restart' | 'switch';
 }

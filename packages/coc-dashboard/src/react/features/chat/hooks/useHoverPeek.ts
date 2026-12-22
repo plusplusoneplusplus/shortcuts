@@ -2,31 +2,22 @@ import { useCallback, useEffect, useRef, useState, type HTMLAttributes } from 'r
 import { isWithinDetailPane } from '../../../hooks/useScopedFindShortcut';
 
 /**
- * useHoverPeek — temporary "peek" open/close state machine for the collapsed
- * chat-list rail.
+ * useHoverPeek — temporary "peek" open/close state machine for the collapsed chat-list rail.
  *
- * Hovering the rail for `openDelay` ms floats the list open as an overlay;
- * leaving the floating panel collapses it back after a `closeDelay` grace
- * window. Escape and clicks outside the panel collapse it immediately. None of
- * this touches the persisted collapsed/expanded state — it is a pure temporary
- * layer on top of the permanent `»` / `«` toggle (see AC-05).
+ * Hovering the rail for `openDelay` ms floats the list open as an overlay; leaving the floating panel collapses it
+ * back after a `closeDelay` grace window.
  */
 export interface UseHoverPeekOptions {
     /**
-     * Whether hover-peek is active. Should be true only on a pointer/desktop
-     * device when the list is in its collapsed rail state. When this flips to
-     * false the peek is force-closed and any pending timers are cleared.
+     * Whether hover-peek is active. Should be true only on a pointer/desktop device when the list is in its collapsed
+     * rail state.
      */
     enabled: boolean;
-    /** Delay before hovering the rail opens the peek. Default: 1000ms (AC-01). */
+    /** Delay before hovering the rail opens the peek. Default: 1000ms. */
     openDelay?: number;
-    /** Grace delay before leaving the panel collapses the peek. Default: 250ms (AC-03). */
+    /** Grace delay before leaving the panel collapses the peek. Default: 250ms. */
     closeDelay?: number;
-    /**
-     * Ref to the floating panel element. A pointerdown/mousedown outside this
-     * element (while open) collapses the peek (AC-04). Optional — when absent,
-     * any outside click closes.
-     */
+    /** Ref to the floating panel element. */
     panelRef?: React.RefObject<HTMLElement | null>;
     /** Changing the workspace/server owner invalidates pending preview work. */
     scopeKey?: string;
@@ -101,14 +92,14 @@ export function useHoverPeek(options: UseHoverPeekOptions): UseHoverPeekReturn {
     }, [enabled, isOpen, openDelay, clearCloseTimer]);
 
     const onRailPointerLeave = useCallback(() => {
-        // Leaving before the open delay elapses cancels the open (AC-01).
+        // Leaving before the open delay elapses cancels the open.
         clearOpenTimer();
     }, [clearOpenTimer]);
 
     const onPanelPointerEnter = useCallback((event?: { target: EventTarget }) => {
         if (event && isWithinDetailPane(event.target)) return;
         pointerInside.current = true;
-        // Re-entering the panel within the grace window cancels the collapse (AC-03).
+        // Re-entering the panel within the grace window cancels the collapse.
         clearCloseTimer();
     }, [clearCloseTimer]);
 
@@ -132,7 +123,7 @@ export function useHoverPeek(options: UseHoverPeekOptions): UseHoverPeekReturn {
 
     useEffect(() => { close(); }, [scopeKey, close]);
 
-    // Escape + outside-click dismissal (AC-04). Only listens while open.
+    // Escape + outside-click dismissal. Only listens while open.
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -148,9 +139,8 @@ export function useHoverPeek(options: UseHoverPeekOptions): UseHoverPeekReturn {
         const handleMouseUp = (e: MouseEvent) => {
             if (!pressing.current) return;
             pressing.current = false;
-            // The resize hook removes its full-window shield on release. Use
-            // panel bounds while it still owns the event target, so releasing
-            // over the panel does not depend on another mouse movement.
+            // The resize hook removes its full-window shield on release. Use panel bounds while it still owns the
+            // event target, so releasing over the panel does not depend on another mouse movement.
             const panel = panelRef?.current;
             if (e.target instanceof Element && (panel?.contains(e.target) || e.target.closest('[data-resize-overlay]'))) {
                 const rect = panel?.getBoundingClientRect();

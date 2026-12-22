@@ -1,11 +1,7 @@
 /**
  * useAdminPreferencesForm — controller for the "Appearance & Navigation" card.
  *
- * Owns the global-preference values (theme, sidebar, HTML embed,
- * prompt autocomplete) plus the config-backed display values
- * (taskCardDensity, historyGrouping, showReportIntent, toolCompactness). The
- * card hydrates from two sources — the
- * resolved admin config and the global preferences endpoint — so it exposes
+ * The card hydrates from two sources — the resolved admin config and the global preferences endpoint — so it exposes
  * two hydrate helpers that each patch the shared dirty snapshot.
  */
 import { useCallback, useState } from 'react';

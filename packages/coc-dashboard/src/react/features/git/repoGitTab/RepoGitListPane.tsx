@@ -1,13 +1,8 @@
 /**
  * RepoGitListPane — the Git tab's left-hand list surface.
  *
- * Header slot, commit search, the behind-warning banner, refresh/action error
- * banners, the repo sections (branch changes, working tree, worktrees), the
- * conflict and reorder bars, the commit list, and the load-more footer.
- *
- * Presentational: every value and callback arrives as a prop, so the same
- * subtree serves both the standalone layout and the split-workspace list slot —
- * only the wrapper classes differ (the split shell owns width/dividers, so no
+ * Presentational: every value and callback arrives as a prop, so the same subtree serves both the standalone layout
+ * and the split-workspace list slot — only the wrapper classes differ (the split shell owns width/dividers, so no
  * per-panel width style or mobile hide-toggle there).
  */
 
@@ -38,7 +33,6 @@ export interface RepoGitListPaneProps {
     /** The `GitPanelHeader`, rendered here unless it has been hoisted. */
     header: React.ReactNode;
 
-    // Search
     searchVisible: boolean;
     searchQuery: string;
     searchInputRef: RefObject<HTMLInputElement>;
@@ -101,7 +95,6 @@ export interface RepoGitListPaneProps {
     onSwipeAction: (action: 'review' | 'ask-ai' | 'more', commitHash: string) => void;
     onOpenAsPopup: (commit: GitCommitItem) => void;
 
-    // Load more
     hasMore: boolean;
     isLoadingMore: boolean;
     onLoadMore: () => void;
@@ -196,10 +189,8 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                 <style>{`@media (min-width: 1024px) { [data-testid="git-commit-list-panel"] { width: ${sidebarWidth}px !important; } }`}</style>
             )}
             {!headerHoisted && header}
-            {/* Search input (hidden by default; revealed by Ctrl+F or `/`).
-                Kept mounted whenever a query is set so filtered results stay
-                visible even if the bar was toggled. Filter-bar style: subtle
-                background card containing a bordered search box. */}
+            {/* Search input (hidden by default; revealed by Ctrl+F or `/`). Kept mounted whenever a query is set so
+                filtered results stay visible even if the bar was toggled. */}
             {(searchVisible || searchQuery) && (
             <div
                 className={`${isSplitWorkspace ? 'px-2 py-1' : 'px-2.5 py-1.5'} border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526]`}
@@ -217,7 +208,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                         onKeyDown={e => {
                             if (e.key === 'Escape') {
                                 e.preventDefault();
-                                // AC-02: Escape hides + clears the search bar.
+                                // Escape hides + clears the search bar.
                                 searchInputRef.current?.blur();
                                 onHideSearch();
                                 return;

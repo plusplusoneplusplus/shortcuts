@@ -1,23 +1,19 @@
 /**
- * The overlay's search request model (AC-02).
+ * The overlay's search request model.
  *
  * Two rules shape everything here:
  *
- *  1. **Only Enter searches.** Typing in the query, flipping match-case /
- *     whole-word / regex, editing a glob or toggling "Include untracked files"
- *     changes the controls and nothing else. `submit()` is the single place a
- *     request is ever issued, so a control change can never cost a round trip.
- *     That is why the controls are plain state and not a request effect
- *     dependency the way the Explorer panel's are.
- *  2. **A newer submission always wins.** Every submission takes the next run
- *     id and aborts the previous controller, and a late response whose run id
- *     is stale is dropped rather than written over newer results.
+ *  1. **Only Enter searches.** Typing in the query, flipping match-case / whole-word / regex, editing a glob or
+ *     toggling "Include untracked files" changes the controls and nothing else. `submit()` is the single place a
+ *     request is ever issued, so a control change can never cost a round trip. That is why the controls are plain
+ *     state and not a request effect dependency the way the Explorer panel's are.
+ *  2. **A newer submission always wins.** Every submission takes the next run id and aborts the previous controller,
+ *     and a late response whose run id is stale is dropped rather than written over newer results.
  *
- * The scope is always Git-tracked: the overlay sends `fileScope: 'tracked'`
- * and lets the server derive the candidate set, with `includeUntracked` as the
- * only opt-in. A workspace that is not a usable Git repository answers 409,
- * which becomes the distinct `unavailable` state instead of a generic failure —
- * the overlay must never look like it silently searched the filesystem.
+ * The scope is always Git-tracked: the overlay sends `fileScope: 'tracked'` and lets the server derive the candidate
+ * set, with `includeUntracked` as the only opt-in. A workspace that is not a usable Git repository answers 409, which
+ * becomes the distinct `unavailable` state instead of a generic failure — the overlay must never look like it
+ * silently searched the filesystem.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ExplorerContentMatch, ExplorerRepoGroupContentSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
@@ -64,9 +60,8 @@ export { EMPTY_CONTENT_SEARCH_RESULTS } from './contentSearchStateStore';
 export type { ContentSearchOverlayFailure } from './ContentSearchOverlay';
 
 /**
- * The one-line status under the query. Each result state gets a distinct
- * sentence so an empty query, a search that matched nothing, a capped result
- * set and an unusable repository never read the same.
+ * The one-line status under the query. Each result state gets a distinct sentence so an empty query, a search that
+ * matched nothing, a capped result set and an unusable repository never read the same.
  */
 export function describeContentSearchResults(results: ContentSearchResultState): string {
     switch (results.status) {
@@ -92,11 +87,7 @@ export function describeContentSearchResults(results: ContentSearchResultState):
     }
 }
 
-/**
- * Name the members that dropped out, so a partial answer never reads like a
- * complete one. The overlay's grouped view lists them individually; this line
- * is the announced summary.
- */
+/** Name the members that dropped out, so a partial answer never reads like a complete one. */
 function appendFailureNote(summary: string, failures: readonly ContentSearchOverlayFailure[]): string {
     if (failures.length === 0) return summary;
     const names = failures.map(failure => failure.repoLabel || failure.workspaceId);
@@ -109,9 +100,8 @@ function isAbortError(error: unknown): boolean {
 }
 
 /**
- * Classify a failed search. 409 is the tracked-scope unavailable answer and
- * gets its own state; a 400 blames the glob boxes when the message says so and
- * the query box otherwise; anything else is generic and retryable.
+ * Classify a failed search. 409 is the tracked-scope unavailable answer and gets its own state; a 400 blames the glob
+ * boxes when the message says so and the query box otherwise; anything else is generic and retryable.
  */
 export function classifyOverlaySearchError(
     error: unknown,
@@ -157,9 +147,8 @@ export function toOverlayMatches(
 /**
  * Flatten a group answer into overlay rows, in membership order.
  *
- * Every row keeps the MEMBER's workspace id — that is what a later open reads
- * through — while `routingRef` stays the group owner's clone key, because the
- * member workspace lives on the server that owns the group. An equal workspace
+ * Every row keeps the MEMBER's workspace id — that is what a later open reads through — while `routingRef` stays the
+ * group owner's clone key, because the member workspace lives on the server that owns the group. An equal workspace
  * id on another host therefore cannot capture the follow-up read.
  */
 export function toGroupOverlayMatches(
@@ -200,10 +189,9 @@ export function toOverlayFailures(
 }
 
 /**
- * A group answer becomes one overlay state. A `partial` answer is still a
- * success — the members that answered stay visible and the rest are named —
- * but an answer where nothing could be searched is not, so those two statuses
- * get their own sentences instead of reading like an empty result set.
+ * A group answer becomes one overlay state. A `partial` answer is still a success — the members that answered stay
+ * visible and the rest are named — but an answer where nothing could be searched is not, so those two statuses get
+ * their own sentences instead of reading like an empty result set.
  */
 export function toGroupResultState(
     response: ExplorerRepoGroupContentSearchResponse,
@@ -272,9 +260,8 @@ export function useContentSearchRequest(
     const stateKey = contentSearchScopeKey({ workspaceId, scope, routingRef });
     const [controls, setControlsState] = useContentSearchControls(stateKey);
     const [results, setResults] = useContentSearchResults(stateKey);
-    // Submitting reads the controls through a ref so `submit` stays stable
-    // across keystrokes; a callback that changed identity per character would
-    // make every control re-render the dialog's key handler.
+    // Submitting reads the controls through a ref so `submit` stays stable across keystrokes; a callback that changed
+    // identity per character would make every control re-render the dialog's key handler.
     const controlsRef = useRef(controls);
     controlsRef.current = controls;
     const settledResultsRef = useRef(new Map<string, ContentSearchResultState>());
@@ -291,9 +278,8 @@ export function useContentSearchRequest(
             runIdRef.current += 1;
             abortRef.current?.abort();
             abortRef.current = null;
-            // A scope change or unmount aborts the request. Restore that
-            // scope's last settled answer so reopening cannot show a search
-            // that is no longer running.
+            // A scope change or unmount aborts the request. Restore that scope's last settled answer so reopening
+            // cannot show a search that is no longer running.
             setResults(previous => previous.status === 'loading'
                 ? settledResultsRef.current.get(stateKey) ?? EMPTY_CONTENT_SEARCH_RESULTS
                 : previous);

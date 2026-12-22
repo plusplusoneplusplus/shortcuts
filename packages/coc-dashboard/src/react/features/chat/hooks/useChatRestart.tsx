@@ -113,10 +113,9 @@ export function useChatRestart({
         />
     ) : null;
 
-    // Orchestrator out of quota: continue the same conversation on another
-    // provider (behind the follow-up provider switching flag). The failed turn
-    // is already in the transcript the new provider receives, so the resend is
-    // a short continue prompt rather than a duplicate of the user's message.
+    // Orchestrator out of quota: continue the same conversation on another provider (behind the follow-up provider
+    // switching flag). The failed turn is already in the transcript the new provider receives, so the resend is a
+    // short continue prompt rather than a duplicate of the user's message.
     const orchestratorQuotaHit = !!usageLimitRetry
         || (effectiveStatus === 'failed' && isQuotaFailure(processDetails?.error ?? null));
     const orchestratorSwitchBanner = canSwitchOrchestratorProvider && orchestratorQuotaHit && !readOnly ? (
@@ -178,9 +177,8 @@ export function useChatRestart({
         </div>
     ) : null;
 
-    // Notice shown when a terminal task has no resumable session. For *failed*
-    // tasks (e.g. the first message failed before a session existed), offer a
-    // one-click retry that re-runs the task from its original payload.
+    // Notice shown when a terminal task has no resumable session. For *failed* tasks (e.g. the first message failed
+    // before a session existed), offer a one-click retry that re-runs the task from its original payload.
     const noSessionNotice = (
         <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] p-3">
             <div className="text-[#848484] text-sm text-center">

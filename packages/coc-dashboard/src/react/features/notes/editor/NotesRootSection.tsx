@@ -3,7 +3,7 @@ import { Spinner } from '../../../ui/Spinner';
 import { NotesTree, type NotesTreeProps } from './NotesTree';
 import { NotesSectionHeader, type NotesSectionHeaderAction } from './NotesSectionHeader';
 
-/** Header configuration for a stacked section. Omit to render a bare tree (AC-07). */
+/** Header configuration for a stacked section. Omit to render a bare tree. */
 export interface NotesRootSectionHeader {
     /** The root's label. */
     label: string;
@@ -18,17 +18,9 @@ export interface NotesRootSectionHeader {
 }
 
 export interface NotesRootSectionProps {
-    /**
-     * When present the section renders a collapsible header above its body and
-     * hides the body while collapsed. When absent the body renders bare — the
-     * single-root sidebar keeps exactly today's markup (AC-07).
-     */
+    /** When present the section renders a collapsible header above its body and hides the body while collapsed. */
     header?: NotesRootSectionHeader;
-    /**
-     * Appended to every `data-testid` this section owns so stacked sections stay
-     * addressable. Omit for the single-root case, which keeps the bare names
-     * (`notes-tree`, `notes-loading`, …) existing tests rely on.
-     */
+    /** Appended to every `data-testid` this section owns so stacked sections stay addressable. */
     testIdSuffix?: string;
     loading: boolean;
     error: string | null;
@@ -62,9 +54,8 @@ export function NotesRootSection({
     const collapsed = Boolean(header) && !header!.expanded;
 
     /**
-     * The tree is only ever replaced by a spinner on the very first load. Once a
-     * tree exists it stays mounted through every refresh — success or failure —
-     * so an event-driven refetch never blanks the sidebar. A refresh in flight
+     * The tree is only ever replaced by a spinner on the very first load. Once a tree exists it stays mounted through
+     * every refresh — success or failure — so an event-driven refetch never blanks the sidebar. A refresh in flight
      * shows a quiet dim plus a header spinner instead.
      */
     const hasTree = tree !== null;

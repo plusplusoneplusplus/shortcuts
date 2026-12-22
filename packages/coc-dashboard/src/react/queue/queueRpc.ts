@@ -1,13 +1,7 @@
 /**
- * Queue reads and per-task queue calls over ChatService, aimed at the server
- * behind `client` (the clone-aware `CocClient` the caller holds):
- * GetQueue for the queue page, GetChat (include_queue_*) for one task,
- * CreateChat for enqueue / retry / summarize, UpdateChat `queue.provider`.
- *
- * The queue page state holds the queue task rows the server's task store
- * writes (`processId`, `repoId`, `payload`...), which every QueueTask carries
- * in `details`; pause markers and stats are read into the same row shapes
- * here. Controls are in queueControls.ts.
+ * Queue reads and per-task queue calls over ChatService, aimed at the server behind `client` (the clone-aware
+ * `CocClient` the caller holds): GetQueue for the queue page, GetChat (include_queue_*) for one task, CreateChat for
+ * enqueue / retry / summarize, UpdateChat `queue.provider`.
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';

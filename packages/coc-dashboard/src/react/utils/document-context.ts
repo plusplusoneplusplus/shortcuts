@@ -1,9 +1,8 @@
 /**
  * Pure utility for extracting document context around a comment selection.
  *
- * Ported from src/shortcuts/markdown-comments/ask-ai-context-utils.ts —
- * same algorithm, but returns only the fields needed by the client-side
- * AI request payload (selectedText / startLine / endLine live on the comment).
+ * Ported from src/shortcuts/markdown-comments/ask-ai-context-utils.ts — same algorithm, but returns only the fields
+ * needed by the client-side AI request payload (selectedText / startLine / endLine live on the comment).
  */
 
 import type { TaskComment } from '../../comments/task-comments-types';

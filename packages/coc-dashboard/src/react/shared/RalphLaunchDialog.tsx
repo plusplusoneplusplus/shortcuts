@@ -1,7 +1,4 @@
-/**
- * RalphLaunchDialog — lightweight dialog for launching Ralph directly from
- * reviewed goal text. Used by goal-file launch and New Chat direct-goal launch.
- */
+/** RalphLaunchDialog — lightweight dialog for launching Ralph directly from reviewed goal text. */
 import { useEffect, useState } from 'react';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import type { ResolvedModalJobAiSelection } from './ModalJobAiControls';
@@ -168,7 +165,6 @@ export function RalphLaunchDialog({
 
                 {/* Body */}
                 <div className="px-4 py-3 space-y-3">
-                    {/* Source label */}
                     <div className="text-xs text-[#848484]">
                         Goal source: <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{sourceLabel}</span>
                     </div>
@@ -226,7 +222,6 @@ export function RalphLaunchDialog({
                         )}
                     </div>
 
-                    {/* Goal preview */}
                     <div>
                         <div className="text-xs text-[#848484] mb-1">{editable ? 'Review goal:' : 'Goal preview:'}</div>
                         <textarea
@@ -262,7 +257,6 @@ export function RalphLaunchDialog({
                         </p>
                     )}
 
-                    {/* Error */}
                     {error && (
                         <p className="text-xs text-[#f14c4c]" data-testid="ralph-launch-error">
                             {error}

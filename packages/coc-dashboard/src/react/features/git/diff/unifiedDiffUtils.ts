@@ -1,9 +1,6 @@
 import { computeLCS } from '../../../../diff/diff-utils';
 
-/**
- * Generates a minimal unified diff string compatible with UnifiedDiffViewer.
- * Produces standard unified-diff format with a single hunk covering all changes.
- */
+/** Generates a minimal unified diff string compatible with UnifiedDiffViewer. */
 export function generateUnifiedDiff(
     oldText: string,
     newText: string,
@@ -25,9 +22,7 @@ export function generateUnifiedDiff(
     return [...header, ...diffLines].join('\n');
 }
 
-/**
- * Walk the LCS table to produce diff lines with +/- /space prefixes.
- */
+/** Walk the LCS table to produce diff lines with +/- /space prefixes. */
 function buildDiffLines(oldLines: string[], newLines: string[], dp: number[][]): string[] {
     const result: string[] = [];
     let i = oldLines.length;

@@ -7,10 +7,8 @@ import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey } from './cloneIdent
 import { WorkspaceOwnerContext, type WorkspaceOwner } from './workspaceOwnerContext';
 
 /**
- * A chat whose workspace is not in the dashboard's list (a sandbox's hidden
- * workspace, or one that was removed). There is no repo to select, so the chat
- * opens by itself, on the server that owns it. When there is no chat in the
- * address, it says why nothing is shown.
+ * A chat whose workspace is not in the dashboard's list (a sandbox's hidden workspace, or one that was removed).
+ * There is no repo to select, so the chat opens by itself, on the server that owns it.
  */
 export function UnlistedWorkspaceChat({ selectionId }: { selectionId: string }) {
     const { state: queue } = useQueue();

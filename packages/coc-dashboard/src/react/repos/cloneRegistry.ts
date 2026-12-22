@@ -1,29 +1,24 @@
 /**
- * Per-workspace clone→baseUrl LOOKUP registry (AC-07).
+ * Per-workspace clone→baseUrl LOOKUP registry.
  *
- * AC-03 gives React code `useCocClient(ref)` / `useCloneWsUrl(ref)`, which resolve
- * a clone's remote `baseUrl` from the live ReposContext. But plain (non-React)
- * services — `explorerApi`, `notesApi`, schedules/work-item/PR call sites — only
- * receive a bare `workspaceId` and call `getSpaCocClient()` directly; they have no
- * access to React context. This module is the seam for them.
+ * AC-03 gives React code `useCocClient(ref)` / `useCloneWsUrl(ref)`, which resolve a clone's remote `baseUrl` from
+ * the live ReposContext. But plain (non-React) services — `explorerApi`, `notesApi`, schedules/work-item/PR call
+ * sites — only receive a bare `workspaceId` and call `getSpaCocClient()` directly; they have no access to React
+ * context. This module is the seam for them.
  *
- * It holds module-level clone routing maps covering REMOTE workspaces only.
- * AC-01's `aggregateRemoteWorkspaces` populates them every refresh (so the
- * registry tracks devtunnel port reassignment). Services resolve the right client
- * via `getCocClientForWorkspace(workspaceIdOrCloneKey)`.
+ * It holds module-level clone routing maps covering REMOTE workspaces only. AC-01's `aggregateRemoteWorkspaces`
+ * populates them every refresh (so the registry tracks devtunnel port reassignment).
  *
  * Crucially this is a per-clone LOOKUP, not a broad global baseUrl override:
- *   • A LOCAL workspace id is absent from the map → `lookupCloneBaseUrl` returns
- *     `undefined` → `getCocClientFor(undefined)` → the EXISTING default
- *     `getSpaCocClient()` singleton. Local clones are byte-for-byte unchanged.
- *   • A REMOTE clone key resolves to its server's effectiveUrl → a cached
- *     CocClient pinned to that origin. A unique remote workspace id also resolves
- *     directly. If legacy/cached remote rows collide on workspace id, the active
+ *   • A LOCAL workspace id is absent from the map → `lookupCloneBaseUrl` returns `undefined` →
+ *     `getCocClientFor(undefined)` → the EXISTING default `getSpaCocClient()` singleton. Local clones are
+ *     byte-for-byte unchanged.
+ *   • A REMOTE clone key resolves to its server's effectiveUrl → a cached CocClient pinned to that origin. A unique
+ *     remote workspace id also resolves directly. If legacy/cached remote rows collide on workspace id, the active
  *     clone key disambiguates bare workspace-id calls from selected repo tabs.
  *
- * The repos-list / git-info AGGREGATION itself is never rerouted through here —
- * it keeps using the default client (AC-01 owns its own self-contained remote
- * fetch). This registry only serves per-clone, workspace-scoped tab data.
+ * The repos-list / git-info AGGREGATION itself is never rerouted through here — it keeps using the default client
+ * (AC-01 owns its own self-contained remote fetch). This registry only serves per-clone, workspace-scoped tab data.
  */
 
 import type { CocClient } from '../api/coc-client';
@@ -39,17 +34,14 @@ const cloneKeysByWorkspace = new Map<string, Set<string>>();
 let activeCloneKey: string | null = null;
 let activeLocalWorkspaceId: string | null = null;
 /**
- * Ids of the workspaces THIS server owns (local repos, groups, virtual ids).
- * Project ids are name slugs (`group-coc`), so a remote server can own the same
- * id. A bare id that is also local resolves local unless the open view selected
- * that remote clone: a bare id never silently routes a local project's reads to
- * a remote server.
+ * Ids of the workspaces THIS server owns (local repos, groups, virtual ids). Project ids are name slugs
+ * (`group-coc`), so a remote server can own the same id. A bare id that is also local resolves local unless the open
+ * view selected that remote clone: a bare id never silently routes a local project's reads to a remote server.
  */
 const localWorkspaceIds = new Set<string>();
 /**
- * The project the Projects look has open (its hash selection id). That look
- * routes from the hash and never sets `selectedRepoId`, so ReposContext's
- * `setActiveCloneForRouting` never sees it; this is its own route hint.
+ * The project the Projects look has open (its hash selection id). That look routes from the hash and never sets
+ * `selectedRepoId`, so ReposContext's `setActiveCloneForRouting` never sees it; this is its own route hint.
  */
 let shellRemoteCloneKey: string | null = null;
 let shellLocalWorkspaceId: string | null = null;
@@ -90,10 +82,9 @@ function getEntryKey(entry: CloneRegistryEntry): string | null {
 /**
  * Replace the registry's remote entries with `entries` (remote workspaces only).
  *
- * A full replace — not a merge — so a server that drops a workspace (or goes
- * away entirely) stops resolving to a stale baseUrl. Called by AC-01's
- * aggregation on every repo refresh, so the map always mirrors the current set
- * of reachable/cached remote clones (and follows devtunnel port reassignment).
+ * A full replace — not a merge — so a server that drops a workspace (or goes away entirely) stops resolving to a
+ * stale baseUrl. Called by AC-01's aggregation on every repo refresh, so the map always mirrors the current set of
+ * reachable/cached remote clones (and follows devtunnel port reassignment).
  */
 export function registerCloneBaseUrls(entries: Iterable<CloneRegistryEntry>): void {
     cloneBaseUrlByKey.clear();
@@ -114,10 +105,7 @@ export function registerCloneBaseUrls(entries: Iterable<CloneRegistryEntry>): vo
     notifyCloneRouteSubscriptions();
 }
 
-/**
- * Record the ids the local server owns (full replace). ReposContext calls this
- * with every refresh of the local workspace list.
- */
+/** Record the ids the local server owns (full replace). */
 export function registerLocalWorkspaceIds(ids: Iterable<string>): void {
     localWorkspaceIds.clear();
     for (const id of ids) if (id) localWorkspaceIds.add(id);
@@ -139,9 +127,8 @@ export function setProjectRouteForRouting(selectionId: string | null | undefined
 }
 
 /**
- * How a BARE workspace id routes: an explicit local selection, the selected
- * remote clone among its keys, else local when this server owns the id, else
- * its only remote clone. `undefined` = ambiguous between several remotes.
+ * How a BARE workspace id routes: an explicit local selection, the selected remote clone among its keys, else local
+ * when this server owns the id, else its only remote clone. `undefined` = ambiguous between several remotes.
  */
 function resolveBareWorkspaceId(id: string): { kind: 'local' } | { kind: 'remote'; key: string } | undefined {
     const keys = cloneKeysByWorkspace.get(id);
@@ -157,9 +144,8 @@ function resolveBareWorkspaceId(id: string): { kind: 'local' } | { kind: 'remote
 }
 
 /**
- * The dashboard selection id (`remote:<server>:<workspace>` for a repo on a
- * connected server, else the bare id) that a bare workspace id routes to, so a
- * link built from it opens the same repo the component's own reads go to.
+ * The dashboard selection id (`remote:<server>:<workspace>` for a repo on a connected server, else the bare id) that
+ * a bare workspace id routes to, so a link built from it opens the same repo the component's own reads go to.
  */
 export function selectionIdForWorkspace(workspaceId: string): string {
     if (parseRemoteCloneKey(workspaceId)) return workspaceId;
@@ -177,10 +163,9 @@ export function setActiveCloneForRouting(selectionId: string | null | undefined)
 /**
  * Bind a bare workspace id to the clone hosted at an exact base URL.
  *
- * Repo-group results carry member ids from the group's owning server. When the
- * same id exists elsewhere, this establishes the owner context before any
- * workspace-scoped read. False means no exact remote route is registered, so a
- * caller must not fall through to the local client.
+ * Repo-group results carry member ids from the group's owning server. When the same id exists elsewhere, this
+ * establishes the owner context before any workspace-scoped read. False means no exact remote route is registered, so
+ * a caller must not fall through to the local client.
  */
 function workspaceRouteKeyForBaseUrl(workspaceId: string, baseUrl: string): string | undefined {
     const keys = cloneKeysByWorkspace.get(workspaceId);
@@ -212,9 +197,8 @@ export function lookupServerBaseUrl(serverId: string): string | undefined {
 }
 
 /**
- * Look up a workspace's remote `baseUrl`, or `undefined` when it is a LOCAL
- * workspace (or unknown). Local/unknown ids deliberately resolve to `undefined`
- * so downstream `getCocClientFor(undefined)` returns the default local client.
+ * Look up a workspace's remote `baseUrl`, or `undefined` when it is a LOCAL workspace (or unknown). Local/unknown ids
+ * deliberately resolve to `undefined` so downstream `getCocClientFor(undefined)` returns the default local client.
  */
 export function lookupCloneBaseUrl(ref: string | CloneRegistryLookup | null | undefined): string | undefined {
     if (!ref) return undefined;
@@ -239,11 +223,7 @@ export function lookupCloneBaseUrl(ref: string | CloneRegistryLookup | null | un
     return route?.kind === 'remote' ? cloneBaseUrlByKey.get(route.key) : undefined;
 }
 
-/**
- * Resolve whether a routing target is local, remote, or a remote target whose
- * endpoint is not currently registered. Unlike lookupCloneBaseUrl, this keeps a
- * clone-qualified remote selection from being mistaken for a local workspace.
- */
+/** Resolve whether a routing target is local, remote, or a remote target whose endpoint is not currently registered. */
 export function resolveCloneRoute(
     ref: string | CloneRegistryLookup | null | undefined,
 ): CloneRouteResolution {
@@ -274,11 +254,10 @@ function cloneRouteKey(ref: string | CloneRegistryLookup | null | undefined): st
 /**
  * Observe the resolved endpoint for one concrete clone reference.
  *
- * Language sockets are long-lived, unlike REST calls that resolve on every
- * request. A DevTunnel port can be reassigned while a document is open, and a
- * selected remote clone can become routable after the component first mounts.
- * Subscribers use this signal to replace their socket instead of retaining the
- * origin that happened to resolve at construction time.
+ * Language sockets are long-lived, unlike REST calls that resolve on every request. A DevTunnel port can be
+ * reassigned while a document is open, and a selected remote clone can become routable after the component first
+ * mounts. Subscribers use this signal to replace their socket instead of retaining the origin that happened to
+ * resolve at construction time.
  */
 export function subscribeCloneBaseUrl(
     ref: string | CloneRegistryLookup | null | undefined,
@@ -308,9 +287,8 @@ function notifyCloneRouteSubscriptions(): void {
 }
 
 /**
- * Resolve the CocClient for a workspace id: the remote-routed client for a remote
- * clone, else the default page-origin client. The single entry point services use
- * in place of `getSpaCocClient()` so their workspace-scoped calls follow the clone.
+ * Resolve the CocClient for a workspace id: the remote-routed client for a remote clone, else the default page-origin
+ * client.
  */
 export function getCocClientForWorkspace(workspaceId: string | null | undefined): CocClient {
     const baseUrl = lookupCloneBaseUrl(workspaceId);
@@ -320,17 +298,13 @@ export function getCocClientForWorkspace(workspaceId: string | null | undefined)
 }
 
 /**
- * Fetch a RELATIVE API `url` (e.g. `/workspaces/ws-x/git/changes/...`) against a
- * workspace's clone — the non-hook seam for the git diff-viewing layer, whose
- * `DiffSource` factories build a bare path string and then need to fetch it.
+ * Fetch a RELATIVE API `url` (e.g. `/workspaces/ws-x/git/changes/...`) against a workspace's clone — the non-hook
+ * seam for the git diff-viewing layer, whose `DiffSource` factories build a bare path string and then need to fetch
+ * it.
  *
- *   • Local clone  → the default client: `'' + getApiBase() + url`. This is the
- *     EXACT path `fetchApi(url)` (→ `requestSpaApi`) takes today, so local clones
- *     stay byte-for-byte unchanged.
+ *   • Local clone → the default client: `'' + getApiBase() + url`. This is the EXACT path `fetchApi(url)` (→
+ *     `requestSpaApi`) takes today, so local clones stay byte-for-byte unchanged.
  *   • Remote clone → its client: `${baseUrl}${apiBase}${url}` (apiBase = `/api`).
- *
- * Error translation mirrors `requestSpaApi` so callers see the same `Error`
- * shape they did before routing was introduced.
  */
 export async function requestForWorkspace<T = unknown>(
     workspaceId: string | null | undefined,
@@ -345,12 +319,11 @@ export async function requestForWorkspace<T = unknown>(
 }
 
 /**
- * Absolute REST API base for a workspace's clone, suitable for call sites that
- * build a URL by hand instead of going through CocClient (e.g. the `EventSource`
- * process stream, which cannot use the client's fetch).
+ * Absolute REST API base for a workspace's clone, suitable for call sites that build a URL by hand instead of going
+ * through CocClient (e.g. the `EventSource` process stream, which cannot use the client's fetch).
  *
  *   • Remote clone → `${baseUrl}${apiBasePath}` (e.g. `http://127.0.0.1:4000/api`).
- *   • Local clone  → `getApiBase()`.
+ *   • Local clone → `getApiBase()`.
  */
 export function cloneApiBase(workspaceId: string | null | undefined): string {
     const baseUrl = lookupCloneBaseUrl(workspaceId);
@@ -363,19 +336,17 @@ export function cloneApiBase(workspaceId: string | null | undefined): string {
 }
 
 /**
- * Absolute REST API base for a REMOTE clone, or `undefined` for a local/unknown
- * workspace id. For call sites that today hard-code a relative `/api/...` URL:
- * a local id keeps that literal (byte-for-byte unchanged), while a remote id
- * gets its server's absolute base so the URL doesn't hit the local server.
+ * Absolute REST API base for a REMOTE clone, or `undefined` for a local/unknown workspace id. URL: a local id keeps
+ * that literal (byte-for-byte unchanged), while a remote id gets its server's absolute base so the URL doesn't hit
+ * the local server.
  */
 export function remoteCloneApiBase(workspaceId: string | null | undefined): string | undefined {
     return lookupCloneBaseUrl(workspaceId) ? cloneApiBase(workspaceId) : undefined;
 }
 
 /**
- * Build a WebSocket URL for `path`, routed to a workspace's clone when remote and
- * to the page origin when local. Convenience wrapper over `cloneWsUrl` for
- * non-hook call sites that have only a `workspaceId`.
+ * Build a WebSocket URL for `path`, routed to a workspace's clone when remote and to the page origin when local.
+ * Convenience wrapper over `cloneWsUrl` for non-hook call sites that have only a `workspaceId`.
  */
 export function cloneWsUrlForWorkspace(path: string, workspaceId: string | null | undefined): string {
     return cloneWsUrl(path, lookupCloneBaseUrl(workspaceId));
