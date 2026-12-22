@@ -7,10 +7,10 @@
 
 import type { ExplorerRepoGroupSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { NativeRankedFileMatch } from '@plusplusoneplusplus/coc-native';
+import { rankGroupNameMatches } from '@plusplusoneplusplus/coc-native';
 import type { RepoTreeService } from '../repos/tree-service';
 import type { ContentSearchOptions } from '../repos/types';
-import { GROUP_SEARCH_CONCURRENCY, groupSearchSummary, mapBounded, partitionGroupMembers } from './repo-group-search';
+import { GROUP_SEARCH_CONCURRENCY, mapBounded, partitionGroupMembers } from './repo-group-search';
 import {
     REPO_GROUP_CONTENT_SEARCH_MAX_RESULTS,
     searchRepoGroupContent,
@@ -24,23 +24,6 @@ export const PROJECT_NAME_SEARCH_MAX_LIMIT = 200;
 
 export type RepoGroupSearchResult = ExplorerRepoGroupSearchResponse;
 
-interface RankedGroupCandidate extends NativeRankedFileMatch {
-    workspaceId: string;
-    repoName: string;
-    memberIndex: number;
-}
-
-function compareGroupCandidates(a: RankedGroupCandidate, b: RankedGroupCandidate): number {
-    return (
-        b.ranking.tier - a.ranking.tier ||
-        b.score - a.score ||
-        a.ranking.targetLen - b.ranking.targetLen ||
-        a.ranking.pathLen - b.ranking.pathLen ||
-        a.memberIndex - b.memberIndex ||
-        a.ranking.snapshotIndex - b.ranking.snapshotIndex
-    );
-}
-
 export async function searchRepoGroup(
     members: Awaited<ReturnType<typeof resolveRepoGroupMembers>>,
     service: Pick<RepoTreeService, 'searchFilesRanked'>,
@@ -49,34 +32,21 @@ export async function searchRepoGroup(
     showIgnored: boolean,
 ): Promise<RepoGroupSearchResult> {
     const { live } = partitionGroupMembers(members);
-    const searches = await mapBounded(live, GROUP_SEARCH_CONCURRENCY, async ({ member, memberIndex }) => {
+    const searches = await mapBounded(live, GROUP_SEARCH_CONCURRENCY, async ({ member }) => {
         try {
-            const matches = await service.searchFilesRanked(member.workspaceId, query, { limit, showIgnored });
-            return matches.map((match): RankedGroupCandidate => ({
-                ...match,
-                workspaceId: member.workspaceId,
-                repoName: member.name,
-                memberIndex,
-            }));
+            return await service.searchFilesRanked(member.workspaceId, query, { limit, showIgnored });
         } catch {
             return undefined;
         }
     });
-    const results = searches
-        .flatMap(matches => matches ?? [])
-        .sort(compareGroupCandidates)
-        .slice(0, limit)
-        .map(({ workspaceId, repoName, path, score, indices }) => ({
-            workspaceId,
-            repoName,
-            path,
-            score,
-            indices,
-        }));
-    const failed = searches.filter(matches => matches === undefined).length;
-    return { ...groupSearchSummary(members.length, live.length, failed), results };
+    const { picks, ...summary } = rankGroupNameMatches({ memberCount: members.length, searches, limit });
+    const results = picks.map(([search, match]) => {
+        const { workspaceId, name: repoName } = live[search].member;
+        const { path, score, indices } = searches[search]![match];
+        return { workspaceId, repoName, path, score, indices };
+    });
+    return { ...summary, results };
 }
-
 
 /** Raised for a project id the server does not know. */
 export class ProjectSearchNotFoundError extends Error {

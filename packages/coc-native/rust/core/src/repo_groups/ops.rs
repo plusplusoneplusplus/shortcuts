@@ -9,10 +9,10 @@ use super::file::{
 };
 use super::project_access::{self, Machine};
 use super::values::{
-    date_parse, dedupe, is_appearance_key, is_environment_id, non_empty, normalize_name,
-    parse_model_choice, parse_notifications, parse_run_on, parse_sandbox_setup_entry, slugify,
-    strings, DESCRIPTION_MAX, GROUP_ID_PREFIX, INSTRUCTIONS_MAX, PINNED_FILES_MAX,
-    PINNED_THREADS_MAX,
+    date_parse, dedupe, is_appearance_key, is_environment_id, is_group_id, non_empty,
+    normalize_name, parse_model_choice, parse_notifications, parse_run_on,
+    parse_sandbox_setup_entry, slugify, strings, DESCRIPTION_MAX, GROUP_ID_PREFIX,
+    INSTRUCTIONS_MAX, PINNED_FILES_MAX, PINNED_THREADS_MAX,
 };
 use super::{chat_context, extensions, order, remote_refs, GroupError, Registry};
 use crate::devtunnel::js::utf16_len;
@@ -46,6 +46,7 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
         "policy" => build_policy(&op.prop("members")),
         "readOrder" => Ok(strings(order::read(data_dir))),
         "writeOrder" => order::write(data_dir, string_list(&op.prop("ids"))).map(|()| Js::Undef),
+        "chatOwners" => Ok(chat_owners(data_dir, &registry())),
         "readExtensions" => Ok(extensions::read_saved(data_dir, &text("workspaceId"))),
         "mergeProjectServers" => {
             Ok(extensions::merge_servers(&op.prop("servers"), &op.prop("project")))
@@ -109,6 +110,31 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
             }
         }
     }
+}
+
+/// `[repo, project]` for each registered repo whose chats a project owns: the
+/// repo is in exactly one project, and that project keeps its members' chats
+/// (no `memberChatsInRepos`).
+fn chat_owners(data_dir: &str, registry: &Registry) -> Js {
+    let mut projects_of: Vec<(String, Vec<(&str, bool)>)> = Vec::new();
+    for ws in &registry.0 {
+        let Some(file) = read(data_dir, &ws.id, false) else { continue };
+        let keeps_chats = !file.prop("memberChatsInRepos").truthy();
+        for member in dedupe(members_of(&file)) {
+            if is_group_id(&member) || registry.get(&member).is_none() {
+                continue;
+            }
+            match projects_of.iter_mut().find(|(repo, _)| *repo == member) {
+                Some((_, projects)) => projects.push((&ws.id, keeps_chats)),
+                None => projects_of.push((member, vec![(&ws.id, keeps_chats)])),
+            }
+        }
+    }
+    let owned = projects_of.into_iter().filter_map(|(repo, projects)| match projects[..] {
+        [(project, true)] => Some(strings([repo, project.to_owned()])),
+        _ => None,
+    });
+    Js::Arr(owned.collect())
 }
 
 fn exclusive(op: &Js) -> bool {

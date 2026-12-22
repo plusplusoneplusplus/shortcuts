@@ -76,6 +76,7 @@ mod plugins;
 mod preferences;
 mod process_store;
 mod process_tree;
+mod project_activity;
 mod providers;
 mod pty;
 mod pull_requests;
