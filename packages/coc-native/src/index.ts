@@ -1186,6 +1186,30 @@ export type {
     SearchPathPlatform,
 } from './language-servers';
 export {
+    compactParamType,
+    filterApprovalRequiredLlmToolNames,
+    filterDisabledLlmTools,
+    filterRemovedLlmToolNames,
+    getEffectiveDefaultDisabledTools,
+    getEffectiveLlmToolRegistry,
+    isLlmToolApprovalGateable,
+    isRemovedLlmToolName,
+    isScriptableLlmTool,
+    llmToolGroups,
+    llmToolParameterSchemas,
+    llmToolRegistry,
+    llmToolSettingsList,
+    loadNativeLlmToolRegistry,
+    summarizeToolParameters,
+} from './llm-tool-registry';
+export type {
+    LlmToolGroups,
+    LlmToolMeta,
+    LlmToolParam,
+    LlmToolRegistryFlags,
+    NativeLlmToolRegistryAddon,
+} from './llm-tool-registry';
+export {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
     buildRalphSubmitPrompt,

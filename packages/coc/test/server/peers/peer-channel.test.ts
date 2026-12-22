@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as http from 'http';
+import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,6 +35,31 @@ async function serve(channel: PeerChannel): Promise<{ url: string; close(): Prom
     const { port } = server.address() as { port: number };
     const close = () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); });
     return { url: `http://127.0.0.1:${port}`, close };
+}
+
+/** A TCP hop between the two servers (the tunnel) that can be cut and restored while both keep running. */
+async function tunnel(target: string): Promise<{ url: string; cut(): Promise<void>; restore(): Promise<void>; close(): Promise<void> }> {
+    const { port: targetPort } = new URL(target);
+    const sockets = new Set<net.Socket>();
+    let server: net.Server | undefined;
+    let port = 0;
+    const listen = async () => {
+        server = net.createServer(client => {
+            const upstream = net.connect(Number(targetPort), '127.0.0.1');
+            for (const s of [client, upstream]) { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => {}); }
+            client.pipe(upstream).pipe(client);
+        });
+        await new Promise<void>(resolve => server!.listen(port, '127.0.0.1', resolve));
+        port = (server!.address() as net.AddressInfo).port;
+    };
+    const cut = async () => {
+        const closing = server;
+        server = undefined;
+        for (const s of sockets) {s.destroy();}
+        if (closing) {await new Promise<void>(resolve => closing.close(() => resolve()));}
+    };
+    await listen();
+    return { url: `http://127.0.0.1:${port}`, cut, restore: listen, close: cut };
 }
 
 function open(identity: string, dataDir: string | null): PeerChannel {
@@ -111,6 +137,42 @@ describe('PeerChannel between two servers', () => {
         await until('event queued while down', () => atHome.length === 3, 20_000);
         expect(atHome).toEqual([1, 2, 3]);
     }, 30_000);
+
+    it('delivers what each side queued during a network drop exactly once, soon after the link is back', async () => {
+        const remote = open('remote-id', tempDir());
+        const home = open('home-id', tempDir());
+        const atHome: number[] = [];
+        const atRemote: number[] = [];
+        home.on<{ n: number }>('ping', e => { atHome.push(e.payload.n); });
+        remote.on<{ n: number }>('ping', e => { atRemote.push(e.payload.n); });
+        const server = await serve(remote);
+        cleanups.push(() => server.close());
+        const link = await tunnel(server.url);
+        cleanups.push(() => link.close());
+        home.setPeers([{ identity: 'remote-id', url: link.url }]);
+        remote.send('home-id', 'ping', { n: 1 });
+        home.send('remote-id', 'ping', { n: 1 });
+        await until('before the drop', () => atHome.length === 1 && atRemote.length === 1);
+
+        // The network goes away; both servers keep running and queue.
+        await link.cut();
+        await until('the link noticed', () => home.status()[0]?.connected === false);
+        remote.send('home-id', 'ping', { n: 2 });
+        home.send('remote-id', 'ping', { n: 2 });
+        // Long enough for the retry wait to grow to its cap.
+        await new Promise(r => setTimeout(r, 4_000));
+        expect(atHome).toEqual([1]);
+        expect(atRemote).toEqual([1]);
+
+        await link.restore();
+        const back = Date.now();
+        await until('after the drop', () => atHome.length === 2 && atRemote.length === 2, 15_000);
+        expect(Date.now() - back).toBeLessThan(12_000);
+        // Nothing is delivered twice.
+        await new Promise(r => setTimeout(r, 500));
+        expect(atHome).toEqual([1, 2]);
+        expect(atRemote).toEqual([1, 2]);
+    }, 40_000);
 
     it('answers a repeated delivery from its record without running the handler again', async () => {
         const remote = open('remote-id', null);
