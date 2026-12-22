@@ -8,6 +8,7 @@ description = "Native primitives for CoC file-path and Notes content indexes"
 
 [dependencies]
 # The Verus-proved queue pick and conversation chain tail (see api-core/src/queue_pick.rs).
+coc-api = { path = "../api" }
 coc-api-core = { path = "../api-core" }
 grep-matcher = "0.1.9"
 grep-regex = "0.1.14"

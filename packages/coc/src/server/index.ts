@@ -102,6 +102,8 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
+import { PeerChannel } from './peers/peer-channel';
+import { startPeerLinks } from './peers/peer-links';
 import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -296,6 +298,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
+    // Typed events to and from other CoC servers (rust: peer_channel).
+    const peerChannel = new PeerChannel(serverIdentity, dataDir);
 
     // Resolve the default WSL distro before anything normalizes a path into a
     // workspace identity. The lookup spawns `wsl.exe`, so it has to happen once,
@@ -1035,6 +1039,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
+        peers: peerChannel,
         store,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1145,6 +1150,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const remoteChangeRelay = new RemoteChangeRelay({ servers: () => remoteServerRuntime.list(), feed: changeFeed, scheduler: backgroundScheduler });
     remoteChangeRelay.start();
     server.on('close', () => remoteChangeRelay.stop());
+    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
+    server.on('close', () => { stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
