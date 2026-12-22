@@ -47,7 +47,7 @@ import type {
 } from './types';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ProviderCompactionEvent, ToolEvent } from './types';
-import { denyAllPermissions } from './types';
+import { denyAllPermissions, TEXT_ONLY_SYSTEM_PROMPT } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, WarmClientRef } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
 import { CompactUnsupportedError } from './sdk-service-interface';
@@ -1245,6 +1245,7 @@ export class ClaudeSDKService implements ISDKService {
                     includePartialMessages: true,
                     hooks: { PostToolUse: [{ hooks: [stopAfterClaudeFollowUps] }] },
                     ...permissionOptions,
+                    ...(options.textOnly ? this.textOnlyQueryOptions(options) : {}),
                 },
             };
 
@@ -1286,7 +1287,7 @@ export class ClaudeSDKService implements ISDKService {
                 // Stop polling before the authoritative read, so no mid-turn
                 // value can land after the final one and no poll races teardown.
                 watchdog.stopUsagePolling();
-                if (!contextUsageCaptured) {
+                if (!contextUsageCaptured && !options.textOnly) {
                     contextUsageCaptured = true;
                     const context = await this.safeGetClaudeContextUsage(handle);
                     if (context) claudeTurn.addContextUsage(JSON.stringify(context));
@@ -2033,18 +2034,47 @@ export class ClaudeSDKService implements ISDKService {
         };
     }
 
+    /** Overrides that turn a session into one text answer: nothing to run, load or save. */
+    private textOnlyQueryOptions(options: SendMessageOptions): NonNullable<ClaudeQueryOptions['options']> {
+        return {
+            systemPrompt: TEXT_ONLY_SYSTEM_PROMPT,
+            tools: [],
+            allowedTools: [],
+            additionalDirectories: [],
+            hooks: {},
+            permissionMode: 'default',
+            safeMode: true,
+            persistSession: false,
+            env: {
+                ...process.env,
+                ...options.environmentVariables,
+                CLAUDE_CODE_DISABLE_THINKING: '1',
+                // Claude Code otherwise spends a second request on a title of its own.
+                CLAUDE_CODE_DISABLE_TERMINAL_TITLE: '1',
+            },
+        };
+    }
+
     public async transform(
         input: string,
         options?: TransformOptions,
     ): Promise<TransformResult> {
+        // A chat turn's `timeoutMs` only bounds background work, so a one-shot
+        // request brings its own deadline.
+        const signals = [options?.signal, options?.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined]
+            .filter((signal): signal is AbortSignal => signal !== undefined);
         const result = await this.sendMessage({
             prompt: input,
             model: options?.model,
-            workingDirectory: options?.cwd,
+            reasoningEffort: options?.reasoningEffort,
+            // No tools run, so a neutral folder: a repo's would only add its context.
+            workingDirectory: os.tmpdir(),
+            environmentVariables: options?.environmentVariables,
             timeoutMs: options?.timeoutMs,
-            signal: options?.signal,
+            signal: signals.length > 0 ? AbortSignal.any(signals) : undefined,
             loadDefaultMcpConfig: options?.loadDefaultMcpConfig ?? false,
             onPermissionRequest: options?.onPermissionRequest ?? denyAllPermissions,
+            textOnly: true,
         });
         if (!result.success) {
             return {
