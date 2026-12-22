@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import {
     archiveResolvedThreads,
@@ -195,11 +196,17 @@ describe('archiveResolvedThreads', () => {
 
 describe('pullRequestTaskIdsFromDatabase', () => {
     it('finds bound task ids across origins and keeps everything without a database', () => {
-        const all = vi.fn().mockReturnValue([{ task_id: 'a' }]);
-        const db = { prepare: vi.fn().mockReturnValue({ all }) };
-        expect([...pullRequestTaskIdsFromDatabase(db, ['a', 'b'])]).toEqual(['a']);
-        expect(db.prepare.mock.calls[0][0]).toContain('task_id IN (?, ?)');
-        expect(all).toHaveBeenCalledWith('a', 'b');
+        const db = new NativeDatabase(':memory:');
+        db.exec('CREATE TABLE pull_request_chat_bindings (origin_id TEXT, pr_id TEXT, task_id TEXT)');
+        const bind = db.prepare('INSERT INTO pull_request_chat_bindings VALUES (?, ?, ?)');
+        bind.run('origin-1', '1', 'a');
+        bind.run('origin-2', '1', 'c');
+        bind.run('origin-2', '2', 'other');
+        expect([...pullRequestTaskIdsFromDatabase(db, ['a', 'b', 'c'])].sort()).toEqual(['a', 'c']);
+        // More ids than one SQL statement takes.
+        const many = Array.from({ length: 1200 }, (_, i) => `task-${i}`);
+        expect([...pullRequestTaskIdsFromDatabase(db, [...many, 'a'])]).toEqual(['a']);
+        db.close();
         expect([...pullRequestTaskIdsFromDatabase(undefined, ['a', 'b'])]).toEqual(['a', 'b']);
     });
 });

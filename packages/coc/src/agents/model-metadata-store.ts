@@ -1,6 +1,5 @@
-import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
+import { getModelContextWindow, type ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT } from './sdk-service-registry';
-import { getModelContextWindow } from './model-registry';
 import { getSDKLogger } from './logger';
 
 class ModelMetadataStore {

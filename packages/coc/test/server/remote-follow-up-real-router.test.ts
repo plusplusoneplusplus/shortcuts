@@ -15,7 +15,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider, VALID_MODELS } from '../../src/agents';
+import { resolveModelForProvider } from '../../src/agents';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { createWorkspaceDirectory, RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
@@ -23,7 +23,7 @@ import { createWorkspaceDirectory, RemoteChatAdmissionError } from '../../src/se
 const WORKSPACE = 'ws-destination';
 const CONNECTION = 'connection-1';
 // A model the destination accepts for the chat's recorded provider.
-const MODEL = VALID_MODELS.find(model => resolveModelForProvider('copilot', model).model === model)!;
+const MODEL = 'gpt-5.4';
 
 interface Remote {
     server: ExecutionServer;

@@ -195,8 +195,10 @@ fn a_scripts_description_lists_what_it_can_call() {
 }
 
 /// Tools that coc runs itself: scripts and MCP servers through JavaScript
-/// engines and clients, canvas extensions through its extension hosts.
-const RUN_BY_COC: [&str; 7] = [
+/// engines and clients, canvas extensions through its extension hosts, and pull
+/// request queries through `server/git`.
+const RUN_BY_COC: [&str; 8] = [
+    "query_pull_request",
     "run_tool_script",
     "mcp_list_tools",
     "mcp_call",

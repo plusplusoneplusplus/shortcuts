@@ -1,0 +1,302 @@
+/**
+ * The decisions of coc's agent providers that need no process, timer or
+ * session, run natively (`rust/core/src/agent_rules`): model rules, the
+ * runtime tool inventory, and what the Claude service reads from its CLI and
+ * writes to its log. One JSON operation crosses per call.
+ */
+
+import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type * as Bindings from './native-bindings';
+import type { ModelInfo } from './generated-model-types';
+import type { IModelInfo } from './generated-agent-contract';
+
+/** The slice of the addon this capability needs. */
+export interface NativeAgentRulesAddon {
+    agentRule: typeof Bindings.agentRule;
+}
+
+/** Required agent rules capability; a missing or stale addon is a hard error. */
+export function loadNativeAgentRules(): NativeAgentRulesAddon {
+    const addon = loadNativeAddon() as Partial<NativeAgentRulesAddon> | null;
+    if (typeof addon?.agentRule === 'function') return addon as NativeAgentRulesAddon;
+    throw new NativeAddonLoadError(
+        `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the agent rules capability.\n` +
+            'Rebuild it with `npm run build:native -w packages/coc-native`.',
+    );
+}
+
+function rule<T>(op: string, args: Record<string, unknown>): T {
+    const answer = loadNativeAgentRules().agentRule(op, JSON.stringify(args));
+    return (answer == null ? undefined : JSON.parse(answer)) as T;
+}
+
+// ── Models ──────────────────────────────────────────────────────────────────
+
+/** A model's known context window, used until the provider reports the live one. */
+export function getModelContextWindow(modelId: string): number | undefined {
+    return rule('model.contextWindow', { model: modelId });
+}
+
+export type EffortTierKey = 'very-low' | 'low' | 'medium' | 'high';
+
+export interface EffortTierDefaultEntry {
+    model: string;
+    /** `null` leaves the effort to the provider. */
+    reasoningEffort: string | null;
+}
+
+export type EffortTierDefaultsMap = Record<EffortTierKey, EffortTierDefaultEntry>;
+
+export interface MergedEffortTierEntry extends EffortTierDefaultEntry {
+    source: 'config' | 'default';
+}
+
+export type MergedEffortTiersMap = Partial<Record<EffortTierKey, MergedEffortTierEntry>>;
+
+export interface StoredEffortTierEntry {
+    model: string;
+    reasoningEffort?: string | null;
+}
+
+export type StoredEffortTiersMap = Partial<Record<EffortTierKey, StoredEffortTierEntry>>;
+
+/**
+ * Narrows a value to a tier key. Check a string from a request or a stored
+ * task before indexing a tier map with it: `tiers['constructor']` exists.
+ */
+export function isEffortTierKey(value: unknown): value is EffortTierKey {
+    return typeof value === 'string' && rule('model.isEffortTier', { value });
+}
+
+/** A provider's default effort tiers, a fresh object each time; `null` for a provider without any. */
+export function getDefaultEffortTiers(provider: string): EffortTierDefaultsMap | null {
+    return rule('model.effortTiers', { provider });
+}
+
+/** Stored tiers, with the provider's defaults for the ones not configured. */
+export function mergeEffortTiersWithDefaults(
+    provider: string,
+    stored: StoredEffortTiersMap | undefined | null,
+): MergedEffortTiersMap {
+    return rule('model.mergeEffortTiers', { provider, stored });
+}
+
+/** The parts of a Claude catalog entry used for matching. */
+export interface ClaudeCatalogModelLike {
+    id: string;
+    name?: string;
+    /** The CLI's description (e.g. "Sonnet 4.6 · Best for everyday tasks"). */
+    description?: string;
+}
+
+/**
+ * The Claude catalog entry for a requested model id: exact, then with a dotted
+ * version dashed, then by model family. A known family the catalog lacks takes
+ * the `default` entry. `undefined` means the id's efforts are unknown.
+ */
+export function findClaudeCatalogModel<T extends ClaudeCatalogModelLike>(
+    models: readonly T[],
+    modelId: string | undefined,
+): T | undefined {
+    const at = rule<number | undefined>('model.findClaudeModel', {
+        models: models.map(({ id, name, description }) => ({ id, name, description })),
+        id: modelId,
+    });
+    return at === undefined ? undefined : models[at];
+}
+
+export interface ProviderModelResolution {
+    /** Model that is safe to send to the provider. Omitted means provider default. */
+    model?: string;
+    /** True when a requested model was invalid for the provider and was dropped. */
+    coerced: boolean;
+    /** Original non-empty requested model, when present. */
+    requestedModel?: string;
+}
+
+/** The model to send to a provider for a requested one, dropping a model it cannot run. */
+export function resolveModelForProvider(
+    provider: 'copilot' | 'codex' | 'claude' | 'freehand',
+    requestedModel: string | undefined | null,
+): ProviderModelResolution {
+    return rule('model.resolveForProvider', { provider, model: requestedModel });
+}
+
+/** Copilot context-window tier selection. */
+export type CopilotContextTier = 'default' | 'long_context';
+
+/** The long-context window a Copilot model's tiered billing advertises, if any. */
+export function getCopilotLongContextPromptLimit(model: ModelInfo | undefined): number | undefined {
+    return rule('model.longContextLimit', { billing: model?.billing });
+}
+
+/** The context tier to request for a Copilot model; `undefined` leaves the option out. */
+export function getCopilotContextTierForModel(model: ModelInfo | undefined): CopilotContextTier | undefined {
+    return getCopilotLongContextPromptLimit(model) === undefined ? undefined : 'long_context';
+}
+
+// ── Tool inventory ──────────────────────────────────────────────────────────
+
+export type ToolInventorySource = 'builtin' | 'coc' | 'mcp';
+
+/** One tool as stored and shown. Never an executable tool object. */
+export interface ToolInventoryDescriptor {
+    name: string;
+    source: ToolInventorySource;
+    serverName?: string;
+    description?: string;
+    inputSchema?: Record<string, unknown> | boolean;
+}
+
+export interface ToolInventoryCategory {
+    source: ToolInventorySource;
+    status: 'complete' | 'partial' | 'unavailable';
+    reason?: string;
+}
+
+export interface RuntimeToolInventory {
+    version: 1;
+    provider: string;
+    capturedAt: string;
+    tools: ToolInventoryDescriptor[];
+    categories: ToolInventoryCategory[];
+    truncated: boolean;
+}
+
+/**
+ * Whether a schema is plain JSON data, checked without running a getter or
+ * `toJSON`. Bounded so that a cycle ends; the native limits are the same.
+ */
+function isPlainJson(value: unknown, budget = { nodes: 0 }, depth = 0): boolean {
+    if (++budget.nodes > 10_000 || depth > 32) return false;
+    if (value === null || typeof value === 'boolean' || typeof value === 'string') return true;
+    if (typeof value === 'number') return Number.isFinite(value);
+    if (typeof value !== 'object') return false;
+    const proto = Object.getPrototypeOf(value);
+    if (Array.isArray(value) ? value.length > 10_000 : proto !== Object.prototype && proto !== null) return false;
+    return Object.values(Object.getOwnPropertyDescriptors(value)).every(property =>
+        !property.enumerable || ('value' in property && isPlainJson(property.value, budget, depth + 1)));
+}
+
+/** A schema that is not plain JSON crosses as `null`, which is no schema and drops the tool. */
+function plainSchema<T>(schema: T): T | null {
+    return schema === undefined || isPlainJson(schema) ? schema : null;
+}
+
+/**
+ * The inventory of a turn's tools: known fields only, within fixed limits on
+ * count and size. A source that lost a tool, or part of one, is marked partial.
+ */
+export function createRuntimeToolInventory(
+    provider: string,
+    descriptors: readonly ToolInventoryDescriptor[],
+    categories: readonly ToolInventoryCategory[],
+): RuntimeToolInventory {
+    return rule('inventory.create', {
+        provider,
+        capturedAt: new Date().toISOString(),
+        tools: descriptors.map(({ name, source, serverName, description, inputSchema }) => ({
+            name, source, serverName, description, inputSchema: plainSchema(inputSchema),
+        })),
+        categories,
+    });
+}
+
+/** The inventory of a provider that could not report its catalog. */
+export function unavailableToolInventory(provider: string): RuntimeToolInventory {
+    return rule('inventory.unavailable', { provider, capturedAt: new Date().toISOString() });
+}
+
+/** Claude's inventory, from the running turn's `system`/`init` frame and the CoC tools offered. */
+export function claudeToolInventory(
+    frame: Record<string, unknown>,
+    cocTools: readonly { name: string; description: string; inputSchema: Record<string, unknown> }[],
+): RuntimeToolInventory {
+    return rule('inventory.claude', {
+        tools: frame.tools,
+        mcpServers: frame.mcp_servers,
+        cocTools: cocTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema: plainSchema(inputSchema) })),
+        capturedAt: new Date().toISOString(),
+    });
+}
+
+/** Copilot's inventory, from the session's `tools.getCurrentMetadata` list. */
+export function copilotToolInventory(tools: unknown): RuntimeToolInventory {
+    return rule('inventory.copilot', { tools, capturedAt: new Date().toISOString() });
+}
+
+// ── Claude ──────────────────────────────────────────────────────────────────
+
+/** The Claude models listed when the CLI cannot be asked. */
+export function claudeFallbackModels(): IModelInfo[] {
+    return rule('claude.fallbackModels', {});
+}
+
+/**
+ * The models in one line of the CLI's output: `undefined` when the line is not
+ * the reply to request `init-1`, `null` when the reply lists none.
+ */
+export function readClaudeCliModels(line: string): IModelInfo[] | null | undefined {
+    return rule('claude.cliModels', { line });
+}
+
+/** CoC's MCP servers as Claude Code's `--mcp-config` takes them; ones without a URL or command are left out. */
+export function claudeMcpServers<T>(servers: Record<string, unknown>): Record<string, T> {
+    return rule('claude.mcpServers', { servers });
+}
+
+/** The MCP servers a turn asks for, sorted, for the log. */
+export function claudeMcpServerNames(servers: Record<string, unknown> | undefined, hasTools: boolean): string[] {
+    return rule('claude.mcpServerNames', { names: Object.keys(servers ?? {}), hasTools });
+}
+
+/** What every logged Claude failure says about its turn. */
+export interface ClaudeFailureContext {
+    requestedModel?: string;
+    effectiveModel?: string;
+    workingDirectory?: string;
+    permissionMode?: string;
+    mcpServerNames: string[];
+}
+
+/** Log fields for a failed `result` frame, without its text. */
+export function claudeResultFailureLog(
+    { result: _text, ...result }: Record<string, unknown>,
+    context: ClaudeFailureContext & { latestRateLimitInfo?: unknown },
+): Record<string, unknown> {
+    return rule('claude.resultFailure', { result, context });
+}
+
+/** The texts a Claude request carries, which must not reach the log. */
+export interface ClaudeRequestTexts {
+    prompt?: string;
+    systemMessage?: string;
+    mcpServers?: Record<string, unknown>;
+}
+
+/** Log fields for a thrown error, with the request's texts redacted. */
+export function claudeExceptionLog(
+    error: unknown,
+    context: ClaudeFailureContext,
+    request: ClaudeRequestTexts,
+): Record<string, unknown> {
+    const cause = error instanceof Error ? error.cause : undefined;
+    return rule('claude.exception', {
+        error: errorFields(error),
+        cause: cause === undefined ? undefined : errorFields(cause),
+        stack: error instanceof Error ? error.stack : undefined,
+        context,
+        request,
+    });
+}
+
+/** An error's plain fields; `JSON.stringify` leaves out the ones an `Error` inherits. */
+function errorFields(error: unknown): Record<string, unknown> {
+    if (typeof error !== 'object' || error === null) return { message: String(error) };
+    const fields: Record<string, unknown> = {};
+    for (const key of ['name', 'message', 'code', 'status', 'statusCode', 'type']) {
+        const value = (error as Record<string, unknown>)[key];
+        if (typeof value === 'string' || typeof value === 'number') fields[key] = value;
+    }
+    return fields;
+}

@@ -43,7 +43,7 @@ import type {
 } from '../sdk-service-interface';
 import { CompactUnsupportedError, RewindUnsupportedError } from '../sdk-service-interface';
 import { sdkServiceRegistry } from '../sdk-service-registry';
-import { unavailableToolInventory } from '../tool-inventory';
+import { unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
 import { idleTimeoutErrorMessage } from '../idle-watchdog';
 import { TurnEngine } from '../turn-engine';
 import { getSDKLogger } from '../logger';
