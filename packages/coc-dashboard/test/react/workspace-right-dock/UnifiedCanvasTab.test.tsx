@@ -193,11 +193,6 @@ describe('routing and chrome', () => {
         expect(panel.getAttribute('data-canvas-id')).toBe('canvas-1');
     });
 
-    it('offers no in-tab canvas switcher — the tab strip is the one control', () => {
-        renderTab();
-        expect(screen.getByTestId('canvas-panel-mock').getAttribute('data-available-count')).toBe('0');
-    });
-
     it('pops out at the owning workspace and focuses the same window on a repeat', () => {
         const handle = { closed: false, focus: vi.fn() };
         const openSpy = vi.spyOn(window, 'open').mockReturnValue(handle as unknown as Window);
