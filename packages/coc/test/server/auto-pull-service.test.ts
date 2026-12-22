@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createAutoPullManager } from '../../src/server/git/auto-pull-service';
-import { writeRepoPreferences } from '../../src/server/preferences/repository';
+import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import type { AutoPullManager } from '../../src/server/git/auto-pull-manager';
 
 describe('createAutoPullManager', () => {

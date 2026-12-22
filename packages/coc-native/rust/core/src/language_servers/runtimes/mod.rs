@@ -16,7 +16,7 @@ mod adapters;
 mod clangd;
 mod find_executable;
 mod installer;
-mod native;
+pub(crate) mod native;
 pub(crate) use native::native_realpath;
 pub mod npath;
 mod python;

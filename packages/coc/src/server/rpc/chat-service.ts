@@ -1,4 +1,4 @@
-import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
+import { answerDecision, DECISION_ID_PREFIX } from '../llm-tools/decision-tools';
 import { backgroundCommandsTracker, type BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
@@ -1494,16 +1494,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 const label = req.answer || req.answers[0]?.options[0] || '';
                 const chosen = decision.options.findIndex(o => o.label === label);
                 if (chosen < 0) {throw new ConnectError(`"${label}" is not an option of decision ${decision.id}`, Code.InvalidArgument);}
+                let message: string;
                 try {
-                    await updateDecisions(deps.store, process.id, decisions => {
-                        settleDecision(decisions, decision.id, { chosen, by: 'user' }, new Date().toISOString());
-                        return { decisions, result: undefined };
-                    });
+                    message = await answerDecision({ store: deps.store, processId: process.id }, decision.id, chosen);
                 } catch (err) {
                     throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
                 }
                 // Steers a running turn, else starts the next one.
-                await send(process.id, decisionMessage(decision, chosen), { delivery: DeliveryMode.STEER });
+                await send(process.id, message, { delivery: DeliveryMode.STEER });
                 return { chat: (await load(req.chatId)).chat };
             }
             if (req.batchId) {

@@ -7,17 +7,18 @@
  * installs the handlers on every connection rather than answering -32601.
  */
 
-import type { LanguageServerDefinition, LanguageServerJsonValue as JsonValue } from '@plusplusoneplusplus/coc-native';
+import {
+    LanguageServerClientRequests,
+    defaultClientCapabilities,
+    resolveConfigurationSection,
+    type LanguageServerDefinition,
+    type LanguageServerJsonValue as JsonValue,
+} from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import {
-    DEFAULT_CLIENT_CAPABILITIES,
-    LanguageServerClientRequests,
-    resolveConfigurationSection,
-} from '../../../src/server/language-servers/client-requests';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
 import { safeRm } from '../../helpers/safe-rm';
 
@@ -182,7 +183,7 @@ describe('LanguageServerClientRequests', () => {
     });
 
     it('advertises semantic tokens with refresh support and no deltas', () => {
-        const capabilities = DEFAULT_CLIENT_CAPABILITIES as {
+        const capabilities = defaultClientCapabilities() as {
             workspace: { semanticTokens: unknown };
             textDocument: { semanticTokens: { requests: unknown; formats: unknown; tokenTypes: string[] } };
         };
@@ -212,7 +213,7 @@ describe('LanguageServerSession client requests', () => {
         const session = createSession(fixtureDefinition());
         await session.start();
         const init = await session.sendRequest<{ params: { capabilities: Record<string, unknown> } }>('getInit');
-        expect(init.params.capabilities).toEqual(DEFAULT_CLIENT_CAPABILITIES);
+        expect(init.params.capabilities).toEqual(defaultClientCapabilities());
     });
 
     it('lets a caller replace the advertised capabilities', async () => {

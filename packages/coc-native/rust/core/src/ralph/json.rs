@@ -87,6 +87,26 @@ impl Js {
         out
     }
 
+    /// `JSON.stringify(value)`: keys set to `undefined` are left out and
+    /// `undefined` list items become `null`. `None` for a bare `undefined`.
+    pub fn stringify(&self) -> Option<String> {
+        fn json(value: &Js) -> Js {
+            match value {
+                Js::Undef => Js::Null,
+                Js::Arr(items) => Js::Arr(items.iter().map(json).collect()),
+                Js::Obj(entries) => Js::Obj(
+                    entries
+                        .iter()
+                        .filter(|(_, v)| !matches!(v, Js::Undef))
+                        .map(|(k, v)| (k.clone(), json(v)))
+                        .collect(),
+                ),
+                other => other.clone(),
+            }
+        }
+        (!matches!(self, Js::Undef)).then(|| json(self).to_json())
+    }
+
     fn write(&self, out: &mut String) {
         match self {
             Js::Undef => out.push_str(UNDEFINED_SENTINEL),
