@@ -9,14 +9,20 @@
 //!   entry. Reading the directory and the YAML text stays in TypeScript
 //!   (js-yaml); this module gets the parsed value as JSON.
 //! - [`repo_overrides`]: the machine-local `repo-schedule-overrides.json`.
+//! - [`yaml_store`]: the schedule YAML coc writes (user schedules, repo
+//!   schedules, snapshot imports), in js-yaml's exact output.
+//! - [`repo_event_diff`]: two polls of a repo's PRs, issues, releases or
+//!   workflow runs to repo events.
 //!
 //! The rows live in [`crate::store::cron`] and [`crate::store::schedule_run`].
 //! Timers and the queue enqueue stay in TypeScript.
 
 pub mod cron_policy;
+pub mod repo_event_diff;
 pub mod repo_file;
 pub mod repo_on;
 pub mod repo_overrides;
+pub mod yaml_store;
 
 use crate::notes_fs::timestamp::format_iso_instant;
 use crate::transcripts::json::{write_js_number, Json};

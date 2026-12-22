@@ -2813,6 +2813,8 @@ export interface CostTurnInput {
   tokenUsage?: PartialTokenUsage
 }
 
+export declare function countScheduleRuns(database: NativeDatabaseHandle): number
+
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
 /**
@@ -2860,8 +2862,16 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
+
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
+
+/** Delete every `*.yaml` in `dir`, then `dir` unless other files remain. */
+export declare function deleteRepoScheduleYamls(dir: string): Promise<void>
+
+/** Delete `<dir>/<id>.yaml`; a missing file is fine. */
+export declare function deleteScheduleYaml(dir: string, id: string): Promise<void>
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
@@ -3035,6 +3045,12 @@ export interface DiffCommentSelection {
   startColumn: number
   endColumn: number
 }
+
+/**
+ * `{ events, snapshot }` (JSON text) for one poll. `previousJson` is the
+ * snapshot map and `pageJson` the items, as JSON text.
+ */
+export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
 
 /** A staged "effective skills" folder (`core::skills::effective`). */
 export interface EffectiveSkillsFolder {
@@ -4106,6 +4122,12 @@ export declare function imageDownloadErrorMessage(code: string): string | null
 export declare function imageFileDataUrl(filePath: string): string | null
 
 /**
+ * Restore a snapshot's runs (JSON text) for a repository, replacing rows
+ * with the same id.
+ */
+export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandle, repoId: string, runsJson: string): void
+
+/**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
@@ -4989,6 +5011,11 @@ export interface NativeRelayProjection {
   closed: boolean
   answer?: string
   failure?: NativeRelayFailure
+}
+
+export interface NativeRepoEventSnapshotLimits {
+  retentionMs: number
+  maxItems: number
 }
 
 /**
@@ -6272,6 +6299,8 @@ export interface RepoEventFilter {
   value: string | string[]
 }
 
+export declare function repoEventSnapshotLimits(): NativeRepoEventSnapshotLimits
+
 export interface RepoEventTrigger {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
   actions?: string[]
@@ -6657,6 +6686,15 @@ export declare function sanitizeRequestScope(scope: string): string
 /** Write the overrides (JSON text) atomically. */
 export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
 
+/**
+ * Write every entry of a repo and delete the other `*.yaml` files in `dir`;
+ * an empty list removes the YAML files and the directory.
+ */
+export declare function saveRepoScheduleYamls(dir: string, entriesJson: string): Promise<void>
+
+/** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
+export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -6729,6 +6767,12 @@ export declare function sharedHelperData(): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
+
+/**
+ * Every run as the storage snapshot exports it, as JSON text:
+ * `[[repoId, runs], ...]` in the order each repo's newest run appears.
+ */
+export declare function snapshotScheduleRuns(database: NativeDatabaseHandle): string
 
 /**
  * The Claude media type (`image/png`, `image/jpeg`, `image/gif`,
@@ -7228,6 +7272,18 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/**
+ * Write a repo schedule's `.github/schedules/<stem>.yaml` into
+ * `scheduleDir`; rejects with the `on:` block error for invalid triggers.
+ */
+export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string, entryJson: string, repoId: string): Promise<void>
+
+/**
+ * Restore a snapshot's schedule files into `dir` (js-yaml output, no
+ * folding). With `existingIds` (a merge import) those ids are skipped.
+ */
+export declare function writeSnapshotScheduleYamls(dir: string, schedulesJson: string, existingIds?: Array<string> | undefined | null): void
 
 export interface WslExecutionContext {
   kind: 'wsl'

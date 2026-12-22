@@ -32,6 +32,7 @@ pub mod forge_utils;
 pub mod git;
 pub mod github;
 pub mod image_file;
+pub mod js_yaml;
 pub mod jsonrpc_stdio;
 pub mod language_servers;
 pub mod mcp_bridge;

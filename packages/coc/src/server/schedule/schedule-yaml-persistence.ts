@@ -3,7 +3,9 @@
  *   ~/.coc/repos/<repoId>/schedules/<id>.yaml
  *
  * This provides the same loadAll / saveRepo / deleteRepo contract as
- * SchedulePersistence, plus fine-grained per-entry helpers.
+ * SchedulePersistence, plus fine-grained per-entry helpers. Writes and
+ * deletes are coc-native's (js-yaml's exact output); reads parse with
+ * js-yaml here. Writes to one repo run one at a time.
  */
 
 import * as fs from 'fs';
@@ -11,7 +13,13 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { getRepoDataPath } from '../paths';
 import type { ScheduleEntry } from './schedule-manager';
-import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-native';
+import {
+    deleteRepoScheduleYamls,
+    deleteScheduleYaml,
+    parseRepoEventTriggers,
+    saveRepoScheduleYamls,
+    saveScheduleYaml,
+} from '@plusplusoneplusplus/coc-native';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getServerLogger } from '../logging/server-logger';
 import { getErrorMessage } from '../shared/fs-utils';
@@ -36,20 +44,6 @@ export function getScheduleYamlDir(dataDir: string, repoId: string): string {
 /** Returns the path for a single schedule YAML file: <dir>/<scheduleId>.yaml */
 export function getScheduleYamlPath(dataDir: string, repoId: string, scheduleId: string): string {
     return path.join(getScheduleYamlDir(dataDir, repoId), `${scheduleId}.yaml`);
-}
-
-/** Atomic tmp-to-rename write for YAML content. Creates directories as needed. */
-async function atomicWriteYaml(filePath: string, content: string): Promise<void> {
-    const tmpPath = filePath + '.tmp';
-    const dir = path.dirname(filePath);
-    await fs.promises.mkdir(dir, { recursive: true });
-    try {
-        await fs.promises.writeFile(tmpPath, content, 'utf-8');
-        await fs.promises.rename(tmpPath, filePath);
-    } catch (err) {
-        try { await fs.promises.unlink(tmpPath); } catch { /* non-fatal cleanup */ }
-        throw err;
-    }
 }
 
 // ============================================================================
@@ -162,54 +156,28 @@ export class ScheduleYamlPersistence {
      */
     async saveRepo(repoId: string, schedules: ScheduleEntry[]): Promise<void> {
         await this.enqueueRepoWrite(repoId, async () => {
-            if (schedules.length === 0) {
-                await this.deleteRepoFiles(repoId);
-                return;
-            }
-
-            for (const entry of schedules) {
-                await this.writeScheduleFile(repoId, entry);
-            }
-
-            const dir = getScheduleYamlDir(this.dataDir, repoId);
-            const existingFiles = (await fs.promises.readdir(dir)).filter(f => f.endsWith('.yaml'));
-            const newIds = new Set(schedules.map(s => s.id + '.yaml'));
-            for (const file of existingFiles) {
-                if (newIds.has(file)) continue;
-                try {
-                    await fs.promises.unlink(path.join(dir, file));
-                } catch (err) {
-                    getServerLogger().warn(
-                        { err, repoId, file },
-                        '[ScheduleYamlPersistence] Failed to delete orphaned schedule YAML',
-                    );
-                    throw err;
-                }
+            try {
+                await saveRepoScheduleYamls(getScheduleYamlDir(this.dataDir, repoId), schedules);
+            } catch (err) {
+                getServerLogger().warn({ err, repoId }, '[ScheduleYamlPersistence] Failed to save schedule YAML files');
+                throw err;
             }
         });
     }
 
     /** Write (or overwrite) a single schedule YAML file. Atomic tmp-to-rename. */
     async saveSchedule(repoId: string, entry: ScheduleEntry): Promise<void> {
-        await this.enqueueRepoWrite(repoId, () => this.writeScheduleFile(repoId, entry));
-    }
-
-    private async writeScheduleFile(repoId: string, entry: ScheduleEntry): Promise<void> {
-        const filePath = getScheduleYamlPath(this.dataDir, repoId, entry.id);
-        const content = yaml.dump(entry, { lineWidth: 120 });
-        await atomicWriteYaml(filePath, content);
+        await this.enqueueRepoWrite(repoId, () => saveScheduleYaml(getScheduleYamlDir(this.dataDir, repoId), entry));
     }
 
     /** Delete the YAML file for a single schedule. Non-fatal if absent. */
     async deleteSchedule(repoId: string, id: string): Promise<void> {
         await this.enqueueRepoWrite(repoId, async () => {
-            const filePath = getScheduleYamlPath(this.dataDir, repoId, id);
             try {
-                await fs.promises.unlink(filePath);
+                await deleteScheduleYaml(getScheduleYamlDir(this.dataDir, repoId), id);
             } catch (err) {
-                if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
                 getServerLogger().warn(
-                    { err, repoId, scheduleId: id, filePath },
+                    { err, repoId, scheduleId: id },
                     '[ScheduleYamlPersistence] Failed to delete schedule YAML',
                 );
                 throw err;
@@ -219,44 +187,14 @@ export class ScheduleYamlPersistence {
 
     /** Delete all YAML files in the schedules directory for a repo. */
     async deleteRepo(repoId: string): Promise<void> {
-        await this.enqueueRepoWrite(repoId, () => this.deleteRepoFiles(repoId));
-    }
-
-    private async deleteRepoFiles(repoId: string): Promise<void> {
-        const dir = getScheduleYamlDir(this.dataDir, repoId);
-
-        let files: string[];
-        try {
-            files = (await fs.promises.readdir(dir)).filter(f => f.endsWith('.yaml'));
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
-            getServerLogger().warn({ err, repoId, dir }, '[ScheduleYamlPersistence] Failed to scan schedule directory for deletion');
-            throw err;
-        }
-
-        for (const file of files) {
+        await this.enqueueRepoWrite(repoId, async () => {
             try {
-                await fs.promises.unlink(path.join(dir, file));
+                await deleteRepoScheduleYamls(getScheduleYamlDir(this.dataDir, repoId));
             } catch (err) {
-                getServerLogger().warn(
-                    { err, repoId, file },
-                    '[ScheduleYamlPersistence] Failed to delete schedule YAML during repo cleanup',
-                );
+                getServerLogger().warn({ err, repoId }, '[ScheduleYamlPersistence] Failed to delete schedule YAML files');
                 throw err;
             }
-        }
-
-        try {
-            await fs.promises.rmdir(dir);
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && (err as NodeJS.ErrnoException).code !== 'ENOTEMPTY') {
-                getServerLogger().warn(
-                    { err, repoId, dir },
-                    '[ScheduleYamlPersistence] Failed to remove empty schedule directory',
-                );
-                throw err;
-            }
-        }
+        });
     }
 
     /**

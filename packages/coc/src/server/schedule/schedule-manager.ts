@@ -8,21 +8,21 @@
  *
  * Manager itself handles user-schedule CRUD, repo-schedule loading,
  * schedule-move operations, and the EventEmitter bus.  All disk I/O on
- * `.github/schedules/` uses `fs.promises` (non-blocking).
+ * `.github/schedules/` uses `fs.promises` (non-blocking); YAML files are
+ * written by coc-native.
  */
 
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import * as yaml from 'js-yaml';
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { getErrorMessage } from '../shared/fs-utils';
 import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore, ScheduleRunStore } from './schedule-manager-types';
-import { repoScheduleOnBlockError as repoOnBlockError, slugifyName, toRepoScheduleOnBlock as toOnBlock } from '@plusplusoneplusplus/coc-native';
+import { repoScheduleOnBlockError as repoOnBlockError, slugifyName, writeRepoScheduleYaml } from '@plusplusoneplusplus/coc-native';
 import { nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
@@ -605,29 +605,7 @@ export class ScheduleManager extends EventEmitter {
 
     /** Write a schedule entry to `.github/schedules/<stem>.yaml`. */
     private async writeRepoScheduleYaml(rootPath: string, stem: string, entry: ScheduleEntry, repoId: string): Promise<void> {
-        const scheduleDir = getRepoScheduleDir(rootPath);
-        await fs.promises.mkdir(scheduleDir, { recursive: true });
-
-        const onError = repoOnBlockError(entry.events);
-        if (onError) throw new Error(onError);
-        const yamlObj: Record<string, unknown> = {
-            name: entry.name,
-            on: toOnBlock(entry),
-            target: entry.target,
-            params: entry.params,
-            onFailure: entry.onFailure,
-        };
-        if (entry.targetType && entry.targetType !== 'prompt') yamlObj.targetType = entry.targetType;
-        const defaultOutputFolder = `~/.coc/repos/${repoId}/tasks`;
-        if (entry.outputFolder && entry.outputFolder !== defaultOutputFolder) yamlObj.outputFolder = entry.outputFolder;
-        if (entry.model) yamlObj.model = entry.model;
-        if (entry.mode && entry.mode !== 'autopilot') yamlObj.mode = entry.mode;
-        if (entry.provider) yamlObj.provider = entry.provider;
-        if (entry.chatPolicy) yamlObj.chatPolicy = entry.chatPolicy;
-
-        // js-yaml quotes `on` (a YAML 1.1 boolean); write it bare, as GitHub Actions files do.
-        const yamlContent = yaml.dump(yamlObj, { lineWidth: 120 }).replace(/^'on':/m, 'on:');
-        await fs.promises.writeFile(path.join(scheduleDir, `${stem}.yaml`), yamlContent, 'utf-8');
+        await writeRepoScheduleYaml(getRepoScheduleDir(rootPath), stem, entry, repoId);
     }
 
     private async moveUserToRepo(repoId: string, entry: ScheduleEntry, rootPath: string): Promise<ScheduleEntry> {
