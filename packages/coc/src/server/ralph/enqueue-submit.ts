@@ -12,7 +12,7 @@
  * workspace default provider/model — no AI-selection payload.
  */
 
-import { buildRalphSubmitPrompt } from './portable';
+import { buildRalphSubmitPrompt } from '@plusplusoneplusplus/coc-native';
 import type { RalphIterationRecord, RalphSessionRecord, RalphSubmitRecord } from './types';
 
 // ============================================================================

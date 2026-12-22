@@ -11,10 +11,6 @@ import {
     mcpServerStatusLabel,
     readMcpServerEnabled,
     writeMcpServerEnabled,
-    MCP_SERVER_MENU_LABEL,
-    MCP_SERVER_ENABLE_LABEL,
-    MCP_SERVER_COPY_URL_LABEL,
-    MCP_SERVER_COPY_CLAUDE_COMMAND_LABEL,
     type McpServerMenuInput,
 } from '../src/mcp-server-menu';
 import { buildAppMenuTemplate } from '../src/app-menu';
@@ -46,29 +42,29 @@ describe('MCP Server menu', () => {
 
     it('while off: unchecked Enable turns it on, no copy rows', () => {
         const { menu, items, handlers } = rows({ serverUrl: URL_BASE, enabled: false });
-        expect(menu.label).toBe(MCP_SERVER_MENU_LABEL);
+        expect(menu.label).toBe('MCP Server');
         expect(items[0]).toMatchObject({ label: 'Status: Off', enabled: false });
-        const enable = find(items, MCP_SERVER_ENABLE_LABEL)!;
+        const enable = find(items, 'Enable MCP Server')!;
         expect(enable).toMatchObject({ type: 'checkbox', checked: false, enabled: true });
         (enable.click as () => void)();
         expect(handlers.onSetEnabled).toHaveBeenCalledWith(true);
-        expect(find(items, MCP_SERVER_COPY_URL_LABEL)).toBeUndefined();
+        expect(find(items, 'Copy MCP URL')).toBeUndefined();
     });
 
     it('while on: checked Enable turns it off, copy rows copy URL and command', () => {
         const { items, handlers } = rows({ serverUrl: URL_BASE, enabled: true });
-        const enable = find(items, MCP_SERVER_ENABLE_LABEL)!;
+        const enable = find(items, 'Enable MCP Server')!;
         expect(enable.checked).toBe(true);
         (enable.click as () => void)();
         expect(handlers.onSetEnabled).toHaveBeenCalledWith(false);
-        (find(items, MCP_SERVER_COPY_URL_LABEL)!.click as () => void)();
-        (find(items, MCP_SERVER_COPY_CLAUDE_COMMAND_LABEL)!.click as () => void)();
+        (find(items, 'Copy MCP URL')!.click as () => void)();
+        (find(items, 'Copy Claude Code Command')!.click as () => void)();
         expect(handlers.onCopy.mock.calls).toEqual([[`${URL_BASE}/mcp`], [claudeCodeAddCommand(URL_BASE)]]);
     });
 
     it('disables Enable while the state is unknown', () => {
         const { items } = rows({ serverUrl: URL_BASE, enabled: undefined });
-        expect(find(items, MCP_SERVER_ENABLE_LABEL)).toMatchObject({ enabled: false, checked: false });
+        expect(find(items, 'Enable MCP Server')).toMatchObject({ enabled: false, checked: false });
     });
 
     it.each(['darwin', 'win32', 'linux'] as const)('appears in the %s application menu before Debug', platform => {
@@ -79,13 +75,13 @@ describe('MCP Server menu', () => {
             debug: { onOpenLogsViewer: vi.fn(), onRevealLogFiles: vi.fn(), onToggleDevTools: vi.fn() },
         });
         const labels = template.map(i => i.label);
-        expect(labels.indexOf(MCP_SERVER_MENU_LABEL)).toBeGreaterThan(-1);
-        expect(labels.indexOf(MCP_SERVER_MENU_LABEL)).toBe(labels.indexOf('Debug') - 1);
+        expect(labels.indexOf('MCP Server')).toBeGreaterThan(-1);
+        expect(labels.indexOf('MCP Server')).toBe(labels.indexOf('Debug') - 1);
     });
 
     it('is absent when no input is given', () => {
         const template = buildAppMenuTemplate('win32', 'CoC', { onCheckForUpdates: vi.fn() });
-        expect(template.map(i => i.label)).not.toContain(MCP_SERVER_MENU_LABEL);
+        expect(template.map(i => i.label)).not.toContain('MCP Server');
     });
 });
 

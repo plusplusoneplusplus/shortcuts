@@ -702,5 +702,14 @@
     "aRemoteServer": "远程服务器",
     "countRepos_other": "{{count}} 个仓库",
     "remote": "远程",
-    "readOnly": "只读"
+    "readOnly": "只读",
+    "scheduleFailed": "失败",
+    "scheduleActive": "启用中",
+    "schedulePaused": "已暂停",
+    "scheduleStopped": "已停止",
+    "scheduleRunning": "运行中",
+    "runFailedTime": "{{time}}失败",
+    "runMissedTime": "{{time}}错过",
+    "runRunningTime": "{{time}}开始运行",
+    "runRanTime": "{{time}}运行"
 }

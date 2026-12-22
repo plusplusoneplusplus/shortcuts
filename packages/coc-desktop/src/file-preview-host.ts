@@ -27,6 +27,7 @@ import type { BrowserViewState } from './browser-view-policy';
 import { classifyHtmlPageNavigation, classifyHtmlPageWindowOpen, htmlPageFileUrl, type HtmlPageBounds } from './html-page-policy';
 import { authorizeBrowserWebview, isBrowserEmbedder } from './browser-webview-guard';
 import { FilePreviewDownloadGate, type FilePreviewDownloadScope } from './file-preview-download-gate';
+import { tr } from './i18n';
 
 /** In-memory partition (no `persist:` prefix) shared by previews only. */
 export const HTML_PAGE_PARTITION = 'coc-html-page';
@@ -260,16 +261,16 @@ export class ElectronFilePreviewHost implements FilePreviewHost {
         const owner = BrowserWindow.fromWebContents(entry.owner);
         if (!this.downloads || !owner || owner.isDestroyed()) {
             event.preventDefault();
-            fail('Download management is unavailable.');
+            fail(tr('browser.downloadUnavailable'));
             approval.cancel();
             return;
         }
         try {
             if (manageElectronDownload(this.downloads, item, app.getPath('downloads'), {
                 ...approval,
-                onFailure: () => fail('Unable to save the download. Try Download again.'),
+                onFailure: () => fail(tr('browser.unableToSave')),
                 chooseDestination: defaultPath => dialog.showSaveDialogSync(owner, {
-                    title: 'Save As', defaultPath,
+                    title: tr('browser.saveAs'), defaultPath,
                     // Native overwrite confirmation; Linux portals need the explicit hint.
                     properties: ['showOverwriteConfirmation', 'createDirectory'],
                 }),
@@ -278,11 +279,11 @@ export class ElectronFilePreviewHost implements FilePreviewHost {
             // Adapter retires the lease on rejected admission; this notice has no private result.
             if (!entry.closed && entry.shown && !entry.owner.isDestroyed() && isBrowserEmbedder(entry.owner)) {
                 entry.sink.download({ viewId: entry.viewId, url: 'Local or private source', ok: false,
-                    error: 'Too many active downloads or desktop is shutting down.' });
+                    error: tr('browser.tooManyDownloads') });
             }
         } catch {
             event.preventDefault();
-            fail('Unable to start the download. Try Download again.');
+            fail(tr('browser.unableToStart'));
             approval.cancel();
         }
     };
@@ -355,7 +356,7 @@ export class ElectronFilePreviewHost implements FilePreviewHost {
             // expired action before notifying. Never let delivery enable a download.
             try {
                 entry.sink.download({ viewId: entry.viewId, url: 'Local or private source', ok: false,
-                    error: 'Download permission expired. Activate Download again to save the file.' });
+                    error: tr('browser.downloadExpired') });
             } catch { /* The owning renderer may be tearing down. */ }
         });
         if (!pending) return undefined;

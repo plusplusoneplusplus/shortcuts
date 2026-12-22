@@ -322,5 +322,6 @@
     "mTLSScopedPerRepoNoInbound": "mTLS，按仓库授权，无需开放入站端口。",
     "tasksKeepRunningWhenYouClose": "合上电脑盖后任务仍继续运行。",
     "readOnly": "只读",
-    "readWrite": "读写"
+    "readWrite": "读写",
+    "nameOffline": "{{name}}（离线）"
 }

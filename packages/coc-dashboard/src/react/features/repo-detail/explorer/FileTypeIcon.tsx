@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { TreeEntry } from './types';
+import { tr } from '../../../../i18n';
 
 export interface FileIconDescriptor {
     label: string;
@@ -78,28 +79,28 @@ register(['tex', 'sty', 'cls', 'bib'], icon('TEX', '#008080', 'TeX'));
 register(['json', 'jsonc', 'json5'], icon('{}', '#cbcb41', 'JSON'));
 register(['yaml', 'yml'], icon('YML', '#cb171e', 'YAML'));
 register(['toml'], icon('TOM', '#9c4121', 'TOML'));
-register(['ini', 'cfg', 'conf', 'config', 'properties'], icon('CFG', '#6b7280', 'Configuration'));
-register(['env'], icon('ENV', '#ecd53f', 'Environment'));
+register(['ini', 'cfg', 'conf', 'config', 'properties'], icon('CFG', '#6b7280', tr('repoDetail.fileTypeConfiguration')));
+register(['env'], icon('ENV', '#ecd53f', tr('repoDetail.fileTypeEnvironment')));
 register(['md', 'markdown', 'mdx'], icon('M↓', '#519aba', 'Markdown'));
-register(['txt', 'text', 'log'], icon('TXT', '#6b7280', 'Text'));
-register(['csv', 'tsv'], icon('CSV', '#217346', 'Delimited data'));
+register(['txt', 'text', 'log'], icon('TXT', '#6b7280', tr('repoDetail.fileTypeText')));
+register(['csv', 'tsv'], icon('CSV', '#217346', tr('repoDetail.fileTypeDelimitedData')));
 register(['proto'], icon('PB', '#4285f4', 'Protocol Buffers'));
 
 register(['sh', 'bash', 'zsh', 'fish', 'command'], icon('$_', '#4eaa25', 'Shell'));
 register(['ps1', 'psm1', 'psd1'], icon('PS', '#2671be', 'PowerShell'));
-register(['bat', 'cmd'], icon('BAT', '#4d4d4d', 'Windows command script'));
+register(['bat', 'cmd'], icon('BAT', '#4d4d4d', tr('repoDetail.fileTypeWindowsCommandScript')));
 
-register(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'tif', 'tiff'], icon('IMG', '#a074c4', 'Image'));
+register(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'tif', 'tiff'], icon('IMG', '#a074c4', tr('repoDetail.fileTypeImage')));
 register(['svg'], icon('SVG', '#ffb13b', 'SVG'));
-register(['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'], icon('AUD', '#c65dba', 'Audio'));
-register(['mp4', 'mov', 'avi', 'mkv', 'webm'], icon('VID', '#e5534b', 'Video'));
+register(['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'], icon('AUD', '#c65dba', tr('repoDetail.fileTypeAudio')));
+register(['mp4', 'mov', 'avi', 'mkv', 'webm'], icon('VID', '#e5534b', tr('repoDetail.fileTypeVideo')));
 register(['pdf'], icon('PDF', '#e53935', 'PDF'));
-register(['doc', 'docx', 'odt'], icon('DOC', '#2b579a', 'Document'));
-register(['xls', 'xlsx', 'ods'], icon('XLS', '#217346', 'Spreadsheet'));
-register(['ppt', 'pptx', 'odp'], icon('PPT', '#d24726', 'Presentation'));
-register(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'], icon('ZIP', '#a68b5b', 'Archive'));
-register(['woff', 'woff2', 'ttf', 'otf', 'eot'], icon('Aa', '#607d8b', 'Font'));
-register(['sqlite', 'sqlite3', 'db'], icon('DB', '#336791', 'Database'));
+register(['doc', 'docx', 'odt'], icon('DOC', '#2b579a', tr('repoDetail.fileTypeDocument')));
+register(['xls', 'xlsx', 'ods'], icon('XLS', '#217346', tr('repoDetail.fileTypeSpreadsheet')));
+register(['ppt', 'pptx', 'odp'], icon('PPT', '#d24726', tr('repoDetail.fileTypePresentation')));
+register(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'], icon('ZIP', '#a68b5b', tr('repoDetail.fileTypeArchive')));
+register(['woff', 'woff2', 'ttf', 'otf', 'eot'], icon('Aa', '#607d8b', tr('repoDetail.fileTypeFont')));
+register(['sqlite', 'sqlite3', 'db'], icon('DB', '#336791', tr('repoDetail.fileTypeDatabase')));
 register(['wasm'], icon('WA', '#654ff0', 'WebAssembly'));
 
 const EXACT_NAME_ICONS: Record<string, FileIconDescriptor> = {
@@ -125,12 +126,12 @@ const EXACT_NAME_ICONS: Record<string, FileIconDescriptor> = {
     '.gitattributes': icon('GIT', '#f05032', 'Git attributes'),
     '.gitmodules': icon('GIT', '#f05032', 'Git modules'),
     '.editorconfig': icon('EC', '#6b7280', 'EditorConfig'),
-    license: icon('LIC', '#d4af37', 'License'),
-    'license.md': icon('LIC', '#d4af37', 'License'),
-    'license.txt': icon('LIC', '#d4af37', 'License'),
+    license: icon('LIC', '#d4af37', tr('repoDetail.fileTypeLicense')),
+    'license.md': icon('LIC', '#d4af37', tr('repoDetail.fileTypeLicense')),
+    'license.txt': icon('LIC', '#d4af37', tr('repoDetail.fileTypeLicense')),
 };
 
-const GENERIC_FILE_ICON = icon('', '#8a8a8a', 'File');
+const GENERIC_FILE_ICON = icon('', '#8a8a8a', tr('repoDetail.fileTypeFile'));
 
 export function getFileIconDescriptor(fileName: string): FileIconDescriptor {
     const name = fileName.toLowerCase();
