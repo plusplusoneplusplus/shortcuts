@@ -235,6 +235,15 @@ export type {
     NativePtyProcess,
     NativePtySpawnOptions,
 } from './pty';
+export {
+    loadNativeTerminalSessions, TerminalSessionManager, TerminalPersistence, TerminalSessionRunningError,
+    toSessionInfo, restartSeparator, MAX_LIVE_SESSIONS, MAX_CLOSED_SESSIONS, SCROLLBACK_MAX_BYTES,
+    PERSIST_DEBOUNCE_MS, SERVER_SHUTDOWN_EXIT_CODE, TERMINALS_DIR_NAME,
+} from './terminal-sessions';
+export type {
+    IPty, LoadedTerminalSession, NativeTerminalSessionsAddon, PersistedTerminalMeta, TerminalSession,
+    TerminalSessionInfo, TerminalSessionManagerOptions,
+} from './terminal-sessions';
 export { loadNativeDevTunnel, nativeDevTunnelStatus } from './devtunnel';
 export type {
     NativeDevTunnelAddon,

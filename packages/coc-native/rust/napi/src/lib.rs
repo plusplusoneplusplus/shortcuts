@@ -82,6 +82,7 @@ mod skills;
 mod sqlite;
 mod task;
 mod task_group_store;
+mod terminal_sessions;
 mod transcripts;
 mod usage_cost;
 mod warm_scopes;

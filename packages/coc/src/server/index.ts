@@ -1321,8 +1321,9 @@ export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';
-export { TerminalSessionManager, toSessionInfo } from './terminal/index';
-export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo, TerminalClientMessage, TerminalServerMessage } from './terminal/index';
+export { TerminalSessionManager, toSessionInfo } from '@plusplusoneplusplus/coc-native';
+export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
+export type { TerminalClientMessage, TerminalServerMessage } from './terminal/index';
 export { createTerminalOps } from './terminal/terminal-ops';
 export { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';

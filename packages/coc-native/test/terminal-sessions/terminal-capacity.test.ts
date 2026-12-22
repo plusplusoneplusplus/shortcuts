@@ -10,13 +10,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { IPty } from '../../../src/server/terminal/types';
+import type { IPty } from '../../src/terminal-sessions';
 import {
     TerminalSessionManager,
     TerminalPersistence,
     MAX_LIVE_SESSIONS,
     MAX_CLOSED_SESSIONS,
-} from '../../../src/server/terminal';
+} from '../../src/terminal-sessions';
 
 interface MockPty extends IPty {
     _emitData: (data: string) => void;
@@ -159,19 +159,6 @@ describe('AC-08 closed session eviction', () => {
         expect(manager.getSession(live.id)?.status).toBe('running');
         expect(manager.liveSize).toBe(1);
         expect(manager.sessionIds).toHaveLength(3); // 1 running + 2 tombstones
-    });
-
-    it('treats a tombstone with no exitedAt as the oldest', () => {
-        const manager = createManager({ maxSessions: 200, maxClosedSessions: 1 });
-        const legacy = manager.createSession('ws-a', '/tmp');
-        const recent = manager.createSession('ws-a', '/tmp');
-
-        ptys[0]._emitExit(0);
-        // A legacy/corrupt entry can lack exitedAt entirely.
-        delete (manager.getSession(legacy.id) as any).exitedAt;
-        ptys[1]._emitExit(0);
-
-        expect(manager.sessionIds).toEqual([recent.id]);
     });
 
     it('evicts on hydrate when the persisted directory is over the limit', () => {

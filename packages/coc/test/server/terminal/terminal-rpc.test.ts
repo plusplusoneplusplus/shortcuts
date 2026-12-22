@@ -14,8 +14,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../../src/server/rpc/server-service';
 import { createTerminalOps } from '../../../src/server/terminal/terminal-ops';
-import type { TerminalSessionManager } from '../../../src/server/terminal/terminal-session-manager';
-import { TerminalSessionRunningError } from '../../../src/server/terminal/terminal-session-manager';
+import { TerminalSessionRunningError, type TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

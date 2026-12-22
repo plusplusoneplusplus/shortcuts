@@ -11,11 +11,10 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { TerminalWebSocketServer } from '../../../src/server/terminal/terminal-ws-server';
-import { appendToScrollback, SCROLLBACK_MAX_BYTES } from '../../../src/server/terminal';
 import { attachWebSocketUpgradeHandler } from '../../../src/server/streaming/websocket';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
-import type { IPty } from '../../../src/server/terminal/types';
+import { SCROLLBACK_MAX_BYTES, type IPty } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Mock PTY helpers
@@ -553,9 +552,9 @@ describe('TerminalWebSocketServer', () => {
         await waitForMessages(created, 1);
         const sessionId = created[0].session.id;
 
-        // Overflow the buffer directly rather than pushing megabytes over the socket.
-        const session = terminalWs.getSessionManager().getSession(sessionId)!;
-        appendToScrollback(session, 'z'.repeat(SCROLLBACK_MAX_BYTES + 1));
+        // Overflow the buffer with one oversized chunk of PTY output.
+        lastMockPty._emitData('z'.repeat(SCROLLBACK_MAX_BYTES + 1));
+        expect(terminalWs.getSessionManager().getSession(sessionId)!.truncated).toBe(true);
 
         const { ws: attacher, messages: attached } = await connect();
         sendMsg(attacher, { type: 'terminal-attach', sessionId });
