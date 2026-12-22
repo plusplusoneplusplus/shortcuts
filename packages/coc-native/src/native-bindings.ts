@@ -2140,6 +2140,9 @@ export declare function batchRelocateAnchorPositions(content: string, anchors: A
 /** Most specific matching pattern, or undefined. */
 export declare function bestLanguageServerPattern(patterns: Array<string>, filePath: string): string | null
 
+/** The controller of a bridge. */
+export declare function botController(source: string): NativeBotController
+
 /**
  * The repository identity a branch-merged lookup reads; undefined for an
  * unsupported URL.
@@ -2436,7 +2439,37 @@ export declare function captureProcessTree(rootPid: number): Promise<ProcessTree
  */
 export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
+/** The notice detail of an automatic compaction. */
+export declare function chatAutoCompactionDetail(run: NativeChatAutoCompaction): string
+
+/** The `compact` reply; `queued` is `queued`, `running`, or absent once done. */
+export declare function chatCompactReply(title: string, queued?: string | undefined | null, tokensBefore?: number | undefined | null, tokensAfter?: number | undefined | null): string
+
 export declare function chatDisplayTitle(source?: ChatTitleSource | undefined | null): string
+
+/** Split `git status` output into ordinary changes and conflicts. */
+export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
+
+/** Why a repo's status could not be read, without the error itself. */
+export declare function chatGitFailure(message: string): string
+
+/** The `git status` reply. */
+export declare function chatGitReply(repos: number, lines: Array<string>): string
+
+/** One repo's status in a few words. */
+export declare function chatGitSummary(counts: NativeChatGitCounts): string
+
+/** The line of a job notice; `operation` is absent, `compact` or `auto`. */
+export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
+
+/** The `quota` reply. */
+export declare function chatQuotaReply(providers: Array<NativeChatProviderQuota>): string
+
+/** The `list remotes` reply. */
+export declare function chatRemoteList(servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): NativeChatRemoteList
+
+/** The `list repos` reply. */
+export declare function chatRepoList(workspaces: Array<NativeChatWorkspace>): Array<NativeHelpSegment>
 
 /**
  * What a chat a restart left `running` or `cancelling` becomes. Proved in
@@ -2450,6 +2483,9 @@ export interface ChatTitleSource {
   title?: string | null
   promptPreview?: string | null
 }
+
+/** What a `select topic` argument names: a 1-based position, or candidates. */
+export declare function chatTopicTarget(arg: string, workspaceIds: Array<string>): number | Array<NativeChatTopicRef>
 
 /** One chat's usage, priced on its model. */
 export interface ChatUsage {
@@ -3685,6 +3721,9 @@ export declare function filterRemovedLlmToolNames(toolNames: Array<string>): Arr
 
 export declare function findAllOccurrences(content: string, search: string): Array<number>
 
+/** Index of the workspace a `select repo` argument names. */
+export declare function findChatWorkspace(workspaces: Array<NativeChatWorkspace>, arg: string): number | null
+
 /**
  * The first of `skillDirectories` holding a readable
  * `.coc-effective-skills.json` marker, read like `JSON.parse` would (a
@@ -4762,6 +4801,9 @@ export declare function isLinuxAbsolutePath(p: string): boolean
 /** Whether a repo may mark the tool "require approval". */
 export declare function isLlmToolApprovalGateable(toolName: string): boolean
 
+/** Whether a remote reference is an `n.m` number. */
+export declare function isNumberedChatRemote(reference: string): boolean
+
 export declare function isOrderedListItem(line: string): boolean
 
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
@@ -5132,6 +5174,9 @@ export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags |
  */
 export declare function loadRepoScheduleOverrides(path: string): string
 
+/** The local `list topics` reply. */
+export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbose: boolean, prefix: string, now: number): Array<NativeHelpSegment>
+
 /**
  * Find `rollout-*-<threadId>.jsonl` under `sessionsRoot` (`YYYY/MM/DD`,
  * newest first). `cachedPath` is used as is while it still exists.
@@ -5373,11 +5418,32 @@ export declare function myWorkNotesRun(notesDir: string, opJson: string): Promis
 /** Runs one operation on My Work note text (see `my_work::run`). */
 export declare function myWorkTextRun(opJson: string): string
 
+/** The repo a `name@server` reference names, or the reply. */
+export declare function namedChatRemote(reference: string, servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): string | NativeChatRemoteRepo
+
 export interface NativeAutocompleteOptions {
   workspaceId?: string
   processId?: string
   limit?: number
   includeGlobalHistory?: boolean
+}
+
+/** Saved control metadata; values that are not strings are absent. */
+export interface NativeBotControlClaim {
+  keys: Array<string>
+  state?: string
+  source?: string
+  controllerKey?: string
+  controllerLabel?: string
+  hasThreadUrl: boolean
+  threadUrl?: string
+}
+
+/** A bridge's fixed identity in `metadata.botControl`. */
+export interface NativeBotController {
+  source: string
+  key: string
+  label: string
 }
 
 export interface NativeBranchMergedTarget {
@@ -5395,11 +5461,98 @@ export interface NativeChangeScope {
   ids: Array<string>
 }
 
+export interface NativeChatAutoCompaction {
+  status: string
+  started: boolean
+  messagesRemoved?: number
+  tokensRemoved?: number
+  outcome?: string
+  paused: boolean
+}
+
+export interface NativeChatGitChanges {
+  /** Porcelain v1 lines for `parseGitStatusPorcelain`. */
+  ordinary: string
+  conflicts: number
+  tracking: boolean
+}
+
+export interface NativeChatGitCounts {
+  staged: number
+  unstaged: number
+  untracked: number
+  conflicts: number
+  ahead?: number
+}
+
+export interface NativeChatProviderQuota {
+  id: string
+  failed: boolean
+  windows: Array<NativeChatQuotaWindow>
+}
+
+export interface NativeChatQuotaWindow {
+  type: string
+  unlimited: boolean
+  remaining?: number
+  resetDate?: string
+}
+
 export interface NativeChatRecovery {
   /** The status to store: queued, completed, failed or cancelled. */
   status: string
   /** Schedule the restart "continue" resume for the chat. */
   resume: boolean
+}
+
+export interface NativeChatRemoteList {
+  reply: Array<NativeHelpSegment>
+  /** The numbered repos, for later `list topics <n.m>` commands. */
+  repos: Array<NativeChatRemoteRepo>
+}
+
+/** A remote repo, with the reference and server name it is listed under. */
+export interface NativeChatRemoteRepo {
+  ref?: string
+  serverId: string
+  server?: string
+  workspaceId: string
+  name: string
+  online?: boolean
+}
+
+export interface NativeChatRemoteServer {
+  id: string
+  name: string
+  kind: string
+  online: boolean
+}
+
+/** One chat of a topic list; times are epoch milliseconds. */
+export interface NativeChatTopic {
+  id: string
+  status?: string
+  title?: string
+  customTitle?: string
+  promptPreview?: string
+  activity?: number
+  created?: number
+  pinned?: boolean
+  workspaceId?: string
+  repo?: string
+  current?: boolean
+}
+
+/** A chat named by a `select topic` argument. */
+export interface NativeChatTopicRef {
+  workspaceId: string
+  processId: string
+}
+
+export interface NativeChatWorkspace {
+  id: string
+  name?: string
+  rootPath?: string
 }
 
 export interface NativeCiCheck {
@@ -6978,6 +7131,9 @@ export interface NotesWriteResult {
   currentContent?: string
 }
 
+/** The repo an `n.m` number names, or the reply. */
+export declare function numberedChatRemote(reference: string, listed?: Array<NativeChatRemoteRepo> | undefined | null): string | NativeChatRemoteRepo
+
 export declare function offsetToLineColumn(content: string, offset: number): LineColumn
 
 /**
@@ -7188,6 +7344,9 @@ export declare function perJobLineBudget(jobCount: number, maxLines: number, max
 export declare function phoneticKey(text: string): string
 
 export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: string): string | null
+
+/** Indexes of the topics the local list shows, in order. */
+export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
 
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
@@ -7912,6 +8071,9 @@ export declare function relayQuestionOptionLines(question: NativeRelayQuestion):
 export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
+
+/** The `list topics <reference>` reply for a remote repo. */
+export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
 
 /** Check a root path to remove from the configured roots. */
 export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
@@ -9289,6 +9451,9 @@ export interface UsageStatsTotals {
   /** The zone the days are in, when the request named a valid one. */
   timeZone?: string
 }
+
+/** The controller a claim names, or why it is invalid. */
+export declare function validateBotControlClaim(claim: NativeBotControlClaim): string | NativeBotController
 
 /** The create request's validation error, or null when valid. */
 export declare function validateCreateTriggerBodyJson(bodyJson: string): string | null

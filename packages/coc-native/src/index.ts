@@ -86,6 +86,7 @@ export {
 export * from './mcp-config';
 export * from './mcp-oauth';
 export * from './messaging';
+export * from './messaging-commands';
 export * from './my-work';
 export * from './notes-fs';
 export * from './notes-git';

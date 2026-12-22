@@ -25,7 +25,9 @@ import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { onTaskTerminal } from './chat-target';
 import { RELAY_ANSWER_TEXT, findRequestFailureText, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
-import { formatTeamsAnswerChunks, formatWhatsAppAnswer, formatWhatsAppResultChunks } from '@plusplusoneplusplus/coc-native';
+import {
+    formatAutoCompactionDetail, formatJobNoticeLine, formatTeamsAnswerChunks, formatWhatsAppAnswer, formatWhatsAppResultChunks,
+} from '@plusplusoneplusplus/coc-native';
 import { chunkEchoMatches, echoText, type ConnectorEcho } from './connector-echo';
 
 export type MessagingConnector = 'whatsapp' | 'teams';
@@ -82,12 +84,11 @@ export interface JobNotice {
     desktopResult?: { chunks: readonly string[]; beforePart: (index: number) => Promise<boolean> };
 }
 
-const STATUS_EMOJI: Record<JobNotice['status'], string> = { completed: '✅', failed: '❌', cancelled: '⏹', running: '⏳' };
-
 /** `<repo> · <title> · ✅`, plus the failure detail line. Each connector escapes/formats it. */
 export function formatJobNotice(notice: JobNotice): { line: string; detail?: string } {
     return {
-        line: `${notice.repo} · ${notice.title.slice(0, 80)}${notice.operation === 'compact' ? notice.auto ? ' · Auto-compaction' : ' · Compaction' : ''} · ${STATUS_EMOJI[notice.status]}`,
+        line: formatJobNoticeLine(notice.repo, notice.title,
+            notice.operation !== 'compact' ? undefined : notice.auto ? 'auto' : 'compact', notice.status),
         ...(notice.detail ? { detail: notice.detail } : {}),
     };
 }
@@ -132,15 +133,6 @@ const MAX_DONE = 50;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 const resultLabel = (receiptId: string) => createHash('sha256').update(receiptId).digest('hex');
 const startKey = (taskId: string) => `${taskId}:start`;
-const AUTO_COMPACT_TEXT = {
-    started: 'Compacting context automatically. New messages will wait until it finishes.',
-    failed: 'Automatic compaction failed. Waiting messages will continue.',
-    unsupported: 'Automatic compaction is not supported for this provider and is paused. Waiting messages will continue.',
-    paused: ' Auto-compact is paused after repeated failures.',
-    insufficient: ' Context is still above the auto-compact threshold.',
-    cancelled: 'Automatic compaction was cancelled. Waiting messages will continue.',
-    cancelledBeforeStart: 'Queued automatic compaction was cancelled before it started. Waiting messages will continue.',
-} as const;
 
 function isAutoCompactionTask(task: QueuedTask): boolean {
     return task.payload?.kind === 'compact' && task.payload.trigger === 'auto';
@@ -601,28 +593,13 @@ export class MessagingJobNotices {
     }
 }
 
-/**
- * User-facing outcome only: fixed wording plus the removed-message and
- * freed-token counts. Never the compaction summary, errors or history.
- */
+/** What the process records of the automatic compaction `job` tracks. */
 function autoCompactionDetail(job: NoticeJob, status: JobNotice['status'], process: AIProcess | undefined): string {
-    if (status === 'running') return AUTO_COMPACT_TEXT.started;
-    if (status === 'cancelled') return job.autoCompact?.started ? AUTO_COMPACT_TEXT.cancelled : AUTO_COMPACT_TEXT.cancelledBeforeStart;
     const compaction = process?.metadata?.compaction?.taskId === job.taskId ? process?.metadata?.compaction : undefined;
     const state = readAutoCompact(process?.metadata);
     const result = state?.lastResult?.turnIndex === job.autoCompact?.turnIndex ? state?.lastResult : undefined;
-    if (status === 'failed') {
-        if (result?.outcome === 'unsupported') return AUTO_COMPACT_TEXT.unsupported;
-        return AUTO_COMPACT_TEXT.failed + (result?.outcome === 'failed' && state?.paused?.reason === 'failures' ? AUTO_COMPACT_TEXT.paused : '');
-    }
-    const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-    const messages = count(compaction?.messagesRemoved);
-    const tokens = count(compaction?.tokensRemoved);
-    const parts = [
-        ...(messages !== undefined ? [`removed ${messages} message${messages === 1 ? '' : 's'}`] : []),
-        ...(tokens !== undefined ? [`freed ~${tokens} tokens`] : []),
-    ];
-    return `Context compacted automatically${parts.length ? ` — ${parts.join(', ')}` : ''}.`
-        + (result?.outcome === 'insufficient' ? AUTO_COMPACT_TEXT.insufficient
-            + (state?.paused?.reason === 'failures' ? AUTO_COMPACT_TEXT.paused : '') : '');
+    return formatAutoCompactionDetail({
+        status, started: !!job.autoCompact?.started, outcome: result?.outcome, paused: state?.paused?.reason === 'failures',
+        messagesRemoved: compaction?.messagesRemoved, tokensRemoved: compaction?.tokensRemoved,
+    });
 }
