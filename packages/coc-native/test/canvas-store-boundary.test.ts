@@ -73,7 +73,9 @@ function errorOf(fn: () => unknown): { value?: unknown; error?: string } {
 }
 
 async function runStep(store: CanvasRecordStore, dataDir: string, step: any): Promise<Record<string, unknown>> {
-    const abs = (rel: string) => path.join(dataDir, ...rel.split('/'));
+    // The golden stores staging suffixes as `<rand>`, which Windows refuses
+    // in file names; write a fixed hex suffix the normaliser maps back.
+    const abs = (rel: string) => path.join(dataDir, ...rel.replace(/<rand>/g, '0badc0de').split('/'));
     const filter = step.processId ? { processId: step.processId } : undefined;
     switch (step.op) {
         case 'create': return errorOf(() => store.createCanvas(step.input));

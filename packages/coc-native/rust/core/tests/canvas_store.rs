@@ -205,7 +205,13 @@ fn process(step: &Json) -> Option<String> {
 
 /// One step's `{ value | error, seen }`.
 fn run_step(store: &CanvasStore, data: &Path, step: &Json) -> Vec<(String, Json)> {
-    let abs = |rel: &str| rel.split('/').fold(data.to_path_buf(), |p, part| p.join(part));
+    // The golden stores staging suffixes as `<rand>`, which Windows refuses
+    // in file names; write a fixed hex suffix the normaliser maps back.
+    let abs = |rel: &str| {
+        rel.replace("<rand>", "0badc0de")
+            .split('/')
+            .fold(data.to_path_buf(), |p, part| p.join(part))
+    };
     let ws = text(step, "ws");
     let id = text(step, "id");
     let value = |v: Json| vec![("value".to_owned(), v)];
@@ -287,10 +293,12 @@ fn run_step(store: &CanvasStore, data: &Path, step: &Json) -> Vec<(String, Json)
             fs::create_dir_all(&target).unwrap();
             fs::create_dir_all(link.parent().unwrap()).unwrap();
             #[cfg(unix)]
-            std::os::unix::fs::symlink(&target, &link).unwrap();
+            {
+                std::os::unix::fs::symlink(&target, &link).unwrap();
+                vec![]
+            }
             #[cfg(not(unix))]
-            unreachable!("symlink scenarios are unix-only: {target:?} {link:?}");
-            vec![]
+            unreachable!("symlink scenarios are unix-only: {target:?} {link:?}")
         }
         "tree" => {
             let mut out = Vec::new();
