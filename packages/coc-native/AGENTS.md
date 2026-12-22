@@ -148,6 +148,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `rust/core/tests/fixtures/preferences/golden.json` pins the TypeScript it replaced (`generate-golden.cjs` runs it from git); `tests/preferences.rs` and `test/preferences-boundary.test.ts` replay it.
 - `comment_resolution.rs` renders the "Resolve with AI" prompts (one document, or code changes across files) from items coc's comment kinds build; coc keeps the adapters and the enqueue. `tests/fixtures/comment_resolution/golden.json` pins the TypeScript renderers it replaced.
 
+### Canvas store
+
+- `canvas` owns coc's canvas and artifact records (`CanvasRecordStore` in `src/canvas-store.ts`; coc's `server/canvas/canvas-store.ts` types it and logs its corruption reports): `repos/<ws>/artifacts/` for static types and `canvases/` for Kusto and extension runtimes, staged commits (snapshot, artifact, descriptor last), version pruning, comments, the legacy `canvases/` → `artifacts/` move, raw `extension` retirement and the `.locks/<id>.lock` directories shared with other processes. Also the id and canvas file path rules, Excalidraw scene completion and Kusto state parsing.
+- Synchronous like its callers. Records cross as JSON text in the TypeScript's key order; `now` comes from the caller so fake timers still apply. coc keeps the mutation service, notifications, routes and the extension host.
+- `rust/core/tests/fixtures/canvas_store/golden.json` pins the TypeScript it replaced (`tests/canvas_store.rs`, `test/canvas-store-boundary.test.ts`).
+
 ### Rust front
 
 ### Terminal sessions
