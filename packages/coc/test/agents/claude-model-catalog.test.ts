@@ -4,7 +4,7 @@
  * sentinels) to Claude CLI catalog entries.
  */
 import { describe, it, expect } from 'vitest';
-import { findClaudeCatalogModel } from '../../src/agents/claude-model-catalog';
+import { findClaudeCatalogModel } from '@plusplusoneplusplus/coc-native';
 
 /** Mirror of the live Claude CLI initialize-response catalog shape. */
 const LIVE_CATALOG = [

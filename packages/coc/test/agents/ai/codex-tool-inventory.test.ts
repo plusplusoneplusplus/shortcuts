@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexSDKService } from '../../../src/agents/codex-sdk-service';
 import { cocToolBridgeServer } from '../../../src/agents/llm-tools/bridge-server';
-import type { RuntimeToolInventory } from '../../../src/agents/tool-inventory';
+import type { RuntimeToolInventory } from '@plusplusoneplusplus/coc-native';
 
 const started = { type: 'thread.started', thread_id: 'thread-inventory' };
 const response = { type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: 'ok' } };
