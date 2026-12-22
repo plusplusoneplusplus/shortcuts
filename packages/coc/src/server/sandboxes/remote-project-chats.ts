@@ -111,6 +111,8 @@ interface StoredLink extends RemoteProjectChat {
     reportedAskEnd?: string;
     /** Failed delivery attempts for the run or PR event being reported. */
     reportRetry?: { key: string; attempts: number };
+    /** Runs accepted for held delivery, retained until the parent has them. */
+    reportPendingRuns?: Array<{ report: ThreadRunReport; attempts: number }>;
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
     reportReadRetry?: { key: string; attempts: number };
     /** Pull requests (and their states) the parent chat was last told about, by a result or a PR event; used to identify a new PR delta. */
@@ -196,8 +198,6 @@ export interface RemoteProjectChatsOptions {
      * that still have a thread running or starting, so held results can be posted.
      */
     endReportPass?: (runningParents: ReadonlySet<string>) => Promise<void>;
-    /** Discard undelivered held results when resolution makes them ineligible. */
-    discardHeldReports?: (projectId: string, parentProcessId: string, threadId: string, preserveTerminalPrEvents: boolean) => void;
     /** Each listing of a remote thread's chat (notifications diff them); local sandboxes are left out. */
     onRemoteChat?: (link: Pick<RemoteProjectChat, 'projectId' | 'id' | 'serverId'>, chat: SandboxChat) => void;
     /**
@@ -767,7 +767,8 @@ export class RemoteProjectChats {
     hasWatched(): boolean {
         if (!this.options.reportRun) return false;
         try {
-            return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(isWatched));
+            return this.links.listWorkspaceIds().some(projectId =>
+                this.links.list(projectId).some(link => isWatched(link) || !!link.reportPendingRuns?.length));
         } catch {
             return false;
         }
@@ -781,6 +782,10 @@ export class RemoteProjectChats {
         const running = new Set<string>();
         for (const projectId of this.links.listWorkspaceIds()) {
             for (const link of this.links.list(projectId)) {
+                if (!isWatched(link) && link.reportPendingRuns?.length) {
+                    for (const pending of link.reportPendingRuns) await this.deliverStoppedRun(link, pending);
+                    continue;
+                }
                 if (!isWatched(link)) continue;
                 try {
                     if (await this.reportLink(link, listings) === 'running' && link.parentProcessId) {
@@ -838,7 +843,6 @@ export class RemoteProjectChats {
         this.noteRemoteChat(link, chat);
         // A resolve mark from before a follow-up reopened the thread lasts only until that follow-up runs.
         if (chat.resolvedAt && !(link.reopenedAt && Date.parse(chat.resolvedAt) <= Date.parse(link.reopenedAt))) {
-            this.options.discardHeldReports?.(link.projectId, link.parentProcessId!, link.id, true);
             // Deliver visible terminal changes even after the grace window, including while the parent is busy.
             if (await this.reportPullRequestEvent(link, sandbox, host.serverIdentity, true) === 'pending') return;
             const current = this.links.get(link.projectId, link.id);
@@ -848,7 +852,6 @@ export class RemoteProjectChats {
                     (known.state === undefined || known.state === 'open' || known.state === 'draft')
                     && listed.some(pr => pr.url === known.url
                         && (pr.state === undefined || pr.state === 'open' || pr.state === 'draft')))) return;
-            this.options.discardHeldReports?.(link.projectId, link.parentProcessId!, link.id, false);
             return this.stopWatching(link, RESOLVED_REASON);
         }
         // A thread waiting on the user's answer is reported once per question set, and
@@ -940,40 +943,76 @@ export class RemoteProjectChats {
     ): Promise<void> {
         if (run.key === link.reportKey) return;
         const hostLabel = this.host(link.serverId)?.label;
+        const report: ThreadRunReport = {
+            projectId: link.projectId,
+            parentProcessId: link.parentProcessId!,
+            link: {
+                ...publicLink(link, hostLabel),
+                ...(sandbox ? { branch: sandbox.branch, ...keptBranchesOf(sandbox), sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
+            },
+            ...run,
+            ...(link.reportPullRequests?.length ? { knownPullRequests: link.reportPullRequests.map(({ url, state }) => ({ url, ...(state ? { state } : {}) })) } : {}),
+            ...(link.attachmentWarning ? { reason: [link.attachmentWarning, run.reason].filter(Boolean).join('\n') } : {}),
+        };
         let outcome: ThreadRunReportOutcome;
         try {
-            outcome = await this.options.reportRun!({
-                projectId: link.projectId,
-                parentProcessId: link.parentProcessId!,
-                link: {
-                    ...publicLink(link, hostLabel),
-                    ...(sandbox ? { branch: sandbox.branch, ...keptBranchesOf(sandbox), sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
-                },
-                ...run,
-                ...(link.reportPullRequests?.length ? { knownPullRequests: link.reportPullRequests.map(({ url, state }) => ({ url, ...(state ? { state } : {}) })) } : {}),
-                ...(link.attachmentWarning ? { reason: [link.attachmentWarning, run.reason].filter(Boolean).join('\n') } : {}),
-            });
+            outcome = await this.options.reportRun!(report);
         } catch (error) {
             outcome = { state: 'retry', reason: error instanceof Error ? error.message : String(error) };
         }
         // Re-read: the link may have been removed or advanced while delivering.
         const current = this.links.get(link.projectId, link.id);
         if (!current || !isWatched(current)) return;
-        if (outcome.state === 'wait') return; // Waiting on a busy chat costs no attempt.
+        if (outcome.state === 'wait') {
+            const pending = current.reportPendingRuns ?? [];
+            const previous = pending.find(item => item.report.key === report.key);
+            this.links.put(link.projectId, link.id, { ...current, reportPendingRuns: [
+                ...pending.filter(item => item.report.key !== report.key), { report, attempts: previous?.attempts ?? 0 },
+            ] });
+            return; // Waiting on a busy chat costs no attempt.
+        }
         const attempts = (current.reportRetry?.key === run.key ? current.reportRetry.attempts : 0) + 1;
-        const { reportRetry: _retry, reportReadRetry: _readRetry, ...rest } = current;
+        const { reportRetry: _retry, reportReadRetry: _readRetry, reportPendingRuns, ...rest } = current;
         if (outcome.state === 'retry' && attempts < MAX_REPORT_ATTEMPTS) {
             this.links.put(link.projectId, link.id, { ...current, reportRetry: { key: run.key, attempts } });
             return;
         }
+        const remaining = reportPendingRuns?.filter(item => item.report.key !== run.key);
+        const base = { ...rest, ...(remaining?.length ? { reportPendingRuns: remaining } : {}) };
         this.links.put(link.projectId, link.id, outcome.state === 'reported'
             ? {
-                ...rest,
+                ...base,
                 reportKey: run.key,
                 ...(sandbox ? { reportPullRequests: pullRequestsOf(sandbox).pullRequests ?? [] } : {}),
                 report: { state: 'reported', reportedAt: this.now().toISOString() },
             }
-            : { ...rest, reportKey: run.key, report: { ...current.report!, state: 'failed', reason: outcome.reason.slice(0, 500) } });
+            : { ...base, reportKey: run.key, report: { ...current.report!, state: 'failed', reason: outcome.reason.slice(0, 500) } });
+    }
+
+    /** Re-offer a held run after its thread stopped, including after a server restart. */
+    private async deliverStoppedRun(link: StoredLink, pending: NonNullable<StoredLink['reportPendingRuns']>[number]): Promise<void> {
+        const { report } = pending;
+        let outcome: ThreadRunReportOutcome;
+        try {
+            outcome = await this.options.reportRun!(report);
+        } catch (error) {
+            outcome = { state: 'retry', reason: error instanceof Error ? error.message : String(error) };
+        }
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !current.reportPendingRuns?.some(item => item.report.key === report.key)) return;
+        if (outcome.state === 'wait') return;
+        const attempts = (current.reportPendingRuns.find(item => item.report.key === report.key)?.attempts ?? 0) + 1;
+        if (outcome.state === 'retry' && attempts < MAX_REPORT_ATTEMPTS) {
+            this.links.put(link.projectId, link.id, { ...current, reportPendingRuns: current.reportPendingRuns.map(item =>
+                item.report.key === report.key ? { ...item, attempts } : item) });
+            return;
+        }
+        const { reportPendingRuns, ...rest } = current;
+        const remaining = reportPendingRuns.filter(item => item.report.key !== report.key);
+        this.links.put(link.projectId, link.id, { ...rest, ...(remaining.length ? { reportPendingRuns: remaining } : {}) });
+        if (outcome.state !== 'reported') {
+            console.error(`[remote-project-chats] Could not report a held run of thread ${link.id}: ${outcome.reason}`);
+        }
     }
 
     /**
@@ -1491,7 +1530,7 @@ function chatLostReason(link: StoredLink, serverLabel?: string): string {
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry, reportPendingRuns: _pendingRuns,
         reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, seenPullRequests: _seenPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removedAt, ...rest } = link;
     // A deleted sandbox's thread is resolved from its removal (its chat's own mark is gone with the sandbox).
     return { ...rest, ...(removedAt ? { sandboxStatus: 'removed' as const, resolvedAt: removedAt } : {}), ...(serverLabel ? { serverLabel } : {}) };

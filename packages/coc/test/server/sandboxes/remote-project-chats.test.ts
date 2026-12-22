@@ -27,7 +27,7 @@ import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
-import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
+import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
@@ -942,7 +942,6 @@ describe('remote project chats', () => {
     describe('results back to the chat that started the thread', () => {
         let reportRun: ReturnType<typeof vi.fn>;
         let reporting: RemoteProjectChats;
-        let discardHeldReports: ReturnType<typeof vi.fn>;
         const ORCHESTRATOR = 'queue_orchestrator';
 
         let readPrState: ((url: string) => Promise<'open' | 'draft' | 'merged' | 'closed'>) | undefined;
@@ -957,7 +956,6 @@ describe('remote project chats', () => {
                 directory: { startRemoteChat },
                 serverIdentity: 'local-identity',
                 reportRun,
-                discardHeldReports,
                 fetchImpl,
                 ...(readPrState ? { pullRequestState: readPrState } : {}),
                 ...(reportNow ? { now: reportNow } : {}),
@@ -978,7 +976,6 @@ describe('remote project chats', () => {
             readPrState = undefined;
             reportNow = undefined;
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
-            discardHeldReports = vi.fn();
             reporting = createReporting();
         });
 
@@ -1001,6 +998,50 @@ describe('remote project chats', () => {
             else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('delivers a held completed result once after the thread resolves and its parent becomes idle', async () => {
+            await localStore.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'running', startTime: new Date(),
+                promptPreview: '', workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat' } } as any);
+            let busy = true;
+            const deliverOnce = vi.fn(async () => ({ path: 'enqueued' as const, turnIndex: 0, pasteExternalized: false, events: [] }));
+            const restart = () => {
+                const reporter = createThreadRunReporter({
+                    store: localStore, delivery: { deliverOnce, deliverNoticeOnce: vi.fn() },
+                    batching: () => DEFAULT_THREAD_RESULT_BATCHING,
+                    activeTask: () => busy ? { status: 'running' } : undefined,
+                });
+                return new RemoteProjectChats({
+                    dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+                    reportRun: reporter, endReportPass: running => reporter.endPass(running),
+                    fetchImpl: remoteFetch,
+                    remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url,
+                        effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+                });
+            };
+            reporting = restart();
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Final result.', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            expect(deliverOnce).not.toHaveBeenCalled();
+
+            const proc = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
+                threadResolution: { resolved: true, at: new Date().toISOString() } } } as any);
+            await reporting.report();
+            expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).toBe('stopped');
+            expect(deliverOnce).not.toHaveBeenCalled();
+            expect(reporting.hasWatched()).toBe(true);
+
+            reporting = restart();
+            busy = false;
+            await reporting.report();
+            expect(deliverOnce).toHaveBeenCalledOnce();
+            expect(deliverOnce).toHaveBeenCalledWith(groupId, ORCHESTRATOR, expect.any(String),
+                expect.objectContaining({ content: expect.stringContaining('Final result.') }));
+            await reporting.report();
+            expect(deliverOnce).toHaveBeenCalledOnce();
+            expect(reporting.hasWatched()).toBe(false);
+        });
 
         it('retains omission diagnostics across restart and includes them alongside the actual run error', async () => {
             const root = projectFilesRoot(localData, groupId);
@@ -1373,8 +1414,6 @@ describe('remote project chats', () => {
                 await reporting.report();
                 expect(reportRun).toHaveBeenCalledOnce();
                 expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).not.toBe('stopped');
-                expect(discardHeldReports).toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, true);
-                expect(discardHeldReports).not.toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, false);
 
                 reporting = createReporting();
                 prState = 'merged';
@@ -1384,7 +1423,6 @@ describe('remote project chats', () => {
                 expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
                     state: 'stopped', reason: 'The thread was resolved.',
                 });
-                expect(discardHeldReports).toHaveBeenCalledWith(groupId, ORCHESTRATOR, created.id, false);
                 await reporting.report();
                 expect(reportRun).toHaveBeenCalledTimes(2);
             });
