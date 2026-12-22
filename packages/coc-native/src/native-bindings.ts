@@ -3724,6 +3724,18 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
+export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
+
+/** Builds a system message from recorded builder steps (`[{ op, … }]`). */
+export declare function executorPromptsBuildSystemMessage(opsJson: string): Promise<string | null>
+
+/** Runs one synchronous prompt operation (see `executors::call`). */
+export declare function executorPromptsCall(op: string, argsJson: string): string | null
+
+/** The text constants, as a JSON object keyed by their old names. */
+export declare function executorPromptsConstants(): string
+
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext

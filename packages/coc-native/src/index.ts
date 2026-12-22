@@ -49,6 +49,7 @@ export * from './cron';
 export * from './dangerous-command';
 export * from './devtunnel';
 export * from './dreams';
+export * from './executor-prompts';
 export * from './forge-ai';
 export * from './forge-git';
 export * from './forge-git-repo';

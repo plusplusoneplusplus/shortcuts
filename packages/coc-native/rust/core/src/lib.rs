@@ -26,6 +26,7 @@ pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
 pub mod dreams;
+pub mod executors;
 pub mod forge_ai;
 pub mod forge_connectors;
 pub mod forge_git;
