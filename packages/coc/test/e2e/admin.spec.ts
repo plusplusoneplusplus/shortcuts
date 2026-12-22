@@ -63,31 +63,17 @@ test.describe('Admin Panel (008)', () => {
         );
         const byLabel = Object.fromEntries(groups.map(group => [group.label, group.items]));
 
-        expect(Object.keys(byLabel)).toEqual([
-            'Configure',
-            'Knowledge',
-            'Connections',
-            'Operations',
-            'Developer / Internals',
-        ]);
-        expect(byLabel.Configure).toEqual([
-            'Configure',
-            'AI Providers',
-            'Models',
-            'Browser',
-            'Sandboxes',
-            'Voice',
-            'Plugins',
-            'Servers',
-        ]);
-        expect(byLabel.Knowledge).toEqual(['Skills', 'Dreams']);
-        expect(byLabel.Connections).toEqual(['Teams', 'WhatsApp']);
-        expect(byLabel.Operations).toEqual(['Usage & Costs', 'Logs', 'Server', 'Backup & Reset']);
-        expect(byLabel['Developer / Internals']).toEqual(['System Prompts', 'Advanced']);
+        expect(byLabel).toEqual({
+            General: ['Appearance', 'Chat', 'Voice'],
+            AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
+            Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
+            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
+            System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
+        });
 
         await page.getByTestId('stats-toggle').click();
-        await expect(page.locator('.ar-breadcrumb')).toContainText('Operations');
-        await expect(page.locator('.ar-breadcrumb')).toContainText('Usage & Costs');
+        await expect(page.locator('.ar-breadcrumb')).toContainText('System');
+        await expect(page.locator('.ar-breadcrumb')).toContainText('Usage & costs');
     });
 
     test('8.3 mobile admin picker exposes the same grouped destinations', async ({ page, serverUrl }) => {
@@ -105,23 +91,22 @@ test.describe('Admin Panel (008)', () => {
         );
         const byLabel = Object.fromEntries(groups.map(group => [group.label, group.values]));
 
-        expect(byLabel.Configure).toEqual(expect.arrayContaining(['settings:configure', 'admin:agents', 'admin:models', 'admin:browser']));
-        expect(byLabel.Knowledge).toEqual(expect.arrayContaining(['tool:skills', 'tool:dreams-admin']));
-        expect(byLabel.Knowledge).not.toContain('tool:memory');
-        expect(byLabel.Connections).toEqual(['admin:messaging', 'admin:whatsapp']);
-        expect(byLabel.Operations).toEqual(expect.arrayContaining(['tool:stats', 'tool:logs', 'admin:data']));
-        expect(byLabel['Developer / Internals']).toEqual(expect.arrayContaining(['admin:prompts', 'settings:advanced']));
-        expect(byLabel['Developer / Internals']).not.toContain('admin:database');
+        expect(byLabel).toEqual({
+            General: ['settings:appearance', 'settings:chat', 'admin:voice'],
+            AI: ['admin:agents', 'admin:models', 'settings:ai', 'admin:prompts', 'tool:skills', 'admin:plugins', 'tool:dreams-admin'],
+            Workspace: ['settings:features', 'admin:browser', 'admin:sandboxes'],
+            Connections: ['settings:providers', 'tool:servers', 'admin:phones', 'settings:integrations', 'admin:messaging', 'admin:whatsapp'],
+            System: ['tool:stats', 'admin:server', 'tool:logs', 'admin:data'],
+        });
 
-        await picker.selectOption('settings:configure');
-        await expect(page.locator('.ar-breadcrumb')).toContainText('Configure');
-        await expect(page.locator('.ar-breadcrumb')).toContainText('AI & Execution');
+        await picker.selectOption('settings:ai');
+        await expect(page.locator('.ar-breadcrumb')).toContainText('AI behavior');
         await expect(page.getByTestId('settings-ai-execution')).toBeVisible({ timeout: 5000 });
 
         await picker.selectOption('tool:stats');
         await expect(page.locator('[data-testid="admin-tool-embed-stats"]')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('.ar-breadcrumb')).toContainText('Operations');
-        await expect(page.locator('.ar-breadcrumb')).toContainText('Usage & Costs');
+        await expect(page.locator('.ar-breadcrumb')).toContainText('System');
+        await expect(page.locator('.ar-breadcrumb')).toContainText('Usage & costs');
     });
 
     test('8.2 navigating away from admin closes the admin dialog', async ({ page, serverUrl }) => {

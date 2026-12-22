@@ -1,6 +1,10 @@
-import type { AIProcess, ConversationTurn } from './ai/process-types';
+/**
+ * History paging and revisions for in-memory test stores, with the same page
+ * shape and rules as the SQLite store's native history reads.
+ */
+
+import type { AIProcess, ConversationTurn, ConversationTurnsPage, ProcessHistoryOptions } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
-import type { ConversationTurnsPage, ProcessHistoryOptions } from './process-store';
 
 export function validateProcessHistoryOptions(options: ProcessHistoryOptions = {}): { limit: number; beforeTurnIndex?: number } {
     const limit = options.limit ?? PAGE_TURNS;

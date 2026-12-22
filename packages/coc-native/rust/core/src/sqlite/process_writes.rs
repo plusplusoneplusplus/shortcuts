@@ -1,6 +1,7 @@
 //! Atomic streaming-turn writes on the shared serialized writer.
 
 use super::{check_process_schema, Database, Result};
+use crate::store::tool_output;
 use rusqlite::params;
 
 pub struct StreamingTurnInput {
@@ -11,7 +12,9 @@ pub struct StreamingTurnInput {
     pub timestamp: String,
 }
 
+/// Tool args the timeline repeats are stored once ([`tool_output`]).
 pub fn upsert_streaming_turn(database: &Database, input: &StreamingTurnInput) -> Result<()> {
+    let (timeline, _) = tool_output::pack_turn_tool_data(&input.timeline, None);
     database.transaction(|| {
         database.with_writer(|connection| {
             check_process_schema(connection)?;
@@ -22,7 +25,7 @@ pub fn upsert_streaming_turn(database: &Database, input: &StreamingTurnInput) ->
                  SET content = ?1, timeline = ?2, streaming = ?3
                  WHERE process_id = ?4 AND streaming = 1",
                 )?
-                .execute(params![input.content, input.timeline, streaming, input.process_id])?;
+                .execute(params![input.content, timeline, streaming, input.process_id])?;
             if changes == 0 {
                 let next_idx: i64 = connection.query_row(
                     "SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx
@@ -50,7 +53,7 @@ pub fn upsert_streaming_turn(database: &Database, input: &StreamingTurnInput) ->
                         input.content,
                         input.timestamp,
                         streaming,
-                        input.timeline
+                        timeline
                     ],
                 )?;
             }

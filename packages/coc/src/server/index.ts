@@ -468,7 +468,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             }
             const svc = sdkServiceRegistry.get(SDK_PROVIDER_CLAUDE);
             if (!svc) {
-                throw new Error('Claude SDK service is not available. Install Claude in Settings > AI Provider and restart the server.');
+                throw new Error('Claude SDK service is not available. Install Claude in Settings > AI providers and restart the server.');
             }
             return svc;
         }
@@ -1104,7 +1104,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
-    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled());
+    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled(),
+        () => runtimeConfigService.config.browserControl.annotationEnabled !== false);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);

@@ -62,7 +62,7 @@ export async function fetchGitHubRepoItems(
         throw new RepoEventRateLimitError(rateLimitRetryAt(response.headers, now, 'x-ratelimit-reset'));
     }
     if (!response.ok) {
-        const hint = response.status === 401 ? ' (check the GitHub token in Admin > Providers)'
+        const hint = response.status === 401 ? ' (check the GitHub token in Admin > Accounts)'
             : response.status === 404 ? ' (repo not found, or the token cannot read it)' : '';
         throw new RepoEventSourceError(`GitHub returned HTTP ${response.status}${hint}`, response.status);
     }

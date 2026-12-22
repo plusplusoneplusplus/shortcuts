@@ -44,6 +44,6 @@ describe('ModelsPage', () => {
         render(<ModelsPage providers={providers} />);
         fireEvent.click(screen.getByTestId('tab-freehand'));
         expect(screen.getByTestId('models').dataset.available).toBe('false');
-        expect(screen.getByTestId('models')).toHaveTextContent('Turn on Freehand in AI Providers to see its models.');
+        expect(screen.getByTestId('models')).toHaveTextContent('Turn on Freehand in AI providers to see its models.');
     });
 });

@@ -665,7 +665,33 @@
 .admin-redesign .ar-feature-group[id] {
   scroll-margin-top: 56px;
 }
-/* Appearance tab: jump bar to its grouped sections. */
+/* Closed block of a card's rarely needed rows (AdminAdvanced). */
+.admin-redesign .ar-advanced {
+  border-top: 1px solid var(--ar-border);
+  margin-top: 4px;
+}
+.admin-redesign .ar-row + .ar-advanced {
+  border-top: 0;
+  margin-top: 0;
+}
+.admin-redesign .ar-advanced > summary {
+  padding: 12px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ar-text-mute);
+  cursor: pointer;
+}
+.admin-redesign .ar-advanced > summary:hover {
+  color: var(--ar-text);
+}
+/* Search results: pages whose name matches. */
+.admin-redesign .ar-search-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+/* Browser page: jump bar to its sections. */
 .admin-redesign .ar-section-jump {
   display: flex;
   flex-wrap: wrap;

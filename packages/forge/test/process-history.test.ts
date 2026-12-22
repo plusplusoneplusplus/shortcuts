@@ -3,7 +3,6 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {
     SqliteProcessStore,
-    HistoryAwareProcessMap,
     type AIProcess,
     type ConversationTurn,
     type ProcessStore,
@@ -293,15 +292,6 @@ describe('SQLite history isolation', () => {
         setMetadata('{bad');
         expect(await revision()).toBe(1);
     });
-});
-
-it('in-memory revision tracking preserves shapes and detects history replacement', () => {
-    const processes = new HistoryAwareProcessMap();
-    processes.set('history', processFixture(4));
-    processes.set('history', processFixture(2));
-    expect(processes.getProcessHistory('history')!.page.historyRevision).toBe(1);
-    expect(processes.get('history')).not.toHaveProperty('historyRevision');
-    expect(processes.getProcessHistory('history', 'ws-b')).toBeUndefined();
 });
 
 describe('SQLite history reads off the Node thread', () => {

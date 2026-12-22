@@ -19,7 +19,7 @@ export function ModelsPage({ providers }: { providers: Pick<AdminProviderSetting
             <ProviderModelsSection
                 provider={provider}
                 available={provider === 'copilot' || (enabled && (availability[provider]?.available ?? false))}
-                unavailableMessage={enabled ? availability[provider]?.error : `Turn on ${PROVIDER_LABELS[provider]} in AI Providers to see its models.`}
+                unavailableMessage={enabled ? availability[provider]?.error : `Turn on ${PROVIDER_LABELS[provider]} in AI providers to see its models.`}
                 allProviders={[...PROVIDER_IDS]}
                 onProviderChange={setProvider}
             />

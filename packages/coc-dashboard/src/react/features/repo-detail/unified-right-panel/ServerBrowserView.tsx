@@ -137,7 +137,7 @@ export function ServerBrowserView({ connection, tab, shown }: {
     };
 
     return (
-        <div ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-white focus-within:ring-1 focus-within:ring-inset focus-within:ring-[#5b4bdb]" data-testid="server-browser-view">
+        <div ref={box} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-white focus-within:ring-1 focus-within:ring-inset focus-within:ring-[#5b4bdb]" data-testid="server-browser-view">
             <canvas
                 ref={canvas}
                 className="absolute inset-0 h-full w-full"

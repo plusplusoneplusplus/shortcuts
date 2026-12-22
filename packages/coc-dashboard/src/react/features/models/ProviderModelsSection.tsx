@@ -99,7 +99,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
                     <div>
                         <h3 className="aip-panel-title">{providerLabel} Models</h3>
                         <p className="aip-panel-desc">
-                            {unavailableMessage || `${providerLabel} is not available. Set it up in AI Providers to see its models.`}
+                            {unavailableMessage || `${providerLabel} is not available. Set it up in AI providers to see its models.`}
                         </p>
                     </div>
                 </header>

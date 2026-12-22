@@ -151,7 +151,7 @@ describe('AdminPanel — sidebar layout zones', () => {
             const nav = document.querySelector('.ar-sidebar-nav');
             expect(nav).toBeTruthy();
             const labels = Array.from(nav!.querySelectorAll('.ar-nav-group-label')).map(el => el.textContent);
-            expect(labels).toEqual(['Configure', 'Knowledge', 'Connections', 'Operations', 'Developer / Internals']);
+            expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'System']);
         });
     });
 
@@ -234,7 +234,7 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => {
             const labels = Array.from(document.querySelectorAll('.ar-sidebar .ar-nav-group-label')).map(node => node.textContent);
-            expect(labels).toEqual(['Configure', 'Knowledge', 'Connections', 'Operations', 'Developer / Internals']);
+            expect(labels).toEqual(['General', 'AI', 'Workspace', 'Connections', 'System']);
         });
     });
 
@@ -275,11 +275,11 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         }));
 
         expect(groups).toEqual([
-            { label: 'Configure', ids: ['servers-toggle'] },
-            { label: 'Knowledge', ids: ['skills-toggle', 'dreams-admin-toggle'] },
-            { label: 'Connections', ids: [] },
-            { label: 'Operations', ids: ['stats-toggle', 'logs-toggle'] },
-            { label: 'Developer / Internals', ids: [] },
+            { label: 'General', ids: [] },
+            { label: 'AI', ids: ['skills-toggle', 'dreams-admin-toggle'] },
+            { label: 'Workspace', ids: [] },
+            { label: 'Connections', ids: ['servers-toggle'] },
+            { label: 'System', ids: ['stats-toggle', 'logs-toggle'] },
         ]);
         expect(document.querySelector('[data-testid="admin-tab-messaging"]')?.closest('.ar-nav-group')
             ?.querySelector('.ar-nav-group-label')?.textContent).toBe('Connections');
@@ -418,10 +418,9 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
             expect(active.length, `${tab} should be the only active row`).toBe(1);
         }
 
-        // …and Configure — the seventh admin-shell route — takes the highlight
-        // back when the user returns to it.
+        // …and Appearance takes the highlight back when the user returns to it.
         await act(async () => {
-            fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-configure"]')!);
+            fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-appearance"]')!);
         });
         await waitFor(() => {
             expect(document.querySelector('[data-testid^="admin-tool-embed-"]')).toBeNull();
@@ -434,17 +433,17 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         await waitFor(() => expect(document.getElementById('skills-toggle')).toBeTruthy());
 
         // Default admin sub-section is settings; before clicking a tool,
-        // the single "Configure" sidebar item is active.
-        const configureRow = document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-configure"]')!;
-        expect(configureRow.className).toContain('is-active');
+        // the "Appearance" sidebar row is active.
+        const appearanceRow = document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-appearance"]')!;
+        expect(appearanceRow.className).toContain('is-active');
 
         await act(async () => {
             fireEvent.click(document.getElementById('skills-toggle')!);
         });
 
         await waitFor(() => {
-            // Once a tool is embedded, the Configure sidebar item should no longer be active.
-            expect(document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-configure"]')!.className).not.toContain('is-active');
+            // Once a tool is embedded, the Appearance row should no longer be active.
+            expect(document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-appearance"]')!.className).not.toContain('is-active');
         });
     });
 
@@ -459,11 +458,11 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-skills"]')).toBeTruthy());
         const crumb = document.querySelector('.ar-breadcrumb');
         expect(crumb).toBeTruthy();
-        expect(crumb!.textContent).toContain('Knowledge');
+        expect(crumb!.textContent).toContain('AI');
         expect(crumb!.textContent).toContain('Skills');
     });
 
-    it('clicking the Configure sidebar item after an embedded tool view restores the admin page', async () => {
+    it('clicking a settings row after an embedded tool view restores the admin page', async () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('skills-toggle')).toBeTruthy());
 
@@ -472,23 +471,20 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         });
         await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-skills"]')).toBeTruthy());
 
-        // Click the "Configure" sidebar item — embed should unmount and the settings
-        // page should render with the sub-tab bar and default (ai) card.
+        // The embed should unmount and the settings page should render.
         await act(async () => {
-            fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-configure"]')!);
+            fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-appearance"]')!);
         });
 
         await waitFor(() => expect(document.querySelector('[data-testid="admin-tool-embed-skills"]')).toBeNull());
         // Settings cards container is back.
         expect(document.querySelector('[data-testid="settings-cards"]')).toBeTruthy();
-        // Default (AI & Execution) card is visible.
-        expect(document.querySelector('[data-testid="settings-ai-execution"]')).toBeTruthy();
-        // The in-page sub-tab bar is rendered; clicking Chat switches to that section.
+        expect(document.querySelector('[data-testid="settings-tab-features-appearance"]')).toBeTruthy();
         await act(async () => {
             fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-chat"]')!);
         });
         await waitFor(() => expect(document.querySelector('[data-testid="settings-chat"]')).toBeTruthy());
-        // Chat tab is now marked active.
+        // Chat row is now marked active.
         expect(document.querySelector<HTMLButtonElement>('[data-testid="settings-subtab-chat"]')!.className).toContain('is-active');
     });
 

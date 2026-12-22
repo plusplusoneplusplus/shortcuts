@@ -37,7 +37,7 @@ describe('PluginsPanel', () => {
     it('says where to turn plugins on when the server has them off', async () => {
         mocks.fake.api.list.mockRejectedValue(new ConnectError('plugins are turned off (plugins.enabled)', Code.FailedPrecondition));
         render(<PluginsPanel addToast={addToast} />);
-        expect((await screen.findByTestId('plugins-disabled')).textContent).toContain('Configure > Features');
+        expect((await screen.findByTestId('plugins-disabled')).textContent).toContain('AI behavior > Advanced');
     });
 
     it('lists installed plugins with providers, components and an update, and turns one off globally', async () => {

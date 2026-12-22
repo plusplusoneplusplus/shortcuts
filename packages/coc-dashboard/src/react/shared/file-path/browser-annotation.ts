@@ -1,4 +1,6 @@
+import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 import { estimateDataUrlBytes } from '../../features/chat/utils/screenshotAttachment';
+export type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEvent, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPin, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Mirrors the desktop annotation bridge. Website metadata is untrusted context. */
 export interface BrowserAnnotationIdentity {
@@ -6,32 +8,9 @@ export interface BrowserAnnotationIdentity {
     sessionKey: string;
     requestId: string;
 }
-export interface BrowserAnnotationSelection {
-    type: 'selection';
-    kind: 'element' | 'area';
-    rect: { x: number; y: number; width: number; height: number };
-    tag?: string;
-    immediate: boolean;
-    captureId?: string;
-    page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } };
-    element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
-        classes: string[]; text: string; outerHTML: string };
-}
-export interface BrowserAnnotationImage {
-    dataUrl: string;
-    width: number;
-    height: number;
-}
-export type BrowserAnnotationDeliveryEvent = Exclude<BrowserAnnotationEvent, BrowserAnnotationSelection>
-    | (BrowserAnnotationSelection & { image?: BrowserAnnotationImage });
-export type BrowserAnnotationExitReason = 'escape' | 'navigation' | 'removed' | 'overflow' | 'stop';
-export type BrowserAnnotationEvent = BrowserAnnotationSelection
-    | { type: 'comment'; id: string; number: number; comment: string; selection: BrowserAnnotationSelection; scroll?: { x: number; y: number } }
-    | { type: 'delete'; id: string }
-    | { type: 'exit'; reason: BrowserAnnotationExitReason };
 export type BrowserAnnotationNotification = BrowserAnnotationIdentity & (
     | { type: 'events'; events: BrowserAnnotationDeliveryEvent[] }
-    | { type: 'ended'; reason: BrowserAnnotationExitReason | 'unavailable' | 'failed'; error?: string }
+    | { type: 'ended'; reason: BrowserAnnotationEndReason; error?: string }
 );
 export interface DesktopBrowserAnnotation {
     supported: boolean;
@@ -43,18 +22,6 @@ export interface DesktopBrowserAnnotation {
     showPins?(viewId: string, sessionKey: string, command: BrowserPinsCommand): Promise<BrowserPinsReport>;
     onEvent(callback: (event: BrowserAnnotationNotification) => void): () => void;
 }
-
-/** Mirrors `browser-control-pins.ts`. */
-export interface BrowserPin {
-    id: string;
-    number: number;
-    state: 'open' | 'sent' | 'fixed';
-    active?: boolean;
-    target: { selector: string | null; shadowHosts: (string | null)[]; tag: string; text: string }
-        | { x: number; y: number; width: number; height: number };
-}
-export interface BrowserPinsCommand { pins: BrowserPin[]; reveal?: string }
-export interface BrowserPinsReport { gone: string[]; clicked: string[] }
 
 /** A comment written on the page, before it is stored anywhere. */
 export interface BrowserCommentDraft {

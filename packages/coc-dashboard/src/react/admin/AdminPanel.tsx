@@ -21,7 +21,7 @@ import { SettingsCard } from './SettingsCard';
 import { BrowserSectionNav, DesktopBrowserPreferences } from './DesktopBrowserPreferences';
 import { DesktopExecutablePaths } from './DesktopExecutablePaths';
 import { BrowserApprovedSites } from './BrowserApprovedSites';
-import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
+import { AdminRow, AdminToggle } from './adminControls';
 import { AdminSearchSection, AdminSettingsSearchProvider, parseSettingsQuery } from './adminSettingsSearch';
 
 import { AdminMachineSelector, useAdminDirtyGuard, useAdminLocalBadge, useAdminServer } from './adminTarget';
@@ -29,11 +29,10 @@ import { AIProviderPage } from './AIProviderPage';
 import {
     ALL_TOOL_NAV_ITEMS,
     DEFAULT_SETTINGS_SUBTAB,
-    SETTINGS_SUBTABS,
     TOOL_NAV_LOOKUP,
-    TOOL_TAB_GROUP_LABELS,
     buildAdminNavGroups,
     deriveActiveNav,
+    findAdminPages,
     getAdminTabLabel,
     getSettingsSubTabMeta,
     parseSettingsSubTabFromHash,
@@ -43,7 +42,6 @@ import {
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
 import { TabFeatureSettingsCard, dataDirPath } from './FeatureSettingsCard';
-import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
 import { PhonePairingCard } from './PhonePairingCard';
@@ -52,10 +50,10 @@ import { EnvironmentsCard } from './EnvironmentsCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
-    { tab: 'ai', label: 'AI & Execution features' },
+    { tab: 'ai', label: 'AI behavior' },
     { tab: 'chat', label: 'Chat features' },
-    { tab: 'appearance', label: 'Interface features' },
-    { tab: 'features', label: 'Workspace features' },
+    { tab: 'appearance', label: 'Layout & files' },
+    { tab: 'features', label: 'Code & tools' },
     { tab: 'integrations', label: 'Integration features' },
     { tab: 'teamsMessages', label: 'Messages setting' },
     { tab: 'teams', label: 'Teams features' },
@@ -67,7 +65,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
 import { ChatStyleSettingsCard } from './ChatStyleSettingsCard';
 import { useAdminConfigForm } from './useAdminConfigForm';
 import { useAdminPreferencesForm } from './useAdminPreferencesForm';
-import { AiExecutionCard, AppearanceCard, AppearanceSectionNav, ChatExperienceCard } from './configSettingsCards';
+import { AiExecutionCard, AppearanceCard, ChatExperienceCard } from './configSettingsCards';
 import { useAdminProviderSettings } from './useAdminProviderSettings';
 import { useDreamsAdminConfig } from './useDreamsAdminConfig';
 import { useServerRuntime } from './useServerRuntime';
@@ -83,7 +81,7 @@ import { useRunningVersion } from '../hooks/useRunningVersion';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing the navigation constants from the admin
 // shell. Pure policy now lives in `./adminNavigation`.
-export { ALL_TOOL_NAV_ITEMS, TOOL_TAB_GROUP_LABELS };
+export { ALL_TOOL_NAV_ITEMS };
 
 const TeamsConnectionCard = lazy(() => import('./TeamsConnectionCard').then(m => ({ default: m.TeamsConnectionCard })));
 const WhatsAppConnectionCard = lazy(() => import('./WhatsAppConnectionCard').then(m => ({ default: m.WhatsAppConnectionCard })));
@@ -98,8 +96,8 @@ const ModelsPage = lazy(() => import('./ModelsPage').then(m => ({ default: m.Mod
 const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsView })));
 const DreamsSettingsCard = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsSettingsCard })));
 
-/** Settings sections the admin settings search lists, in page order (read-only Advanced and per-item Providers excluded). */
-const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations'];
+/** Settings pages whose rows the admin settings search lists, in sidebar order (per-item Accounts excluded). */
+const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['appearance', 'chat', 'ai', 'features', 'integrations'];
 
 function isTextEntryTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
@@ -202,11 +200,11 @@ export function AdminPanel() {
     const [configLoading, setConfigLoading] = useState(true);
     const [configError, setConfigError] = useState<string | null>(null);
 
-    // AI & Execution + Chat Experience cards — form values, validation, dirty
+    // Task limits + Suggestions & questions cards — form values, validation, dirty
     // state, and updateConfig payloads live in the controller hook.
     const configFormCtl = useAdminConfigForm({ addToast });
 
-    // Appearance & Navigation card — global preferences + the two config-backed
+    // Theme & chat display card — global preferences + the two config-backed
     // display values (task-card density, history grouping).
     const prefsCtl = useAdminPreferencesForm({ addToast });
 
@@ -237,7 +235,7 @@ export function AdminPanel() {
 
     // Every unsaved server-owned draft in the shell, whichever page is
     // visible, guards a machine switch (Save / Discard / Cancel).
-    useAdminDirtyGuard('ai-exec', { label: 'AI & Execution', dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, save: configFormCtl.handleSaveAiExec });
+    useAdminDirtyGuard('ai-exec', { label: 'Task limits', dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, save: configFormCtl.handleSaveAiExec });
     useAdminDirtyGuard('chat', { label: 'Chat', dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, save: configFormCtl.handleSaveChat });
     useAdminDirtyGuard('chat-style', { label: 'Chat style', dirty: chatStyle.dirty, saving: chatStyle.saving, save: chatStyle.handleSave });
     useAdminDirtyGuard('appearance', { label: 'Appearance', dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, save: prefsCtl.handleSaveAppearance });
@@ -255,14 +253,14 @@ export function AdminPanel() {
 
     // Ctrl/Cmd+S saves every dirty draft card on the visible admin page: a Settings section card plus its registry
     // feature card, Server display name, and the embedded Dreams config. Link handlers persist on change and provider
-    // credentials save per item, so Providers only suppresses the browser dialog. Advanced (read-only) and
-    // action/immediate-save pages are left to the browser.
+    // credentials save per item, so Accounts only suppresses the browser dialog. Action/immediate-save pages are left to
+    // the browser.
     const featureTarget = (tab: FeatureSettingTab): AdminSaveShortcutTarget => ({
         dirty: features.isTabDirty(tab),
         saving: features.savingTab === tab,
         onSave: () => features.handleSaveTab(tab),
     });
-    const settingsSaveTargets: Record<Exclude<SettingsSubTab, 'advanced'>, AdminSaveShortcutTarget[]> = {
+    const settingsSaveTargets: Record<SettingsSubTab, AdminSaveShortcutTarget[]> = {
         ai: [{ dirty: configFormCtl.aiExecDirty, saving: configFormCtl.aiExecSaving, onSave: configFormCtl.handleSaveAiExec }, featureTarget('ai')],
         chat: [
             { dirty: configFormCtl.chatDirty, saving: configFormCtl.chatSaving, onSave: configFormCtl.handleSaveChat },
@@ -278,10 +276,12 @@ export function AdminPanel() {
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
         ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('server'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
-        : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
+        : activeTab === 'settings' && !isToolEmbedded
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
-                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }, featureTarget('server')]
+                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+                : activeTab === 'phones' && !isToolEmbedded
+                    ? [featureTarget('server')]
                 // Teams connection settings save through their own actions and desktop browser preferences save
                 // immediately; Ctrl/Cmd+S only saves those pages' registry feature toggles.
                 : activeTab === 'messaging' && !isToolEmbedded
@@ -432,7 +432,7 @@ export function AdminPanel() {
     const renderBrowserFeatures = () => renderTabFeatures(
         'browser',
         'Browser features',
-        'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
+        'AI browser control and in-app page behavior on this server.',
     );
     const renderServerRuntime = () => (
         <ServerRuntimePanel
@@ -456,7 +456,7 @@ export function AdminPanel() {
         />
     );
 
-    const renderPhoneConnectionSettings = () => renderTabFeatures('server', 'Phone connection', '');
+    const renderPhoneConnectionSettings = () => renderTabFeatures('server', 'Connection', '');
 
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
@@ -480,13 +480,14 @@ export function AdminPanel() {
         'Optional Teams behavior. Turning a feature on shows its extra settings. Saved separately from the connection.',
     );
 
-    // One Configure → Settings section's cards. Settings search renders every
+    // One settings page's cards. Settings search renders every
     // section through this at once and lets each row filter itself.
     const renderSettingsSection = (sub: SettingsSubTab) => (
         <>
-            {/* ── AI & Execution ── */}
+            {/* ── AI behavior ── */}
             {sub === 'ai' && (
                 <>
+                    {renderTabFeatures('ai', 'Modes & tools', '')}
                     <AiExecutionCard
                         configForm={configFormCtl.configForm}
                         setConfigForm={configFormCtl.setConfigForm}
@@ -497,11 +498,10 @@ export function AdminPanel() {
                         sources={sources}
                         isDefaultValue={isDefaultValue}
                     />
-                    {renderTabFeatures('ai')}
                 </>
             )}
 
-            {/* ── Chat Experience ── */}
+            {/* ── Suggestions & questions ── */}
             {sub === 'chat' && (
                 <>
                     <ChatExperienceCard
@@ -522,7 +522,6 @@ export function AdminPanel() {
                         <ChatStyleSettingsCard
                             defaultChatStyle={chatStyle.defaultChatStyle}
                             setDefaultChatStyle={chatStyle.setDefaultChatStyle}
-                            selectorEnabled={chatStyleSelectorEnabled}
                             prompts={chatStyle.prompts}
                             setPrompt={chatStyle.setPrompt}
                             resetPrompt={chatStyle.resetPrompt}
@@ -535,16 +534,14 @@ export function AdminPanel() {
                             isDefaultValue={isDefaultValue}
                         />
                     )}
-                    {renderTabFeatures('chat')}
+                    {renderTabFeatures('chat', 'Conversations & project threads', '')}
                 </>
             )}
 
-            {/* ── Appearance & Navigation ── every UI preference and
-                UI-only feature toggle, grouped; the two cards keep their
-                own Save/Cancel and Ctrl+S saves both. */}
+            {/* ── Appearance ── the two cards keep their own Save/Cancel
+                and Ctrl+S saves both. */}
             {sub === 'appearance' && (
                 <>
-                    {!searching && <AppearanceSectionNav />}
                     <AppearanceCard
                         theme={prefsCtl.theme}
                         setTheme={prefsCtl.setTheme}
@@ -574,18 +571,18 @@ export function AdminPanel() {
                     />
                     {renderTabFeatures(
                         'appearance',
-                        'Interface features',
-                        'Optional layout, chat, and editor interface behavior.',
+                        'Layout & files',
+                        '',
                     )}
                 </>
             )}
 
-            {/* ── Workspace Features ── */}
+            {/* ── Code & tools ── */}
             {sub === 'features' && (
                 renderTabFeatures(
                     'features',
-                    'Workspace Features',
-                    'Enable or disable optional dashboard features.',
+                    'Code & tools',
+                    '',
                     'settings-features',
                 )
             )}
@@ -596,7 +593,7 @@ export function AdminPanel() {
                     <SettingsCard
                         title="Link handlers"
                         badge={localBadge}
-                        description="Open specific URLs in desktop apps instead of a browser tab. Requires the desktop app to be installed."
+                        description="Open these links in their desktop app instead of a browser tab."
                         data-testid="settings-link-handlers"
                     >
                         {getLinkHandlersMeta().map(meta => (
@@ -609,11 +606,11 @@ export function AdminPanel() {
                             </AdminRow>
                         ))}
                     </SettingsCard>
-                    {renderTabFeatures('integrations')}
+                    {renderTabFeatures('integrations', 'MCP', '')}
                 </>
             )}
 
-            {/* ── Providers (credentials) ── */}
+            {/* ── Accounts ── */}
             {sub === 'providers' && (
                 <AccountsSection
                     onError={toastError}
@@ -630,47 +627,27 @@ export function AdminPanel() {
                     </div>
                 </section>
             )}
-
-            {/* ── Advanced & Recovery ── */}
-            {sub === 'advanced' && (
-                <SettingsCard
-                    title="Advanced & Recovery"
-                    badge="Advanced"
-                    description="Read-only diagnostics and recovery actions."
-                    data-testid="settings-advanced"
-                >
-                    <AdminRow name="Approve Permissions" hint={<>Resolved value from your environment.</>}>
-                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.approvePermissions ?? '—')}</span>
-                        <SourceBadge source={sources['approvePermissions']} isDefault={isDefaultValue('approvePermissions')} />
-                    </AdminRow>
-                    <AdminRow name="MCP Config" hint="Path to the MCP servers config loaded at startup.">
-                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.mcpConfig ?? '—')}</span>
-                        <SourceBadge source={sources['mcpConfig']} isDefault={isDefaultValue('mcpConfig')} />
-                    </AdminRow>
-                    <AdminRow name="Persist" hint="Whether sessions are persisted to disk.">
-                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.persist ?? '—')}</span>
-                        <SourceBadge source={sources['persist']} isDefault={isDefaultValue('persist')} />
-                    </AdminRow>
-                    {SHOW_WELCOME_TUTORIAL && (
-                        <AdminRow
-                            name={localBadge === 'This desktop' ? 'Welcome Tour (this desktop)' : 'Welcome Tour'}
-                            hint="Re-show the welcome modal and reset onboarding progress."
-                        >
-                            <button
-                                type="button"
-                                className="ar-btn ar-btn-secondary ar-btn-sm"
-                                onClick={handleRelaunchWelcome}
-                                disabled={relaunchingWelcome}
-                                data-testid="relaunch-welcome-btn"
-                            >
-                                {relaunchingWelcome && <Spinner size="sm" />}
-                                Relaunch Welcome Tour
-                            </button>
-                        </AdminRow>
-                    )}
-                </SettingsCard>
-            )}
         </>
+    );
+
+    const renderWelcomeTour = () => SHOW_WELCOME_TUTORIAL && (
+        <SettingsCard data-testid="admin-welcome-tour">
+            <AdminRow
+                name={localBadge === 'This desktop' ? 'Welcome tour (this desktop)' : 'Welcome tour'}
+                hint="Show the welcome window and onboarding steps again."
+            >
+                <button
+                    type="button"
+                    className="ar-btn ar-btn-secondary ar-btn-sm"
+                    onClick={handleRelaunchWelcome}
+                    disabled={relaunchingWelcome}
+                    data-testid="relaunch-welcome-btn"
+                >
+                    {relaunchingWelcome && <Spinner size="sm" />}
+                    Show again
+                </button>
+            </AdminRow>
+        </SettingsCard>
     );
 
     // Rendered in the sidebar, and in the topbar when the narrow layout hides the sidebar.
@@ -719,6 +696,8 @@ export function AdminPanel() {
     // Sidebar nav groups are pure policy — the runtime `serversEnabled` gate is
     // passed as an explicit input (see adminNavigation).
     const navGroups = buildAdminNavGroups({ serversEnabled: adminServer.serversEnabled });
+
+    const matchingPages = findAdminPages(navGroups, parseSettingsQuery(settingsQuery));
 
     const handleNavItemClick = useCallback((item: AdminNavItem) => {
         setSettingsQuery('');
@@ -860,10 +839,24 @@ export function AdminPanel() {
                         <div className="ar-page ar-search-results" ref={searchResultsRef} data-testid="admin-settings-search-results">
                             <header className="ar-search-head">
                                 <h2 className="ar-search-title" data-testid="admin-settings-search-summary">
-                                    {searchMatchCount === 0
+                                    {searchMatchCount === 0 && matchingPages.length === 0
                                         ? `No settings match “${settingsQuery.trim()}”`
                                         : `${searchMatchCount} ${searchMatchCount === 1 ? 'setting matches' : 'settings match'} “${settingsQuery.trim()}”`}
                                 </h2>
+                                {matchingPages.length > 0 && (
+                                    <nav className="ar-search-pages" aria-label="Matching pages" data-testid="admin-settings-search-pages">
+                                        {matchingPages.map(item => (
+                                            <button
+                                                key={item.key}
+                                                type="button"
+                                                className="ar-btn ar-btn-secondary ar-btn-sm"
+                                                onClick={() => handleNavItemClick(item)}
+                                            >
+                                                <span aria-hidden="true">{item.icon}</span> {item.label}
+                                            </button>
+                                        ))}
+                                    </nav>
+                                )}
                             </header>
                             {configLoading ? (
                                 <section className="ar-card">
@@ -878,7 +871,7 @@ export function AdminPanel() {
                                     {SEARCHABLE_SETTINGS_SUBTABS.map(sub => (
                                         <AdminSearchSection
                                             key={sub}
-                                            label={`Configure › ${getSettingsSubTabMeta(sub).label}`}
+                                            label={getSettingsSubTabMeta(sub).label}
                                             data-testid={`admin-settings-search-section-${sub}`}
                                         >
                                             {renderSettingsSection(sub)}
@@ -886,7 +879,12 @@ export function AdminPanel() {
                                     ))}
                                     <AdminSearchSection label={getAdminTabLabel('server')} data-testid="admin-settings-search-section-server">
                                         {renderServerRuntime()}
+                                    </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('phones')} data-testid="admin-settings-search-section-phones">
                                         {renderPhoneConnectionSettings()}
+                                    </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('data')} data-testid="admin-settings-search-section-data">
+                                        {renderWelcomeTour()}
                                     </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser')} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
@@ -949,30 +947,11 @@ export function AdminPanel() {
                                 </header>
                             )}
 
-                            <FeatureTip tipId="admin-intro" />
+                            <FeatureTip tipId="admin-intro" className="mb-4" />
 
                             {/* ── Settings tab ── */}
                             {activeTab === 'settings' && (
                                 <div className="space-y-3" data-testid="settings-cards">
-                                    {/* Sub-tab bar — shown for the main settings sections (not advanced) */}
-                                    {settingsSubTab !== 'advanced' && (
-                                        <AdminSubtabRow ariaLabel="Settings sections" testId="settings-subtab-row" activeKey={settingsSubTab}>
-                                            {SETTINGS_SUBTABS.filter(t => t.id !== 'advanced').map(tab => (
-                                                <button
-                                                    key={tab.id}
-                                                    type="button"
-                                                    role="tab"
-                                                    className={`ar-subtab${(!isToolEmbedded && settingsSubTab === tab.id) ? ' is-active' : ''}`}
-                                                    onClick={() => handleSettingsSubTabChange(tab.id)}
-                                                    data-testid={`settings-subtab-${tab.id}`}
-                                                    aria-selected={!isToolEmbedded && settingsSubTab === tab.id}
-                                                >
-                                                    <span className="ar-subtab-icon">{tab.icon}</span>
-                                                    {tab.label}
-                                                </button>
-                                            ))}
-                                        </AdminSubtabRow>
-                                    )}
                                     {configLoading ? (
                                         <section className="ar-card">
                                             <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
@@ -1018,7 +997,10 @@ export function AdminPanel() {
 
                             {/* ── Data tab ── */}
                             {activeTab === 'data' && (
-                                <DataOperationsPanel addToast={addToast} onDataChanged={loadStats} />
+                                <>
+                                    <DataOperationsPanel addToast={addToast} onDataChanged={loadStats} />
+                                    {renderWelcomeTour()}
+                                </>
                             )}
 
                             {/* ── Server tab ── */}
@@ -1027,8 +1009,10 @@ export function AdminPanel() {
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
-                            {activeTab === 'server' && !configLoading && !configError && renderPhoneConnectionSettings()}
-                            {activeTab === 'server' && <PhonePairingCard />}
+
+                            {/* ── Phones ── */}
+                            {activeTab === 'phones' && <PhonePairingCard />}
+                            {activeTab === 'phones' && !configLoading && !configError && renderPhoneConnectionSettings()}
 
                             {/* ── Prompts tab ── */}
                             {activeTab === 'prompts' && (

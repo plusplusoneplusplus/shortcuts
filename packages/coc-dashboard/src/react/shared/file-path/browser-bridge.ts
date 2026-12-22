@@ -172,7 +172,7 @@ export interface DesktopBrowserDemo {
     onState(callback: (state: BrowserDemoState) => void): () => void;
 }
 export const WEBVIEW2_INSTALL_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/#download-section';
-export const DESKTOP_BROWSER_PREFERENCES_HASH = '#admin/settings/appearance';
+export const DESKTOP_BROWSER_PREFERENCES_HASH = '#admin/browser';
 
 /** Live navigation snapshot of a desktop browser view. */
 export interface BrowserViewState {
