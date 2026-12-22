@@ -16,7 +16,7 @@ import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
+    snippetAround, snippetFromMarked, limitToolOutputs, listedMessage, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     addToolMeanings, threadResultFromJson, ChecklistItemStatus, ChecklistSchema,
     commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
@@ -1400,7 +1400,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
             const questions = history.process.pendingAskUser ?? [];
             const messages = turnsToMessages(req.chatId, history.turns, questions, shownAsMessage, askUserAnswersOf(history.process));
-            return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: history.next };
+            return { messages: messages.map(m => withAttachmentRefs(listedMessage(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: history.next };
         },
 
         async launchTerminal(req) {
