@@ -294,6 +294,31 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** One running canvas extension. Dropping it kills the process. */
+export declare class NativeCanvasExtensionHost {
+  /** Starts the extension. Events do not keep Node running. */
+  constructor(options: CanvasExtensionHostStart, onEvent: (arg: CanvasExtensionHostEvent) => void)
+  /** Whether the extension still takes requests. */
+  get running(): boolean
+  /**
+   * Ask the extension for `op` (`open`, `invoke`, `close`, `callTool`,
+   * `runCommand` or `dispose`) with JSON `params`. The outcome is the
+   * `reply` event for `id`.
+   */
+  request(id: number, op: string, params: string): void
+  /** Give up on a `callTool` or `runCommand` request. */
+  cancel(id: number): void
+  /** Answer a `call` with JSON text, or with the `error` it failed with. */
+  answer(id: number, result?: string | undefined | null, error?: string | undefined | null): void
+  /**
+   * One process output event of the owning conversation, as JSON text,
+   * with the conversation snapshot the event needs.
+   */
+  output(event: string, snapshot?: string | undefined | null): void
+  /** Revoke outstanding scripts and tool requests at once. */
+  cancelScripts(): void
+}
+
 /** The canvas and artifact record store over one data directory. */
 export declare class NativeCanvasStore {
   constructor(dataDir: string)
@@ -2484,6 +2509,48 @@ export declare function canvasExtCheckInstance(canvasType: string, content: stri
 /** One extensions directory's folders (`discoverDirectory`), on a worker. */
 export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
 
+/**
+ * One thing the host tells Node, in order:
+ *
+ * - `log`: `text`, a line for the server log.
+ * - `joined`: `text`, JSON `{ declarations, tools, commands }`.
+ * - `startFailed`: `error`; the process is gone.
+ * - `call`: `id`, `method` and `text` (JSON params); answer with `answer`.
+ * - `abort`: `id`, and `error`, the reason when there is one.
+ * - `reply`: `id`, and `text` (JSON) or `error` (JSON `{ message, code?,
+ *   data? }`), the outcome of a request.
+ */
+export interface CanvasExtensionHostEvent {
+  kind: string
+  id?: number
+  method?: string
+  text?: string
+  error?: string
+}
+
+export interface CanvasExtensionHostStart {
+  /**
+   * The Node executable, its arguments and the whole environment
+   * (`[name, value]` pairs).
+   */
+  command: string
+  args: Array<string>
+  env: Array<Array<string>>
+  cwd: string
+  workspaceId: string
+  processId: string
+  dataDir: string
+  extensionKey: string
+  extensionPath: string
+  generatedId?: string
+  /** The installed Copilot SDK's protocol version. */
+  protocolVersion: number
+  /** Replaces every request deadline. */
+  timeoutMs?: number
+  /** The `call` methods this caller answers. */
+  callbacks: Array<string>
+}
+
 /** A conversation that owns extension state. */
 export interface CanvasExtensionOwnerRef {
   workspaceId: string
@@ -2502,6 +2569,12 @@ export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId
 /** `generatedPackageRoot`. */
 export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
 
+/**
+ * Whether a canvas script may call this tool: registered, scriptable,
+ * read-only, not `run_tool_script`.
+ */
+export declare function canvasExtIsScriptTool(name: string): boolean
+
 /** `listGeneratedPackages` as a JSON array. */
 export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
 
@@ -2516,6 +2589,12 @@ export declare function canvasExtReadSource(source: string | undefined | null, r
 
 /** `removeManagedPath`. */
 export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/**
+ * The problem with an extension's declared script tools (JSON text), or
+ * null when they are valid.
+ */
+export declare function canvasExtScriptToolsError(tools: string): string | null
 
 /** `sessionWorkspacePath(dataDir, owner)`. */
 export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
