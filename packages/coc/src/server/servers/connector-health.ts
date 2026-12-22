@@ -18,6 +18,7 @@ export async function waitForHealth(
     label: string = 'Tunnel',
     requestTimeoutMs: number = 5_000,
     signal?: AbortSignal,
+    timeoutMessage?: () => string | undefined,
 ): Promise<void> {
     const wait = createConnectorHealthWait(label, timeoutMs, requestTimeoutMs, Date.now());
     for (;;) {
@@ -45,5 +46,5 @@ export async function waitForHealth(
         }
         await new Promise(resolve => setTimeout(resolve, pollMs));
     }
-    throw new Error(wait.timeoutMessage());
+    throw new Error(timeoutMessage?.() ?? wait.timeoutMessage());
 }
