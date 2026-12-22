@@ -991,5 +991,389 @@
         }
       }
     }
+  },
+  "write_artifact": {
+    "description": "Create or update an artifact: a static document beside the chat that the user reviews and iterates on (plan, report, notes, code, diagram, SVG image, HTML page). For an image file or an HTML/SVG file you already wrote, use save_artifact_file. For anything that needs the workspace, live data or a Node runtime use extension_canvas, and for Kusto results use kusto_query. kind \"markdown\" (default) renders Mermaid blocks as diagrams and ```svg fenced blocks as inline images. kind \"code\" needs a language (e.g. \"typescript\"). kind \"svg\" is a standalone vector image with Source/Rendered toggle, zoom, pan and export. kind \"html\" is a self-contained page that runs in a sandbox with no network access (inline scripts, styles and images). kind \"excalidraw\" takes the scene JSON ({ elements, appState }) as content and returns an `embed` reference (artifact://<id>); put that marker in your chat reply to render the drawing inline; excalidraw updates must pass the full scene as content. Omit artifactId to create (needs title + content). To update, pass artifactId + expectedRevision and either edits (exact-match, one per match) or content (full rewrite). On a revision conflict the user edited it: read_artifact and retry. Keep chat replies short; reference the artifact, don't repeat it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "description": "Existing artifact to update. Omit to create."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title (required on create; optional rename on update)."
+        },
+        "content": {
+          "type": "string",
+          "description": "Full body. Required on create; on update use for a full rewrite."
+        },
+        "edits": {
+          "type": "array",
+          "description": "Targeted update: ordered exact-match replacements. Each oldText must occur once.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "oldText": {
+                "type": "string"
+              },
+              "newText": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "oldText",
+              "newText"
+            ]
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "markdown",
+            "code",
+            "svg",
+            "excalidraw",
+            "html"
+          ],
+          "description": "Create only. Default \"markdown\"."
+        },
+        "language": {
+          "type": "string",
+          "description": "Create only, for kind \"code\" (e.g. \"typescript\")."
+        },
+        "purpose": {
+          "type": "string",
+          "description": "Optional semantic role for this artifact, e.g. \"plan\", \"goal\", \"notes\". Helps the system understand the intended use of the artifact."
+        },
+        "expectedRevision": {
+          "type": "number",
+          "description": "Update only: the revision you last saw."
+        }
+      },
+      "required": []
+    }
+  },
+  "read_artifact": {
+    "description": "Read an artifact's content and revision. Use before editing an artifact you did not just write, and after any revision conflict.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "description": "Artifact ID."
+        }
+      },
+      "required": [
+        "artifactId"
+      ]
+    }
+  },
+  "read_canvas": {
+    "description": "Read a canvas (Kusto query state, or an extension canvas's owner-scoped generated source and asset paths). For static documents, code, SVG and diagrams use read_artifact.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "canvasId": {
+          "type": "string",
+          "description": "Canvas ID."
+        }
+      },
+      "required": [
+        "canvasId"
+      ]
+    }
+  },
+  "save_artifact_file": {
+    "description": "Save a file you wrote as an artifact beside the chat: an image (PNG, JPEG, GIF, WebP), an HTML page or an SVG. Pass its absolute sourcePath (inside the workspace, the chat's working directory or the temp directory; at most 10 MiB). HTML runs in a sandbox with no network access, so inline its scripts, styles and images. Pass artifactId (and expectedRevision) to replace an existing artifact of the same kind. Returns an `embed` reference (artifact://<id>); put it in your reply to show the artifact inline. Use write_artifact for text you compose directly.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sourcePath": {
+          "type": "string",
+          "description": "Absolute path of the file to save."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title. Defaults to the file name on create."
+        },
+        "artifactId": {
+          "type": "string",
+          "description": "Existing artifact to replace. Omit to create."
+        },
+        "expectedRevision": {
+          "type": "number",
+          "description": "Replace only: the revision you last saw."
+        }
+      },
+      "required": [
+        "sourcePath"
+      ]
+    }
+  },
+  "reply_artifact_comment": {
+    "description": "Reply to a comment the user left on an artifact; the reply shows under the comment. Set resolve when you have addressed it (after any write_artifact change it asked for).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "description": "Artifact ID."
+        },
+        "commentId": {
+          "type": "string",
+          "description": "Comment ID (from the comments message or read_artifact)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Your reply, short."
+        },
+        "resolve": {
+          "type": "boolean",
+          "description": "Mark the comment resolved."
+        }
+      },
+      "required": [
+        "artifactId",
+        "commentId",
+        "text"
+      ]
+    }
+  },
+  "kusto_query": {
+    "description": "Run a Kusto (KQL) query for the user against an Azure Data Explorer cluster and show the result as an interactive Kusto query canvas (editable query, result table, native charts) in the side panel. The query runs server-side via the official Kusto SDK using the machine's existing az login — you do NOT shell out to a CLI. Provide query, clusterUrl (e.g. \"https://help.kusto.windows.net\"), and database. Omit canvasId to create a new Kusto canvas, or pass canvasId to re-run/update an existing one. Optionally pass an initial chartConfig. Returns the column schema, a sample of the first rows, the total row count, and a `canvas://<id>` embed link — put that link in your reply so the Kusto canvas renders inline. The user can then tweak the query and re-run it themselves without another AI turn.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The KQL query text to execute."
+        },
+        "clusterUrl": {
+          "type": "string",
+          "description": "Cluster URL, e.g. \"https://help.kusto.windows.net\"."
+        },
+        "database": {
+          "type": "string",
+          "description": "Database name to run the query against."
+        },
+        "canvasId": {
+          "type": "string",
+          "description": "Existing Kusto canvas to update. Omit to create a new one."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title for a newly created Kusto canvas (create only)."
+        },
+        "chartConfig": {
+          "type": "object",
+          "description": "Optional initial chart config applied on first open.",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "line",
+                "bar",
+                "scatter",
+                "pie",
+                "stackedArea"
+              ]
+            },
+            "x": {
+              "type": "string",
+              "description": "Column name for the x-axis / category."
+            },
+            "y": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Numeric column name(s) for the y-axis."
+            },
+            "series": {
+              "type": "string",
+              "description": "Optional column to split into a series / group-by."
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      },
+      "required": [
+        "query",
+        "clusterUrl",
+        "database"
+      ]
+    }
+  },
+  "execute_kusto_query": {
+    "description": "Execute a read-only KQL query against Azure Data Explorer using the owning server's selected account. Returns JSON-safe columns, rows, rowCount before truncation, and truncated, bounded to 10,000 rows and 8 MiB. Does not create or update a canvas. Management commands are rejected.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Read-only KQL query text."
+        },
+        "clusterUrl": {
+          "type": "string",
+          "description": "Cluster URL, e.g. \"https://help.kusto.windows.net\"."
+        },
+        "database": {
+          "type": "string",
+          "description": "Database name."
+        }
+      },
+      "required": [
+        "query",
+        "clusterUrl",
+        "database"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "execute_kusto_command": {
+    "description": "Execute a Kusto management command using the owning server account. Requires fresh explicit approval in a foreground chat for every call. Unavailable to background scripts. Returns bounded JSON-safe results without saving a canvas.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Management command text beginning with a dot."
+        },
+        "clusterUrl": {
+          "type": "string",
+          "description": "Azure Data Explorer cluster URL."
+        },
+        "database": {
+          "type": "string",
+          "description": "Database name."
+        }
+      },
+      "required": [
+        "command",
+        "clusterUrl",
+        "database"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "tavily_web_search": {
+    "description": "Search the live web via Tavily for current information. Use proactively when the user asks about recent events, new releases, or anything likely past your knowledge cutoff. Prefer this over `web_fetch` when starting from a question rather than a known URL. Returns ranked results with snippets and an optional one-shot `answer` summary.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query — a focused question or keyword phrase."
+        },
+        "searchDepth": {
+          "type": "string",
+          "enum": [
+            "basic",
+            "advanced"
+          ],
+          "description": "Retrieval depth. \"basic\" (default, ~1 credit) or \"advanced\" (~2 credits, higher quality)."
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "general",
+            "news"
+          ],
+          "description": "Search topic. Default \"general\"; use \"news\" for recent news (combine with `days`)."
+        },
+        "maxResults": {
+          "type": "number",
+          "description": "Maximum results to return (default 5, clamped to [1, 20])."
+        },
+        "includeAnswer": {
+          "type": "boolean",
+          "description": "When true (default), include a Tavily-generated one-shot answer summary."
+        },
+        "includeRawContent": {
+          "type": "boolean",
+          "description": "When true, include each result's full raw page content. Default false (large payload)."
+        },
+        "includeDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional allow-list of domains to restrict results to."
+        },
+        "excludeDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional block-list of domains to exclude from results."
+        },
+        "days": {
+          "type": "number",
+          "description": "When `topic=\"news\"`, restrict results to the last N days."
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  "add_diff_comment": {
+    "description": "Leave a review comment anchored to specific lines of the commit diff — to flag bugs, suggest improvements, ask questions, or praise.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "description": "Repo-relative file path"
+        },
+        "lineStart": {
+          "type": "number",
+          "description": "Start line number in the source file (1-based)"
+        },
+        "lineEnd": {
+          "type": "number",
+          "description": "End line number (defaults to lineStart for single-line comments)"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "added",
+            "removed",
+            "context"
+          ],
+          "description": "Diff side: \"added\" = new lines, \"removed\" = deleted lines, \"context\" = unchanged lines"
+        },
+        "comment": {
+          "type": "string",
+          "description": "The review comment text"
+        },
+        "selectedText": {
+          "type": "string",
+          "description": "The code text being annotated (auto-extracted from diff if omitted)"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "bug",
+            "question",
+            "suggestion",
+            "praise",
+            "nitpick",
+            "general"
+          ],
+          "description": "Comment category (defaults to \"general\")"
+        }
+      },
+      "required": [
+        "filePath",
+        "lineStart",
+        "side",
+        "comment"
+      ]
+    }
   }
 }
