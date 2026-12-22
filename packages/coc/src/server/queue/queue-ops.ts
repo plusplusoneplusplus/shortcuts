@@ -389,7 +389,10 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async clearHistory(scope: QueueRepoScope = {}): Promise<{ cleared: number | boolean }> {
-            for (const mgr of managers()) {mgr.clearHistory();}
+            const targets = scope.repoId
+                ? [await getManagerByRepoIdentifier(scope.repoId, bridge, store)].filter((m): m is TaskQueueManager => !!m)
+                : managers();
+            for (const mgr of targets) {mgr.clearHistory();}
             if (!store) {return { cleared: true };}
             const filter: ProcessFilter = { status: HISTORY_STATUSES };
             if (scope.repoId) {filter.workspaceId = scope.repoId;}
