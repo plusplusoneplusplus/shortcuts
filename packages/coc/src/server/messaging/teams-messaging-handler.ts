@@ -15,12 +15,11 @@ import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
 import { parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-native';
-import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
+import { ImageDownloadError, TeamsChannelBindingError, type TeamsAttempt, type TeamsChannelIdentity } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor, MessagingQuotaSource } from './messaging-commands';
 import type { MessagingRemoteDirectory } from './remote-browse';
 import { TeamsOAuthFlow } from './teams-oauth-flow';
 import { TEAMS_MESSAGING_AUTH, getTeamsOAuthCredential } from './teams-native-auth';
-import type { TeamsAttempt } from './teams-attempt-store';
 import { TeamsAnswerRelay, TeamsBindingReleaseError, teamsQuestionChatKey, type TeamsAnswerRelayDeps } from './teams-answer-relay';
 import type { AskUserQuestionRelayHub } from './ask-user-relay';
 import { DEFAULT_CONFIG } from '../../config';
@@ -35,7 +34,7 @@ import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { normalizeChatMode } from '../tasks/task-types';
-import { TeamsChannelBindingError, TeamsChannelBindings, type TeamsChannelIdentity } from './teams-channel-binding';
+import { TeamsChannelBindings } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 
 function attemptSummary(attempt: TeamsAttempt) {

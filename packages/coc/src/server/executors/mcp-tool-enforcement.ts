@@ -31,7 +31,8 @@ import { loadEffectiveMcpConfig } from '../../agents';
 import { readRepoPreferences } from '../preferences-handler';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveWorkspaceMcp, toRuntimeMcpServers } from '../workspaces/workspace-mcp-resolver';
-import { sandboxProjectExtensions, withProjectMcpServers } from '../workspaces/project-extensions';
+import { withProjectMcpServers } from '@plusplusoneplusplus/coc-native';
+import { sandboxProjectExtensions } from '../workspaces/project-extensions';
 
 /** Per-server allow-list of ENABLED tool names. */
 export type EnabledMcpToolsMap = Record<string, string[]>;

@@ -14,7 +14,7 @@ import { CheckoutState, ContextKind, ProjectService, createCocClient, createCocT
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { createRepoGroup, readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
-import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-context';
+import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-repo-clones';
 import { clearAdoRepoCache } from '../../src/server/workspaces/remote-repo-listing';
 import { getAccountsService, resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';

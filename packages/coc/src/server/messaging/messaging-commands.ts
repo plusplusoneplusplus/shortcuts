@@ -7,14 +7,16 @@
  */
 
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { getFiniteQuotaTypes, getQuotaPercent, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-native';
-import { formatMessagingHelp, type MessagingHelpFormat, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
+import {
+    findChatWorkspace, formatCompactReply, formatMessagingHelp, formatQuotaReply, formatRepoList,
+    type MessagingHelpFormat, type MessagingControlCommand,
+} from '@plusplusoneplusplus/coc-native';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { APIError } from '../errors';
-import type { MessagingJobOrigin } from './job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { CompactProcessOutcome } from '../processes/compact-process';
-import { resolveChatWorkspace, resolveWorkspace } from './chat-target';
+import { resolveChatWorkspace } from './chat-target';
 import { listRemotesReply, listRemoteTopicsReply, type MessagingRemoteDirectory, type RemoteRefSlot } from './remote-browse';
 import { localTopicsReply, resolveLocalTopic, type LocalTopicQueue, type LocalTopicSlot } from './local-topics';
 import { localGitStatusReply, type MessagingGitStatusReader } from './git-status';
@@ -72,30 +74,6 @@ export interface MessagingCommandContext {
 
 const plain = (text: string) => text;
 
-export function formatQuotaReply(data: AgentProvidersQuotaResponse | null | undefined): string {
-    if (!data || data.providers.length === 0) return 'Quota data is unavailable.';
-    return data.providers.map(provider => {
-        if (provider.error) return `${provider.id}: unavailable`;
-        const finite = getFiniteQuotaTypes(provider.quotaTypes);
-        if (!finite.length) {
-            return getUnlimitedQuotaTypes(provider.quotaTypes).length
-                ? `${provider.id}: unlimited`
-                : `${provider.id}: no quota data`;
-        }
-        const buckets = finite.map(quota => {
-            // Codex can prefix window names with a limit id; keep that identity.
-            const label = quota.type.replace(/(^|_)(five_hour|seven_day)$/, (_match, prefix, window) =>
-                `${prefix}${window === 'five_hour' ? '5h' : '7d'}`);
-            const remaining = Number.isFinite(quota.remainingPercentage)
-                ? `${getQuotaPercent(quota.remainingPercentage)}% left` : 'remaining unknown';
-            const reset = quota.resetDate && !Number.isNaN(Date.parse(quota.resetDate))
-                ? `, resets ${new Date(quota.resetDate).toISOString().slice(0, 10)}` : '';
-            return `${remaining} (${label}${reset})`;
-        });
-        return `${provider.id}: ${buckets.join('; ')}`;
-    }).join('\n');
-}
-
 export async function readQuotaReply(getQuota: MessagingQuotaSource | undefined): Promise<string> {
     if (!getQuota) return 'Quota data is unavailable.';
     try {
@@ -108,10 +86,6 @@ export async function readQuotaReply(getQuota: MessagingQuotaSource | undefined)
 /** Reply text for an unknown or malformed command. */
 export function invalidCommandReply(format?: MessagingHelpFormat): string {
     return `Unknown command or invalid argument.\n\n${formatMessagingHelp(format)}`;
-}
-
-function formatTokens(value: number): string {
-    return value >= 1000 ? `${Math.round(value / 1000)}k` : String(value);
 }
 
 /** Reply when neither the selected repo nor the Global workspace exists. */
@@ -139,11 +113,10 @@ export async function compactChatReply(
         }
         const outcome = origin ? await compact(process, customInstructions || undefined, origin)
             : await compact(process, customInstructions || undefined);
-        const title = process.title ?? process.customTitle ?? process.id;
-        if (outcome.taskId) return `🗜️ Compaction ${outcome.result.state === 'running' ? 'already running' : 'queued'} for "${escape(title)}". Completion will be reported here.`;
-        const tokens = outcome.tokensBefore != null && outcome.tokensAfter != null
-            ? ` — context ${formatTokens(outcome.tokensBefore)} → ${formatTokens(outcome.tokensAfter)} tokens` : '';
-        return `🗜️ Compacted "${escape(title)}"${tokens}`;
+        return formatCompactReply(escape(process.title ?? process.customTitle ?? process.id), {
+            queued: !outcome.taskId ? undefined : outcome.result.state === 'running' ? 'running' : 'queued',
+            tokensBefore: outcome.tokensBefore, tokensAfter: outcome.tokensAfter,
+        });
     } catch (error) {
         if (error instanceof APIError) {
             if (error.statusCode === 409) return 'Chat is busy — try compact again when the current turn finishes.';
@@ -158,11 +131,10 @@ export async function compactChatReply(
 /** Handles a control command and returns the reply text. */
 export async function handleMessagingCommand(command: MessagingControlCommand, ctx: MessagingCommandContext): Promise<string> {
     const strong = ctx.strong ?? plain;
-    const code = ctx.code ?? plain;
     if (command.type === 'help') return formatMessagingHelp(ctx.helpFormat);
     if (command.type === 'quota') return readQuotaReply(ctx.getQuota);
     // Remote browsing is read-only and independent of the selected repo.
-    const format = { strong, code, escape: ctx.escape ?? plain };
+    const format = { strong, code: ctx.code ?? plain, escape: ctx.escape ?? plain };
     if (command.type === 'list-remotes') return listRemotesReply(ctx.remotes, ctx.remoteRefs, format);
     const now = ctx.now?.() ?? Date.now();
     if (command.type === 'list-topics' && command.args) {
@@ -184,13 +156,10 @@ export async function handleMessagingCommand(command: MessagingControlCommand, c
         return compactChatReply(ctx.store, ctx.compact, target, command.args, ctx.escape, ctx.compactOrigin);
     }
     if (command.type === 'list-repos') {
-        return workspaces.length
-            ? `Repos (${workspaces.length}):\n${workspaces.map((ws, i) =>
-                `${i + 1}. ${strong(ws.name ?? ws.id)} — ${code(ws.rootPath ?? ws.id)}`).join('\n')}`
-            : 'No repos registered.';
+        return formatRepoList(workspaces, format);
     }
     if (command.type === 'select-repo') {
-        const selected = resolveWorkspace(workspaces, command.args);
+        const selected = findChatWorkspace(workspaces, command.args);
         if (!selected) return '❌ Repo not found. Use `list repos` to see available repos.';
         // Selecting a repo (even the current one) always starts a fresh chat there.
         ctx.selection.selectRepo(selected.id);
@@ -199,9 +168,8 @@ export async function handleMessagingCommand(command: MessagingControlCommand, c
     }
 
     if (command.type === 'list-topics') {
-        const topics = await localTopicsReply(ctx.store, workspaces, ctx.localTopics, format,
+        return localTopicsReply(ctx.store, workspaces, ctx.localTopics, format,
             id => resolveChatWorkspace(workspaces, ctx.selection.repoId())?.id === id ? ctx.selection.topicId(id) : null, now, command.verbose, '', ctx.topicQueue);
-        return topics;
     }
     if (command.type === 'select-topic') {
         const topic = await resolveLocalTopic(ctx.store, workspaces, ctx.localTopics, command.args, now, ctx.topicQueue);

@@ -8,7 +8,7 @@
 //! response.
 
 use coc_native_core::ralph::json::Js;
-use coc_native_core::repo_groups::{access, ops, values};
+use coc_native_core::repo_groups::{access, extensions, ops, values};
 use napi::{Error, Result};
 use napi_derive::napi;
 
@@ -89,4 +89,13 @@ pub fn repo_group_parse_sandbox_setup(value_json: String) -> Result<Option<Strin
 pub fn repo_group_roots_overlap(left: String, right: String, platform: Option<String>) -> bool {
     let platform = platform.as_deref().unwrap_or_else(|| access::host_platform());
     access::roots_overlap(&left, &right, platform)
+}
+
+/// Packs a project's own skills and MCP servers for another server's sandbox,
+/// or keeps what another server sent (see `repo_groups::extensions::run`).
+/// Whole skill folders move, so it runs on the blocking pool.
+#[napi]
+pub async fn project_extensions_run(data_dir: String, op_json: String) -> Result<String> {
+    let op = parse(&op_json)?;
+    crate::workspaces::blocking(move || extensions::run(&data_dir, &op)).await
 }

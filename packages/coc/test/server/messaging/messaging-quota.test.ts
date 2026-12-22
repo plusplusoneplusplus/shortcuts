@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
-import { formatQuotaReply, readQuotaReply } from '../../../src/server/messaging/messaging-commands';
+import { formatQuotaReply } from '@plusplusoneplusplus/coc-native';
+import { readQuotaReply } from '../../../src/server/messaging/messaging-commands';
 import { quotaResultToProviderQuotaTypes } from '../../../src/server/agent-providers/quota-cache';
 
 function quota(type: string, remainingPercentage: number, resetDate?: string): ProviderQuotaType {

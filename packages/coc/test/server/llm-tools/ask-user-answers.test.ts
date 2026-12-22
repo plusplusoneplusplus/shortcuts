@@ -1,5 +1,5 @@
 import { ContextKind } from '@plusplusoneplusplus/coc-api';
-import { PROJECT_ACCESS_OPTIONS } from '../../../src/server/workspaces/project-access';
+import { PROJECT_ACCESS_OPTIONS } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, vi } from 'vitest';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import {

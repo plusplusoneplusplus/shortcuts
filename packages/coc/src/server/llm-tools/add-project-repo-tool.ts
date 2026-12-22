@@ -5,7 +5,7 @@
  * The project id is bound by the server, never taken from the model. A repo or
  * folder CoC already has is added right away. For a new one the tool adds
  * nothing: it posts a card and returns, and the server adds what the card
- * showed when the user picks Allow (see `workspaces/project-access.ts`).
+ * showed when the user picks Allow (see coc-native `project-access.ts`).
  */
 
 import { defineTool, type Tool } from '../../agents';
@@ -14,8 +14,12 @@ import type { WorkspaceDirectory } from '../servers/workspace-directory';
 import { isRepoGroupWorkspaceId, REPO_GROUP_DESCRIPTION_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import type { RepoGroupMembership } from '../workspaces/repo-group-handler';
 import {
-    applyProjectAccess, isRegisteredAccess, projectAccessOf, resolveProjectAccess, type ProjectAccessApproval,
-} from '../workspaces/project-access';
+    applyProjectAccess,
+    isRegisteredAccess,
+    projectAccessOf,
+    resolveProjectAccess,
+    type ProjectAccessApproval,
+} from '@plusplusoneplusplus/coc-native';
 import { postProjectAccessQuestion, type AskUserToolDeps } from './ask-user-tool';
 import { resolveCreateTarget } from './send-to-conversation-tool';
 

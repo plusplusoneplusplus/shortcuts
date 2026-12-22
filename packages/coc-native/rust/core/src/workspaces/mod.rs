@@ -29,7 +29,7 @@ impl OpError {
     }
 
     /// Node's error for `syscall` on `path` (and `dest`).
-    fn fs(error: &io::Error, syscall: &str, path: &str, dest: Option<&str>) -> OpError {
+    pub(crate) fn fs(error: &io::Error, syscall: &str, path: &str, dest: Option<&str>) -> OpError {
         OpError {
             kind: "fs",
             message: node_fs::node_error(error, syscall, Some(path), dest),
@@ -51,11 +51,11 @@ impl OpError {
 pub type Outcome = Result<Js, OpError>;
 
 /// `fs.mkdirSync(dir, { recursive: true })`.
-fn make_dir(dir: &str) -> Result<(), OpError> {
+pub(crate) fn make_dir(dir: &str) -> Result<(), OpError> {
     std::fs::create_dir_all(dir).map_err(|e| OpError::fs(&e, "mkdir", dir, None))
 }
 
-fn write_file(path: &str, data: &[u8]) -> Result<(), OpError> {
+pub(crate) fn write_file(path: &str, data: &[u8]) -> Result<(), OpError> {
     std::fs::write(path, data).map_err(|e| OpError::fs(&e, "open", path, None))
 }
 
