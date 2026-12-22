@@ -1195,7 +1195,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                                 </a>
                                 {isRepo && finished && !project.baseUrl && (
                                     <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
-                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] hover:border-[#a0a0a0] focus:pointer-events-auto focus:opacity-100 group-hover/chat:pointer-events-auto group-hover/chat:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:none)]:min-h-9 [@media(pointer:coarse)]:min-h-9 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
                                         {stage === 'resolved' ? 'Reopen' : 'Resolve'}
                                     </button>
                                 )}

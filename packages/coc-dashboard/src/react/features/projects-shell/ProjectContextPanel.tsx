@@ -189,7 +189,7 @@ function ContextRow({ item, canEdit, onAction, onUnpin }: { item: ProjectContext
     const failed = item.checkout === 'failed' || item.missing;
     return (
         <div data-testid="projects-context-item" data-id={item.id}
-            className="group relative flex items-start gap-2 rounded-lg bg-[#f3f3f3] px-3 py-2 pr-9 text-[12.5px] dark:bg-[#252526]">
+            className="group relative flex items-start gap-2 rounded-lg bg-[#f3f3f3] px-3 py-2 pr-9 text-[12.5px] [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:pr-12 dark:bg-[#252526]">
             <span className="mt-[1px] flex-none rounded bg-[#e4e4e4] px-1.5 text-[10.5px] font-medium text-[#555] dark:bg-[#333] dark:text-[#bbb]">{KIND_LABEL[item.kind]}</span>
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1.5">
