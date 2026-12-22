@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use parking_lot::Mutex;
+use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Events not delivered within this long are given up on (Yiheng, 2026-12-22).
@@ -91,7 +91,9 @@ pub struct Seen {
 }
 
 pub struct Store {
-    conn: Mutex<Connection>,
+    /// `None` once closed: dropping the connection releases the database
+    /// file, which Windows otherwise refuses to delete or rename.
+    conn: Mutex<Option<Connection>>,
 }
 
 fn err(e: rusqlite::Error) -> String {
@@ -99,6 +101,16 @@ fn err(e: rusqlite::Error) -> String {
 }
 
 impl Store {
+    fn conn(&self) -> Result<MappedMutexGuard<'_, Connection>, String> {
+        MutexGuard::try_map(self.conn.lock(), Option::as_mut)
+            .map_err(|_| "peer channel store is closed".to_owned())
+    }
+
+    /// Close the database. Later calls fail with "closed".
+    pub fn close(&self) {
+        self.conn.lock().take();
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -106,13 +118,13 @@ impl Store {
         let conn = Connection::open(path).map_err(err)?;
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(err)?;
         conn.execute_batch(SCHEMA).map_err(err)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        Ok(Self { conn: Mutex::new(Some(conn)) })
     }
 
     pub fn open_in_memory() -> Result<Self, String> {
         let conn = Connection::open_in_memory().map_err(err)?;
         conn.execute_batch(SCHEMA).map_err(err)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        Ok(Self { conn: Mutex::new(Some(conn)) })
     }
 
     /// Queue an event for `peer`. With a `coalesce_key`, an event with the
@@ -129,7 +141,7 @@ impl Store {
         now_ms: i64,
         coalesce_key: Option<&str>,
     ) -> Result<String, String> {
-        let conn = self.conn.lock();
+        let conn = self.conn()?;
         if let Some(key) = coalesce_key {
             let existing: Option<String> = conn
                 .query_row(
@@ -155,8 +167,7 @@ impl Store {
     /// stream): a later event with the same coalesce key is then queued on its
     /// own, since the peer may have handled the sent one before that change.
     pub fn mark_sent(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
-        self.conn
-            .lock()
+        self.conn()?
             .execute(
                 "UPDATE outbox SET attempts = 1 WHERE peer = ?1 AND seq <= ?2 AND attempts = 0",
                 params![peer, up_to_seq],
@@ -172,7 +183,7 @@ impl Store {
         after_seq: i64,
         limit: u32,
     ) -> Result<Vec<OutboxEvent>, String> {
-        let conn = self.conn.lock();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare_cached(
                 "SELECT seq, peer, id, type, payload, created_at, attempts FROM outbox WHERE peer = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
@@ -196,7 +207,7 @@ impl Store {
 
     /// Peers with events waiting.
     pub fn peers_with_pending(&self) -> Result<Vec<String>, String> {
-        let conn = self.conn.lock();
+        let conn = self.conn()?;
         let mut stmt = conn.prepare_cached("SELECT DISTINCT peer FROM outbox").map_err(err)?;
         let rows = stmt.query_map([], |row| row.get(0)).map_err(err)?;
         rows.collect::<Result<_, _>>().map_err(err)
@@ -204,21 +215,20 @@ impl Store {
 
     /// Drop `peer`'s events up to and including `up_to_seq` (Stream acks).
     pub fn ack(&self, peer: &str, up_to_seq: i64) -> Result<usize, String> {
-        self.conn
-            .lock()
+        self.conn()?
             .execute("DELETE FROM outbox WHERE peer = ?1 AND seq <= ?2", params![peer, up_to_seq])
             .map_err(err)
     }
 
     /// Drop one event the peer accepted (Deliver).
     pub fn remove(&self, id: &str) -> Result<(), String> {
-        self.conn.lock().execute("DELETE FROM outbox WHERE id = ?1", params![id]).map_err(err)?;
+        self.conn()?.execute("DELETE FROM outbox WHERE id = ?1", params![id]).map_err(err)?;
         Ok(())
     }
 
     /// Count a failed attempt; returns the attempts so far.
     pub fn record_failure(&self, id: &str, error: &str) -> Result<i64, String> {
-        let conn = self.conn.lock();
+        let conn = self.conn()?;
         conn.execute(
             "UPDATE outbox SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1",
             params![id, error],
@@ -233,7 +243,7 @@ impl Store {
     /// Move events older than `EVENT_TTL_MS` or past `MAX_ATTEMPTS` to `dead`,
     /// and drop old seen ids and dead events. Returns the events given up on.
     pub fn expire(&self, now_ms: i64) -> Result<Vec<DeadEvent>, String> {
-        let mut conn = self.conn.lock();
+        let mut conn = self.conn()?;
         let tx = conn.transaction().map_err(err)?;
         let cutoff = now_ms - EVENT_TTL_MS;
         let mut given_up = Vec::new();
@@ -299,7 +309,7 @@ impl Store {
 
     /// Events given up on, newest first.
     pub fn dead(&self, limit: u32) -> Result<Vec<DeadEvent>, String> {
-        let conn = self.conn.lock();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare_cached("SELECT peer, id, type, created_at, reason FROM dead ORDER BY dead_ms DESC, seq DESC LIMIT ?1")
             .map_err(err)?;
@@ -319,8 +329,7 @@ impl Store {
 
     /// Whether `sender`'s event `id` was handled, and its result.
     pub fn seen(&self, sender: &str, id: &str) -> Result<Option<Seen>, String> {
-        self.conn
-            .lock()
+        self.conn()?
             .query_row(
                 "SELECT result FROM seen WHERE sender = ?1 AND id = ?2",
                 params![sender, id],
@@ -337,8 +346,7 @@ impl Store {
         result: Option<&str>,
         now_ms: i64,
     ) -> Result<(), String> {
-        self.conn
-            .lock()
+        self.conn()?
             .execute(
                 "INSERT OR REPLACE INTO seen (sender, id, result, seen_ms) VALUES (?1, ?2, ?3, ?4)",
                 params![sender, id, result, now_ms],
@@ -349,8 +357,7 @@ impl Store {
 
     /// The last `seq` handled from streaming peer `peer` (0 when none).
     pub fn cursor(&self, peer: &str) -> Result<i64, String> {
-        self.conn
-            .lock()
+        self.conn()?
             .query_row("SELECT seq FROM cursor WHERE peer = ?1", params![peer], |row| row.get(0))
             .optional()
             .map_err(err)
@@ -358,8 +365,7 @@ impl Store {
     }
 
     pub fn set_cursor(&self, peer: &str, seq: i64) -> Result<(), String> {
-        self.conn
-            .lock()
+        self.conn()?
             .execute(
                 "INSERT INTO cursor (peer, seq) VALUES (?1, ?2) ON CONFLICT(peer) DO UPDATE SET seq = MAX(seq, excluded.seq)",
                 params![peer, seq],

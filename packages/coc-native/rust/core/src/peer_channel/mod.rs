@@ -287,6 +287,9 @@ impl PeerChannel {
         if let Some(thread) = self.thread.lock().take() {
             let _ = thread.join();
         }
+        // The thread has stopped, but `self.shared` keeps the store until JS
+        // garbage-collects this object; close the database file now.
+        self.shared.store.close();
     }
 }
 

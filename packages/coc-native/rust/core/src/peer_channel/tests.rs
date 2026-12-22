@@ -200,6 +200,22 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 #[test]
+fn close_releases_the_database_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("peer.db");
+    let channel =
+        PeerChannel::open(options(Some(path.clone())), Arc::new(Recorder::default())).unwrap();
+    channel.send("remote", "t", "{}", None).unwrap();
+    channel.close();
+    // The JS object outlives close() until it is garbage collected; the file
+    // must be free by then (Windows refuses to rename or delete an open file).
+    let moved = dir.path().join("moved.db");
+    std::fs::rename(&path, &moved).unwrap();
+    std::fs::remove_file(&moved).unwrap();
+    assert!(channel.send("remote", "t", "{}", None).unwrap_err().contains("closed"));
+}
+
+#[test]
 fn streamed_events_are_handled_once_in_order_across_drops_and_restarts() {
     let state: State = Arc::default();
     state.lock().outbox = vec![event("a", 1), event("b", 2), event("a", 3)];
