@@ -17,7 +17,7 @@ import {
     MIN_WAKEUP_DELAY_MS,
     DEFAULT_CRON_TTL_MS,
 } from '../cron/cron-types';
-import type { CronStore } from '../cron/cron-store';
+import type { CronStore } from '../cron/cron-types';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
 
 // ============================================================================

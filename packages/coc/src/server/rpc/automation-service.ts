@@ -15,7 +15,7 @@ import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/r
 import { serverTimeZone } from './server-service';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
-import { repoOnBlockError } from '../schedule/repo-schedule-on';
+import { repoScheduleOnBlockError as repoOnBlockError } from '@plusplusoneplusplus/coc-native';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
 import type { DreamOps } from '../dreams/dream-ops';

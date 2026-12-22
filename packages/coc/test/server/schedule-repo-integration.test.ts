@@ -11,7 +11,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
-import { RepoScheduleOverrideStore } from '../../src/server/schedule/repo-schedule-overrides';
+import { NativeRepoScheduleOverrideStore as RepoScheduleOverrideStore } from '@plusplusoneplusplus/coc-native';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 function makeTmpDir(): string {

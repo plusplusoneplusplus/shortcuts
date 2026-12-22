@@ -18,7 +18,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 
 import { createScheduleInfrastructure } from '../../../src/server/infrastructure/schedule-infrastructure';
 import { ScheduleManager } from '../../../src/server/schedule/schedule-manager';
-import { SqliteScheduleRunPersistence } from '../../../src/server/schedule/sqlite-schedule-run-persistence';
+import { NativeScheduleRunStore as SqliteScheduleRunPersistence } from '@plusplusoneplusplus/coc-native';
 
 function makeTempDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'schedule-infra-test-'));

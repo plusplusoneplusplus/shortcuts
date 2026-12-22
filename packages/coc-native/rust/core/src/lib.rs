@@ -55,6 +55,7 @@ pub mod sandbox_names;
 pub mod sandbox_plan;
 pub mod sandbox_quota;
 pub mod sandbox_repo_url;
+pub mod schedules;
 pub mod shared_chat;
 pub mod shared_editor;
 pub mod shared_git;

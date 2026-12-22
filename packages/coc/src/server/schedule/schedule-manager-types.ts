@@ -5,6 +5,9 @@
  */
 
 import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
+import type {
+    NativeRepoScheduleOverrideStore, NativeRepoScheduleOverrides, NativeScheduleRunStore,
+} from '@plusplusoneplusplus/coc-native';
 import type { TargetType, ChatMode, ChatProvider } from '../tasks/task-types';
 
 export type ScheduleStatus = 'active' | 'paused' | 'stopped';
@@ -81,3 +84,14 @@ export interface ScheduleChangeEvent {
     schedule?: ScheduleEntry;
     run?: ScheduleRunRecord;
 }
+
+/** Run history in the shared `processes.db` (coc-native's store). */
+export type ScheduleRunStore = NativeScheduleRunStore<ScheduleRunRecord>;
+
+/**
+ * Machine-local state of repo schedules (status and API trigger), in
+ * `~/.coc/repos/<workspaceId>/repo-schedule-overrides.json`: repo schedules
+ * are git-managed, so this state stays out of the checked-in YAML.
+ */
+export type RepoScheduleOverrideStore = NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>;
+export type RepoScheduleOverrides = NativeRepoScheduleOverrides<ScheduleStatus, ScheduleApiTrigger>;

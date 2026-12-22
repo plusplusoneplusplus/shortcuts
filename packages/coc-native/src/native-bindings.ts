@@ -611,6 +611,22 @@ export declare class NativeCopilotTurn {
   fail(message: string): Array<CopilotTurnOutput>
 }
 
+/**
+ * The cron store over one shared `NativeDatabaseHandle`. Creating it
+ * creates the `crons` table, its indexes and the `workspace_id` column.
+ */
+export declare class NativeCronStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a cron; an active one past the server-wide limit (50) throws. */
+  insert(cron: NativeCronEntry): void
+  update(cron: NativeCronEntry): void
+  getById(id: string): NativeCronEntry | null
+  getByProcess(processId: string): Array<NativeCronEntry>
+  getByWorkspace(workspaceId: string): Array<NativeCronEntry>
+  getActive(): Array<NativeCronEntry>
+  getAll(): Array<NativeCronEntry>
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -907,6 +923,19 @@ export declare class NativeRepoQueueKeysHandle {
   remove(cwd: string, repoPath: string): QueueRegistryKey | null
   entries(): Array<QueueRegistryKey>
   clear(): Array<QueueRegistryKey>
+}
+
+/**
+ * Schedule run history over one shared `NativeDatabaseHandle`, trimmed to
+ * `maxRuns` (default 100) per repository.
+ */
+export declare class NativeScheduleRunStoreHandle {
+  constructor(database: NativeDatabaseHandle, maxRuns?: number | undefined | null)
+  upsert(run: NativeScheduleRun): void
+  /** Every run grouped by repository and schedule, newest first. */
+  loadAll(): Array<NativeScheduleRunGroup>
+  /** Drop a repository's oldest finished runs past the limit. */
+  trim(repoId: string): void
 }
 
 export declare class NativeSshConnectorCore {
@@ -1270,6 +1299,24 @@ export declare class NativeTurnTimers {
    * suppressed (a fresh window started) or the timers are disposed.
    */
   idleFired(now: number, suppressed: boolean): boolean
+}
+
+/**
+ * The wakeup store over one shared `NativeDatabaseHandle`. Creating it
+ * creates the `wakeups` table and its indexes.
+ */
+export declare class NativeWakeupStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  insert(wakeup: NativeWakeupEntry): void
+  getById(id: string): NativeWakeupEntry | null
+  getByProcess(processId: string): Array<NativeWakeupEntry>
+  getByWorkspace(workspaceId: string): Array<NativeWakeupEntry>
+  getPending(): Array<NativeWakeupEntry>
+  getAll(): Array<NativeWakeupEntry>
+  markFired(id: string, firedAt: string): boolean
+  markFailed(id: string, failureReason: string, firedAt: string): boolean
+  cancel(id: string): boolean
+  pruneTerminalBefore(cutoffIso: string): number
 }
 
 /**
@@ -1914,6 +1961,8 @@ export declare function buildWslCommandArgs(context: WslExecutionContext, argv: 
 
 export declare function calculateSimilarity(a: string, b: string): number
 
+export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
+
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 export interface CanonicalOriginIdentity {
@@ -2532,6 +2581,9 @@ export interface CommitChatContext {
 
 export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
 
+/** Count a finished tick: outcome `ignored`, `paused` or `reschedule`. */
+export declare function completeCronTick(cron: NativeCronEntry, success: boolean, nowMs: number): NativeCronChange
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 export declare function composeRefreshScope(originalScope?: string | undefined | null): string
@@ -2768,6 +2820,9 @@ export declare function createAnchorData(content: string, startLine: number, end
  * `page`; a page gets `.md` appended when it is missing.
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
+
+/** What a tick of a cron in this state does. */
+export declare function cronTickAction(input: NativeCronTickInput): NativeCronTickAction
 
 /** The verdict on one shell command. */
 export interface DangerousCommandVerdict {
@@ -3024,6 +3079,8 @@ export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFi
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
+
+export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext
 
@@ -4205,6 +4262,12 @@ export interface LineColumn {
 }
 
 /**
+ * The overrides file's value as JSON text; `{}` when it is missing or
+ * unreadable.
+ */
+export declare function loadRepoScheduleOverrides(path: string): string
+
+/**
  * Find `rollout-*-<threadId>.jsonl` under `sessionsRoot` (`YYYY/MM/DD`,
  * newest first). `cachedPath` is used as is while it still exists.
  */
@@ -4637,6 +4700,51 @@ export interface NativeConversationSearchPage {
   total: number
 }
 
+/** A cron after a change, what the change did, and the error to report. */
+export interface NativeCronChange {
+  cron: NativeCronEntry
+  outcome: string
+  error?: string
+}
+
+/** A `crons` row. Absent optional fields are `null` in the database. */
+export interface NativeCronEntry {
+  id: string
+  processId: string
+  description: string
+  intervalMs: number
+  status: string
+  createdAt: string
+  lastTickAt?: string
+  nextTickAt?: string
+  tickCount: number
+  consecutiveFailures: number
+  expiresAt: string
+  pausedReason?: string
+  prompt: string
+  model?: string
+  workspaceId?: string
+}
+
+/**
+ * `skip-inactive`, `expire`, `pause` (with `reason`), `skip-inflight`,
+ * `skip-running` or `enqueue`.
+ */
+export interface NativeCronTickAction {
+  action: string
+  reason?: string
+}
+
+export interface NativeCronTickInput {
+  status: string
+  /** `Date.parse(expiresAt)`; `NaN` never expires. */
+  expiresAtMs: number
+  nowMs: number
+  wakeupCount: number
+  inflight: boolean
+  processStatus?: string
+}
+
 export interface NativeDatabaseOptions {
   readonly?: boolean
 }
@@ -4883,6 +4991,16 @@ export interface NativeRelayProjection {
   failure?: NativeRelayFailure
 }
 
+/**
+ * `kind` is `entry` (with `entryJson`), `ignored`, `top-level-triggers` or
+ * `invalid-on` (with `error`).
+ */
+export interface NativeRepoScheduleFile {
+  kind: string
+  entryJson?: string
+  error?: string
+}
+
 export interface NativeResetStart {
   provider: string
   model?: string
@@ -5071,6 +5189,28 @@ export interface NativeSandboxWorktrees {
   mine: string
 }
 
+export interface NativeScheduleRun {
+  id: string
+  scheduleId: string
+  repoId: string
+  startedAt: string
+  completedAt?: string
+  status: string
+  trigger: string
+  summary?: string
+  error?: string
+  durationMs?: number
+  processId?: string
+  taskId?: string
+}
+
+/** One schedule's runs, newest first. */
+export interface NativeScheduleRunGroup {
+  repoId: string
+  scheduleId: string
+  runs: Array<NativeScheduleRun>
+}
+
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -5128,6 +5268,24 @@ export interface NativeTriggerRecord {
   outcome?: string
   outcomeReason?: string
   delivery?: string
+}
+
+export interface NativeWakeupEntry {
+  id: string
+  processId: string
+  prompt: string
+  model?: string
+  status: string
+  createdAt: string
+  firesAt: string
+  firedAt?: string
+  failureReason?: string
+  workspaceId?: string
+}
+
+export interface NativeWakeupTimes {
+  createdAt: string
+  firesAt: string
 }
 
 /** What a feed-driven Watch stream does next. */
@@ -5503,6 +5661,12 @@ export declare function parseMessagingCommand(text: string, platformName?: strin
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
 
 /**
+ * Parse an `on:` block given as JSON text: `{ ok: true, value: { cron?,
+ * events } }` or `{ ok: false, error }`, as JSON text.
+ */
+export declare function parseRepoScheduleOnBlock(rawJson: string): string
+
+/**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
  * variables?, output?, promptBody? }`.
  */
@@ -5521,6 +5685,12 @@ export declare function parseTableRow(line: string): Array<string>
 export declare function parseTables(content: string): Array<ParsedTable>
 
 export declare function parseWslUncPath(p: string): WslUncPath | null
+
+/**
+ * Pause a cron (outcome `paused`). With `requireActive`, a cron that is not
+ * active is left as is (outcome `refused`, with the error).
+ */
+export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, requireActive: boolean): NativeCronChange
 
 export interface PendingMcpOAuth {
   id: string
@@ -6062,6 +6232,9 @@ export declare function releasePrepareSlot(slots: NativePrepareSlots, max: numbe
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
 
+/** Drop a schedule's override. */
+export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
@@ -6181,6 +6354,21 @@ export interface RepoReplaceOptions {
   preserveCase?: boolean
 }
 
+/**
+ * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
+ * the override status as JSON text (`null` for none).
+ */
+export declare function repoScheduleFromFile(file: string, parsedJson: string, statusJson: string, nowMs: number): NativeRepoScheduleFile
+
+/** The id of the schedule a `.github/schedules/` file defines. */
+export declare function repoScheduleId(file: string): string
+
+/**
+ * Why a repo schedule file can't hold these event triggers (JSON text), or
+ * `null`.
+ */
+export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
+
 export interface ResidualTask {
   type?: string
   description?: string
@@ -6250,6 +6438,12 @@ export interface RestartResumeState {
   wakeupId: string
   fired?: boolean
 }
+
+/**
+ * Resume a paused cron: outcome `resumed`, `expired` (with an error) or
+ * `refused` (not paused; with an error).
+ */
+export declare function resumeCronEntry(cron: NativeCronEntry, nowMs: number, expiresAtMs: number): NativeCronChange
 
 export interface RewrittenPastePrompt {
   rewrittenPrompt: string
@@ -6460,6 +6654,9 @@ export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpar
 
 export declare function sanitizeRequestScope(scope: string): string
 
+/** Write the overrides (JSON text) atomically. */
+export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
+
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
 
@@ -6512,6 +6709,9 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  * an inline image; `null` otherwise (and for unparseable JSON).
  */
 export declare function serializeToolResultWithImages(value: string): string | null
+
+/** Set (or clear, with `null`) a schedule's `status` or `api` override. */
+export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
 
 export declare function sharedChatConstants(): SharedChatConstants
 
@@ -6752,6 +6952,12 @@ export interface ToolCallLike {
   status?: string
 }
 
+/**
+ * The `on:` block (JSON text) for a timer and event triggers, or `null`
+ * when there are neither.
+ */
+export declare function toRepoScheduleOnBlock(cron?: string | undefined | null, eventsJson?: string | undefined | null): string | null
+
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
 /** Which files one `list` call walks. */
@@ -6933,6 +7139,12 @@ export declare function validateLanguageServerSearchPaths(rawJson: string, win32
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
 
 export declare function visiblePromptText(text?: string | undefined | null): string
+
+/** Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative. */
+export declare function wakeupDelayMs(firesAtMs: number, nowMs: number): number
+
+/** A new wakeup's `createdAt` (now) and `firesAt` (now plus the delay). */
+export declare function wakeupTimes(nowMs: number, delayMs: number): NativeWakeupTimes
 
 /** How an acquire gets its client. */
 export interface WarmAcquire {

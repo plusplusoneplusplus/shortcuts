@@ -34,7 +34,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { ISDKService } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
-import type { CronStore } from '../cron/cron-store';
+import type { CronStore } from '../cron/cron-types';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import type { DecisionService } from '../decisions/decision-service';
 import type { AskUserQuestionRelay } from '../messaging/ask-user-relay';
