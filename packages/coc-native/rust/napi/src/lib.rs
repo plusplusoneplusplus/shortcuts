@@ -94,6 +94,7 @@ mod sandbox_names;
 mod sandbox_plan;
 mod sandbox_quota;
 mod sandbox_repo_url;
+mod schedule_requests;
 mod schedule_store;
 mod schedules;
 mod shared_chat;

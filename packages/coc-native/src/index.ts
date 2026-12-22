@@ -118,6 +118,7 @@ export * from './sandbox-names';
 export * from './sandbox-plan';
 export * from './sandbox-quota';
 export * from './sandbox-repo-url';
+export * from './schedule-requests';
 export * from './schedule-store';
 export * from './schedules';
 export * from './sdks';
