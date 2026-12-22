@@ -205,7 +205,7 @@ export function CrossCloneCherryPickModal({
     if (commits.length === 0) return null;
 
     const sourceName = resolvedSourceWorkspace?.name || sourceWorkspaceId;
-    const sourceBranchLabel = sourceGitInfo?.branch ?? sourceBranch ?? 'unknown';
+    const sourceBranchLabel = sourceGitInfo?.branch ?? sourceBranch ?? tr('git.unknownLower');
     const selectedIsDirty = selectedTarget?.gitInfo?.dirty === true;
     const canApply = Boolean(selectedTarget)
         && !selectedTarget?.disabledReason

@@ -18,6 +18,7 @@
  */
 
 import { errorMessage } from '../../../utils/errorMessage';
+import { tr } from '../../../../i18n';
 
 /** Minimal response shape consumed by `resolveAssets` — the DOM `Response` satisfies it. */
 export interface AssetFetchResponse {
@@ -146,7 +147,7 @@ function blobToBase64(blob: Blob): Promise<string> {
             const comma = result.indexOf(',');
             resolve(comma >= 0 ? result.slice(comma + 1) : '');
         };
-        reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
+        reader.onerror = () => reject(reader.error ?? new Error(tr('canvas.fileReaderFailed')));
         reader.readAsDataURL(blob);
     });
 }
@@ -164,12 +165,12 @@ async function resolveOne(ref: string, fetchFn: AssetFetchFn): Promise<ResolvedO
     try {
         const resp = await fetchFn(ref);
         if (!resp || !resp.ok) {
-            return { ref, warning: `Failed to fetch image "${ref}" (response not ok) — left unresolved.` };
+            return { ref, warning: tr('canvas.failedToFetchImageRefResponse', { ref }) };
         }
         const blob = await resp.blob();
         const base64 = await blobToBase64(blob);
         if (!base64) {
-            return { ref, warning: `Failed to inline image "${ref}" (empty response) — left unresolved.` };
+            return { ref, warning: tr('canvas.failedToInlineImageRefEmpty', { ref }) };
         }
         const mime =
             cleanMime(resp.headers?.get?.('content-type')) ||
@@ -178,7 +179,7 @@ async function resolveOne(ref: string, fetchFn: AssetFetchFn): Promise<ResolvedO
             'application/octet-stream';
         return { ref, dataUri: `data:${mime};base64,${base64}` };
     } catch (err) {
-        return { ref, warning: `Failed to fetch image "${ref}" (${errorMessage(err)}) — left unresolved.` };
+        return { ref, warning: tr('canvas.failedToFetchImageRefErr', { ref, err: errorMessage(err) }) };
     }
 }
 

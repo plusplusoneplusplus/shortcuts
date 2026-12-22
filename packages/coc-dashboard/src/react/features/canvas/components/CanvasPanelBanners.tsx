@@ -8,6 +8,7 @@
 
 import { revisionOf, type CanvasDoc } from '../canvasRecords';
 import type { SaveState } from '../canvas-panel-model';
+import { tr } from '../../../../i18n';
 
 export interface CanvasPanelBannersProps {
     canvas: CanvasDoc | null;
@@ -30,37 +31,37 @@ export function CanvasPanelBanners({
             {viewingVersion && canvas && (
                 <div className="flex items-center gap-2 px-3 py-2 text-[11px] bg-violet-50 dark:bg-violet-950 border-b border-violet-200 dark:border-violet-800" data-testid="canvas-panel-history-banner">
                     <span className="flex-1">
-                        Viewing rev {revisionOf(viewingVersion)} of {revisionOf(canvas)} ({viewingVersion.document?.lastEditor === 'ai' ? 'AI' : 'you'}, read-only)
+                        {viewingVersion.document?.lastEditor === 'ai' ? tr('canvas.viewingRevViewingVersionOfCanvasAi', { viewingVersion: revisionOf(viewingVersion), canvas: revisionOf(canvas) }) : tr('canvas.viewingRevViewingVersionOfCanvasYou', { viewingVersion: revisionOf(viewingVersion), canvas: revisionOf(canvas) })}
                     </span>
                     <button
                         type="button"
                         className="underline font-semibold disabled:opacity-40"
                         disabled={dirty || restoring}
-                        title={dirty ? 'Save or discard your unsaved edits first' : undefined}
+                        title={dirty ? tr('canvas.saveOrDiscardYourUnsavedEdits') : undefined}
                         onClick={onRestore}
                         data-testid="canvas-panel-restore"
                     >
-                        {restoring ? 'Restoring…' : 'Restore as latest'}
+                        {restoring ? tr('canvas.restoring') : tr('canvas.restoreAsLatest')}
                     </button>
                     <button type="button" className="underline" onClick={onBackToLatest} data-testid="canvas-panel-back-to-latest">
-                        Back to latest
+                        {tr('canvas.backToLatest')}
                     </button>
                 </div>
             )}
 
             {saveState === 'conflict' && (
                 <div className="px-3 py-2 text-[11px] bg-amber-50 dark:bg-amber-950 border-b border-amber-200 dark:border-amber-800" data-testid="canvas-panel-conflict-banner">
-                    The canvas changed while you were editing.{' '}
+                    {tr('canvas.theCanvasChangedWhileYouWere')}{' '}
                     <button type="button" className="underline font-semibold" onClick={onLoadLatest}>
-                        Load latest (discards your edits)
+                        {tr('canvas.loadLatestDiscardsYourEdits')}
                     </button>
                 </div>
             )}
             {remoteUpdatePending && saveState !== 'conflict' && (
                 <div className="px-3 py-2 text-[11px] bg-sky-50 dark:bg-sky-950 border-b border-sky-200 dark:border-sky-800" data-testid="canvas-panel-remote-update-banner">
-                    The AI updated this canvas.{' '}
+                    {tr('canvas.theAiUpdatedThisCanvas')}{' '}
                     <button type="button" className="underline font-semibold" onClick={onLoadLatest}>
-                        Load latest (discards your edits)
+                        {tr('canvas.loadLatestDiscardsYourEdits')}
                     </button>
                 </div>
             )}

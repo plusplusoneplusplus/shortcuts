@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { useTokenUsageStats } from '../chat/hooks/useTokenUsageStats';
 import { TurnPerformanceView } from './TurnPerformanceView';
 import type { ClientTokenUsageStatsEntry, ClientTokenUsage } from '../../types/dashboard';
+import { tr } from '../../../i18n';
 
 const DAY_OPTIONS = [
-    { label: 'Last 7 days', value: 7 },
-    { label: 'Last 30 days', value: 30 },
-    { label: 'Last 90 days', value: 90 },
-    { label: 'All time', value: undefined },
+    { label: tr('models.last7Days'), value: 7 },
+    { label: tr('models.last30Days'), value: 30 },
+    { label: tr('models.last90Days'), value: 90 },
+    { label: tr('models.allTime'), value: undefined },
 ] as const;
 
 function fmt(n: number): string {
@@ -22,10 +23,10 @@ function fmtUsdCost(usd: number): string {
 }
 
 function describeUsdCostSource(source: ClientTokenUsage['displayedUsdCostSource']): string {
-    if (source === 'native') return 'native reported';
-    if (source === 'estimated') return 'pricing estimate';
-    if (source === 'mixed') return 'mixed native/estimate';
-    return 'unknown source';
+    if (source === 'native') return tr('models.nativeReported');
+    if (source === 'estimated') return tr('models.pricingEstimate');
+    if (source === 'mixed') return tr('models.mixedNativeEstimate');
+    return tr('models.unknownSource');
 }
 
 function combineUsdCostSource(
@@ -103,25 +104,25 @@ function buildTooltip(usage: ClientTokenUsage, showCostDetails: boolean): string
     const newInputTokens = Math.max(usage.inputTokens - cachedInputTokens - usage.cacheWriteTokens, 0);
 
     return [
-        `Input total:   ${usage.inputTokens.toLocaleString()}`,
-        `Input cached/read: ${cachedInputTokens.toLocaleString()}`,
-        `Input non-cached:  ${newInputTokens.toLocaleString()}`,
-        `Cache write:   ${usage.cacheWriteTokens.toLocaleString()}`,
+        tr('models.inputTotalInputTokens', { inputTokens: usage.inputTokens.toLocaleString() }),
+        tr('models.inputCachedReadCachedInputTokens', { cachedInputTokens: cachedInputTokens.toLocaleString() }),
+        tr('models.inputNonCachedNewInputTokens', { newInputTokens: newInputTokens.toLocaleString() }),
+        tr('models.cacheWriteCacheWriteTokens', { cacheWriteTokens: usage.cacheWriteTokens.toLocaleString() }),
         `Output:        ${usage.outputTokens.toLocaleString()}`,
         `Turns:         ${usage.turnCount}`,
         ...(showCostDetails && displayedCost ? [
-            `Displayed USD: ${displayedCost} (${describeUsdCostSource(displaySource)})`,
+            tr('models.displayedUsdDisplayedCostDisplaySource', { displayedCost, displaySource: describeUsdCostSource(displaySource) }),
         ] : []),
-        ...(pricingUnavailable ? ['Displayed USD: pricing unavailable'] : []),
+        ...(pricingUnavailable ? [tr('models.displayedUsdPricingUnavailable')] : []),
         ...(showCostDetails && usage.costBreakdown ? [
-            `Pricing-table estimate: ${fmtUsdCost(usage.estimatedUsdCost ?? 0)}`,
+            tr('models.pricingTableEstimateEstimatedUsdCost', { estimatedUsdCost: fmtUsdCost(usage.estimatedUsdCost ?? 0) }),
             `  Input:        ${fmtUsdCost(usage.costBreakdown.inputUsd)}`,
             `  Cached input: ${fmtUsdCost(usage.costBreakdown.cachedInputUsd)}`,
             `  Cache write:  ${fmtUsdCost(usage.costBreakdown.cacheWriteUsd)}`,
             `  Output:       ${fmtUsdCost(usage.costBreakdown.outputUsd)}`,
         ] : []),
-        ...(showCostDetails && usage.pricingUnavailable ? ['Pricing unavailable for some usage'] : []),
-        ...(showCostDetails && usage.pricingSource ? [`Pricing source: ${usage.pricingSource}`] : []),
+        ...(showCostDetails && usage.pricingUnavailable ? [tr('models.pricingUnavailableForSomeUsage')] : []),
+        ...(showCostDetails && usage.pricingSource ? [tr('models.pricingSourcePricingSource', { pricingSource: usage.pricingSource })] : []),
     ].join('\n');
 }
 
@@ -143,19 +144,19 @@ function UsageCell({
     return (
         <span title={tooltip} className="cursor-default inline-flex flex-col gap-0.5 leading-snug">
             <span>
-                <span className="text-[var(--vscode-foreground)]">↓{fmt(usage.inputTokens)} total</span>
-                <span className="text-[var(--vscode-descriptionForeground)]"> · {fmt(cachedInputTokens)} cached</span>
-                <span className="text-[var(--vscode-descriptionForeground)]"> · {fmt(newInputTokens)} new</span>
+                <span className="text-[var(--vscode-foreground)]">{tr('models.inputTokensTotal', { inputTokens: fmt(usage.inputTokens) })}</span>
+                <span className="text-[var(--vscode-descriptionForeground)]">{' '}{tr('models.cachedInputTokensCached', { cachedInputTokens: fmt(cachedInputTokens) })}</span>
+                <span className="text-[var(--vscode-descriptionForeground)]">{' '}{tr('models.newInputTokensNew', { newInputTokens: fmt(newInputTokens) })}</span>
             </span>
             <span>
-                <span className="text-[var(--vscode-foreground)]">↑{fmt(usage.outputTokens)} out</span>
-                <span className="text-[var(--vscode-descriptionForeground)]"> · {fmt(usage.cacheWriteTokens)} cache write</span>
+                <span className="text-[var(--vscode-foreground)]">{tr('models.outputTokensOut', { outputTokens: fmt(usage.outputTokens) })}</span>
+                <span className="text-[var(--vscode-descriptionForeground)]">{' '}{tr('models.cacheWriteTokensCacheWrite', { cacheWriteTokens: fmt(usage.cacheWriteTokens) })}</span>
                 {displayedCost && (
                     // Some usage has no price, so the sum is a floor, not the total.
-                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD {usage.pricingUnavailable ? `≥ ${displayedCost} + unpriced` : displayedCost}</span>
+                    <span className="text-[var(--vscode-descriptionForeground)]">{' '}{tr('models.usdValue', { value: usage.pricingUnavailable ? tr('models.displayedCostUnpriced', { displayedCost }) : displayedCost })}</span>
                 )}
                 {pricingUnavailable && (
-                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD pricing unavailable</span>
+                    <span className="text-[var(--vscode-descriptionForeground)]">{' '}{tr('models.usdPricingUnavailable')}</span>
                 )}
             </span>
         </span>
@@ -188,7 +189,7 @@ function DateGroupRow({
                     {entry.date}
                 </td>
                 <td className={`${tdClass} font-semibold text-[var(--vscode-foreground)]`}>
-                    All models
+                    {tr('models.allModels')}
                 </td>
                 <td className={tdClass}>
                     <UsageCell usage={entry.dayTotal} showCostDetails />
@@ -239,12 +240,12 @@ export function UsageStatsView() {
                     disabled={loading}
                     className="text-xs px-2 py-1 rounded border border-[var(--vscode-button-border)] bg-[var(--vscode-button-secondaryBackground)] text-[var(--vscode-button-secondaryForeground)] hover:bg-[var(--vscode-button-secondaryHoverBackground)] disabled:opacity-50"
                 >
-                    ↻ Refresh
+                    {tr('models.refresh')}
                 </button>
 
                 {data && (
                     <span className="text-xs text-[var(--vscode-descriptionForeground)] ml-auto">
-                        Generated at: {new Date(data.generatedAt).toLocaleString()}
+                        {tr('models.generatedAtValue', { value: new Date(data.generatedAt).toLocaleString() })}
                     </span>
                 )}
             </div>
@@ -253,7 +254,7 @@ export function UsageStatsView() {
             <div className="flex-1 overflow-auto">
                 {loading && (
                     <div className="flex items-center justify-center h-full text-[var(--vscode-descriptionForeground)] text-sm">
-                        Loading…
+                        {tr('common.loading')}
                     </div>
                 )}
 
@@ -261,14 +262,14 @@ export function UsageStatsView() {
                     <div className="flex flex-col items-center justify-center h-full gap-3">
                         <p className="text-[var(--vscode-errorForeground)] text-sm">{error}</p>
                         <button onClick={reload} className="text-xs underline text-[var(--vscode-textLink-foreground)]">
-                            Retry
+                            {tr('common.retry')}
                         </button>
                     </div>
                 )}
 
                 {!loading && !error && entries && entries.length === 0 && (
                     <p className="p-6 text-sm text-[var(--vscode-descriptionForeground)]">
-                        No token usage data found. Run some AI tasks to see stats here.
+                        {tr('models.noTokenUsageDataFoundRun')}
                     </p>
                 )}
 
@@ -277,11 +278,11 @@ export function UsageStatsView() {
                         <thead className="sticky top-0 bg-[var(--vscode-editor-background)] z-10">
                             <tr>
                                 <th className={thClass} style={{ width: '110px' }} data-testid="usage-date-header"
-                                    title={data?.timeZone ? `Days in ${data.timeZone}` : 'Days in UTC'}>
-                                    {data?.timeZone ? 'Date' : 'Date (UTC)'}
+                                    title={data?.timeZone ? tr('models.daysInTimeZone', { timeZone: data.timeZone }) : tr('models.daysInUtc')}>
+                                    {data?.timeZone ? tr('models.date') : tr('models.dateUtc')}
                                 </th>
-                                <th className={thClass} style={{ width: '200px' }}>Model</th>
-                                <th className={thClass}>Tokens</th>
+                                <th className={thClass} style={{ width: '200px' }}>{tr('common.model')}</th>
+                                <th className={thClass}>{tr('models.tokens')}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -298,10 +299,10 @@ export function UsageStatsView() {
                             {/* Grand total row */}
                             <tr className="border-t-2 border-[var(--vscode-panel-border)] font-semibold bg-[var(--vscode-editor-background)]">
                                 <td className="px-3 py-1.5 align-top font-mono text-[var(--vscode-foreground)] whitespace-nowrap" rowSpan={data.models.length + 1}>
-                                    Total
+                                    {tr('models.total')}
                                 </td>
                                 <td className={`${tdClass} font-semibold text-[var(--vscode-foreground)]`}>
-                                    All models
+                                    {tr('models.allModels')}
                                 </td>
                                 <td className={tdClass}>
                                     <UsageCell usage={grandTotal} showCostDetails />

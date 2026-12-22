@@ -3,6 +3,7 @@ import type { ModelChoice, ModelChoiceSchema } from '@plusplusoneplusplus/coc-ap
 import type { AgentProviderStatus, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEffortTiers';
 import { getConfiguredDefaultProvider, getDefaultProvider, isAutoAgentProviderRoutingEnabled } from './config';
+import { tr } from '../../i18n';
 
 export type ConcreteChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ChatProvider = ConcreteChatProvider | 'auto';
@@ -26,7 +27,7 @@ export interface ResolvedComposerAiSelection {
 
 export const AUTO_PROVIDER_OPTION: AgentSelectorProvider = {
     id: 'auto',
-    label: 'Auto',
+    label: tr('ui.auto'),
     enabled: true,
     available: true,
 };

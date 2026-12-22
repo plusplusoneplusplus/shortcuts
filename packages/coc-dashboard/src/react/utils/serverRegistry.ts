@@ -14,6 +14,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../api/rpc';
 import { getApiBase } from './config';
+import { tr } from '../../i18n';
 
 export type RemoteServerKind = 'url' | 'devtunnel' | 'ssh';
 export type RemoteServerRuntimeStatus = 'idle' | 'connecting' | 'online' | 'offline' | 'failed';
@@ -201,7 +202,7 @@ export async function cherryPickTransfer(req: CherryPickTransferRequest) {
         targetRepoId: req.target.workspaceId,
         stash: req.target.stashAndContinue === true,
     });
-    const result = r.result ?? create(RunResponseSchema, { success: false, message: 'No result' });
+    const result = r.result ?? create(RunResponseSchema, { success: false, message: tr('ui.noResult') });
     return {
         target: { server: { id: transferServerId(req.target.serverId) || LOCAL_TRANSFER_SERVER_ID, label: r.targetServerLabel } },
         result,
@@ -303,7 +304,7 @@ async function addRemoteServerWithoutMigration(input: RemoteServerInput, owner?:
         const { server } = await c.createRemoteServer({
             kind: KINDS[input.kind], label: input.label, address: addressOf(input), localPort: input.kind === 'ssh' ? input.localPort : 0,
         });
-        if (!server) {throw new Error('The server did not return the new remote');}
+        if (!server) {throw new Error(tr('ui.theServerDidNotReturnThe'));}
         return fromProtoServer(server);
     });
 }
@@ -338,7 +339,7 @@ export async function updateRemoteServer(id: string, patch: RemoteServerPatch, o
     if ('localPort' in patch && patch.localPort !== undefined) { paths.push('local_port'); localPort = patch.localPort; }
     return rpc(owner, async c => {
         const { server } = await c.updateRemoteServer({ server: { id, label: patch.label ?? '', address, localPort }, updateMask: { paths } });
-        if (!server) {throw new Error(`Remote server not found: ${id}`);}
+        if (!server) {throw new Error(tr('ui.remoteServerNotFoundId', { id }));}
         return fromProtoServer(server);
     });
 }
@@ -353,7 +354,7 @@ export async function testRemoteServer(input: RemoteServerInput, owner?: ServerR
         const { health } = await c.createRemoteServer({
             kind: KINDS[input.kind], label: input.label, address: addressOf(input), localPort: input.kind === 'ssh' ? input.localPort : 0, validateOnly: true,
         });
-        if (!health) {throw new Error('The server did not return a health check');}
+        if (!health) {throw new Error(tr('ui.theServerDidNotReturnA'));}
         return fromProtoHealth(health, input.kind === 'devtunnel' ? input.tunnelId : undefined);
     });
 }
@@ -361,7 +362,7 @@ export async function testRemoteServer(input: RemoteServerInput, owner?: ServerR
 export async function getServerHealth(server: RemoteServer, owner?: ServerRegistryOwner): Promise<RemoteServerHealth> {
     return rpc(owner, async c => {
         const { health } = await c.getRemoteServer({ id: server.id });
-        if (!health) {throw new Error(`No health for ${server.id}`);}
+        if (!health) {throw new Error(tr('ui.noHealthForId', { id: server.id }));}
         return fromProtoHealth(health, server.kind === 'devtunnel' ? server.tunnelId : undefined);
     });
 }
@@ -369,7 +370,7 @@ export async function getServerHealth(server: RemoteServer, owner?: ServerRegist
 export async function reconnectServer(id: string, owner?: ServerRegistryOwner): Promise<RemoteServerRuntime> {
     return rpc(owner, async c => {
         const { server } = await c.runRemoteServer({ id, action: RemoteServerAction.RECONNECT });
-        if (!server) {throw new Error(`Remote server not found: ${id}`);}
+        if (!server) {throw new Error(tr('ui.remoteServerNotFoundId', { id }));}
         return toRuntime(fromProtoServer(server));
     });
 }

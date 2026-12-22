@@ -5,6 +5,7 @@ import type {
     MarkdownDocumentLoadResult,
     MarkdownDocumentSaveResult,
 } from './MarkdownDocumentIO';
+import { tr } from '../../../i18n';
 
 export type MarkdownDocumentSaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -90,7 +91,7 @@ export function useMarkdownDocumentSession(options: MarkdownDocumentSessionOptio
         resetSavedAfterMs = 3000,
         loadRevision = 0,
         confirmBeforeLoadMessage,
-        confirmRefreshMessage = 'You have unsaved changes. Discard and refresh?',
+        confirmRefreshMessage = tr('shared.youHaveUnsavedChangesDiscardAnd'),
     } = options;
 
     const [content, setContentState] = useState('');
@@ -166,7 +167,7 @@ export function useMarkdownDocumentSession(options: MarkdownDocumentSessionOptio
     ): Promise<MarkdownDocumentSaveResult> => {
         const path = context?.documentPath ?? documentPathRef.current;
         if (path === null) {
-            throw new Error('No markdown document is selected');
+            throw new Error(tr('shared.noMarkdownDocumentIsSelected'));
         }
 
         clearSaveTimer();
@@ -318,7 +319,7 @@ export function useMarkdownDocumentSession(options: MarkdownDocumentSessionOptio
             .catch((error) => {
                 if (cancelled) return;
                 const handled = callbacksRef.current.onLoadError?.(error);
-                if (!handled) setLoadError(errorMessage(error, 'Failed to load markdown document'));
+                if (!handled) setLoadError(errorMessage(error, tr('shared.failedToLoadMarkdownDocument')));
             })
             .finally(() => {
                 if (!cancelled) setLoading(false);

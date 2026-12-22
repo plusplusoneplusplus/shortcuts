@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useDismiss } from '../hooks/ui/useDismiss';
+import { tr } from '../../i18n';
 
 interface SkillOption { name: string; description?: string; source?: string; }
 
@@ -163,7 +164,7 @@ export function SkillPickerPanel({
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="🔍 Search skills…"
+                    placeholder={tr('tasks.searchSkills')}
                     className="w-full px-2 py-1 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                     data-testid="skill-picker-search"
                 />
@@ -172,14 +173,14 @@ export function SkillPickerPanel({
             <div ref={listRef} className={`${listHeightClass} overflow-y-auto`} data-testid="skill-picker-list">
                 {noResults && (
                     <div className="px-3 py-4 text-xs text-[#848484] text-center" data-testid="skill-picker-no-results">
-                        No skills match
+                        {tr('tasks.noSkillsMatch')}
                     </div>
                 )}
 
                 {filteredRepo.length > 0 && (
                     <>
                         <div className="px-3 py-1 text-[10px] font-semibold text-[#848484] uppercase tracking-wider bg-[#f8f8f8] dark:bg-[#252525]" data-testid="skill-picker-section-repo">
-                            Repo
+                            {tr('tasks.repo')}
                         </div>
                         {filteredRepo.map((s, i) => renderSkillRow(s, i))}
                     </>
@@ -188,7 +189,7 @@ export function SkillPickerPanel({
                 {filteredGlobal.length > 0 && (
                     <>
                         <div className="px-3 py-1 text-[10px] font-semibold text-[#848484] uppercase tracking-wider bg-[#f8f8f8] dark:bg-[#252525]" data-testid="skill-picker-section-global">
-                            Global
+                            {tr('tasks.global')}
                         </div>
                         {filteredGlobal.map((s, i) => renderSkillRow(s, i + globalOffset))}
                     </>
@@ -224,7 +225,7 @@ export function SkillPicker({ skills, selectedSkills, onSkillChange, label }: Sk
         onSkillChange(name);
     }, [onSkillChange]);
 
-    const resolvedLabel = label ?? 'Skills (optional)';
+    const resolvedLabel = label ?? tr('tasks.skillsOptional');
 
     return (
         <div>
@@ -256,11 +257,11 @@ export function SkillPicker({ skills, selectedSkills, onSkillChange, label }: Sk
                         type="button"
                         onClick={handleToggleOpen}
                         className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] border-[#e0e0e0] dark:border-[#555] hover:border-[#5b4bdb] transition-colors"
-                        title="Select skills to guide the AI"
+                        title={tr('tasks.selectSkillsToGuideTheAi')}
                         data-testid="skill-picker-trigger"
                     >
                         <span>⚡</span>
-                        <span>Add skill…</span>
+                        <span>{tr('tasks.addSkill')}</span>
                         <span className="text-[10px] ml-0.5">▾</span>
                     </button>
 

@@ -6,6 +6,8 @@ import {
     getBrowserNavigationPrompts, hostBrowserNavigationPrompts, isBrowserNavigationPromptHosted,
     subscribeBrowserNavigationPrompts, type BrowserNavigationPromptEntry,
 } from './browser-navigation-prompts';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 const usePrompts = () => useSyncExternalStore(subscribeBrowserNavigationPrompts, getBrowserNavigationPrompts, getBrowserNavigationPrompts);
 
@@ -19,15 +21,15 @@ export function BrowserNavigationApprovalCard({ prompt }: { prompt: BrowserNavig
     const button = 'rounded px-2 py-0.5 text-xs disabled:opacity-50';
     return <div role="alert" data-testid="browser-navigation-approval"
         className="rounded-md border border-amber-300 bg-amber-50/80 p-3 text-sm text-[#1f2328] dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-[#cccccc]">
-        <div>AI browser control wants to open a page on <strong data-testid="browser-navigation-site">{prompt.site}</strong>.</div>
+        <div><Tr k="shared.aiBrowserControlWantsToOpen" vars={{ site: prompt.site }} tags={{ b: <strong data-testid="browser-navigation-site" /> }} /></div>
         <div className="mt-1 break-all font-mono text-[12px] text-[#57606a] dark:text-[#9d9d9d]" data-testid="browser-navigation-url">{prompt.url}</div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" data-testid="browser-navigation-allow-once" disabled={answered} onClick={() => answer('once')}
-                className={`${button} bg-[#5b4bdb] text-white hover:bg-[#0860c4]`}>Allow once</button>
+                className={`${button} bg-[#5b4bdb] text-white hover:bg-[#0860c4]`}>{tr('shared.allowOnce')}</button>
             <button type="button" data-testid="browser-navigation-allow-always" disabled={answered} onClick={() => answer('always')}
-                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-black/5 dark:hover:bg-white/5`}>Always allow {prompt.site}</button>
+                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.alwaysAllowSite', { site: prompt.site })}</button>
             <button type="button" data-testid="browser-navigation-deny" disabled={answered} onClick={() => answer('deny')}
-                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#cf222e] hover:bg-black/5 dark:hover:bg-white/5`}>Deny</button>
+                className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#cf222e] hover:bg-black/5 dark:hover:bg-white/5`}>{tr('shared.deny')}</button>
         </div>
     </div>;
 }

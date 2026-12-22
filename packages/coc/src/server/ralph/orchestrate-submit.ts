@@ -12,7 +12,7 @@
  * further work.
  */
 
-import { parseRalphSubmitResult } from './portable';
+import { parseRalphSubmitResult } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from './ralph-session-store';
 import type { RalphSubmitRecord } from './types';

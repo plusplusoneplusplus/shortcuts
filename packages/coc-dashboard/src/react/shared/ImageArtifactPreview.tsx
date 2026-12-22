@@ -7,6 +7,7 @@ import { getCanvas, recordErrorMessage } from '../features/canvas/canvasRecords'
 import { imageArtifactSrc } from '../features/canvas/ImageArtifactView';
 import { RemoteServerPending } from '../features/canvas/components/RemoteServerPending';
 import { HOVER_CARD_CLASS, HOVER_CLOSE_MS, HOVER_OPEN_MS } from './link-chips/PrHoverCard';
+import { tr } from '../../i18n';
 
 function PreviewImage({ workspaceId, artifactId, title }: { workspaceId: string; artifactId: string; title: string }) {
     const client = useCocClient(workspaceId);
@@ -22,21 +23,21 @@ function PreviewImage({ workspaceId, artifactId, title }: { workspaceId: string;
             if (cancelled) return;
             const src = imageArtifactSrc(doc.content, doc.document?.mimeType);
             if (src) setImage({ client, src });
-            else setError('Unsupported image type.');
+            else setError(tr('shared.unsupportedImageType'));
         }, err => {
-            if (!cancelled) setError(recordErrorMessage(err, 'Could not load preview.'));
+            if (!cancelled) setError(recordErrorMessage(err, tr('shared.couldNotLoadPreview')));
         });
         return () => { cancelled = true; };
     }, [client, workspaceId, artifactId]);
     return (
         <>
-            {!error && !decoded && <span role="status">Loading preview...</span>}
+            {!error && !decoded && <span role="status">{tr('shared.loadingPreview')}</span>}
             {error && <span role="alert">{error}</span>}
             {!error && image?.client === client && (
                 <img src={image.src} alt={title} className="h-full w-full object-contain"
                     hidden={!decoded}
                     onLoad={() => setDecoded(true)}
-                    onError={() => setError('Could not load preview.')} />
+                    onError={() => setError(tr('shared.couldNotLoadPreview'))} />
             )}
         </>
     );

@@ -3,6 +3,8 @@
  * into the input shape expected by NotificationContext.addNotification().
  */
 
+import { tr } from '../../i18n';
+
 export interface ProcessLike {
     id: string;
     status: string;
@@ -36,7 +38,7 @@ export function buildNotificationEntry(process: ProcessLike, workspaceName?: str
     const workspaceLabel = workspaceName ?? process.metadata?.workspaceId ?? null;
     const detail = [durationSec != null ? `${durationSec}s` : null, workspaceLabel]
         .filter(Boolean).join(' · ');
-    const promptLabel = process.promptPreview ?? 'Run';
+    const promptLabel = process.promptPreview ?? tr('ui.run');
     const title = workspaceName
         ? `[${workspaceName}] ${promptLabel} ${process.status}`
         : `${promptLabel} ${process.status}`;

@@ -6,6 +6,8 @@
  * long inputs convert exactly.
  */
 
+import { tr } from '../../../../i18n';
+
 export type BaseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const MIN_BASE = 2;
@@ -27,14 +29,14 @@ function digitValue(ch: string, base: number): number {
 /** Parse `text` as an integer written in `base`. A leading `-` is allowed. */
 export function parseInBase(text: string, base: number): BaseResult<bigint> {
     if (!isValidBase(base)) {
-        return { ok: false, error: `Base must be an integer between ${MIN_BASE} and ${MAX_BASE}` };
+        return { ok: false, error: tr('devTools.baseMustBeAnIntegerBetween', { MIN_BASE, MAX_BASE }) };
     }
     const trimmed = text.trim();
-    if (!trimmed) return { ok: false, error: 'Enter a value' };
+    if (!trimmed) return { ok: false, error: tr('devTools.enterAValue') };
 
     const negative = trimmed.startsWith('-');
     const body = negative || trimmed.startsWith('+') ? trimmed.slice(1) : trimmed;
-    if (!body) return { ok: false, error: 'Enter a value' };
+    if (!body) return { ok: false, error: tr('devTools.enterAValue') };
 
     const bigBase = BigInt(base);
     let value = 0n;
@@ -42,7 +44,7 @@ export function parseInBase(text: string, base: number): BaseResult<bigint> {
         if (ch === '_') continue; // digit grouping, as in 1_000
         const digit = digitValue(ch, base);
         if (digit < 0) {
-            return { ok: false, error: `"${ch}" is not a valid digit in base ${base}` };
+            return { ok: false, error: tr('devTools.chIsNotAValidDigit', { ch, base }) };
         }
         value = value * bigBase + BigInt(digit);
     }
@@ -52,7 +54,7 @@ export function parseInBase(text: string, base: number): BaseResult<bigint> {
 /** Render `value` in `base` using lowercase digits. */
 export function formatInBase(value: bigint, base: number): BaseResult<string> {
     if (!isValidBase(base)) {
-        return { ok: false, error: `Base must be an integer between ${MIN_BASE} and ${MAX_BASE}` };
+        return { ok: false, error: tr('devTools.baseMustBeAnIntegerBetween', { MIN_BASE, MAX_BASE }) };
     }
     return { ok: true, value: value.toString(base) };
 }

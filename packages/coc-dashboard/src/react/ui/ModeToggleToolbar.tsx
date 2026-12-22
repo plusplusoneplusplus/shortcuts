@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { tr } from '../../i18n';
 
 export interface ModeOption<M extends string> {
     value: M;
@@ -49,14 +50,14 @@ export function ModeToggleToolbar<M extends string>({
                         key={m.value}
                         className={`mode-btn${isActive ? ' active' : ''}`}
                         onClick={() => { if (!isActive) onModeChange(m.value); }}
-                        aria-label={showDirty ? `${m.label} (modified)` : undefined}
+                        aria-label={showDirty ? tr('ui.labelModified', { label: m.label }) : undefined}
                         data-testid={m.testId}
                     >{showDirty ? `${m.label} ●` : m.label}</button>
                 );
             })}
             {showSave && dirty && (
                 <button className="save-btn" onClick={onSave} disabled={saving} data-testid={saveTestId}>
-                    {saving ? 'Saving…' : 'Save'}
+                    {saving ? tr('common.saving') : tr('common.save')}
                 </button>
             )}
             {right}

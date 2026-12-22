@@ -3,6 +3,7 @@ import { CommentCard, type CardComment } from '../../../tasks/comments/CommentCa
 import { NOTE_REPLY_AUTHOR, type CommentThread } from '../noteCommentsApi';
 import type { UseCommentsReturn, CommentFilter } from './useComments';
 import './commentsPanel.css';
+import { tr } from '../../../../i18n';
 
 export interface CommentsSidebarProps {
     workspaceId: string;
@@ -29,9 +30,9 @@ function threadToCard(thread: CommentThread): CardComment {
 }
 
 const FILTER_TABS: Array<{ name: CommentFilter; label: string }> = [
-    { name: 'all', label: 'All' },
-    { name: 'open', label: 'Open' },
-    { name: 'resolved', label: 'Resolved' },
+    { name: 'all', label: tr('common.all') },
+    { name: 'open', label: tr('common.open') },
+    { name: 'resolved', label: tr('notes.resolved') },
 ];
 
 function getCountForFilter(comments: UseCommentsReturn, name: CommentFilter): number {
@@ -51,7 +52,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
             >
                 <div className="flex items-center">
                     <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                        💬 Comments
+                        {tr('notes.comments2')}
                     </span>
                     <span
                         data-testid="comments-count-badge"
@@ -70,7 +71,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                             onResolveWithAI();
                         }}
                     >
-                        {comments.resolveWithAILoading ? '⏳ Resolving…' : '✨ Resolve all with AI'}
+                        {comments.resolveWithAILoading ? tr('notes.resolving') : tr('notes.resolveAllWithAi')}
                     </button>
                 )}
             </div>
@@ -103,7 +104,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
             {comments.loading && (
                 <div className="flex items-center justify-center py-8" data-testid="comments-loading">
                     <Spinner size="sm" />
-                    <span className="ml-2 text-xs text-[#848484] dark:text-[#666]">Loading comments…</span>
+                    <span className="ml-2 text-xs text-[#848484] dark:text-[#666]">{tr('notes.loadingComments')}</span>
                 </div>
             )}
 
@@ -117,7 +118,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                             comments.reload();
                         }}
                     >
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 </div>
             )}
@@ -128,7 +129,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                     data-testid="comments-empty"
                 >
                     <span className="text-2xl">💬</span>
-                    <span className="text-center">{'No comments yet.\nSelect text and click 💬 to add a comment.'}</span>
+                    <span className="text-center">{tr('notes.noCommentsYetSelectTextAnd')}</span>
                 </div>
             )}
 

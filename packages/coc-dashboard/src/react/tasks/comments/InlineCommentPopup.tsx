@@ -8,6 +8,8 @@ import { ALL_CATEGORIES, CATEGORY_INFO } from '../../../comments/task-comments-t
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { useDraggable } from '../../hooks/ui/useDraggable';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 // Re-export for backward compatibility (tests and other consumers import from here).
 export { clampToViewport } from './viewportUtils';
@@ -63,7 +65,7 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                 aria-label={label}
                 ref={textareaRef}
                 className="w-full p-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-none flex-1 min-h-[60px]"
-                placeholder="Add your comment…"
+                placeholder={tr('tasks.addYourComment')}
                 value={text}
                 onChange={e => setText(e.target.value)}
                 rows={3}
@@ -98,9 +100,8 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
 
             {/* Actions */}
             <div className="flex justify-end gap-1">
-                <Button size="sm" variant="secondary" onClick={onCancel}>Cancel</Button>
-                <Button size="sm" onClick={handleSubmit} disabled={!text.trim()}>
-                    Submit <kbd className="ml-1 text-[9px] opacity-60">Ctrl+Enter</kbd>
+                <Button size="sm" variant="secondary" onClick={onCancel}>{tr('common.cancel')}</Button>
+                <Button size="sm" onClick={handleSubmit} disabled={!text.trim()}><Tr k="tasks.submitCtrlEnter" tags={{ kbd: <kbd className="ml-1 text-[9px] opacity-60" /> }} />
                 </Button>
             </div>
         </>
@@ -130,8 +131,8 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                 className="flex items-center justify-center h-5 cursor-move select-none bg-[#f3f3f3] dark:bg-[#2d2d2d] border-b border-[#e0e0e0] dark:border-[#3c3c3c] rounded-t-lg flex-shrink-0"
                 onMouseDown={handleDragStart}
                 data-testid="drag-handle"
-                title="Drag to move"
-                aria-label="Drag to move"
+                title={tr('tasks.dragToMove')}
+                aria-label={tr('tasks.dragToMove')}
             >
                 <span className="text-[#848484] dark:text-[#6e6e6e] text-xs tracking-widest pointer-events-none">⠿</span>
             </div>

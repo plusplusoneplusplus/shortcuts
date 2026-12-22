@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useReviewFileNavigation } from '../../features/git/diff/useReviewFileNavigation';
 import type { FileChange } from '../../features/git/diff/FileTree';
 import type { UsePrReviewProgressReturn } from '../../features/git/diff/usePrReviewProgress';
+import { tr } from '../../../i18n';
 
 export type PopOutHunkTarget = 'first' | 'last' | undefined;
 
@@ -112,7 +113,7 @@ export function popOutDiffPanelProps(
         onNavigateToFile: model.handleNavigateToFile,
         initialHunkTarget: model.hunkTarget,
         onBack: model.handleBack,
-        backLabel: 'All files',
+        backLabel: tr('layout.allFiles'),
         isReviewed: progress ? progress.isReviewed(filePath) : undefined,
         onToggleReviewed: progress ? () => model.handleToggleReviewed(filePath) : undefined,
     };

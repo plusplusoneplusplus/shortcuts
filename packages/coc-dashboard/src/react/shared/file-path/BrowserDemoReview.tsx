@@ -10,6 +10,7 @@ import {
     setBrowserDemoEdits, type BrowserDemoEdits,
 } from './browser-demo-review';
 import { chatMessages } from '../../api/chatMessages';
+import { tr } from '../../../i18n';
 
 export interface BrowserDemoReviewProps {
     demoId: string;
@@ -56,7 +57,7 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
         void runBrowserDemoCommand({ action: 'draft', id: demoId }).then(result => {
             if (!mounted.current) return;
             if (result.ok && result.draft) setDraft(result.draft);
-            else setLoadError(result.ok ? 'Could not load the demo.' : result.message);
+            else setLoadError(result.ok ? tr('shared.couldNotLoadTheDemo') : result.message);
         });
     }, [demoId]);
     useEffect(load, [load]);
@@ -93,7 +94,7 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
             }, { workspace: draft.owner.workspaceId });
         } catch (failure) {
             if (mounted.current) {
-                setError(`${getSpaCocClientErrorMessage(failure, 'Could not send the demo.')} The demo is kept; try again or discard it.`);
+                setError(tr('shared.failureTheDemoIsKeptTry', { failure: getSpaCocClientErrorMessage(failure, tr('shared.couldNotSendTheDemo')) }));
                 setPending(false);
             }
             return;
@@ -130,19 +131,19 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
         <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-native-view-overlay data-testid="browser-demo-review"
             className="flex min-h-0 flex-col gap-3 text-sm">
             <div className="flex items-center gap-2">
-                <h2 id={titleId} className="flex-1 text-base font-semibold">{preview ? 'Send demo to chat' : 'Review demo'}</h2>
-                <button type="button" className={button} aria-label="Close review" onClick={onClose}>×</button>
+                <h2 id={titleId} className="flex-1 text-base font-semibold">{preview ? tr('shared.sendDemoToChat') : tr('shared.reviewDemo')}</h2>
+                <button type="button" className={button} aria-label={tr('shared.closeReview')} onClick={onClose}>×</button>
             </div>
             {loadError ? <div role="alert" className="flex items-center gap-2">
                 <span>{loadError}</span>
-                <button type="button" className={button} onClick={load}>Retry</button>
-            </div> : !draft || !attachment ? <p role="status">Loading demo…</p> : preview ? <>
-                <p>This exact text is attached to the chat. The AI may explain it but will not use the browser until you ask in a later message.</p>
+                <button type="button" className={button} onClick={load}>{tr('common.retry')}</button>
+            </div> : !draft || !attachment ? <p role="status">{tr('shared.loadingDemo')}</p> : preview ? <>
+                <p>{tr('shared.thisExactTextIsAttachedTo')}</p>
                 <pre data-testid="browser-demo-preview" className="max-h-[50vh] overflow-auto whitespace-pre-wrap rounded bg-black/[.04] p-2 text-xs dark:bg-white/[.06]">{attachment.markdown}</pre>
             </> : <>
-                <p className="text-xs opacity-70">Nothing is sent until you choose Send. Typed values, passwords and screenshots were never captured. Labels come from web pages.</p>
-                {draft.incomplete && <p role="note" className="text-xs">Some steps could not be captured. Gaps are marked below.</p>}
-                <ol aria-label="Demo steps" className="max-h-[50vh] overflow-y-auto divide-y divide-[#e5e5e5] dark:divide-[#333]">
+                <p className="text-xs opacity-70">{tr('shared.nothingIsSentUntilYouChoose')}</p>
+                {draft.incomplete && <p role="note" className="text-xs">{tr('shared.someStepsCouldNotBeCaptured')}</p>}
+                <ol aria-label={tr('shared.demoSteps')} className="max-h-[50vh] overflow-y-auto divide-y divide-[#e5e5e5] dark:divide-[#333]">
                     {draft.steps.map((step, index) => {
                         const isRemoved = removed.has(step.id);
                         const text = describeBrowserDemoStep(step, draft.tabs);
@@ -152,61 +153,61 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
                             <div className="flex items-start gap-2">
                                 <span className="w-6 shrink-0 text-right tabular-nums opacity-60">{index + 1}</span>
                                 <span className="shrink-0 rounded bg-black/[.05] px-1 text-xs dark:bg-white/[.08]"
-                                    title={tab?.openerViewId ? `Opened from ${browserDemoTabRef(draft.tabs, tab.openerViewId)}` : undefined}>
+                                    title={tab?.openerViewId ? tr('shared.openedFromTabs', { tabs: browserDemoTabRef(draft.tabs, tab.openerViewId) }) : undefined}>
                                     {browserDemoTabRef(draft.tabs, step.viewId)}
                                 </span>
                                 <span className={`min-w-0 flex-1 break-words ${isRemoved ? 'line-through opacity-50' : ''}`}>
-                                    {step.type === 'gap' && <span className="mr-1 rounded bg-[#fff4ce] px-1 text-xs text-[#5c4400] dark:bg-[#433519] dark:text-[#f2d08a]">Gap</span>}
+                                    {step.type === 'gap' && <span className="mr-1 rounded bg-[#fff4ce] px-1 text-xs text-[#5c4400] dark:bg-[#433519] dark:text-[#f2d08a]">{tr('shared.gap')}</span>}
                                     {text}
                                 </span>
-                                <button type="button" className={button} aria-label={`${isRemoved ? 'Restore' : 'Remove'} step ${index + 1}`}
+                                <button type="button" className={button} aria-label={isRemoved ? tr('shared.restoreStepIndex', { index: index + 1 }) : tr('shared.removeStepIndex', { index: index + 1 })}
                                     onClick={() => update(value => ({ ...value, removed: isRemoved ? value.removed.filter(id => id !== step.id) : [...value.removed, step.id] }))}>
-                                    {isRemoved ? 'Restore' : 'Remove'}
+                                    {isRemoved ? tr('shared.restore') : tr('common.remove')}
                                 </button>
                             </div>
                             {!isRemoved && <div className="ml-8 flex flex-col gap-1">
-                                <input type="text" className={field} aria-label={`Explanation for step ${index + 1}`} maxLength={BROWSER_DEMO_NOTE_MAX}
-                                    placeholder="Add an explanation (optional)" value={edits.notes[step.id] ?? ''}
+                                <input type="text" className={field} aria-label={tr('shared.explanationForStepIndex', { index: index + 1 })} maxLength={BROWSER_DEMO_NOTE_MAX}
+                                    placeholder={tr('shared.addAnExplanationOptional')} value={edits.notes[step.id] ?? ''}
                                     onChange={event => { const note = event.target.value; update(value => ({ ...value, notes: { ...value.notes, [step.id]: note } })); }} />
                                 {browserDemoAcceptsExample(step) && <>
-                                    <input type="text" className={`${field} italic`} aria-label={`Example value for step ${index + 1}`} maxLength={BROWSER_DEMO_EXAMPLE_MAX}
-                                        autoComplete="off" spellCheck={false} placeholder="Safe example, not your real value" value={example}
+                                    <input type="text" className={`${field} italic`} aria-label={tr('shared.exampleValueForStepIndex', { index: index + 1 })} maxLength={BROWSER_DEMO_EXAMPLE_MAX}
+                                        autoComplete="off" spellCheck={false} placeholder={tr('shared.safeExampleNotYourRealValue')} value={example}
                                         onChange={event => { const next = event.target.value; update(value => ({ ...value, examples: { ...value.examples, [step.id]: next } })); }} />
                                     {example && looksLikeSecret(example) && <span role="alert" className="text-xs text-[#a1260d] dark:text-[#f48771]">
-                                        This looks like a real secret. Use a made-up example instead.
+                                        {tr('shared.thisLooksLikeARealSecret')}
                                     </span>}
                                 </>}
                             </div>}
                         </li>;
                     })}
                 </ol>
-                <textarea className={field} rows={2} aria-label="Message to send with the demo" maxLength={BROWSER_DEMO_MESSAGE_MAX}
-                    placeholder="Add a message for the AI (optional)" value={edits.message}
+                <textarea className={field} rows={2} aria-label={tr('shared.messageToSendWithTheDemo')} maxLength={BROWSER_DEMO_MESSAGE_MAX}
+                    placeholder={tr('shared.addAMessageForTheAi')} value={edits.message}
                     onChange={event => { const message = event.target.value; update(value => ({ ...value, message })); }} />
             </>}
             {error && <p role="alert" data-testid="browser-demo-review-error">{error}</p>}
             {draft && attachment && <div className="flex flex-wrap items-center gap-2">
                 {confirmDiscard ? <>
-                    <span className="flex-1">Discard this demo? Steps are deleted and cannot be recovered.</span>
-                    <button type="button" className={button} disabled={pending} onClick={() => { void discard(); }}>Discard demo</button>
-                    <button type="button" className={button} onClick={() => setConfirmDiscard(false)}>Keep</button>
+                    <span className="flex-1">{tr('shared.discardThisDemoStepsAreDeleted')}</span>
+                    <button type="button" className={button} disabled={pending} onClick={() => { void discard(); }}>{tr('shared.discardDemo')}</button>
+                    <button type="button" className={button} onClick={() => setConfirmDiscard(false)}>{tr('shared.keep')}</button>
                 </> : <>
                     <span className="flex-1 text-xs opacity-70">
-                        {attachment.stepCount === 0 ? 'Every step is removed. Restore a step to send.'
-                            : secret ? 'Replace example values that look like secrets to send.'
-                            : `${attachment.stepCount} step${attachment.stepCount === 1 ? '' : 's'} · ${attachment.tabCount} tab${attachment.tabCount === 1 ? '' : 's'}`}
+                        {attachment.stepCount === 0 ? tr('shared.everyStepIsRemovedRestoreA')
+                            : secret ? tr('shared.replaceExampleValuesThatLookLike')
+                            : `${tr('shared.countSteps', { count: attachment.stepCount })} · ${tr('shared.countTabs', { count: attachment.tabCount })}`}
                     </span>
                     {preview ? <>
-                        <button type="button" className={button} disabled={pending} onClick={() => setPreview(false)}>Back</button>
+                        <button type="button" className={button} disabled={pending} onClick={() => setPreview(false)}>{tr('common.back')}</button>
                         <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
-                            onClick={() => { void send(); }}>{pending ? 'Sending…' : error ? 'Retry send' : 'Send demo'}</button>
+                            onClick={() => { void send(); }}>{pending ? tr('shared.sending') : error ? tr('shared.retrySend') : tr('shared.sendDemo')}</button>
                     </> : <>
-                        <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(true)}>Discard</button>
+                        <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(true)}>{tr('shared.discard')}</button>
                         <button type="button" className={button} disabled={pending || !inView}
-                            title={!inView ? 'Open the recording chat to continue.' : undefined}
-                            onClick={() => { void resume(); }}>Resume recording</button>
+                            title={!inView ? tr('shared.openTheRecordingChatToContinue') : undefined}
+                            onClick={() => { void resume(); }}>{tr('shared.resumeRecording')}</button>
                         <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
-                            onClick={() => setPreview(true)}>Send to chat…</button>
+                            onClick={() => setPreview(true)}>{tr('shared.sendToChat')}</button>
                     </>}
                 </>}
             </div>}

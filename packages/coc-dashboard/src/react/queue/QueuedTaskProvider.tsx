@@ -6,6 +6,7 @@ import { parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../repos/cloneRegistry';
 import type { ChatProvider } from '../utils/providerSelection';
 import { readProviderChoices, setQueuedProvider } from './queueRpc';
+import { tr } from '../../i18n';
 
 interface Props {
     task: any;
@@ -63,9 +64,9 @@ export function QueuedTaskProvider(props: Props) {
         const captured = identity;
         const capturedGeneration = generation.current;
         try {
-            if (!client || !workspaceId) throw new Error('Workspace owner is unavailable');
+            if (!client || !workspaceId) throw new Error(tr('tasks.workspaceOwnerIsUnavailable'));
             // Resolve again at dispatch so topology changes cannot send to an old owner.
-            if (resolveEndpoint() !== endpoint) throw new Error('Workspace owner changed');
+            if (resolveEndpoint() !== endpoint) throw new Error(tr('tasks.workspaceOwnerChanged'));
             const data: { providers?: string[]; task?: any } = selection
                 ? await setQueuedProvider(client, task.id, selection)
                 : await readProviderChoices(client, task.id);
@@ -75,7 +76,7 @@ export function QueuedTaskProvider(props: Props) {
                 setChoices(null);
             } else setChoices((data.providers ?? []) as ChatProvider[]);
         } catch (error) {
-            if (currentIdentity.current === captured && generation.current === capturedGeneration) setError(getSpaCocClientErrorMessage(error, 'Could not change provider'));
+            if (currentIdentity.current === captured && generation.current === capturedGeneration) setError(getSpaCocClientErrorMessage(error, tr('tasks.couldNotChangeProvider')));
         } finally {
             if (currentIdentity.current === captured && generation.current === capturedGeneration) {
                 pending.current = false;
@@ -85,16 +86,16 @@ export function QueuedTaskProvider(props: Props) {
     };
     return (
         <span className="inline-flex flex-col items-start gap-1">
-            <button type="button" aria-label="Change queued job provider" disabled={busy || task.status !== 'queued'}
+            <button type="button" aria-label={tr('tasks.changeQueuedJobProvider')} disabled={busy || task.status !== 'queued'}
                 onClick={() => choices ? setChoices(null) : void request()}>
-                {provider ? <ProviderBadge provider={provider} /> : <span className="underline">Default</span>}
+                {provider ? <ProviderBadge provider={provider} /> : <span className="underline">{tr('common.default')}</span>}
             </button>
-            {choices && <select aria-label="Queued job provider" disabled={busy} value={provider === 'auto-pending' ? 'auto' : provider ?? ''}
+            {choices && <select aria-label={tr('tasks.queuedJobProvider')} disabled={busy} value={provider === 'auto-pending' ? 'auto' : provider ?? ''}
                 onChange={event => void request(event.target.value as ChatProvider)}>
-                {(!provider || !choices.includes(provider === 'auto-pending' ? 'auto' : provider)) && <option value={provider === 'auto-pending' ? 'auto' : provider ?? ''} disabled>Current provider</option>}
-                {choices.map(choice => <option key={choice} value={choice}>{choice === 'auto' ? 'Auto' : getProviderLabel(choice)}</option>)}
+                {(!provider || !choices.includes(provider === 'auto-pending' ? 'auto' : provider)) && <option value={provider === 'auto-pending' ? 'auto' : provider ?? ''} disabled>{tr('tasks.currentProvider')}</option>}
+                {choices.map(choice => <option key={choice} value={choice}>{choice === 'auto' ? tr('tasks.auto') : getProviderLabel(choice)}</option>)}
             </select>}
-            {busy && <span role="status">Updating provider…</span>}
+            {busy && <span role="status">{tr('tasks.updatingProvider')}</span>}
             {error && <span role="alert" className="text-red-600">{error}</span>}
         </span>
     );

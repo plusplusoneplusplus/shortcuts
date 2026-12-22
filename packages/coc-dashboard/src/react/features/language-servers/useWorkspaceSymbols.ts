@@ -22,6 +22,7 @@ import {
     type WorkspaceSymbolResult,
     type WorkspaceSymbolStatus,
 } from './workspaceSymbols';
+import { tr } from '../../../i18n';
 
 /** One repository the palette should search. */
 export interface WorkspaceSymbolScopeMember {
@@ -210,7 +211,7 @@ function readSessionHealth(
             servers += 1;
             if (info.state.status === 'unavailable') {
                 unavailable ??= {
-                    detail: info.state.detail ?? `${info.state.displayName} is unavailable.`,
+                    detail: info.state.detail ?? tr('languageServers.displayNameIsUnavailable', { displayName: info.state.displayName }),
                     recoveryCommand: info.state.recoveryCommand,
                 };
                 continue;

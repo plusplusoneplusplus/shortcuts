@@ -2,6 +2,7 @@ import type { AgentProviderId, QueueListResponse, QueueHistoryResponse, QueueTas
 import type { CocClient } from '../api/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 import { readQueue, readQueueHistory } from '../queue/queueRpc';
+import { tr } from '../../i18n';
 
 const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'freehand']);
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
@@ -73,7 +74,7 @@ function toDreamProviderActivity(task: QueueTaskSummary): AgentProviderWorkActiv
                 : undefined;
     const displayName = typeof task.displayName === 'string' && task.displayName.trim()
         ? task.displayName.trim()
-        : `Dream Run${trigger ? `: ${trigger === 'idle' ? 'Idle' : 'Manual'}` : ''}`;
+        : tr('shared.dreamRunValue', { value: trigger ? `: ${trigger === 'idle' ? tr('shared.idle') : tr('shared.manual')}` : '' });
     return {
         id: task.id,
         ...(typeof task.processId === 'string' ? { processId: task.processId } : {}),
@@ -122,13 +123,13 @@ export async function loadDreamProviderActivity(limit = 5, client: CocClient = g
 }
 
 export function formatProviderActivityTimeout(timeoutMs: number | undefined): string {
-    if (timeoutMs === undefined || !Number.isFinite(timeoutMs)) return 'timeout not recorded';
+    if (timeoutMs === undefined || !Number.isFinite(timeoutMs)) return tr('shared.timeoutNotRecorded');
     const totalMinutes = Math.round(timeoutMs / 60_000);
     if (totalMinutes >= 60 && totalMinutes % 60 === 0) {
-        return `${totalMinutes / 60}h timeout`;
+        return tr('shared.totalMinutesHTimeout', { totalMinutes: totalMinutes / 60 });
     }
     if (totalMinutes > 0) {
-        return `${totalMinutes}m timeout`;
+        return tr('shared.totalMinutesMTimeout', { totalMinutes });
     }
-    return `${timeoutMs}ms timeout`;
+    return tr('shared.timeoutMsMsTimeout', { timeoutMs });
 }

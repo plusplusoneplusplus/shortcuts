@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileBlob, FileViewerStatus } from './types';
+import { tr } from '../../../i18n';
 
 /** UTF-8 byte limit; text past this is shown truncated and view-only. */
 export const MAX_FILE_VIEW_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -143,7 +144,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             })
             .catch((err: Error) => {
                 if (!controller.signal.aborted) {
-                    setError(err.message || 'Failed to load file');
+                    setError(err.message || tr('shared.failedToLoadFile'));
                     onErrorRef.current?.(err);
                 }
             })
@@ -185,7 +186,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             return true;
         } catch (err) {
             if (readController === abortRef.current && !readController?.signal.aborted) {
-                setError(err instanceof Error ? err.message : 'Save failed');
+                setError(err instanceof Error ? err.message : tr('common.saveFailed'));
             }
             return false;
         } finally {
@@ -229,7 +230,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             if (!current()) return { kind: 'stale' };
             const error = err instanceof Error ? err : new Error(String(err));
             onErrorRef.current?.(error);
-            return { kind: 'failed', message: error.message || 'Failed to reload file' };
+            return { kind: 'failed', message: error.message || tr('shared.failedToReloadFile') };
         } finally {
             if (readController === abortRef.current) {
                 reloadingRef.current = false;

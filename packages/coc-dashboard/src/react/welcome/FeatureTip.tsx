@@ -4,6 +4,7 @@ import { cn } from '../ui/cn';
 import { TIPS } from './tips';
 import { SHOW_WELCOME_TUTORIAL } from '../featureFlags';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
+import { tr } from '../../i18n';
 
 interface FeatureTipProps {
     tipId: string;
@@ -46,7 +47,7 @@ export function FeatureTip({ tipId, className }: FeatureTipProps) {
             <button
                 onClick={() => { void dismissTip(tipId).catch(() => {}); }}
                 className="shrink-0 text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-base leading-none p-0.5"
-                aria-label={`Dismiss ${tip.title} tip`}
+                aria-label={tr('tasks.dismissTitleTip', { title: tip.title })}
                 data-testid={`dismiss-tip-${tipId}`}
             >
                 ×

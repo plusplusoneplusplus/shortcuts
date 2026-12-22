@@ -6,6 +6,7 @@
  */
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { SectionHeading, TaskRow, type TaskRowActions } from './TaskRow';
+import { tr } from '../../../i18n';
 
 export interface NeedsYouTodaySectionProps {
     items: WorkItem[];
@@ -17,7 +18,7 @@ export function NeedsYouTodaySection({ items, actions }: NeedsYouTodaySectionPro
     return (
         <section data-testid="my-work-today-needs-you">
             <div className="mb-2">
-                <SectionHeading>Needs you today</SectionHeading>
+                <SectionHeading>{tr('myWork.needsYouToday')}</SectionHeading>
             </div>
             <ul className="flex flex-col gap-1">
                 {items.map(task => (

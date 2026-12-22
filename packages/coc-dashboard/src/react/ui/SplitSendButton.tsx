@@ -1,4 +1,5 @@
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
+import { tr } from '../../i18n';
 
 export interface SendButtonProps {
     disabled: boolean;
@@ -32,10 +33,10 @@ export function SendButton(props: SendButtonProps) {
             onClick={() => onSend(steering ? 'immediate' : 'enqueue')}
             data-testid={testId}
             title={steering
-                ? 'Release Ctrl to queue instead'
-                : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline'}
+                ? tr('ui.releaseCtrlToQueueInstead')
+                : tr('ui.sendEnterCtrlEnterToSteer')}
         >
-            {steering ? '⚡ Steer' : 'Send'}
+            {steering ? tr('ui.steer2') : tr('ui.send')}
         </button>
     );
 }

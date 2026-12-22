@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { notesApi, type NotesRootEntry } from '../notesApi';
+import { tr } from '../../../../i18n';
 
 const DEFAULT_ROOT_ID = 'default';
 
@@ -98,7 +99,7 @@ export function useNotesRoots(workspaceId: string): UseNotesRootsResult {
             persistSelectedRoot(workspaceId, DEFAULT_ROOT_ID);
             setState({
                 workspaceId,
-                roots: [{ rootId: DEFAULT_ROOT_ID, label: 'Notes', isDefault: true }],
+                roots: [{ rootId: DEFAULT_ROOT_ID, label: tr('notes.notes'), isDefault: true }],
                 selectedRootId: DEFAULT_ROOT_ID,
                 loading: false,
             });
