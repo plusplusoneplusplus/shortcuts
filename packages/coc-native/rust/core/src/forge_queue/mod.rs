@@ -1,7 +1,12 @@
 //! Pure rules from forge's `src/queue`: follow-prompt text, pause and delay
-//! limits, and queue process ids. The queue state itself lives in `queue_state`.
+//! limits, and queue process ids; the executor's concurrency slots, cancel
+//! marks and failure rules (`executor`); and the repository registry's keys
+//! (`registry`). The queue state itself lives in `queue_state`.
 
 use crate::forge_utils::js_trim;
+
+pub mod executor;
+pub mod registry;
 
 pub const MAX_PAUSE_DURATION_HOURS: f64 = 24.0;
 pub const MAX_TASK_DELAY_MINUTES: f64 = 1440.0;

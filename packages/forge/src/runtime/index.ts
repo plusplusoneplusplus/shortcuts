@@ -32,5 +32,5 @@ export {
     createPolicyRunner,
 } from './policy';
 
-// Concurrency limiter
-export { ConcurrencyLimiter, CancellationError } from './concurrency-limiter';
+// Cancellation
+export { CancellationError } from './cancellation-error';

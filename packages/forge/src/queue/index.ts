@@ -5,7 +5,7 @@
  *
  * Key Features:
  * - Priority-based task ordering (high > normal > low)
- * - Configurable concurrency control
+ * - Configurable concurrency control (slots and cancel marks in Rust)
  * - Pause/resume queue processing
  * - Task cancellation support
  * - Event-driven architecture (Node.js EventEmitter)
@@ -15,27 +15,13 @@
  *
  * @example
  * ```typescript
- * import {
- *     createTaskQueueManager,
- *     createQueueExecutor,
- *     createSimpleTaskExecutor
- * } from 'pipeline-core';
+ * import { createTaskQueueManager, createQueueExecutor } from '@plusplusoneplusplus/forge';
  *
- * // Create queue manager
  * const queueManager = createTaskQueueManager();
+ * const executor = createQueueExecutor(queueManager, {
+ *     execute: async (task) => ({ success: true, result: 'done', durationMs: 0 }),
+ * }, { maxConcurrency: 1 });
  *
- * // Create executor with simple task handler
- * const taskExecutor = createSimpleTaskExecutor(async (task) => {
- *     // Your task execution logic
- *     return { result: 'done' };
- * });
- *
- * // Create queue executor
- * const executor = createQueueExecutor(queueManager, taskExecutor, {
- *     maxConcurrency: 1
- * });
- *
- * // Enqueue a task
  * const taskId = queueManager.enqueue({
  *     type: 'follow-prompt',
  *     priority: 'normal',
@@ -43,7 +29,6 @@
  *     config: { timeoutMs: 60000 }
  * });
  *
- * // Listen for completion
  * executor.on('taskCompleted', (task, result) => {
  *     console.log(`Task ${task.id} completed:`, result);
  * });
@@ -89,24 +74,17 @@ export {
     TaskExecutionResult,
     TaskExecutor,
     QueueExecutorOptions,
-    DEFAULT_EXECUTOR_OPTIONS,
 
     // Queue manager types
     TaskQueueManagerOptions,
-    DEFAULT_QUEUE_MANAGER_OPTIONS,
     QueueStats,
     PauseReason,
 
     // Registry types
     RegistryStats,
 
-    // Priority helpers
-    PRIORITY_VALUES,
-    comparePriority,
-
     // Utilities
     generateTaskId,
-    MAX_TASK_DELAY_MINUTES,
     isValidTaskDelayMinutes,
 
     // Queue process ID helpers
@@ -123,7 +101,6 @@ export {
 
 export {
     FollowPromptPayload,
-    isFollowPromptPayload,
     buildFollowPromptText,
 } from './follow-prompt';
 
@@ -143,8 +120,6 @@ export {
 export {
     QueueExecutor,
     createQueueExecutor,
-    SimpleTaskExecutor,
-    createSimpleTaskExecutor,
 } from './queue-executor';
 
 // ============================================================================
