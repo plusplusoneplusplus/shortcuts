@@ -356,7 +356,7 @@ describe('browser tab engine-neutral controls', () => {
         open.mockResolvedValue({ ok: true, engine: 'webview2' });
         tab();
         await screen.findByText('Install the WebView2 Runtime, then retry.');
-        expect(screen.getByRole('link', { name: 'Desktop Preferences' }).getAttribute('href')).toBe('#admin/settings/appearance');
+        expect(screen.getByRole('link', { name: 'Desktop Preferences' }).getAttribute('href')).toBe('#admin/browser');
         expect(screen.getByRole('button', { name: 'Get WebView2 Runtime' })).toBeTruthy();
         expect(mocks.bridge?.setDefaultEngine).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
