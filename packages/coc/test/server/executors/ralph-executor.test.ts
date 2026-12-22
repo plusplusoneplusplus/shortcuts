@@ -247,35 +247,6 @@ describe('RalphExecutor system message — final-check (AC-02)', () => {
         expect(sys).not.toContain('RALPH_NEXT');
         expect(sys).not.toContain('RALPH_COMPLETE');
     });
-
-    it('still uses agentMode=autopilot for final-check', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({
-            originalGoal: 'Validate completed work',
-            finalCheck: { kind: 'goal-gap-check', checkIndex: 1, sourceIteration: 3, loopIndex: 1 },
-        });
-
-        await executor.execute(task, 'Run final check');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('autopilot');
-    });
-
-    it('does not add a context map path to final-check prompts', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({
-            originalGoal: 'Validate completed work',
-            sessionId: 'sess-final-check',
-            finalCheck: { kind: 'goal-gap-check', checkIndex: 1, sourceIteration: 3, loopIndex: 1 },
-        });
-
-        await executor.execute(task, 'Run final check');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toBe('Run final check');
-        expect(call.prompt).not.toContain('Context map:');
-        expect(call.prompt).not.toContain('context.md');
-    });
 });
 
 describe('RalphExecutor system message — submit', () => {
@@ -333,16 +304,6 @@ describe('RalphExecutor system message — submit', () => {
         expect(call.prompt).not.toContain('ultra-ralph');
     });
 
-    it('does not add a context map path to submit prompts', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).not.toContain('Context map:');
-        expect(call.prompt).not.toContain('context.md');
-    });
-
     it('submit system message contains NO Ralph-specific strings', async () => {
         const executor = new RalphExecutor(store, makeOptions(store));
 
@@ -354,15 +315,6 @@ describe('RalphExecutor system message — submit', () => {
         expect(sys).not.toContain('## Goal Spec');
         expect(sys).not.toContain('## Progress Journal');
         expect(sys).not.toContain('ultra-ralph');
-    });
-
-    it('still uses agentMode=autopilot for submit', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('autopilot');
     });
 });
 

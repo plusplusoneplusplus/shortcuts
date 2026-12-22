@@ -7,8 +7,7 @@
  * changes to the orchestration flow below.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import { listStoragePreservedFiles } from '@plusplusoneplusplus/coc-native';
 import type {
     CoCExportPayload,
     ExportMetadata,
@@ -122,7 +121,7 @@ export async function buildStorageWipePlan(
         deletedGitOps: 0,
         deletedRepoPreferences: 0,
         deletedPreferences: false,
-        preservedFiles: listPreservedFiles(ctx.dataDir),
+        preservedFiles: listStoragePreservedFiles(ctx.dataDir),
         errors: [],
     };
 
@@ -159,19 +158,6 @@ export async function executeStorageWipePlan(
     for (const domain of getSnapshotDomains()) {
         await domain.executeWipe(ctx, plan.domainPlans.get(domain.id), result);
     }
-}
-
-function listPreservedFiles(dataDir: string): string[] {
-    const preservedFiles: string[] = [];
-    const configYaml = path.join(dataDir, 'config.yaml');
-    if (fs.existsSync(configYaml)) {
-        preservedFiles.push(configYaml);
-    }
-    const skillsDir = path.join(dataDir, 'skills');
-    if (fs.existsSync(skillsDir)) {
-        preservedFiles.push(skillsDir);
-    }
-    return preservedFiles;
 }
 
 function applyWipeCounts(plan: StorageWipePlan, counts: Partial<WipeCounts>): void {

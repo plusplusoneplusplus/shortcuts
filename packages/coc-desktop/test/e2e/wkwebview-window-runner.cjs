@@ -6,7 +6,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const { app, BrowserWindow, Menu } = require('electron');
-const { WkWebViewBrowserHost } = require('../../dist/wkwebview-browser-host.js');
+const { NativeBrowserHost } = require('../../dist/native-browser-host.js');
 
 const userData = process.env.COC_BROWSER_E2E_USER_DATA;
 app.setPath('userData', userData);
@@ -42,7 +42,7 @@ function once(window, event, timeout = 5000) {
     const window = new BrowserWindow({ x: 120, y: 120, width: 800, height: 600, show: true });
     await window.loadURL('data:text/html,<body style="margin:0;background:%23888"><input id="chrome" autofocus>');
     window.focus();
-    const host = new WkWebViewBrowserHost(path.join(userData, 'coc', 'browser', 'wkwebview'));
+    const host = new NativeBrowserHost('wkwebview', path.join(userData, 'coc', 'browser', 'wkwebview'));
     const availability = await host.availability();
     if (!availability.available) throw new Error('WKWebView unavailable: ' + JSON.stringify(availability));
     const sink = { state() {}, newTab() {}, download() {}, closeRequested() {}, openMenuRequested() {} };
@@ -50,16 +50,22 @@ function once(window, event, timeout = 5000) {
     const view = await host.create({ ownerId: window.webContents.id, viewId: 'window', sessionKey: 'e2e', url }, sink);
     // The helper's id for this view; `process` is the host's helper connection.
     const viewState = () => host.process.request('view-state', { viewId: `${window.webContents.id}:window:1` });
-    const slot = { x: 10, y: 20, width: 400, height: 300 };
+    // Below CoC's own toolbars, as in the app: macOS keeps windows off the menu bar's strip in full screen.
+    const slot = { x: 10, y: 60, width: 400, height: 300 };
     const expected = () => {
         const content = window.getContentBounds();
-        return window.isFullScreen() ? content : { x: content.x + slot.x, y: content.y + slot.y, width: slot.width, height: slot.height };
+        return { x: content.x + slot.x, y: content.y + slot.y, width: slot.width, height: slot.height };
     };
     const near = (a, b) => ['x', 'y', 'width', 'height'].every(key => Math.abs(a[key] - b[key]) <= 1);
-    const placed = async label => until(async () => {
-        const state = await viewState();
-        return state.mode === 'shown' && state.visible && !state.transparent && near(state.frame, expected()) && state;
-    }, label);
+    const placed = async label => {
+        let state;
+        return until(async () => {
+            state = await viewState();
+            return state.mode === 'shown' && state.visible && !state.transparent && near(state.frame, expected()) && state;
+        }, label).catch(error => {
+            throw new Error(`${error.message}: expected ${JSON.stringify(expected())}, got ${JSON.stringify(state)}`);
+        });
+    };
     const hidden = async label => until(async () => {
         const state = await viewState();
         return state.mode === 'hidden' && !state.visible && state;
@@ -129,16 +135,16 @@ function once(window, event, timeout = 5000) {
     await notStolen();
     results.backgroundNoFocusSteal = true;
 
-    step('follows fullscreen');
+    step('keeps its slot in fullscreen');
     const entered = once(window, 'enter-full-screen', 10_000);
     window.setFullScreen(true);
     await entered;
-    await placed('panel fills the fullscreen content');
+    await placed('panel keeps its slot in the fullscreen content');
     const left = once(window, 'leave-full-screen', 10_000);
     window.setFullScreen(false);
     await left;
     await placed('panel returns to the slot after fullscreen');
-    results.followsFullscreen = true;
+    results.keepsSlotInFullscreen = true;
 
     step('explicit focus');
     await view.focus();

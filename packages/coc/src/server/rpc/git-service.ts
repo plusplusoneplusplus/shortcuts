@@ -18,7 +18,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
+import { GitOpsStore, NotesGitError } from '@plusplusoneplusplus/coc-native';
 import { execGitArgsAsync } from '../core/api-handler';
 import { APIError } from '../errors';
 import { gitCache } from '../git/git-cache';
@@ -34,7 +34,7 @@ import { createCommitChatOps, type CommitChatOps } from '../git/commit-chat-ops'
 import { resolveDefaultModel } from '../preferences-handler';
 import { createWorktreeOps } from '../worktree/worktree-ops';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
-import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
+import { notesGitOps } from '../notes/git/notes-git-ops';
 import { NotesMirrorError, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncStatus } from '../sync/sync-engine';
 import { ProjectNotFoundError, type ProjectActivityOps } from '../workspaces/project-activity-ops';

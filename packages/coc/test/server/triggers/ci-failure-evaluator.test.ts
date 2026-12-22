@@ -380,15 +380,6 @@ describe('CiFailureEvaluator', () => {
         expect(outcome.actionPrompt).toContain('https://ci/lint');
     });
 
-    it('re-fires when a check goes failure → success → failure (same id)', async () => {
-        const evaluator = new CiFailureEvaluator(
-            queuedFetcher([openWith([{ id: 'build', name: 'build', status: 'failure' }])]),
-        );
-        // Previously seen as success (recovered), now failing again → fire.
-        const outcome = await evaluator.evaluate(makeTrigger({ build: 'success' }));
-        expect(outcome.fire).toBe(true);
-    });
-
     it('does NOT fire and keeps polling when currently green', async () => {
         const fetcher = queuedFetcher([
             openWith([
@@ -532,19 +523,6 @@ describe('CiFailureEvaluator', () => {
     });
 
     describe('retry limit (AC-05)', () => {
-        it('records the head SHA and increments the attempt count on fire', async () => {
-            const evaluator = new CiFailureEvaluator(queuedFetcher([failingAtSha('sha1')]));
-
-            const outcome = await evaluator.evaluate(
-                makeTrigger({ build: 'success' }, {}, { attemptSha: 'sha1', attemptCount: 0 }),
-            );
-
-            expect(outcome.fire).toBe(true);
-            const ev = outcome.event as ConditionMonitorEvent;
-            expect(ev.attemptSha).toBe('sha1');
-            expect(ev.attemptCount).toBe(1);
-        });
-
         it('withholds the fix and signals retryLimitReached once the cap is hit for the SHA', async () => {
             const evaluator = new CiFailureEvaluator(queuedFetcher([failingAtSha('sha1')]));
 

@@ -79,6 +79,7 @@ const PENDING = Symbol('listing pending');
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 /** Why reporting stops once a thread is resolved; a follow-up from its parent chat starts it again. */
 const RESOLVED_REASON = 'The thread was resolved.';
+const REMOVED_REASON = 'The sandbox was removed.';
 /** Allow the sandbox's PR-state poll to catch up with the state that resolved a thread. */
 const RESOLVED_PR_GRACE_MS = 5 * 60_000;
 
@@ -115,6 +116,8 @@ interface StoredLink extends RemoteProjectChat {
     reportRetry?: { key: string; attempts: number };
     /** Runs accepted for held delivery, retained until the parent has them. */
     reportPendingRuns?: Array<{ report: ThreadRunReport; attempts: number }>;
+    /** Held runs delivered while recovering an incorrectly stopped link. */
+    reportRecoveredKeys?: string[];
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
     reportReadRetry?: { key: string; attempts: number };
     /** Pull requests (and their states) the parent chat was last told about, by a result or a PR event; used to identify a new PR delta. */
@@ -132,6 +135,8 @@ interface StoredLink extends RemoteProjectChat {
      * until the sandbox comes back (a new message revives it).
      */
     removedAt?: string;
+    /** A project-scoped listing has confirmed that a stopped sandbox is gone. */
+    removalVerified?: boolean;
     /**
      * When a follow-up from the parent chat reopened the thread after it was
      * resolved: a resolve mark on its chat from before then no longer stops reporting.
@@ -562,7 +567,13 @@ export class RemoteProjectChats {
         for (const { serverLinks, host, live, pending } of listed) {
             for (const stored of serverLinks) {
                 const sandbox = live?.get(stored.sandboxId);
-                const tracked = live ? this.trackRemoval(stored, sandbox) : stored;
+                let tracked = live ? this.trackRemoval(stored, sandbox) : stored;
+                if (sandbox && sandbox.status !== 'removed' && tracked.removalVerified
+                    && tracked.report?.state === 'stopped' && tracked.report.reason === REMOVED_REASON) {
+                    const { removalVerified: _verified, ...rest } = tracked;
+                    tracked = rest;
+                    this.putLink(projectId, tracked.id, tracked);
+                }
                 const chat = sandbox?.chats?.find(c => c.processId === tracked.processId);
                 const lost = !chat && sandbox && host ? await this.isChatLost(tracked, sandbox, host) : false;
                 // Offline, the row keeps the chat's last listed state instead of looking busy.
@@ -820,7 +831,8 @@ export class RemoteProjectChats {
         if (!pushes) return true;
         try {
             return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(link =>
-                (isWatched(link) || !!link.reportPendingRuns?.length) && (link.serverId === LOCAL_SANDBOX_SERVER_ID || !pushes(link.serverId))));
+                needsRemovalCheck(link) || ((isWatched(link) || !!link.reportPendingRuns?.length)
+                    && (link.serverId === LOCAL_SANDBOX_SERVER_ID || !pushes(link.serverId)))));
         } catch {
             return true;
         }
@@ -831,7 +843,7 @@ export class RemoteProjectChats {
         if (!this.options.reportRun) return false;
         try {
             return this.links.listWorkspaceIds().some(projectId =>
-                this.links.list(projectId).some(link => isWatched(link) || !!link.reportPendingRuns?.length));
+                this.links.list(projectId).some(link => isWatched(link) || needsRemovalCheck(link) || !!link.reportPendingRuns?.length));
         } catch {
             return false;
         }
@@ -840,17 +852,17 @@ export class RemoteProjectChats {
     private async reportOnce(): Promise<void> {
         if (!this.options.reportRun) return;
         this.lastReportAt = this.now().getTime();
-        // One listing per host and pass, shared by its threads.
+        // One listing per host and project per pass, shared by its threads.
         const listings = new Map<string, Promise<Map<string, SandboxInfo> | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
         const running = new Set<string>();
         for (const projectId of this.links.listWorkspaceIds()) {
-            for (const link of this.links.list(projectId)) {
+            for (let link of this.links.list(projectId)) {
                 if (!isWatched(link) && link.reportPendingRuns?.length) {
                     for (const pending of link.reportPendingRuns) await this.deliverStoppedRun(link, pending);
-                    continue;
+                    link = this.links.get(projectId, link.id) ?? link;
                 }
-                if (!isWatched(link)) continue;
+                if (!isWatched(link) && !needsRemovalCheck(link)) continue;
                 try {
                     if (await this.reportLink(link, listings) === 'running' && link.parentProcessId) {
                         running.add(threadParentKey(link.projectId, link.parentProcessId));
@@ -881,20 +893,41 @@ export class RemoteProjectChats {
         }
         if (!host) return this.stopWatching(link, 'The server this thread runs on is not registered any more.');
         if (!host.reachable || !link.processId) return 'running';
-        let listing = listings.get(link.serverId);
+        const listingKey = `${link.serverId}\u0000${link.projectId}`;
+        let listing = listings.get(listingKey);
         if (!listing) {
             listing = host.list(`${this.options.serverIdentity}:${link.projectId}`)
                 .then(sandboxes => new Map(sandboxes.map(sb => [sb.id, sb])), () => undefined);
-            listings.set(link.serverId, listing);
+            listings.set(listingKey, listing);
         }
         const live = await listing;
         if (!live) return 'running'; // Offline or failing: try again next pass.
         const sandbox = live.get(link.sandboxId);
+        const recovering = needsRemovalCheck(link);
         if (!sandbox || sandbox.status === 'removed') {
+            if (recovering) {
+                const current = this.links.get(link.projectId, link.id);
+                if (current && needsRemovalCheck(current)) this.links.put(link.projectId, link.id, { ...current, removalVerified: true });
+                return;
+            }
             this.trackRemoval(link, sandbox);
-            return this.stopWatching(link, 'The sandbox was removed.');
+            return this.stopWatching(link, REMOVED_REASON);
         }
         const chat = sandbox.chats?.find(c => c.processId === link.processId);
+        if (recovering) {
+            const current = this.links.get(link.projectId, link.id);
+            if (!current || !needsRemovalCheck(current)) return;
+            const tracked = this.trackRemoval(current, sandbox);
+            const { removalVerified: _verified, ...rest } = tracked;
+            if (chat?.resolvedAt && !(tracked.reopenedAt && Date.parse(chat.resolvedAt) <= Date.parse(tracked.reopenedAt))) {
+                this.putLink(link.projectId, link.id, { ...rest, report: { ...tracked.report!, state: 'stopped', reason: RESOLVED_REASON } });
+                return;
+            }
+            link = { ...rest, report: tracked.report?.reportedAt && tracked.reportKey
+                ? { state: 'reported', reportedAt: tracked.report.reportedAt }
+                : { state: 'watching' } };
+            this.putLink(link.projectId, link.id, link);
+        }
         if (!chat) {
             if (!await this.isChatLost(link, sandbox, host)) return 'running';
             return this.deliverRun(link, {
@@ -964,7 +997,7 @@ export class RemoteProjectChats {
         if (chat.status === 'failed' && chat.restartResumeAt) return 'running';
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
-        if (key === link.reportKey) {
+        if (key === link.reportKey || link.reportRecoveredKeys?.includes(key)) {
             // The run was reported: a PR that merges or closes later is news of its own.
             await this.reportPullRequestEvent(link, sandbox, host.serverIdentity);
             return;
@@ -1005,7 +1038,7 @@ export class RemoteProjectChats {
         run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry' | 'initial' | 'askBatchId'>,
         sandbox?: SandboxInfo,
     ): Promise<void> {
-        if (run.key === link.reportKey) return;
+        if (run.key === link.reportKey || link.reportRecoveredKeys?.includes(run.key)) return;
         const hostLabel = this.host(link.serverId)?.label;
         const report: ThreadRunReport = {
             projectId: link.projectId,
@@ -1073,7 +1106,13 @@ export class RemoteProjectChats {
         }
         const { reportPendingRuns, ...rest } = current;
         const remaining = reportPendingRuns.filter(item => item.report.key !== report.key);
-        this.links.put(link.projectId, link.id, { ...rest, ...(remaining.length ? { reportPendingRuns: remaining } : {}) });
+        this.links.put(link.projectId, link.id, {
+            ...rest,
+            ...(remaining.length ? { reportPendingRuns: remaining } : {}),
+            ...(outcome.state === 'reported' && needsRemovalCheck(current)
+                ? { reportRecoveredKeys: [...new Set([...(current.reportRecoveredKeys ?? []), report.key])] }
+                : {}),
+        });
         if (outcome.state !== 'reported') {
             console.error(`[remote-project-chats] Could not report a held run of thread ${link.id}: ${outcome.reason}`);
         }
@@ -1166,7 +1205,11 @@ export class RemoteProjectChats {
     private async stopWatching(link: StoredLink, reason: string): Promise<void> {
         const current = this.links.get(link.projectId, link.id);
         if (!current || !isWatched(current)) return;
-        this.links.put(link.projectId, link.id, { ...current, report: { ...current.report!, state: 'stopped', reason } });
+        this.links.put(link.projectId, link.id, {
+            ...current,
+            ...(reason === REMOVED_REASON ? { removalVerified: true } : {}),
+            report: { ...current.report!, state: 'stopped', reason },
+        });
     }
 
     private async advanceOnce(): Promise<void> {
@@ -1544,7 +1587,7 @@ function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime' | 'lastEv
 }
 
 function hasHandledThreadResult(link: StoredLink): boolean {
-    return link.report?.state === 'reported' || link.report?.state === 'suppressed';
+    return link.report?.state === 'reported' || link.report?.state === 'suppressed' || !!link.reportRecoveredKeys?.length;
 }
 
 function pullRequestsChanged(
@@ -1604,8 +1647,8 @@ function chatLostReason(link: StoredLink, serverLabel?: string): string {
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry, reportPendingRuns: _pendingRuns,
-        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, seenPullRequests: _seenPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removedAt, ...rest } = link;
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry, reportPendingRuns: _pendingRuns, reportRecoveredKeys: _recoveredKeys,
+        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, seenPullRequests: _seenPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removalVerified: _removalVerified, removedAt, ...rest } = link;
     // A deleted sandbox's thread is resolved from its removal (its chat's own mark is gone with the sandbox).
     return { ...rest, ...(removedAt ? { sandboxStatus: 'removed' as const, resolvedAt: removedAt } : {}), ...(serverLabel ? { serverLabel } : {}) };
 }
@@ -1615,6 +1658,11 @@ function isWatched(link: StoredLink): boolean {
     if (!link.parentProcessId || !link.report || link.report.state === 'stopped' || link.state === 'preparing') return false;
     // A failed start is reported once.
     return link.state === 'started' || !link.reportKey;
+}
+
+function needsRemovalCheck(link: StoredLink): boolean {
+    return !!link.parentProcessId && !!link.processId && link.state === 'started'
+        && link.report?.state === 'stopped' && link.report.reason === REMOVED_REASON && !link.removalVerified;
 }
 
 function setupFailuresOf(sandbox: SandboxInfo): { setupFailures?: Array<{ name: string; output?: string }> } {

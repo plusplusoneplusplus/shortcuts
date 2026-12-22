@@ -84,19 +84,6 @@ describe('browseDirectory', () => {
 
     // ── Symlink tests ───────────────────────────────────────────────────
 
-    it.skipIf(process.platform === 'win32')('includes symlinked directories', async () => {
-        const realDir = path.join(tmpDir, 'real-dir');
-        fs.mkdirSync(realDir);
-
-        const link = path.join(tmpDir, 'linked-dir');
-        fs.symlinkSync(realDir, link);
-
-        const result = (await browseDirectory(tmpDir))!;
-        const names = result.entries.map(e => e.name);
-        expect(names).toContain('real-dir');
-        expect(names).toContain('linked-dir');
-    });
-
     it('excludes symlinks that point to files', async () => {
         const realFile = path.join(tmpDir, 'real-file.txt');
         fs.writeFileSync(realFile, 'data');

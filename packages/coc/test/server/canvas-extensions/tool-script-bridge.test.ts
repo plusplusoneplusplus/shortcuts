@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, copyFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, copyFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -132,10 +132,14 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
 
     it('isolates two workspaces and cancels only the requesting owner', async () => {
         await hosts.open(sibling, extension, instance);
-        const pending = run('return await tools.execute_kusto_query({ wait: true });', owner, { cancelAfterMs: 150 });
+        // Cancel only once both tool calls are in flight: a timer started with the run
+        // could fire before a slow runner reached the tool call, leaving 0 calls.
+        const cancelFile = join(root, 'cancel-owner');
+        const pending = run('return await tools.execute_kusto_query({ wait: true });', owner, { cancelWhenFileExists: cancelFile });
         await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
         const siblingRun = run('return await tools.execute_kusto_query({ wait: "manual" });', sibling);
         await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+        await writeFile(cancelFile, '');
         expect(await pending).toMatchObject({ ok: false, code: 'aborted' });
         expect(calls.mock.calls[0][2].aborted).toBe(true);
         expect(calls.mock.calls[1][2].aborted).toBe(false);

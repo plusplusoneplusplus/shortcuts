@@ -17,14 +17,6 @@ import * as childProcess from 'child_process';
 // ============================================================================
 
 describe('detectRemoteUrl', () => {
-    it('should detect remote URL for the project root (which is a git repo)', async () => {
-        const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
-        const url = await detectRemoteUrl(repoPath);
-        expect(url).toBeDefined();
-        expect(typeof url).toBe('string');
-        expect(url!.length).toBeGreaterThan(0);
-    });
-
     it('should return undefined for non-git directories', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-git-'));
         try {

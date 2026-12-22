@@ -31,12 +31,12 @@ export async function cdpSiteCookies(cdp: (method: string) => Promise<unknown>, 
         }));
 }
 
-/** The reply of the WKWebView helper's `site-cookies`. */
-export interface WkSiteCookies {
+/** The reply of the native helper's `site-cookies`. */
+export interface NativeSiteCookies {
     cookies: (Omit<BrowserStreamCookie, 'sameSite' | 'expires'> & { sameSite: 'lax' | 'strict' | null; expirationDate: number | null })[];
 }
 
-export function wkSiteCookies({ cookies }: WkSiteCookies): BrowserStreamCookie[] {
+export function nativeSiteCookies({ cookies }: NativeSiteCookies): BrowserStreamCookie[] {
     return cookies.map(({ name, value, domain, path, secure, httpOnly, sameSite, expirationDate }) => ({
         name, value, domain, path, secure, httpOnly,
         ...(sameSite ? { sameSite: sameSite === 'lax' ? 'Lax' as const : 'Strict' as const } : {}),

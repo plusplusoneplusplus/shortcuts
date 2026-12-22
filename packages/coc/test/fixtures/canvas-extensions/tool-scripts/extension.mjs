@@ -1,5 +1,6 @@
 import { joinSession, createCanvas } from '@github/copilot-sdk/extension';
 import { createToolScriptBridge } from '@coc/canvas-extension-tools';
+import { existsSync } from 'node:fs';
 
 let session;
 let bridge;
@@ -10,10 +11,12 @@ session = await joinSession({ canvases: [createCanvas({
         { name: 'run', async handler(ctx) {
             const api = await (bridge ??= createToolScriptBridge(session, { tools: ['execute_kusto_query'] }));
             const controller = new AbortController();
-            const timer = ctx.input.cancelAfterMs === undefined ? undefined
-                : setTimeout(() => controller.abort(), ctx.input.cancelAfterMs);
+            // Actions on one instance run one at a time, so the test cannot send a
+            // cancel action while this runs; it creates this file instead.
+            const timer = ctx.input.cancelWhenFileExists === undefined ? undefined
+                : setInterval(() => { if (existsSync(ctx.input.cancelWhenFileExists)) controller.abort(); }, 10);
             try { return await api.runScript(ctx.input.code, { state: ctx.input.state, signal: controller.signal }); }
-            finally { clearTimeout(timer); }
+            finally { clearInterval(timer); }
         } },
         { name: 'raw', async handler(ctx) {
             try { return await session.connection.sendRequest(ctx.input.method, ctx.input.params); }

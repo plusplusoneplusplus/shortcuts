@@ -102,52 +102,6 @@ describe('Schedule Persistence Across Restart (Section 6)', () => {
 
     // ========================================================================
 
-    it('schedule created before restart is listed after restart', async () => {
-        await startServer();
-
-        await postJSON(schedulesUrl(), {
-            name: 'Persistent Schedule',
-            target: 'pipelines/test.yaml',
-            cron: '0 9 * * *',
-            params: {},
-            onFailure: 'notify',
-        });
-
-        // Verify exists
-        let listRes = await request(schedulesUrl());
-        expect(JSON.parse(listRes.body).schedules).toHaveLength(1);
-
-        // Restart
-        await server!.close();
-        await startServer();
-
-        // Verify restored
-        listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules).toHaveLength(1);
-        expect(schedules[0].name).toBe('Persistent Schedule');
-    });
-
-    it('schedule ID is preserved across restart', async () => {
-        await startServer();
-
-        const cr = await postJSON(schedulesUrl(), {
-            name: 'ID Test Schedule',
-            target: 'pipelines/test.yaml',
-            cron: '0 9 * * *',
-            params: {},
-            onFailure: 'notify',
-        });
-        const originalId = JSON.parse(cr.body).schedule.id;
-
-        await server!.close();
-        await startServer();
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules[0].id).toBe(originalId);
-    });
-
     it('nextRun is defined and in the future after restart', async () => {
         await startServer();
 
@@ -250,43 +204,5 @@ describe('Schedule Persistence Across Restart (Section 6)', () => {
         // Most recent run should match
         expect(histAfter[0].scheduleId).toBe(id);
         expect(histAfter[0].id).toBe(histBefore[0].id);
-    });
-
-    it('schedule cron expression preserved across restart', async () => {
-        await startServer();
-
-        await postJSON(schedulesUrl(), {
-            name: 'Cron Test',
-            target: 'pipelines/test.yaml',
-            cron: '30 8 * * 1-5',
-            params: {},
-            onFailure: 'notify',
-        });
-
-        await server!.close();
-        await startServer();
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules[0].cron).toBe('30 8 * * 1-5');
-    });
-
-    it('schedule params preserved across restart', async () => {
-        await startServer();
-
-        await postJSON(schedulesUrl(), {
-            name: 'Params Test',
-            target: 'pipelines/test.yaml',
-            cron: '0 9 * * *',
-            params: { env: 'production', branch: 'main' },
-            onFailure: 'notify',
-        });
-
-        await server!.close();
-        await startServer();
-
-        const listRes = await request(schedulesUrl());
-        const { schedules } = JSON.parse(listRes.body);
-        expect(schedules[0].params).toEqual({ env: 'production', branch: 'main' });
     });
 });

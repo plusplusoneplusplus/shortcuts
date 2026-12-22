@@ -16,7 +16,7 @@ const helper = process.env.COC_WKWEBVIEW_PATH || [
 ].find(file => existsSync(file)) || '';
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || process.platform !== 'darwin' || Number(release().split('.')[0]) < 23
-    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/wkwebview-browser-host.js'));
+    || !existsSync(helper) || !existsSync(path.join(here, '../../dist/native-browser-host.js'));
 
 describe.skipIf(skip)('a real WKWebView overlay over a real Electron window', () => {
     it('tracks move/resize/fullscreen, hides with the window and on tab switch, and never steals focus in the background', async () => {
@@ -42,7 +42,7 @@ describe.skipIf(skip)('a real WKWebView overlay over a real Electron window', ()
             });
             expect(JSON.parse(output)).toEqual({
                 placed: true, tracksMoveResize: true, hidesOnTabSwitch: true, hidesWithParent: true,
-                backgroundNoFocusSteal: true, followsFullscreen: true, explicitFocus: true,
+                backgroundNoFocusSteal: true, keepsSlotInFullscreen: true, explicitFocus: true,
             });
         } finally {
             await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

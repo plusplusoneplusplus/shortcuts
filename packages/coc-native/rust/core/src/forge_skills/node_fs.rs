@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 
 /// libuv's code and description for an OS error.
-fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
+pub fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
     #[cfg(unix)]
     if let Some(raw) = error.raw_os_error() {
         let found = match raw {

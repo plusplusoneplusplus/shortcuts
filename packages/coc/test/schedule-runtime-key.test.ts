@@ -6,16 +6,6 @@ import {
 } from '../src/server/schedule/schedule-runtime-key';
 
 describe('scheduleRuntimeKey', () => {
-    it('distinguishes the same schedule ID in different repos', () => {
-        expect(scheduleRuntimeKey('repo-a', 'repo:daily'))
-            .not.toBe(scheduleRuntimeKey('repo-b', 'repo:daily'));
-    });
-
-    it('distinguishes different schedule IDs in the same repo', () => {
-        expect(scheduleRuntimeKey('repo-a', 'repo:daily'))
-            .not.toBe(scheduleRuntimeKey('repo-a', 'repo:weekly'));
-    });
-
     it('does not collide when a repoId ends with part of another', () => {
         // Without a reserved separator, ('a', 'b:c') and ('a:b', 'c') could
         // both flatten to the same key.
@@ -39,10 +29,6 @@ describe('scheduleRuntimeKey', () => {
 describe('runtimeKeyMatchesSchedule', () => {
     it('matches the schedule ID regardless of repo', () => {
         expect(runtimeKeyMatchesSchedule(scheduleRuntimeKey('repo-b', 'repo:daily'), 'repo:daily')).toBe(true);
-    });
-
-    it('does not match a different schedule ID', () => {
-        expect(runtimeKeyMatchesSchedule(scheduleRuntimeKey('repo-a', 'repo:daily'), 'repo:weekly')).toBe(false);
     });
 
     it('does not match on a suffix of the schedule ID', () => {

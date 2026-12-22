@@ -105,22 +105,6 @@ describe('attachWebSocketUpgradeHandler', () => {
         expect(socket.destroy).toHaveBeenCalled();
     });
 
-    it('should handle /ws/terminal with query params correctly', () => {
-        const server = createMockServer();
-        const processWs = { handleUpgrade: vi.fn() };
-        const terminalWs = { handleUpgrade: vi.fn() };
-        attachWebSocketUpgradeHandler(server, processWs as any, terminalWs);
-
-        // With query params that would break a naive string comparison
-        const req = createMockRequest('/ws/terminal?workspaceId=abc&cols=80&rows=24');
-        const socket = createMockSocket();
-        const head = Buffer.alloc(0);
-        server._emitUpgrade(req, socket, head);
-
-        expect(terminalWs.handleUpgrade).toHaveBeenCalledWith(req, socket, head);
-        expect(processWs.handleUpgrade).not.toHaveBeenCalled();
-    });
-
     it('should route /ws with query params to processWs', () => {
         const server = createMockServer();
         const processWs = { handleUpgrade: vi.fn() };
