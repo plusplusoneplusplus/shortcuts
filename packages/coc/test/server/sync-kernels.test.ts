@@ -13,10 +13,10 @@ import * as os from 'os';
 import {
     SyncMirrorCopier,
     SyncConflictResolver,
-    resolveConflictSimple,
     SYNC_IGNORE_NAMES,
 } from '../../src/server/sync/sync-engine';
 import { acquireLock, releaseLock } from '../../src/server/sync/sync-lock';
+import { resolveSyncConflictSimple as resolveConflictSimple } from '@plusplusoneplusplus/coc-native';
 import type { SyncGitRepository } from '../../src/server/sync/sync-git';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 

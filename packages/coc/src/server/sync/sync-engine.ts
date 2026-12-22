@@ -17,7 +17,7 @@
 
 import * as path from 'path';
 import { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES } from './sync-constants';
-import { readReconcileMarker, readResolutionMarker, reconcileReport } from './sync-reconcile';
+import { readSyncReconcileMarker, readSyncResolutionMarker, syncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_LOGGER } from './sync-types';
 import type { SyncStatus, SyncEngineOptions, SyncLogger } from './sync-types';
 import { SyncGitRepository } from './sync-git';
@@ -33,7 +33,6 @@ import { acquireLock, releaseLock } from './sync-lock';
 
 export { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES };
 export { SYNC_IGNORE_NAMES, copyDirContents } from './sync-mirror';
-export { resolveConflictSimple, resolveConflictWithAI } from './sync-conflict';
 export { nextSyncDelayMs, SyncScheduler } from './sync-scheduler';
 export { backupTagStamp } from './sync-transaction';
 export { SyncGitRepository } from './sync-git';
@@ -131,11 +130,11 @@ export class SyncEngine {
         // The merge that made this mirror's baseline may have happened on a
         // previous run of the server. Its summary is the user's one account of
         // which notes got combined, so read it back rather than showing nothing.
-        this.status.reconcileReport = reconcileReport(await readReconcileMarker(this.syncRepoDir));
+        this.status.reconcileReport = syncReconcileReport(await readSyncReconcileMarker(this.syncRepoDir));
         // The last steady-state auto-merge may likewise predate this run; its
         // summary is the only record of which notes were combined for the user
         // (and whether any edit was dropped), so hydrate it the same way.
-        this.status.lastResolution = await readResolutionMarker(this.syncRepoDir);
+        this.status.lastResolution = await readSyncResolutionMarker(this.syncRepoDir);
 
         // Fire-and-forget initial sync — don't block server startup
         this.performSync(gitRemote).catch(() => {});
