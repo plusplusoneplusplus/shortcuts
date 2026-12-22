@@ -4,14 +4,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from '../canvas/canvas-atomic-write';
 import type { CanvasRecord } from '../canvas/canvas-store';
-import { listCanvasExtensionInstances, readCanvasExtensionInstance } from './instance-records';
-import { persistCanvasExtensionInstance, runCanvasExtensionOperation, type CanvasExtensionInstanceDeps } from './instance-service';
 import {
-    assertManagedPath, checkGeneratedSyntax, generatedExtensionKey, generatedOwnerRoot, generatedPackageRoot, generatedSourceContext, listGeneratedPackages,
-    readGeneratedPackage, removeManagedPath, stageGeneratedPackage, writeGeneratedPublication,
-    type GeneratedAsset, type GeneratedPublication,
-} from './generated-packages';
-import { sessionWorkspacePath } from './session-workspace';
+    assertManagedPath, generatedExtensionKey, generatedOwnerRoot, generatedPackageRoot, listCanvasExtensionInstances,
+    listGeneratedPackages, readCanvasExtensionInstance, readGeneratedPackage, removeManagedPath, sessionWorkspacePath,
+    stageGeneratedPackage, writeGeneratedPublication, type GeneratedAsset, type GeneratedPublication,
+} from '@plusplusoneplusplus/coc-native';
+import { persistCanvasExtensionInstance, runCanvasExtensionOperation, type CanvasExtensionInstanceDeps } from './instance-service';
+import { checkGeneratedSyntax, generatedSourceContext } from './generated-packages';
 
 export interface PublishGeneratedCanvasArgs {
     sourcePath: string;

@@ -2,7 +2,6 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
-import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -10,7 +9,6 @@ import { reconcileGeneratedPublications } from './canvas-extensions/generated-pu
 
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
-import { deleteGeneratedCanvasRecords, loadCanvasExtensionInstances } from './canvas-extensions/instance-records';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
 import { resolveOwnerCanvasExtensions } from './canvas-extensions/generated-packages';
 import * as http from 'http';
@@ -44,6 +42,7 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';

@@ -1,18 +1,17 @@
 import { promises as fs } from 'fs';
-import { generatedOwnerRoot, removeManagedPath, assertManagedPath } from './generated-packages';
+import {
+    assertManagedPath, generatedOwnerRoot, listSessionWorkspaceOwners, removeManagedPath, sessionWorkspacePath,
+    type CanvasMcpServerList, type CanvasToolMetadataResult, type DiscoveredCanvasExtension,
+} from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import type { DiscoveredCanvasExtension } from './discovery';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
 import {
     CanvasExtensionHost, type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasExtensionHostOptions,
 } from './extension-host';
 import type { RpcCanvas, RpcOpenCanvas } from './session-rpc';
-import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
-import type { CanvasMcpServerList } from './mcp-server-list';
-import type { CanvasToolMetadataResult } from './tool-metadata';
 import { getCanvasTools, executeCanvasTool } from './tools';
 
 export interface CanvasExtensionOwner {
