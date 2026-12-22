@@ -23,6 +23,8 @@
  * there is a single source of truth for the Submit/Cancel behaviour.
  */
 
+import { tr, desktopLanguage } from './i18n';
+
 /** IPC channel: modal renderer → main, "open GitHub with this report prefilled". */
 export const REPORT_ISSUE_SUBMIT_CHANNEL = 'coc-desktop:report-issue-submit';
 /** IPC channel: modal renderer → main, "cancel — do nothing". */
@@ -54,11 +56,6 @@ export const REPORT_ISSUE_URL_MAX = 8000;
 /** Placeholder inviting the user to paste a screenshot into GitHub's own editor. */
 export const REPORT_ISSUE_SCREENSHOT_PLACEHOLDER =
     '<!-- Paste your screenshot here (Ctrl+V / Cmd+V) -->';
-
-/** Visible copy warning that the report becomes a public GitHub issue. */
-export const REPORT_ISSUE_PUBLIC_NOTICE =
-    'This report is posted as a public issue on github.com/plusplusoneplusplus/shortcuts. ' +
-    'Do not include passwords, tokens, or anything private.';
 
 /** The environment facts appended to every report. Injected, never read here. */
 export interface ReportIssueEnvironment {
@@ -282,7 +279,7 @@ export interface ReportIssueModalOptions {
  */
 export function renderReportIssueHtml(options: ReportIssueModalOptions): string {
     const environment = escapeHtml(buildEnvironmentBlock(options.environment));
-    const notice = escapeHtml(REPORT_ISSUE_PUBLIC_NOTICE);
+    const notice = escapeHtml(tr('report.publicNotice'));
     const script = `(function () {
   var wireReportIssueModal = ${wireReportIssueModal.toString()};
   var bridge = (window.cocDesktop && window.cocDesktop.reportIssue) || null;
@@ -290,11 +287,11 @@ export function renderReportIssueHtml(options: ReportIssueModalOptions): string 
 })();`;
 
     return `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage()}">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
-<title>Report an Issue</title>
+<title>${tr('report.title')}</title>
 <style>
   :root { color-scheme: dark; }
   html, body { height: 100%; margin: 0; }
@@ -362,24 +359,24 @@ export function renderReportIssueHtml(options: ReportIssueModalOptions): string 
 </style>
 </head>
 <body>
-  <h1>Report an Issue</h1>
+  <h1>${tr('report.title')}</h1>
   <div>
-    <label for="coc-report-title">Title</label>
+    <label for="coc-report-title">${tr('report.titleField')}</label>
     <input id="coc-report-title" type="text" spellcheck="false" autocomplete="off" maxlength="${REPORT_ISSUE_TITLE_MAX}" />
   </div>
   <div>
-    <label for="coc-report-description">Description</label>
+    <label for="coc-report-description">${tr('report.description')}</label>
     <textarea id="coc-report-description" spellcheck="true"></textarea>
     <div class="counter" id="coc-report-counter">0 / ${REPORT_ISSUE_DESCRIPTION_MAX}</div>
   </div>
   <div>
-    <label for="coc-report-environment">Environment (included in the report)</label>
+    <label for="coc-report-environment">${tr('report.environment')}</label>
     <pre id="coc-report-environment">${environment}</pre>
   </div>
   <div class="notice">${notice}</div>
   <div class="actions">
-    <button id="coc-report-cancel" type="button">Cancel</button>
-    <button id="coc-report-submit" type="button">Submit</button>
+    <button id="coc-report-cancel" type="button">${tr('app.cancel')}</button>
+    <button id="coc-report-submit" type="button">${tr('report.submit')}</button>
   </div>
   <script>${script}</script>
 </body>

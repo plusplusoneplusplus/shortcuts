@@ -7,6 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { isInAppUpdateSupported } from './update-install';
+import { tr } from './i18n';
 
 /** GitHub "latest published release" endpoint (stable only — ignores prereleases). */
 export const LATEST_RELEASE_API =
@@ -241,6 +242,8 @@ export function pickDownloadUrl(
     return release.htmlUrl;
 }
 
+export type UpdateAction = 'update' | 'downloadInstaller' | 'skip' | 'later';
+
 /** A renderable, electron-agnostic description of the update dialog. */
 export interface UpdatePrompt {
     /** The available version (normalized, no leading "v") — used for "Skip". */
@@ -250,13 +253,14 @@ export interface UpdatePrompt {
     message: string;
     /** Multi-line body suitable for a dialog `detail`. */
     detail: string;
-    /** Button labels in order; `main.ts` maps the chosen index to an action. */
+    /** Button labels in order. */
     buttons: string[];
+    /** What each button does, in the same order. */
+    actions: UpdateAction[];
     /** Resolved best-effort download URL for this platform. */
     downloadUrl: string;
 }
 
-export const DOWNLOAD_INSTALLER_LABEL = 'Download installer in browser';
 
 /** Build the initial opt-in dialog; checking a release never downloads it. */
 export function formatUpdatePrompt(
@@ -266,15 +270,14 @@ export function formatUpdatePrompt(
     arch: string = process.arch,
 ): UpdatePrompt {
     const supported = isInAppUpdateSupported(platform, arch);
+    const actions: UpdateAction[] = [...(supported ? ['update'] as const : []), 'downloadInstaller', 'skip', 'later'];
     return {
         version: release.version,
-        title: 'Update Available',
-        message: `CoC ${release.version} is available — you have ${normalizeVersion(currentVersion)}.`,
-        detail: supported
-            ? 'Click Update to download and verify the new version. You can choose when to restart and install it.\n\n'
-                + 'Or download the installer in your system browser and install it yourself. This does not start an in-app update.'
-            : 'Download the release in your system browser and install it yourself.',
-        buttons: [...(supported ? ['Update'] : []), DOWNLOAD_INSTALLER_LABEL, 'Skip This Version', 'Later'],
+        title: tr('update.available'),
+        message: tr('update.availableMessage', { version: release.version, current: normalizeVersion(currentVersion) }),
+        detail: tr(supported ? 'update.availableDetail' : 'update.manualDetail'),
+        buttons: actions.map(action => tr(`update.${action}`)),
+        actions,
         downloadUrl: pickDownloadUrl(release, platform, arch),
     };
 }

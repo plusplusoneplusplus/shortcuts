@@ -19,6 +19,8 @@ import type {
 } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocClient } from './coc-client';
 import { createRpcClient, rpcTargetOf } from './rpc';
+import { describeCron } from '../utils/cron';
+import { language } from '../../i18n';
 
 export interface SchedulesApi {
     list(workspaceId: string): Promise<Schedule[]>;
@@ -79,7 +81,7 @@ export function scheduleOf(a: Automation): Schedule {
         target: action?.prompt ?? '',
         targetType: action?.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
         cron: cron?.kind.case === 'cron' ? cron.kind.value.expression : null,
-        cronDescription: cron?.kind.case === 'cron' ? cron.kind.value.text || null : null,
+        cronDescription: cron?.kind.case === 'cron' ? (language !== 'en' && describeCron(cron.kind.value.expression)) || cron.kind.value.text || null : null,
         ...(cron?.kind.case === 'cron' && cron.kind.value.timeZone ? { cronTimeZone: cron.kind.value.timeZone } : {}),
         api: api?.kind.case === 'api' ? { createdAt: iso(api.kind.value.createdAt) ?? '' } : null,
         events: a.triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{

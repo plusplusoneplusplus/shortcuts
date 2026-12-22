@@ -200,5 +200,9 @@
     "triageNewIssues": "Triage new issues",
     "explainFailedCiRuns": "Explain failed CI runs",
     "weeklySummary": "Weekly summary",
-    "repoLower": "repo"
+    "repoLower": "repo",
+    "runningLower": "running",
+    "pausedLower": "paused",
+    "failedLower": "failed",
+    "anyChange": "any change"
 }

@@ -10,6 +10,7 @@ import type { RepoData } from '../../repos/repoGrouping';
 import { useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from '../file-path/browser-bridge';
 import { PrAutoFixRow, prAutoFixLine, prAutoFixState, usePrAutoFix, type PrAutoFixOwner } from './PrAutoFix';
+import { tr } from '../../../i18n';
 
 const AUTO_FIX_ICON_TONE = {
     on: 'text-[#1a7f37] dark:text-[#3fb950]',
@@ -50,7 +51,7 @@ export function PrLinkChip({ url, name, testId, autoFix }: {
     };
     const ariaLabel = entry.status === 'ready'
         ? `${entry.value.pr.title} · ${PR_CHIP_STATE_LABELS[entry.value.state]}`
-        : `Open ${label}`;
+        : tr('shared.openLabel', { label });
     const link = (
         <a href={url} target="_blank" rel="noreferrer" onClick={openInPanel} aria-label={ariaLabel} data-testid={testId} data-state={state ?? ''}
             data-hover-card={ref ? '' : undefined}

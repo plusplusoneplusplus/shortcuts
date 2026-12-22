@@ -668,5 +668,12 @@
     "countCommits": "{{count}} 个提交",
     "taskProcessId": "任务 {{processId}}",
     "itsStagedVersion": "其暂存版本",
-    "itsLastCommittedVersion": "其上次提交的版本"
+    "itsLastCommittedVersion": "其上次提交的版本",
+    "viewedLower": "已查看",
+    "countCommitsLower_other": "{{count}} 个提交",
+    "unknownLower": "未知",
+    "bannerModified": "已修改",
+    "bannerNew": "新文件",
+    "bannerDeleted": "已删除",
+    "bannerRenamed": "已重命名"
 }

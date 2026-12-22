@@ -52,7 +52,7 @@ function sameList(a: string[], b: string[]): boolean {
 }
 
 export function DesktopExecutablePaths({ bridge = desktopExecutablePathsBridge() }: { bridge?: DesktopExecutablePathsBridge }) {
-    const badge = useAdminLocalBadge('Desktop');
+    const badge = useAdminLocalBadge(tr('admin.badgeDesktop'));
     const [state, setState] = useState<ExecutablePathsState | null>(null);
     const [draft, setDraft] = useState<string[]>([]);
     const [rowErrors, setRowErrors] = useState<Record<number, string>>({});

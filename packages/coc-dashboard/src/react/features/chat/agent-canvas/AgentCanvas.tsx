@@ -36,19 +36,19 @@ function anyRunning(node: AgentRunNode): boolean {
 function nodeTimeText(node: AgentRunNode, now: number): string {
     if (node.isRoot) {
         if (node.status === 'running') {
-            return 'live';
+            return tr('chat.agentLive');
         }
-        return node.status === 'failed' ? 'failed' : 'done';
+        return node.status === 'failed' ? tr('chat.agentFailed') : tr('chat.agentDone');
     }
     switch (node.status) {
         case 'running':
-            return node.startedAt !== undefined ? formatRunDuration((now || node.startedAt) - node.startedAt) : 'running';
+            return node.startedAt !== undefined ? formatRunDuration((now || node.startedAt) - node.startedAt) : tr('chat.agentRunning');
         case 'done':
-            return node.startedAt !== undefined && node.completedAt !== undefined ? formatRunDuration(node.completedAt - node.startedAt) : 'done';
+            return node.startedAt !== undefined && node.completedAt !== undefined ? formatRunDuration(node.completedAt - node.startedAt) : tr('chat.agentDone');
         case 'failed':
-            return 'failed';
+            return tr('chat.agentFailed');
         case 'queued':
-            return 'queued';
+            return tr('chat.agentQueued');
         default:
             return '';
     }

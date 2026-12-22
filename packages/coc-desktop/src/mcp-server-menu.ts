@@ -12,11 +12,8 @@
  */
 
 import type { MenuItemConstructorOptions } from 'electron';
+import { tr } from './i18n';
 
-export const MCP_SERVER_MENU_LABEL = 'MCP Server';
-export const MCP_SERVER_ENABLE_LABEL = 'Enable MCP Server';
-export const MCP_SERVER_COPY_URL_LABEL = 'Copy MCP URL';
-export const MCP_SERVER_COPY_CLAUDE_COMMAND_LABEL = 'Copy Claude Code Command';
 
 /** The admin setting key that switches the endpoint. */
 export const MCP_SERVER_SETTING_KEY = 'features.mcpServer';
@@ -43,8 +40,8 @@ export function claudeCodeAddCommand(serverUrl: string): string {
 }
 
 export function mcpServerStatusLabel(serverUrl: string | undefined, enabled: boolean | undefined): string {
-    if (!serverUrl || enabled === undefined) {return 'Status: Unknown';}
-    return enabled ? `Status: On at ${mcpEndpointUrl(serverUrl)}` : 'Status: Off';
+    if (!serverUrl || enabled === undefined) {return tr('mcp.statusUnknown');}
+    return enabled ? tr('mcp.statusOn', { url: mcpEndpointUrl(serverUrl) }) : tr('mcp.statusOff');
 }
 
 /**
@@ -58,7 +55,7 @@ export function buildMcpServerMenu(input: McpServerMenuInput): MenuItemConstruct
         { label: mcpServerStatusLabel(serverUrl, enabled), enabled: false },
         { type: 'separator' },
         {
-            label: MCP_SERVER_ENABLE_LABEL,
+            label: tr('mcp.enable'),
             type: 'checkbox',
             checked: enabled === true,
             enabled: known,
@@ -68,11 +65,11 @@ export function buildMcpServerMenu(input: McpServerMenuInput): MenuItemConstruct
     if (serverUrl && enabled) {
         items.push(
             { type: 'separator' },
-            { label: MCP_SERVER_COPY_URL_LABEL, click: () => handlers.onCopy(mcpEndpointUrl(serverUrl)) },
-            { label: MCP_SERVER_COPY_CLAUDE_COMMAND_LABEL, click: () => handlers.onCopy(claudeCodeAddCommand(serverUrl)) },
+            { label: tr('mcp.copyUrl'), click: () => handlers.onCopy(mcpEndpointUrl(serverUrl)) },
+            { label: tr('mcp.copyClaudeCommand'), click: () => handlers.onCopy(claudeCodeAddCommand(serverUrl)) },
         );
     }
-    return { label: MCP_SERVER_MENU_LABEL, submenu: items };
+    return { label: tr('mcp.title'), submenu: items };
 }
 
 type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{

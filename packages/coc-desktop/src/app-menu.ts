@@ -20,6 +20,7 @@ import type { AutoUpdateMode, UpdateChannel } from './update-check';
 import type { DevTunnelHostState, DevTunnelHostStatus } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { elevationStatusLabel, type ElevationState } from './elevation';
 import { buildMcpServerMenu, type McpServerMenuInput } from './mcp-server-menu';
+import { tr, type MessageKey } from './i18n';
 
 /** Click handlers the application menu needs wired from `main.ts`. */
 export interface AppMenuHandlers {
@@ -82,18 +83,8 @@ export interface AppMenuHandlers {
     onCopy?: () => void;
 }
 
-/** The "Check for Updates…" label — shared so tests and both platforms agree. */
-export const CHECK_FOR_UPDATES_LABEL = 'Check for Updates…';
 
-/** The "Report an Issue…" label — the first row of the Help submenu. */
-export const REPORT_ISSUE_LABEL = 'Report an Issue…';
 
-/** The top-level "Debug" menu label (Fix 3). */
-export const DEBUG_MENU_LABEL = 'Debug';
-/** Debug action labels — shared so tests and `main.ts` wiring agree. */
-export const OPEN_LOGS_VIEWER_LABEL = 'Open Logs Viewer';
-export const REVEAL_LOG_FILES_LABEL = 'Reveal Log Files';
-export const TOGGLE_DEVTOOLS_LABEL = 'Toggle Developer Tools';
 
 /** Click handlers the Debug menu needs wired from `main.ts` (Fix 3). */
 export interface DebugMenuHandlers {
@@ -116,32 +107,17 @@ export interface DebugMenuHandlers {
  */
 export function buildDebugMenu(handlers: DebugMenuHandlers): MenuItemConstructorOptions {
     return {
-        label: DEBUG_MENU_LABEL,
+        label: tr('menu.debug'),
         submenu: [
-            { label: OPEN_LOGS_VIEWER_LABEL, click: handlers.onOpenLogsViewer },
-            { label: REVEAL_LOG_FILES_LABEL, click: handlers.onRevealLogFiles },
+            { label: tr('menu.openLogsViewer'), click: handlers.onOpenLogsViewer },
+            { label: tr('menu.revealLogFiles'), click: handlers.onRevealLogFiles },
             { type: 'separator' },
-            { label: TOGGLE_DEVTOOLS_LABEL, click: handlers.onToggleDevTools },
+            { label: tr('menu.toggleDevTools'), click: handlers.onToggleDevTools },
         ],
     };
 }
 
-/** The "Update Channel" submenu label. */
-export const UPDATE_CHANNEL_LABEL = 'Update Channel';
-/** The "Auto Update" submenu label and its radio items. */
-export const AUTO_UPDATE_LABEL = 'Auto Update';
-export const AUTO_UPDATE_OFF_LABEL = 'Off';
-export const AUTO_UPDATE_IDLE_LABEL = 'When Idle';
 
-/** The top-level "Dev Tunnel" menu label (Windows only). */
-export const DEV_TUNNEL_MENU_LABEL = 'Dev Tunnel';
-/** Dev Tunnel action labels — shared so tests and `main.ts` wiring agree. */
-export const DEV_TUNNEL_CONFIGURE_LABEL = 'Configure…';
-export const DEV_TUNNEL_START_LABEL = 'Start';
-export const DEV_TUNNEL_STOP_LABEL = 'Stop';
-export const DEV_TUNNEL_RETRY_LABEL = 'Retry';
-export const DEV_TUNNEL_SHOW_ERROR_LABEL = 'Show Last Error…';
-export const DEV_TUNNEL_COPY_URL_LABEL = 'Copy Public URL';
 
 /** Click handlers the Dev Tunnel menu needs wired from `main.ts` (AC-01/03/04). */
 export interface DevTunnelMenuHandlers {
@@ -175,9 +151,6 @@ export interface DevTunnelMenuInput {
     handlers: DevTunnelMenuHandlers;
 }
 
-/** Suffix on the public URL row while the tunnel is not Online. */
-export const DEV_TUNNEL_OFFLINE_URL_SUFFIX = ' (not online)';
-
 /** Max characters of the public URL rendered in the menu row before eliding. */
 export const DEV_TUNNEL_URL_LABEL_MAX = 60;
 
@@ -201,13 +174,13 @@ export function devTunnelPublicUrlLabel(url: string): string {
 export function devTunnelStatusLabel(status: DevTunnelHostStatus): string {
     switch (status) {
         case 'off':
-            return 'Status: Off';
+            return tr('devTunnel.statusOff');
         case 'starting':
-            return 'Status: Starting';
+            return tr('devTunnel.statusStarting');
         case 'online':
-            return 'Status: Online';
+            return tr('devTunnel.statusOnline');
         case 'failed':
-            return 'Status: Failed';
+            return tr('devTunnel.statusFailed');
     }
 }
 
@@ -242,48 +215,44 @@ export function buildDevTunnelMenu(
     // persistent tunnel, so it is the same whether or not the host is up.
     if (publicUrl) {
         items.push({
-            label: `${devTunnelPublicUrlLabel(publicUrl)}${online ? '' : DEV_TUNNEL_OFFLINE_URL_SUFFIX}`,
+            label: online ? devTunnelPublicUrlLabel(publicUrl) : tr('devTunnel.urlNotOnline', { url: devTunnelPublicUrlLabel(publicUrl) }),
             enabled: false,
         });
     }
 
     items.push(
         { type: 'separator' },
-        { label: DEV_TUNNEL_CONFIGURE_LABEL, click: handlers.onConfigure },
+        { label: tr('devTunnel.configure'), click: handlers.onConfigure },
     );
 
     // Start (feature off) or Stop (feature on) — mutually exclusive.
     items.push(
         enabled
-            ? { label: DEV_TUNNEL_STOP_LABEL, click: handlers.onStop }
-            : { label: DEV_TUNNEL_START_LABEL, click: handlers.onStart },
+            ? { label: tr('devTunnel.stop'), click: handlers.onStop }
+            : { label: tr('devTunnel.start'), click: handlers.onStart },
     );
 
     // Retry only while failed; it cancels a pending backoff and attempts now.
     if (state.status === 'failed') {
-        items.push({ label: DEV_TUNNEL_RETRY_LABEL, click: handlers.onRetry });
+        items.push({ label: tr('devTunnel.retry'), click: handlers.onRetry });
     }
 
     // Show Last Error… only when a normalized error is present.
     if (state.error) {
-        items.push({ label: DEV_TUNNEL_SHOW_ERROR_LABEL, click: handlers.onShowLastError });
+        items.push({ label: tr('devTunnel.showLastError'), click: handlers.onShowLastError });
     }
 
     // Copy Public URL whenever the stable URL is known.
     if (publicUrl) {
         items.push(
             { type: 'separator' },
-            { label: DEV_TUNNEL_COPY_URL_LABEL, click: handlers.onCopyPublicUrl },
+            { label: tr('devTunnel.copyPublicUrl'), click: handlers.onCopyPublicUrl },
         );
     }
 
-    return { label: DEV_TUNNEL_MENU_LABEL, submenu: items };
+    return { label: 'Dev Tunnel', submenu: items };
 }
 
-/** The Edit submenu label — shared so tests and both platforms agree. */
-export const EDIT_MENU_LABEL = 'Edit';
-/** The Edit ▸ Copy row label, used when Copy is delegated to the renderer. */
-export const EDIT_COPY_LABEL = 'Copy';
 
 /**
  * Build the Edit submenu.
@@ -302,7 +271,7 @@ export function buildEditMenu(
     onCopy?: () => void,
 ): MenuItemConstructorOptions {
     const copyItem: MenuItemConstructorOptions = onCopy
-        ? { label: EDIT_COPY_LABEL, accelerator: 'CmdOrCtrl+C', click: onCopy }
+        ? { label: tr('menu.copy'), accelerator: 'CmdOrCtrl+C', click: onCopy }
         : { role: 'copy' };
 
     const submenu: MenuItemConstructorOptions[] = [
@@ -320,13 +289,13 @@ export function buildEditMenu(
             { role: 'delete' },
             { role: 'selectAll' },
             { type: 'separator' },
-            { label: 'Speech', submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] },
+            { label: tr('menu.speech'), submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] },
         );
     } else {
         submenu.push({ role: 'delete' }, { type: 'separator' }, { role: 'selectAll' });
     }
 
-    return { label: EDIT_MENU_LABEL, submenu };
+    return { label: tr('menu.edit'), submenu };
 }
 
 /**
@@ -351,6 +320,17 @@ export const VIEW_MENU: MenuItemConstructorOptions = {
         { role: 'togglefullscreen' },
     ],
 };
+
+/**
+ * Electron names role items in English only, so every one without its own label gets it from the language file.
+ */
+function labelRoles(items: MenuItemConstructorOptions[], appName: string): MenuItemConstructorOptions[] {
+    return items.map(item => ({
+        ...item,
+        ...(item.role && !item.label ? { label: tr(`menuRole.${item.role}` as MessageKey, { app: appName }) } : {}),
+        ...(Array.isArray(item.submenu) ? { submenu: labelRoles(item.submenu, appName) } : {}),
+    }));
+}
 
 /**
  * Build the full application-menu template for the given platform.
@@ -378,7 +358,7 @@ export function buildAppMenuTemplate(
     const autoUpdateMode = handlers.autoUpdateMode ?? 'off';
 
     const aboutItem: MenuItemConstructorOptions = {
-        label: `About ${appName}`,
+        label: tr('menu.about', { app: appName }),
         role: 'about',
     };
     // Disabled status row showing the privilege level the app was started with,
@@ -386,9 +366,9 @@ export function buildAppMenuTemplate(
     const elevationItems: MenuItemConstructorOptions[] = handlers.elevation
         ? [{ label: elevationStatusLabel(platform, handlers.elevation), enabled: false }]
         : [];
-    let updateLabel = handlers.updateReady ? 'Restart to update…' : CHECK_FOR_UPDATES_LABEL;
+    let updateLabel = handlers.updateReady ? tr('menu.restartToUpdate') : tr('menu.checkForUpdates');
     if (handlers.updateDownload) {
-        updateLabel = 'Downloading update…';
+        updateLabel = tr('menu.downloadingUpdate');
         if (handlers.updateDownload.fraction !== undefined) {
             updateLabel += ` ${Math.round(handlers.updateDownload.fraction * 100)}%`;
         }
@@ -399,16 +379,16 @@ export function buildAppMenuTemplate(
         click: handlers.onCheckForUpdates,
     };
     const updateChannelItem: MenuItemConstructorOptions = {
-        label: UPDATE_CHANNEL_LABEL,
+        label: tr('menu.updateChannel'),
         submenu: [
             {
-                label: 'Stable',
+                label: tr('menu.stable'),
                 type: 'radio',
                 checked: channel === 'stable',
                 click: () => handlers.onSetUpdateChannel?.('stable'),
             },
             {
-                label: 'Prerelease',
+                label: tr('menu.prerelease'),
                 type: 'radio',
                 checked: channel === 'prerelease',
                 click: () => handlers.onSetUpdateChannel?.('prerelease'),
@@ -416,16 +396,16 @@ export function buildAppMenuTemplate(
         ],
     };
     const autoUpdateItem: MenuItemConstructorOptions = {
-        label: AUTO_UPDATE_LABEL,
+        label: tr('menu.autoUpdate'),
         submenu: [
             {
-                label: AUTO_UPDATE_OFF_LABEL,
+                label: tr('menu.autoUpdateOff'),
                 type: 'radio',
                 checked: autoUpdateMode === 'off',
                 click: () => handlers.onSetAutoUpdateMode?.('off'),
             },
             {
-                label: AUTO_UPDATE_IDLE_LABEL,
+                label: tr('menu.autoUpdateIdle'),
                 type: 'radio',
                 checked: autoUpdateMode === 'idle',
                 click: () => handlers.onSetAutoUpdateMode?.('idle'),
@@ -436,7 +416,7 @@ export function buildAppMenuTemplate(
     // "Report an Issue…" heads the Help submenu on every platform, separated from
     // the About/update rows below it.
     const reportIssueItems: MenuItemConstructorOptions[] = [
-        { label: REPORT_ISSUE_LABEL, click: handlers.onReportIssue ?? (() => {}) },
+        { label: tr('menu.reportIssue'), click: handlers.onReportIssue ?? (() => {}) },
         { type: 'separator' },
     ];
 
@@ -463,7 +443,10 @@ export function buildAppMenuTemplate(
             },
             buildEditMenu(platform, handlers.onCopy),
             VIEW_MENU,
-            { role: 'windowMenu' },
+            {
+                role: 'windowMenu',
+                submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }],
+            },
         ];
         if (handlers.mcpServer) {
             template.push(buildMcpServerMenu(handlers.mcpServer));
@@ -477,7 +460,7 @@ export function buildAppMenuTemplate(
         // stay in the app submenu above, which is untouched) so the Help menu
         // reads the same on every platform.
         template.push({
-            label: 'Help',
+            label: tr('menu.help'),
             submenu: [
                 ...reportIssueItems,
                 aboutItem,
@@ -487,14 +470,14 @@ export function buildAppMenuTemplate(
                 autoUpdateItem,
             ],
         });
-        return template;
+        return labelRoles(template, appName);
     }
 
     // Windows (and any other non-darwin platform a caller passes): the default
     // menu has no "About", so a Help submenu hosts "About <app>" followed
     // directly (across a separator) by "Check for Updates…" and "Update Channel".
     const template: MenuItemConstructorOptions[] = [
-        { role: 'fileMenu' },
+        { role: 'fileMenu', submenu: [{ role: 'quit' }] },
         buildEditMenu(platform, handlers.onCopy),
         VIEW_MENU,
         {
@@ -525,7 +508,7 @@ export function buildAppMenuTemplate(
     }
 
     template.push({
-        label: 'Help',
+        label: tr('menu.help'),
         submenu: [
             ...reportIssueItems,
             aboutItem,
@@ -536,7 +519,7 @@ export function buildAppMenuTemplate(
             autoUpdateItem,
         ],
     });
-    return template;
+    return labelRoles(template, appName);
 }
 
 /** Click handlers the tray context menu needs wired from `main.ts`. */
@@ -555,9 +538,9 @@ export function buildTrayMenuTemplate(
     handlers: TrayMenuHandlers,
 ): MenuItemConstructorOptions[] {
     return [
-        { label: 'Show CoC', click: handlers.onShow },
-        { label: 'Hide CoC', click: handlers.onHide },
+        { label: tr('menu.showApp'), click: handlers.onShow },
+        { label: tr('menu.hideApp'), click: handlers.onHide },
         { type: 'separator' },
-        { label: 'Quit CoC', click: handlers.onQuit },
+        { label: tr('menu.quitApp'), click: handlers.onQuit },
     ];
 }

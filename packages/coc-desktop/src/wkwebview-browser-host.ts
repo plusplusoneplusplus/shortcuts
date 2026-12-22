@@ -15,6 +15,7 @@ import { WebView2Downloads, supportedWebView2Download, validWebView2DownloadId }
 import { browserMessage } from '@plusplusoneplusplus/coc-native/browser';
 import { WkWebViewBrowserControl } from './wkwebview-browser-control';
 import { WkWebViewProcess } from './wkwebview-process';
+import { tr } from './i18n';
 
 const execFileAsync = promisify(execFile);
 
@@ -128,16 +129,16 @@ export class WkWebViewBrowserHost implements BrowserEngineHost {
 
     private async check(): Promise<BrowserAvailability> {
         if (process.platform !== 'darwin') {
-            return { engine: this.engine, available: false, reason: 'unsupported-platform', message: 'WebKit (WKWebView) is available only on macOS. Use Electron on this platform.' };
+            return { engine: this.engine, available: false, reason: 'unsupported-platform', message: tr('browser.webkitPlatform') };
         }
         try {
             const { stdout } = await execFileAsync(this.binary(), ['--check'], { timeout: 10_000 });
             const result = browserMessage(JSON.parse(stdout));
             if (result?.available === true) { return { engine: this.engine, available: true }; }
             if (result?.reason === 'unsupported-platform') {
-                return { engine: this.engine, available: false, reason: 'unsupported-platform', message: 'WebKit (WKWebView) requires macOS 14 or later. Use Electron.' };
+                return { engine: this.engine, available: false, reason: 'unsupported-platform', message: tr('browser.webkitVersion') };
             }
-            return { engine: this.engine, available: false, reason: 'native-unavailable', message: 'WebKit (WKWebView) capability check failed. Reinstall CoC.' };
+            return { engine: this.engine, available: false, reason: 'native-unavailable', message: tr('browser.webkitCheckFailed') };
         } catch (error) {
             return { engine: this.engine, available: false, reason: 'native-unavailable', message: error instanceof Error ? error.message : String(error) };
         }

@@ -31,16 +31,17 @@ const STATE_BADGES: Record<ReturnType<typeof sandboxRowState>, string> = {
 
 /** "Project CoC · this computer", "Project group-x · from laptop", "Server abc (no project)". */
 export function sandboxUsedBy(row: Sandbox): string {
-    const where = row.local ? 'this computer' : row.serverLabel ? `from ${row.serverLabel}` : row.serverId ? `from ${row.serverId}` : 'unknown server';
+    const server = row.serverLabel || row.serverId;
+    const where = row.local ? tr('admin.whereThisComputer') : server ? tr('admin.fromServer', { server }) : tr('admin.unknownServer');
     if (row.projectId) {return tr('admin.projectProjectNameWhere', { projectName: row.projectName || row.projectId, where });}
-    return row.local ? tr('admin.thisComputerNoProject') : tr('admin.whereNoProject', { where: where.replace(/^from /, 'Server ') });
+    return row.local ? tr('admin.thisComputerNoProject') : server ? tr('admin.serverNoProject', { server }) : tr('admin.unknownServerNoProject');
 }
 
 /** Time to ready and the slowest step; every step in the hover title. Empty for sandboxes made before timings were kept. */
 function SandboxStartupCell({ row }: { row: Sandbox }) {
     const { steps, slowest, totalMs } = startupSteps(row.startup);
     if (totalMs === undefined && steps.length === 0) {return <span className="text-[var(--ar-text-mute)]">—</span>;}
-    const title = steps.map(step => `${step.label}: ${formatStepDuration(step.ms)}${step.failed ? ' (failed)' : ''}`).join('\n');
+    const title = steps.map(step => `${step.failed ? tr('admin.stepFailed', { step: `${step.label}: ${formatStepDuration(step.ms)}` }) : `${step.label}: ${formatStepDuration(step.ms)}`}`).join('\n');
     return (
         <div data-testid="sandbox-startup" title={title}>
             {totalMs !== undefined && <div className="whitespace-nowrap">{formatStepDuration(totalMs)}</div>}
@@ -55,20 +56,20 @@ export function sandboxChatsLine(row: Sandbox): string {
     if (row.chats.length === 0) {return row.state === SandboxState.READY ? tr('admin.noChatsYet') : '';}
     const names = row.chats.slice(0, 3).map(chat => {
         const name = chat.title || chat.promptPreview || chat.chatId;
-        const note = chat.waitingOnYou ? 'waiting on you' : RUNNING.has(chat.status) ? 'running' : '';
-        return note ? `${name} (${note})` : name;
+        const note = chat.waitingOnYou ? tr('admin.waitingOnYouLower') : RUNNING.has(chat.status) ? tr('admin.runningLower') : '';
+        return note ? tr('admin.nameWithNote', { name, note }) : name;
     });
-    const more = row.chats.length > 3 ? `, +${row.chats.length - 3} more` : '';
-    return `${row.chats.length} ${row.chats.length === 1 ? 'chat' : 'chats'}: ${names.join(', ')}${more}`;
+    if (row.chats.length > 3) {names.push(tr('admin.countMoreLower', { count: row.chats.length - 3 }));}
+    return tr('admin.countChatsNames', { count: row.chats.length, names: names.join(tr('admin.listComma')) });
 }
 
 /** What removing the sandbox would lose, or null when every change is pushed. */
 export function removeWarning(check: SandboxCloseCheck | undefined): string | null {
     const lost = (check?.repos ?? []).flatMap(repo => [
         ...(repo.unpushedCommits > 0 ? [tr('admin.countUnpushedCommitsInName', { count: repo.unpushedCommits, name: repo.name })] : []),
-        ...(repo.uncommitted ? [`uncommitted changes in ${repo.name}`] : []),
+        ...(repo.uncommitted ? [tr('admin.uncommittedChangesInName', { name: repo.name })] : []),
     ]);
-    return lost.length ? tr('admin.thisLosesLostTheThreadCant', { lost: lost.join(', ') }) : null;
+    return lost.length ? tr('admin.thisLosesLostTheThreadCant', { lost: lost.join(tr('admin.listComma')) }) : null;
 }
 
 /** What the card says when the list can't load; an old CoC has no SandboxService. */
@@ -166,7 +167,7 @@ export function SandboxListCard() {
                         <table className="w-full border-collapse text-[12.5px]" style={{ color: 'var(--ar-text)' }} aria-label={tr('admin.sandboxes')} data-testid="sandbox-list">
                             <thead>
                                 <tr className="text-left" style={{ color: 'var(--ar-text-mute)' }}>
-                                    {['Sandbox', tr('admin.usedBy'), 'Repos', 'Status', 'Startup', 'Size', tr('admin.lastActivity'), ''].map(head => (
+                                    {[tr('admin.columnSandbox'), tr('admin.usedBy'), tr('admin.columnRepos'), tr('admin.columnStatus'), tr('admin.columnStartup'), tr('admin.columnSize'), tr('admin.lastActivity'), ''].map(head => (
                                         <th key={head} className="border-b border-[var(--ar-border-strong)] px-2 py-1.5 font-medium">{head}</th>
                                     ))}
                                 </tr>
