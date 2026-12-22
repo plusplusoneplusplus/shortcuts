@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSearchConversationsTool, type SearchConversationsArgs } from '../../../src/server/llm-tools/search-conversations-tool';
-import { LLM_TOOL_PARAMETER_SCHEMAS } from '../../../src/server/llm-tools/llm-tool-parameter-schemas';
+import { llmToolParameterSchemas } from '@plusplusoneplusplus/coc-native';
 
 const invocation = { sessionId: 'session', toolCallId: 'call', toolName: 'search_conversations', arguments: {} };
 const entry = (id: string, overrides: Partial<ProcessIndexEntry> = {}): ProcessIndexEntry => ({
@@ -66,7 +66,7 @@ describe('search_conversations title lookup', () => {
         const { search, store } = setup([entry('live'), entry('archived', { archived: true })]);
         expect(await search({ title: 'plan', include_archived: true })).toMatchObject({ total: 2 });
         expect(store.getProcessSummaries).toHaveBeenLastCalledWith(expect.not.objectContaining({ archived: false }));
-        expect(LLM_TOOL_PARAMETER_SCHEMAS.search_conversations).toMatchObject({ properties: { include_archived: { type: 'boolean' } } });
+        expect(llmToolParameterSchemas().search_conversations).toMatchObject({ properties: { include_archived: { type: 'boolean' } } });
     });
 
     it('uses prompt preview for untitled chats and raw workspace identity if its label is missing', async () => {
@@ -104,6 +104,6 @@ describe('search_conversations title lookup', () => {
     it('exposes title lookup to scripted and regular callers', () => {
         const { tool } = setup([]);
         expect(tool.parameters).toMatchObject({ properties: { title: { type: 'string' } } });
-        expect(LLM_TOOL_PARAMETER_SCHEMAS.search_conversations).toMatchObject({ properties: { title: { type: 'string' } } });
+        expect(llmToolParameterSchemas().search_conversations).toMatchObject({ properties: { title: { type: 'string' } } });
     });
 });
