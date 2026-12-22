@@ -159,7 +159,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         <SettingsCard
             title={tr('admin.speechModels')}
             description={tr('admin.whisperCppModelsRunOnThis')}
-            badge="Global"
+            badge={tr('admin.badgeGlobal')}
             data-testid="voice-models"
         >
             {data?.engine === 'foundry-local' && (

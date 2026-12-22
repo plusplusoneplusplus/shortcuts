@@ -4,6 +4,7 @@ import { BrowserHostError } from './browser-host-contract';
 import { authorizeBrowserWebview, isBrowserEmbedder } from './browser-webview-guard';
 import { classifyExtensionCanvasNavigation, extensionCanvasUrl, isExtensionCanvasPermissionGranted } from './extension-canvas-policy';
 import { attachFindBarGuest } from './find-bar-host';
+import { tr } from './i18n';
 
 export interface ExtensionCanvasGuestState {
     status: 'loading' | 'loaded' | 'failed' | 'reopen';
@@ -139,7 +140,7 @@ export class ExtensionCanvasHost {
         // A canvas download asks where to save it, as in the Copilot app; nothing saves silently.
         profile.on('will-download', (event, item, contents) => {
             if (!isGuest(contents)) { event.preventDefault(); return; }
-            item.setSaveDialogOptions({ title: 'Save download from canvas' });
+            item.setSaveDialogOptions({ title: tr('browser.saveCanvasDownload') });
         });
         // Enforce origin before network dispatch, including initial loads and every redirect.
         profile.webRequest.onBeforeRequest((details, callback) => {

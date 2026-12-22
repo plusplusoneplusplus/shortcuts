@@ -140,7 +140,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
         const isRemote = isRemoteRepo(clone);
         const isOffline = isRemote && status === 'offline';
         const serverLabel = isRemote
-            ? String((clone.workspace as { remote?: { serverLabel?: unknown } }).remote?.serverLabel ?? 'remote')
+            ? String((clone.workspace as { remote?: { serverLabel?: unknown } }).remote?.serverLabel ?? tr('layout.remoteLower'))
             : null;
         const unseen = unseenCounts[selectionId] ?? 0;
         const selected = isRepoSelected(clone, repos, state.selectedRepoId);

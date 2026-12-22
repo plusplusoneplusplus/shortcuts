@@ -28,6 +28,27 @@ describe('dashboard messages', () => {
         expect(document.documentElement.lang).toBe('zh-Hans');
     });
 
+    it('tells the desktop app which language the page shows', async () => {
+        const setLanguage = vi.fn();
+        (window as { cocDesktop?: unknown }).cocDesktop = { setLanguage };
+        try {
+            await load('zh-Hans');
+            await load('auto');
+        } finally {
+            delete (window as { cocDesktop?: unknown }).cocDesktop;
+        }
+        expect(setLanguage.mock.calls).toEqual([['zh-Hans'], ['en']]);
+    });
+
+    it('shows fixed server text in the page language and leaves other text alone', async () => {
+        const zh = await load('zh-Hans');
+        expect(zh.serverText('Approve once')).toBe('批准一次');
+        expect(zh.serverText('Fix the login page')).toBe('Fix the login page');
+        expect(zh.notificationBody('Decision: Merge now?')).toBe('决策：Merge now?');
+        const en = await load();
+        expect(en.notificationBody('Decision: Merge now?')).toBe('Decision: Merge now?');
+    });
+
     it('puts elements and values inside a sentence', async () => {
         const { Tr } = await load();
         const { container } = render(<Tr k="admin.labelCannotBeConfiguredRightNow" vars={{ label: <i>Mac</i> }} tags={{ b: <strong className="x" /> }} />);

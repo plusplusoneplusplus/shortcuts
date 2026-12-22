@@ -7,7 +7,7 @@
  *   - the ralph-continue route (resume after CAP_REACHED / NO_SIGNAL at cap).
  */
 
-import { buildRalphIterationPrompt } from './portable';
+import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
 import { isEffortTierKey } from '../../agents';
 import { type TaskExecutionConfig } from '@plusplusoneplusplus/forge';
 import { RalphSessionStore } from './ralph-session-store';

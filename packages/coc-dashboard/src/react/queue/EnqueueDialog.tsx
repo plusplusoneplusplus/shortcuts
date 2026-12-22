@@ -919,7 +919,7 @@ export function EnqueueDialog() {
                                 const remote = isRemoteWorkspace(ws) ? ws.remote : null;
                                 const offline = remote?.offline === true;
                                 const label = remote
-                                    ? `${base} [${remote.serverLabel}]${offline ? ' (offline)' : ''}`
+                                    ? offline ? tr('tasks.nameOffline', { name: `${base} [${remote.serverLabel}]` }) : `${base} [${remote.serverLabel}]`
                                     : base;
                                 return (
                                     <option key={`${ws.id}::${i}`} value={ws.id} disabled={offline}>{label}</option>

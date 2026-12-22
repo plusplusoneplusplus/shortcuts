@@ -30,6 +30,7 @@ import {
     DEVTUNNEL_MODAL_SUBMIT_CHANNEL,
 } from './devtunnel-modal';
 import type { DevTunnelMenuInput } from './app-menu';
+import { tr } from './i18n';
 
 // ---------------------------------------------------------------------------
 // Injected dependencies — each entry point provides its own values.
@@ -214,7 +215,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             title,
             message: error.message,
             detail: error.detail,
-            buttons: ['OK'],
+            buttons: [tr('app.ok')],
             noLink: true,
         }).catch(() => { /* dialog failures are non-fatal */ });
     }
@@ -324,7 +325,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
                 fullscreenable: false,
                 show: false,
                 backgroundColor: '#0d1117',
-                title: 'Configure Dev Tunnel',
+                title: tr('devTunnel.configureTitle'),
                 webPreferences: {
                     preload: preloadPath,
                     contextIsolation: true,

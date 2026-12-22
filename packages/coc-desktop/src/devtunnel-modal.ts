@@ -20,6 +20,8 @@
  * a single source of truth for the Save/Cancel behaviour.
  */
 
+import { tr, desktopLanguage } from './i18n';
+
 /** IPC channel: modal renderer → main, "save this tunnel ID". */
 export const DEVTUNNEL_MODAL_SUBMIT_CHANNEL = 'coc-desktop:devtunnel-modal-submit';
 /** IPC channel: modal renderer → main, "cancel — leave the config unchanged". */
@@ -38,10 +40,6 @@ export const DEVTUNNEL_MODAL_CANCEL_ID = 'coc-tunnel-cancel';
  * "authenticated/private default" decision — without exposing any credential or
  * command output.
  */
-export const DEVTUNNEL_PRIVATE_ACCESS_GUIDANCE =
-    'This tunnel stays private: only your authenticated Microsoft DevTunnel account ' +
-    'can reach it. No anonymous or public access is enabled.';
-
 /** The minimal element surface {@link wireDevTunnelModal} drives. */
 export interface DevTunnelModalElement {
     value?: string;
@@ -155,7 +153,7 @@ export interface DevTunnelModalOptions {
  */
 export function renderDevTunnelConfigHtml(options: DevTunnelModalOptions): string {
     const prefill = escapeHtml(options.tunnelId ?? '');
-    const guidance = escapeHtml(DEVTUNNEL_PRIVATE_ACCESS_GUIDANCE);
+    const guidance = escapeHtml(tr('devTunnel.privateAccess'));
     const script = `(function () {
   var wireDevTunnelModal = ${wireDevTunnelModal.toString()};
   var bridge = (window.cocDesktop && window.cocDesktop.devtunnelModal) || null;
@@ -163,11 +161,11 @@ export function renderDevTunnelConfigHtml(options: DevTunnelModalOptions): strin
 })();`;
 
     return `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage()}">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
-<title>Configure Dev Tunnel</title>
+<title>${tr('devTunnel.configureTitle')}</title>
 <style>
   :root { color-scheme: dark; }
   html, body { height: 100%; margin: 0; }
@@ -217,15 +215,15 @@ export function renderDevTunnelConfigHtml(options: DevTunnelModalOptions): strin
 </style>
 </head>
 <body>
-  <h1>Configure Dev Tunnel</h1>
+  <h1>${tr('devTunnel.configureTitle')}</h1>
   <div>
-    <label for="coc-tunnel-id">Tunnel ID</label>
+    <label for="coc-tunnel-id">${tr('devTunnel.tunnelId')}</label>
     <input id="coc-tunnel-id" type="text" spellcheck="false" autocomplete="off" value="${prefill}" />
   </div>
   <div class="guidance">${guidance}</div>
   <div class="actions">
-    <button id="coc-tunnel-cancel" type="button">Cancel</button>
-    <button id="coc-tunnel-save" type="button">Save</button>
+    <button id="coc-tunnel-cancel" type="button">${tr('app.cancel')}</button>
+    <button id="coc-tunnel-save" type="button">${tr('devTunnel.save')}</button>
   </div>
   <script>${script}</script>
 </body>

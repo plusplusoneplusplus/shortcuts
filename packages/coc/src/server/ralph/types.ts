@@ -1,9 +1,6 @@
 /**
- * Compatibility barrel for Ralph session journal types.
- *
- * The portable record contracts live in ./portable;
- * CoC keeps this local path so existing server routes/tests can continue to
- * import the same module while filesystem and queue adapters remain here.
+ * Ralph session journal types for the server routes and adapters. The record
+ * contracts live with the native Ralph logic in coc-native.
  */
 
 export type {
@@ -23,4 +20,4 @@ export type {
     RalphSubmitStatus,
     RalphTerminalReason,
     RalphWorktreeMetadata,
-} from './portable';
+} from '@plusplusoneplusplus/coc-native';
