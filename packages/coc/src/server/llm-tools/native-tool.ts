@@ -5,7 +5,7 @@
  */
 
 import { llmToolDefinition, runLlmTool, runLlmToolSync, type LlmToolHost } from '@plusplusoneplusplus/coc-native';
-import { defineTool, type Tool, type ToolInvocation } from '../../agents';
+import { defineTool, type Tool, type ToolInvocation } from '../../agents/types';
 
 export interface NativeToolBinding {
     /** Server operations the tool calls, by the names its Rust module lists. */
