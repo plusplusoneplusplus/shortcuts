@@ -51,10 +51,10 @@ export function PluginBrowse({ api, run, marketplaces, entries, error, onRetry, 
                     {marketplaces.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
                 </select>
                 {categories.length > 0 && (
-                    <select className={cn(FIELD, 'max-w-[180px] capitalize')} value={category} aria-label="Category" data-testid="plugins-category-filter"
+                    <select className={cn(FIELD, 'max-w-[180px]')} value={category} aria-label="Category" data-testid="plugins-category-filter"
                         onChange={e => filter(() => setCategory(e.target.value))}>
                         <option value="">All categories</option>
-                        {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                        {categories.map(c => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
                     </select>
                 )}
             </div>
