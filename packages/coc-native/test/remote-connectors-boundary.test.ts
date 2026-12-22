@@ -35,6 +35,34 @@ describe('SSH connector core', () => {
         expect(core.attemptSucceeded('srv', 0, 7).current).toBe(false);
         expect(() => { core.dispose(8); core.connect(server, false, 9); }).toThrow('SSH connector is disposed');
     });
+
+    it('retains a verified forward and retries health without increasing SSH backoff', () => {
+        const core = createSshConnectorCore({});
+        const { generation } = core.connect(server, false, 0);
+        const { child } = core.beginAttempt('srv', false, 0);
+        const failure = core.forwardUnhealthy('srv', generation, 'CoC is down', 100);
+        expect(failure.effects.map(effect => effect.kind)).toEqual(['retry']);
+        const scheduled = core.scheduleRetry('srv', 0.99, 100);
+        expect(scheduled[0]).toMatchObject({ kind: 'setTimer', delayMs: 5000 });
+        expect(core.retryDue('srv', scheduled[0].token!, generation, false)).toBe(true);
+        expect(core.beginAttempt('srv', true, 5100).child).toBeUndefined();
+        core.forwardUnhealthy('srv', generation, 'CoC is down', 5200);
+        expect(core.scheduleRetry('srv', 0, 5200)[0].delayMs).toBe(5000);
+        expect(core.disconnect('srv', 5300).effects).toContainEqual({ kind: 'kill', token: child });
+        expect(core.forwardUnhealthy('srv', generation, 'late probe', 5400).current).toBe(false);
+    });
+
+    it('does not spawn or schedule SSH retries for an adopted forward that is temporarily unhealthy', () => {
+        const core = createSshConnectorCore({});
+        const { generation } = core.connect(server, false, 0);
+        const { child } = core.beginAttempt('srv', false, 0);
+        core.childExit('srv', child!, 255, null, 1);
+        core.attemptSucceeded('srv', generation, 2);
+        const failed = core.forwardUnhealthy('srv', generation, 'CoC is down', 3);
+        expect(failed.state?.status).toBe('failed');
+        expect(failed.effects.map(effect => effect.kind)).toEqual(['log']);
+        expect(core.attemptSucceeded('srv', generation, 4).state?.status).toBe('online');
+    });
 });
 
 describe('Dev Tunnel connector core', () => {

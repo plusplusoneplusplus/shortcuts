@@ -14,7 +14,7 @@ The tunnel id is the durable identity; URLs and local ports change on every conn
 
 `packages/coc/src/server/servers/` stores entries, runs the connectors, proxies requests and reports health. Connectors reconnect with backoff, and stale attempts cannot overwrite a newer connection. The SSH and Dev Tunnel connectors (`ssh-connector.ts`, `devtunnel-connector.ts`) are thin Node shells over Rust cores in `coc-native` (`rust/core/src/remote_connectors/`), which own their state, backoff, error texts and logs.
 
-An SSH entry remembers the identity reached through its own forward. If its port is occupied, CoC uses the existing tunnel only when its identity matches, checks it periodically, and starts its own forward when it goes away. Older entries can recover an identity from matching server-written thread reports recorded before the forwarding regression; conflicting or missing evidence is never adopted.
+An SSH entry remembers the identity reached through its own forward. If its port is occupied, CoC uses the existing tunnel only when its identity matches, checks it periodically, and starts its own forward when it goes away. While a verified forward still holds the local port, an unavailable CoC server gets cheap health checks rather than new SSH processes or exponential delays. SSH connection failures still back off independently per server. Older entries can recover an identity from matching server-written thread reports recorded before the forwarding regression; conflicting or missing evidence is never adopted.
 
 ## Hosting a server on a tunnel
 

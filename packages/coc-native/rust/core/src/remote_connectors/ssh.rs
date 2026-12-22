@@ -10,6 +10,7 @@ const STDERR_TAIL_LIMIT: usize = 4_096;
 pub const DEFAULT_INITIAL_RECONNECT_BACKOFF_MS: f64 = 2_000.0;
 pub const DEFAULT_MAX_RECONNECT_BACKOFF_MS: f64 = 30.0 * 60_000.0;
 pub const DEFAULT_RECONNECT_JITTER_RATIO: f64 = 0.2;
+pub const FORWARD_HEALTH_RETRY_MS: f64 = 5_000.0;
 
 /// After this many failures in a row the remote counts as unreachable:
 /// background retries keep the `failed` status instead of flashing
@@ -389,7 +390,28 @@ impl SshConnectorCore {
         if let Some(child) = entry.child.take() {
             effects.push(ConnectorEffect::kill(child));
         }
-        record_failure(entry, (disposed, max), message, permanent, now, &mut effects);
+        record_failure(entry, (disposed, max), message, permanent, true, now, &mut effects);
+        SshOutcome { current: true, state: Some(entry.state.clone()), effects }
+    }
+
+    /// CoC is down behind a verified forward. Keep our child, if any, and
+    /// retry health cheaply. Adopted forwards are polled by the shell.
+    pub fn forward_unhealthy(
+        &mut self,
+        server_id: &str,
+        generation: u32,
+        message: String,
+        now: f64,
+    ) -> SshOutcome {
+        if !self.is_current(server_id, generation) {
+            return SshOutcome { current: false, state: None, effects: Vec::new() };
+        }
+        let max = self.max_backoff_ms;
+        let entry = self.find_mut(server_id).expect("current entry");
+        entry.attempt_active = false;
+        let mut effects = Vec::new();
+        let retry = entry.child.is_some();
+        record_failure(entry, (false, max), message, false, retry, now, &mut effects);
         SshOutcome { current: true, state: Some(entry.state.clone()), effects }
     }
 
@@ -407,10 +429,14 @@ impl SshConnectorCore {
         let token = self.next_token;
         let Some(entry) = self.find_mut(server_id) else { return Vec::new() };
         let Some(pending) = entry.pending_retry.take() else { return Vec::new() };
-        let base = entry.reconnect_backoff_ms.unwrap_or(initial);
-        entry.reconnect_backoff_ms = Some(js_min(base * 2.0, max));
-        let spread = 1.0 + jitter * (2.0 * random - 1.0);
-        let delay = js_max(0.0, js_min(max, round(base * spread)));
+        let (delay, log_max) = if entry.child.is_some() {
+            (FORWARD_HEALTH_RETRY_MS, FORWARD_HEALTH_RETRY_MS)
+        } else {
+            let base = entry.reconnect_backoff_ms.unwrap_or(initial);
+            entry.reconnect_backoff_ms = Some(js_min(base * 2.0, max));
+            let spread = 1.0 + jitter * (2.0 * random - 1.0);
+            (js_max(0.0, js_min(max, round(base * spread))), max)
+        };
         entry.reconnect_timer = Some(token);
         entry.state.next_retry_at = Some(now + delay);
         let mut effects =
@@ -420,7 +446,7 @@ impl SshConnectorCore {
             pending.failures,
             &pending.message,
             Some(delay),
-            max,
+            log_max,
         ));
         effects
     }
@@ -536,7 +562,7 @@ fn child_failure(
         });
         return effects;
     }
-    record_failure(entry, context, message, permanent, now, &mut effects);
+    record_failure(entry, context, message, permanent, true, now, &mut effects);
     effects
 }
 
@@ -549,6 +575,7 @@ fn record_failure(
     (disposed, max_backoff_ms): (bool, f64),
     message: String,
     permanent: bool,
+    retry: bool,
     now: f64,
     effects: &mut Vec<ConnectorEffect>,
 ) {
@@ -568,7 +595,7 @@ fn record_failure(
         ));
         return;
     }
-    if disposed || entry.stopped || entry.reconnect_timer.is_some() {
+    if !retry || disposed || entry.stopped || entry.reconnect_timer.is_some() {
         // No new retry was scheduled: log without a delay.
         effects.push(failure_log(&entry.server, failures, &message, None, max_backoff_ms));
         return;
