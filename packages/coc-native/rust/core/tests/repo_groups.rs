@@ -1,13 +1,14 @@
 //! Replays `fixtures/repo_groups/golden.json` (what coc's pre-port TypeScript
-//! did to `group.json` and `project-order.json`, files on disk included)
-//! against `core::repo_groups`.
+//! did to `group.json` and `project-order.json`, files on disk included) and
+//! `context-golden.json` (project context, access requests, chat context,
+//! extensions and remote repo mentions) against `core::repo_groups`.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use coc_native_core::ralph::json::Js;
-use coc_native_core::repo_groups::{access, ops, values, GroupError};
+use coc_native_core::repo_groups::{access, extensions, ops, values, GroupError};
 
 fn golden() -> Js {
     Js::parse(include_str!("fixtures/repo_groups/golden.json")).unwrap()
@@ -108,14 +109,29 @@ fn replay(scenario: &Js) {
         }
     }
     let name = scenario.prop("name").js_string();
+    let data_dir = match scenario.prop("dataDir") {
+        Js::Str(dir) => root.join(dir).to_string_lossy().into_owned(),
+        _ => real.clone(),
+    };
+    let home = root.join("home").to_string_lossy().into_owned();
     let mut workspaces = items(&fill(&scenario.prop("workspaces")));
     let mut before = BTreeMap::new();
     snapshot(root, root, &mut before);
     for (at, step) in items(&scenario.prop("ops")).iter().enumerate() {
         let label = format!("{name}, op {at}: {}", text(&step.prop("op")));
-        let op = fill(&step.prop("op")).spread(vec![("workspaces", Js::Arr(workspaces.clone()))]);
+        let op = fill(&step.prop("op")).spread(vec![
+            ("workspaces", Js::Arr(workspaces.clone())),
+            ("hostname", Js::str("test-host")),
+            ("home", Js::str(&home)),
+        ]);
         let kind = op.prop("op").js_string();
-        let (result, error) = match ops::run(&real, &op, &step.prop("now").js_string()) {
+        let outcome = match kind.as_str() {
+            "pack" | "save" => {
+                extensions::run(&data_dir, &op).map_err(|error| GroupError::Plain(error.message))
+            }
+            _ => ops::run(&data_dir, &op, &step.prop("now").js_string()),
+        };
+        let (result, error) = match outcome {
             // The wrapper answers a missing group with no reminders.
             Ok(Js::Undef) if kind == "clearDueReminders" => (Js::Arr(Vec::new()), Js::Undef),
             Ok(value) => (value, Js::Undef),
@@ -166,6 +182,14 @@ fn sorted(value: &Js) -> String {
 fn groups_change_as_the_typescript_changed_them() {
     let scenarios = items(&golden().prop("scenarios"));
     assert!(scenarios.len() >= 15);
+    scenarios.iter().for_each(replay);
+}
+
+#[test]
+fn project_context_works_as_the_typescript_did() {
+    let golden = Js::parse(include_str!("fixtures/repo_groups/context-golden.json")).unwrap();
+    let scenarios = items(&golden.prop("scenarios"));
+    assert!(scenarios.len() >= 10);
     scenarios.iter().for_each(replay);
 }
 

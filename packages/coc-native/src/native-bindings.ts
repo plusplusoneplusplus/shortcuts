@@ -7341,6 +7341,13 @@ export interface ProcessTreeTermination {
   survivors: Array<number>
 }
 
+/**
+ * Packs a project's own skills and MCP servers for another server's sandbox,
+ * or keeps what another server sent (see `repo_groups::extensions::run`).
+ * Whole skill folders move, so it runs on the blocking pool.
+ */
+export declare function projectExtensionsRun(dataDir: string, opJson: string): Promise<string>
+
 /** The Content-Type a project file is served with. */
 export declare function projectFileContentType(file: string): string
 
