@@ -59,7 +59,7 @@ const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
 const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
-/** Transient delivery failures for one run are retried this many times (about five minutes), then recorded as failed. */
+/** Transient delivery failures for a run or PR event are retried this many times (about five minutes), then abandoned. */
 const MAX_REPORT_ATTEMPTS = 30;
 /** Fall back to the listed run after repeated failures to read its exact result. */
 const MAX_RESULT_READ_ATTEMPTS = 3;
@@ -834,8 +834,8 @@ export class RemoteProjectChats {
         this.noteRemoteChat(link, chat);
         // A resolve mark from before a follow-up reopened the thread lasts only until that follow-up runs.
         if (chat.resolvedAt && !(link.reopenedAt && Date.parse(chat.resolvedAt) <= Date.parse(link.reopenedAt))) {
-            // A thread resolves once its PRs merge: say so before letting it go.
-            if (TERMINAL_CHAT_STATUSES.has(chat.status) && await this.reportPullRequestEvent(link, sandbox, host.serverIdentity) === 'pending') return;
+            // A merge or close that is already visible must reach the parent before the resolved thread stops.
+            if (await this.reportPullRequestEvent(link, sandbox, host.serverIdentity, true) === 'pending') return;
             return this.stopWatching(link, RESOLVED_REASON);
         }
         // A thread waiting on the user's answer is reported once per question set, and
@@ -969,7 +969,12 @@ export class RemoteProjectChats {
      * when no run result of the thread is waiting to be reported, since that
      * result lists the PRs itself. `pending` while the event waits to post.
      */
-    private async reportPullRequestEvent(link: StoredLink, sandbox: SandboxInfo, serverIdentity: string | undefined): Promise<'pending' | void> {
+    private async reportPullRequestEvent(
+        link: StoredLink,
+        sandbox: SandboxInfo,
+        serverIdentity: string | undefined,
+        terminalOnly = false,
+    ): Promise<'pending' | void> {
         const pullRequests = pullRequestsOf(sandbox).pullRequests ?? [];
         if (!link.reportPullRequests && hasHandledThreadResult(link)) {
             // Reported before PRs were tracked: start from what is there now rather than announce it all again.
@@ -977,7 +982,8 @@ export class RemoteProjectChats {
             if (current && pullRequests.length) this.links.put(link.projectId, link.id, { ...current, reportPullRequests: pullRequests });
             return;
         }
-        const changes = pullRequestEvents(pullRequests, link.reportPullRequests ?? []);
+        const changes = pullRequestEvents(pullRequests, link.reportPullRequests ?? [])
+            .filter(change => !terminalOnly || change.kind === 'merged' || change.kind === 'closed');
         if (changes.length === 0) return;
         const changed = new Set(changes.map(change => change.pr.url));
         const key = `pr:${changes.map(change => `${change.pr.url}@${change.pr.state ?? 'open'}`).sort().join(',')}`;
@@ -1007,11 +1013,17 @@ export class RemoteProjectChats {
             const current = this.links.get(link.projectId, link.id);
             if (!current || !isWatched(current)) return;
             const attempts = (current.reportRetry?.key === key ? current.reportRetry?.attempts ?? 0 : 0) + 1;
-            this.links.put(link.projectId, link.id, { ...current, reportRetry: { key, attempts } });
-            if (attempts === 1 || attempts % 10 === 0) {
-                console.error(`[remote-project-chats] Could not report a pull request event of thread ${link.id} (attempt ${attempts}): ${outcome.reason}`);
+            if (attempts < MAX_REPORT_ATTEMPTS) {
+                this.links.put(link.projectId, link.id, { ...current, reportRetry: { key, attempts } });
+            } else {
+                const { reportRetry: _retry, ...rest } = current;
+                this.links.put(link.projectId, link.id, { ...rest, reportPullRequests: pullRequests });
             }
-            return 'pending';
+            if (attempts === 1 || attempts % 10 === 0) {
+                const terminal = attempts >= MAX_REPORT_ATTEMPTS ? ` after ${MAX_REPORT_ATTEMPTS} attempts` : ` (attempt ${attempts})`;
+                console.error(`[remote-project-chats] Could not report a pull request event of thread ${link.id}${terminal}: ${outcome.reason}`);
+            }
+            return attempts < MAX_REPORT_ATTEMPTS ? 'pending' : undefined;
         }
         // Reported, or given up on (the next run result still lists the PRs): not offered again.
         const current = this.links.get(link.projectId, link.id);
