@@ -8,10 +8,15 @@
  * - Event forwarding from individual queues
  * - Aggregated stats across all repos
  * - Memory cleanup for removed repos
+ *
+ * The keys run in Rust, in a `NativeRepoQueueKeys` from coc-native: each
+ * repository path resolved as `path.resolve` does, the slot of the queue it
+ * names, and their order (a relocated queue goes last). This class holds
+ * the queue objects by slot and forwards their events.
  */
 
 import { EventEmitter } from 'events';
-import * as path from 'path';
+import { NativeRepoQueueKeys, forgeQueueRegistryTotals } from '@plusplusoneplusplus/coc-native';
 import { TaskQueueManager } from './task-queue-manager';
 import {
     TaskQueueManagerOptions,
@@ -41,11 +46,14 @@ const EVENT_NAME_MAP: Record<string, string> = {
 };
 
 export class RepoQueueRegistry extends EventEmitter {
-    /** Map of normalized repo path → TaskQueueManager */
-    private queues: Map<string, TaskQueueManager> = new Map();
+    /** Normalized repo path → queue slot, in Rust */
+    private readonly keys = new NativeRepoQueueKeys();
 
-    /** Map of normalized repo path → array of listener removal functions */
-    private listenerCleanup: Map<string, Array<() => void>> = new Map();
+    /** Queue slot → TaskQueueManager */
+    private queues: Map<number, TaskQueueManager> = new Map();
+
+    /** Queue slot → array of listener removal functions */
+    private listenerCleanup: Map<number, Array<() => void>> = new Map();
 
     /** Default options for newly created queue managers */
     private readonly defaultQueueOptions: TaskQueueManagerOptions;
@@ -65,17 +73,16 @@ export class RepoQueueRegistry extends EventEmitter {
      * @returns The TaskQueueManager instance for the repository
      */
     getQueueForRepo(repoPath: string): TaskQueueManager {
-        const normalized = this.normalizePath(repoPath);
-
-        const existing = this.queues.get(normalized);
-        if (existing) {
-            return existing;
+        const key = this.keys.find(repoPath);
+        if (key) {
+            return this.queues.get(key.slot) as TaskQueueManager;
         }
 
         const queue = new TaskQueueManager(this.defaultQueueOptions);
-        this.queues.set(normalized, queue);
-        this.setupQueueEventForwarding(normalized, queue);
-        this.emit('repoAdded', normalized);
+        const added = this.keys.getOrInsert(repoPath);
+        this.queues.set(added.slot, queue);
+        this.setupQueueEventForwarding(added.slot, added.path, queue);
+        this.emit('repoAdded', added.path);
 
         return queue;
     }
@@ -85,21 +92,15 @@ export class RepoQueueRegistry extends EventEmitter {
      * @param repoPath Repository path to check (will be normalized)
      */
     hasRepo(repoPath: string): boolean {
-        return this.queues.has(this.normalizePath(repoPath));
+        return this.keys.find(repoPath) !== undefined;
     }
 
     /** Move a queue's routing key without replacing its pending work or executor. */
     relocateRepo(previousPath: string, nextPath: string): void {
-        const previous = this.normalizePath(previousPath);
-        const next = this.normalizePath(nextPath);
-        if (previous === next) {return;}
-        const queue = this.queues.get(previous);
-        if (!queue) {return;}
-        if (this.queues.has(next)) {throw new Error('Cannot relocate a queue onto another queue');}
-        this.removeEventForwarding(previous);
-        this.queues.delete(previous);
-        this.queues.set(next, queue);
-        this.setupQueueEventForwarding(next, queue);
+        const moved = this.keys.relocate(previousPath, nextPath);
+        if (!moved) {return;}
+        this.removeEventForwarding(moved.slot);
+        this.setupQueueEventForwarding(moved.slot, moved.next, this.queues.get(moved.slot) as TaskQueueManager);
     }
 
     /**
@@ -109,15 +110,14 @@ export class RepoQueueRegistry extends EventEmitter {
      * @returns true if queue existed and was removed, false if not found
      */
     removeRepo(repoPath: string): boolean {
-        const normalized = this.normalizePath(repoPath);
-
-        if (!this.queues.has(normalized)) {
+        const removed = this.keys.remove(repoPath);
+        if (!removed) {
             return false;
         }
 
-        this.removeEventForwarding(normalized);
-        this.queues.delete(normalized);
-        this.emit('repoRemoved', normalized);
+        this.removeEventForwarding(removed.slot);
+        this.queues.delete(removed.slot);
+        this.emit('repoRemoved', removed.path);
 
         return true;
     }
@@ -127,14 +127,14 @@ export class RepoQueueRegistry extends EventEmitter {
      * @returns Array of normalized repository paths (in insertion order)
      */
     getAllRepos(): string[] {
-        return Array.from(this.queues.keys());
+        return this.keys.entries().map(key => key.path);
     }
 
     /**
      * Get the internal map of all queues (shallow copy).
      */
     getAllQueues(): Map<string, TaskQueueManager> {
-        return new Map(this.queues);
+        return new Map(this.keys.entries().map(key => [key.path, this.queues.get(key.slot) as TaskQueueManager]));
     }
 
     // ========================================================================
@@ -146,29 +146,25 @@ export class RepoQueueRegistry extends EventEmitter {
      */
     getStats(): RegistryStats {
         const byRepo: Record<string, QueueStats> = {};
-        const totals = {
-            queued: 0,
-            running: 0,
-            completed: 0,
-            failed: 0,
-            cancelled: 0,
-            total: 0,
-        };
+        const all: QueueStats[] = [];
 
-        for (const [repoPath, queue] of this.queues) {
+        for (const [repoPath, queue] of this.getAllQueues()) {
             const stats = queue.getStats();
             byRepo[repoPath] = stats;
-            totals.queued += stats.queued;
-            totals.running += stats.running;
-            totals.completed += stats.completed;
-            totals.failed += stats.failed;
-            totals.cancelled += stats.cancelled;
-            totals.total += stats.total;
+            all.push(stats);
         }
+        const sum = forgeQueueRegistryTotals(all);
 
         return {
             repoCount: this.queues.size,
-            totals,
+            totals: {
+                queued: sum.queued,
+                running: sum.running,
+                completed: sum.completed,
+                failed: sum.failed,
+                cancelled: sum.cancelled,
+                total: sum.total,
+            },
             byRepo,
         };
     }
@@ -179,8 +175,8 @@ export class RepoQueueRegistry extends EventEmitter {
      * @returns QueueStats object if queue exists, undefined if not
      */
     getRepoStats(repoPath: string): QueueStats | undefined {
-        const queue = this.queues.get(this.normalizePath(repoPath));
-        return queue?.getStats();
+        const key = this.keys.find(repoPath);
+        return key && this.queues.get(key.slot)?.getStats();
     }
 
     // ========================================================================
@@ -191,8 +187,8 @@ export class RepoQueueRegistry extends EventEmitter {
      * Remove all repositories and clear the registry.
      */
     clear(): void {
-        for (const normalized of this.queues.keys()) {
-            this.removeEventForwarding(normalized);
+        for (const key of this.keys.clear()) {
+            this.removeEventForwarding(key.slot);
         }
         this.queues.clear();
         this.emit('cleared');
@@ -211,16 +207,9 @@ export class RepoQueueRegistry extends EventEmitter {
     // ========================================================================
 
     /**
-     * Normalize a repository path for consistent map keys.
+     * Set up event forwarding from a queue to the registry, naming it `repoPath`.
      */
-    private normalizePath(repoPath: string): string {
-        return path.resolve(repoPath);
-    }
-
-    /**
-     * Set up event forwarding from a queue to the registry.
-     */
-    private setupQueueEventForwarding(repoPath: string, queue: TaskQueueManager): void {
+    private setupQueueEventForwarding(slot: number, repoPath: string, queue: TaskQueueManager): void {
         const cleanups: Array<() => void> = [];
 
         for (const eventName of FORWARDED_EVENTS) {
@@ -232,19 +221,19 @@ export class RepoQueueRegistry extends EventEmitter {
             cleanups.push(() => queue.removeListener(eventName, handler));
         }
 
-        this.listenerCleanup.set(repoPath, cleanups);
+        this.listenerCleanup.set(slot, cleanups);
     }
 
     /**
      * Remove event forwarding for a queue.
      */
-    private removeEventForwarding(repoPath: string): void {
-        const cleanups = this.listenerCleanup.get(repoPath);
+    private removeEventForwarding(slot: number): void {
+        const cleanups = this.listenerCleanup.get(slot);
         if (cleanups) {
             for (const cleanup of cleanups) {
                 cleanup();
             }
-            this.listenerCleanup.delete(repoPath);
+            this.listenerCleanup.delete(slot);
         }
     }
 }

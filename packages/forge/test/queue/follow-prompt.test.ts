@@ -1,37 +1,14 @@
 /**
  * Tests for follow-prompt shared utilities.
  *
- * Validates buildFollowPromptText and isFollowPromptPayload for CoC server
+ * Validates buildFollowPromptText for CoC server
  * and Node queue consumers.
  */
 import { describe, it, expect } from 'vitest';
 import {
     buildFollowPromptText,
-    isFollowPromptPayload,
     FollowPromptPayload,
 } from '../../src/queue/follow-prompt';
-
-describe('isFollowPromptPayload', () => {
-    it('returns true when promptFilePath is present', () => {
-        expect(isFollowPromptPayload({ promptFilePath: '/path/to/prompt.md' })).toBe(true);
-    });
-
-    it('returns true when promptContent is present', () => {
-        expect(isFollowPromptPayload({ promptContent: 'Do the thing' })).toBe(true);
-    });
-
-    it('returns true when both promptFilePath and promptContent are present', () => {
-        expect(isFollowPromptPayload({ promptFilePath: '/p', promptContent: 'c' })).toBe(true);
-    });
-
-    it('returns false when neither is present', () => {
-        expect(isFollowPromptPayload({ planFilePath: '/plan.md' })).toBe(false);
-    });
-
-    it('returns false for empty object', () => {
-        expect(isFollowPromptPayload({})).toBe(false);
-    });
-});
 
 describe('buildFollowPromptText', () => {
     it('builds file-path-based prompt with promptFilePath and planFilePath', () => {

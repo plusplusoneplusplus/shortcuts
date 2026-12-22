@@ -101,6 +101,7 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n' +
                 'module.exports.sharedHelper = real.sharedHelper;\n' +
                 'module.exports.sharedHelperData = real.sharedHelperData;\n' +
+                'for (const k of ["forgeQueueBuildFollowPrompt", "forgeQueueIsValidPauseHours", "forgeQueueIsValidTaskDelay", "forgeQueueToProcessId", "forgeQueueToTaskId", "forgeQueueIsProcessId", "forgeQueueEnsureProcessId", "forgeQueueFailurePlan", "forgeQueueTaskTimeout", "forgeQueueMarkerPauseUntil", "forgeQueueRegistryTotals", "NativeQueueExecutorStateHandle", "NativeRepoQueueKeysHandle"]) module.exports[k] = real[k];\n' +
                 'for (const k of ["forgeCompareVersions", "forgeExtractJson", "forgeParseAiResponse", "forgeTemplateSubstitute", "forgeTemplateVariables", "forgeTemplateHasVariables", "forgeMessagePreview", "forgeReplyPreview", "forgeFinalReplyText", "forgeLatestNoteText", "forgePasteThreshold", "forgeRewriteLargePrompt", "forgeRemovePasteFile", "forgeCleanupStalePasteFiles"]) module.exports[k] = real[k];\n' +
                 `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS])}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
