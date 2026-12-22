@@ -67,7 +67,31 @@ const STUBS = {
         export const MAX_PAD_KEY_LENGTH = 80, MAX_PAD_VALUE_LENGTH = 2000;
         export class ChatPadStore {}
         export const PadValidationError = globalThis.PadValidationError ??= class extends Error { name = 'PadValidationError'; };`,
-    '../streaming/sse-handler': 'export const emitPadUpdated = (store, id, { editor, changedRowIds, ...pad }) => h("pad.updated", pad, changedRowIds);',
+    '../streaming/sse-handler': `
+        export const emitPadUpdated = (store, id, { editor, changedRowIds, ...pad }) => h("pad.updated", pad, changedRowIds);
+        export const emitCanvasUpdated = (store, id, { editor, ...update }) => h("canvas.updated", update);`,
+    '../canvas/canvas-store': `
+        export { IMAGE_ARTIFACT_MIME_TYPES, MAX_ARTIFACT_FILE_BYTES } from '@plusplusoneplusplus/coc-native';
+        export { isArtifactCanvasType } from '../canvas/canvas-types';
+        export class CanvasStore {}`,
+    '../canvas/kusto-state': `export { createEmptyKustoState, serializeKustoState } from '@plusplusoneplusplus/coc-native';`,
+    '../canvas-extensions/generated-packages': `
+        export const listGeneratedPackages = () => h('extensions.packages');
+        export const readSource = file => {
+            const text = h('files.read', file, /\\.(html?|svg)$/i.test(file) ? 'utf8' : 'base64');
+            return { toString: () => text };
+        };`,
+    '../canvas-extensions/instance-records': `export const readCanvasExtensionInstance = canvas => h('extensions.instance', canvas);`,
+    '../tasks/tasks-handler-utils': 'export const resolveRepoGroupReadRoots = async () => [];',
+    '../kusto/kusto-service': `export const runKustoCanvas = async (store, ws, id, { overrides }) => h('kusto.runCanvas', id, overrides);`,
+    '../kusto/kusto-exec': `
+        export const executeKustoQuery = async params => h('kusto.query', params);
+        export const executeKustoCommand = async params => h('kusto.command', params);`,
+    '../providers/providers-config': `export const readProvidersConfig = async () => ({ providers: { tavily: { apiKey: h('tavily.apiKey') } } });`,
+    '../routes/api-shared': 'export const GIT_MAX_BUFFER = 1;',
+    git: `
+        export const NativeAddonLoadError = globalThis.NativeAddonLoadError ??= class extends Error {};
+        export const execGitAsync = async args => h('git.exec', args);`,
     '../workspaces/repo-group-workspace': `
         export const isRepoGroupWorkspaceId = id => /^group-[a-z0-9][a-z0-9-]*$/.test(id);
         export const readRepoGroup = () => ({ threadMarks: new Proxy({}, { get: (_, id) => h('threads.mark', id) }) });
@@ -121,16 +145,17 @@ async function load(file) {
         plugins: [{
             name: 'stubs',
             setup(b) {
-                b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id }) => ({ path: require.resolve(id), external: true }));
+                b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id, importer }) =>
+                    importer.endsWith('diff-line-mapper.ts') ? { path: 'git', namespace: 'stub' } : { path: require.resolve(id), external: true });
                 b.onResolve({ filter: /.*/ }, ({ path: id }) => id in STUBS ? { path: id, namespace: 'stub' } : undefined);
-                b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id] }));
+                b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id], resolveDir: root }));
             },
         }],
     });
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
@@ -138,6 +163,7 @@ const [react, followUps, checklist, resolveComment, pageComment, pad, decisions,
         'ask-user-tool', 'ask-user-answer-validation', 'ask-user-close', 'ask-user-resume', 'ask-user-answers',
         'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
         'send-to-conversation-tool', 'send-message-tool', 'project-messages', 'project-threads-tool',
+        'canvas-tools', 'kusto-tools', 'tavily-web-search-tool', 'add-diff-comment-tool', 'diff-line-mapper',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -258,6 +284,46 @@ Object.assign(ADAPTERS, {
     },
     'askUser.answeredQuestions': ({ questions, result }) => askAnswers.answeredQuestionsOf({ name: 'ask_user', args: { questions }, result }),
 });
+
+const canvasStore = {
+    getCanvas: (ws, id) => h('canvas.get', id),
+    createCanvas: ({ workspaceId, processId, editor, ...input }) => h('canvas.create', input),
+    updateCanvas: (ws, id, { editor, ...change }) => h('canvas.update', id, change),
+    readComments: (ws, id) => h('canvas.comments', id),
+    updateComments: (ws, id, change) => { const next = change(h('canvas.comments', id)); if (next) h('canvas.saveComments', id, next); },
+};
+const canvasDeps = { dataDir: '', workspaceId: 'ws', processId, processStore: { getWorkspaces: async () => [], getProcess: async () => undefined }, canvasStore };
+const canvasTools = canvas.createCanvasTools(canvasDeps);
+const kustoTools = kusto.createKustoTools(canvasDeps);
+const commit = { workspaceId: 'ws', commitHash: 'c1', parentHash: 'c0' };
+ADAPTERS.write_artifact = run(canvasTools.write);
+ADAPTERS.read_artifact = run(canvasTools.read);
+ADAPTERS.save_artifact_file = run(canvasTools.saveFile);
+ADAPTERS.reply_artifact_comment = run(canvasTools.replyComment);
+ADAPTERS.read_canvas = (args, context) => run(canvas.createCanvasTools({ ...canvasDeps, ...context }).readCanvas)(args);
+ADAPTERS.kusto_query = run(kustoTools.kustoQuery);
+ADAPTERS.execute_kusto_query = run(kustoTools.executeKustoQuery);
+ADAPTERS.execute_kusto_command = run(kustoTools.executeKustoCommand);
+ADAPTERS.tavily_web_search = (args, { timeoutMs }) => run(tavily.createTavilyWebSearchTool({
+    dataDir: '', timeoutMs,
+    fetchImpl: async (url, { body }) => {
+        const { ok, status, payload } = h('tavily.search', JSON.parse(body));
+        return { ok, status, json: async () => { if (payload === undefined) throw new Error('not JSON'); return payload; } };
+    },
+}).tool)(args);
+ADAPTERS.add_diff_comment = async args => {
+    const { tool, getAddedComments } = diffComment.createAddDiffCommentTool({
+        ...commit, workingDirectory: '',
+        manager: { addComment: async (ws, context, comment) => h('diffComments.add', context, comment), hashContext: () => '' },
+    });
+    const result = await tool.handler(args, {});
+    for (const comment of getAddedComments()) h('diffComments.added', comment);
+    return result;
+};
+ADAPTERS['diffs.file'] = ({ filePath }) => diffLines.getFileDiff('', commit.parentHash, commit.commitHash, filePath);
+ADAPTERS['diffs.parse'] = ({ diff }) => diffLines.parseUnifiedDiff(diff);
+ADAPTERS['diffs.locate'] = ({ diff, side, lineStart, lineEnd }) => diffLines.mapLinesToDiffIndices(diffLines.parseUnifiedDiff(diff), side, lineStart, lineEnd);
+ADAPTERS['diffs.text'] = ({ diff, diffLineStart, diffLineEnd }) => diffLines.extractTextFromDiffLines(diffLines.parseUnifiedDiff(diff), diffLineStart, diffLineEnd);
 
 const when = (able, operation) => able ? operation : undefined;
 Object.assign(ADAPTERS, {
@@ -819,7 +885,99 @@ const SEND_CASES = [
 ];
 
 /** [tool, args, host answers, context] */
+const canvasDoc = (type, more = {}) => ({ id: 'a1', title: 'T', type, content: 'body', revision: 3, ...more });
+const saved = record => ({ 'canvas.get': record, 'canvas.create': record, 'canvas.update': { ok: true, canvas: record } });
+const refused = (reason, more) => ({ 'canvas.get': canvasDoc('markdown'), 'canvas.update': { ok: false, reason, ...more } });
+const writes = (args, answers = saved(canvasDoc('markdown'))) => ['write_artifact', args, answers];
+const CREATE = { title: ' T ', content: 'body' };
+const SCENE = JSON.stringify({ elements: [{ type: 'rectangle', id: 'r', x: 1, y: 2 }], appState: {} });
+const EDITS = [{ oldText: 'a', newText: 'b' }];
+const UPDATE = { artifactId: 'a1', edits: EDITS, expectedRevision: 2 };
+const note = (id, more = {}) => ({ id, comment: 'why?', selectedText: 'x = 1', status: 'open', ...more });
+const COMMENTS = [note('c1'), note('c2', { status: 'resolved' }), note('c3', { selectedText: '', replies: [{ id: 'r', text: 'hi' }] })];
+const reads = (record, comments) => ['read_artifact', { artifactId: 'a1' }, { 'canvas.get': record, 'canvas.comments': comments }];
+const reply = (more, answers = { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': COMMENTS }) =>
+    ['reply_artifact_comment', { artifactId: 'a1', commentId: 'c1', text: ' Done. ', ...more }, answers];
+const saves = (sourcePath, more = {}, record = canvasDoc('image', { mimeType: 'image/png' }), answers = {}) =>
+    ['save_artifact_file', { sourcePath, ...more }, { 'files.read': 'QUJD', ...saved(record), ...answers }];
+const ARTIFACT_CASES = [
+    ...[{}, { title: 'T' }, { title: '', content: 'x' }, { title: 5, content: 'x' }, { title: 'T', content: 5 }, { title: '  ', content: 'x' }, CREATE, { ...CREATE, purpose: 'plan' }, { ...CREATE, kind: 'image' },
+        { ...CREATE, kind: 'slides' }, { ...CREATE, kind: 'markdown', language: 'ts' }, { ...CREATE, kind: 'excalidraw' }, { ...CREATE, kind: 'excalidraw', content: '[]' }].map(args => writes(args)),
+    writes({ ...CREATE, kind: 'code', language: 'ts' }, saved(canvasDoc('code', { language: 'ts' }))), writes({ ...CREATE, kind: 'code' }, saved(canvasDoc('code'))),
+    writes({ ...CREATE, kind: 'svg' }, saved(canvasDoc('code', { language: 'svg' }))), writes({ ...CREATE, kind: 'html' }, saved(canvasDoc('html'))),
+    writes({ ...CREATE, kind: 'excalidraw', content: SCENE }, saved(canvasDoc('excalidraw'))),
+    writes(CREATE, { 'canvas.create': fail('disk full') }), writes(CREATE, { ...saved(canvasDoc('markdown')), 'canvas.updated': fail('socket closed') }),
+    ...[UPDATE, { artifactId: 'a1' }, { artifactId: 'a1', edits: [] }, { artifactId: 'a1', title: 'N' }, { artifactId: 'a1', content: '' }, { artifactId: 'a1', content: 'x', edits: EDITS }].map(args => writes(args)),
+    ...['image', 'excalidraw', 'html', 'code', 'kusto', 'copilot-extension'].flatMap(type => [UPDATE, { artifactId: 'a1', title: 'N' }, { artifactId: 'a1', content: SCENE }, { artifactId: 'a1', content: 'x' }].map(args => writes(args, saved(canvasDoc(type))))),
+    writes({ artifactId: 'a1', content: { elements: [] } }, saved(canvasDoc('excalidraw'))), writes({ artifactId: 'a1', content: { elements: 5 } }, saved(canvasDoc('excalidraw'))),
+    writes(UPDATE, {}), writes(UPDATE, refused('not-found')), writes(UPDATE, refused('revision-conflict', { currentRevision: 5 })), writes(UPDATE, refused('edit-mismatch', { error: 'edit 1 matched twice' })),
+    writes(UPDATE, { 'canvas.get': canvasDoc('markdown'), 'canvas.update': fail('locked') }), writes(UPDATE, { 'canvas.get': fail('corrupt') }),
+    ['read_artifact', {}], reads(undefined), reads(canvasDoc('markdown')), reads(canvasDoc('markdown'), COMMENTS), reads(canvasDoc('markdown'), [COMMENTS[1]]), reads(canvasDoc('code', { language: 'ts' })), reads(canvasDoc('code')),
+    reads(canvasDoc('code', { language: 'svg' })), reads(canvasDoc('html')), reads(canvasDoc('excalidraw')), reads(canvasDoc('kusto')),
+    ...['', 'QUJD', 'QUI=', 'QQ==', 'QUJDRA'].map(content => reads(canvasDoc('image', { content, mimeType: 'image/png' }))),
+    ...[{}, { commentId: 'c3' }, { commentId: 'c9' }, { resolve: true }, { commentId: 'c2', resolve: false }, { text: ' ' }, { text: undefined }, { commentId: '' }, { artifactId: undefined }, { text: long(4100) }].map(more => reply(more)),
+    reply({}, {}), reply({}, { 'canvas.get': canvasDoc('kusto') }), reply({}, { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': [] }), reply({}, { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': COMMENTS, 'canvas.saveComments': fail('locked') }),
+    ...['/r/a.png', '/r/a.b.PNG', '/r/a.jpeg', '/r/a.gif', '/r/a.webp', '/r/a.txt', '/r/png', '/r/.png', '/r/a.', 'a.png', '', undefined, 5].map(file => saves(file)),
+    saves('/r/a.jpg', {}, canvasDoc('image', { mimeType: 'image/jpeg' })), saves('/r/p.html', {}, canvasDoc('html')), saves('/r/p.htm', { title: ' Page ' }, canvasDoc('html')), saves('/r/p.svg', { title: ' ' }, canvasDoc('code', { language: 'svg' })),
+    saves('/r/a.png', {}, undefined, { 'files.read': fail('outside the workspace') }), saves('/r/a.png', {}, undefined, { 'canvas.create': fail('disk full') }),
+    saves('/r/a.png', { artifactId: 'a1', expectedRevision: 2 }), saves('/r/a.png', { artifactId: 'a1', title: 'N' }), saves('/r/a.jpg', { artifactId: 'a1' }), saves('/r/a.html', { artifactId: 'a1' }),
+    saves('/r/a.png', { artifactId: 'a1' }, canvasDoc('markdown')), saves('/r/a.png', { artifactId: 'a1' }, canvasDoc('kusto')), saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.get': undefined }),
+    saves('/r/a.svg', { artifactId: 'a1' }, canvasDoc('code', { language: 'svg' })), saves('/r/a.svg', { artifactId: 'a1' }, canvasDoc('code', { language: 'ts' })),
+    ...[{ reason: 'not-found' }, { reason: 'revision-conflict', currentRevision: 5 }, { reason: 'edit-mismatch', error: 'no' }].map(why => saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.update': { ok: false, ...why } })),
+    saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.update': fail('locked') }),
+    ['read_canvas', {}], ['read_canvas', { canvasId: 'a1' }], ...['kusto', 'markdown', 'code'].map(type => ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc(type) }]),
+    ...[[processId, [{ sourcePath: '/s', assetPaths: ['a'], status: 'ready', extension: { extensionKey: 'k' } }]], [processId, [{ extension: { extensionKey: 'other' } }]], ['other', []]].map(([owner, packages]) => ['read_canvas', { canvasId: 'a1' },
+        { 'canvas.get': canvasDoc('copilot-extension', { processId: owner }), 'extensions.instance': { instanceId: 'i', extensionKey: 'k', canvasId: 'main' }, 'extensions.packages': packages }]),
+    ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc('copilot-extension') }, { processId: undefined }],
+    ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc('copilot-extension', { processId }), 'extensions.instance': fail('not an instance') }],
+];
+
+const KQL = { query: ' T | take 3 ', clusterUrl: 'https://c.example', database: 'DB' };
+const kustoCanvas = { id: 'k1', title: 'T', type: 'kusto', revision: 2 };
+const ran = (state, more = {}) => ({ 'canvas.create': kustoCanvas, 'canvas.get': kustoCanvas, 'kusto.runCanvas': { ok: true, canvas: kustoCanvas, state: { ...KQL, columns: [{ name: 'n', type: 'long' }], rows: [[1], [2]], truncated: false, ...state } }, ...more });
+const rowsOf = count => Array.from({ length: count }, (_, i) => [i]);
+const good = ran({ lastRun: { status: 'success', rowCount: 2 } });
+const missing = [{}, { query: ' ' }, { query: 5 }, { clusterUrl: '' }, { database: undefined }];
+const KUSTO_CASES = [
+    ...missing.flatMap(gone => { const args = 'query' in gone || Object.keys(gone).length ? { ...KQL, ...gone } : {};
+        return [['execute_kusto_query', args], ['kusto_query', args], ['execute_kusto_command', { ...args, command: args.query }]]; }),
+    ...[{ columns: [], rows: [[1]], rowCount: 1, truncated: false }, fail('bad query')].flatMap(answer => [
+        ['execute_kusto_query', KQL, { 'kusto.query': answer }], ['execute_kusto_command', { ...KQL, query: undefined, command: '.show tables' }, { 'kusto.command': answer }]]),
+    ['kusto_query', KQL, good], ['kusto_query', { ...KQL, title: ' My query ' }, good], ['kusto_query', { ...KQL, title: ' ' }, good], ['kusto_query', { ...KQL, canvasId: 'k1' }, good],
+    ...[{ type: 'bar', x: 'a', y: ['b', 5], series: 's', extra: 1 }, { type: 'pie', x: 5, y: 'b', series: null }, { type: 'donut' }, 'bar', null, {}].map(chartConfig => ['kusto_query', { ...KQL, chartConfig }, good]),
+    ['kusto_query', KQL, ran({ rows: rowsOf(60), truncated: true, lastRun: { status: 'success', rowCount: 12000 } })], ['kusto_query', KQL, ran({ rows: rowsOf(3) })],
+    ['kusto_query', KQL, ran({ lastRun: { status: 'error', error: 'no login' } })], ['kusto_query', KQL, ran({ lastRun: { status: 'error' } })],
+    ['kusto_query', { ...KQL, canvasId: 'k1' }], ['kusto_query', { ...KQL, canvasId: 'k1' }, { 'canvas.get': canvasDoc('markdown') }], ['kusto_query', KQL, { 'canvas.create': fail('disk full') }],
+    ...[{ reason: 'not-found' }, { reason: 'wrong-type' }, { reason: 'revision-conflict', error: 'Canvas changed.' }, { reason: 'persist-failed', error: 'aborted' }].map(why => ['kusto_query', { ...KQL, canvasId: 'k1' }, { ...good, 'kusto.runCanvas': { ok: false, ...why } }]),
+];
+
+const webHit = { title: 'A', url: 'https://a', content: 'snip', score: 0.5, published_date: '2026-01-01', raw_content: 'raw' };
+const tavilySearch = (args, response, answers = { 'tavily.apiKey': 'key' }) => ['tavily_web_search', args, { ...answers, 'tavily.search': response }, { timeoutMs: 1500 }];
+const hits = { ok: true, status: 200, payload: { answer: 'yes', results: [webHit, { title: 5, url: null, score: '1' }, null] } };
+const TAVILY_CASES = [
+    ...[{}, { query: ' ' }, { query: 5 }].map(args => tavilySearch(args, hits)), tavilySearch({ query: 'q' }, hits, {}), tavilySearch({ query: 'q' }, hits, { 'tavily.apiKey': '' }),
+    ...[{}, { searchDepth: 'advanced', topic: 'news', days: 3, includeAnswer: false, includeRawContent: true, includeDomains: ['a.com'], excludeDomains: ['b.com'] }, { days: 3 }, { topic: 'news', days: '3' }, { includeDomains: [], excludeDomains: [] },
+        ...[0, -4, 7.9, 99, '3', null].map(maxResults => ({ maxResults }))].map(more => tavilySearch({ query: ' q ', ...more }, hits)),
+    ...[null, {}, { answer: 5, results: 'x' }].map(payload => tavilySearch({ query: 'q' }, { ok: true, status: 200, payload })),
+    ...[{ error: 'bad key' }, { error: { code: 1 }, message: 'm' }, { detail: 'd', message: 'm' }, { message: 'm' }, {}, 'text', null, undefined].map(payload => tavilySearch({ query: 'q' }, { ok: false, status: 401, payload })),
+    ...[fail('ECONNRESET'), fail(''), { $throw: 'aborted', name: 'AbortError' }].map(answer => tavilySearch({ query: 'q' }, answer)),
+];
+
+const DIFF = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,4 +1,5 @@ fn', ' one', '-two', '+TWO', '+2.5', ' three', '', '@@ -20,3 +21,3 @@', ' twenty', '-old', '\\ No newline at end of file', '+new', ' end',
+    'diff --git a/b.ts b/b.ts', 'index 1..2', '--- a/b.ts', '+++ b/b.ts', '@@ -0,0 +1 @@', '+--- dashes', ''].join('\n');
+const review = (more, diff = DIFF, answers = {}) => ['add_diff_comment', { filePath: 'a.ts', lineStart: 2, side: 'added', comment: 'Why?', ...more }, { 'git.exec': diff, 'diffComments.add': { id: 'n1' }, ...answers }, commit];
+const byCommand = (diff, show) => ({ $by: { 'diff,c0..c1,--,a.ts': diff, 'show,--format=,c1,--,a.ts': show } });
+const DIFF_CASES = [
+    ...[DIFF, '', 'Binary files a/x and b/x differ', '@@ -5 +6 @@\r\n a\r\n', '@@@ -1 +1 @@@\n a', '@@ -1 +1 @@\n-a\n+b\nindex 1\n c'].map(diff => ['diffs.parse', { diff }]),
+    ...['added', 'removed', 'context', 'other'].flatMap(side => [[1], [2], [2, 3], [1, 30], [21, 22], [3, 2], [99], ['2'], []].map(([lineStart, lineEnd]) => ['diffs.locate', { diff: DIFF, side, lineStart, lineEnd }])),
+    ...[[0, 0], [0, 3], [2, 8], [50, 60]].map(([diffLineStart, diffLineEnd]) => ['diffs.text', { diff: DIFF, diffLineStart, diffLineEnd }]),
+    ...[DIFF, byCommand(fail('bad range'), DIFF), fail('not a repo'), { $throw: 'rebuild it', name: 'NativeAddonLoadError' }].flatMap(answer => [['diffs.file', { filePath: 'a.ts' }, { 'git.exec': answer }, commit], review({}, answer)]),
+    ...[{ lineEnd: 3 }, { side: 'removed', category: 'bug' }, { side: 'context', lineStart: 1 }, { selectedText: 'mine' }, { selectedText: '' }, { lineStart: 99 }].map(more => review(more)),
+    review({}, ''), review({}, DIFF, { 'diffComments.add': fail('disk full') }), review({}, DIFF, { 'diffComments.add': fail('') }),
+];
+
 const CASES = [
+    ...ARTIFACT_CASES, ...KUSTO_CASES, ...TAVILY_CASES, ...DIFF_CASES,
     ...CHAT_CASES,
     ...SEND_CASES,
     ...ASK_USER_CASES,
@@ -938,15 +1096,18 @@ const CASES = [
 ];
 
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+/** Errors the old tools told apart by class. */
+const ERRORS = ['PadValidationError', 'NativeAddonLoadError'];
 const golden = [];
 for (const [tool, args, answers = {}, context] of CASES) {
     const calls = [];
     host = (op, given) => {
         calls.push({ op, args: plain(given) });
         host.used.add(op);
-        const answer = answers[op];
-        if (answer?.$throw) {
-            throw answer.name === 'PadValidationError' ? new globalThis.PadValidationError(answer.$throw) : new Error(answer.$throw);
+        const { [op]: known } = answers;
+        const answer = known?.$by ? known.$by[given.map(String).find(key => key in known.$by)] : known;
+        if (typeof answer?.$throw === 'string') {
+            throw ERRORS.includes(answer.name) ? new globalThis[answer.name](answer.$throw) : Object.assign(new Error(answer.$throw), answer.name && { name: answer.name });
         }
         return plain(answer);
     };

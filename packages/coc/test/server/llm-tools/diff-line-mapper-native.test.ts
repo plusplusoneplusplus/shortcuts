@@ -13,7 +13,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { getFileDiff, parseUnifiedDiff } from '../../../src/server/llm-tools/diff-line-mapper';
+import { getFileDiff } from '../../../src/server/llm-tools/add-diff-comment-tool';
+import { parseUnifiedDiff } from '../helpers/diff-lines';
 
 let repoDir: string;
 let nonGitDir: string;
