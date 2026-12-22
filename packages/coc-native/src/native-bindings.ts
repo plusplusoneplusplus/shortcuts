@@ -449,6 +449,27 @@ export declare class NativeClaudeForkStore {
   record(fork: ClaudePendingFork): Promise<string>
 }
 
+/**
+ * When a query's run ends: a `result` with the session idle
+ * (`coc_native_core::claude::run`). The caller runs the one timer.
+ */
+export declare class NativeClaudeRun {
+  /** `bidirectional`: the CLI may call back (permission prompts, hooks). */
+  constructor(bidirectional: boolean)
+  get ended(): boolean
+  /** A user message was written; the caller clears the timer. */
+  input(): void
+  /** The timer fired. */
+  expire(): void
+  /** One message line the CLI wrote. */
+  message(line: string): ClaudeRunStep
+  /**
+   * The error the query ends with when the CLI exits for `reason`;
+   * `null` for a clean exit.
+   */
+  exitError(reason: string): string | null
+}
+
 /** One Claude turn (one prompt plus the steers sent into it). */
 export declare class NativeClaudeTurn {
   /**
@@ -845,6 +866,56 @@ export declare class NativeMcpConfigCache {
   cached(path: string): McpConfigFileLoad | null
   invalidate(path: string): void
   clear(): void
+}
+
+/**
+ * Note chat bindings over one shared `NativeDatabaseHandle`. Synchronous on
+ * the writer connection, so calls join an enclosing transaction.
+ */
+export declare class NativeNoteChatBindingsHandle {
+  constructor(database: NativeDatabaseHandle)
+  list(workspaceId: string): Array<NativeNoteChatBinding>
+  get(workspaceId: string, notePath: string): NativeNoteChatBinding | null
+  bind(workspaceId: string, notePath: string, taskId: string, now: string): void
+  unbind(workspaceId: string, notePath: string): boolean
+  unbindTask(workspaceId: string, taskId: string): number
+  renamePath(workspaceId: string, from: string, to: string): number
+  renameFolder(workspaceId: string, from: string, to: string): number
+  deleteFolder(workspaceId: string, folder: string): number
+}
+
+/**
+ * Which notes roots have a search index, and when each refreshes. Methods
+ * that close scopes return their ids.
+ */
+export declare class NativeNoteSearchScopes {
+  constructor()
+  /**
+   * The scope to search, created when the root has none. Throws when the
+   * root cannot be searched.
+   */
+  open(scope: NoteSearchScope): NoteSearchOpened
+  has(workspaceId: string, rootId: string): boolean
+  isOpen(scope: number): boolean
+  close(scope: number): void
+  /**
+   * Drop one root and refuse it until it is reconciled or its workspace
+   * is activated again.
+   */
+  evictRoot(workspaceId: string, rootId: string): Array<number>
+  /** Drop a workspace and refuse it until it is activated again. */
+  evictWorkspace(workspaceId: string): Array<number>
+  activateWorkspace(workspaceId: string): void
+  /**
+   * Allow these roots and evict the workspace's others. `configuredOnly`
+   * leaves the default root and task-derived roots alone.
+   */
+  reconcileRoots(workspaceId: string, rootIds: Array<string>, configuredOnly: boolean): Array<number>
+  dispose(): Array<number>
+  /** Files changed under the scope's root; the refresh to start, if any. */
+  changed(scope: number, paths: Array<string>, rescan: boolean): NoteSearchRefresh | null
+  /** The scope's refresh ended; the next one to start, if any. */
+  refreshed(scope: number, failed: boolean): NoteSearchRefresh | null
 }
 
 /** This server's end of the event channel. */
@@ -3009,6 +3080,14 @@ export interface ClaudeResumeOptions {
 export interface ClaudeRewindPlan {
   fork: ClaudePendingFork
   eventsRemoved: number
+}
+
+/** What a message means for the query's caller. */
+export interface ClaudeRunStep {
+  /** Whether the caller gets the message. */
+  deliver: boolean
+  /** Start (over) or clear the busy-session timer; omitted: leave it. */
+  ceiling?: 'arm' | 'clear'
 }
 
 /** The turn options a Claude session's settings come from. */
@@ -6129,6 +6208,13 @@ export interface NativeMessagingModeSpec {
   summary: string
 }
 
+/** One `note_chat_bindings` row. */
+export interface NativeNoteChatBinding {
+  notePath: string
+  taskId: string
+  createdAt: string
+}
+
 /**
  * The normalized root path to write (`rootPath`), or a refusal
  * (`errorKind`: `not-found` | `invalid` | `exists`, and `errorMessage`).
@@ -7218,6 +7304,9 @@ export interface NativeWorkspaceExecutionContext {
 
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
 
+/** A new comment from a request body, or `{ error }`. */
+export declare function newNoteCommentJson(bodyJson: string, id: string, now: string): string
+
 /**
  * The first minute after `afterMs` that `expr` matches in the IANA zone
  * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
@@ -7258,6 +7347,12 @@ export declare function normalizeGlobalPreferencesForReadJson(globalJson: string
 /** The POSIX workspace-relative form used for matching. */
 export declare function normalizeLanguageServerPath(filePath: string): string
 
+/**
+ * A root-relative note path with forward slashes only; `null` when it is
+ * empty, absolute, or has `.` or `..` segments.
+ */
+export declare function normalizeNotePath(path: string): string | null
+
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
 
@@ -7269,8 +7364,56 @@ export declare function normalizeText(text: string): string
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
 
+/**
+ * The file behind an attachment path, which must be in the root's
+ * attachment folder. The file itself may be missing.
+ */
+export declare function noteAttachmentFile(request: NoteRootRequest, path: string): Promise<NoteAttachmentResult>
+
+/**
+ * A stored attachment (`path` as notes reference it, `rootId`), the file
+ * behind one (`path` absolute), or a refusal.
+ */
+export interface NoteAttachmentResult {
+  path?: string
+  rootId?: string
+  error?: string
+  statusCode?: number
+}
+
 /** A note comment as a resolve prompt item. */
 export declare function noteCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
+/**
+ * A note's comments (`commentsJson`), the text of a file that is not JSON
+ * (`invalidText`), or a refusal.
+ */
+export interface NoteCommentsRead {
+  commentsJson?: string
+  invalidText?: string
+  error?: string
+  statusCode?: number
+}
+
+/** The folder of a normalized note path; `null` at the notes root. */
+export declare function notePathSection(path: string): string | null
+
+/** Why a request was refused. */
+export interface NoteRefusal {
+  error: string
+  statusCode: number
+}
+
+/** The notes root a request names, before it is resolved. */
+export interface NoteRootRequest {
+  dataDir: string
+  workspaceId: string
+  workspaceRoot?: string
+  /** The `root` parameter; absent, empty or `default` is the managed root. */
+  root?: string
+  /** The workspace's `additionalNotesRoots` preference. */
+  additionalRoots?: Array<string>
+}
 
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
@@ -7296,6 +7439,31 @@ export interface NotesDeleteResult {
   /** `file` or `dir`. */
   kind: string
   rel: string
+}
+
+/**
+ * The scope a search uses. When `created`, subscribe to `absolutePath` and
+ * `close` the scope if that fails; `closed` is the scope it replaces.
+ */
+export interface NoteSearchOpened {
+  scope: number
+  created: boolean
+  absolutePath: string
+  closed?: number
+}
+
+/** An index refresh to run: these files, or the whole index without `files`. */
+export interface NoteSearchRefresh {
+  files?: Array<string>
+}
+
+/** One notes root to search, already authorized. */
+export interface NoteSearchScope {
+  workspaceId: string
+  rootId: string
+  absolutePath: string
+  isDefault: boolean
+  isTaskDerived?: boolean
 }
 
 /** Which regime a create, rename, delete or order write runs under. */
@@ -7473,30 +7641,21 @@ export interface NotesSearchResult {
 }
 
 /**
- * Scan a Notes root recursively, unsorted, with each directory's
- * `.order.json` alongside its children.
+ * Scan a Notes root recursively: folders before pages, each by name, with
+ * the names in a folder's `.order.json` first.
  */
-export declare function notesTree(root: string, options: NotesTreeOptions): Promise<NotesTreeResult>
+export declare function notesTree(root: string, options: NotesTreeOptions): Promise<Array<NotesTreeNode>>
 
-/**
- * One entry in the Notes tree, in raw readdir order.
- *
- * Nothing here is sorted: sibling order is `localeCompare` plus `applyOrder`,
- * and both stay in Node so the ICU collation the SPA has always shown does not
- * drift into a Rust reimplementation.
- */
-export interface NotesTreeEntry {
+/** One notebook, section or page of the Notes tree, siblings in display order. */
+export interface NotesTreeNode {
   name: string
   /** Root-relative path with `/` separators on every platform. */
   path: string
-  /** `notebook`, `section` or `page`. */
-  kind: string
+  type: 'notebook' | 'section' | 'page'
+  /** Present, possibly empty, exactly for a folder. */
+  children?: Array<NotesTreeNode>
   /** ISO-8601 mtime, present only for a page. */
   lastModifiedAt?: string
-  /** Present, possibly empty, exactly for a directory. */
-  children?: Array<NotesTreeEntry>
-  /** The directory's `.order.json` list. Present exactly for a directory. */
-  explicitOrder?: Array<string>
 }
 
 /** Which regime a tree scan runs under. */
@@ -7506,13 +7665,6 @@ export interface NotesTreeOptions {
    * symlinks and routes even the `.order.json` read through containment.
    */
   isDefaultRoot: boolean
-}
-
-/** The scan of one Notes root. */
-export interface NotesTreeResult {
-  entries: Array<NotesTreeEntry>
-  /** The root's own `.order.json` list. */
-  explicitOrder: Array<string>
 }
 
 /** The two ways an autosave can end, as one object. */
@@ -8382,6 +8534,12 @@ export declare function readLanguageServerConfig(dataDir: string, workspaceId: s
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
 /**
+ * Read a note's comments file, either version, as version 2 comments.
+ * `notePath` is relative to the root, or absolute on the default root.
+ */
+export declare function readNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string): Promise<NoteCommentsRead>
+
+/**
  * One generic password from the OS credential store, or `null`: the macOS
  * Keychain through `/usr/bin/security`, the Linux Secret Service by
  * `service` and `username` attributes, nothing elsewhere. Never throws.
@@ -8699,6 +8857,12 @@ export interface RepoReplaceOptions {
   regex?: boolean
   preserveCase?: boolean
 }
+
+/**
+ * Runs one pull request or repo file rule (`op` names it; see
+ * `repos::rules::run`). Values cross as JSON text.
+ */
+export declare function repoRuleRun(opJson: string): string
 
 /**
  * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
@@ -9078,6 +9242,12 @@ export declare function sanitizeRequestScope(scope: string): string
 
 /** Replaces a bridge's JSON file with `text`, whole or not at all. */
 export declare function saveMessagingFile(file: string, text: string): void
+
+/**
+ * Store an image or PDF in the root's attachment folder under a fresh name;
+ * only `fileName`'s extension is used.
+ */
+export declare function saveNoteAttachment(request: NoteRootRequest, fileName: string, data: Buffer): Promise<NoteAttachmentResult>
 
 /** Write the overrides (JSON text) atomically. */
 export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
@@ -10285,6 +10455,12 @@ export declare function writeLanguageServerConfig(dataDir: string, workspaceId: 
  * rejecting when `expectedMtime` no longer matches disk.
  */
 export declare function writeNote(root: string, path: string, content: string, expectedMtime: number | undefined | null, options: NotesContentOptions): Promise<NotesWriteResult>
+
+/**
+ * Replace a note's comments file, as version 2. Resolves to a refusal, or
+ * nothing once written.
+ */
+export declare function writeNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string, commentsJson: string): Promise<NoteRefusal | null>
 
 /**
  * Persist one directory's custom sibling order. An empty `parentPath` means

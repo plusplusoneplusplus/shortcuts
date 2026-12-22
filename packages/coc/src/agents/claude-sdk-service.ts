@@ -30,15 +30,19 @@ import { prepareWslImageOptions } from './wsl-image-attachments';
 import {
     ClaudeForkStore,
     claudeAccountInfoQuota,
+    claudeCanCompact,
+    claudeCompactResult,
     claudeContextSnapshot,
     claudeExceptionLog,
     claudeFallbackModels,
+    claudeLimitMs,
     claudeMcpServerNames,
     claudeMcpServers,
     claudeOAuthUsageQuota,
     claudeRateLimitQuota,
     claudeResultFailureLog,
     claudeToolInventory,
+    claudeUserText,
     createClaudeTurn,
     readClaudeCliModels,
     unavailableToolInventory,
@@ -529,7 +533,7 @@ const CLAUDE_QUOTA_TIMEOUT_MS = 30_000;
  * normally resolves in well under a second; the guard only exists so a wedged or
  * lost control response can never stall turn settlement. 5s balances "never
  * stall" against tolerating a slow breakdown over a very large conversation.
- * Override with `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` (primarily for tests).
+ * Override with a positive `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` (primarily for tests).
  */
 const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000;
 /**
@@ -551,7 +555,8 @@ const CLAUDE_SUPPORTED_COMMANDS_TIMEOUT_MS = 5_000;
  * `settleIfReady` as soon as the last tracked task clears, so the cap should
  * never fire on healthy work. One hour is sized for a full-suite test sweep run
  * in the background while staying well under `StaleTaskDetector`'s ~8h05m
- * force-fail, which is the next net below it.
+ * force-fail, which is the next net below it. A positive
+ * `COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS` overrides it.
  */
 const CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS = 60 * 60_000;
 /**
@@ -571,33 +576,6 @@ const CLAUDE_POST_DRAIN_SETTLE_GRACE_MS = 30_000;
  * then force-kills after ~2 s) before CoC ends what is left of its tree.
  */
 const CLAUDE_CLI_EXIT_GRACE_MS = 2_500;
-/**
- * Resolve the `getContextUsage()` guard timeout. Honors a positive numeric
- * `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` override (used by tests to exercise the
- * timeout path deterministically) and otherwise falls back to the default.
- */
-function resolveClaudeContextUsageTimeoutMs(): number {
-    const raw = process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS;
-    if (raw !== undefined && raw.trim() !== '') {
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-    return CLAUDE_CONTEXT_USAGE_TIMEOUT_MS;
-}
-/**
- * Resolve the background-task drain cap ceiling. Honors a positive numeric
- * `COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS` override — an escape hatch for
- * background work that legitimately outruns the default — and otherwise falls
- * back to {@link CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS}.
- */
-function resolveClaudeBackgroundDrainCapMs(): number {
-    const raw = process.env.COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS;
-    if (raw !== undefined && raw.trim() !== '') {
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-    return CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS;
-}
 const runtimeRequire = createRequire(__filename);
 
 /**
@@ -1663,16 +1641,11 @@ export class ClaudeSDKService implements ISDKService {
     /**
      * Resolve the wall-clock ceiling for holding the input gate open while
      * background tasks drain. Honors a smaller caller `timeoutMs` budget when
-     * given, but never exceeds the ceiling from
-     * {@link resolveClaudeBackgroundDrainCapMs}.
+     * given, but never exceeds {@link CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS} or
+     * its override.
      */
     private resolveBackgroundDrainCapMs(options: SendMessageOptions): number {
-        const ceiling = resolveClaudeBackgroundDrainCapMs();
-        const requested = options.timeoutMs;
-        if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
-            return Math.min(requested, ceiling);
-        }
-        return ceiling;
+        return claudeLimitMs(process.env.COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS, CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS, options.timeoutMs);
     }
 
     /**
@@ -1865,7 +1838,7 @@ export class ClaudeSDKService implements ISDKService {
 
     private async safeGetClaudeContextUsage(handle: ClaudeQueryHandle): Promise<ClaudeContextUsage | undefined> {
         if (!handle.getContextUsage) return undefined;
-        const timeoutMs = resolveClaudeContextUsageTimeoutMs();
+        const timeoutMs = claudeLimitMs(process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS, CLAUDE_CONTEXT_USAGE_TIMEOUT_MS);
         const TIMED_OUT = Symbol('claude-context-usage-timeout');
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
@@ -2150,7 +2123,7 @@ export class ClaudeSDKService implements ISDKService {
                 if (this.isClaudeSystemSubtype(msg, 'compact_boundary')) {
                     boundary = msg.compact_metadata;
                 } else if (boundary && fallbackSummary === undefined && isClaudeUserMessage(msg)) {
-                    const text = extractClaudeUserMessageText(msg);
+                    const text = claudeUserText(msg);
                     if (text) fallbackSummary = text;
                 } else if (this.isResultMessage(msg)) {
                     // Terminal signal for both the success and the no-op/failed
@@ -2159,35 +2132,15 @@ export class ClaudeSDKService implements ISDKService {
                 }
             }
 
-            // AC-02: a manual boundary means the compaction actually ran.
-            if (boundary && boundary.trigger === 'manual') {
-                const pre = boundary.pre_tokens ?? 0;
-                const post = boundary.post_tokens ?? 0;
-                const summaryContent = compactSummary ?? fallbackSummary;
-                // Post-compaction usage snapshot. The probe must be issued while
-                // the input gate is still open — `finally` closes it, which tears
-                // the subprocess down and rejects in-flight control requests. The
-                // boundary's own `post_tokens` is the fallback for handles that
-                // expose no `getContextUsage` (or when the probe times out).
-                const contextUsage = extractClaudeContextSnapshot(await this.safeGetClaudeContextUsage(handle))
-                    ?? (post > 0 ? { currentTokens: post } : undefined);
-                return {
-                    success: true,
-                    tokensRemoved: Math.max(0, pre - post),
-                    // Not derivable from the resume stream: history is not fully
-                    // replayed and the metadata reports only the KEPT count, so an
-                    // exact diff is impossible — fall back to 0 while keeping
-                    // tokensRemoved accurate (AC-02 [assumption]).
-                    messagesRemoved: 0,
-                    ...(summaryContent ? { summaryContent } : {}),
-                    ...(contextUsage ? { contextUsage } : {}),
-                };
-            }
-
-            // Compaction IS supported but was a no-op (e.g. "Not enough messages
-            // to compact."). Report failure without throwing — only the
-            // capability-absent path throws CompactUnsupportedError (AC-04).
-            return { success: false, tokensRemoved: 0, messagesRemoved: 0 };
+            // Only a manual boundary means the compaction actually ran; without
+            // one it was a no-op (e.g. "Not enough messages to compact."),
+            // reported without throwing. The usage probe must be issued while
+            // the input gate is still open: `finally` closes it, which tears
+            // the subprocess down and rejects in-flight control requests.
+            const usage = boundary?.trigger === 'manual'
+                ? extractClaudeContextSnapshot(await this.safeGetClaudeContextUsage(handle))
+                : undefined;
+            return claudeCompactResult({ boundary, summary: compactSummary ?? fallbackSummary, usage });
         } finally {
             inputGate.close();
             abortController.abort();
@@ -2202,10 +2155,7 @@ export class ClaudeSDKService implements ISDKService {
      */
     private async assertClaudeCompactSupported(handle: ClaudeQueryHandle): Promise<void> {
         const commands = await this.safeGetClaudeSupportedCommands(handle);
-        const supported = !!commands && commands.some(
-            (c) => c?.name === 'compact' || (Array.isArray(c?.aliases) && c.aliases.includes('compact')),
-        );
-        if (!supported) throw new CompactUnsupportedError(CLAUDE_PROVIDER);
+        if (!claudeCanCompact(commands)) throw new CompactUnsupportedError(CLAUDE_PROVIDER);
     }
 
     /**
@@ -2323,29 +2273,6 @@ export function registerClaudeSDKService(options: { cocHome?: string } = {}): Cl
 /** True for an SDK `type: 'user'` message (used by the compaction summary fallback). */
 function isClaudeUserMessage(msg: ClaudeSDKMessage): msg is ClaudeUserMessage {
     return typeof msg === 'object' && msg !== null && (msg as Record<string, unknown>).type === 'user';
-}
-
-/**
- * Best-effort text of a user message's content, handling both the plain-string
- * shape and a block array (joining `text` blocks). Returns an empty string when
- * no text is present. Used only as the AC-02 summary fallback.
- */
-function extractClaudeUserMessageText(msg: ClaudeUserMessage): string {
-    const content = msg.message?.content;
-    if (typeof content === 'string') return content.trim();
-    if (Array.isArray(content)) {
-        return content
-            .map((block) => {
-                if (block && typeof block === 'object' && (block as { type?: unknown }).type === 'text') {
-                    const text = (block as { text?: unknown }).text;
-                    return typeof text === 'string' ? text : '';
-                }
-                return '';
-            })
-            .join('')
-            .trim();
-    }
-    return '';
 }
 
 /**

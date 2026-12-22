@@ -8,6 +8,7 @@ pub mod connection;
 pub mod fork_store;
 pub mod options;
 pub mod quota;
+pub mod run;
 pub mod turn;
 
 pub use connection::{
@@ -15,4 +16,5 @@ pub use connection::{
 };
 pub use fork_store::{ForkStore, PendingFork, ResumeOptions, RewindPlan};
 pub use quota::{account_info_quota, oauth_usage_quota, rate_limit_quota, QuotaSnapshot};
+pub use run::{Ceiling, ClaudeRun, RunStep};
 pub use turn::{context_snapshot, ClaudeTurn, ClaudeTurnAction, ClaudeUsage};

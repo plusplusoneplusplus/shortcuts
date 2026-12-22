@@ -17,6 +17,7 @@
 pub mod conversation;
 pub mod cron;
 pub mod domain;
+pub mod note_chat;
 pub mod process;
 pub mod process_ops;
 pub mod prompt_history;

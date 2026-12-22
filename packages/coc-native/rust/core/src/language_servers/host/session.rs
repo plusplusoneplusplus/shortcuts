@@ -368,6 +368,9 @@ impl Host {
                 self.settle_waiters(serial, &Err(error));
             }
             Ok(client) => {
+                if session.runtime.pull_diagnostics {
+                    client.enable_pull_diagnostics();
+                }
                 session.process = Some(Process {
                     client,
                     epoch,
