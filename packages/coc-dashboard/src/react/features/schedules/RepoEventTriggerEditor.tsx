@@ -3,7 +3,7 @@ import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MA
 import { Button } from '../../ui';
 import { tr } from '../../../i18n';
 
-/** Editor labels for event kinds; the chip text comes from describeRepoEventTrigger. */
+/** Editor labels for event kinds; the chip text comes from describeEventTrigger. */
 export const REPO_EVENT_KIND_OPTIONS: ReadonlyArray<{ value: RepoEventKind; label: string }> = [
     { value: 'pull_request', label: tr('schedules.pullRequest') },
     { value: 'issues', label: tr('schedules.issue') },

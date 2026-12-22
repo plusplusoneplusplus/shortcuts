@@ -114,7 +114,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
         <SettingsCard
             title={tr('admin.globalSystemPrompt2')}
             description={tr('admin.injectedIntoEveryUserFacingAgent')}
-            badge="Global"
+            badge={tr('admin.badgeGlobal')}
             dirty={dirty}
             saving={saving}
             onSave={handleSave}

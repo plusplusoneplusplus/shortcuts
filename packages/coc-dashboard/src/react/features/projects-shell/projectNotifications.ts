@@ -10,6 +10,7 @@ import { rpcTargetForBaseUrl } from '../../api/rpc';
 import { watchPageEvents } from '../../api/pageWatch';
 import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { chatHash, projectHash, withPanelThread } from './projectsModel';
+import { notificationBody } from '../../../i18n';
 
 const RETRY_MS = [3_000, 10_000, 30_000];
 
@@ -73,7 +74,7 @@ export function startProjectNotifications(deps: ProjectNotificationsDeps = {}): 
     const navigate = deps.navigate ?? (hash => { window.focus(); window.location.hash = hash; });
     const show = deps.show ?? ((n, open) => {
         if (!api || api.permission !== 'granted') return;
-        const shown = new api(n.title, { body: n.body, tag: `coc-${n.projectId}-${n.chatId}-${n.kind}-${n.at?.seconds ?? ''}-${n.at?.nanos ?? ''}` });
+        const shown = new api(n.title, { body: notificationBody(n.body), tag: `coc-${n.projectId}-${n.chatId}-${n.kind}-${n.at?.seconds ?? ''}-${n.at?.nanos ?? ''}` });
         shown.onclick = () => { shown.close(); open(); };
     });
 

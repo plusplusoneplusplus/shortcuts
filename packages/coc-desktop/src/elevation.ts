@@ -12,6 +12,8 @@
  * About/menu builders.
  */
 
+import { tr } from './i18n';
+
 /** Whether the current process runs elevated, unelevated, or we could not tell. */
 export type ElevationState = 'elevated' | 'standard' | 'unknown';
 
@@ -99,17 +101,17 @@ export function detectElevation(
 /** Human-readable elevation wording, per platform (Administrator vs root). */
 export function elevationText(platform: NodeJS.Platform, state: ElevationState): string {
     if (state === 'unknown') {
-        return 'Unknown';
+        return tr('elevation.levelUnknown');
     }
     if (platform === 'win32') {
-        return state === 'elevated' ? 'Administrator' : 'Standard user';
+        return state === 'elevated' ? tr('elevation.levelAdministrator') : tr('elevation.levelStandard');
     }
-    return state === 'elevated' ? 'Root' : 'Standard user';
+    return state === 'elevated' ? tr('elevation.levelRoot') : tr('elevation.levelStandard');
 }
 
 /** Label for the disabled status row in the Windows Help menu. */
 export function elevationStatusLabel(platform: NodeJS.Platform, state: ElevationState): string {
-    return `Elevation: ${elevationText(platform, state)}`;
+    return tr('elevation.status', { level: elevationText(platform, state) });
 }
 
 /**
@@ -127,7 +129,7 @@ export function elevationAboutLine(
         return undefined;
     }
     if (platform === 'win32') {
-        return `Running as ${elevationText(platform, state).toLowerCase()}`;
+        return tr(state === 'elevated' ? 'elevation.runningAsAdministrator' : 'elevation.runningAsStandard');
     }
-    return state === 'elevated' ? 'Running as root' : undefined;
+    return state === 'elevated' ? tr('elevation.runningAsRoot') : undefined;
 }

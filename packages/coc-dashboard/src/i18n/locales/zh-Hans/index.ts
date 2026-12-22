@@ -18,6 +18,7 @@ import repoDetail from './repoDetail.json';
 import repoSettings from './repoSettings.json';
 import repos from './repos.json';
 import schedules from './schedules.json';
+import serverText from './serverText.json';
 import servers from './servers.json';
 import shared from './shared.json';
 import skills from './skills.json';
@@ -46,6 +47,7 @@ export default {
     repoSettings,
     repos,
     schedules,
+    serverText,
     servers,
     shared,
     skills,

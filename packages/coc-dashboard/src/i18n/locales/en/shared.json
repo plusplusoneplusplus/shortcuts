@@ -485,5 +485,6 @@
     "folderCount_other": "{{count}} folders",
     "fileCount_one": "{{count}} file",
     "fileCount_other": "{{count}} files",
-    "foldersAndFiles": "{{folders}}, {{files}}"
+    "foldersAndFiles": "{{folders}}, {{files}}",
+    "openLabel": "Open {{label}}"
 }

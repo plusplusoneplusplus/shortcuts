@@ -121,5 +121,6 @@
     "failedToApprove": "无法批准 Dream 卡片",
     "failedToDismiss": "无法忽略 Dream 卡片",
     "failedToSupersede": "无法取代 Dream 卡片",
-    "failedToConvert": "无法转换 Dream 卡片"
+    "failedToConvert": "无法转换 Dream 卡片",
+    "unknownLower": "未知"
 }

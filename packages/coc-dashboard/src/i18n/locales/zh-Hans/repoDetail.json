@@ -783,5 +783,22 @@
     "rendered": "渲染视图",
     "raw": "原文",
     "countRepos_other": "{{count}} 个仓库",
-    "countFiles_other": "{{count}} 个文件"
+    "countFiles_other": "{{count}} 个文件",
+    "countResults2_other": "{{count}} 个结果",
+    "fileTypeArchive": "压缩包",
+    "fileTypeAudio": "音频",
+    "fileTypeConfiguration": "配置",
+    "fileTypeDatabase": "数据库",
+    "fileTypeDelimitedData": "分隔数据",
+    "fileTypeDocument": "文档",
+    "fileTypeEnvironment": "环境",
+    "fileTypeFile": "文件",
+    "fileTypeFont": "字体",
+    "fileTypeImage": "图片",
+    "fileTypeLicense": "许可证",
+    "fileTypePresentation": "演示文稿",
+    "fileTypeSpreadsheet": "电子表格",
+    "fileTypeText": "文本",
+    "fileTypeVideo": "视频",
+    "fileTypeWindowsCommandScript": "Windows 命令脚本"
 }

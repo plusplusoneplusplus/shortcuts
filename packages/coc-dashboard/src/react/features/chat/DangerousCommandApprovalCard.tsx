@@ -9,7 +9,7 @@
  * Read-only.
  */
 
-import { tr } from '../../../i18n';
+import { serverText, tr } from '../../../i18n';
 
 interface DangerousCommandApproval {
     kind: 'dangerous-command';
@@ -54,7 +54,7 @@ export function DangerousCommandApprovalCard({ approval }: DangerousCommandAppro
                 className="mt-1 text-[12px] leading-5 text-amber-900/90 dark:text-amber-100/85"
                 data-testid="dangerous-command-rule-description"
             >
-                {approval.description}
+                {serverText(approval.description)}
             </p>
             <div className="mt-2">
                 <span className={LABEL_CLASS}>{tr('chat.command')}</span>
