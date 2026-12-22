@@ -2902,6 +2902,13 @@ export declare function collectFailingCiRuns(detailsUrls: Array<string | undefin
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
+/**
+ * The queue input of a resolve chat; attached files resolve with
+ * `path.win32` when `win32`, else `path.posix`, against `cwd` for a
+ * relative root.
+ */
+export declare function commentResolutionTaskInputJson(runJson: string, win32: boolean, cwd: string): string
+
 export interface CommentsConfig {
   version: number
   comments: Array<MarkdownComment>
@@ -3394,6 +3401,9 @@ export interface DiffCommentReply {
   isAI?: boolean
 }
 
+/** A diff comment as a resolve prompt item. */
+export declare function diffCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
 export interface DiffCommentSelection {
   diffLineStart: number
   diffLineEnd: number
@@ -3851,6 +3861,9 @@ export declare function forgeTemplateSubstitute(templateText: string, values: Re
 export declare function forgeTemplateVariables(templateText: string, excludeSpecial: boolean): Array<string>
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
+
+/** The chat message for a batch of page comments. */
+export declare function formatPageCommentsMessageJson(commentsJson: string): string
 
 /** Bold sender, agent/repo/title lines, then the message. */
 export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
@@ -4657,6 +4670,9 @@ export declare function isUserComment(comment: MarkdownComment): boolean
 /** `isValidCanvasId` for a string. */
 export declare function isValidCanvasId(id: string): boolean
 
+/** `/^[A-Za-z0-9_-]{1,200}$/`: a chat's process id. */
+export declare function isValidPageCommentProcessId(id: string): boolean
+
 export declare function isWav(bytes: Buffer): boolean
 
 export declare function isWindowsDrivePath(p: string): boolean
@@ -5204,6 +5220,14 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  * id not in the order leaves the order as it is. Proved in coc-api-core.
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
+
+/**
+ * Apply one edit to a target's comment list. `mutation_json` is
+ * `{ op: 'update', updates } | { op: 'delete' } | { op: 'addReply', replyId, body }
+ * | { op: 'updateReply', replyId, text } | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
+ * Returns `{ comments, index?, comment?, reply? }` or `{ error, status }`.
+ */
+export declare function mutateCommentsJson(commentsJson: string, commentId: string, mutationJson: string, now: string): string
 
 export interface NativeAutocompleteOptions {
   workspaceId?: string
@@ -6440,6 +6464,9 @@ export declare function normalizeText(text: string): string
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
 
+/** A note comment as a resolve prompt item. */
+export declare function noteCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
   /** The managed default root, with the absolute-path escape hatch. */
@@ -6716,6 +6743,38 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
 
 /**
+ * Create a page comment from a request body: `{ comment, key }` or
+ * `{ error, status }`.
+ */
+export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
+
+/** The chat was deleted: its comment file and screenshots go. */
+export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
+
+/** Mark sent comments `sent` unless they changed since `prepare`. */
+export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
+
+/**
+ * The open comments to send: `{ content, attachments, sent, count }` or
+ * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
+ */
+export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
+
+/** A comment's screenshot as a PNG data URL; `null` when there is none. */
+export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
+
+/** A chat's comment file as text; `null` when there is none. */
+export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
+
+export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
+
+/**
+ * Replace a chat's comments (`current` is what `next` was made from);
+ * screenshots of comments that are gone are removed.
+ */
+export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+
+/**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the
  * number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
  * Proved in coc-api-core.
@@ -6810,6 +6869,9 @@ export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
  * `fixedTeamsChannel` applies with `teams` only.
  */
 export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
+
+/** The fields a page comment update may change, or `{ error }`. */
+export declare function parsePageCommentUpdateJson(bodyJson: string): string
 
 /** Parse a supported PR web URL. Invalid identities return null. */
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
@@ -8595,6 +8657,9 @@ export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest)
  * is taken.
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
+
+/** A task comment as a resolve prompt item. */
+export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
 export interface TaskTypeDef {
   kind: string

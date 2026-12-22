@@ -1,8 +1,8 @@
 /**
  * "Resolve with AI" prompts for comments, rendered natively
  * (`rust/core/src/comment_resolution.rs`). Was the renderers of coc's
- * `server/comments/comment-resolution.ts`; coc keeps the per-kind adapters
- * that build {@link ResolveCommentItem}s and the enqueue.
+ * `server/comments/comment-resolution.ts`; the per-kind adapters that build
+ * {@link ResolveCommentItem}s and the enqueue are in `./comments`.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';

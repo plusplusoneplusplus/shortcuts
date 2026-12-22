@@ -13,7 +13,7 @@ import {
     noteCommentResolveItem,
     taskCommentResolveItem,
     type ResolveCommentItem,
-} from '../../../src/server/comments/comment-resolution';
+} from '@plusplusoneplusplus/coc-native';
 import type { TaskComment } from '../../../src/server/tasks/comments/task-comments-manager';
 import type { NoteComment } from '../../../src/server/notes/notes-comments-types';
 

@@ -29,6 +29,7 @@ mod codex_items;
 mod codex_rollout;
 mod codex_service;
 mod comment_resolution;
+mod comments;
 mod connector;
 mod copilot_cli;
 mod copilot_http;
