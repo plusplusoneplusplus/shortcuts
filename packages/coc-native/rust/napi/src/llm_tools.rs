@@ -15,8 +15,8 @@ use napi::threadsafe_function::ThreadsafeFunction;
 use napi::Status;
 use napi_derive::napi;
 
-fn json(text: &str) -> Result<Js> {
-    Js::parse(text).ok_or_else(|| napi::Error::from_reason("LLM tool input is not JSON"))
+pub(crate) fn json(text: &str) -> Result<Js> {
+    Js::parse(text).ok_or_else(|| napi::Error::from_reason("native call input is not JSON"))
 }
 
 fn request(op: &str, args: Vec<Js>) -> String {
@@ -35,7 +35,7 @@ fn answer(text: &str) -> ToolResult {
     }
 }
 
-fn envelope(result: ToolResult) -> String {
+pub(crate) fn envelope(result: ToolResult) -> String {
     let envelope = match result {
         Ok(value) => Js::obj(vec![("ok", value)]),
         Err(err) => Js::obj(vec![(
@@ -50,9 +50,14 @@ fn napi_error(err: napi::Error) -> ToolError {
     ToolError::new(err.reason.to_string())
 }
 
-type HostCallback = ThreadsafeFunction<String, Promise<String>, String, Status, false>;
+pub(crate) type HostCallback = ThreadsafeFunction<String, Promise<String>, String, Status, false>;
 
-struct AsyncHost(Arc<HostCallback>);
+pub(crate) struct AsyncHost(pub(crate) Arc<HostCallback>);
+
+/// A host whose operations may answer later.
+pub(crate) fn async_host(host: Function<'_, String, Promise<String>>) -> Result<AsyncHost> {
+    Ok(AsyncHost(Arc::new(host.build_threadsafe_function().callee_handled::<false>().build()?)))
+}
 
 impl Host for AsyncHost {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
@@ -64,7 +69,7 @@ impl Host for AsyncHost {
     }
 }
 
-struct SyncHost<'a>(Function<'a, FnArgs<(String,)>, String>);
+pub(crate) struct SyncHost<'a>(pub(crate) Function<'a, FnArgs<(String,)>, String>);
 
 impl Host for SyncHost<'_> {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
@@ -87,8 +92,7 @@ pub fn run_llm_tool<'env>(
     host: Function<'_, String, Promise<String>>,
 ) -> Result<PromiseRaw<'env, String>> {
     let (args, ctx) = (json(&args_json)?, json(&context_json)?);
-    let host =
-        AsyncHost(Arc::new(host.build_threadsafe_function().callee_handled::<false>().build()?));
+    let host = async_host(host)?;
     env.spawn_future(async move { Ok(envelope(llm_tools::run(&tool, &args, &ctx, &host).await)) })
 }
 
