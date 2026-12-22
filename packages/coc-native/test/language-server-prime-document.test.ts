@@ -1,15 +1,16 @@
 /**
  * Priming-document selection over temp-dir fixtures: which file a project
- * primes with, and the bounds that keep the search cheap.
+ * primes with, and the bounds that keep the search cheap. The search runs
+ * natively (`rust/core/src/language_servers/prime_document.rs`).
  */
 
-import { languageServerPreset } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { resolvePrimeDocument } from '../../../src/server/language-servers/prime-document';
+import { languageServerPreset } from '../src/language-servers';
+import { resolvePrimeDocument } from '../src/language-server-sessions';
 
 let root: string;
 

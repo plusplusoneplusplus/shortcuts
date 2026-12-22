@@ -9,17 +9,22 @@
 //! on them (UTF-16 lengths and ordering, `trim`, `RegExp`), and definitions
 //! keep their key order so the JSON written back reads as it did.
 
+pub mod client_requests;
 pub mod config;
 pub mod connection;
 mod detection;
 pub mod external_sources;
+pub mod file_identity;
 mod file_match;
 mod ordered;
 mod presets;
+pub mod prime_document;
 pub mod runtimes;
 mod schema;
 mod search_paths;
 mod selection;
+pub mod session_lifecycle;
+pub mod session_registry;
 pub mod uri_mapping;
 
 pub use detection::{
@@ -32,8 +37,8 @@ pub use file_match::{
 };
 pub use ordered::OrderedObject;
 pub use presets::{
-    built_in_definitions, built_in_definitions_json, merge_with_built_ins,
-    merge_with_built_ins_json, TOOLCHAIN_PRESET_IDS,
+    built_in_definitions, built_in_definitions_json, installable_for_effective,
+    merge_with_built_ins, merge_with_built_ins_json, TOOLCHAIN_PRESET_IDS,
 };
 pub use schema::{
     validate_definition, validate_definition_json, validate_definitions, validate_definitions_json,

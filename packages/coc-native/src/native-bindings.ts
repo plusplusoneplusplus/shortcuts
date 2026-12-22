@@ -770,6 +770,96 @@ export declare class NativeLanguageServerConnection {
   stderrTail(): string
 }
 
+/** The dynamic registrations of one connection. */
+export declare class NativeLanguageServerRegistrations {
+  constructor()
+  /** `client/registerCapability` (params as JSON text); true when changed. */
+  register(params?: string | undefined | null): boolean
+  /** `client/unregisterCapability`; true when changed. */
+  unregister(params?: string | undefined | null): boolean
+  /** Drops every registration; true when there were any. */
+  reset(): boolean
+  has(method: string): boolean
+  /** The registrations as JSON text, in registration order. */
+  list(): string
+}
+
+/**
+ * One session's lifecycle. Every transition that changes what a user sees
+ * answers the new state as JSON text, for the wrapper to publish.
+ */
+export declare class NativeLanguageServerSessionLifecycle {
+  constructor(options: LanguageServerLifecycleOptions)
+  /** The current state as JSON text. */
+  currentState(): string
+  get status(): string
+  get references(): number
+  /** Ready or indexing. */
+  get liveStatus(): boolean
+  attach(): void
+  /** True when nothing holds the session any more. */
+  release(): boolean
+  restartDue(): boolean
+  idleDue(): boolean
+  resetRestarts(): void
+  /** The registrations changed (JSON text); answers the new state. */
+  setRegistrations(registrations: string): string
+  /** The launch was re-prepared. Silent. */
+  prepared(command: string, runtimeLabel?: string | undefined | null, commandLabel?: string | undefined | null, unavailableDetail?: string | undefined | null, recoveryCommand?: string | undefined | null): void
+  /** A start is attempted at `now` (ISO time); answers the new state. */
+  beginLaunch(now: string): string
+  /** The spawn failed; answers the new state. */
+  spawnFailed(code: string | undefined | null, message: string, stderr: string): string
+  /**
+   * `initialize` answered (`result` as JSON text, undefined for
+   * `undefined`); answers the new state.
+   */
+  handshakeSucceeded(result: string | undefined | null, registrations: string): string
+  /** `initialize` failed; the new state, or undefined when it stands. */
+  handshakeFailed(timeout: boolean, message: string | undefined | null, stderr: string): string | null
+  /** The process exited on its own. */
+  processExited(how: string, stderr: string): LanguageServerExitOutcome
+  /** The process was stopped on purpose; answers the new state. */
+  stopped(detail?: string | undefined | null): string
+  /** A `$/progress` notification (params as JSON text). */
+  progress(params: string | undefined | null, live: boolean, current: boolean): LanguageServerProgressOutcome
+  /**
+   * A notification is about to go out; the priming document to close
+   * first, if any.
+   */
+  noteNotification(method: string, uri?: string | undefined | null): string | null
+  wantsPrime(method: string): boolean
+  primed(uri: string): void
+}
+
+/** Every live language-server session on the host. */
+export declare class NativeLanguageServerSessionRegistry {
+  constructor()
+  get size(): number
+  /**
+   * Finds or creates the session for one definition and attaches a
+   * document to it.
+   */
+  acquire(input: LanguageServerAcquireInput): LanguageServerAcquireOutcome
+  /** Detaches one document. */
+  release(handle: number): void
+  serialForKey(key: string): number | null
+  findPublic(workspaceId: string, publicId: string): number | null
+  /** Live sessions of one workspace (or all), most recently used first. */
+  list(workspaceId?: string | undefined | null): Array<LanguageServerSessionRow>
+  /** Closes one session, if still live. */
+  close(serial: number, reason: string): LanguageServerClosedSession | null
+  /** Closes every session of a workspace (or all). */
+  closeWorkspace(workspaceId: string | undefined | null, reason: string): Array<LanguageServerClosedSession>
+  /** One browser editing session ended. */
+  editingSessionEnded(workspaceId: string, editingSessionId: string): LanguageServerEditingSessionEnd
+  /**
+   * A workspace's configuration changed: closes the sessions whose
+   * definition disappeared or changed (`startable` as JSON text).
+   */
+  configChanged(workspaceId: string, startable: string, searchPaths: Array<string>): Array<LanguageServerClosedSession>
+}
+
 /** One result per config file path, kept until invalidated. */
 export declare class NativeMcpConfigCache {
   constructor()
@@ -3353,6 +3443,12 @@ export interface FileMatchRanking {
   snapshotIndex: number
 }
 
+/**
+ * The installable ids whose effective definition still runs the preset's
+ * own command.
+ */
+export declare function filterInstallableLanguageServers(installable: Array<string>, effective: Array<LanguageServerEffectiveCommand>): Array<string>
+
 export declare function findAllOccurrences(content: string, search: string): Array<number>
 
 /**
@@ -4435,8 +4531,51 @@ export declare function jobFailureExcerpt(log: string, maxLines: number): string
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
+/** One acquire. */
+export interface LanguageServerAcquireInput {
+  workspaceId: string
+  workspaceRoot: string
+  editingSessionId: string
+  relativePath: string
+  rootPath: string
+  /** The definition as JSON text. */
+  definition: string
+  searchPaths: Array<string>
+  maxSessionsPerWorkspace: number
+  maxSessions: number
+}
+
+/**
+ * The answer to an acquire: the sessions closed on the way, then either the
+ * attached session or the capacity failure text.
+ */
+export interface LanguageServerAcquireOutcome {
+  closed: Array<LanguageServerClosedSession>
+  serial?: number
+  key?: string
+  created: boolean
+  handle?: number
+  capacityDetail?: string
+}
+
 /** Built-in definitions as a JSON array, in preset order. */
 export declare function languageServerBuiltInDefinitions(): string
+
+/** A session the registry dropped. */
+export interface LanguageServerClosedSession {
+  serial: number
+  key: string
+  workspaceId: string
+  editingSessionIds: Array<string>
+  definitionId: string
+  reason: string
+}
+
+/** The answer to a `workspace/configuration` request, as JSON text. */
+export declare function languageServerConfigurationResponse(settings?: string | undefined | null, params?: string | undefined | null): string
+
+/** The default client capabilities, as JSON text. */
+export declare function languageServerDefaultClientCapabilities(): string
 
 /** The parts of a definition detection reads. */
 export interface LanguageServerDetectionCandidate {
@@ -4453,6 +4592,18 @@ export interface LanguageServerDetectionLimits {
   excludedDirectories: Array<string>
   maxDepth: number
   maxEntries: number
+}
+
+/** The handles and sessions an ended editing session leaves behind. */
+export interface LanguageServerEditingSessionEnd {
+  releases: Array<number>
+  doomed: Array<number>
+}
+
+/** One effective definition's id and command. */
+export interface LanguageServerEffectiveCommand {
+  id: string
+  command?: string
 }
 
 /** One inherited environment variable, in key order. */
@@ -4487,6 +4638,16 @@ export interface LanguageServerEvent {
   how?: string
 }
 
+/**
+ * What a process exit leads to: `disabled`, `restart` after `delayMs`, or
+ * `failed`; `state` is the new state (JSON text).
+ */
+export interface LanguageServerExitOutcome {
+  action: string
+  delayMs?: number
+  state: string
+}
+
 /** Lowercase extension with its dot, or `""`. */
 export declare function languageServerFileExtension(filePath: string): string
 
@@ -4503,6 +4664,20 @@ export interface LanguageServerLaunch {
   requestTimeoutMs: number
 }
 
+/** What a session starts with. */
+export interface LanguageServerLifecycleOptions {
+  definitionId: string
+  displayName: string
+  runtimeLabel?: string
+  rootPath: string
+  command: string
+  commandLabel?: string
+  unavailableDetail?: string
+  recoveryCommand?: string
+  maxRestarts?: number
+  restartBackoffMs?: number
+}
+
 /**
  * The `PATH` entry a server environment sets, or undefined when the
  * workspace adds no folders.
@@ -4517,6 +4692,42 @@ export interface LanguageServerPathEntry {
 
 /** Literal (non-wildcard) UTF-16 units in a pattern. */
 export declare function languageServerPatternSpecificity(pattern: string): number
+
+export declare function languageServerPrimeDefaults(): LanguageServerPrimeDefaults
+
+/** The priming search's default bounds. */
+export interface LanguageServerPrimeDefaults {
+  maxDepth: number
+  maxEntries: number
+  maxBytes: number
+}
+
+/** What priming reads from a definition. */
+export interface LanguageServerPrimeDefinition {
+  filePatterns: Array<string>
+  languageIds: Array<string>
+  extensionLanguageIds?: Record<string, string>
+}
+
+export interface LanguageServerPrimeDocument {
+  uri: string
+  languageId?: string
+  text: string
+}
+
+export interface LanguageServerPrimeLimits {
+  maxDepth?: number
+  maxEntries?: number
+  maxBytes?: number
+}
+
+/** What a `$/progress` notification changed. */
+export interface LanguageServerProgressOutcome {
+  /** The request-timeout suspension to apply, when it changed. */
+  suspend?: boolean
+  /** The new state (JSON text), when it changed. */
+  state?: string
+}
 
 /** One existence check of the project-root walk. */
 export interface LanguageServerRootProbe {
@@ -4551,6 +4762,15 @@ export interface LanguageServerSelectionCandidate {
   id: string
   filePatterns: Array<string>
   priority?: number
+}
+
+/** A live session's row. */
+export interface LanguageServerSessionRow {
+  serial: number
+  key: string
+  publicId: string
+  workspaceId: string
+  projectRoot: string
 }
 
 /** Ids of the presets whose server is found on the host. */
@@ -6866,8 +7086,23 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/**
+ * One `workspace/configuration` section of `settings`, as JSON text
+ * (`settings` and `section` are JSON text; undefined for absent).
+ */
+export declare function resolveLanguageServerConfigurationSection(settings?: string | undefined | null, section?: string | undefined | null): string
+
+/** The directory spelling of a workspace file; throws with the reason. */
+export declare function resolveLanguageServerFileIdentity(root: string, relative: string): string
+
 /** LSP language id from the extension map, else the first language id. */
 export declare function resolveLanguageServerLanguageId(languageIds: Array<string>, extensionLanguageIds: Record<string, string> | undefined | null, relativePath: string): string | null
+
+/**
+ * The first file under `rootPath` the definition claims, read for a
+ * `didOpen`, or undefined.
+ */
+export declare function resolveLanguageServerPrimeDocument(definition: LanguageServerPrimeDefinition, rootPath: string, limits?: LanguageServerPrimeLimits | undefined | null): LanguageServerPrimeDocument | null
 
 /**
  * Nearest directory from the file up to the workspace root holding a root

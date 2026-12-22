@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerSessionState } from '../../../src/server/language-servers/session';
+import type { LanguageServerSessionState } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../../helpers/safe-rm';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');

@@ -95,6 +95,13 @@ const DREAMS_EXPORTS = [
 
 const PEER_CHANNEL_EXPORTS = ['NativePeerChannel'];
 
+const LANGUAGE_SERVER_SESSION_EXPORTS = [
+    'NativeLanguageServerSessionLifecycle', 'NativeLanguageServerSessionRegistry', 'NativeLanguageServerRegistrations',
+    'languageServerDefaultClientCapabilities', 'resolveLanguageServerConfigurationSection',
+    'languageServerConfigurationResponse', 'resolveLanguageServerPrimeDocument', 'languageServerPrimeDefaults',
+    'resolveLanguageServerFileIdentity', 'filterInstallableLanguageServers',
+];
+
 const ENV_KEYS = ['COC_NATIVE', 'COC_NATIVE_PATH'] as const;
 
 describe('native Notes capability at server startup', () => {
@@ -167,7 +174,7 @@ describe('native Notes capability at server startup', () => {
                 'for (const k of ["forgeQueueBuildFollowPrompt", "forgeQueueIsValidPauseHours", "forgeQueueIsValidTaskDelay", "forgeQueueToProcessId", "forgeQueueToTaskId", "forgeQueueIsProcessId", "forgeQueueEnsureProcessId", "forgeQueueFailurePlan", "forgeQueueTaskTimeout", "forgeQueueMarkerPauseUntil", "forgeQueueRegistryTotals", "NativeQueueExecutorStateHandle", "NativeRepoQueueKeysHandle"]) module.exports[k] = real[k];\n' +
                 'for (const k of ["NativeCronStoreHandle", "NativeWakeupStoreHandle", "NativeScheduleRunStoreHandle", "cronTickAction", "completeCronTick", "pauseCronEntry", "expireCronEntry", "cancelCronEntry", "resumeCronEntry", "wakeupDelayMs", "wakeupTimes", "parseRepoScheduleOnBlock", "repoScheduleOnBlockError", "toRepoScheduleOnBlock", "repoScheduleId", "repoScheduleFromFile", "loadRepoScheduleOverrides", "saveRepoScheduleOverrides", "setRepoScheduleOverride", "removeRepoScheduleOverride"]) module.exports[k] = real[k];\n' +
                 'for (const k of ["forgeCompareVersions", "forgeExtractJson", "forgeParseAiResponse", "forgeTemplateSubstitute", "forgeTemplateVariables", "forgeTemplateHasVariables", "forgeMessagePreview", "forgeReplyPreview", "forgeFinalReplyText", "forgeLatestNoteText", "forgePasteThreshold", "forgeRewriteLargePrompt", "forgeRemovePasteFile", "forgeCleanupStalePasteFiles"]) module.exports[k] = real[k];\n' +
-                `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS, ...TRIGGER_STORE_EXPORTS, ...TERMINAL_SESSION_EXPORTS, ...VOICE_EXPORTS, ...DREAMS_EXPORTS, ...PEER_CHANNEL_EXPORTS])}) module.exports[name] = real[name];\n`);
+                `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS, ...TRIGGER_STORE_EXPORTS, ...TERMINAL_SESSION_EXPORTS, ...VOICE_EXPORTS, ...DREAMS_EXPORTS, ...PEER_CHANNEL_EXPORTS, ...LANGUAGE_SERVER_SESSION_EXPORTS])}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

@@ -21,7 +21,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import type { LanguageServerSessionState } from '../../../src/server/language-servers/session';
+import type { LanguageServerSessionState } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerWebSocketServer, HEARTBEAT_INTERVAL_MS } from '../../../src/server/language-servers/ws-bridge';
 import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
 import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';

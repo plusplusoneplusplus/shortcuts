@@ -2,78 +2,37 @@
  * One language-server process session.
  *
  * A session owns a child process started from a definition's structured
- * command and argument vector, the LSP initialize/shutdown lifecycle, the
- * concise status a user sees, restart backoff after a crash, and disposal once
- * nothing has referenced it for a bounded idle interval.
+ * command and argument vector, the LSP initialize/shutdown handshake, the
+ * timers and the handlers callers register. The concise status a user sees,
+ * restart backoff after a crash, failure texts, `$/progress` tracking,
+ * document references and priming are decided natively
+ * (`LanguageServerSessionLifecycle` in `coc-native`); this class tells it
+ * what happened and publishes the state it answers.
  *
  * It knows nothing about TypeScript: everything language-specific arrives in
  * the definition. The process and its transport are `LanguageServerConnection`
- * (native, in `coc-native`); this class owns the lifecycle around it.
+ * (native, in `coc-native`).
  */
 
 import {
+    LanguageServerClientRequests,
     LanguageServerConnection,
     LanguageServerRequestError,
+    LanguageServerSessionLifecycle,
+    defaultClientCapabilities,
     textDocumentUri,
+    type DynamicRegistration,
     type LanguageServerDefinition,
     type LanguageServerJsonValue as JsonValue,
+    type LanguageServerPrimeDocument,
+    type LanguageServerSessionState,
+    type LanguageServerStatus,
     type SendRequestOptions,
     type ServerNotificationHandler,
     type ServerRequestHandler,
 } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { LanguageServerClientRequests, DEFAULT_CLIENT_CAPABILITIES } from './client-requests';
-import type { DynamicRegistration } from './client-requests';
-import type { LanguageServerPrimeDocument } from './types';
-
-/**
- * Concise state shown next to the editor.
- *
- * `disabled` means the session is idle and starts on demand.
- */
-export type LanguageServerStatus =
-    | 'disabled'
-    | 'unavailable'
-    | 'starting'
-    | 'indexing'
-    | 'ready'
-    | 'reconnecting'
-    | 'timeout'
-    | 'failed';
-
-export interface LanguageServerSessionState {
-    status: LanguageServerStatus;
-    definitionId: string;
-    displayName: string;
-    /** Short, user-facing explanation. Never contains environment values. */
-    detail?: string;
-    /** Reported by the server's `initialize` result, when it sends one. */
-    serverName?: string;
-    serverVersion?: string;
-    /** Negotiated capabilities, available once the status is `ready`. */
-    capabilities?: Record<string, unknown>;
-    /** Capabilities the running server registered after initialization. */
-    dynamicRegistrations?: DynamicRegistration[];
-    /**
-     * Which executable and toolchain this session resolved, e.g. the workspace
-     * TypeScript versus the packaged one. Short text only, never a host path.
-     */
-    runtime?: string;
-    /** Safe recovery command supplied by a language adapter. */
-    recoveryCommand?: string;
-    /** ISO timestamp for the most recent process start attempt. */
-    lastAttemptAt?: string;
-    /** Restarts already attempted since the last successful start. */
-    restarts: number;
-    /**
-     * Counts successful handshakes. Every restart, crash recovery or config
-     * replacement produces a server that knows no documents, so the browser
-     * uses a change here as its cue to replay its open buffers. Zero means the
-     * process has never completed a handshake.
-     */
-    generation: number;
-}
 
 export interface LanguageServerSessionOptions {
     definition: LanguageServerDefinition;
@@ -107,10 +66,10 @@ export interface LanguageServerSessionOptions {
      * Resolves a document to open on the session's own behalf before a
      * workspace-scoped request when the editor has nothing open. Adapters
      * supply it for servers that answer such requests only from a loaded
-     * project; see `prime-document.ts`.
+     * project; see `resolvePrimeDocument` in coc-native.
      */
     primeDocument?: () => LanguageServerPrimeDocument | undefined;
-    /** Client capabilities sent in `initialize`. Defaults to `DEFAULT_CLIENT_CAPABILITIES`. */
+    /** Client capabilities sent in `initialize`. Defaults to `defaultClientCapabilities()`. */
     clientCapabilities?: JsonValue;
     /** Bound on the initialize handshake. Defaults to 20 seconds. */
     startTimeoutMs?: number;
@@ -131,33 +90,23 @@ export interface LanguageServerSessionOptions {
     onError?: (error: Error) => void;
 }
 
-/**
- * Requests answered from a loaded project rather than from a document named in
- * the request itself. Only these are worth priming for: everything else either
- * carries its own document or needs no project at all.
- */
 const SEMANTIC_TOKENS_REFRESH = 'workspace/semanticTokens/refresh';
-
-const PRIME_BEFORE_REQUESTS = new Set(['workspace/symbol']);
 
 const DEFAULT_START_TIMEOUT_MS = 20_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
-const DEFAULT_MAX_RESTARTS = 3;
-const DEFAULT_RESTART_BACKOFF_MS = 1_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
 
 export class LanguageServerSession {
     private readonly options: LanguageServerSessionOptions;
     private definition: LanguageServerDefinition;
-    private commandLabel?: string;
-    private unavailableDetail?: string;
-    private recoveryCommand?: string;
     private env?: NodeJS.ProcessEnv;
     private readonly readyHandlers = new Set<(connection: LanguageServerConnection) => void>();
     private readonly stateHandlers = new Set<(state: LanguageServerSessionState) => void>();
     private readonly notificationHandlers = new Map<string, Set<ServerNotificationHandler>>();
     private readonly requestHandlers = new Map<string, ServerRequestHandler>();
     private readonly clientRequests: LanguageServerClientRequests;
+    /** Status, restarts, progress, references and priming, decided natively. */
+    private readonly lifecycle: LanguageServerSessionLifecycle;
     /** The running process, until it is gone; outlives {@link connection} during teardown. */
     private child?: LanguageServerConnection;
     /** The same process while its traffic is live. */
@@ -169,30 +118,29 @@ export class LanguageServerSession {
     private stopping?: Promise<void>;
     private restartTimer?: NodeJS.Timeout;
     private idleTimer?: NodeJS.Timeout;
-    private references = 0;
-    private restarts = 0;
-    private generation = 0;
-    private reachedReady = false;
-    private lastCrashDetail?: string;
-    private readonly progressTokens = new Set<string | number>();
-    /** Document URIs the editor has open on this process, for priming. */
-    private readonly openDocuments = new Set<string>();
-    /** URI of the document this session opened itself, while it is open. */
-    private primedUri?: string;
     private disposed = false;
     private state: LanguageServerSessionState;
 
     constructor(options: LanguageServerSessionOptions) {
         this.options = options;
         this.definition = options.definition;
-        this.commandLabel = options.commandLabel;
-        this.unavailableDetail = options.unavailableDetail;
-        this.recoveryCommand = options.recoveryCommand;
         this.env = options.env;
+        this.lifecycle = new LanguageServerSessionLifecycle({
+            definitionId: this.definition.id,
+            displayName: this.definition.displayName,
+            runtimeLabel: options.runtimeLabel,
+            rootPath: options.rootPath,
+            command: this.definition.command,
+            commandLabel: options.commandLabel,
+            unavailableDetail: options.unavailableDetail,
+            recoveryCommand: options.recoveryCommand,
+            maxRestarts: options.maxRestarts,
+            restartBackoffMs: options.restartBackoffMs,
+        });
         this.clientRequests = new LanguageServerClientRequests({
             settings: this.definition.settings,
             workspaceFolders: () => [this.workspaceFolder()],
-            onRegistrationsChanged: (registrations) => this.setState({ dynamicRegistrations: registrations }),
+            onRegistrationsChanged: (registrations) => this.publish(this.lifecycle.setRegistrations(registrations)),
             // A server request, delivered to subscribers like a notification
             // so the bridge can forward it to every attached browser.
             onSemanticTokensRefresh: () => {
@@ -201,14 +149,7 @@ export class LanguageServerSession {
                 }
             },
         });
-        this.state = {
-            status: 'disabled',
-            definitionId: this.definition.id,
-            displayName: this.definition.displayName,
-            restarts: 0,
-            generation: 0,
-            runtime: options.runtimeLabel,
-        };
+        this.state = this.lifecycle.state;
     }
 
     /** Current user-facing state. Safe to send to the browser. */
@@ -242,7 +183,7 @@ export class LanguageServerSession {
      * closed one does not.
      */
     attach(): () => void {
-        this.references++;
+        this.lifecycle.attach();
         this.clearIdleTimer();
         let released = false;
         return () => {
@@ -250,15 +191,14 @@ export class LanguageServerSession {
                 return;
             }
             released = true;
-            this.references = Math.max(0, this.references - 1);
-            if (this.references === 0) {
+            if (this.lifecycle.release()) {
                 this.scheduleIdleStop();
             }
         };
     }
 
     get referenceCount(): number {
-        return this.references;
+        return this.lifecycle.references;
     }
 
     /**
@@ -301,7 +241,7 @@ export class LanguageServerSession {
         if (!connection) {
             throw new LanguageServerRequestError('closed', method, `Language server ${this.definition.id} is not running`);
         }
-        if (PRIME_BEFORE_REQUESTS.has(method)) {
+        if (this.lifecycle.wantsPrime(method)) {
             this.openPrimeDocument();
         }
         return connection.sendRequest<T>(method, params, options);
@@ -309,15 +249,12 @@ export class LanguageServerSession {
 
     /** Sends a notification to a running server. Returns false when it is not running. */
     sendNotification(method: string, params?: unknown): boolean {
-        const uri = textDocumentUri(params);
-        if (uri && method === 'textDocument/didOpen') {
-            // The editor's document has to lead: a server that answers
-            // workspace queries from the first open file would otherwise keep
-            // answering from the primed one for the rest of the session.
-            this.closePrimeDocument();
-            this.openDocuments.add(uri);
-        } else if (uri && method === 'textDocument/didClose') {
-            this.openDocuments.delete(uri);
+        // The editor's document has to lead: a server that answers workspace
+        // queries from the first open file would otherwise keep answering
+        // from the primed one for the rest of the session.
+        const primed = this.lifecycle.noteNotification(method, textDocumentUri(params));
+        if (primed) {
+            this.connection?.sendNotification('textDocument/didClose', { textDocument: { uri: primed } });
         }
         return this.connection?.sendNotification(method, params) ?? false;
     }
@@ -383,7 +320,7 @@ export class LanguageServerSession {
      */
     async restart(): Promise<void> {
         this.clearRestartTimer();
-        this.restarts = 0;
+        this.lifecycle.resetRestarts();
         await this.stop();
         if (this.disposed) {
             return;
@@ -422,8 +359,7 @@ export class LanguageServerSession {
             await this.terminate(child);
         }
         this.clientRequests.reset();
-        this.progressTokens.clear();
-        this.setState({ status: 'disabled', detail, capabilities: undefined, dynamicRegistrations: [] });
+        this.publish(this.lifecycle.stopped(detail));
     }
 
     /** Releases the process and every listener. The session cannot be restarted. */
@@ -496,14 +432,11 @@ export class LanguageServerSession {
     }
 
     /**
-     * Opens the priming document, if this session has one and the editor has
-     * nothing open. Doing it here rather than at handshake keeps the cost off
-     * sessions that only ever serve the file a user is editing.
+     * Opens the priming document, if this session has one. Doing it here
+     * rather than at handshake keeps the cost off sessions that only ever
+     * serve the file a user is editing.
      */
     private openPrimeDocument(): void {
-        if (this.primedUri || this.openDocuments.size > 0) {
-            return;
-        }
         const document = this.options.primeDocument?.();
         if (!document) {
             return;
@@ -512,18 +445,8 @@ export class LanguageServerSession {
             textDocument: { uri: document.uri, languageId: document.languageId, version: 1, text: document.text },
         });
         if (sent) {
-            this.primedUri = document.uri;
+            this.lifecycle.primed(document.uri);
         }
-    }
-
-    /** Closes the priming document, if one is open. */
-    private closePrimeDocument(): void {
-        const uri = this.primedUri;
-        if (!uri) {
-            return;
-        }
-        this.primedUri = undefined;
-        this.connection?.sendNotification('textDocument/didClose', { textDocument: { uri } });
     }
 
     /**
@@ -539,25 +462,18 @@ export class LanguageServerSession {
         const prepared = this.options.prepareForStart?.();
         if (prepared) {
             this.definition = prepared.definition;
-            this.commandLabel = prepared.commandLabel;
-            this.unavailableDetail = prepared.unavailableDetail;
-            this.recoveryCommand = prepared.recoveryCommand;
             this.env = prepared.env;
-            this.state = {
-                ...this.state,
-                runtime: prepared.runtimeLabel,
-                recoveryCommand: undefined,
-            };
+            this.lifecycle.prepared({
+                command: prepared.definition.command,
+                runtimeLabel: prepared.runtimeLabel,
+                commandLabel: prepared.commandLabel,
+                unavailableDetail: prepared.unavailableDetail,
+                recoveryCommand: prepared.recoveryCommand,
+            });
+            this.state = this.lifecycle.state;
         }
-        this.setState({
-            status: this.restarts > 0 ? 'reconnecting' : 'starting',
-            detail: this.lastCrashDetail,
-            lastAttemptAt: new Date().toISOString(),
-        });
+        this.publish(this.lifecycle.beginLaunch(new Date().toISOString()));
         this.lastProcess = undefined;
-        // A new process knows no documents, primed or editor-owned.
-        this.openDocuments.clear();
-        this.primedUri = undefined;
         let child: LanguageServerConnection;
         try {
             // Never a shell: the command and arguments stay a structured
@@ -602,28 +518,14 @@ export class LanguageServerSession {
         this.connection = connection;
 
         try {
-            const result = await connection.sendRequest<InitializeResult>('initialize', this.initializeParams(), {
+            const result = await connection.sendRequest('initialize', this.initializeParams(), {
                 timeoutMs: this.options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
             });
             connection.sendNotification('initialized', {});
             if (this.definition.settings !== undefined) {
                 connection.sendNotification('workspace/didChangeConfiguration', { settings: this.definition.settings });
             }
-            this.restarts = 0;
-            this.generation += 1;
-            this.reachedReady = true;
-            this.lastCrashDetail = undefined;
-            this.setState({
-                status: this.progressTokens.size > 0 ? 'indexing' : 'ready',
-                detail: undefined,
-                capabilities: result?.capabilities ?? {},
-                dynamicRegistrations: this.clientRequests.getRegistrations(),
-                serverName: result?.serverInfo?.name,
-                serverVersion: result?.serverInfo?.version,
-                recoveryCommand: undefined,
-                restarts: 0,
-                generation: this.generation,
-            });
+            this.publish(this.lifecycle.handshakeSucceeded(result, this.clientRequests.getRegistrations()));
             for (const handler of [...this.readyHandlers]) {
                 try {
                     handler(connection);
@@ -635,26 +537,16 @@ export class LanguageServerSession {
             connection.dispose('Handshake failed');
             this.connection = undefined;
             this.child = undefined;
-            this.progressTokens.clear();
             // A process that never finished `initialize` gets the same
             // escalation as one being stopped. Wait for it to exit before
             // rejecting so callers may safely remove its working directory.
             await this.terminate(child);
             // A spawn `error` event already classified this as `unavailable`;
-            // the handshake rejection it caused must not overwrite that.
-            if (this.state.status !== 'unavailable') {
-                const timeout = error instanceof LanguageServerRequestError && error.failure === 'timeout';
-                const rustupMissing = this.recoveryCommand && /(?:not installed|does not contain|unknown proxy)/i.test(this.stderrTail());
-                const prefix = this.lastCrashDetail
-                    ? `${this.lastCrashDetail}; restart failed`
-                    : timeout ? 'Language server initialization timed out' : 'Language server initialization failed';
-                this.setState({
-                    status: rustupMissing ? 'unavailable' : timeout ? 'timeout' : 'failed',
-                    detail: rustupMissing
-                        ? `${this.unavailableDetail ?? 'Required component is unavailable'}.`
-                        : this.describeFailure(prefix, error),
-                    recoveryCommand: rustupMissing ? this.recoveryCommand : undefined,
-                });
+            // the lifecycle keeps that rather than overwriting it.
+            const timeout = error instanceof LanguageServerRequestError && error.failure === 'timeout';
+            const state = this.lifecycle.handshakeFailed(timeout, error ? toError(error).message : undefined, this.stderrTail());
+            if (state) {
+                this.publish(state);
             }
             throw toError(error);
         }
@@ -667,7 +559,7 @@ export class LanguageServerSession {
             clientInfo: { name: 'CoC' },
             rootUri: folder.uri,
             workspaceFolders: [folder],
-            capabilities: this.options.clientCapabilities ?? DEFAULT_CLIENT_CAPABILITIES,
+            capabilities: this.options.clientCapabilities ?? defaultClientCapabilities(),
             initializationOptions: this.definition.initializationOptions,
         };
     }
@@ -685,56 +577,24 @@ export class LanguageServerSession {
         this.child = undefined;
         this.connection?.dispose('Language server exited');
         this.connection = undefined;
-        this.progressTokens.clear();
-        this.lastCrashDetail = this.reachedReady
-            ? `Language server crashed (${how})`
-            : `Language server exited during initialization (${how})`;
         this.clientRequests.reset();
-        if (this.references === 0) {
-            this.setState({
-                status: 'disabled',
-                detail: `Language server stopped (${how})`,
-                capabilities: undefined,
-                dynamicRegistrations: [],
-            });
-            return;
+        const outcome = this.lifecycle.processExited(how, this.stderrTail());
+        this.publish(outcome.state);
+        if (outcome.action === 'restart') {
+            this.scheduleRestart(outcome.delayMs);
         }
-        this.scheduleRestart(how);
     }
 
-    /**
-     * A crash while something still holds the session is retried with doubling
-     * backoff; exhausting the budget leaves a `failed` state the user can retry.
-     */
-    private scheduleRestart(how: string): void {
-        const maxRestarts = this.options.maxRestarts ?? DEFAULT_MAX_RESTARTS;
-        if (this.restarts >= maxRestarts) {
-            this.setState({
-                status: 'failed',
-                detail: this.describeFailure(`${this.lastCrashDetail} and did not recover`),
-                capabilities: undefined,
-                dynamicRegistrations: [],
-            });
-            return;
-        }
-        const base = this.options.restartBackoffMs ?? DEFAULT_RESTART_BACKOFF_MS;
-        const delay = base * 2 ** this.restarts;
-        this.restarts++;
-        this.setState({
-            status: 'reconnecting',
-            detail: `${this.lastCrashDetail}; restarting`,
-            capabilities: undefined,
-            dynamicRegistrations: [],
-            restarts: this.restarts,
-        });
+    /** A crash while something still holds the session is retried after the lifecycle's backoff. */
+    private scheduleRestart(delayMs: number): void {
         this.clearRestartTimer();
         this.restartTimer = setTimeout(() => {
             this.restartTimer = undefined;
-            if (this.disposed || this.references === 0) {
+            if (this.disposed || !this.lifecycle.restartDue()) {
                 return;
             }
             this.start().catch((error: unknown) => this.report(toError(error)));
-        }, delay);
+        }, delayMs);
         this.restartTimer.unref?.();
     }
 
@@ -743,7 +603,7 @@ export class LanguageServerSession {
         const idleTimeoutMs = this.options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
         this.idleTimer = setTimeout(() => {
             this.idleTimer = undefined;
-            if (this.disposed || this.references > 0) {
+            if (this.disposed || !this.lifecycle.idleDue()) {
                 return;
             }
             void this.stop('Stopped after idle timeout').catch((error: unknown) => this.report(toError(error)));
@@ -770,48 +630,13 @@ export class LanguageServerSession {
         this.child = undefined;
         this.connection?.dispose('Language server could not start');
         this.connection = undefined;
-        this.progressTokens.clear();
         this.clientRequests.reset();
         const code = (error as { code?: unknown } | undefined)?.code;
-        const missing = code === 'ENOENT';
-        this.setState({
-            status: missing ? 'unavailable' : 'failed',
-            detail: missing
-                ? [
-                      `Executable not found: ${this.commandLabel ?? this.definition.command}`,
-                      this.unavailableDetail,
-                  ]
-                      .filter(Boolean)
-                      .join('. ')
-                : this.describeFailure('Language server could not start', error),
-            capabilities: undefined,
-            dynamicRegistrations: [],
-            recoveryCommand: missing ? this.recoveryCommand : undefined,
-        });
-    }
-
-    private describeFailure(prefix: string, error?: unknown): string {
-        const parts = [prefix];
-        if (error) {
-            parts.push(this.sanitizeDetail(toError(error).message));
-        }
-        const stderr = this.stderrTail().trim();
-        if (stderr) {
-            parts.push(this.sanitizeDetail(stderr.split('\n').slice(-3).join(' ')));
-        }
-        return parts.join(': ');
-    }
-
-    private sanitizeDetail(value: string): string {
-        let sanitized = value;
-        for (const secret of [this.options.rootPath, this.definition.command]) {
-            if (path.isAbsolute(secret)) {
-                sanitized = sanitized.split(secret).join(path.basename(secret));
-            }
-        }
-        return sanitized
-            .replace(/\b[A-Z_][A-Z0-9_]*=[^\s]+/g, '[environment value]')
-            .replace(/(?:[A-Za-z]:[\\/]|\/)(?:[^\s:;,.()[\]]+[\\/])+[^\s:;,.()[\]]*/g, '[path]');
+        this.publish(this.lifecycle.spawnFailed(
+            typeof code === 'string' ? code : undefined,
+            toError(error).message,
+            this.stderrTail(),
+        ));
     }
 
     /** A bounded tail of the latest process's stderr (4000 characters), never the whole log. */
@@ -820,42 +645,22 @@ export class LanguageServerSession {
     }
 
     private handleProgress(connection: LanguageServerConnection, params: unknown): void {
-        if (!params || typeof params !== 'object') {
-            return;
+        const { suspend, state } = this.lifecycle.progress(params, this.connection !== undefined, this.connection === connection);
+        if (suspend !== undefined) {
+            connection.setRequestTimeoutsSuspended(suspend);
         }
-        const progress = params as { token?: unknown; value?: { kind?: unknown } };
-        if ((typeof progress.token !== 'string' && typeof progress.token !== 'number') || !progress.value) {
-            return;
-        }
-        if (progress.value.kind === 'begin') {
-            const wasIdle = this.progressTokens.size === 0;
-            this.progressTokens.add(progress.token);
-            if (wasIdle) {
-                connection.setRequestTimeoutsSuspended(true);
-                if (this.isReady) {
-                    this.setState({ status: 'indexing' });
-                }
-            }
-            return;
-        }
-        if (progress.value.kind !== 'end' || !this.progressTokens.delete(progress.token)) {
-            return;
-        }
-        if (this.progressTokens.size === 0) {
-            connection.setRequestTimeoutsSuspended(false);
-            if (this.connection === connection && this.state.status === 'indexing') {
-                this.setState({ status: 'ready' });
-            }
+        if (state) {
+            this.publish(state);
         }
     }
 
-    private setState(patch: Partial<LanguageServerSessionState>): void {
-        this.state = { ...this.state, ...patch };
-        const state = this.getState();
-        this.options.onStateChange?.(state);
+    private publish(state: LanguageServerSessionState): void {
+        this.state = state;
+        const snapshot = this.getState();
+        this.options.onStateChange?.(snapshot);
         for (const handler of [...this.stateHandlers]) {
             try {
-                handler(state);
+                handler(snapshot);
             } catch (error) {
                 this.report(toError(error));
             }
@@ -865,11 +670,6 @@ export class LanguageServerSession {
     private report(error: Error): void {
         this.options.onError?.(error);
     }
-}
-
-interface InitializeResult {
-    capabilities?: Record<string, unknown>;
-    serverInfo?: { name?: string; version?: string };
 }
 
 function toError(error: unknown): Error {
