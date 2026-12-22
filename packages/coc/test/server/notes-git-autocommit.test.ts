@@ -56,6 +56,25 @@ describe('notes-git-autocommit', () => {
             expect(() => timer.stop()).not.toThrow();
         });
 
+        it('skips a tick while the previous commit is still running', async () => {
+            vi.useFakeTimers();
+            try {
+                const timer = new NotesAutoCommitTimer('/tmp/notes', 50);
+                let finish!: () => void;
+                const runOnce = vi.spyOn(timer, 'runOnce')
+                    .mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+                timer.start();
+                await vi.advanceTimersByTimeAsync(500);
+                expect(runOnce).toHaveBeenCalledTimes(1);
+                finish();
+                await vi.advanceTimersByTimeAsync(50);
+                expect(runOnce).toHaveBeenCalledTimes(2);
+                timer.stop();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it('getLastResult() returns nulls when no run has completed', () => {
             const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
             expect(timer.getLastResult()).toEqual({ committedAt: null, error: null });
