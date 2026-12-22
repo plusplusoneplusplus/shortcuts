@@ -40,6 +40,8 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { coerceChatStyle } from '../executors/chat-style-prompt';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
+import type { PeerChannel } from '../peers/peer-channel';
+import { registerThreadMessages } from '../peers/thread-messages';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
@@ -204,6 +206,8 @@ export interface RegisterRoutesOptions {
     backgroundScheduler: BackgroundScheduler;
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
+    /** Typed events to and from other CoC servers (absent in some tests). */
+    peerChannel?: PeerChannel;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
@@ -1492,12 +1496,35 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxRpc.threads = remoteProjectChats;
         sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
+        sendToConversationRuntime.peers = opts.peerChannel;
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
             remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
+        // Messages from project threads on remote servers, and from a project
+        // owner into the sandbox threads this server hosts for it.
+        if (opts.peerChannel) {
+            const postRelayed = createSendMessageCapability(store, bridge, prepareChatWorkspace);
+            registerThreadMessages({
+                channel: opts.peerChannel,
+                projectChat: projectId => readRepoGroup(dataDir, projectId)?.orchestratorProcessId,
+                threadOnPeer: (projectId, sandboxId, peer) => remoteProjectChats.threadOnPeer(projectId, sandboxId, peer),
+                remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
+                peerIdentity: serverId => remoteProjectChats.peerIdentity(serverId),
+                localChat: async chatId => {
+                    const proc = await store.getProcess(chatId).catch(() => undefined);
+                    const workspaceId = proc?.metadata?.workspaceId as string | undefined;
+                    if (!proc || !workspaceId) return proc ? {} : undefined;
+                    if (isRepoGroupWorkspaceId(workspaceId)) return { projectId: workspaceId };
+                    const record = isSandboxWorkspaceId(workspaceId) ? readSandboxRecordByWorkspace(store, workspaceId) : undefined;
+                    if (!record?.origin) return {};
+                    return record.local ? { projectId: record.origin.project } : { hostedFor: record.origin.server };
+                },
+                post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
+            });
+        }
     }
 
     // Pause / resume / restart for projects (Projects look): holds the queues of

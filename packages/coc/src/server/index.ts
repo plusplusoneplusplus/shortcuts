@@ -930,7 +930,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
