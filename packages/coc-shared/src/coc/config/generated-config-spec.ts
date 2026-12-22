@@ -212,7 +212,7 @@ export const CONFIG_SPEC = {
     },
     "claude": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "claudeEnabled", "value": {"kind":"boolean"} }),
-        "baseUrl": typed<string>()(setting({ "default": "", "runtime": "live", "ui": {"control":{"placeholder":"Default (Anthropic)","type":"text"},"group":"aiModes","hint":"Send Claude requests through a proxy such as CoC Proxy. Leave empty to use Claude directly.","label":"Claude proxy URL","order":42.5,"tab":"ai","testId":"input-claude-base-url"}, "value": { ...{"kind":"custom"}, validate: customValidator("claude.baseUrl") } }))
+        "baseUrl": typed<string>()(setting({ "default": "", "runtime": "live", "value": { ...{"kind":"custom"}, validate: customValidator("claude.baseUrl") } }))
     },
     "freehand": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "freehandEnabled", "value": {"kind":"boolean"} })

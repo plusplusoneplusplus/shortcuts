@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { Spinner } from '../ui';
 import type { AdminConcreteAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
-import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, resolveAutoAgentProvider, validateAdminSettingValue } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProviderQuota, QuotaSnapshot } from '@plusplusoneplusplus/coc-api';
 import { formatResetDate } from '../shared/AgentProviderQuotaIndicator';
 import {
@@ -26,12 +26,7 @@ type AutoRule = NormalizedAutoProviderRoutingConfig['rules'][number];
 
 const FREEHAND_INSTALL = 'uv tool install freehand-ai';
 
-/** Why `value` can't be a proxy address, or null when it can. */
-export function proxyUrlError(value: string): string | null {
-    let url: URL;
-    try { url = new URL(value); } catch { return 'Enter a full address, such as http://127.0.0.1:8080'; }
-    return url.protocol === 'http:' || url.protocol === 'https:' ? null : 'The address must start with http:// or https://';
-}
+const PROXY_SETTING = ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'claude.baseUrl')!;
 
 // ── What new chats use ──────────────────────────────────────────────────────
 
@@ -264,7 +259,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 interface ProxyDraft { on: boolean; url: string }
 
 function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDirect }: {
-    draft: ProxyDraft; setDraft: (draft: ProxyDraft) => void; dirty: boolean; error: string | null; saving: boolean;
+    draft: ProxyDraft; setDraft: (draft: ProxyDraft) => void; dirty: boolean; error: string | undefined; saving: boolean;
     onSave: () => void; onDirect: () => void;
 }) {
     return (
@@ -283,10 +278,10 @@ function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDir
                         value={draft.url} onChange={event => setDraft({ on: true, url: event.target.value })}
                         data-testid="claude-proxy-url"
                     />
-                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || error !== null || saving} data-testid="claude-proxy-save">Save</button>
+                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid="claude-proxy-save">Save</button>
                 </form>
             )}
-            {draft.on && draft.url.trim() && error && <div className="aip-field-error" role="alert" data-testid="claude-proxy-error">{error}</div>}
+            {draft.on && error && <div className="aip-field-error" role="alert" data-testid="claude-proxy-error">{error}</div>}
         </Field>
     );
 }
@@ -353,7 +348,7 @@ export function AIProviderPage({ providers }: { providers: AdminProviderSettings
     const proxy = proxyEdit ?? { on: !!savedUrl, url: savedUrl ?? '' };
     const proxyUrl = proxy.url.trim();
     const proxyDirty = proxy.on && proxyUrl !== '' && proxyUrl !== savedUrl;
-    const proxyError = proxyUrlError(proxyUrl);
+    const proxyError = validateAdminSettingValue(PROXY_SETTING, proxyUrl);
     const saveProxy = async () => {
         if (!proxyDirty || proxyError) return;
         if (await update({ claudeBaseUrl: proxyUrl })) setProxyEdit(null);

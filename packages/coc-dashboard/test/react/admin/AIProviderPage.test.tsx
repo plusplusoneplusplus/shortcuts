@@ -17,7 +17,7 @@ vi.mock('../../../src/react/api/agentProviders', async original => ({ ...await o
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', async original => ({ ...await original<object>(), fetchProviderQuota: mocks.fetchProviderQuota }));
 vi.mock('../../../src/react/utils/config', async original => ({ ...await original<object>(), applyRuntimeConfigPatch: mocks.applyRuntimeConfigPatch }));
 
-const { AIProviderPage, proxyUrlError } = await import('../../../src/react/admin/AIProviderPage');
+const { AIProviderPage } = await import('../../../src/react/admin/AIProviderPage');
 const { useAdminProviderSettings } = await import('../../../src/react/admin/useAdminProviderSettings');
 
 const addToast = vi.fn();
@@ -312,6 +312,12 @@ describe('Claude connection', () => {
         expect(screen.queryByTestId('claude-connection-proxy')).toBeNull();
     });
 
-    it.each([['http://127.0.0.1:8080', true], ['https://proxy.example/base', true], ['ftp://x', false], ['127.0.0.1:8080', false], ['localhost:8080', false], ['', false]])(
-        'checks %s', (value, ok) => { expect(proxyUrlError(value) === null).toBe(ok); });
+    it.each([['https://proxy.example/base', true], ['http://localhost:8080', true], ['http://proxy.example', false], ['ftp://x', false]])(
+        'uses the server\'s rule for %s', async (value, ok) => {
+            await show();
+            await click('provider-open-claude');
+            await click('claude-connection-proxy');
+            type(value);
+            expect(screen.queryByTestId('claude-proxy-error') === null).toBe(ok);
+        });
 });
