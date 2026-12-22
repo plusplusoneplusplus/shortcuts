@@ -3,11 +3,20 @@
  * snapshot: per-repo `schedules/*.yaml` files on disk plus `schedule_runs`
  * rows in the SQLite process store. Kept next to schedule persistence so
  * schedule schema changes stay paired with their backup/restore behavior.
+ * coc-native writes the YAML (js-yaml's exact output) and the run rows;
+ * reading YAML back stays here.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import {
+    countScheduleRuns,
+    deleteAllScheduleRuns,
+    importSnapshotScheduleRuns,
+    snapshotScheduleRuns,
+    writeSnapshotScheduleYamls,
+} from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ScheduleSnapshot } from '../storage/export-import-types';
 import { getRepoDataPath } from '../paths';
@@ -17,7 +26,6 @@ import {
     listRepoDirs,
     readRepoRootPathFromQueueFile,
     skippedWarning,
-    writeYamlFileAtomic,
 } from '../storage/snapshot/snapshot-fs';
 
 /** Plan describing schedule YAML files and directories a wipe would remove. */
@@ -78,15 +86,8 @@ export class ScheduleSnapshotRepository {
             if (!snap.repoId) { continue; }
             try {
                 const schedulesDir = getRepoDataPath(dataDir, snap.repoId, 'schedules');
-                fs.mkdirSync(schedulesDir, { recursive: true });
-
-                for (const schedule of snap.schedules) {
-                    const id = (schedule as { id?: unknown })?.id;
-                    if (typeof id !== 'string' || !id) { continue; }
-                    writeYamlFileAtomic(path.join(schedulesDir, `${id}.yaml`), schedule);
-                }
-
-                this.writeScheduleRuns(store, snap.repoId, snap.scheduleRuns);
+                writeSnapshotScheduleYamls(schedulesDir, snap.schedules);
+                importSnapshotScheduleRuns(store.getDatabase(), snap.repoId, snap.scheduleRuns);
                 written++;
             } catch (err) {
                 errors.push(`Failed to write schedule files for ${snap.repoId}: ${getErrorMessage(err)}`);
@@ -101,17 +102,8 @@ export class ScheduleSnapshotRepository {
             if (!snap.repoId) { continue; }
             try {
                 const schedulesDir = getRepoDataPath(dataDir, snap.repoId, 'schedules');
-                fs.mkdirSync(schedulesDir, { recursive: true });
-                const existingIds = this.readExistingScheduleIds(schedulesDir);
-
-                for (const schedule of snap.schedules) {
-                    const id = (schedule as { id?: unknown })?.id;
-                    if (typeof id !== 'string' || !id || existingIds.has(id)) { continue; }
-                    writeYamlFileAtomic(path.join(schedulesDir, `${id}.yaml`), schedule);
-                    existingIds.add(id);
-                }
-
-                this.writeScheduleRuns(store, snap.repoId, snap.scheduleRuns);
+                writeSnapshotScheduleYamls(schedulesDir, snap.schedules, this.readExistingScheduleIds(schedulesDir));
+                importSnapshotScheduleRuns(store.getDatabase(), snap.repoId, snap.scheduleRuns);
                 written++;
             } catch (err) {
                 errors.push(`Failed to merge schedule files for ${snap.repoId}: ${getErrorMessage(err)}`);
@@ -160,7 +152,7 @@ export class ScheduleSnapshotRepository {
 
     countScheduleRuns(store: ProcessStore): number {
         try {
-            return (store.getDatabase().prepare('SELECT COUNT(*) as cnt FROM schedule_runs').get() as { cnt: number }).cnt;
+            return countScheduleRuns(store.getDatabase());
         } catch {
             return 0;
         }
@@ -168,33 +160,19 @@ export class ScheduleSnapshotRepository {
 
     deleteScheduleRuns(store: ProcessStore): void {
         try {
-            store.getDatabase().prepare('DELETE FROM schedule_runs').run();
+            deleteAllScheduleRuns(store.getDatabase());
         } catch {
             // The table may not exist for older stores.
         }
     }
 
     private readScheduleRunsByRepo(store: ProcessStore): Map<string, unknown[]> {
-        const runsByRepo = new Map<string, unknown[]>();
-
         try {
-            const rows = store.getDatabase()
-                .prepare('SELECT * FROM schedule_runs ORDER BY started_at DESC')
-                .all() as ScheduleRunRow[];
-
-            for (const row of rows) {
-                const repoId = stringColumn(row, 'repo_id');
-                if (!repoId) { continue; }
-                if (!runsByRepo.has(repoId)) {
-                    runsByRepo.set(repoId, []);
-                }
-                runsByRepo.get(repoId)!.push(scheduleRunRowToSnapshot(row));
-            }
+            return snapshotScheduleRuns(store.getDatabase());
         } catch {
             // The table may not exist for older stores.
+            return new Map();
         }
-
-        return runsByRepo;
     }
 
     private readExistingScheduleIds(schedulesDir: string): Set<string> {
@@ -214,62 +192,4 @@ export class ScheduleSnapshotRepository {
 
         return existingIds;
     }
-
-    private writeScheduleRuns(store: ProcessStore, repoId: string, runs: unknown[]): void {
-        if (runs.length === 0) { return; }
-
-        const db = store.getDatabase();
-        const stmt = db.prepare(`
-            INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
-            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)
-        `);
-        const batch = db.transaction(() => {
-            for (const run of runs) {
-                const r = run as Record<string, unknown>;
-                if (typeof r?.id !== 'string' || !r.id) { continue; }
-                stmt.run({
-                    id: r.id,
-                    scheduleId: typeof r.scheduleId === 'string' ? r.scheduleId : '',
-                    repoId: typeof r.repoId === 'string' ? r.repoId : repoId,
-                    startedAt: typeof r.startedAt === 'string' ? r.startedAt : '',
-                    completedAt: typeof r.completedAt === 'string' ? r.completedAt : null,
-                    status: typeof r.status === 'string' ? r.status : 'completed',
-                    trigger: typeof r.trigger === 'string' ? r.trigger : 'cron',
-                    summary: typeof r.summary === 'string' ? r.summary : null,
-                    error: typeof r.error === 'string' ? r.error : null,
-                    durationMs: typeof r.durationMs === 'number' ? r.durationMs : null,
-                    processId: typeof r.processId === 'string' ? r.processId : null,
-                    taskId: typeof r.taskId === 'string' ? r.taskId : null,
-                });
-            }
-        });
-        batch();
-    }
-}
-
-type ScheduleRunRow = Record<string, unknown>;
-
-function scheduleRunRowToSnapshot(row: ScheduleRunRow): Record<string, unknown> {
-    return {
-        id: stringColumn(row, 'id') ?? '',
-        scheduleId: stringColumn(row, 'schedule_id') ?? '',
-        repoId: stringColumn(row, 'repo_id') ?? '',
-        startedAt: stringColumn(row, 'started_at') ?? '',
-        completedAt: stringColumn(row, 'completed_at') ?? undefined,
-        status: stringColumn(row, 'status') ?? '',
-        error: stringColumn(row, 'error') ?? undefined,
-        durationMs: numberColumn(row, 'duration_ms') ?? undefined,
-        processId: stringColumn(row, 'process_id') ?? undefined,
-        taskId: stringColumn(row, 'task_id') ?? undefined,
-    };
-}
-
-function stringColumn(row: ScheduleRunRow, key: string): string | undefined {
-    const value = row[key];
-    return typeof value === 'string' ? value : undefined;
-}
-
-function numberColumn(row: ScheduleRunRow, key: string): number | undefined {
-    const value = row[key];
-    return typeof value === 'number' ? value : undefined;
 }

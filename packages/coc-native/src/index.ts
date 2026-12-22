@@ -421,6 +421,29 @@ export type {
     NativeSchedulesAddon,
     NativeWakeupRecord,
 } from './schedules';
+export {
+    countScheduleRuns,
+    deleteAllScheduleRuns,
+    deleteRepoScheduleYamls,
+    deleteScheduleYaml,
+    diffRepoItems,
+    importSnapshotScheduleRuns,
+    loadNativeScheduleStore,
+    MAX_REPO_EVENT_SNAPSHOT_ITEMS,
+    REPO_EVENT_SNAPSHOT_RETENTION_MS,
+    saveRepoScheduleYamls,
+    saveScheduleYaml,
+    snapshotScheduleRuns,
+    writeRepoScheduleYaml,
+    writeSnapshotScheduleYamls,
+} from './schedule-store';
+export type {
+    NativeScheduleStoreAddon,
+    RepoItem,
+    RepoItemDiffInput,
+    RepoItemDiffResult,
+    RepoItemSnapshot,
+} from './schedule-store';
 
 export {
     loadNativeDangerousCommandGuard,

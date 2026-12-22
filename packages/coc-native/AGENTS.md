@@ -75,6 +75,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Crons and schedules
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
+- `js_yaml` is js-yaml 4's `dump` for JSON values, byte for byte (scalar styles, quoting of strings that would load as another type, folding by UTF-16 width). `schedules::yaml_store` writes coc's schedule YAML with it (user schedules, `.github/schedules/`, snapshot imports) with Node's `fs` error texts; `store::schedule_run` also exports and imports the storage snapshot's runs; `schedules::repo_event_diff` turns two polls into repo events and keeps the snapshot map in JavaScript key order. coc keeps the per-repo write queue, the js-yaml reads and the legacy `schedules.json` migration. `rust/core/tests/fixtures/schedule_store/golden.json` and `repo_event_diff/golden.json` pin the TypeScript they replaced (`tests/schedule_store.rs`, `tests/repo_event_diff.rs`, `test/schedule-store-boundary.test.ts`, and coc's `schedule-store-parity.test.ts`).
 
 ### Rust front
 

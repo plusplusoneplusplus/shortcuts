@@ -1,14 +1,13 @@
 /**
  * Shared filesystem helpers for storage snapshot domains.
  *
- * Low-level directory scanning, JSON/YAML read-write, and error formatting used
+ * Low-level directory scanning, JSON reads, and error formatting used
  * by more than one domain. Domain policy (what to collect, merge, or delete)
  * stays in the domain modules; only mechanics live here.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import { getErrorMessage } from '../../shared/fs-utils';
 
 export { getErrorMessage };
@@ -82,19 +81,6 @@ export function readRepoRootPathFromQueueFile(repoDir: string): string {
         return typeof q.repoRootPath === 'string' ? q.repoRootPath : '';
     } catch {
         return '';
-    }
-}
-
-/** Atomically write YAML (temp file + rename), creating parent dirs as needed. */
-export function writeYamlFileAtomic(filePath: string, data: unknown): void {
-    const tmpPath = `${filePath}.tmp`;
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    try {
-        fs.writeFileSync(tmpPath, yaml.dump(data, { lineWidth: -1 }), 'utf-8');
-        fs.renameSync(tmpPath, filePath);
-    } catch (err) {
-        try { fs.unlinkSync(tmpPath); } catch { /* ignore cleanup failure */ }
-        throw err;
     }
 }
 

@@ -7,7 +7,7 @@
  */
 
 import type { RepoEventKind } from '@plusplusoneplusplus/coc-shared/coc';
-import type { RepoItem } from './repo-event-diff';
+import type { RepoItem } from '@plusplusoneplusplus/coc-native';
 import {
     MAX_BODY_CHARS,
     MAX_TITLE_CHARS,
