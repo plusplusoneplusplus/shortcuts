@@ -26,6 +26,44 @@ const WORKSPACE_EXECUTION_EXPORTS = [
     'isWslExecutionContext', 'isWslPath',
 ];
 
+const VOICE_EXPORTS = [
+    'isCodeLikeTerm',
+    'extractDictationTerms',
+    'phoneticKey',
+    'applyDictationFixes',
+    'diffDictationFixes',
+    'whisperPromptWithTerms',
+    'buildDictationFixPrompt',
+    'parseDictationEdits',
+    'soundsAlike',
+    'applyDictationEdits',
+    'cleanWhisperOutput',
+    'whisperLanguage',
+    'whisperModelCatalog',
+    'whisperModelPath',
+    'trimVoicePrompt',
+    'isWav',
+    'parseFoundryEndpoint',
+    'pickFoundryWhisperModel',
+    'findWhisperBinary',
+    'findWhisperServerBinary',
+    'findManagedWhisperBinary',
+    'whisperInstaller',
+    'voiceContextTerms',
+    'voiceTranscribePrompt',
+    'voiceStatus',
+    'voiceModels',
+    'whisperDownloadProgress',
+    'whisperDownloadError',
+    'startWhisperModelDownload',
+    'deleteWhisperModel',
+    'startWhisperInstall',
+    'whisperInstallState',
+    'transcribeWithFoundry',
+    'DictationFixStore',
+    'WhisperServerPool',
+];
+
 const MCP_OAUTH_EXPORTS = [
     'readOsSecret', 'decodeKeychainValue', 'mcpServerStoreKey',
     'readCopilotMcpServerAuth', 'clearCopilotMcpServerAuth', 'runMcpOauthMaintenancePass',
@@ -103,7 +141,7 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.sharedHelperData = real.sharedHelperData;\n' +
                 'for (const k of ["forgeQueueBuildFollowPrompt", "forgeQueueIsValidPauseHours", "forgeQueueIsValidTaskDelay", "forgeQueueToProcessId", "forgeQueueToTaskId", "forgeQueueIsProcessId", "forgeQueueEnsureProcessId", "forgeQueueFailurePlan", "forgeQueueTaskTimeout", "forgeQueueMarkerPauseUntil", "forgeQueueRegistryTotals", "NativeQueueExecutorStateHandle", "NativeRepoQueueKeysHandle"]) module.exports[k] = real[k];\n' +
                 'for (const k of ["forgeCompareVersions", "forgeExtractJson", "forgeParseAiResponse", "forgeTemplateSubstitute", "forgeTemplateVariables", "forgeTemplateHasVariables", "forgeMessagePreview", "forgeReplyPreview", "forgeFinalReplyText", "forgeLatestNoteText", "forgePasteThreshold", "forgeRewriteLargePrompt", "forgeRemovePasteFile", "forgeCleanupStalePasteFiles"]) module.exports[k] = real[k];\n' +
-                `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS])}) module.exports[name] = real[name];\n`);
+                `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS, ...VOICE_EXPORTS])}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;
