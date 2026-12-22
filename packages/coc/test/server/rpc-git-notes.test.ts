@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChangeStage, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerGitService } from '../../src/server/rpc/git-service';
 import { readRepoPreferences, writeRepoPreferences } from '../../src/server/preferences-handler';

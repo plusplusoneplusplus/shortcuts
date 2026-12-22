@@ -39,7 +39,7 @@ function findMissingField(body: any): string | null {
  * in ask mode against the task file.
  */
 export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRouter, store: ProcessStore): CommentKindHandler<TaskComment> {
-    const manager = new TaskCommentsManager(store.getDatabase(), dataDir);
+    const manager = new TaskCommentsManager(store.getDatabase());
 
     async function findWorkspace(wsId: string) {
         try {

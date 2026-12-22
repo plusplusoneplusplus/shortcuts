@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskQueueManager, toQueueProcessId, type AIProcess } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
-import { DelegatedJobStore, MAX_RESULT_SUMMARY } from '../../../src/server/delegation/delegated-job-store';
+import { DELEGATED_JOBS_COLLECTION, DelegatedJobStore, MAX_RESULT_SUMMARY } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { orchestrateRalphIteration } from '../../../src/server/ralph/orchestrate-iteration';
@@ -12,7 +12,7 @@ import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-f
 import { orchestrateFinalCheck } from '../../../src/server/ralph/orchestrate-final-check';
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 import type { RalphSessionCompleteEvent } from '../../../src/server/queue/queue-executor-bridge';
-import { getRepoDataPath } from '../../../src/server/paths';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
@@ -299,14 +299,14 @@ describe('ordinary delegated job result recording', () => {
 
     it('recovers other workspaces despite a corrupt parent ledger', async () => {
         register(); await child({ result: 'Correct result' });
-        const badFile = getRepoDataPath(dataDir, 'bad-workspace', 'delegated-jobs.json');
-        fs.mkdirSync(path.dirname(badFile), { recursive: true }); fs.writeFileSync(badFile, 'broken');
+        const ledgers = new DocumentCollection<unknown>(sharedTestDatabase(dataDir), DELEGATED_JOBS_COLLECTION);
+        ledgers.put('bad-workspace', 'ledger', ['broken']);
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'bad-workspace' }, { id: parentWorkspace }]);
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         await service().restore();
         expect(persisted().terminal?.result.summary).toBe('Correct result');
         expect(log).toHaveBeenCalled();
-        expect(fs.readFileSync(badFile, 'utf8')).toBe('broken');
+        expect(ledgers.get('bad-workspace', 'ledger')).toEqual(['broken']);
     });
 
     it('retries a failed result write on recovery without losing the durable relationship', async () => {

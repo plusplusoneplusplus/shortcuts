@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { WorkspaceInfo, ProcessStore } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { loadNativeRepoFiles } from '@plusplusoneplusplus/coc-native';
 import type {

@@ -23,9 +23,7 @@ const engines = (process.platform === 'win32' && process.arch === 'x64' ? ['elec
 
 describe.skipIf(skip).each(engines)('%s isolated cross-site frame control', engine => {
     it('uses real OOPIF sessions for bounded reading, trusted nested input and fail-closed lifecycle', async () => {
-        for (const file of ['browser-control-page.js', 'browser-frame-registry.js', 'browser-control-queue.js']) {
-            expect(existsSync(path.join(here, '../../dist', file)), `Build desktop before running frame e2e: ${file}`).toBe(true);
-        }
+        expect(existsSync(path.join(here, '../../../coc/dist/browser-control/index.js')), 'Build coc before running frame e2e').toBe(true);
         const directory = mkdtempSync(path.join(here, '../../.e2e-browser-frames-'));
         try {
             const env = { ...process.env, COC_BROWSER_FRAME_DATA: directory, COC_BROWSER_E2E_ENGINE: engine };

@@ -25,6 +25,12 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     loadNativeGit: () => {
         throw LOAD_ERROR;
     },
+    loadNativeForgeGitRepo: () => {
+        throw LOAD_ERROR;
+    },
+    // The routed runner loads the same capability inside the addon wrapper,
+    // where a barrel mock cannot reach; reproduce what it rejects with.
+    runRepoGit: () => Promise.reject(LOAD_ERROR),
 }));
 
 import { WorkingTreeService } from '../../src/git/working-tree-service';

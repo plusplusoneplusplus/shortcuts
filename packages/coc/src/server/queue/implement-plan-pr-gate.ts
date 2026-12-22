@@ -4,7 +4,8 @@ import type {
     TaskExecutionResult,
     TaskQueueManager,
 } from '@plusplusoneplusplus/forge';
-import { execGitAsync, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { gitHeadSha } from '../ralph/capture-baseline-sha';
 import {
     buildImplementPlanPrSubmitPrompt,

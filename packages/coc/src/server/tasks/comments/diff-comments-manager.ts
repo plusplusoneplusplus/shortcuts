@@ -91,10 +91,9 @@ export function hashDiffContext(ctx: DiffCommentContext): string {
 export class DiffCommentsManager extends BaseCommentsManager<DiffComment, DiffCommentReply> {
     /**
      * @param db      - Shared SQLite database (`ProcessStore.getDatabase()`)
-     * @param dataDir - Root data directory (e.g. ~/.coc), for the one-time legacy import
      */
-    constructor(db: NativeDatabase, dataDir: string) {
-        super(db, dataDir, DIFF_COMMENTS_DIR_NAME);
+    constructor(db: NativeDatabase) {
+        super(db, DIFF_COMMENTS_DIR_NAME);
     }
 
     /** Storage key for a diff context; see {@link hashDiffContext}. */

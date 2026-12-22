@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { detectRemoteUrl, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import {
     clearDetectedRemotes,
     detectRemoteUrlCached,
@@ -14,9 +15,12 @@ import {
 
 // Keep the real canonical-id resolution; only stub remote detection so the
 // detect-and-backfill path is deterministic without a real git checkout.
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return { ...actual, detectRemoteUrl: vi.fn() };
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
+        detectRemoteUrl: vi.fn(),
+    };
 });
 
 const mockedDetectRemoteUrl = vi.mocked(detectRemoteUrl);

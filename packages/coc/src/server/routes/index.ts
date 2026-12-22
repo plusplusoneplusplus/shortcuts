@@ -657,7 +657,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     repoTreeService.trackWorkspaces(store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServers = createRemoteServers({
-        store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
+        store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
         getLocalBaseUrl: opts.getLocalBaseUrl,
@@ -795,7 +795,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }
     });
     const chatFolderStore = taskGroupService.getChatFolderStore();
-    const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
+    const groupFolderStore = new GroupFolderStore(store.getDatabase());
     // Project notifications (a chat needs the user, a turn finished), filtered by each project's switches.
     const projectNotifier = createProjectNotifier({
         resolveProject: workspaceId => {
@@ -827,7 +827,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             projectNotifier.onRemindersDue(projectId, threadIds);
         },
     }));
-    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
+    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
     let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
@@ -848,7 +848,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
-        createDiffCommentKind(dataDir, bridge, store, getWsServer),
+        createDiffCommentKind(bridge, store, getWsServer),
         createNoteCommentKind(dataDir, store, bridge),
         createArtifactCommentKind(dataDir),
     ]);
@@ -1006,7 +1006,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     } else {
         opts.onRestartResumesScheduled?.();
     }
-
 
     const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     const projectExclusiveWriter = () =>
@@ -1327,7 +1326,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             await remoteResults.restore();
         },
     });
-
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).

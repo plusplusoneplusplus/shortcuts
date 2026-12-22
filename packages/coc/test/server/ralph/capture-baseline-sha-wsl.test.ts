@@ -13,16 +13,12 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 
 const mockExecGitAsync = vi.fn();
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return { ...actual, execGitAsync: (...args: unknown[]) => mockExecGitAsync(...args) };
-});
-
 const mockGitValidateRef = vi.fn();
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        execGitAsync: (...args: unknown[]) => mockExecGitAsync(...args),
         loadNativeGit: () => ({ gitValidateRef: (...args: unknown[]) => mockGitValidateRef(...args) }),
     };
 });

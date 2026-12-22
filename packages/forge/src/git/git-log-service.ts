@@ -1,19 +1,16 @@
 /**
- * Git history/object reads use native capabilities; commit/pending/staged patches use
- * the shared Rust patch backend with TypeScript workspace/WSL transport.
+ * Git history/object reads use native capabilities (routed to a WSL distro in
+ * Rust); commit/pending/staged patches use the shared Rust patch backend.
  * Native loading stays outside catches so missing capabilities remain visible.
  */
 
 import * as path from 'path';
 import { loadCommitMetadata, loadCommitPatch, loadPendingPatch, loadWorkingTreePatch } from '../diff/local-patch';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { loadNativeForgeGitRepo, loadNativeGit, readCommit, readCommitPage } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-native';
 import { GitCommit, GitCommitFile, CommitLoadOptions, CommitLoadResult } from './types';
-import { loadGitHistory } from './git-history';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from './exec';
 
 /** Shared budget tolerates concurrent Git workers in large repositories. */
 const GIT_COMMAND_TIMEOUT_MS = 30000;
@@ -40,27 +37,9 @@ export class GitLogService {
      */
     async getCommits(repoRoot: string, options: CommitLoadOptions): Promise<CommitLoadResult> {
         // Capability failures must stay visible rather than become empty history.
-        const native = loadNativeGit();
+        loadNativeForgeGitRepo();
         try {
-            if (resolveWorkspaceExecutionContext(repoRoot).kind === 'wsl') {
-                const maxCount = toUint32(options.maxCount);
-                const commits = await loadGitHistory(repoRoot, {
-                    maxCount: Math.min(maxCount + 1, 0xffffffff), skip: toUint32(options.skip),
-                    search: options.search || undefined, includeDetails: true,
-                }, undefined, true);
-                const hasMore = commits.length > maxCount;
-                let ahead = new Set<string>();
-                try {
-                    ahead = new Set((await execGitAsync(['rev-list', '@{upstream}..HEAD'], repoRoot)).split('\n'));
-                } catch { /* No upstream means no unpushed decoration. */ }
-                return {
-                    commits: commits.slice(0, maxCount).map(commit => this.toGitCommit({
-                        ...commit, isAheadOfRemote: ahead.has(commit.hash),
-                    }, repoRoot)),
-                    hasMore,
-                };
-            }
-            const page = await native.gitLogCommits(repoRoot, {
+            const page = await readCommitPage(repoRoot, {
                 maxCount: toUint32(options.maxCount),
                 skip: toUint32(options.skip),
                 search: options.search || undefined,
@@ -79,11 +58,9 @@ export class GitLogService {
      * Get a single commit by hash.
      */
     async getCommit(repoRoot: string, hash: string): Promise<GitCommit | undefined> {
-        const native = loadNativeGit();
+        loadNativeForgeGitRepo();
         try {
-            const commit = resolveWorkspaceExecutionContext(repoRoot).kind === 'wsl'
-                ? (await loadGitHistory(repoRoot, { maxCount: 1, skip: 0, includeDetails: true }, hash))[0]
-                : await native.gitLogCommit(repoRoot, hash);
+            const commit = await readCommit(repoRoot, hash);
             return commit ? this.toGitCommit(commit, repoRoot) : undefined;
         } catch (error) {
             getLogger().error(LogCategory.GIT, `Failed to get commit ${hash} from ${repoRoot}`, error instanceof Error ? error : undefined);

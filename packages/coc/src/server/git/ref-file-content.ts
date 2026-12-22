@@ -1,4 +1,4 @@
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import type { GitCacheService } from './git-cache';

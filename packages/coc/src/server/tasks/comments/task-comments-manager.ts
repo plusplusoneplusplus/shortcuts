@@ -108,10 +108,9 @@ export const COMMENTS_DIR_NAME = 'tasks-comments';
 export class TaskCommentsManager extends BaseCommentsManager<TaskComment, TaskCommentReply> {
     /**
      * @param db      - Shared SQLite database (`ProcessStore.getDatabase()`)
-     * @param dataDir - Root data directory (e.g. ~/.coc), for the one-time legacy import
      */
-    constructor(db: NativeDatabase, dataDir: string) {
-        super(db, dataDir, COMMENTS_DIR_NAME);
+    constructor(db: NativeDatabase) {
+        super(db, COMMENTS_DIR_NAME);
     }
 
     /**

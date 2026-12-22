@@ -10,7 +10,7 @@
  * lineStart, side, comment).
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode } from '../../agents';
 import type {
@@ -72,7 +72,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 
         // Inject add_diff_comment tool when we have enough context
         if (this.dataDir && wsId && commitHash && workingDirectory) {
-            const manager = new DiffCommentsManager(this.store.getDatabase(), this.dataDir);
+            const manager = new DiffCommentsManager(this.store.getDatabase());
             const { tool } = createAddDiffCommentTool({
                 manager,
                 workspaceId: wsId,

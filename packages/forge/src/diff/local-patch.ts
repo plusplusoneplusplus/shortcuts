@@ -1,7 +1,7 @@
 /** Local patch boundary: workspace/WSL transport and public shape conversion. */
 import * as path from 'path';
 import { loadNativeGit, NativeAddonLoadError, type NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from '../git/exec';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { ensureGitSafeDirectoryAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { nativePatchToDiff } from './diff-utils';

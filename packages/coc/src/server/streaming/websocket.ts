@@ -555,6 +555,7 @@ export function toCommentSummary(comment: MarkdownComment): MarkdownCommentSumma
  * - `/ws`                 → processWs (ProcessWebSocketServer)
  * - `/ws/terminal`        → terminalWs (TerminalWebSocketServer), if provided
  * - `/ws/language-server` → languageServerWs (LanguageServerWebSocketServer), if provided
+ * - `/ws/browser`         → browserWs (BrowserStreamServer), if provided
  * - anything else         → socket.destroy()
  *
  * Cross-origin policy (mirrors the REST CORS layer via {@link isLoopbackOrigin}):
@@ -570,6 +571,7 @@ export function attachWebSocketUpgradeHandler(
     terminalWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     languageServerWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     rpcWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    browserWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
         if (!isWebSocketOriginAllowed(req.headers['origin'])) {
@@ -588,6 +590,8 @@ export function attachWebSocketUpgradeHandler(
             languageServerWs.handleUpgrade(req, socket, head);
         } else if (url.pathname === '/ws/rpc' && rpcWs) {
             rpcWs.handleUpgrade(req, socket, head);
+        } else if (url.pathname === '/ws/browser' && browserWs) {
+            browserWs.handleUpgrade(req, socket, head);
         } else {
             socket.destroy();
         }

@@ -1,0 +1,56 @@
+import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { runBrowserPageCommand } from '../../browser-control';
+import { assertBrowserInputAllowed } from '../streaming/browser-control-relay';
+import type { ServerBrowser } from './server-browser';
+import { isLocalPage, LOCAL_PAGES_ONLY } from './server-browser-tab';
+
+export function serverBrowserChatKey(workspaceId: string, processId: string): string {
+    return JSON.stringify([workspaceId, processId]);
+}
+
+/**
+ * Runs `browser` tool commands in the server's own Chromium while `useServerBrowser` holds, and
+ * otherwise hands them to the desktop relay. No desktop window has to be open for the former.
+ */
+export class ServerBrowserRuntime implements BrowserControlRuntime {
+    constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser, private readonly useServerBrowser: () => boolean) {}
+
+    getEnabled(): boolean { return this.desktop.getEnabled(); }
+    getFramesEnabled(): boolean { return this.desktop.getFramesEnabled?.() === true; }
+    getGuidance(): string | undefined {
+        return this.useServerBrowser() ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined;
+    }
+    getHumanTakeoverRevision(workspaceId: string, processId: string): number {
+        return this.desktop.getHumanTakeoverRevision?.(workspaceId, processId) ?? 0;
+    }
+
+    async execute(...args: Parameters<BrowserControlRuntime['execute']>): Promise<BrowserCommandResult> {
+        if (!this.useServerBrowser()) return this.desktop.execute(...args);
+        const [workspaceId, processId, command, selectedTab, signal, , , inputAllowed] = args;
+        assertBrowserInputAllowed(command, inputAllowed);
+        if (!this.getEnabled()) throw new Error('Browser control is disabled');
+        if (command.action === 'request_human' || command.action === 'paste_html') throw new Error(`${command.action} is not available in the server's browser`);
+        signal?.throwIfAborted();
+        return this.run(serverBrowserChatKey(workspaceId, processId), command, selectedTab, signal);
+    }
+
+    private async run(chat: string, command: BrowserCommand, selectedTab: string | undefined, signal: AbortSignal | undefined): Promise<BrowserCommandResult> {
+        const tabs = await this.browser.tabs(chat);
+        if (command.action === 'tabs') return { tabs: await Promise.all(tabs.map(async tab => ({ id: tab.id, ...await tab.refresh(), engine: 'chromium' as const }))) };
+        const target = command.action === 'select' ? command.tab : selectedTab;
+        let tab = tabs.find(tab => tab.id === target);
+        if (command.action === 'open') {
+            // Checked first so a refused address never starts Chromium.
+            if (!isLocalPage(command.url!)) throw new Error(`${LOCAL_PAGES_ONLY}. Blocked: ${command.url}`);
+            if (command.newTab || !tab) tab = await this.browser.openTab(chat);
+        }
+        if (!tab) throw new Error(target ? 'Browser tab not found; use tabs, select or open' : 'No browser tab selected; use tabs, select or open');
+        const selected = tab;
+        return selected.queue.run(async (page, activeSignal) => {
+            await page.configureFrames(this.getFramesEnabled());
+            await selected.refresh();
+            if (command.action === 'open') await selected.navigate(command.url!);
+            return runBrowserPageCommand(page, selected, selected.id, command, activeSignal);
+        }, signal);
+    }
+}

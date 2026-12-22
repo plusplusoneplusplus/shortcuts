@@ -4,7 +4,7 @@
  * revisions diff against the right paths.
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { badRequest } from '../errors';
 import { resolveWorkingTreePath, toRepoRelative } from './working-tree-file-content';

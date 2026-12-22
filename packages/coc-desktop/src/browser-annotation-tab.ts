@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildBrowserAnnotationExpression, type BrowserAnnotationCommand, type BrowserAnnotationEvent, type BrowserAnnotationResult, type BrowserAnnotationSelection } from './browser-annotation-dom';
 import type { BrowserHostedView, BrowserAnnotationImage } from './browser-host-contract';
-import type { BrowserControl, BrowserControlEventListener } from './browser-control-engine';
+import type { BrowserControl, BrowserControlEventListener } from '@plusplusoneplusplus/coc/browser-control';
 import { validateBrowserUrl } from './browser-view-policy';
 
 export const BROWSER_ANNOTATION_WORLD = 'coc-browser-annotation';

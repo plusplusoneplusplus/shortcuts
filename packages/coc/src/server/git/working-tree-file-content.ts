@@ -15,7 +15,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execGitAsync, readGitBlob } from '@plusplusoneplusplus/forge';
+import { execGitAsync, readGitBlob } from '@plusplusoneplusplus/coc-native';
 import type { GitCacheService } from './git-cache';
 
 export type WorkingTreeContentStage = 'staged' | 'unstaged' | 'untracked';

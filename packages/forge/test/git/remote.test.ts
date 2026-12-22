@@ -1,16 +1,16 @@
 /**
- * The pure-string half of `remote.ts`: normalisation, hashing and canonical
- * origin ids.
+ * Remote URL normalisation, hashing (coc-native, was `remote.ts`) and
+ * canonical origin ids.
  *
  * Reading a remote off a repository is native now and is covered against real
- * temporary repositories in `remote-native.test.ts` — the tests that used to
+ * temporary repositories in coc-native's `forge-git-repo/remote-native.test.ts` — the tests that used to
  * live here drove a mocked `execGitAsync` call sequence that no longer exists.
  */
 import { describe, it, expect } from 'vitest';
 import {
-    normalizeRemoteUrl,
+    normalizeRemoteUrlForHash as normalizeRemoteUrl,
     computeRemoteHash,
-} from '../../src/git/remote';
+} from '@plusplusoneplusplus/coc-native';
 import {
     resolveCanonicalOrigin,
     resolveCanonicalOriginId,

@@ -56,6 +56,7 @@ import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-det
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
 import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-annotation-chips';
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
+import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
 import { ChatCommitOpenerContext } from './conversation/chatCommitOpener';
 import { hydrateAskUserBatch } from './hooks/hydrateAskUserBatch';
@@ -600,6 +601,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         taskId, workspaceId, sourceSelectionId, canvasPid, turns, workspaceRootPath, chatTitle, fileLinksCover, addToast,
     });
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
+    useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
     usePublishChatToPanel({ unifiedPanelHost, taskId, processId, workspaceId, owningWorkspaceId, workspaceRootPath, turns, loading });
 
     // Keep refs in sync with state for stale-closure-safe draft saves

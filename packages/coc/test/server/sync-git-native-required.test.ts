@@ -14,12 +14,12 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/forge/git', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge/git')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, execGitAsync: vi.fn() };
 });
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { SyncGitRepository } from '../../src/server/sync/sync-git';
 
 const REBUILD = 'npm run build:native -w packages/coc-native';

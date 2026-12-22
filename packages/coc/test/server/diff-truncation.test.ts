@@ -113,8 +113,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             return native.processGitPatch(await mockForgeExecGit(args, root, {}), options?.maxLines);
         },
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync delegates to forge execGitAsync.
-        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({
             getAllChanges: mockGetAllChanges,
             getFileDiff: mockGetFileDiff,
@@ -137,6 +135,8 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        // execGitArgsAsync delegates to forge execGitAsync.
+        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: mockGetBranchStatus,
             getRepoState: vi.fn().mockReturnValue({}),

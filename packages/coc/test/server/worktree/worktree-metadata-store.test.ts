@@ -12,7 +12,6 @@ import * as path from 'path';
 import {
     WorktreeMetadataStore,
     WORKTREES_DIR,
-    WORKTREES_INDEX_FILE,
 } from '../../../src/server/worktree/worktree-metadata-store';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { sharedTestDatabase } from '../../helpers/test-database';
@@ -52,10 +51,8 @@ describe('WorktreeMetadataStore', () => {
             );
         });
 
-        it('stores records in the database, not an index file', async () => {
+        it('keeps records across a restart', async () => {
             await store.upsert(record({ id: 'run-1', workspaceId: 'ws-a' }));
-            const indexPath = path.join(dataDir, 'repos', 'ws-a', WORKTREES_DIR, WORKTREES_INDEX_FILE);
-            expect(fs.existsSync(indexPath)).toBe(false);
             const restarted = new WorktreeMetadataStore({ dataDir, db: sharedTestDatabase(dataDir) });
             expect((await restarted.list('ws-a')).map(r => r.id)).toEqual(['run-1']);
             expect(await restarted.list('ws-b')).toEqual([]);
@@ -65,28 +62,6 @@ describe('WorktreeMetadataStore', () => {
     describe('list', () => {
         it('returns [] when no index exists', async () => {
             expect(await store.list('ws-missing')).toEqual([]);
-        });
-
-        it('returns [] and keeps a corrupt legacy index in place', async () => {
-            const dir = store.getWorktreesDir('ws-a');
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, WORKTREES_INDEX_FILE), 'not json', 'utf-8');
-            expect(await store.list('ws-a')).toEqual([]);
-            expect(fs.existsSync(path.join(dir, WORKTREES_INDEX_FILE))).toBe(true);
-        });
-
-        it('imports a legacy index once, skipping invalid entries, then deletes it', async () => {
-            const dir = store.getWorktreesDir('ws-a');
-            fs.mkdirSync(dir, { recursive: true });
-            const legacy = [
-                record({ id: 'old', workspaceId: 'ws-a', createdAt: '2026-01-01T00:00:00.000Z' }),
-                record({ id: 'new', workspaceId: 'ws-a', createdAt: '2026-06-01T00:00:00.000Z' }),
-                { noId: true },
-            ];
-            fs.writeFileSync(path.join(dir, WORKTREES_INDEX_FILE), JSON.stringify(legacy), 'utf-8');
-            expect((await store.get('ws-a', 'old'))?.id).toBe('old');
-            expect((await store.list('ws-a')).map(r => r.id)).toEqual(['new', 'old']);
-            expect(fs.existsSync(path.join(dir, WORKTREES_INDEX_FILE))).toBe(false);
         });
 
         it('sorts newest-first by createdAt', async () => {

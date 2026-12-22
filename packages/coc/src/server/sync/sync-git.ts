@@ -13,7 +13,7 @@
  * does for workspace repositories.
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { SyncLogger } from './sync-types';
 

@@ -13,7 +13,7 @@ import {
     isAuthRefusal,
 } from '../../src/server/git/create-pull-request-service';
 
-import { type PullRequestGit } from '@plusplusoneplusplus/forge';
+import { type PullRequestGit } from '@plusplusoneplusplus/coc-native';
 import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 
 type FakeApi = {

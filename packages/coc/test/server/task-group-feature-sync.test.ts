@@ -119,7 +119,6 @@ describe('task-group feature sync', () => {
     it('records dream runs as hidden groups with analyzer/critic links', async () => {
         const { service, db } = makeService();
         const store = new DreamStore({
-            dataDir: tmpDir,
             db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncDreamRunToTaskGroup(service, run),
         });

@@ -14,7 +14,7 @@ import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { GitOpsStore } from '@plusplusoneplusplus/forge';
+import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
@@ -73,8 +73,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        execGitAsync: (...args: any[]) => Promise.resolve(mockForgeExecGit(...args)),
-        detectRemoteUrl: vi.fn(async () => undefined),
     };
 });
 
@@ -82,6 +80,8 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        execGitAsync: (...args: any[]) => Promise.resolve(mockForgeExecGit(...args)),
+        detectRemoteUrl: vi.fn(async () => undefined),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getLocalBranchesPaginated: mockGetLocalBranchesPaginated,
             getRemoteBranchesPaginated: mockGetRemoteBranchesPaginated,

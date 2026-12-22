@@ -50,7 +50,7 @@ describe('Connect RPC: AutomationService dreams', () => {
     beforeEach(async () => {
         seq = 0;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-dream-rpc-'));
-        store = new DreamStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
+        store = new DreamStore({ db: sharedTestDatabase(tmpDir) });
         dreamsEnabled = true;
         enqueueRun = vi.fn();
         const dreams = createDreamOps({ store, enqueueRun, getDreamsEnabled: () => dreamsEnabled });

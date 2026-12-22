@@ -14,7 +14,6 @@
  */
 
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { getRepoDataPath } from '../paths';
 import { DocumentCollection } from '../storage/document-collection';
 
 /**
@@ -36,9 +35,6 @@ export interface GroupFolderAssignment {
     folderId: string;
     updatedAt: string;
 }
-
-/** Legacy per-workspace JSON file, imported once into the `documents` table. */
-const LEGACY_GROUP_FOLDERS_FILE = 'group-folders.json';
 
 export function getGroupFolderKey(type: GroupFolderType, groupId: string): string {
     return `${type}:${groupId}`;
@@ -70,14 +66,12 @@ export function normalizeGroupFolderId(groupId: unknown): string | undefined {
 
 /**
  * Group → folder assignments, one `group-folders` record per filed group in
- * the shared `documents` table, keyed `"<type>:<groupId>"`. A workspace's
- * legacy `group-folders.json` is imported once on first access, then deleted.
+ * the shared `documents` table, keyed `"<type>:<groupId>"`.
  */
 export class GroupFolderStore {
     private readonly records: DocumentCollection<GroupFolderAssignment>;
-    private readonly imported = new Set<string>();
 
-    constructor(db: NativeDatabase, private readonly dataDir: string) {
+    constructor(db: NativeDatabase) {
         this.records = new DocumentCollection<GroupFolderAssignment>(db, 'group-folders');
     }
 
@@ -93,7 +87,6 @@ export class GroupFolderStore {
     }
 
     getFolderId(workspaceId: string, type: GroupFolderType, groupId: string): string | undefined {
-        this.importLegacy(workspaceId);
         return this.records.get(workspaceId, getGroupFolderKey(type, groupId))?.folderId;
     }
 
@@ -104,14 +97,12 @@ export class GroupFolderStore {
         folderId: string,
         updatedAt: string,
     ): GroupFolderAssignment {
-        this.importLegacy(workspaceId);
         const assignment: GroupFolderAssignment = { type, groupId, folderId, updatedAt };
         this.records.put(workspaceId, getGroupFolderKey(type, groupId), assignment);
         return assignment;
     }
 
     clearFolder(workspaceId: string, type: GroupFolderType, groupId: string): void {
-        this.importLegacy(workspaceId);
         this.records.delete(workspaceId, getGroupFolderKey(type, groupId));
     }
 
@@ -131,28 +122,6 @@ export class GroupFolderStore {
     }
 
     private read(workspaceId: string): GroupFolderAssignment[] {
-        this.importLegacy(workspaceId);
         return this.records.list(workspaceId);
-    }
-
-    private importLegacy(workspaceId: string): void {
-        if (this.imported.has(workspaceId)) return;
-        this.records.importLegacyFile(workspaceId, getRepoDataPath(this.dataDir, workspaceId, LEGACY_GROUP_FOLDERS_FILE), raw => {
-            const state = raw as { workspaceId?: unknown; updatedAt?: unknown; groups?: unknown };
-            if (state.workspaceId !== workspaceId || !state.groups || typeof state.groups !== 'object' || Array.isArray(state.groups)) {
-                throw new Error(`Invalid group folder state for ${workspaceId}`);
-            }
-            const updatedAt = typeof state.updatedAt === 'string' ? state.updatedAt : '';
-            // Entries whose key or value no longer parses are dropped rather than
-            // thrown on: a rename of a group type must not brick the sidebar.
-            const records: Array<[string, GroupFolderAssignment]> = [];
-            for (const [key, folderId] of Object.entries(state.groups as Record<string, unknown>)) {
-                const parsed = parseGroupFolderKey(key);
-                if (!parsed || typeof folderId !== 'string' || folderId.length === 0) continue;
-                records.push([getGroupFolderKey(parsed.type, parsed.groupId), { ...parsed, folderId, updatedAt }]);
-            }
-            return records;
-        });
-        this.imported.add(workspaceId);
     }
 }

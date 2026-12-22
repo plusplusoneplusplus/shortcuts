@@ -32,7 +32,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         WorkingTreeService: vi.fn().mockImplementation(function () { return ({
             getAllChanges: vi.fn(async () => []),
         }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
     };
 });
 
@@ -40,6 +39,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        detectRemoteUrl: vi.fn(async () => undefined),
         BranchService: vi.fn().mockImplementation(function () { return ({
             hasUncommittedChanges: vi.fn(async () => false),
             getBranchStatus: vi.fn(async () => null),

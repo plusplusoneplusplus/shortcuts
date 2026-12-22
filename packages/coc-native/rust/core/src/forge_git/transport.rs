@@ -16,7 +16,10 @@ use coc_base::workspace::{
     build_wsl_command_args, translate_for_execution, wsl_executable_path, ExecutionContext,
 };
 
-use crate::git::{run_git, run_program, GitCommandOptions, GitError, GitErrorKind};
+use crate::git::{
+    run_git, run_git_bytes, run_program, run_program_bytes, GitCommandOptions, GitError,
+    GitErrorKind,
+};
 
 /// Node's `execFile` default `maxBuffer`, which the WSL path never overrode.
 const NODE_DEFAULT_MAX_BUFFER: usize = 1024 * 1024;
@@ -72,6 +75,12 @@ pub struct Invocation {
 /// Runs invocations; a test double records them instead.
 pub trait Spawner: Send + Sync {
     fn run(&self, invocation: &Invocation) -> Result<String, GitError>;
+
+    /// Raw stdout, the child stopped once it passes `max_buffer_bytes`
+    /// (`BlobTooLarge`). A double that only records text answers its bytes.
+    fn run_bytes(&self, invocation: &Invocation) -> Result<Vec<u8>, GitError> {
+        self.run(invocation).map(String::into_bytes)
+    }
 }
 
 /// The real thing.
@@ -82,6 +91,18 @@ impl Spawner for ProcessSpawner {
         match &invocation.repo_root {
             Some(repo_root) => run_git(repo_root, &invocation.argv, &invocation.options),
             None => run_program(
+                &invocation.program,
+                &invocation.argv,
+                &invocation.error_args,
+                &invocation.options,
+            ),
+        }
+    }
+
+    fn run_bytes(&self, invocation: &Invocation) -> Result<Vec<u8>, GitError> {
+        match &invocation.repo_root {
+            Some(repo_root) => run_git_bytes(repo_root, &invocation.argv, &invocation.options),
+            None => run_program_bytes(
                 &invocation.program,
                 &invocation.argv,
                 &invocation.error_args,

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { loadNativeForgeGitRepo } from '@plusplusoneplusplus/coc-native';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { localGitStatusReply, readMessagingGitStatus, type MessagingGitStatus } from '../../../src/server/messaging/git-status';
 import { handleMessagingCommand } from '../../../src/server/messaging/messaging-commands';
@@ -155,12 +155,12 @@ describe('local messaging Git status', () => {
         const index = fs.readFileSync(indexPath);
         const config = fs.readFileSync(path.join(repo.rootPath, '.git', 'config'));
         const refs = git('show-ref');
-        const addon = loadNativeGit();
-        const exec = vi.spyOn(addon, 'execGit');
+        // Both reads go through the routed runner, one native exec each.
+        const exec = vi.spyOn(loadNativeForgeGitRepo(), 'forgeGitExec');
         const reply = await localGitStatusReply([repo]);
         expect(reply).toContain('repo - 1 staged, 1 unstaged, 2 untracked, 1 ahead');
         expect(reply).not.toMatch(/conflict|behind|origin/);
-        expect(exec.mock.calls.map(call => call[0])).toEqual([
+        expect(exec.mock.calls.map(call => call[1])).toEqual([
             ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=all'],
             ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],
         ]);
@@ -177,9 +177,8 @@ describe('local messaging Git status', () => {
     });
 
     it('counts all seven unmerged statuses once, using existing parsers for ordinary changes', async () => {
-        const addon = loadNativeGit();
         const codes = ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'];
-        vi.spyOn(addon, 'execGit')
+        vi.spyOn(loadNativeForgeGitRepo(), 'forgeGitExec')
             .mockResolvedValueOnce('# branch.oid (initial)\n# branch.head main\n' + codes.map(code => `u ${code} conflict-${code}`).join('\n'))
             .mockResolvedValueOnce(codes.map(code => `${code} conflict-${code}`).join('\n') + '\nMM both\n?? new');
         const status = await readMessagingGitStatus(dir);
@@ -201,8 +200,7 @@ describe('local messaging Git status', () => {
     });
 
     it('counts staged and unstaged type changes rather than reporting a dirty repo as clean', async () => {
-        const addon = loadNativeGit();
-        vi.spyOn(addon, 'execGit')
+        vi.spyOn(loadNativeForgeGitRepo(), 'forgeGitExec')
             .mockResolvedValueOnce('# branch.oid abc\n# branch.head main\n1 T. type-index\n1 .T type-worktree')
             .mockResolvedValueOnce('T  type-index\n T type-worktree');
         const status = await readMessagingGitStatus(dir);

@@ -4,6 +4,13 @@
   "description": "CoC (Copilot of Copilot) - CLI and web dashboard for executing YAML-based AI workflows with queue, scheduling, and task management",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "browser-control": [
+        "dist/browser-control/index.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +23,10 @@
     "./config": {
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"
+    },
+    "./browser-control": {
+      "types": "./dist/browser-control/index.d.ts",
+      "default": "./dist/browser-control/index.js"
     },
     "./agents": {
       "types": "./dist/agents/index.d.ts",

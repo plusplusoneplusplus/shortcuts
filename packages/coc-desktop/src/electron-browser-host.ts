@@ -14,7 +14,7 @@
  * guest isolation and restart persistence against local HTTP fixtures.
  */
 
-import { withCdpControl } from './browser-cdp-control';
+import { withCdpControl } from './browser-cdp-view';
 import type { BrowserImportCookie } from './browser-cookie-import';
 import { app, BrowserWindow, WebContents, session, webContents } from 'electron';
 import { manageElectronDownload } from './electron-downloads';

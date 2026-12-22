@@ -1,4 +1,4 @@
-import { createCdpBrowserControl, type BrowserCdpTransport } from '../src/browser-cdp-control';
+import { createCdpBrowserControl, type BrowserCdpTransport } from '@plusplusoneplusplus/coc/browser-control';
 import type { BrowserHostedView } from '../src/browser-host-contract';
 
 /** Exposes `control` while the test gives the mock view a CDP transport, like the Chromium engine adapters do. */

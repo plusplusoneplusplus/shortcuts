@@ -4,7 +4,8 @@ import type { HtmlPageBounds } from './html-page-policy';
 import type { BrowserApplicationRequest } from './browser-clickonce';
 import type { BrowserAnnotationRect } from './browser-annotation-dom';
 import type { BrowserAnnotationPageSnapshot } from './browser-annotation-snapshot';
-import type { BrowserControl } from './browser-control-engine';
+import type { BrowserCdpEventListener, BrowserControl } from '@plusplusoneplusplus/coc/browser-control';
+export type { BrowserCdpEventListener } from '@plusplusoneplusplus/coc/browser-control';
 
 export interface BrowserAnnotationImage {
     dataUrl: string;
@@ -20,8 +21,6 @@ export const BROWSER_FRAME_CDP_EVENTS = [
     'Runtime.executionContextCreated', 'Runtime.executionContextDestroyed', 'Runtime.executionContextsCleared',
     'Target.attachedToTarget', 'Target.detachedFromTarget', 'Target.targetCrashed', 'Inspector.detached',
 ] as const;
-
-export type BrowserCdpEventListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
 export function validBrowserCdpSession(sessionId: unknown): sessionId is string {
     return typeof sessionId === 'string' && /^[a-zA-Z0-9_.:-]{1,256}$/.test(sessionId);

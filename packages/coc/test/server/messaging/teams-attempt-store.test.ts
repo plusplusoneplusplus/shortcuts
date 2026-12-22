@@ -16,29 +16,21 @@ describe('TeamsAttemptStore', () => {
     function fixture() {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-attempt-'));
         directories.push(dir);
-        const legacyFile = path.join(dir, 'teams-attempts.json');
         const newDb = () => { const db = new SqliteProcessStore({ dbPath: ':memory:' }); databases.push(db); return db; };
-        let db = newDb();
+        const db = newDb();
         let time = new Date('2026-01-01T00:00:00.000Z');
         const f = {
             dir,
-            legacyFile,
             clock: () => time,
             advance: (ms: number) => { time = new Date(time.getTime() + ms); },
             /** A store over the fixture's current database (a restart when one already exists). */
-            open: () => new TeamsAttemptStore(db.getDatabase(), dir, f.clock),
+            open: () => new TeamsAttemptStore(db.getDatabase(), f.clock),
             /** Stored records, newest first, without the internal ordering field. */
             rows: (): any[] => db.getDatabase()
                 .prepare(`SELECT json FROM documents WHERE collection = 'teams-attempts'`).all<{ json: string }>()
                 .map(row => JSON.parse(row.json))
                 .sort((a, b) => b.seq - a.seq)
                 .map(({ seq: _seq, ...rest }) => rest),
-            /** Start over on an empty database that holds only a legacy `teams-attempts.json`. */
-            importLegacy: (contents: unknown) => {
-                fs.writeFileSync(legacyFile, typeof contents === 'string' ? contents : JSON.stringify(contents));
-                db = newDb();
-                return f.open();
-            },
         };
         return f;
     }
@@ -143,42 +135,6 @@ describe('TeamsAttemptStore', () => {
         expect(afterCutoff.list()[0].result).toBe('interrupted');
     });
 
-    it('imports a legacy file once without extra fields, keeps its order, and deletes it', () => {
-        const f = fixture();
-        const store = f.open();
-        const first = store.start();
-        store.finish(first, 'disconnected');
-        const second = store.start();
-        const rows = f.rows();
-        rows[0].token = 'sensitive-token';
-        rows[0].phases[0].message = 'private-message';
-        const reloaded = f.importLegacy(rows);
-        expect(reloaded.list().map(a => a.id)).toEqual([second, first]);
-        expect(reloaded.list()[0].result).toBe('interrupted');
-        expect(JSON.stringify(reloaded.list())).not.toMatch(/sensitive-token|private-message/);
-        expect(JSON.stringify(f.rows())).not.toMatch(/sensitive-token|private-message/);
-        expect(fs.existsSync(f.legacyFile)).toBe(false);
-        expect(reloaded.start()).not.toBe(second);
-        expect(f.open().list()[0].result).toBe('interrupted');
-    });
-
-    it('leaves a corrupt legacy file in place and starts with empty history', () => {
-        const f = fixture();
-        const store = f.importLegacy('{');
-        expect(store.list()).toEqual([]);
-        expect(fs.existsSync(f.legacyFile)).toBe(true);
-    });
-
-    it('rejects parseable non-ISO timestamps rather than exposing arbitrary text', () => {
-        const f = fixture();
-        f.open().start();
-        const records = f.rows();
-        records[0].phases[0].at = '2026-01-01 (private)';
-        expect(Number.isFinite(Date.parse(records[0].phases[0].at))).toBe(true);
-        expect(f.importLegacy(records).list()).toEqual([]);
-        expect(fs.existsSync(f.legacyFile)).toBe(true);
-    });
-
     it('aggregates successful polls, bounds safe events and clears live degradation', () => {
         const f = fixture();
         const store = f.open();
@@ -214,7 +170,7 @@ describe('TeamsAttemptStore', () => {
         });
     });
 
-    it('drops callbacks for superseded attempts and strips extra stored event fields', () => {
+    it('drops callbacks for superseded attempts', () => {
         const f = fixture();
         const store = f.open();
         const old = store.start();
@@ -224,15 +180,10 @@ describe('TeamsAttemptStore', () => {
         store.event(old, 'dispatch-queued');
         expect(store.list().find(a => a.id === old)?.events).toEqual([]);
         store.event(current, 'inbound-skipped', 'empty');
-        const rows = f.rows();
-        rows[0].events[0].messageId = 'secret-message-id';
-        rows[0].events[0].response = 'private MCP response';
-        const loaded = f.importLegacy(rows);
-        expect(loaded.list()[0].events).toEqual([{ at: f.clock().toISOString(), type: 'inbound-skipped', category: 'empty' }]);
-        expect(JSON.stringify(f.rows())).not.toMatch(/secret-message-id|private MCP response/);
+        expect(store.list()[0].events).toEqual([{ at: f.clock().toISOString(), type: 'inbound-skipped', category: 'empty' }]);
     });
 
-    it('exposes the detail shape and migrates historical counters without exposing extra fields', () => {
+    it('exposes the detail shape', () => {
         const f = fixture();
         const store = f.open();
         const id = store.start();
@@ -254,15 +205,5 @@ describe('TeamsAttemptStore', () => {
             pollSuccessCount: 1, lastPollSuccessAt: f.clock().toISOString(),
             lastSendSuccessAt: f.clock().toISOString(), pollDegraded: true, sendDegraded: false, degraded: true,
         });
-        const rows = f.rows();
-        delete rows[0].totals;
-        rows[0].events[0].reason = rows[0].events[0].category;
-        delete rows[0].events[0].category;
-        rows[0].totalsSecret = 'private';
-        const migrated = f.importLegacy(rows).list()[0];
-        expect(migrated.events[0]).toMatchObject({ category: 'own' });
-        expect(migrated.totals).toMatchObject({ 'poll-success': 1, 'inbound-skipped': 1 });
-        expect(JSON.stringify(migrated)).not.toMatch(/private|reason|totalsSecret/);
-        expect(JSON.stringify(f.rows())).not.toMatch(/private|reason|totalsSecret/);
     });
 });

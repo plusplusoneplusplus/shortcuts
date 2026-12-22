@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkingTreeDiffProvider } from '../../src/diff/git-diff-provider';
-import { execGitAsync } from '../../src/git/exec';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('../../src/git/exec', () => ({ execGitAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    execGitAsync: vi.fn(),
+}));
 const root = '\\\\wsl$\\Ubuntu\\home\\repo';
 const patch = (value: string) => `diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-old\n+${value}`;
 beforeEach(() => vi.clearAllMocks());

@@ -32,7 +32,6 @@ import type {
 } from '@plusplusoneplusplus/coc-native';
 import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-native';
 import {
-    resolvePullRequestOriginStorageScope,
     resolvePullRequestStorageScope,
     type PullRequestStorageScope,
     type PullRequestStorageScopeInput,
@@ -841,8 +840,8 @@ export function createPullRequestActions(
     store?: ProcessStore,
 ): PullRequestActions {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
-    const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
-    const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
+    const reviewProgress = store ? new ReviewProgressStore(store.getDatabase()) : undefined;
+    const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase()) : undefined;
     const chatBindings = store ? createPrChatBindings(store) : undefined;
     async function listPullRequests(
         options: {

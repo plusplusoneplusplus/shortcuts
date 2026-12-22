@@ -4,6 +4,9 @@
 //! `safe.directory` entry ([`safe_directory`]).
 
 pub mod branch_service;
+pub mod ops_store;
+pub mod pull_request;
+pub mod repo;
 pub mod safe_directory;
 pub mod transport;
 
@@ -115,7 +118,7 @@ pub fn parse_config_values(output: &str) -> Vec<String> {
 }
 
 /// JS `parseInt(token, 10) || 0` for a git count.
-fn parse_count(token: &str) -> f64 {
+pub fn parse_count(token: &str) -> f64 {
     let token = js_trim(token);
     let (negative, digits) = match token.as_bytes().first() {
         Some(b'-') => (true, &token[1..]),

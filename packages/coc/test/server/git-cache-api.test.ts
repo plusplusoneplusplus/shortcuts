@@ -36,9 +36,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync delegates to forge execGitAsync.
-        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
-        loadGitHistory: (...args: any[]) => mockLoadGitHistory(...args),
         loadCommitFiles: (...args: any[]) => mockLoadCommitFiles(...args),
         loadCommitShowPatch: (...args: any[]) => mockLoadCommitShowPatch(...args),
         GitRangeService: class {
@@ -53,6 +50,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        // execGitArgsAsync delegates to forge execGitAsync.
+        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
+        loadGitHistory: (...args: any[]) => mockLoadGitHistory(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
             hasUncommittedChanges: vi.fn().mockReturnValue(false),

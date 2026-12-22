@@ -28,7 +28,8 @@ import {
     type CreatePullRequestResult,
     type PullRequestMergeMethod,
 } from '../git/create-pull-request-service';
-import { pullRequestGit, type ProcessStore, type PullRequestGit } from '@plusplusoneplusplus/forge';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
+import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { buildRepoGroupAccessPolicy } from '../workspaces/repo-group-access-policy';

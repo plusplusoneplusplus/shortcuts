@@ -85,7 +85,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal() as any;
     return {
         ...actual,
-        detectRemoteUrl: gitServiceMocks.detectRemoteUrl,
         GitRangeService: vi.fn().mockImplementation(function () { return ({
             getCurrentBranch: vi.fn(async () => 'main'),
         }); }),
@@ -106,6 +105,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        detectRemoteUrl: gitServiceMocks.detectRemoteUrl,
         BranchService: vi.fn().mockImplementation(function () { return ({
             getRepositoryStatus: gitServiceMocks.getRepositoryStatus,
         }); }),

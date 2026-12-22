@@ -148,12 +148,13 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
     async function updateStored(scopeIn: SettingScope | undefined, written: [string, JsonValue][], removeKeys: string[]) {
         const req = { scope: scopeIn, removeKeys };
         if (req.scope?.kind === SettingScopeKind.SERVER) {
-            const patch: Record<string, JsonValue> = Object.fromEntries([...written, ...req.removeKeys.map(k => [k, null] as [string, JsonValue])]);
-            const unknown = Object.keys(patch).filter(k => !editable.has(k));
+            const patch: Record<string, JsonValue> = Object.fromEntries(written);
+            const unknown = [...Object.keys(patch), ...req.removeKeys].filter(k => !editable.has(k));
             if (unknown.length) {throw new ConnectError(`not editable settings: ${unknown.join(', ')}`, Code.InvalidArgument);}
             let result;
             try {
-                result = await deps.runtimeConfig.updateConfig(patch);
+                // Removed keys are dropped from the file, not written as null, which most settings refuse.
+                result = await deps.runtimeConfig.updateConfig(patch, req.removeKeys);
             } catch (err) {
                 throw new ConnectError((err as Error).message, Code.InvalidArgument);
             }

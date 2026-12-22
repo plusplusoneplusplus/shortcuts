@@ -20,6 +20,7 @@ import {
 } from '../config';
 import { validateConfigWithSchema } from './schema';
 import { ADMIN_CONFIG_FIELDS } from '../server/admin/admin-config-fields';
+import { deleteConfigValueAtPath } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Types
@@ -165,17 +166,21 @@ export class RuntimeConfigService {
      * cannot corrupt the config file.
      *
      * @param patch - Flat key/value pairs matching ADMIN_CONFIG_FIELDS keys.
+     * @param remove - ADMIN_CONFIG_FIELDS keys to drop from the config file, so
+     *   they fall back to their defaults. Not validated: any field can be reset,
+     *   including ones that refuse `null`.
      * @returns Updated snapshot with effects describing which fields changed.
      * @throws Error with validation message if any field is invalid.
      */
     async updateConfig(
         patch: Record<string, unknown>,
+        remove: readonly string[] = [],
     ): Promise<RuntimeConfigUpdateResult> {
         // Wrap in the serialization queue
         return new Promise<RuntimeConfigUpdateResult>((resolve, reject) => {
             this._updateQueue = this._updateQueue.then(async () => {
                 try {
-                    const result = this._applyUpdate(patch);
+                    const result = this._applyUpdate(patch, remove);
                     resolve(result);
                 } catch (err) {
                     reject(err);
@@ -190,6 +195,7 @@ export class RuntimeConfigService {
      */
     private _applyUpdate(
         patch: Record<string, unknown>,
+        remove: readonly string[] = [],
     ): RuntimeConfigUpdateResult {
         // 1. Validate all present editable fields via registry
         const errors: string[] = [];
@@ -210,7 +216,10 @@ export class RuntimeConfigService {
             throw new Error(errors.join('; '));
         }
 
-        if (matchedFields.length === 0) {
+        // Removed keys need no validation: dropping one restores its default.
+        const removedFields = ADMIN_CONFIG_FIELDS.filter(field => remove.includes(field.key) && !(field.key in patch));
+
+        if (matchedFields.length === 0 && removedFields.length === 0) {
             throw new Error('No valid editable fields in patch');
         }
 
@@ -220,6 +229,9 @@ export class RuntimeConfigService {
         // 3. Apply validated fields
         for (const field of matchedFields) {
             field.apply(existing, patch[field.key]);
+        }
+        for (const field of removedFields) {
+            deleteConfigValueAtPath(existing as unknown as Record<string, unknown>, field.key);
         }
 
         // 4. Validate cross-field constraints before mutating disk.
@@ -237,7 +249,7 @@ export class RuntimeConfigService {
         this._revision++;
 
         // 8. Build effects using actual field runtime classification
-        const effects: ConfigChangeEffect[] = matchedFields.map(field => ({
+        const effects: ConfigChangeEffect[] = [...matchedFields, ...removedFields].map(field => ({
             field: field.key,
             runtime: field.runtime,
             requiresRestart: field.runtime === 'restartRequired',
