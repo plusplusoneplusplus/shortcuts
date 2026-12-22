@@ -892,7 +892,8 @@ test.describe('Draft Restoration', () => {
 
             // Type draft text without sending
             const textarea = page.locator('[data-testid="activity-chat-input"]');
-            await textarea.fill('This is my draft text');
+            await expect.poll(() => textarea.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Reply');
+            await textarea.fill('one\ntwo');
 
             // Navigate away to task 2 (triggers draft save via cleanup)
             await gotoQueueTask(page, serverUrl, wsId, task2.id as string);
@@ -902,9 +903,9 @@ test.describe('Draft Restoration', () => {
             await gotoQueueTask(page, serverUrl, wsId, task1.id as string);
             await waitForConversation(page, 2);
 
-            // Draft text should be restored. The chat input is a RichTextInput
-            // contenteditable div, so use .toContainText() instead of .toHaveValue().
-            await expect(page.locator('[data-testid="activity-chat-input"]')).toContainText('This is my draft text', { timeout: 3_000 });
+            const restored = page.locator('[data-testid="activity-chat-input"]');
+            await expect(restored).toHaveJSProperty('innerText', 'one\ntwo', { timeout: 3_000 });
+            expect(await restored.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none');
         } finally {
             cleanup();
         }

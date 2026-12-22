@@ -101,6 +101,55 @@ describe('RichTextInput', () => {
         expect(div.getAttribute('data-placeholder')).toBe('Type here...');
     });
 
+    it.each(['one', 'one\ntwo', 'one\ntwo\nthree'])(
+        'hides the placeholder for a restored value: %s',
+        (value) => {
+            render(<RichTextInput value={value} placeholder="Type here..." onChange={vi.fn()} data-testid="rich" />);
+            expect(screen.getByTestId('rich').hasAttribute('data-empty')).toBe(false);
+        },
+    );
+
+    it.each(['one', 'one\ntwo', 'one\ntwo\nthree'])(
+        'hides the placeholder after setValue: %s',
+        (value) => {
+            const ref = createRef<RichTextInputHandle>();
+            render(<RichTextInput ref={ref} placeholder="Type here..." onChange={vi.fn()} data-testid="rich" />);
+            const div = screen.getByTestId('rich');
+            expect(div.hasAttribute('data-empty')).toBe(true);
+            act(() => { ref.current!.setValue(value); });
+            expect(div.hasAttribute('data-empty')).toBe(false);
+            act(() => { ref.current!.setValue(''); });
+            expect(div.hasAttribute('data-empty')).toBe(true);
+        },
+    );
+
+    it('updates the placeholder synchronously for typing, composition and deletion', () => {
+        const onChange = vi.fn();
+        render(<RichTextInput placeholder="Type here..." onChange={onChange} data-testid="rich" />);
+        const div = screen.getByTestId('rich');
+        expect(div.hasAttribute('data-empty')).toBe(true);
+        Object.defineProperty(div, 'innerText', { value: 'a', writable: true, configurable: true });
+        fireEvent.compositionStart(div);
+        fireEvent.input(div, { isComposing: true });
+        expect(div.hasAttribute('data-empty')).toBe(false);
+        fireEvent.compositionEnd(div);
+        div.innerHTML = '<br>';
+        div.innerText = '\n';
+        fireEvent.input(div);
+        expect(div.hasAttribute('data-empty')).toBe(true);
+    });
+
+    it('updates the placeholder after inserting pasted text', () => {
+        render(<RichTextInput placeholder="Type here..." onChange={vi.fn()} data-testid="rich" />);
+        const div = screen.getByTestId('rich');
+        document.execCommand = vi.fn(() => {
+            div.innerText = 'pasted';
+            return true;
+        });
+        fireEvent.paste(div, { clipboardData: { getData: (type: string) => type === 'text/plain' ? 'pasted' : '' } });
+        expect(div.hasAttribute('data-empty')).toBe(false);
+    });
+
     it('forwards onKeyDown to the div', () => {
         const onKeyDown = vi.fn();
         render(<RichTextInput onKeyDown={onKeyDown} onChange={vi.fn()} data-testid="rich" />);
