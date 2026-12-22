@@ -1331,3 +1331,29 @@ export type {
     RalphSessionStoreOptions,
     RecordIterationOutcomeInput,
 } from './ralph-session-store';
+
+export {
+    TEAMS_ANSWER_MAX_BYTES,
+    TEAMS_CHANNEL_PREFIX,
+    escapeTeamsHtml,
+    escapeTeamsMarkdown,
+    formatTeamsAnswerChunks,
+    formatTeamsOutbound,
+    formatTeamsQuestion,
+    formatTeamsQuestionChunks,
+    formatWhatsAppAnswer,
+    formatWhatsAppResultChunks,
+    parseQuestionReply,
+    questionHint,
+    questionOptionLines,
+    relayFailureMessage,
+    teamsCodeSpan,
+    withoutMarkdownBlockquotes,
+} from './messaging';
+export type {
+    RelayFailure,
+    RelayQuestionReply,
+    RelayQuestionShape,
+    TeamsOutboundSource,
+    TeamsQuestion,
+} from './messaging';

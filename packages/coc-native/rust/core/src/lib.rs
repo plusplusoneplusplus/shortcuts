@@ -40,6 +40,7 @@ pub mod llm_tool_registry;
 pub mod mcp_bridge;
 pub mod mcp_config;
 pub mod mcp_oauth;
+pub mod messaging;
 pub mod notes_fs;
 pub mod notes_git;
 pub mod notes_index;

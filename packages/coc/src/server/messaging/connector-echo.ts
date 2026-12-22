@@ -1,5 +1,4 @@
-import { decodeGraphHtmlEntities } from '@plusplusoneplusplus/coc-native';
-import { formatTeamsOutbound } from './teams-outbound-format';
+import { decodeGraphHtmlEntities, formatTeamsOutbound } from '@plusplusoneplusplus/coc-native';
 
 /** An inbound connector message that may be the echo of a post CoC sent itself. */
 export interface ConnectorEcho {

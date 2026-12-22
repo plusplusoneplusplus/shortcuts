@@ -11,7 +11,7 @@ import { SqliteProcessStore, toQueueProcessId, type ProcessStore, type QueuedTas
 import { messagingOpsFetch } from '../helpers/messaging-ops-fetch';
 import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
+import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
 import { GraphClient, McpClient, TeamsBot } from '@plusplusoneplusplus/coc-native';

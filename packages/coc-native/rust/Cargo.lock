@@ -333,6 +333,7 @@ dependencies = [
  "tree-sitter-cpp",
  "tree-sitter-tags",
  "unicode-normalization",
+ "unicode-segmentation",
  "url",
  "uuid",
 ]
