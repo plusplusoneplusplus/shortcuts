@@ -10,5 +10,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-        with: { sparse-checkout: .github/probe }
-      - run: node .github/probe/probe.mjs
+        with: { sparse-checkout: "packages/coc/src/server/server-browser\n.github/probe" }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: node --experimental-transform-types .github/probe/probe.mjs
