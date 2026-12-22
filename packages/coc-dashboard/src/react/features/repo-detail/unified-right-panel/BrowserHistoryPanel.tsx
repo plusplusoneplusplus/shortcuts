@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { BrowserHistoryResult, BrowserOperationResult, DesktopBrowserHistory } from '../../../shared/file-path/browser-bridge';
 import { Dialog } from '../../../ui/Dialog';
 import { nativeViewToolbarButton as button } from './NativeViewTab';
+import { locale, tr } from '../../../../i18n';
 
 const PAGE_SIZE = 50;
 
@@ -57,7 +58,7 @@ export function BrowserHistoryPanel({ history, onOpen, onClose }: {
             setLoading(false);
         }).catch(() => {
             if (!mounted.current || revision !== request.current) return;
-            setResult({ ok: false, reason: 'query-failed', message: 'Could not load browser history.' });
+            setResult({ ok: false, reason: 'query-failed', message: tr('repoDetail.couldNotLoadBrowserHistory') });
             setLoading(false);
         });
         return () => { ++request.current; };
@@ -72,9 +73,9 @@ export function BrowserHistoryPanel({ history, onOpen, onClose }: {
             const reply = await operation();
             if (!mounted.current) return;
             if (reply.ok) reload();
-            else if (reply.reason !== 'cancelled') setOperationError(reply.message ?? `Could not change history: ${reply.reason}`);
+            else if (reply.reason !== 'cancelled') setOperationError(reply.message ?? tr('repoDetail.couldNotChangeHistoryReason', { reason: reply.reason }));
         } catch {
-            if (mounted.current) setOperationError('Could not change browser history. Try again.');
+            if (mounted.current) setOperationError(tr('repoDetail.couldNotChangeBrowserHistoryTry'));
         } finally {
             busy.current = false;
             if (mounted.current) setPending(false);
@@ -92,35 +93,35 @@ export function BrowserHistoryPanel({ history, onOpen, onClose }: {
                 else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
             }}>
             <div className="flex items-center gap-2">
-                <h2 id={titleId} className="flex-1 text-base font-semibold">History</h2>
-                <button type="button" className={button} disabled={pending} onClick={() => { void mutate(() => history.clear()); }}>Clear history</button>
-                <button type="button" className={button} aria-label="Close history" onClick={onClose}>×</button>
+                <h2 id={titleId} className="flex-1 text-base font-semibold">{tr('repoDetail.history')}</h2>
+                <button type="button" className={button} disabled={pending} onClick={() => { void mutate(() => history.clear()); }}>{tr('repoDetail.clearHistory')}</button>
+                <button type="button" className={button} aria-label={tr('repoDetail.closeHistory')} onClick={onClose}>×</button>
             </div>
-            <input ref={searchRef} type="search" aria-label="Search history" maxLength={8192} value={search}
-                placeholder="Search titles and URLs" className="w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-[#555]"
+            <input ref={searchRef} type="search" aria-label={tr('repoDetail.searchHistory')} maxLength={8192} value={search}
+                placeholder={tr('repoDetail.searchTitlesAndURLs')} className="w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-[#555]"
                 onChange={event => { ++request.current; setLoading(true); setSearch(event.target.value); setOffset(0); }} />
             {operationError && <p role="alert">{operationError}</p>}
-            {result?.ok && result.storageError && <p role="alert">History storage error: {result.storageError}</p>}
-            {result?.ok && !result.recording && <p role="status">History recording is paused.</p>}
-            {loading ? <p role="status">Loading history…</p> : !result?.ok ? <div role="alert">
-                <p>{result && !result.ok ? result.message ?? `Could not load history: ${result.reason}` : 'Could not load history.'}</p>
-                <button type="button" className={button} onClick={reload}>Retry</button>
-            </div> : result.entries.length === 0 ? <p role="status">{search ? 'No matching history.' : 'No browser history yet.'}</p> : <>
-                <ul aria-label="History entries" className="max-h-[55vh] overflow-y-auto divide-y divide-[#e5e5e5] dark:divide-[#333]">
+            {result?.ok && result.storageError && <p role="alert">{tr('repoDetail.historyStorageErrorStorageError', { storageError: result.storageError })}</p>}
+            {result?.ok && !result.recording && <p role="status">{tr('repoDetail.historyRecordingIsPaused')}</p>}
+            {loading ? <p role="status">{tr('repoDetail.loadingHistory')}</p> : !result?.ok ? <div role="alert">
+                <p>{result && !result.ok ? result.message ?? tr('repoDetail.couldNotLoadHistoryReason', { reason: result.reason }) : tr('repoDetail.couldNotLoadHistory')}</p>
+                <button type="button" className={button} onClick={reload}>{tr('common.retry')}</button>
+            </div> : result.entries.length === 0 ? <p role="status">{search ? tr('repoDetail.noMatchingHistory') : tr('repoDetail.noBrowserHistoryYet')}</p> : <>
+                <ul aria-label={tr('repoDetail.historyEntries')} className="max-h-[55vh] overflow-y-auto divide-y divide-[#e5e5e5] dark:divide-[#333]">
                     {result.entries.map(entry => <li key={entry.url} className="flex items-center gap-2 py-2">
                         <button type="button" className={`min-w-0 flex-1 text-left ${button}`} onClick={() => { onOpen(entry.url); onClose(); }}>
                             <span className="block truncate">{entry.title || entry.url}</span>
                             <span className="block truncate text-xs text-[#616161] dark:text-[#9d9d9d]">{entry.url}</span>
-                            <time className="block text-xs" dateTime={new Date(entry.lastVisited).toISOString()}>{new Date(entry.lastVisited).toLocaleString()}</time>
+                            <time className="block text-xs" dateTime={new Date(entry.lastVisited).toISOString()}>{new Date(entry.lastVisited).toLocaleString(locale)}</time>
                         </button>
-                        <button type="button" className={button} aria-label={`Delete ${entry.title || entry.url}`} disabled={pending}
-                            onClick={() => { void mutate(() => history.delete(entry.url)); }}>Delete</button>
+                        <button type="button" className={button} aria-label={tr('repoDetail.deleteTitle', { title: entry.title || entry.url })} disabled={pending}
+                            onClick={() => { void mutate(() => history.delete(entry.url)); }}>{tr('common.delete')}</button>
                     </li>)}
                 </ul>
                 <div className="flex items-center justify-between gap-2">
-                    <button type="button" className={button} disabled={offset === 0} onClick={() => { ++request.current; setLoading(true); setOffset(value => Math.max(0, value - PAGE_SIZE)); }}>Previous</button>
-                    <span>{offset + 1}–{offset + result.entries.length} of {result.total}</span>
-                    <button type="button" className={button} disabled={offset + PAGE_SIZE >= result.total} onClick={() => { ++request.current; setLoading(true); setOffset(value => value + PAGE_SIZE); }}>Next</button>
+                    <button type="button" className={button} disabled={offset === 0} onClick={() => { ++request.current; setLoading(true); setOffset(value => Math.max(0, value - PAGE_SIZE)); }}>{tr('common.previous')}</button>
+                    <span>{tr('repoDetail.offsetOffset2OfTotal', { offset: offset + 1, offset2: offset + result.entries.length, total: result.total })}</span>
+                    <button type="button" className={button} disabled={offset + PAGE_SIZE >= result.total} onClick={() => { ++request.current; setLoading(true); setOffset(value => value + PAGE_SIZE); }}>{tr('common.next')}</button>
                 </div>
             </>}
         </div>

@@ -6,6 +6,7 @@ import { CommentCard } from './CommentCard';
 import type { AnyComment } from '../../../comments/shared-comment-types';
 import type { DiffComment } from '../../../comments/diff-comment-types';
 import { diffCommentLocation, groupDiffCommentsByFile } from '../../utils/diffCommentPrompt';
+import { tr } from '../../../i18n';
 
 type StatusFilter = 'all' | 'open' | 'resolved';
 type CategoryFilter = string;
@@ -91,8 +92,8 @@ export function CommentSidebar({
     const [sendError, setSendError] = useState<string | null>(null);
     const [confirmSend, setConfirmSend] = useState<{ send: NonNullable<CommentSidebarProps['onSendPrompt']> } | null>(null);
     const sendPending = useRef(false);
-    const sendReason = loading ? 'Wait for comments to load.' : error ? 'Comments are unavailable.'
-        : !comments.some(c => c.status !== 'resolved') ? 'No unresolved comments to send.' : sendDisabledReason;
+    const sendReason = loading ? tr('tasks.waitForCommentsToLoad') : error ? tr('tasks.commentsAreUnavailable')
+        : !comments.some(c => c.status !== 'resolved') ? tr('tasks.noUnresolvedCommentsToSend') : sendDisabledReason;
     const sendPrompt = async (send: NonNullable<CommentSidebarProps['onSendPrompt']>, switchToAutopilot = false) => {
         if (sendPending.current || sendReason) return;
         sendPending.current = true;
@@ -103,7 +104,7 @@ export function CommentSidebar({
             setSendState('sent');
         } catch (error) {
             setSendState('idle');
-            setSendError(error instanceof Error ? error.message : 'Failed to send comments.');
+            setSendError(error instanceof Error ? error.message : tr('tasks.failedToSendComments'));
         } finally {
             sendPending.current = false;
         }
@@ -170,7 +171,7 @@ export function CommentSidebar({
                     className="flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 px-2 py-0.5"
                     data-testid="orphaned-badge"
                 >
-                    ⚠️ Location lost
+                    {tr('tasks.locationLost')}
                 </span>
             )}
             {groupByFile && (
@@ -198,9 +199,9 @@ export function CommentSidebar({
     );
 
     const statusTabs: { key: StatusFilter; label: string }[] = [
-        { key: 'all', label: 'All' },
-        { key: 'open', label: 'Open' },
-        { key: 'resolved', label: 'Resolved' },
+        { key: 'all', label: tr('common.all') },
+        { key: 'open', label: tr('common.open') },
+        { key: 'resolved', label: tr('tasks.resolved') },
     ];
 
     return (
@@ -214,20 +215,20 @@ export function CommentSidebar({
             )}
             data-testid="comment-sidebar"
             role="complementary"
-            aria-label="Comments"
+            aria-label={tr('tasks.comments')}
         >
             {showHeader && (
                 <div className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
-                        Comments ({comments.length}{groupByFile && comments.length > 0 ? ` · ${fileCount} file${fileCount === 1 ? '' : 's'}` : ''})
+                        {tr('tasks.commentsCountValue', { count: comments.length, value: groupByFile && comments.length > 0 ? tr('tasks.countFiles', { count: fileCount }) : '' })}
                     </span>
                     {(comments.length > 0 || onClose || onSendPrompt) && (
                         <div className="flex items-center gap-1">
                             {openCount > 0 && onCopyPrompt && (
                                 <button
                                     onClick={handleCopy}
-                                    title="Copy all unresolved comments as one prompt"
-                                    aria-label="Copy all comments as prompt"
+                                    title={tr('tasks.copyAllUnresolvedCommentsAsOne')}
+                                    aria-label={tr('tasks.copyAllCommentsAsPrompt')}
                                     data-testid="copy-prompt-btn"
                                     data-copy-state={copyState}
                                     className={cn(
@@ -237,15 +238,15 @@ export function CommentSidebar({
                                             : 'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                                     )}
                                 >
-                                    {copyState === 'copied' ? '✓ Copied' : copyState === 'failed' ? 'Copy failed' : '📋 Copy as prompt'}
+                                    {copyState === 'copied' ? tr('tasks.copied') : copyState === 'failed' ? tr('tasks.copyFailed') : tr('tasks.copyAsPrompt')}
                                 </button>
                             )}
                             {onSendPrompt && (
                                 <button
                                     onClick={handleSend}
                                     disabled={!!sendReason || sendState === 'sending' || !!confirmSend}
-                                    title={sendReason ?? 'Send unresolved comments to the open chat'}
-                                    aria-label="Send comments to current chat"
+                                    title={sendReason ?? tr('tasks.sendUnresolvedCommentsToTheOpen')}
+                                    aria-label={tr('tasks.sendCommentsToCurrentChat')}
                                     aria-busy={sendState === 'sending'}
                                     data-testid="send-comments-btn"
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-50 disabled:cursor-not-allowed"
@@ -253,25 +254,25 @@ export function CommentSidebar({
                                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                                         <path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" />
                                     </svg>
-                                    {sendState === 'sending' ? 'Sending...' : 'Send'}
+                                    {sendState === 'sending' ? tr('tasks.sending') : tr('tasks.send')}
                                 </button>
                             )}
                             {!onSendPrompt && openCount > 0 && onResolveAllWithAI && (
                                 <button
                                     onClick={onResolveAllWithAI}
-                                    title="Resolve all open comments with AI"
-                                    aria-label="Resolve all with AI"
+                                    title={tr('tasks.resolveAllOpenCommentsWithAi')}
+                                    aria-label={tr('tasks.resolveAllWithAi')}
                                     data-testid="resolve-all-ai-btn"
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                                 >
-                                    🤖 Resolve All
+                                    {tr('tasks.resolveAll')}
                                 </button>
                             )}
                             {onClose && (
                                 <button
                                     onClick={onClose}
-                                    title="Close comments"
-                                    aria-label="Close comments"
+                                    title={tr('tasks.closeComments')}
+                                    aria-label={tr('tasks.closeComments')}
                                     data-testid="close-sidebar-btn"
                                     className="inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-xs"
                                 >
@@ -285,27 +286,27 @@ export function CommentSidebar({
 
             <Dialog
                 open={confirmSend !== null}
-                title="Switch to Autopilot to fix review comments?"
+                title={tr('tasks.switchToAutopilotToFixReview')}
                 onClose={() => setConfirmSend(null)}
                 trapFocus
                 dense
                 footer={<>
-                    <Button variant="secondary" onClick={() => setConfirmSend(null)}>Cancel</Button>
+                    <Button variant="secondary" onClick={() => setConfirmSend(null)}>{tr('common.cancel')}</Button>
                     <Button variant="primary" disabled={!!sendReason} onClick={() => {
                         if (!confirmSend) return;
                         const { send } = confirmSend;
                         setConfirmSend(null);
                         void sendPrompt(send, true);
-                    }}>Switch to Autopilot and send</Button>
+                    }}>{tr('tasks.switchToAutopilotAndSend')}</Button>
                 </>}
             >
-                <p>This chat is in Ask mode. Fixing review comments needs Autopilot, which can modify files. Switch this chat to Autopilot and send the comments?</p>
+                <p>{tr('tasks.thisChatIsInAskMode')}</p>
                 {sendReason && <p role="status" className="mt-2 text-xs text-[#848484]">{sendReason}</p>}
             </Dialog>
 
             {onSendPrompt && (sendError || sendReason || sendState === 'sent') && (
                 <div role={sendError ? 'alert' : 'status'} className="px-3 py-1 text-[11px] text-[#848484]">
-                    {sendError ?? sendReason ?? 'Comments sent to the open chat.'}
+                    {sendError ?? sendReason ?? tr('tasks.commentsSentToTheOpenChat')}
                 </div>
             )}
 
@@ -340,7 +341,7 @@ export function CommentSidebar({
                                 )}
                                 data-testid="category-filter-all"
                             >
-                                All
+                                {tr('common.all')}
                             </button>
                             {categories.map(cat => (
                                 <button
@@ -372,7 +373,7 @@ export function CommentSidebar({
                 data-testid="comment-list"
             >
                 {loading && (
-                    <div className="text-center text-xs text-[#848484] py-4">Loading comments…</div>
+                    <div className="text-center text-xs text-[#848484] py-4">{tr('tasks.loadingComments')}</div>
                 )}
                 {!loading && error && (
                     <div role="alert" className="text-center text-xs text-[#d32f2f] dark:text-[#f48771] py-4" data-testid="comments-error">
@@ -382,12 +383,12 @@ export function CommentSidebar({
                 {!loading && !error && filtered.length === 0 && (
                     <div className="text-center text-xs text-[#848484] py-4" data-testid="empty-comments">
                         {groupByFile && comments.length === 0
-                            ? 'No comments yet. Comments you add in any file of this review appear here.'
-                            : 'No comments match the current filter.'}
+                            ? tr('tasks.noCommentsYetCommentsYouAdd')
+                            : tr('tasks.noCommentsMatchTheCurrentFilter')}
                     </div>
                 )}
                 {!loading && !error && groups && groups.map(([filePath, list]) => (
-                    <div key={filePath} className="flex flex-col gap-1.5" role="group" aria-label={`${filePath}, ${list.length} comment(s)`} data-testid="comment-file-group">
+                    <div key={filePath} className="flex flex-col gap-1.5" role="group" aria-label={tr('tasks.filePathCountCommentS', { filePath, count: list.length })} data-testid="comment-file-group">
                         <div className="flex items-center gap-1 px-1 text-[11px] font-mono text-[#616161] dark:text-[#999]" title={filePath}>
                             <span className="truncate" dir="rtl"><bdi>{filePath}</bdi></span>
                             <span className="ml-auto shrink-0 text-[10px] text-[#848484]">{list.length}</span>

@@ -1,9 +1,10 @@
 import type { RepoData } from '../../repos/repoGrouping';
 import { getRemoteCloneKey } from '../../repos/cloneIdentity';
 import { getServerName } from '../../repos/repoPickerModel';
+import { tr } from '../../../i18n';
 
 export function getWorkspaceMachineName(repo: RepoData): string {
-    return getRemoteCloneKey(repo.workspace) ? getServerName(repo) : 'Local';
+    return getRemoteCloneKey(repo.workspace) ? getServerName(repo) : tr('layout.local');
 }
 
 export function getWorkspaceCloneLabel(repo: RepoData, name = repo.workspace.name): string {

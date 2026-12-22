@@ -1,4 +1,5 @@
 import type { CommentThread, PullRequest, Reviewer } from './pr-utils';
+import { tr } from '../../../i18n';
 
 export enum AttentionGroup {
     RerunNeeded = 'rerun-needed',
@@ -22,8 +23,8 @@ export const ATTENTION_GROUP_CONFIGS: AttentionGroupConfig[] = [
     {
         group: AttentionGroup.RerunNeeded,
         key: AttentionGroup.RerunNeeded,
-        label: 'Rerun needed',
-        description: 'PR has failed, stale, or missing checks.',
+        label: tr('pullRequests.rerunNeeded'),
+        description: tr('pullRequests.prHasFailedStaleOrMissing'),
         defaultAction: '/rerun',
         icon: '🔁',
         emoji: '🔁',
@@ -32,8 +33,8 @@ export const ATTENTION_GROUP_CONFIGS: AttentionGroupConfig[] = [
     {
         group: AttentionGroup.ManualUpdateNeeded,
         key: AttentionGroup.ManualUpdateNeeded,
-        label: 'Manual update needed',
-        description: 'Reviewer requested changes or left unresolved threads.',
+        label: tr('pullRequests.manualUpdateNeeded'),
+        description: tr('pullRequests.reviewerRequestedChangesOrLeftUnresolved'),
         defaultAction: '/update',
         icon: '✏️',
         emoji: '✏️',
@@ -42,8 +43,8 @@ export const ATTENTION_GROUP_CONFIGS: AttentionGroupConfig[] = [
     {
         group: AttentionGroup.ReviewerNudge,
         key: AttentionGroup.ReviewerNudge,
-        label: 'Reviewer nudge needed',
-        description: 'No reviewer has voted and the PR has gone stale.',
+        label: tr('pullRequests.reviewerNudgeNeeded'),
+        description: tr('pullRequests.noReviewerHasVotedAndThe'),
         defaultAction: '/nudge',
         icon: '👋',
         emoji: '👋',
@@ -52,8 +53,8 @@ export const ATTENTION_GROUP_CONFIGS: AttentionGroupConfig[] = [
     {
         group: AttentionGroup.MergeValidation,
         key: AttentionGroup.MergeValidation,
-        label: 'Merge validation needed',
-        description: 'Ready for final validation before merge.',
+        label: tr('pullRequests.mergeValidationNeeded'),
+        description: tr('pullRequests.readyForFinalValidationBeforeMerge'),
         defaultAction: '/validate',
         icon: '✅',
         emoji: '✅',

@@ -21,6 +21,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 import { isTerminalNotFound } from '../../terminal/terminalErrors';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { tr } from '../../../../i18n';
 
 /** What a terminal view reports about one of its sessions. */
 export interface UnifiedTerminalSession {
@@ -51,8 +52,8 @@ export function liveTerminalSessionIds(
 /** The prompt text for `count` live sessions. */
 export function terminalCloseConfirmMessage(count: number): string {
     return count === 1
-        ? 'Closing this tab will terminate its running terminal session.'
-        : `Closing this tab will terminate its ${count} running terminal sessions.`;
+        ? tr('repoDetail.closingThisTabWillTerminateIts')
+        : tr('repoDetail.closingThisTabWillTerminateIts2', { count });
 }
 
 /**

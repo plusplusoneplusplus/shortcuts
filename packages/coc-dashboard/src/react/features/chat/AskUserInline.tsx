@@ -22,7 +22,7 @@ import {
     type AskUserQuestionDisposition,
     type AskUserDraftValue,
 } from './hooks/useAskUserDraftStore';
-import { tr } from '../../../i18n';
+import { serverText, tr } from '../../../i18n';
 
 export interface AskUserInlineProps {
     batch: AskUserBatch;
@@ -299,7 +299,9 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             // only the headline is kept — as plain text, since a command must never
                                             // be parsed as markdown.
                                             <p className="text-[13px] leading-5" data-testid="ask-user-approval-headline">
-                                                {question.question.split('\n')[0]}
+                                                {question.approval.kind === 'llm-tool'
+                                                    ? tr('chat.allowToolToRun', { tool: serverText(question.approval.label) })
+                                                    : question.approval.kind === 'dangerous-command' ? tr('chat.allowCommandToRun') : question.question.split('\n')[0]}
                                             </p>
                                         ) : (
                                             <AskUserMarkdown
@@ -357,7 +359,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     {question.options.map((opt, i) => (
                                         <label
                                             key={opt.value}
-                                            title={opt.description}
+                                            title={question.approval && opt.description ? serverText(opt.description) : opt.description}
                                             className={optionRowClass(state.value === opt.value)}
                                         >
                                             <input
@@ -372,7 +374,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             <span className={OPTION_TEXT_CLASS}>
                                                 <AskUserMarkdown
                                                     inline
-                                                    markdown={opt.label}
+                                                    markdown={question.approval ? serverText(opt.label) : opt.label}
                                                     className={OPTION_LABEL_CLASS}
                                                     data-testid="ask-user-option-label"
                                                 />
@@ -380,7 +382,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                 {opt.description && (
                                                     <AskUserMarkdown
                                                         inline
-                                                        markdown={opt.description}
+                                                        markdown={question.approval ? serverText(opt.description) : opt.description}
                                                         className={OPTION_DESCRIPTION_CLASS}
                                                         data-testid="ask-user-option-description"
                                                     />
@@ -429,7 +431,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     {question.options.map((opt, i) => (
                                         <label
                                             key={opt.value}
-                                            title={opt.description}
+                                            title={question.approval && opt.description ? serverText(opt.description) : opt.description}
                                             className={optionRowClass(Array.isArray(state.value) && state.value.includes(opt.value))}
                                         >
                                             <input
@@ -451,7 +453,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             <span className={OPTION_TEXT_CLASS}>
                                                 <AskUserMarkdown
                                                     inline
-                                                    markdown={opt.label}
+                                                    markdown={question.approval ? serverText(opt.label) : opt.label}
                                                     className={OPTION_LABEL_CLASS}
                                                     data-testid="ask-user-option-label"
                                                 />
@@ -459,7 +461,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                 {opt.description && (
                                                     <AskUserMarkdown
                                                         inline
-                                                        markdown={opt.description}
+                                                        markdown={question.approval ? serverText(opt.description) : opt.description}
                                                         className={OPTION_DESCRIPTION_CLASS}
                                                         data-testid="ask-user-option-description"
                                                     />

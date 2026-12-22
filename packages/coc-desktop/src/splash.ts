@@ -10,6 +10,8 @@
  * under plain Node/vitest.
  */
 
+import { tr, desktopLanguage } from './i18n';
+
 /** What the splash is currently communicating. */
 export type SplashState =
     | { phase: 'loading'; message?: string }
@@ -34,15 +36,15 @@ const APP_NAME = 'CoC';
 export function renderSplashHtml(state: SplashState): string {
     const appName = APP_NAME;
     const isError = state.phase === 'error';
-    const heading = isError ? `${appName} failed to start` : appName;
+    const heading = isError ? tr('app.failedToStart') : appName;
     const detail =
         state.phase === 'error'
             ? escapeHtml(state.message)
-            : escapeHtml(state.message ?? 'Starting the local server…');
+            : escapeHtml(state.message ?? tr('app.startingServer'));
     const spinner = isError ? '' : '<div class="spinner" aria-hidden="true"></div>';
 
     return `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage()}">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />

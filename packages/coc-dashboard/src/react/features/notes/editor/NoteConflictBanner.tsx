@@ -1,5 +1,7 @@
 /** NoteConflictBanner — displayed when a save is rejected due to an mtime mismatch (409 Conflict). */
 
+import { tr } from '../../../../i18n';
+
 interface NoteConflictBannerProps {
     onKeepMine: () => void;
     onLoadDisk: () => void;
@@ -16,9 +18,9 @@ export function NoteConflictBanner({ onKeepMine, onLoadDisk }: NoteConflictBanne
         >
             <span className="text-amber-500 mt-0.5 shrink-0">⚠</span>
             <div className="flex-1">
-                <p className="font-medium">This note was modified externally since you last loaded it.</p>
+                <p className="font-medium">{tr('notes.thisNoteWasModifiedExternallySince')}</p>
                 <p className="text-amber-700 dark:text-amber-300 text-xs mt-0.5">
-                    Your unsaved changes have not been lost.
+                    {tr('notes.yourUnsavedChangesHaveNotBeen')}
                 </p>
             </div>
             <div className="flex gap-2 shrink-0">
@@ -29,7 +31,7 @@ export function NoteConflictBanner({ onKeepMine, onLoadDisk }: NoteConflictBanne
                                transition-colors"
                     data-testid="conflict-keep-mine-btn"
                 >
-                    Keep my version
+                    {tr('notes.keepMyVersion')}
                 </button>
                 <button
                     onClick={onLoadDisk}
@@ -39,7 +41,7 @@ export function NoteConflictBanner({ onKeepMine, onLoadDisk }: NoteConflictBanne
                                transition-colors"
                     data-testid="conflict-load-disk-btn"
                 >
-                    Load disk version
+                    {tr('notes.loadDiskVersion')}
                 </button>
             </div>
         </div>

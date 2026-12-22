@@ -17,6 +17,7 @@ import { createTasksNoteEditorIO } from '../tasks/TasksNoteEditorIO';
 import { createWorkspaceFileNoteEditorIO } from '../tasks/WorkspaceFileNoteEditorIO';
 import { useMdPopOutChannel, type MdPopOutMessage } from '../contexts/MarkdownPopOutContext';
 import { getHostname } from '../utils/config';
+import { tr } from '../../i18n';
 
 // ── URL parsing ────────────────────────────────────────────────────────────────
 
@@ -78,7 +79,7 @@ function PopOutMarkdownContent({ params }: { params: PopOutMarkdownParams }) {
     }, [key, postMessage]);
 
     useEffect(() => {
-        const title = params.displayPath.replace(/\\/g, '/').split('/').pop() || 'Markdown Review';
+        const title = params.displayPath.replace(/\\/g, '/').split('/').pop() || tr('layout.markdownReview');
         const hostname = getHostname();
         const brand = hostname ? `CoC @ ${hostname}` : 'CoC';
         document.title = `${title} — ${brand}`;
@@ -124,7 +125,7 @@ export function PopOutMarkdownShell() {
     if (!params) {
         return (
             <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                Invalid pop-out URL.
+                {tr('layout.invalidPopOutUrl')}
             </div>
         );
     }

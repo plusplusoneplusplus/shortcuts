@@ -14,6 +14,7 @@ import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import { AICommandMenu } from './AICommandMenu';
 import type { AnyCommentReply } from '../../../comments/shared-comment-types';
 import { formatRelativeTime } from '../../utils/format';
+import { tr } from '../../../i18n';
 
 const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
@@ -102,9 +103,9 @@ export function CommentCard({
         if (!getResolvePrompt) return;
         try {
             await navigator.clipboard.writeText(getResolvePrompt());
-            setPromptFeedback('Prompt copied');
+            setPromptFeedback(tr('tasks.promptCopied'));
         } catch {
-            setPromptFeedback('Copy failed');
+            setPromptFeedback(tr('tasks.copyFailed'));
         }
     };
 
@@ -131,15 +132,15 @@ export function CommentCard({
             onClick={onClick}
             data-testid={`comment-card-${comment.id}`}
             role="article"
-            aria-label={`Comment by ${comment.author || 'Anonymous'}`}
+            aria-label={tr('tasks.commentByAuthor', { author: comment.author || tr('tasks.anonymous') })}
         >
             {/* Header: status dot + author + time + actions */}
             <div className="flex items-center gap-1.5">
                 {badge ?? <>
                     <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#5b4bdb]')}
-                        title={isResolved ? 'Resolved' : comment.status === 'sent' ? 'Sent to chat' : 'Open'}
+                        title={isResolved ? tr('tasks.resolved') : comment.status === 'sent' ? tr('tasks.sentToChat') : tr('common.open')}
                         data-testid="comment-status-dot" />
-                    <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
+                    <span className="text-[10px] text-[#848484] truncate">{comment.author || tr('tasks.anonymous')}</span>
                 </>}
                 <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">{formatRelativeTime(comment.createdAt)}</span>
             </div>
@@ -168,8 +169,8 @@ export function CommentCard({
                         data-testid="comment-edit-textarea"
                     />
                     <div className="flex gap-1 justify-end">
-                        <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-                        <Button size="sm" onClick={handleSave}>Save</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>{tr('common.cancel')}</Button>
+                        <Button size="sm" onClick={handleSave}>{tr('common.save')}</Button>
                     </div>
                 </div>
             ) : (
@@ -183,20 +184,20 @@ export function CommentCard({
                     onClick={e => e.stopPropagation()}
                 >
                     <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium">🤖 AI</span>
+                        <span className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium">{tr('tasks.ai2')}</span>
                         <div className="flex gap-1">
                             <button
                                 className="text-[10px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                                 onClick={() => navigator.clipboard.writeText(comment.aiResponse!)}
-                                title="Copy response"
-                                aria-label="Copy AI response"
+                                title={tr('tasks.copyResponse')}
+                                aria-label={tr('tasks.copyAiResponse')}
                                 data-testid="ai-response-copy"
                             >⧉</button>
                             <button
                                 className="text-[10px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                                 onClick={() => setAiExpanded(prev => !prev)}
-                                title={aiExpanded ? 'Collapse' : 'Expand'}
-                                aria-label={aiExpanded ? 'Collapse AI response' : 'Expand AI response'}
+                                title={aiExpanded ? tr('common.collapse') : tr('common.expand')}
+                                aria-label={aiExpanded ? tr('tasks.collapseAiResponse') : tr('tasks.expandAiResponse')}
                                 data-testid="ai-response-expand"
                             >{aiExpanded ? '▲' : '▼'}</button>
                         </div>
@@ -215,7 +216,7 @@ export function CommentCard({
                             onClick={e => { e.stopPropagation(); setShowAllReplies(true); }}
                             data-testid="show-all-replies"
                         >
-                            Show all {replies.length} replies
+                            {tr('tasks.showAllCountReplies', { count: replies.length })}
                         </button>
                     )}
                     {visibleReplies.map(r => (
@@ -242,8 +243,8 @@ export function CommentCard({
                                 setReplyText('');
                             }
                         }}
-                        placeholder="Reply…"
-                        aria-label="Reply"
+                        placeholder={tr('tasks.reply')}
+                        aria-label={tr('tasks.reply2')}
                         data-testid={`comment-reply-input-${comment.id}`}
                         className="min-w-0 flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
                     />
@@ -256,8 +257,8 @@ export function CommentCard({
                     <button
                         className={ACTION_BTN}
                         onClick={onFixWithAI}
-                        title="Fix with AI"
-                        aria-label="Fix with AI"
+                        title={tr('tasks.fixWithAi')}
+                        aria-label={tr('tasks.fixWithAi')}
                         data-testid="fix-with-ai"
                     >
                         🔧
@@ -271,27 +272,27 @@ export function CommentCard({
                     />
                 )}
                 {isResolved ? (
-                    onUnresolve && <button className={ACTION_BTN} onClick={onUnresolve} disabled={isResolving} title="Reopen" aria-label="Reopen">🔓</button>
+                    onUnresolve && <button className={ACTION_BTN} onClick={onUnresolve} disabled={isResolving} title={tr('tasks.reopen')} aria-label={tr('tasks.reopen')}>🔓</button>
                 ) : (
-                    onResolve && <button className={ACTION_BTN} onClick={onResolve} disabled={isResolving} title="Resolve" aria-label="Resolve">✅</button>
+                    onResolve && <button className={ACTION_BTN} onClick={onResolve} disabled={isResolving} title={tr('tasks.resolve')} aria-label={tr('tasks.resolve')}>✅</button>
                 )}
                 {onEdit && (
-                    <button className={ACTION_BTN} onClick={() => { setEditing(true); setEditText(comment.comment); }} title="Edit" aria-label="Edit">✏️</button>
+                    <button className={ACTION_BTN} onClick={() => { setEditing(true); setEditText(comment.comment); }} title={tr('common.edit')} aria-label={tr('common.edit')}>✏️</button>
                 )}
                 {confirmDelete ? (
                     <>
-                        <Button size="sm" variant="danger" onClick={onDelete} disabled={isDeleting} className="!px-1.5 !py-0.5 !text-[10px]">Confirm</Button>
-                        <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(false)} className="!px-1.5 !py-0.5 !text-[10px]">Cancel</Button>
+                        <Button size="sm" variant="danger" onClick={onDelete} disabled={isDeleting} className="!px-1.5 !py-0.5 !text-[10px]">{tr('tasks.confirm')}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(false)} className="!px-1.5 !py-0.5 !text-[10px]">{tr('common.cancel')}</Button>
                     </>
                 ) : (
-                    <button className={ACTION_BTN} onClick={() => setConfirmDelete(true)} disabled={isDeleting} title="Delete" aria-label="Delete">🗑️</button>
+                    <button className={ACTION_BTN} onClick={() => setConfirmDelete(true)} disabled={isDeleting} title={tr('common.delete')} aria-label={tr('common.delete')}>🗑️</button>
                 )}
                 {getResolvePrompt && (
                     <button
                         className={ACTION_BTN}
                         onClick={() => { void handleCopyPrompt(); }}
-                        title="Copy resolve prompt"
-                        aria-label="Copy resolve prompt"
+                        title={tr('tasks.copyResolvePrompt')}
+                        aria-label={tr('tasks.copyResolvePrompt')}
                         data-testid="comment-copy-prompt"
                     >
                         📋
@@ -302,8 +303,8 @@ export function CommentCard({
                         className={`${ACTION_BTN} disabled:opacity-40 disabled:cursor-not-allowed`}
                         onClick={() => onSendResolvePrompt?.(getResolvePrompt())}
                         disabled={!onSendResolvePrompt}
-                        title={onSendResolvePrompt ? 'Send to current chat' : 'Send to current chat (no chat open)'}
-                        aria-label="Send to current chat"
+                        title={onSendResolvePrompt ? tr('tasks.sendToCurrentChat') : tr('tasks.sendToCurrentChatNoChat')}
+                        aria-label={tr('tasks.sendToCurrentChat')}
                         data-testid="comment-send-prompt"
                     >
                         💬
@@ -325,7 +326,7 @@ export function CommentCard({
                 >
                     <span className="flex-1">{aiError}</span>
                     {onClearAiError && (
-                        <button className="shrink-0 hover:opacity-70" onClick={onClearAiError} aria-label="Dismiss error">×</button>
+                        <button className="shrink-0 hover:opacity-70" onClick={onClearAiError} aria-label={tr('tasks.dismissError')}>×</button>
                     )}
                 </div>
             )}

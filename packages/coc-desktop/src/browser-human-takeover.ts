@@ -1,4 +1,5 @@
 import type { BrowserTakeoverState } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from './i18n';
 
 /** One in-memory conversation turn; pending operations stay outside the engine queues. */
 export class BrowserHumanTakeover {
@@ -112,7 +113,7 @@ export class BrowserHumanTakeover {
             for (const pending of this.pending.values()) { pending.release?.(); pending.release = undefined; }
             this.publish(); gate?.release();
         } catch (error) {
-            if (!this.ended) { this.status = 'human'; this.error = 'Could not refresh the page. Retry Return to agent or Stop.'; this.publish(); }
+            if (!this.ended) { this.status = 'human'; this.error = tr('browser.couldNotRefresh'); this.publish(); }
             throw error;
         } finally { this.returning = false; }
     }

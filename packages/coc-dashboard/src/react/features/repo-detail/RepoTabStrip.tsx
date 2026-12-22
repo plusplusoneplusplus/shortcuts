@@ -29,6 +29,7 @@ import {
 import { useRepoTabOrdering } from './useRepoTabOrdering';
 import { repoClient } from '../../repos/projectRepos';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 // Re-export the navigation-model surface consumed by RepoDetail, TopBar, and the
 // tab-strip test suites, now sourced from the extracted kernel modules.
@@ -170,7 +171,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     const orderedRepos = useMemo(() => resolveRepoTabOrder(repos, repoTabOrder), [repos, repoTabOrder]);
     const rawGroups = useMemo<RepoGroup[]>(() => {
         if (hasCustomRepoOrder) {
-            return [{ normalizedUrl: null, label: 'Repositories', repos: orderedRepos, expanded: true }];
+            return [{ normalizedUrl: null, label: tr('repoDetail.repositories'), repos: orderedRepos, expanded: true }];
         }
         return groupReposByRemote(repos, {});
     }, [hasCustomRepoOrder, orderedRepos, repos]);
@@ -190,7 +191,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
     const selectRepo = onSelect;
 
     const handleRemove = async (repoId: string) => {
-        if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
+        if (!confirm(tr('repoDetail.removeThisRepoFromTheDashboard'))) return;
         await repoClient(getSpaCocClient()).deleteRepo({ id: repoId });
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
         location.hash = '';
@@ -339,8 +340,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                     }
                     aria-pressed={isSelected}
-                    aria-label={customizeRepoTabs ? `${accessibleLabel}. Drag to reorder.` : accessibleLabel}
-                    title={customizeRepoTabs ? `${accessibleLabel}. Drag to reorder.` : accessibleLabel}
+                    aria-label={customizeRepoTabs ? tr('repoDetail.accessibleLabelDragToReorder', { accessibleLabel }) : accessibleLabel}
+                    title={customizeRepoTabs ? tr('repoDetail.accessibleLabelDragToReorder', { accessibleLabel }) : accessibleLabel}
                     onClick={event => {
                         if (customizeRepoTabs) {
                             event.preventDefault();
@@ -372,8 +373,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         tabIndex={0}
                         data-testid="repo-tab-popout"
                         data-repo-id={ws.id}
-                        aria-label={`Open ${getRepoDisplayName(ws)} in new window`}
-                        title="Open in new window"
+                        aria-label={tr('repoDetail.openWsInNewWindow', { ws: getRepoDisplayName(ws) })}
+                        title={tr('repoDetail.openInNewWindow')}
                         className={
                             'inline-flex items-center justify-center w-4 h-4 rounded transition-colors ' +
                             (isSelected
@@ -402,7 +403,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         <span
                             className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#d16969] text-white text-[8px] font-semibold flex items-center justify-center leading-none"
                             data-testid="repo-tab-unseen-badge"
-                            aria-label={`${unseenCount} needing attention`}
+                            aria-label={tr('repoDetail.unseenCountNeedingAttention', { unseenCount })}
                         >
                             {unseenCount > 99 ? '99+' : unseenCount}
                         </span>
@@ -483,11 +484,11 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             : 'bg-gray-200 dark:bg-gray-700 text-[#1e1e1e] dark:text-[#cccccc] ') +
                         'hover:bg-gray-300 dark:hover:bg-gray-600'
                     }
-                    aria-label={hasOverflow ? `${overflowCount} more repositories - click to see all` : 'Customize repository order'}
-                    title={hasOverflow ? `${overflowCount} more repositories - click to see all` : 'Customize repository order'}
+                    aria-label={hasOverflow ? tr('repoDetail.overflowCountMoreRepositoriesClickToSee', { overflowCount }) : tr('repoDetail.customizeRepositoryOrder')}
+                    title={hasOverflow ? tr('repoDetail.overflowCountMoreRepositoriesClickToSee', { overflowCount }) : tr('repoDetail.customizeRepositoryOrder')}
                     onClick={() => setOverflowOpen(prev => !prev)}
                 >
-                    {hasOverflow ? `+${overflowCount}` : 'Order'}
+                    {hasOverflow ? `+${overflowCount}` : tr('repoDetail.order')}
                     {overflowHasUnseen && (
                         <span
                             className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#d16969]"
@@ -508,7 +509,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 ref={overflowFilterRef}
                                 data-testid="overflow-filter-input"
                                 type="text"
-                                placeholder="Filter repos..."
+                                placeholder={tr('repoDetail.filterRepos')}
                                 className="w-full h-7 px-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                                 value={overflowFilter}
                                 onChange={e => { setOverflowFilter(e.target.value); setOverflowHighlight(-1); }}
@@ -521,7 +522,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                 onClick={() => setCustomizeRepoTabs(true)}
                             >
-                                Customize order
+                                {tr('repoDetail.customizeOrder')}
                             </button>
                             {customizeRepoTabs && (
                                 <button
@@ -530,7 +531,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                     className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                     onClick={() => void resetRepoTabOrder()}
                                 >
-                                    Reset order
+                                    {tr('repoDetail.resetOrder')}
                                 </button>
                             )}
                         </div>
@@ -540,7 +541,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                     className="px-3 py-2 text-xs text-gray-400 dark:text-gray-500"
                                     data-testid="overflow-no-results"
                                 >
-                                    No matching repos
+                                    {tr('repoDetail.noMatchingRepos')}
                                 </div>
                             ) : (
                                 filteredReposForDropdown.map(({ group, repos: groupRepos }, gIdx) => (
@@ -603,8 +604,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                             data-repo-id={ws.id}
                                                             className={`${rowClassName} cursor-grab active:cursor-grabbing`}
                                                             role="menuitem"
-                                                            aria-label={`${accessibleLabel}. Drag or use move buttons to reorder.`}
-                                                            title={`${accessibleLabel}. Drag or use move buttons to reorder.`}
+                                                            aria-label={tr('repoDetail.accessibleLabelDragOrUseMoveButtons', { accessibleLabel })}
+                                                            title={tr('repoDetail.accessibleLabelDragOrUseMoveButtons', { accessibleLabel })}
                                                             draggable
                                                             onDragStart={event => startRepoDrag(event, ws.id)}
                                                             onDragOver={event => updateRepoDropTarget(event, ws.id, 'vertical')}
@@ -620,27 +621,27 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                                                 disabled={orderIndex <= 0}
                                                                 onClick={() => moveRepoToIndex(ws.id, 0)}
                                                             >
-                                                                Top
+                                                                {tr('repoDetail.top')}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 data-testid="overflow-move-up"
-                                                                aria-label={`Move ${getRepoDisplayName(ws)} up`}
+                                                                aria-label={tr('repoDetail.moveWsUp', { ws: getRepoDisplayName(ws) })}
                                                                 className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline disabled:opacity-40"
                                                                 disabled={orderIndex <= 0}
                                                                 onClick={() => moveRepoToIndex(ws.id, orderIndex - 1)}
                                                             >
-                                                                Up
+                                                                {tr('repoDetail.up')}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 data-testid="overflow-move-down"
-                                                                aria-label={`Move ${getRepoDisplayName(ws)} down`}
+                                                                aria-label={tr('repoDetail.moveWsDown', { ws: getRepoDisplayName(ws) })}
                                                                 className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline disabled:opacity-40"
                                                                 disabled={orderIndex < 0 || orderIndex >= allRepoIds.length - 1}
                                                                 onClick={() => moveRepoToIndex(ws.id, orderIndex + 1)}
                                                             >
-                                                                Down
+                                                                {tr('repoDetail.down')}
                                                             </button>
                                                         </div>
                                                         {showAfter && <div className="h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5] rounded mx-2" aria-hidden />}
@@ -680,10 +681,10 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
             <button
                 data-testid="repo-tab-add-btn"
                 className="h-7 w-7 rounded flex items-center justify-center text-base hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-[#1e1e1e] dark:text-[#cccccc]"
-                aria-label="Add repository"
+                aria-label={tr('repoDetail.addRepository')}
                 aria-haspopup="true"
                 aria-expanded={dropdownOpen}
-                title="Add repository"
+                title={tr('repoDetail.addRepository')}
                 onClick={() => setDropdownOpen(prev => !prev)}
             >
                 +
@@ -700,7 +701,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setAddFolderOpen(true); }}
                     >
-                        📁 Add workspace folder
+                        {tr('repoDetail.addWorkspaceFolder')}
                     </button>
                     <button
                         data-testid="repo-tab-add-repo-option"
@@ -708,7 +709,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setAddOpen(true); }}
                     >
-                        ＋ Add specific repository
+                        {tr('repoDetail.addSpecificRepository')}
                     </button>
                     <button
                         data-testid="repo-tab-clone-repo-option"
@@ -716,7 +717,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                         role="menuitem"
                         onClick={() => { setDropdownOpen(false); setCloneOpen(true); }}
                     >
-                        ⎘ Clone repository
+                        {tr('repoDetail.cloneRepository')}
                     </button>
                 </div>
             )}
@@ -727,9 +728,9 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                 data-testid="repo-tab-customize-banner"
                 className="fixed top-12 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-2 rounded-full border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#cccccc]"
             >
-                <span>Drag repos to reorder. Use the overflow list for hidden repos.</span>
-                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => void resetRepoTabOrder()}>Reset order</button>
-                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => setCustomizeRepoTabs(false)}>Done</button>
+                <span>{tr('repoDetail.dragReposToReorderUseThe')}</span>
+                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => void resetRepoTabOrder()}>{tr('repoDetail.resetOrder')}</button>
+                <button className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" onClick={() => setCustomizeRepoTabs(false)}>{tr('common.done')}</button>
             </div>
         )}
         <AddRepoDialog
@@ -775,7 +776,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                     setContextMenu(null);
                                 }}
                             >
-                                🤖 Queue Task
+                                {tr('repoDetail.queueTask2')}
                             </button>
                         <button
                                 data-testid="repo-tab-context-ask"
@@ -786,7 +787,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                     setContextMenu(null);
                                 }}
                             >
-                                💡 Ask
+                                {tr('repoDetail.ask')}
                             </button>
                         <button
                             data-testid="repo-tab-context-run-script"
@@ -797,7 +798,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 setContextMenu(null);
                             }}
                         >
-                            🛠️ Prompt & Script
+                            {tr('repoDetail.promptScript')}
                         </button>
                         <button
                             data-testid="repo-tab-context-open-window"
@@ -808,7 +809,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 openScopePopOut({ workspaceId: ws.id, addToast: toast?.addToast });
                             }}
                         >
-                            🪟 Open in new window
+                            {tr('repoDetail.openInNewWindow2')}
                         </button>
                         <button
                                 data-testid="repo-tab-context-generate-plan"
@@ -819,7 +820,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                     setContextMenu(null);
                                 }}
                             >
-                                📋 Generate Plan
+                                {tr('repoDetail.generatePlan2')}
                             </button>
                         <hr className="my-1 border-[#e0e0e0] dark:border-[#3c3c3c]" />
                         <button
@@ -828,7 +829,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             role="menuitem"
                             onClick={() => { enterCustomizeRepoTabs(); setContextMenu(null); }}
                         >
-                            Customize repo tabs
+                            {tr('repoDetail.customizeRepoTabs')}
                         </button>
                         <button
                             data-testid="repo-tab-context-edit"
@@ -839,7 +840,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 setContextMenu(null);
                             }}
                         >
-                            Edit
+                            {tr('common.edit')}
                         </button>
                         <button
                             data-testid="repo-tab-context-remove"
@@ -850,7 +851,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 handleRemove(contextMenu.repoId);
                             }}
                         >
-                            Remove
+                            {tr('common.remove')}
                         </button>
                         <hr className="my-1 border-[#e0e0e0] dark:border-[#3c3c3c]" />
                         <button
@@ -862,7 +863,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                 setContextMenu(null);
                             }}
                         >
-                            Copy Repo Info
+                            {tr('repoDetail.copyRepoInfo')}
                         </button>
                     </div>
                 );

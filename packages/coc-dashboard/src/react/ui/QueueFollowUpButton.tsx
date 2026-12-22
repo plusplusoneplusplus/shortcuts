@@ -1,5 +1,6 @@
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 export interface QueueFollowUpButtonProps {
     disabled: boolean;
@@ -29,10 +30,10 @@ export interface QueueFollowUpButtonProps {
  * keyboard shortcut hint inline, separated from the label by a thin vertical divider rather than a boxed kbd.
  */
 export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
-    const { disabled, ctrlHeld, onSend, label = 'Send', showShortcutHint = true, mobileTapTarget = false, iconOnly = false } = props;
+    const { disabled, ctrlHeld, onSend, label = tr('ui.send'), showShortcutHint = true, mobileTapTarget = false, iconOnly = false } = props;
     const testId = props['data-testid'] ?? 'activity-chat-send-btn';
     const steering = ctrlHeld;
-    const buttonLabel = steering ? 'Steer' : label;
+    const buttonLabel = steering ? tr('ui.steer') : label;
 
     return (
         <button
@@ -51,8 +52,8 @@ export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
             data-testid={testId}
             aria-label={buttonLabel}
             title={steering
-                ? 'Release Ctrl to queue instead'
-                : 'Send (Enter) · Ctrl+Enter to steer AI · Shift+Enter for newline'}
+                ? tr('ui.releaseCtrlToQueueInstead')
+                : tr('ui.sendEnterCtrlEnterToSteer')}
         >
             {steering ? (
                 <span aria-hidden="true">⚡</span>

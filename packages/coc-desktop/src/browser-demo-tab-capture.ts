@@ -1,6 +1,7 @@
 import type { BrowserHostedView } from './browser-host-contract';
 import { BROWSER_DEMO_DRAIN, BROWSER_DEMO_QUEUE_LIMIT, BROWSER_DEMO_WORLD, buildBrowserDemoCaptureSource, sanitizeDemoObservation, type BrowserDemoAction } from './browser-demo-capture';
 import type { BrowserDemoGapReason } from './browser-demo-session';
+import { tr } from './i18n';
 
 export type BrowserDemoUnavailableReason = 'engine-unsupported' | 'handshake-failed';
 
@@ -51,7 +52,7 @@ export class BrowserDemoTabCapture {
     /** Install and prove the script runs in the main frame; throws `BrowserDemoUnavailableError` when it cannot. */
     async start(): Promise<void> {
         const cdp = this.view.cdp?.bind(this.view);
-        if (!cdp) throw new BrowserDemoUnavailableError('engine-unsupported', 'This browser engine cannot run the demo recorder.');
+        if (!cdp) throw new BrowserDemoUnavailableError('engine-unsupported', tr('demo.engineCannotRun'));
         const generation = ++this.generation;
         const readiness = new AbortController();
         this.readiness = readiness;
@@ -70,7 +71,7 @@ export class BrowserDemoTabCapture {
             this.readiness = undefined;
             await this.stop(false);
             if (error instanceof BrowserDemoUnavailableError) throw error;
-            throw new BrowserDemoUnavailableError('handshake-failed', `The demo recorder could not start in this tab: ${error instanceof Error ? error.message : String(error)}`);
+            throw new BrowserDemoUnavailableError('handshake-failed', tr('demo.couldNotStart', { error: error instanceof Error ? error.message : String(error) }));
         }
         if (generation !== this.generation) {
             await this.stop(false);

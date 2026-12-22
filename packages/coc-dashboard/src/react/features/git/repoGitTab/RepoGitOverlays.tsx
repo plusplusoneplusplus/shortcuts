@@ -16,6 +16,7 @@ import type { RunResponse } from '@plusplusoneplusplus/coc-api';
 import type { ResolvedModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import type { GitCommitItem } from '../commits/CommitList';
 import type { GitContextMenuState } from './types';
+import { tr } from '../../../../i18n';
 
 export interface RepoGitOverlaysProps {
     workspaceId: string;
@@ -83,7 +84,7 @@ export function RepoGitOverlays(props: RepoGitOverlaysProps) {
                     <button
                         onClick={props.onDismissToast}
                         data-testid="enqueue-toast-close"
-                        aria-label="Close notification"
+                        aria-label={tr('git.closeNotification')}
                         className="ml-2 text-white/80 hover:text-white text-sm leading-none"
                     >
                         ×
@@ -118,9 +119,9 @@ export function RepoGitOverlays(props: RepoGitOverlaysProps) {
                 isOpen={props.cherryPickOpen}
                 onClose={props.onCloseCherryPick}
                 onSelected={props.onCherryPickToBranch}
-                title="Cherry-pick to branch"
+                title={tr('git.cherryPickToBranch')}
                 busyLabel="Cherry-picking…"
-                errorLabel="Cherry-pick failed"
+                errorLabel={tr('git.cherryPickFailed')}
             />
             {props.amendingCommit && (
                 <AmendMessageModal

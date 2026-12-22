@@ -18,6 +18,8 @@ import { Dialog } from '../../ui/Dialog';
 import type { ToastItem } from '../../ui/Toast';
 import { describeActiveWork } from './shellModel';
 import { useShellNavigation } from './useShellNavigation';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 export interface UseWorkspaceRemovalOptions {
     /** Every known repo — used to find a sibling clone to fall back to. */
@@ -73,9 +75,9 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
             }
             setTarget(null);
             await fetchRepos();
-            addToast(`Removed ${menuRepo.workspace.name}`, 'success');
+            addToast(tr('layout.removedName', { name: menuRepo.workspace.name }), 'success');
         } catch {
-            addToast(`Failed to remove ${menuRepo.workspace.name}`, 'error');
+            addToast(tr('layout.failedToRemoveName', { name: menuRepo.workspace.name }), 'error');
         } finally {
             setRemoving(false);
         }
@@ -85,7 +87,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
         <Dialog
             open={true}
             onClose={() => !removing && setTarget(null)}
-            title="Remove from CoC?"
+            title={tr('layout.removeFromCoC2')}
             id="clone-remove-dialog"
             footer={
                 <>
@@ -94,7 +96,7 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
                         disabled={removing}
                         className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#f6f8fa] dark:bg-[#2a2a2a] border border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50"
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </button>
                     <button
                         data-testid="clone-remove-confirm-btn"
@@ -102,16 +104,14 @@ export function useWorkspaceRemoval({ repos, selectedRepo, addToast }: UseWorksp
                         disabled={removing}
                         className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#cf222e] hover:bg-[#a40e26] text-white transition-colors disabled:opacity-50"
                     >
-                        {removing ? 'Removing...' : 'Remove'}
+                        {removing ? tr('layout.removing') : tr('common.remove')}
                     </button>
                 </>
             }
         >
-            <p className="text-[13px]">
-                Remove <strong>{target.workspace.name}</strong> from CoC?
-            </p>
+            <p className="text-[13px]"><Tr k="layout.removeNameFromCoC" vars={{ name: target.workspace.name }} tags={{ b: <strong /> }} /></p>
             <p className="text-[12px] text-[#848484] dark:text-[#777] mt-1">
-                The folder on disk is left untouched - only the CoC registration is removed.
+                {tr('layout.theFolderOnDiskIsLeft')}
             </p>
             {activeWork && (
                 <p data-testid="clone-remove-active-work" className="text-[12px] text-[#c98410] mt-1">

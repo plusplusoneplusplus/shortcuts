@@ -85,7 +85,7 @@ export function BrowserApprovedSites() {
         <SettingsCard
             title={tr('admin.alwaysAllowedSites')}
             description={tr('admin.sitesTheAiBrowserMayOpen')}
-            badge="Global"
+            badge={tr('admin.badgeGlobal')}
             data-testid="browser-approved-sites"
         >
             <form noValidate onSubmit={event => { event.preventDefault(); void add(); }} className="ar-section">

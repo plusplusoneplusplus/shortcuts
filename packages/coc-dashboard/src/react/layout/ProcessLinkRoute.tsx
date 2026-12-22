@@ -4,6 +4,7 @@ import {
     type ProcessLinkFailure, type ProcessLinkRef, type ProcessLinkTarget,
 } from '../shared/dashboard-discovery/process-link';
 import { subscribeDashboardTopology } from '../shared/dashboard-discovery/topology';
+import { tr } from '../../i18n';
 
 const DEADLINE_MS = 10_000;
 const BACK_HASH = '#repos';
@@ -17,13 +18,13 @@ interface Failure { reason: ProcessLinkFailure | 'invalid'; serverLabel?: string
 export type ProcessLinkHref = (target: ProcessLinkTarget) => string | null | Promise<string | null>;
 
 function describe(failure: Failure, ref: ProcessLinkRef | null): string {
-    const where = failure.serverLabel ?? ref?.serverIdentity ?? 'the server';
+    const where = failure.serverLabel ?? ref?.serverIdentity ?? tr('layout.theServer');
     switch (failure.reason) {
-        case 'not-found': return `There is no chat with the id "${ref?.processId}"${failure.serverLabel ? ` on ${failure.serverLabel}` : ''}. It may have been deleted.`;
-        case 'server-unreachable': return `Could not reach ${where} to look up this chat. Check that it is online and try again.`;
-        case 'server-unknown': return `This dashboard is not connected to ${where}, so it cannot look up this chat.`;
-        case 'unavailable': return 'This chat exists, but it cannot be opened here.';
-        default: return 'This chat link is not valid.';
+        case 'not-found': return tr('layout.thereIsNoChatWithThe', { processId: ref?.processId, value: failure.serverLabel ? ` ${tr('layout.onServerLabel', { serverLabel: failure.serverLabel })}` : '' });
+        case 'server-unreachable': return tr('layout.couldNotReachWhereToLook', { where });
+        case 'server-unknown': return tr('layout.thisDashboardIsNotConnectedTo', { where });
+        case 'unavailable': return tr('layout.thisChatExistsButItCannot');
+        default: return tr('layout.thisChatLinkIsNotValid');
     }
 }
 
@@ -68,7 +69,7 @@ export function ProcessLinkRoute({ hash, resolveHref }: { hash: string; resolveH
                 window.dispatchEvent(new HashChangeEvent('hashchange'));
             }, (error: unknown) => {
                 if (stopped || current.signal.aborted || location.hash !== hash) return;
-                const known = error instanceof ProcessLinkError ? error : new ProcessLinkError('server-unreachable', 'The server did not answer.');
+                const known = error instanceof ProcessLinkError ? error : new ProcessLinkError('server-unreachable', tr('layout.theServerDidNotAnswer'));
                 lastFailure = { reason: known.reason, serverLabel: known.serverLabel };
                 // A server the topology has not listed yet may still appear; wait for it up to the deadline.
                 if (known.reason !== 'server-unknown') fail(lastFailure);
@@ -87,7 +88,7 @@ export function ProcessLinkRoute({ hash, resolveHref }: { hash: string; resolveH
 
     return <div role="status" aria-live="polite" data-testid="process-link-route"
         className="flex flex-col items-start gap-3 p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-        {failure === null ? 'Opening chat…' : <>
+        {failure === null ? tr('layout.openingChat') : <>
             <p className="m-0 max-w-[560px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="process-link-failure" data-reason={failure.reason}>
                 {describe(failure, ref)}
             </p>
@@ -95,10 +96,10 @@ export function ProcessLinkRoute({ hash, resolveHref }: { hash: string; resolveH
                 {failure.reason !== 'not-found' && failure.reason !== 'invalid' && (
                     <button type="button" onClick={() => setAttempt(value => value + 1)} data-testid="process-link-retry"
                         className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
-                        Retry
+                        {tr('common.retry')}
                     </button>
                 )}
-                <a href={BACK_HASH} data-testid="process-link-back" className="text-[#5b4bdb] hover:underline">Back to the dashboard</a>
+                <a href={BACK_HASH} data-testid="process-link-back" className="text-[#5b4bdb] hover:underline">{tr('layout.backToTheDashboard')}</a>
             </div>
         </>}
     </div>;

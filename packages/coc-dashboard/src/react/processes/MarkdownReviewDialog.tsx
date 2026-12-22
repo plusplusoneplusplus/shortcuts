@@ -16,6 +16,7 @@ import { useGlobalToast } from '../contexts/ToastContext';
 import { mdPopOutKey } from '../layout/PopOutMarkdownShell';
 import { explorerApi } from '../features/repo-detail/explorer/explorerApi';
 import { popOutOpened } from '../utils/popOutWindow';
+import { tr } from '../../i18n';
 
 function RevealInExplorerIcon() {
     return (
@@ -73,7 +74,7 @@ export interface MarkdownReviewDialogProps {
 
 function getTitle(displayPath: string | null, filePath: string | null): string {
     const source = displayPath || filePath || '';
-    if (!source) return 'Markdown Review';
+    if (!source) return tr('tasks.markdownReview');
     const normalized = source.replace(/\\/g, '/');
     return normalized.split('/').pop() || source;
 }
@@ -137,7 +138,7 @@ export function MarkdownReviewDialog({
         const windowName = `coc-md-popout-${mdPopOutKey(wsId, filePath).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
         const popup = window.open(url, windowName, 'width=900,height=700');
         if (!popOutOpened(popup)) {
-            addToast('Pop-out blocked. Allow popups for this site and try again.', 'error');
+            addToast(tr('tasks.popOutBlockedAllowPopupsFor'), 'error');
         } else {
             markPoppedOut(mdPopOutKey(wsId, filePath));
             onClose();
@@ -161,8 +162,8 @@ export function MarkdownReviewDialog({
                         data-testid="markdown-review-reveal-btn"
                         onClick={handleReveal}
                         className={headerBtnClass}
-                        aria-label="Reveal in Explorer"
-                        title="Reveal in Explorer"
+                        aria-label={tr('tasks.revealInExplorer')}
+                        title={tr('tasks.revealInExplorer')}
                     >
                         <RevealInExplorerIcon />
                     </button>
@@ -170,8 +171,8 @@ export function MarkdownReviewDialog({
                         data-testid="markdown-review-popout-btn"
                         onClick={handlePopOut}
                         className={headerBtnClass}
-                        aria-label="Open in new window"
-                        title="Open in new window"
+                        aria-label={tr('tasks.openInNewWindow')}
+                        title={tr('tasks.openInNewWindow')}
                     >
                         <PopOutIcon />
                     </button>
@@ -180,7 +181,7 @@ export function MarkdownReviewDialog({
                             data-testid="markdown-review-minimize-btn"
                             onClick={handleMinimize}
                             className={headerBtnClass}
-                            aria-label="Minimize"
+                            aria-label={tr('tasks.minimize')}
                         >
                             −
                         </button>
@@ -188,7 +189,7 @@ export function MarkdownReviewDialog({
                     <button
                         onClick={onClose}
                         className={`${headerBtnClass} ml-auto`}
-                        aria-label="Close"
+                        aria-label={tr('common.close')}
                     >
                         ✕
                     </button>
@@ -250,8 +251,8 @@ export function MarkdownReviewDialog({
                             onClick={handleReveal}
                             onMouseDown={e => e.stopPropagation()}
                             className={headerBtnClass}
-                            aria-label="Reveal in Explorer"
-                            title="Reveal in Explorer"
+                            aria-label={tr('tasks.revealInExplorer')}
+                            title={tr('tasks.revealInExplorer')}
                         >
                             <RevealInExplorerIcon />
                         </button>
@@ -260,8 +261,8 @@ export function MarkdownReviewDialog({
                             onClick={handlePopOut}
                             onMouseDown={e => e.stopPropagation()}
                             className={headerBtnClass}
-                            aria-label="Open in new window"
-                            title="Open in new window"
+                            aria-label={tr('tasks.openInNewWindow')}
+                            title={tr('tasks.openInNewWindow')}
                         >
                             <PopOutIcon />
                         </button>
@@ -270,8 +271,8 @@ export function MarkdownReviewDialog({
                             onClick={handleToggleMaximize}
                             onMouseDown={e => e.stopPropagation()}
                             className={headerBtnClass}
-                            aria-label={isMaximized ? 'Restore' : 'Maximize'}
-                            title={isMaximized ? 'Restore' : 'Maximize'}
+                            aria-label={isMaximized ? tr('tasks.restore') : tr('tasks.maximize')}
+                            title={isMaximized ? tr('tasks.restore') : tr('tasks.maximize')}
                         >
                             {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
                         </button>
@@ -281,7 +282,7 @@ export function MarkdownReviewDialog({
                                 onClick={handleMinimize}
                                 onMouseDown={e => e.stopPropagation()}
                                 className={headerBtnClass}
-                                aria-label="Minimize"
+                                aria-label={tr('tasks.minimize')}
                             >
                                 −
                             </button>
@@ -290,7 +291,7 @@ export function MarkdownReviewDialog({
                             onClick={onClose}
                             onMouseDown={e => e.stopPropagation()}
                             className={headerBtnClass}
-                            aria-label="Close"
+                            aria-label={tr('common.close')}
                         >
                             ✕
                         </button>

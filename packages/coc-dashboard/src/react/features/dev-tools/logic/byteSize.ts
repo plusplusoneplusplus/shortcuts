@@ -5,6 +5,8 @@
  * React-free; parsing returns a result rather than throwing.
  */
 
+import { tr } from '../../../../i18n';
+
 export type ByteSizeResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export interface ByteSizeRow {
@@ -71,7 +73,7 @@ function humanize(bytes: number, units: readonly string[], base: number): string
 
 /** Expand a byte count into both unit families. */
 export function describeBytes(bytes: number): ByteSizeResult<ByteSizeView> {
-    if (!Number.isFinite(bytes)) return { ok: false, error: 'Enter a number of bytes' };
+    if (!Number.isFinite(bytes)) return { ok: false, error: tr('devTools.enterANumberOfBytes') };
     return {
         ok: true,
         value: {
@@ -87,19 +89,19 @@ export function describeBytes(bytes: number): ByteSizeResult<ByteSizeView> {
 /** Parse `"1.5 MiB"`, `"2GB"` or a bare number (read as bytes) into a byte count. */
 export function parseByteSize(text: string): ByteSizeResult<number> {
     const trimmed = text.trim();
-    if (!trimmed) return { ok: false, error: 'Enter a size' };
+    if (!trimmed) return { ok: false, error: tr('devTools.enterASize') };
 
     const match = /^([+-]?\d+(?:[._]\d+)?)\s*([a-zA-Z]*)$/.exec(trimmed.replace(/,/g, ''));
-    if (!match) return { ok: false, error: 'Expected a number optionally followed by a unit' };
+    if (!match) return { ok: false, error: tr('devTools.expectedANumberOptionallyFollowedBy') };
 
     const amount = Number(match[1]!.replace('_', '.'));
-    if (!Number.isFinite(amount)) return { ok: false, error: 'Expected a number optionally followed by a unit' };
+    if (!Number.isFinite(amount)) return { ok: false, error: tr('devTools.expectedANumberOptionallyFollowedBy') };
 
     const unit = match[2] ?? '';
     if (!unit) return { ok: true, value: amount };
 
     const factor = UNIT_FACTORS[unit.toLowerCase()];
-    if (factor === undefined) return { ok: false, error: `Unknown unit "${unit}"` };
+    if (factor === undefined) return { ok: false, error: tr('devTools.unknownUnitUnit', { unit }) };
     return { ok: true, value: amount * factor };
 }
 

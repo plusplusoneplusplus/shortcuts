@@ -24,6 +24,7 @@
  */
 
 import { extractFilePathFromDiffHeader } from './UnifiedDiffViewer';
+import { tr } from '../../../../i18n';
 
 /** Change status derived from the git preamble, driving the banner badge. */
 export type FileBannerStatus = 'modified' | 'new' | 'deleted' | 'renamed';
@@ -65,10 +66,10 @@ export function splitPath(path: string): { dir: string; base: string } {
 
 /** Human label for a banner status badge. */
 export const BANNER_STATUS_LABELS: Record<FileBannerStatus, string> = {
-    modified: 'modified',
-    new: 'new file',
-    deleted: 'deleted',
-    renamed: 'renamed',
+    modified: tr('git.bannerModified'),
+    new: tr('git.bannerNew'),
+    deleted: tr('git.bannerDeleted'),
+    renamed: tr('git.bannerRenamed'),
 };
 
 /** Badge color classes per status (light + dark). */
@@ -287,10 +288,10 @@ export function pinnedBannerFromRowTops<T>(
 /** Tooltip text carrying the blob hashes / mode / similarity dropped from the row. */
 export function bannerDetailsText(banner: FileBanner): string {
     const parts: string[] = [];
-    if (banner.indexLine) parts.push(`index ${banner.indexLine}`);
-    if (banner.mode) parts.push(`mode ${banner.mode}`);
-    if (banner.similarity !== undefined) parts.push(`similarity ${banner.similarity}%`);
-    if (banner.oldPath) parts.push(`from ${banner.oldPath}`);
+    if (banner.indexLine) parts.push(tr('git.indexIndexLine', { indexLine: banner.indexLine }));
+    if (banner.mode) parts.push(tr('git.modeMode', { mode: banner.mode }));
+    if (banner.similarity !== undefined) parts.push(tr('git.similaritySimilarity', { similarity: banner.similarity }));
+    if (banner.oldPath) parts.push(tr('git.fromOldPath', { oldPath: banner.oldPath }));
     if (banner.binary) parts.push('binary');
     return parts.join('\n');
 }

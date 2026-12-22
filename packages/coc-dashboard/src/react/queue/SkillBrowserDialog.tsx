@@ -9,6 +9,7 @@
 import { useCallback } from 'react';
 import { Dialog } from '../ui/Dialog';
 import { SkillPickerPanel, type SkillOption } from './SkillPicker';
+import { tr } from '../../i18n';
 
 export interface SkillBrowserDialogProps {
     open: boolean;
@@ -18,7 +19,7 @@ export interface SkillBrowserDialogProps {
     title?: string;
 }
 
-export function SkillBrowserDialog({ open, skills, onSelect, onClose, title = 'Run a skill' }: SkillBrowserDialogProps) {
+export function SkillBrowserDialog({ open, skills, onSelect, onClose, title = tr('tasks.runASkill') }: SkillBrowserDialogProps) {
     const handleSelect = useCallback((name: string) => {
         onSelect(name);
         onClose();

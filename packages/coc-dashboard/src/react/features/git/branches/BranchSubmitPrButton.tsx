@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import { Button, Dialog } from '../../../ui';
 import { useCurrentChatSend } from '../../repo-detail/unified-right-panel/currentChatSend';
 import type { BranchRangeInfo } from './BranchChanges';
+import { tr } from '../../../../i18n';
 
 /** The chat prompt that submits `range` as an auto-fixed PR. */
 export function buildSubmitPrPrompt(workspaceId: string, range: BranchRangeInfo): string {
@@ -32,7 +33,7 @@ export function BranchSubmitPrButton({ workspaceId, range }: { workspaceId: stri
     const [error, setError] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
     const pending = useRef(false);
-    const reason = range.commitCount === 0 ? 'No commits to submit.' : chat.disabledReason;
+    const reason = range.commitCount === 0 ? tr('git.noCommitsToSubmit') : chat.disabledReason;
 
     const send = async (switchToAutopilot: boolean) => {
         if (pending.current || reason) return;
@@ -55,7 +56,7 @@ export function BranchSubmitPrButton({ workspaceId, range }: { workspaceId: stri
             type="button"
             className="min-h-7 px-1 disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={!!reason || state === 'sending' || confirming}
-            title={error ?? reason ?? (state === 'sent' ? 'Sent to the open chat.' : 'Ask the open chat to submit these commits as a PR with auto-fix on')}
+            title={error ?? reason ?? (state === 'sent' ? tr('git.sentToTheOpenChat') : tr('git.askTheOpenChatToSubmit'))}
             aria-busy={state === 'sending'}
             onClick={() => {
                 if (chat.requiresAutopilotConfirmation) setConfirming(true);
@@ -63,23 +64,23 @@ export function BranchSubmitPrButton({ workspaceId, range }: { workspaceId: stri
             }}
             data-testid="branch-range-submit-pr-btn"
         >
-            {state === 'sending' ? 'Submitting…' : state === 'sent' ? 'PR requested' : error ? 'Submit PR failed' : 'Submit PR'}
+            {state === 'sending' ? tr('git.submitting') : state === 'sent' ? tr('git.prRequested') : error ? tr('git.submitPrFailed') : tr('git.submitPr')}
         </button>
         <Dialog
             open={confirming}
-            title="Switch to Autopilot to submit a PR?"
+            title={tr('git.switchToAutopilotToSubmitA')}
             onClose={() => setConfirming(false)}
             trapFocus
             dense
             footer={<>
-                <Button variant="secondary" onClick={() => setConfirming(false)}>Cancel</Button>
+                <Button variant="secondary" onClick={() => setConfirming(false)}>{tr('common.cancel')}</Button>
                 <Button variant="primary" disabled={!!reason} onClick={() => {
                     setConfirming(false);
                     void send(true);
-                }}>Switch to Autopilot and send</Button>
+                }}>{tr('git.switchToAutopilotAndSend')}</Button>
             </>}
         >
-            <p>This chat is in Ask mode. Creating a pull request needs Autopilot. Switch this chat to Autopilot and send the request?</p>
+            <p>{tr('git.thisChatIsInAskMode')}</p>
         </Dialog>
     </>;
 }

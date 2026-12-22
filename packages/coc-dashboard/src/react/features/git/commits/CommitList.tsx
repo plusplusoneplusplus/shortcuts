@@ -25,6 +25,7 @@ import { CommitRow, SwipeableCommitRow } from './CommitRow';
 import { CommitGroupSeparator } from './CommitGroupSeparator';
 import { CommitExpandedFiles } from './CommitExpandedFiles';
 import { CommitMobileSelectionBar } from './CommitMobileSelectionBar';
+import { tr } from '../../../../i18n';
 
 export type { GitCommitItem } from './commitListTypes';
 export { isTouchOnly } from './commitListTypes';
@@ -234,14 +235,14 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
             {!collapsed && (
                 <>
                     {loading ? (
-                        <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-loading">Loading commits...</div>
+                        <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-loading">{tr('git.loadingCommits')}</div>
                     ) : isEmpty ? (
                         showEmpty ? (
                             <div className="px-4 py-3 text-xs text-[#848484] italic" data-testid="commit-list-empty">
-                                {emptyMessage || 'No commits'}
+                                {emptyMessage || tr('git.noCommits')}
                             </div>
                         ) : (
-                            <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-empty">No commits</div>
+                            <div className="px-4 py-3 text-xs text-[#848484]" data-testid="commit-list-empty">{tr('git.noCommits')}</div>
                         )
                     ) : (
                 <div

@@ -143,7 +143,7 @@ function getHttpUrl(value: string | undefined): string | null {
 }
 
 function pluralizeTurns(count: number): string {
-    return `${count.toLocaleString(locale)} ${count === 1 ? 'turn' : 'turns'}`;
+    return tr('chat.valueTurnsCount', { count, value: count.toLocaleString(locale) });
 }
 
 function readTokenUsage(value: unknown): ClientTokenUsage | null {
@@ -372,7 +372,7 @@ function buildTimeRow(rows: MetaRow[]): MetaRow | null {
 function formatTurns(value: string): string {
     const count = Number(value);
     if (Number.isFinite(count)) {
-        return `${value} ${count === 1 ? 'turn' : 'turns'}`;
+        return tr('chat.valueTurnsCount', { count, value });
     }
     return tr('chat.valueTurns', { value });
 }
@@ -571,7 +571,7 @@ export function buildCompactRows(rows: MetaRow[]): MetaRow[] {
             continue;
         }
 
-        if (row.label === 'Ralph · Goal') {
+        if (row.label === tr('chat.ralphGoal')) {
             compactRows.push({ ...row, label: tr('chat.goal') });
             continue;
         }

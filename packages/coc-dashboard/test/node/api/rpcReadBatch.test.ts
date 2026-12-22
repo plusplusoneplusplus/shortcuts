@@ -1,7 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ChatService, ProjectService, ServerService, startMockCocServer, type MockCocServer } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../../src/react/api/rpc';
-import { batchReadsSupported, resetBatchReadsSupport, setBatchReadsSupported } from '../../../src/react/api/rpcReadBatch';
+import { batchReadsSupported, batchRpcReads, resetBatchReadsSupport, setBatchReadsSupported } from '../../../src/react/api/rpcReadBatch';
 
 describe('RPC reads batched into ServerService.BatchReads', () => {
     let server: MockCocServer;
@@ -83,6 +83,31 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         await chats.listChats({ pageSize: 1 });
         await chats.updateChat({}).catch(() => undefined);
         expect(methods).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ChatService/UpdateChat']);
+    });
+
+    it('sends slow health checks separately from quick health and other reads', async () => {
+        vi.useFakeTimers();
+        const base = 'http://isolated-health.test';
+        setBatchReadsSupported(base, true);
+        const calls: string[] = [];
+        const fetch = batchRpcReads((url, init) => {
+            const id = JSON.parse(String(init?.body)).id;
+            calls.push(`${url.slice(url.lastIndexOf('/') + 1)}:${id ?? ''}`);
+            if (id === 'slow') return new Promise(resolve => setTimeout(() => resolve(new Response('slow')), 10_000));
+            return Promise.resolve(new Response('fast'));
+        });
+        const init = (id: string): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+        try {
+            const slow = fetch(`${base}/rpc/coc.v1.ServerService/GetRemoteServer`, init('slow'));
+            const fast = fetch(`${base}/rpc/coc.v1.ServerService/GetRemoteServer`, init('fast'));
+            const other = fetch(`${base}/rpc/coc.v1.SettingService/GetSettings`, init('settings'));
+            expect(await (await fast).text()).toBe('fast');
+            await vi.advanceTimersByTimeAsync(4);
+            expect(await (await other).text()).toBe('fast');
+            expect(calls).toEqual(['GetRemoteServer:slow', 'GetRemoteServer:fast', 'GetSettings:settings']);
+            await vi.advanceTimersByTimeAsync(9_996);
+            expect(await (await slow).text()).toBe('slow');
+        } finally { vi.useRealTimers(); }
     });
 
     it('falls back to separate requests and stops batching when the server refuses the batch', async () => {

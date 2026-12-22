@@ -2,6 +2,7 @@ import React from 'react';
 import type { DiffViewMode } from '../hooks/useDiffViewMode';
 import { useDiffWordWrap } from '../hooks/useDiffWordWrap';
 import { DIFF_TOOLBAR_NARROW_HIDDEN } from './diffToolbarClasses';
+import { tr } from '../../../../i18n';
 
 interface ToggleOption<T extends string> {
     value: T;
@@ -22,7 +23,7 @@ interface DiffToolbarToggleProps<T extends string> {
 function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId }: DiffToolbarToggleProps<T>) {
     const current = buttons[0].value === value ? buttons[0] : buttons[1];
     const next = current === buttons[0] ? buttons[1] : buttons[0];
-    const title = `${current.title} — switch to ${next.label}`;
+    const title = tr('git.titleSwitchToLabel', { title: current.title, label: next.label });
     return (
         <button
             type="button"
@@ -94,12 +95,12 @@ interface DiffViewToggleProps {
     onChange: (mode: DiffViewMode) => void;
 }
 
-const VIEW_LABELS: Record<DiffViewMode, string> = { unified: 'Unified view', split: 'Side-by-side view' };
+const VIEW_LABELS: Record<DiffViewMode, string> = { unified: tr('git.unifiedView'), split: tr('git.sideBySideView') };
 
 /** Icon button for unified vs side-by-side. */
 export function DiffViewToggle({ mode, onChange }: DiffViewToggleProps) {
     const next: DiffViewMode = mode === 'split' ? 'unified' : 'split';
-    const title = `${VIEW_LABELS[mode]} — switch to ${VIEW_LABELS[next].toLowerCase()}`;
+    const title = tr('git.viewLabelsSwitchToViewLabels2', { VIEW_LABELS: VIEW_LABELS[mode], VIEW_LABELS2: VIEW_LABELS[next].toLowerCase() });
     const split = mode === 'split';
     return (
         <button
@@ -129,8 +130,8 @@ interface MarkdownDiffModeToggleProps {
 }
 
 const MARKDOWN_BUTTONS: [ToggleOption<MarkdownDiffMode>, ToggleOption<MarkdownDiffMode>] = [
-    { value: 'source',   icon: '</>', label: 'Source', title: 'Markdown source diff' },
-    { value: 'rendered', icon: '¶', label: 'Rendered', title: 'Rendered markdown diff' },
+    { value: 'source',   icon: '</>', label: tr('git.source'), title: tr('git.markdownSourceDiff') },
+    { value: 'rendered', icon: '¶', label: tr('git.rendered'), title: tr('git.renderedMarkdownDiff') },
 ];
 
 /** Source / Rendered toggle for markdown file diffs. */
@@ -151,9 +152,9 @@ export function DiffWordWrapToggle() {
     return (
         <button
             type="button"
-            aria-label="Word wrap"
+            aria-label={tr('git.wordWrap')}
             aria-pressed={enabled}
-            title={enabled ? 'Word wrap on — click to turn off' : 'Word wrap off — click to turn on'}
+            title={enabled ? tr('git.wordWrapOnClickToTurn') : tr('git.wordWrapOffClickToTurn')}
             onClick={() => setEnabled(!enabled)}
             data-testid="diff-word-wrap-toggle"
             className={[DIFF_ICON_BUTTON_BASE, enabled ? DIFF_ICON_BUTTON_ACTIVE : DIFF_ICON_BUTTON_IDLE].join(' ')}

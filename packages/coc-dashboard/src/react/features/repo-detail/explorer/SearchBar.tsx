@@ -12,6 +12,7 @@
 
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { cn } from '../../../ui/cn';
+import { tr } from '../../../../i18n';
 
 /** Tallest the multi-line query box grows before it starts scrolling. */
 export const SEARCH_BAR_MAX_ROWS = 5;
@@ -113,7 +114,7 @@ export function SearchBar({
     onChange,
     onClear,
     inputRef,
-    placeholder = 'Filter files…',
+    placeholder = tr('repoDetail.filterFiles'),
     toggles,
     togglePlacement = 'inside',
     children,
@@ -179,7 +180,7 @@ export function SearchBar({
                         <button
                             className="text-[#999] hover:text-[#333] dark:hover:text-[#eee] text-sm leading-none bg-transparent border-none p-0 cursor-pointer"
                             onClick={onClear}
-                            title="Clear search"
+                            title={tr('repoDetail.clearSearch')}
                             data-testid={`${testIdPrefix}-clear`}
                         >
                             ✕

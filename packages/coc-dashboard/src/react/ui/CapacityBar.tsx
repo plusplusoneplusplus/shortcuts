@@ -1,5 +1,7 @@
 /** CapacityBar — reusable progress bar showing character usage for bounded memory. */
 
+import { tr } from '../../i18n';
+
 interface CapacityBarProps {
     charCount: number;
     charLimit: number;
@@ -29,7 +31,7 @@ export function CapacityBar({ charCount, charLimit, className = '' }: CapacityBa
                 />
             </div>
             <span className={`text-[11px] whitespace-nowrap ${textColor}`} data-testid="capacity-bar-text">
-                {percent}% — {charCount.toLocaleString()}/{charLimit.toLocaleString()} chars
+                {tr('ui.percentCharCountCharLimitChars', { percent, charCount: charCount.toLocaleString(), charLimit: charLimit.toLocaleString() })}
             </span>
         </div>
     );

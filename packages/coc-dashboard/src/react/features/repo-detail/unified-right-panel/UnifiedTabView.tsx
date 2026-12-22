@@ -43,6 +43,7 @@ import { UnifiedWorkResourceTab } from './UnifiedWorkResourceTab';
 import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { DiffDefinitionReturnChip } from '../../git/diff/DiffDefinitionReturnChip';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
+import { tr } from '../../../../i18n';
 
 export interface UnifiedTabViewProps {
     tab: UnifiedPanelTab;
@@ -253,7 +254,7 @@ export function UnifiedTabView({
                     className="flex h-full flex-col items-center justify-center gap-1 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
                     data-testid="unified-panel-unsupported"
                 >
-                    <span>This resource cannot be shown here yet.</span>
+                    <span>{tr('repoDetail.thisResourceCannotBeShownHere')}</span>
                     <span className="opacity-70">{tab.label}</span>
                 </div>
             );

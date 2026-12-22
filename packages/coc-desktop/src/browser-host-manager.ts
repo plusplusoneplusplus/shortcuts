@@ -20,6 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserAnnotationEndReason, BrowserPinsCommand, BrowserPinsReport, BrowserCommandRequest, BrowserCommandResult, BrowserControlTab, BrowserTakeoverState, BrowserTakeoverAction } from '@plusplusoneplusplus/coc-shared/coc';
 import { validBrowserFavicon } from './browser-favicon';
 import { BROWSER_CONTROL_TAKEOVER_STATE_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, BROWSER_CONTROL_FOCUSED_CHANNEL, BROWSER_CONTROL_ACTIVITY_CHANNEL, BROWSER_CONTROL_STOP_CHANNEL, BROWSER_CONTROL_NAVIGATION_CHECK_CHANNEL, type BrowserControlActivityEvent, type BrowserControlPlacement, type BrowserNavigationCheckEvent, validateBrowserCommandRequest } from './browser-control-command';
+import { tr } from './i18n';
 
 interface Entry {
     ownerId: number;
@@ -154,20 +155,20 @@ export class BrowserHostManager {
     async startAnnotation(ownerId: number, viewId: unknown, sessionKey: unknown, sink: BrowserAnnotationTabSink): Promise<boolean> {
         const entry = this.annotationEntry(ownerId, viewId, sessionKey);
         const view = entry.view;
-        if (!view?.control || entry.popout || entry.sourceKind !== 'url') throw new Error('Browser annotation requires a URL tab.');
+        if (!view?.control || entry.popout || entry.sourceKind !== 'url') throw new Error(tr('browser.annotationUrlTab'));
         const state = view.snapshot();
-        if (!entry.shown || state.loading || state.error || !validateBrowserUrl(state.url).ok) throw new Error('Browser annotation requires a visible, loaded page.');
-        if (this.options.isAppUrl?.(state.url)) throw new Error('Browser annotation is unavailable for the CoC app.');
-        if (this.annotationDisabled.get(ownerId)?.has(entry.sessionKey)) throw new Error('Browser annotation is disabled.');
+        if (!entry.shown || state.loading || state.error || !validateBrowserUrl(state.url).ok) throw new Error(tr('browser.annotationLoadedPage'));
+        if (this.options.isAppUrl?.(state.url)) throw new Error(tr('browser.annotationCocApp'));
+        if (this.annotationDisabled.get(ownerId)?.has(entry.sessionKey)) throw new Error(tr('browser.annotationDisabled'));
         if (entry.annotation && !entry.annotation.failed) throw new Error(BROWSER_ANNOTATION_ACTIVE_ERROR);
         if (this.demos.recordingTab(ownerId, entry.viewId)) throw new Error(BROWSER_DEMO_RECORDING_ERROR);
         const takeover = entry.activity ? entry.takeover : undefined;
         if (entry.activity && (!entry.humanTakeoverEnabled || !takeover || takeover.status === 'terminated'
             || takeover.owner.turnId !== entry.activity.turnId || takeover.owner.routingRef !== entry.sessionKey
             || takeover.owner.workspaceId !== entry.activity.workspaceId || takeover.owner.processId !== entry.activity.processId)) {
-            throw new Error('Enable human takeover before annotating during an agent turn.');
+            throw new Error(tr('browser.annotationTakeover'));
         }
-        if (entry.control?.busy && !entry.activity) throw new Error('An AI browser command is still finishing.');
+        if (entry.control?.busy && !entry.activity) throw new Error(tr('browser.commandStillFinishing'));
         // Reserve before the first await: queued/new commands must fail before dispatch.
         const tab = new BrowserAnnotationTab(view, {
             events: events => { if (!annotation.stopped && entry.annotation === annotation) sink.events(events); },
@@ -808,7 +809,7 @@ export class BrowserHostManager {
         } catch (error) {
             return this.failure(error, 'startup-failed');
         }
-        if (this.disposed || this.clearing.has(engine)) { return { ok: false, engine, reason: 'busy', message: 'Browser data is being cleared. Try again when cleanup finishes.' }; }
+        if (this.disposed || this.clearing.has(engine)) { return { ok: false, engine, reason: 'busy', message: tr('browser.dataBeingCleared') }; }
         const create = (e: Entry) => this.createUrl(e, check.url);
         return this.attach(entry ?? this.add({ ownerId, viewId, sessionKey, engine, sourceKind: 'url' }, create), create);
     }
@@ -822,7 +823,7 @@ export class BrowserHostManager {
         let entry = this.entry(ownerId, viewId);
         if (entry && entry.sessionKey !== sessionKey) { return { ok: false, reason: 'bad-session' }; }
         if (entry && entry.sourceKind !== 'file') { return { ok: false, reason: 'bad-id' }; }
-        if (this.disposed) { return { ok: false, engine: 'electron', reason: 'busy', message: 'The desktop browser is shutting down.' }; }
+        if (this.disposed) { return { ok: false, engine: 'electron', reason: 'busy', message: tr('browser.shuttingDown') }; }
         if (entry && entry.path !== check.path) {
             await this.closeEntry(entry);
             entry = undefined;
@@ -1177,7 +1178,7 @@ export class BrowserHostManager {
                 return { ok: true, count: cookies.length };
             } catch {
                 // Engine errors can contain cookie values. Never return them to the renderer or logs.
-                return { ok: false, reason: 'invalid', message: 'Cookie import failed. Some cookies may have been added. Check the fields and retry.' };
+                return { ok: false, reason: 'invalid', message: tr('browser.cookieImportFailed') };
             }
         })();
         const pending = this.imports.get(engine) ?? new Set<Promise<BrowserCookieImportResult>>();
@@ -1198,16 +1199,16 @@ export class BrowserHostManager {
         try { view = await entry.ready; } catch (error) { return this.failure(error, 'not-found'); }
         const url = this.state(entry, view.snapshot()).committedPage?.url;
         const site = shareableSite(url);
-        if (!url || !site) return { ok: false, reason: 'unsupported', message: 'Open the https site you are signed in to first.' };
+        if (!url || !site) return { ok: false, reason: 'unsupported', message: tr('browser.openSiteFirst') };
         if (!view.siteCookies && !view.cdp) return { ok: false, reason: 'unsupported' };
         if (!await confirm(site)) return { ok: false, reason: 'cancelled' };
         if (entry.closed || this.disposed) return { ok: false, reason: 'not-found' };
         try {
             const cookies = await (view.siteCookies ? view.siteCookies(site) : cdpSiteCookies(view.cdp!, site));
-            return cookies.length ? { ok: true, site, url, cookies } : { ok: false, reason: 'signed-out', message: `You are not signed in to ${site} here.` };
+            return cookies.length ? { ok: true, site, url, cookies } : { ok: false, reason: 'signed-out', message: tr('browser.notSignedIn', { site }) };
         } catch {
             // Engine errors can contain cookie values. Never return them to the renderer or logs.
-            return { ok: false, reason: 'failed', message: `Could not read the sign-in for ${site}. Try again.` };
+            return { ok: false, reason: 'failed', message: tr('browser.couldNotReadSignIn', { site }) };
         }
     }
 
@@ -1235,7 +1236,7 @@ export class BrowserHostManager {
         const now = view.snapshot();
         if (entry.closed || this.disposed || now.url !== state.url || now.loading !== state.loading || now.error !== state.error
             || this.state(entry, now).committedPage?.revision !== committed?.revision) {
-            return { ok: false, reason: 'busy', message: 'The page changed. Open site information again.' };
+            return { ok: false, reason: 'busy', message: tr('browser.pageChanged') };
         }
         const connection: BrowserSiteConnection = state.loading ? 'loading'
             : state.error ? (facts?.certificateError ? 'certificate-error' : 'failed')
@@ -1384,7 +1385,7 @@ export class BrowserHostManager {
     }
 
     async clear(engine: unknown): Promise<BrowserOperationResult> {
-        if (this.disposed) { return { ok: false, reason: 'busy', message: 'The desktop browser is shutting down.' }; }
+        if (this.disposed) { return { ok: false, reason: 'busy', message: tr('browser.shuttingDown') }; }
         if (!isBrowserEngine(engine)) { return { ok: false, reason: 'bad-engine' }; }
         if (this.clearing.has(engine)) { return { ok: false, reason: 'busy' }; }
         this.clearing.add(engine);

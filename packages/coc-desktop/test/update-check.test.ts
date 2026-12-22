@@ -19,7 +19,6 @@ import {
     selectCandidate,
     pickDownloadUrl,
     formatUpdatePrompt,
-    DOWNLOAD_INSTALLER_LABEL,
     getSkippedVersion,
     setSkippedVersion,
     getUpdateChannel,
@@ -366,7 +365,7 @@ describe('formatUpdatePrompt', () => {
         expect(p.version).toBe('3.4.6');
         expect(p.message).toContain('3.4.6');
         expect(p.message).toContain('3.4.2');
-        expect(p.buttons).toEqual(['Update', DOWNLOAD_INSTALLER_LABEL, 'Skip This Version', 'Later']);
+        expect(p.buttons).toEqual(['Update', 'Download installer in browser', 'Skip This Version', 'Later']);
         expect(p.detail).toContain('download and verify');
         expect(p.detail).toContain('choose when to restart');
         expect(p.detail).toContain('system browser');
@@ -375,7 +374,7 @@ describe('formatUpdatePrompt', () => {
 
     it('Windows/x64 prompt offers an explicit verified download', () => {
         const p = formatUpdatePrompt(release(), '3.4.2', 'win32', 'x64');
-        expect(p.buttons).toEqual(['Update', DOWNLOAD_INSTALLER_LABEL, 'Skip This Version', 'Later']);
+        expect(p.buttons).toEqual(['Update', 'Download installer in browser', 'Skip This Version', 'Later']);
         expect(p.detail).toContain('download and verify');
     });
 
@@ -398,7 +397,7 @@ describe('formatUpdatePrompt', () => {
         ['darwin', 'x64'], ['win32', 'arm64'], ['linux', 'x64'],
     ] as const)('offers only browser download on unsupported %s/%s', (platform, arch) => {
         const p = formatUpdatePrompt(release(), '3.4.2', platform, arch);
-        expect(p.buttons).toEqual([DOWNLOAD_INSTALLER_LABEL, 'Skip This Version', 'Later']);
+        expect(p.buttons).toEqual(['Download installer in browser', 'Skip This Version', 'Later']);
         expect(p.detail).toContain('install it yourself');
     });
 });
@@ -590,7 +589,7 @@ describe('checkForUpdate', () => {
         const version = channel === 'stable' ? '3.4.6' : '3.4.8-alpha.1';
         expect(result.release!.version).toBe(version);
         expect(result.prompt!.downloadUrl).toBe(`https://example.com/CoC-${version}-arm64.dmg`);
-        expect(result.prompt!.buttons).toContain(DOWNLOAD_INSTALLER_LABEL);
+        expect(result.prompt!.buttons).toContain('Download installer in browser');
     });
 
     it('reports a newer stable release with a platform-specific prompt', async () => {

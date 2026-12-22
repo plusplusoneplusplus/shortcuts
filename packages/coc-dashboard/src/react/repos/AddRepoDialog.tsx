@@ -15,18 +15,19 @@ import { useRepositoryDialogSession } from './useRepositoryDialogSession';
 import { getPathLeaf, joinBrowserPath, useRepositoryFolderBrowser } from './useRepositoryFolderBrowser';
 import { RepositoryBrowseRoots } from './RepositoryBrowseRoots';
 import { RepositoryServerField } from './RepositoryServerField';
+import { tr } from '../../i18n';
 
 const AUTO_VALUE = 'auto';
 
 const COLOR_PALETTE = [
-    { label: 'Auto', value: AUTO_VALUE },
-    { label: 'Blue', value: '#5b4bdb' },
-    { label: 'Green', value: '#107c10' },
-    { label: 'Orange', value: '#d83b01' },
-    { label: 'Purple', value: '#b4009e' },
-    { label: 'Teal', value: '#008272' },
-    { label: 'Dark Green', value: '#004b1c' },
-    { label: 'Grey', value: '#848484' },
+    { label: tr('repos.auto'), value: AUTO_VALUE },
+    { label: tr('repos.blue'), value: '#5b4bdb' },
+    { label: tr('repos.green'), value: '#107c10' },
+    { label: tr('repos.orange'), value: '#d83b01' },
+    { label: tr('repos.purple'), value: '#b4009e' },
+    { label: tr('repos.teal'), value: '#008272' },
+    { label: tr('repos.darkGreen'), value: '#004b1c' },
+    { label: tr('repos.grey'), value: '#848484' },
 ];
 
 /** Palette entries excluding the virtual 'auto' entry */
@@ -85,7 +86,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const browser = useRepositoryFolderBrowser({
         open,
         server,
-        formatError: () => 'Unable to browse this path',
+        formatError: () => tr('repos.unableToBrowseThisPath'),
         onSelect: data => {
             if (data.path) {
                 setPath(data.path);
@@ -135,7 +136,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const handleSubmit = async () => {
         const trimmedPath = path.trim();
         if (!isEdit && !trimmedPath) {
-            setValidation({ msg: 'Path is required', ok: false });
+            setValidation({ msg: tr('repos.pathIsRequired'), ok: false });
             return;
         }
 
@@ -173,7 +174,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     });
                     if (clones.length > 0) {
                         setValidation({
-                            msg: `Clone detected: shares remote with ${clones.map(c => c.workspace.name).join(', ')}. They will be grouped together.`,
+                            msg: tr('repos.cloneDetectedSharesRemoteWithValue', { value: clones.map(c => c.workspace.name).join(', ') }),
                             ok: true,
                         });
                         await new Promise(r => setTimeout(r, 1200));
@@ -190,8 +191,8 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                 msg: describeServerFailure(
                     getRepositoryApiErrorMessage(
                         error,
-                        isEdit ? 'Failed to update repo' : 'Failed to add repo',
-                        'Network error',
+                        isEdit ? tr('repos.failedToUpdateRepo') : tr('repos.failedToAddRepo'),
+                        tr('repos.networkError'),
                     ),
                     selectedServer,
                 ),
@@ -207,12 +208,12 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
             id="add-repo-overlay"
             open={open}
             onClose={handleClose}
-            title={isEdit ? 'Edit Repository' : 'Add Repository'}
+            title={isEdit ? tr('repos.editRepository') : tr('repos.addRepository')}
             footer={
                 <>
-                    <Button variant="secondary" id="add-repo-cancel-btn" onClick={handleClose}>Cancel</Button>
+                    <Button variant="secondary" id="add-repo-cancel-btn" onClick={handleClose}>{tr('common.cancel')}</Button>
                     <Button variant="primary" id="add-repo-submit" loading={submitting} onClick={handleSubmit}>
-                        {isEdit ? 'Save Changes' : 'Add Repo'}
+                        {isEdit ? tr('repos.saveChanges') : tr('repos.addRepo')}
                     </Button>
                 </>
             }
@@ -223,7 +224,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <RepositoryServerField id="add-repo-server-select" server={server} onChange={changeServer} />
                 )}
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Path</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.path')}</label>
                 <div className="flex gap-2">
                     <input
                         id="repo-path"
@@ -236,7 +237,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     />
                     {!isEdit && (
                         <Button variant="secondary" size="sm" id="browse-btn" data-testid="browse-btn" onClick={openBrowser}>
-                            Browse
+                            {tr('repos.browse')}
                         </Button>
                     )}
                 </div>
@@ -249,7 +250,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                         </div>
                         <RepositoryBrowseRoots browser={browser} />
                         {browserLoading ? (
-                            <div className="text-[#848484]">Loading...</div>
+                            <div className="text-[#848484]">{tr('common.loadingDots')}</div>
                         ) : (
                             <>
                                 {browserError && (
@@ -264,7 +265,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                                     </div>
                                 )}
                                 {browserEntries.length === 0 && (
-                                    <div className="text-[#848484]">No subdirectories</div>
+                                    <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
                                 )}
                                 {browserEntries.map(entry => (
                                     <div
@@ -274,28 +275,28 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                                         onClick={() => navigateTo(joinBrowserPath(browserPath, entry.name))}
                                     >
                                         📁 <span className="entry-name">{entry.name}</span>
-                                        {entry.isGitRepo && <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">git</span>}
+                                        {entry.isGitRepo && <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>}
                                     </div>
                                 ))}
                             </>
                         )}
                         <div className="flex justify-end gap-1 mt-1 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
-                            <Button variant="secondary" size="sm" id="path-browser-close" data-testid="path-browser-close" onClick={() => setShowBrowser(false)}>Close</Button>
+                            <Button variant="secondary" size="sm" id="path-browser-close" data-testid="path-browser-close" onClick={() => setShowBrowser(false)}>{tr('common.close')}</Button>
                         </div>
                     </div>
                 )}
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Name</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('common.name')}</label>
                 <input
                     id="repo-alias"
                     data-testid="repo-alias"
                     className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={name}
                     onChange={e => writeName(e.target.value, false)}
-                    placeholder="Alias / display name"
+                    placeholder={tr('repos.aliasDisplayName')}
                 />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Color</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]">{tr('repos.color')}</label>
                 <div className="flex gap-1.5 items-center" id="repo-color-picker" data-testid="repo-color-picker">
                     {COLOR_PALETTE.map(c => {
                         const isSelected = color === c.value;
@@ -306,7 +307,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                                     className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110 text-[#5b4bdb]' : 'border-dashed border-[#848484] text-[#848484]'}`}
                                     style={{ background: 'transparent' }}
                                     onClick={() => setColor(c.value)}
-                                    title="Auto (picks least-used color)"
+                                    title={tr('repos.autoPicksLeastUsedColor')}
                                     type="button"
                                     data-value={c.value}
                                 >

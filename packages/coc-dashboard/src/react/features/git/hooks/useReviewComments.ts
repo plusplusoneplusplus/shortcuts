@@ -18,6 +18,7 @@ import type { UpdateDiffCommentRequest } from './useDiffComments';
 import { GIT_REVIEW_POPOUT_CHANNEL } from '../../../contexts/GitReviewPopOutContext';
 import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
 import { commentsApi } from '../../../api/comments';
+import { tr } from '../../../../i18n';
 
 export type { ReviewCommentScope };
 
@@ -85,7 +86,7 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
         } catch (err: any) {
             if (mountedRef.current && generation === generationRef.current) {
                 setComments([]);
-                setError(err?.message || 'Failed to load comments');
+                setError(err?.message || tr('git.failedToLoadComments'));
             }
         } finally {
             if (mountedRef.current && generation === generationRef.current) setLoading(false);

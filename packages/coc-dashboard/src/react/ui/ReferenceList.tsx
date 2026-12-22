@@ -4,6 +4,7 @@
  */
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { cn } from './cn';
+import { tr } from '../../i18n';
 
 const DESKTOP_PANEL_GAP = 7;
 const DESKTOP_VIEWPORT_MARGIN = 12;
@@ -119,7 +120,7 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                             : 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#2d2d2d] dark:text-[#9aa0a6]',
                     )}
                 >
-                    {kind === 'plan' ? 'Plan' : 'Pinned'}
+                    {kind === 'plan' ? tr('ui.plan') : tr('ui.pinned')}
                 </span>
                 {ext}
             </span>

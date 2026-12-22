@@ -6,11 +6,12 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
     newChatBrowserAnnotationOwner, type BrowserAnnotationChip } from './browser-annotation-chips';
 import { chatReads } from '../../api/chatReads';
 import { chatMessages } from '../../api/chatMessages';
+import { tr } from '../../../i18n';
 
 /** Submit to an unmounted linked chat without reading or changing any composer draft. */
 export async function sendStandaloneBrowserAnnotation(chip: BrowserAnnotationChip, checkCurrent: () => void): Promise<void> {
     const { workspaceId, routingRef, processId } = chip.owner;
-    const unavailable = () => new Error('Open the annotation chat to send this queued comment.');
+    const unavailable = () => new Error(tr('shared.openTheAnnotationChatToSend'));
     if (processId === newChatBrowserAnnotationOwner(workspaceId, routingRef).processId) throw unavailable();
     // Bare local references stay local even when another server has the same workspace ID.
     const route = () => routingRef.startsWith('remote:')
@@ -41,5 +42,5 @@ export async function sendStandaloneBrowserAnnotation(chip: BrowserAnnotationChi
         ...(attachments.length ? { images: attachments.map(image => image.dataUrl) } : {}),
     }, { workspace: workspaceId });
     try { await acknowledgeBrowserAnnotationChips([chip]); }
-    catch { throw new Error('Annotation sent, but its page pin could not be removed.'); }
+    catch { throw new Error(tr('shared.annotationSentButItsPagePin')); }
 }

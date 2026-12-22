@@ -6,6 +6,7 @@ import {
     type UseNoteZoomResult,
 } from './useNoteZoom';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 export interface NoteZoomControlProps {
     /** Zoom state from `useNoteZoom`. */
@@ -30,8 +31,8 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
         <div className="relative flex shrink-0 items-center" ref={ref} data-testid="note-zoom-control">
             <button
                 type="button"
-                title="Zoom out"
-                aria-label="Zoom out"
+                title={tr('notes.zoomOut')}
+                aria-label={tr('notes.zoomOut')}
                 className={btnCls}
                 disabled={!canZoomOut}
                 onMouseDown={(e) => e.preventDefault()}
@@ -42,8 +43,8 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
             </button>
             <button
                 type="button"
-                title="Zoom level — click to choose a preset"
-                aria-label={`Zoom ${level}% — click to choose a preset`}
+                title={tr('notes.zoomLevelClickToChooseA')}
+                aria-label={tr('notes.zoomLevelClickToChooseA2', { level })}
                 className={TOOLBAR_BUTTON_CLASS + ' min-w-[2.5rem] px-0.5 tabular-nums'}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setMenuOpen((v) => !v)}
@@ -53,8 +54,8 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
             </button>
             <button
                 type="button"
-                title="Zoom in"
-                aria-label="Zoom in"
+                title={tr('notes.zoomIn')}
+                aria-label={tr('notes.zoomIn')}
                 className={btnCls}
                 disabled={!canZoomIn}
                 onMouseDown={(e) => e.preventDefault()}
@@ -102,7 +103,7 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
                         }}
                         data-testid="note-zoom-reset"
                     >
-                        Reset to {NOTE_ZOOM_DEFAULT}%
+                        {tr('notes.resetToNoteZoomDefault', { NOTE_ZOOM_DEFAULT })}
                     </button>
                 </div>
             )}

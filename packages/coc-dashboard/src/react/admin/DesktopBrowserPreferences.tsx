@@ -59,7 +59,7 @@ const DESKTOP_CARD_DESCRIPTION = tr('admin.browserEnginesSignInsAndHistory');
 
 export function DesktopBrowserPreferences() {
     // Desktop installation data: stays local whichever machine Admin configures.
-    const localBadge = useAdminLocalBadge('Global');
+    const localBadge = useAdminLocalBadge(tr('admin.badgeGlobal'));
     const bridge = desktopBrowserBridge();
     const [preferences, setPreferences] = useState<BrowserPreferences | null>(null);
     const [busy, setBusy] = useState<BrowserEngine | 'select' | null>(null);

@@ -14,6 +14,7 @@ import { FileService, RootKind, type File, type RootInfo } from '@plusplusoneplu
 import type { CocClient } from '../../api/coc-client';
 import type { CreateNoteNodeResponse, NoteChatBindingsResponse, NoteContentResponse, NoteFilePreviewResponse, NoteNodeType, NoteSearchResponse, NoteTreeResponse, NotesRootEntry, NotesRootsResponse, RenameNoteNodeResponse, ReorderNotesResponse, SaveNoteContentResponse, UploadNoteImageResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetOf as targetOf } from '../../api/rpc';
+import { tr } from '../../../i18n';
 
 export type NotesNodeType = 'notebook' | 'section' | 'page';
 
@@ -107,7 +108,7 @@ function createNotesFilesFacade(rpc: Client<typeof FileService>) {
          */
         async uploadAttachment(ws: string, dataUrl: string, rootName?: string) {
             const match = /^data:(image\/([\w+.-]+)|application\/pdf);base64,(.+)$/s.exec(dataUrl);
-            if (!match) {throw new Error('Invalid data URL format — expected data:image/<type>;base64,... or data:application/pdf;base64,...');}
+            if (!match) {throw new Error(tr('notes.invalidDataUrlFormatExpectedData'));}
             const subtype = (match[2] ?? 'pdf').toLowerCase();
             const ext = subtype === 'jpeg' ? 'jpg' : subtype === 'svg+xml' ? 'svg' : subtype;
             const res = await rpc.createFile({ root: root(ws, rootName), path: `attachment.${ext}`, content: match[3], binary: true });

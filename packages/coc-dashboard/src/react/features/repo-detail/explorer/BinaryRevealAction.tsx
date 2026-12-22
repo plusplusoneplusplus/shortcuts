@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { explorerApi } from './explorerApi';
+import { tr } from '../../../../i18n';
 
 export interface BinaryRevealActionProps {
     repoId: string;
@@ -48,14 +49,14 @@ export function BinaryRevealAction({ repoId, routingRef, path, available }: Bina
                 : explorerApi.reveal(repoId, path, routingRef));
             if (live.current) {
                 setResult({
-                    message: remote ? 'Shown in the file manager on the remote server.' : 'Shown in the system file manager.',
+                    message: remote ? tr('repoDetail.shownInTheFileManagerOn') : tr('repoDetail.shownInTheSystemFileManager'),
                     error: false,
                 });
             }
         } catch (err) {
             if (live.current) {
                 setResult({
-                    message: `Could not open in Explorer: ${err instanceof Error ? err.message : String(err)}`,
+                    message: tr('repoDetail.couldNotOpenInExplorerMessage', { message: err instanceof Error ? err.message : String(err) }),
                     error: true,
                 });
             }
@@ -70,17 +71,17 @@ export function BinaryRevealAction({ repoId, routingRef, path, available }: Bina
                 type="button"
                 onClick={reveal}
                 disabled={!available || busy}
-                title={available ? 'Show this file in the system file manager' : undefined}
+                title={available ? tr('repoDetail.showThisFileInTheSystem') : undefined}
                 aria-describedby={available ? undefined : unavailableId}
                 className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-white dark:bg-[#2d2d2d] border border-[#c8c8c8] dark:border-[#555] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#3c3c3c] disabled:opacity-50 disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
                 data-testid="preview-binary-reveal-btn"
             >
                 <FolderRevealIcon />
-                {busy ? 'Opening…' : 'Open in Explorer'}
+                {busy ? tr('repoDetail.opening') : tr('repoDetail.openInExplorer')}
             </button>
             {!available && (
                 <span id={unavailableId} className="text-xs" data-testid="preview-binary-reveal-unavailable">
-                    Only files inside the workspace can be opened in Explorer.
+                    {tr('repoDetail.onlyFilesInsideTheWorkspaceCan')}
                 </span>
             )}
             {result && (

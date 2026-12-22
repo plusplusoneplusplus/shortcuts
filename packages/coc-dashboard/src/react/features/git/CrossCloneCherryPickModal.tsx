@@ -16,6 +16,8 @@ import {
 } from './crossCloneCherryPickTargets';
 import { gitService } from './gitService';
 import { cherryPickTransfer } from '../../utils/serverRegistry';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 interface CrossCloneCherryPickModalProps {
     open: boolean;
@@ -72,7 +74,7 @@ export function CrossCloneCherryPickModal({
                         : Promise.resolve({}),
                     listRemoteWorkspaceTargetSources().catch(error => ({
                         sources: [],
-                        warnings: [getSpaCocClientErrorMessage(error, 'Failed to load remote CoC workspaces')],
+                        warnings: [getSpaCocClientErrorMessage(error, tr('git.failedToLoadRemoteCoCWorkspaces'))],
                     })),
                 ]);
                 if (cancelled) return;
@@ -91,7 +93,7 @@ export function CrossCloneCherryPickModal({
             })
             .catch(error => {
                 if (cancelled) return;
-                setLoadError(getSpaCocClientErrorMessage(error, 'Failed to load registered workspaces'));
+                setLoadError(getSpaCocClientErrorMessage(error, tr('git.failedToLoadRegisteredWorkspaces')));
                 setWorkspaces([]);
                 setGitInfoResults({});
                 setRemoteTargetSources([]);
@@ -203,7 +205,7 @@ export function CrossCloneCherryPickModal({
     if (commits.length === 0) return null;
 
     const sourceName = resolvedSourceWorkspace?.name || sourceWorkspaceId;
-    const sourceBranchLabel = sourceGitInfo?.branch ?? sourceBranch ?? 'unknown';
+    const sourceBranchLabel = sourceGitInfo?.branch ?? sourceBranch ?? tr('git.unknownLower');
     const selectedIsDirty = selectedTarget?.gitInfo?.dirty === true;
     const canApply = Boolean(selectedTarget)
         && !selectedTarget?.disabledReason
@@ -214,7 +216,7 @@ export function CrossCloneCherryPickModal({
         <Dialog
             open={open}
             onClose={applying ? () => {} : onClose}
-            title="Cherry-pick to another clone"
+            title={tr('git.cherryPickToAnotherClone')}
             className="max-w-[760px]"
             disableClose={applying}
             footer={(
@@ -225,7 +227,7 @@ export function CrossCloneCherryPickModal({
                         onClick={onClose}
                         disabled={applying}
                     >
-                        Close
+                        {tr('common.close')}
                     </button>
                     <button
                         type="button"
@@ -233,24 +235,23 @@ export function CrossCloneCherryPickModal({
                         onClick={() => { void handleApply(); }}
                         disabled={!canApply}
                     >
-                        {applying ? 'Applying...' : 'Apply patch'}
+                        {applying ? tr('git.applying') : tr('git.applyPatch')}
                     </button>
                 </>
             )}
         >
             <div className="flex flex-col gap-4" data-testid="cross-clone-cherry-pick-modal">
                 <section className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1f1f1f] p-3">
-                    <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999] mb-2">Source</div>
+                    <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999] mb-2">{tr('git.source')}</div>
                     <div className="grid gap-1 text-sm">
-                        <div><span className="font-medium">Workspace:</span> {sourceName}</div>
-                        <div><span className="font-medium">Server:</span> {LOCAL_COC_SERVER_LABEL}</div>
-                        <div><span className="font-medium">Branch:</span> {sourceBranchLabel}</div>
+                        <div><span className="font-medium">{tr('git.workspace')}</span> {sourceName}</div>
+                        <div><span className="font-medium">{tr('git.server')}</span> {LOCAL_COC_SERVER_LABEL}</div>
+                        <div><span className="font-medium">{tr('git.branch')}</span> {sourceBranchLabel}</div>
                         {commits.length === 1 ? (
-                            <div><span className="font-medium">Commit:</span> {commits[0].shortHash} - {commits[0].subject}</div>
+                            <div><span className="font-medium">{tr('git.commit')}</span> {commits[0].shortHash} - {commits[0].subject}</div>
                         ) : (
                             <div>
-                                <span className="font-medium">Commits:</span> {commits.length} (oldest→newest)
-                                <ul className="mt-1 ml-4 list-disc" data-testid="cross-clone-cherry-pick-commit-list">
+                                <Tr k="git.commitsCountOldestNewest" vars={{ count: commits.length }} tags={{ span: <span className="font-medium" /> }} /><ul className="mt-1 ml-4 list-disc" data-testid="cross-clone-cherry-pick-commit-list">
                                     {commits.map(commit => (
                                         <li key={commit.hash} className="text-xs">
                                             <span className="font-mono">{commit.shortHash}</span> {commit.subject}
@@ -259,36 +260,36 @@ export function CrossCloneCherryPickModal({
                                 </ul>
                             </div>
                         )}
-                        <div><span className="font-medium">Remote:</span> {sourceRemoteUrl || 'No remote detected'}</div>
+                        <div><span className="font-medium">{tr('git.remote')}</span> {sourceRemoteUrl || tr('git.noRemoteDetected')}</div>
                     </div>
                 </section>
 
                 <section>
                     <div className="flex items-center justify-between gap-3 mb-2">
                         <div>
-                            <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999]">Target workspace</div>
-                            <div className="text-xs text-[#616161] dark:text-[#999]">Registered workspaces on the current CoC server and online remote CoC servers.</div>
+                            <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999]">{tr('git.targetWorkspace')}</div>
+                            <div className="text-xs text-[#616161] dark:text-[#999]">{tr('git.registeredWorkspacesOnTheCurrentCoC')}</div>
                         </div>
                     </div>
 
                     {remoteLoadWarnings.length > 0 && (
                         <div className="mb-2 rounded border border-[#f1d18a] dark:border-[#5a4218] bg-[#fff8e1] dark:bg-[#2a210f] p-2 text-xs text-[#5f4200] dark:text-[#ffdf91]">
-                            Some remote CoC targets were skipped: {remoteLoadWarnings.join('; ')}
+                            {tr('git.someRemoteCoCTargetsWereSkipped', { remoteLoadWarnings: remoteLoadWarnings.join('; ') })}
                         </div>
                     )}
 
                     {loadingTargets ? (
-                        <div className="text-sm text-[#616161] dark:text-[#999]">Loading registered workspaces and remote CoC targets...</div>
+                        <div className="text-sm text-[#616161] dark:text-[#999]">{tr('git.loadingRegisteredWorkspacesAndRemoteCoC')}</div>
                     ) : loadError ? (
                         <div className="rounded border border-[#f2c8c8] dark:border-[#5a2a2a] bg-[#fff5f5] dark:bg-[#2a1717] p-3 text-sm text-[#b00020] dark:text-[#f48771]">
                             {loadError}
                         </div>
                     ) : targets.length === 0 ? (
                         <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] p-3 text-sm text-[#616161] dark:text-[#999]">
-                            No other clones of this repository were found on this CoC server or any online remote server.
+                            {tr('git.noOtherClonesOfThisRepository')}
                         </div>
                     ) : (
-                        <div className="max-h-[320px] overflow-y-auto rounded border border-[#e0e0e0] dark:border-[#3c3c3c]" role="radiogroup" aria-label="Target workspace">
+                        <div className="max-h-[320px] overflow-y-auto rounded border border-[#e0e0e0] dark:border-[#3c3c3c]" role="radiogroup" aria-label={tr('git.targetWorkspace')}>
                             {targetGroups.map(group => (
                                 <div key={group.key}>
                                     <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-[#616161] dark:text-[#999]">
@@ -313,16 +314,16 @@ export function CrossCloneCherryPickModal({
                                                 <span className="flex flex-wrap items-center gap-2">
                                                     <span className="font-medium text-[#1e1e1e] dark:text-[#ddd]">{target.workspace.name || target.workspace.id}</span>
                                                     <span className="rounded bg-[#eeeeee] dark:bg-[#333] px-1.5 py-0.5 text-[10px] text-[#616161] dark:text-[#aaa]">{target.server.label}</span>
-                                                    {target.recommended && <span className="rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-[#16825d] dark:text-[#7ee787]">Recommended</span>}
+                                                    {target.recommended && <span className="rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-[#16825d] dark:text-[#7ee787]">{tr('git.recommended')}</span>}
                                                     <span className={dirtyStateClass(target.gitInfo)}>
                                                         {dirtyStateLabel(target.gitInfo)}
                                                     </span>
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
-                                                    Branch: {target.gitInfo?.branch || 'unknown'} · {getWorkspaceDisplayPath(target.workspace)}
+                                                    {tr('git.branchBranchWorkspace', { branch: target.gitInfo?.branch || tr('git.unknown'), workspace: getWorkspaceDisplayPath(target.workspace) })}
                                                 </span>
                                                 <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
-                                                    Remote: {target.normalizedRemoteUrl || 'No remote detected'}
+                                                    {tr('git.remoteNormalizedRemoteUrl', { normalizedRemoteUrl: target.normalizedRemoteUrl || tr('git.noRemoteDetected') })}
                                                 </span>
                                                 {target.disabledReason && (
                                                     <span className="mt-1 block text-xs text-[#b00020] dark:text-[#f48771]">{target.disabledReason}</span>
@@ -338,13 +339,13 @@ export function CrossCloneCherryPickModal({
 
                 {selectedTarget && (
                     <section className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] p-3 text-sm">
-                        <div className="font-medium mb-1">Selected target</div>
+                        <div className="font-medium mb-1">{tr('git.selectedTarget')}</div>
                         <div className="grid gap-1 text-xs text-[#616161] dark:text-[#999]">
-                            <div>Server: {selectedTarget.server.label}</div>
-                            <div>Workspace: {selectedTarget.workspace.name || selectedTarget.workspace.id}</div>
-                            <div>Branch: {selectedTarget.gitInfo?.branch || 'unknown'}</div>
-                            <div>Dirty state: {dirtyStateLabel(selectedTarget.gitInfo).toLowerCase()}</div>
-                            <div>Remote status: {remoteStatusLabel(selectedTarget.remoteStatus)}</div>
+                            <div>{tr('git.serverLabel', { label: selectedTarget.server.label })}</div>
+                            <div>{tr('git.workspaceName', { name: selectedTarget.workspace.name || selectedTarget.workspace.id })}</div>
+                            <div>{tr('git.branchBranch', { branch: selectedTarget.gitInfo?.branch || tr('git.unknown') })}</div>
+                            <div>{tr('git.dirtyStateGitInfo', { gitInfo: dirtyStateLabel(selectedTarget.gitInfo).toLowerCase() })}</div>
+                            <div>{tr('git.remoteStatusRemoteStatus', { remoteStatus: remoteStatusLabel(selectedTarget.remoteStatus) })}</div>
                         </div>
                     </section>
                 )}
@@ -357,7 +358,7 @@ export function CrossCloneCherryPickModal({
                             onChange={event => setStashAndContinue(event.target.checked)}
                         />
                         <span>
-                            Stash target workspace changes before applying. CoC will not auto-stash unless this is checked.
+                            {tr('git.stashTargetWorkspaceChangesBeforeApplying')}
                         </span>
                     </label>
                 )}
@@ -370,8 +371,7 @@ export function CrossCloneCherryPickModal({
 
                 {result && (
                     <div className="rounded border border-[#b7dfc4] dark:border-[#285a35] bg-[#f1fff4] dark:bg-[#122518] p-3 text-sm text-[#1a5e2b] dark:text-[#7ee787]" data-testid="cross-clone-cherry-pick-success">
-                        Applied {commits.length > 1 ? `${result.appliedCount || commits.length} of ${commits.length} commits ` : ''}to {resultServerLabel ? `${resultServerLabel} / ` : ''}{selectedTarget ? selectedTarget.workspace.name || selectedTarget.workspace.id : ''} on {result.targetBranch || 'unknown branch'}.
-                        {result.sha ? ` New HEAD: ${result.sha}.` : ''}
+                        {tr('git.appliedValueToValue2NameOn', { value: commits.length > 1 ? `${tr('git.appliedCountOfCountCommits', { appliedCount: result.appliedCount || commits.length, count: commits.length })} ` : '', value2: resultServerLabel ? `${resultServerLabel} / ` : '', name: selectedTarget ? selectedTarget.workspace.name || selectedTarget.workspace.id : '', targetBranch: result.targetBranch || tr('git.unknownBranch'), value3: result.sha ? ` ${tr('git.newHeadSha', { sha: result.sha })}` : '' })}
                     </div>
                 )}
             </div>
@@ -380,7 +380,7 @@ export function CrossCloneCherryPickModal({
 }
 
 function remoteStatusLabel(status: CrossCloneCherryPickTarget['remoteStatus']): string {
-    return status === 'same-remote' ? 'Same remote' : 'Remote unknown';
+    return status === 'same-remote' ? tr('git.sameRemote') : tr('git.remoteUnknown');
 }
 
 function remoteBadgeClass(status: CrossCloneCherryPickTarget['remoteStatus']): string {
@@ -393,8 +393,8 @@ function getWorkspaceDisplayPath(workspace: WorkspaceInfo): string {
 }
 
 function dirtyStateLabel(gitInfo: RepoGit | null): string {
-    if (!gitInfo) return 'Unknown';
-    return gitInfo.dirty ? 'Dirty' : 'Clean';
+    if (!gitInfo) return tr('common.unknown');
+    return gitInfo.dirty ? tr('git.dirty') : tr('git.clean');
 }
 
 function dirtyStateClass(gitInfo: RepoGit | null): string {
@@ -407,7 +407,7 @@ function dirtyStateClass(gitInfo: RepoGit | null): string {
 /** A target that refused the patch (dirty tree, conflicts, repo-mismatch), with its Run answer. */
 class ApplyRefused extends Error {
     constructor(readonly run: RunResponse) {
-        super(run.message || 'Cherry-pick transfer failed');
+        super(run.message || tr('git.cherryPickTransferFailed'));
     }
 }
 
@@ -416,17 +416,17 @@ function getApplyErrorMessage(error: unknown, commitCount = 1): string {
         const r = error.run;
         if (r.conflicts) {
             const progress = commitCount > 1
-                ? `Applied ${r.appliedCount} of ${commitCount} commits; commit ${r.appliedCount + 1} conflicts. `
+                ? `${tr('git.appliedAppliedCountOfCommitCountCommitsCommit', { appliedCount: r.appliedCount, commitCount, appliedCount2: r.appliedCount + 1 })} `
                 : '';
-            return `${progress}Cherry-pick transfer has conflicts in the target workspace. Resolve locally, then continue or abort the in-progress git am operation.`;
+            return tr('git.progressCherryPickTransferHasConflicts', { progress });
         }
         if (r.code === 'repo-mismatch') {
-            return 'The target workspace is not a clone of this repository, so the patch was rejected. Pick a clone of the same repository.';
+            return tr('git.theTargetWorkspaceIsNotA');
         }
         if (r.dirty) {
-            return 'The target workspace has uncommitted changes. Check "Stash target workspace changes before applying" to continue explicitly.';
+            return tr('git.theTargetWorkspaceHasUncommittedChanges');
         }
         return error.message;
     }
-    return getSpaCocClientErrorMessage(error, 'Cherry-pick transfer failed');
+    return getSpaCocClientErrorMessage(error, tr('git.cherryPickTransferFailed'));
 }

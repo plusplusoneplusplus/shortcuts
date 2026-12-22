@@ -188,7 +188,7 @@ function NewChatsCard({ providers }: { providers: AdminProviderSettings }) {
         <section className="ar-card aip-card" aria-labelledby="aip-new-chats" data-testid="settings-default-provider">
             <h3 className="aip-panel-title" id="aip-new-chats">{tr('admin.newChatsUse')}</h3>
             <div className="aip-picks" role="radiogroup" aria-labelledby="aip-new-chats">
-                {choice('auto', 'Automatic', <span className="aip-avatar aip-avatar-auto" aria-hidden="true">✦</span>, autoRouting, () => void update({ autoRouting: true }))}
+                {choice('auto', tr('admin.automaticRouting'), <span className="aip-avatar aip-avatar-auto" aria-hidden="true">✦</span>, autoRouting, () => void update({ autoRouting: true }))}
                 {choices.map(id => choice(id, PROVIDER_LABELS[id], <ProviderAvatar provider={id} />, !autoRouting && defaultProvider === id,
                     () => void update({ autoRouting: false, defaultProvider: id })))}
             </div>
@@ -240,7 +240,7 @@ function UsageDetails({ quota, quotas }: { quota: ProviderQuota | undefined; quo
                     <span className="aip-provider-meta">
                         {` ${tr('admin.usedRequestsOfEntitlementRequestsUsed', { usedRequests: item.usedRequests, entitlementRequests: item.entitlementRequests })}`}
                         {item.resetDate && ` · ${formatResetDate(item.resetDate)}`}
-                        {item.usageAllowedWithExhaustedQuota && ` · Overage allowed${item.overage > 0 ? ` (${item.overage} over)` : ''}`}
+                        {item.usageAllowedWithExhaustedQuota && ` · ${item.overage > 0 ? tr('admin.overageAllowedCount', { overage: item.overage }) : tr('admin.overageAllowed')}`}
                     </span>
                 </li>
             ))}

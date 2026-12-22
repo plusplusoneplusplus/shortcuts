@@ -49,6 +49,7 @@ import { translateBackgroundInput } from './electron-background-input';
 import { isClickOnceRequest, validActivationUrl, type BrowserApplicationRequest } from './browser-clickonce';
 import { loadBrowserFavicon } from './browser-favicon';
 import { captureElectronAnnotation } from './electron-annotation-capture';
+import { tr } from './i18n';
 
 interface BrowserEntry {
     win: BrowserWindow;
@@ -193,14 +194,14 @@ function configureProfile(): void {
             if (manageElectronDownload(downloadStore, item, app.getPath('downloads'))) return;
             // Admission limits do not replay potentially authenticated/non-idempotent requests.
             event.preventDefault();
-            send(entry, BROWSER_VIEW_DOWNLOAD_CHANNEL, { viewId: entry.viewId, url: downloadSource(url), ok: false, error: 'Too many active downloads or desktop is shutting down.' });
+            send(entry, BROWSER_VIEW_DOWNLOAD_CHANNEL, { viewId: entry.viewId, url: downloadSource(url), ok: false, error: tr('browser.tooManyDownloads') });
             return;
         }
         event.preventDefault();
         // Unowned guests must never open external URLs or gain file capabilities.
         if (!entry || entry.closed) return;
         send(entry, BROWSER_VIEW_DOWNLOAD_CHANNEL, { viewId: entry.viewId, url: downloadSource(url), ok: false,
-            error: 'Download management is unavailable. Use Open in system browser to download from the source page.' });
+            error: tr('browser.downloadUnavailableUseBrowser') });
     });
 }
 

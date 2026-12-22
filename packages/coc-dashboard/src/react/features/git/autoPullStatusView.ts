@@ -9,6 +9,8 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 import type { GitAutoPullOutcome } from '@plusplusoneplusplus/coc-shared/coc';
+import { locale } from '../../../i18n';
+import { tr } from '../../../i18n';
 
 /** The fields of GitService's `AutoPullStatus` these helpers read. */
 export type AutoPullStatusView = Partial<Pick<AutoPullStatus, 'enabled' | 'outcome' | 'message' | 'lastRunAt' | 'nextRunAt'>>;
@@ -17,11 +19,11 @@ export type AutoPullStatusView = Partial<Pick<AutoPullStatus, 'enabled' | 'outco
 const OUTCOME_LABELS: Record<GitAutoPullOutcome, string> = {
     'success': 'pulled',
     'failed': 'failed',
-    'failed-conflict': 'rolled back — would conflict',
-    'skipped-dirty': 'skipped — uncommitted changes',
-    'skipped-precheck-error': 'skipped — could not check the working tree',
-    'skipped-in-flight': 'skipped — a pull was already running',
-    'skipped-in-progress': 'skipped — rebase, merge, or cherry-pick in progress',
+    'failed-conflict': tr('git.rolledBackWouldConflict'),
+    'skipped-dirty': tr('git.skippedUncommittedChanges'),
+    'skipped-precheck-error': tr('git.skippedCouldNotCheckTheWorking'),
+    'skipped-in-flight': tr('git.skippedAPullWasAlreadyRunning'),
+    'skipped-in-progress': tr('git.skippedRebaseMergeOrCherryPick'),
 };
 
 /**
@@ -36,10 +38,10 @@ export function formatTimeUntil(nextRunAt: Timestamp | undefined, nowMs: number)
     // the server may be mid-pull, and a countdown running backwards is noise.
     if (remainingMs <= 0) return 'due';
     const minutes = Math.ceil(remainingMs / 60_000);
-    if (minutes < 60) return `in ${minutes}m`;
+    if (minutes < 60) return tr('git.inMinutesM', { minutes });
     const hours = Math.ceil(minutes / 60);
-    if (hours < 24) return `in ${hours}h`;
-    return `in ${Math.ceil(hours / 24)}d`;
+    if (hours < 24) return tr('git.inHoursH', { hours });
+    return tr('git.inHoursD', { hours: Math.ceil(hours / 24) });
 }
 
 /**
@@ -54,6 +56,6 @@ export function describeLastRun(status: AutoPullStatusView | undefined): string 
 export function describeLastRunDetail(status: AutoPullStatusView | undefined): string | undefined {
     const label = describeLastRun(status);
     if (!label) return undefined;
-    const when = status?.lastRunAt ? timestampDate(status.lastRunAt).toLocaleString() : undefined;
+    const when = status?.lastRunAt ? timestampDate(status.lastRunAt).toLocaleString(locale) : undefined;
     return [when, label, status?.message].filter(Boolean).join(' — ');
 }

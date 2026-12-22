@@ -2,6 +2,7 @@ import { CommitChatPanel } from './CommitChatPanel';
 import { CommitChatPlacementFrame } from './CommitChatPlacementFrame';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
 import type { UseCommitChatPresentationReturn } from '../hooks/useCommitChatPresentation';
+import { tr } from '../../../../i18n';
 
 /** Shared chat placement; the caller determines the lifetime of the commit host. */
 export function CommitReviewChat({ workspaceId, sourceSelectionId, hash, commitMessage, chat }: {
@@ -38,7 +39,7 @@ export function CommitReviewChat({ workspaceId, sourceSelectionId, hash, commitM
             onMouseDown={chatResize.handleMouseDown}
             onTouchStart={chatResize.handleTouchStart}
             role="separator"
-            aria-label="Resize chat panel"
+            aria-label={tr('git.resizeChatPanel')}
         />
         <div style={{ width: chatResize.width }} className="shrink-0 h-full">
             {chat.lensEnabled && chat.isPinned ? (

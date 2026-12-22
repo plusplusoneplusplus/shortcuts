@@ -5,6 +5,7 @@ import {
     browserWebviewEntries, reportBrowserWebviewError, subscribeBrowserWebviews,
     type BrowserWebviewEntry,
 } from './browserWebviewLayerStore';
+import { tr } from '../../../../i18n';
 
 interface BrowserWebviewElement extends HTMLElement {
     getWebContentsId(): number;
@@ -125,10 +126,10 @@ export function BrowserWebviewLayer() {
                         attached = true;
                         try {
                             const result = await entry.config!.bridge.adopt!(entry.viewId, guest.getWebContentsId());
-                            if (!result.ok) reportBrowserWebviewError(entry, result.message ?? `Could not attach page: ${result.reason}`);
+                            if (!result.ok) reportBrowserWebviewError(entry, result.message ?? tr('repoDetail.couldNotAttachPageReason', { reason: result.reason }));
                         } catch (error) {
                             console.error('Could not attach browser page:', error);
-                            reportBrowserWebviewError(entry, 'Could not attach this page. Close the tab and try again.');
+                            reportBrowserWebviewError(entry, tr('repoDetail.couldNotAttachThisPageClose'));
                         }
                     });
                     element.append(guest);

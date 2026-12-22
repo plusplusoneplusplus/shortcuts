@@ -155,13 +155,13 @@ const KIND_LABELS: Record<RepoEventKind, string> = {
 };
 
 /** A short chip label, e.g. "PR opened, ready_for_review · base main". */
-export function describeRepoEventTrigger(trigger: RepoEventTrigger): string {
-    const actions = trigger.actions?.length ? trigger.actions.join(', ') : 'any change';
+export function describeRepoEventTrigger(trigger: RepoEventTrigger, words = { kinds: KIND_LABELS, anyChange: 'any change' }): string {
+    const actions = trigger.actions?.length ? trigger.actions.join(', ') : words.anyChange;
     const filters = (trigger.filters ?? []).map(f => {
         const value = Array.isArray(f.value) ? f.value.join('|') : f.value;
         return f.op === 'equals' ? `${f.field} ${value}` : `${f.field} ${f.op.replace(/_/g, ' ')} ${value}`;
     });
-    return [`${KIND_LABELS[trigger.event]} ${actions}`, ...filters].join(' · ');
+    return [`${words.kinds[trigger.event]} ${actions}`, ...filters].join(' · ');
 }
 
 /**

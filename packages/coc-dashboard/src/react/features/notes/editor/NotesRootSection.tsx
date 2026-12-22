@@ -2,6 +2,7 @@ import type { NoteTreeNode } from '../notesApi';
 import { Spinner } from '../../../ui/Spinner';
 import { NotesTree, type NotesTreeProps } from './NotesTree';
 import { NotesSectionHeader, type NotesSectionHeaderAction } from './NotesSectionHeader';
+import { tr } from '../../../../i18n';
 
 /** Header configuration for a stacked section. Omit to render a bare tree. */
 export interface NotesRootSectionHeader {
@@ -103,7 +104,7 @@ export function NotesRootSection({
                             className="py-6 px-4 text-center text-xs text-[#656d76] dark:text-[#666] italic"
                             data-testid={tid('notes-empty')}
                         >
-                            No notebooks yet
+                            {tr('notes.noNotebooksYet')}
                         </div>
                     ) : (
                         <NotesTree
@@ -119,7 +120,7 @@ export function NotesRootSection({
                             className="py-6 px-4 text-center text-xs text-[#656d76] dark:text-[#9d9d9d] italic"
                             data-testid={tid('notes-search-empty')}
                         >
-                            No notes match “{searchQuery.trim()}”
+                            {tr('notes.noNotesMatchSearchQuery', { searchQuery: searchQuery.trim() })}
                         </div>
                     )}
                 </div>

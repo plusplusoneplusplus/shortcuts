@@ -120,7 +120,7 @@ export function AdminPanel() {
     const { updateOnboarding } = useOnboardingPreferences();
     // Server-owned reads/writes go to the Admin target; see adminTarget.tsx.
     const adminServer = useAdminServer();
-    const localBadge = useAdminLocalBadge('Global');
+    const localBadge = useAdminLocalBadge(tr('admin.badgeGlobal'));
     const activeTab = state.activeAdminSubTab;
     // Settings sub-tab (only meaningful when activeTab === 'settings'). The initial value is derived from the URL so
     // refreshing on `#admin/settings/<sub>` lands on the same section.
@@ -453,11 +453,11 @@ export function AdminPanel() {
         />
     );
 
-    const renderPhoneConnectionSettings = () => renderTabFeatures('server', 'Connection', '');
+    const renderPhoneConnectionSettings = () => renderTabFeatures('server', tr('admin.connectionTitle'), '');
 
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
-        'Sandboxes',
+        tr('admin.sandboxes'),
         tr('admin.whereSandboxesAndGitWorktreesAre'),
     );
     const renderVoiceFeatures = () => renderTabFeatures(
@@ -467,7 +467,7 @@ export function AdminPanel() {
     );
     const renderMessagesToggle = () => renderTabFeatures(
         'teamsMessages',
-        'Messages',
+        tr('admin.messagesTitle'),
         tr('admin.turnTheTeamsChatsMessagesView'),
         'admin-teams-messages-card',
     );
@@ -628,7 +628,7 @@ export function AdminPanel() {
     const renderWelcomeTour = () => SHOW_WELCOME_TUTORIAL && (
         <SettingsCard data-testid="admin-welcome-tour">
             <AdminRow
-                name={localBadge === 'This desktop' ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
+                name={localBadge === tr('admin.thisDesktop') ? tr('admin.welcomeTourThisDesktop') : tr('admin.welcomeTour')}
                 hint={tr('admin.showTheWelcomeWindowAndOnboarding')}
             >
                 <button
@@ -733,7 +733,7 @@ export function AdminPanel() {
                             <div className="ar-brand-logo" aria-hidden="true" />
                             <div className="ar-brand-text">
                                 <span className="ar-brand-name">{tr('admin.coCAdmin')}</span>
-                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · Server v${versionInfo.version}` : ''}` : versionInfo?.version ? tr('admin.serverVVersion', { version: versionInfo.version }) : versionError ? tr('admin.serverVersionUnavailable') : tr('admin.localServer')}</span>
+                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · ${tr('admin.serverVVersion', { version: versionInfo.version })}` : ''}` : versionInfo?.version ? tr('admin.serverVVersion', { version: versionInfo.version }) : versionError ? tr('admin.serverVersionUnavailable') : tr('admin.localServer')}</span>
                             </div>
                         </div>
                     </div>
@@ -781,7 +781,7 @@ export function AdminPanel() {
                                 data-testid="sidebar-restart-btn"
                                 title={serverRuntime.restarting ? serverRuntime.restartStatus : tr('admin.rebuildRestartTheCoCServer')}
                             >
-                                {serverRuntime.restarting ? <><Spinner size="sm" />{' '}{tr('admin.restarting')}</> : '↻ Restart Server'}
+                                {serverRuntime.restarting ? <><Spinner size="sm" />{' '}{tr('admin.restarting')}</> : tr('admin.restartServerButton')}
                             </button>
                         )}
                     </div>

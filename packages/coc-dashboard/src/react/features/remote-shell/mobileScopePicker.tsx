@@ -5,6 +5,7 @@ import { PickerEmpty, PickerRow, PickerSection } from './RepoPickerPopover';
 import { RemoteServerBadge } from './RemoteServerBadge';
 import { CloneGlyph, KebabGlyph, PinGlyph, PlusIcon, RepoGroupGlyph, UnseenBadge } from './scopePickerGlyphs';
 import type { ScopePickerFooterAction, useScopePickerModel } from './useScopePickerModel';
+import { tr } from '../../../i18n';
 
 type Model = ReturnType<typeof useScopePickerModel>;
 
@@ -42,7 +43,7 @@ export function useMobileScopePicker(model: Model) {
                 data-pin-key={ref.key}
                 aria-pressed={pinned}
                 disabled={!pinned && model.pinsFull}
-                aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`}
+                aria-label={`${pinned ? tr('layout.unpin2') : tr('layout.pin')} ${label}`}
                 onClick={e => { e.stopPropagation(); model.togglePin(ref); }}
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded '
@@ -58,7 +59,7 @@ export function useMobileScopePicker(model: Model) {
         <>
             {model.pinnedRows.length > 0 && (
                 <>
-                    <PickerSection label="Pinned" />
+                    <PickerSection label={tr('layout.pinned')} />
                     {model.pinnedRows.map(pin => (
                         <PickerRow
                             key={pin.id}
@@ -75,7 +76,7 @@ export function useMobileScopePicker(model: Model) {
             )}
             {model.virtualRows.length > 0 && (
                 <>
-                    <PickerSection label="Scopes" />
+                    <PickerSection label={tr('layout.scopes')} />
                     {model.virtualRows.map(row => (
                         <PickerRow
                             key={row.id}
@@ -88,7 +89,7 @@ export function useMobileScopePicker(model: Model) {
                     ))}
                 </>
             )}
-            <PickerSection label="Projects" />
+            <PickerSection label={tr('layout.projects')} />
             {model.groupRows.length > 0 ? model.groupRows.map(row => (
                 <PickerRow
                     key={row.id}
@@ -107,7 +108,7 @@ export function useMobileScopePicker(model: Model) {
                                 <button
                                     data-testid="repo-group-row-menu"
                                     data-remote-key={row.id}
-                                    aria-label={`More actions for ${row.name}`}
+                                    aria-label={tr('layout.moreActionsForName', { name: row.name })}
                                     onClick={e => {
                                         e.stopPropagation();
                                         const rect = e.currentTarget.getBoundingClientRect();
@@ -121,7 +122,7 @@ export function useMobileScopePicker(model: Model) {
                         </>
                     }
                 />
-            )) : <PickerEmpty>No projects</PickerEmpty>}
+            )) : <PickerEmpty>{tr('layout.noProjects')}</PickerEmpty>}
         </>
     );
 

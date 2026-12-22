@@ -5,6 +5,7 @@ import { ChatDetail } from '../features/chat/ChatDetail';
 import { useCocClient } from './cloneRouting';
 import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey } from './cloneIdentity';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from './workspaceOwnerContext';
+import { tr } from '../../i18n';
 
 /**
  * A chat whose workspace is not in the dashboard's list (a sandbox's hidden workspace, or one that was removed).
@@ -21,13 +22,13 @@ export function UnlistedWorkspaceChat({ selectionId }: { selectionId: string }) 
 
     if (unresolvedRemote) {
         return <div data-testid="unlisted-workspace" role="status" className="flex-1 flex items-center justify-center text-sm text-[#848484]">
-            The server that owns this chat is not available.
+            {tr('repos.theServerThatOwnsThisChat')}
         </div>;
     }
     if (!taskId) {
         return <div id="repo-detail-empty" data-testid="repo-detail-empty" role="status" className="flex-1 flex flex-col items-center justify-center gap-2 text-sm text-[#848484]">
-            <span>The workspace "{workspaceId}" is not in the list, so it has no page of its own.</span>
-            <a className="text-[#5b4bdb] hover:underline" href="#repos">Back to the dashboard</a>
+            <span>{tr('repos.theWorkspaceWorkspaceIdIsNotIn', { workspaceId })}</span>
+            <a className="text-[#5b4bdb] hover:underline" href="#repos">{tr('repos.backToTheDashboard')}</a>
         </div>;
     }
     return <WorkspaceChatView owner={owner} taskId={taskId} />;

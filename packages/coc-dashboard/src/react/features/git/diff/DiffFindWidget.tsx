@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { tr } from '../../../../i18n';
 
 export interface DiffFindWidgetProps {
     /** Current search query (controlled). */
@@ -31,10 +32,10 @@ export interface DiffFindWidgetProps {
  */
 function formatMatchCount(query: string, matchCount: number, activeIndex: number): string {
     if (query.length === 0) return '';
-    if (matchCount === 0) return 'No results';
+    if (matchCount === 0) return tr('git.noResults');
     // activeIndex is 0-based; display it 1-based.
     const current = activeIndex >= 0 ? activeIndex + 1 : 0;
-    return `${current} of ${matchCount}`;
+    return tr('git.currentOfMatchCount', { current, matchCount });
 }
 
 export function DiffFindWidget({
@@ -84,8 +85,8 @@ export function DiffFindWidget({
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Find in diff"
-                aria-label="Find in diff"
+                placeholder={tr('git.findInDiff')}
+                aria-label={tr('git.findInDiff')}
                 className={
                     'h-6 w-40 rounded border bg-transparent px-1.5 text-xs text-[#1e1e1e] outline-none focus:border-[#5b4bdb] dark:text-[#ccc] dark:focus:border-[#8577f5] ' +
                     (noResults
@@ -109,8 +110,8 @@ export function DiffFindWidget({
             <button
                 type="button"
                 onClick={onToggleCaseSensitive}
-                title="Match case"
-                aria-label="Match case"
+                title={tr('git.matchCase')}
+                aria-label={tr('git.matchCase')}
                 aria-pressed={caseSensitive}
                 className={
                     'inline-flex h-6 w-6 items-center justify-center rounded text-[11px] font-medium ' +
@@ -120,13 +121,13 @@ export function DiffFindWidget({
                 }
                 data-testid="diff-find-case-toggle"
             >
-                Aa
+                {tr('git.aa')}
             </button>
             <button
                 type="button"
                 onClick={onPrev}
-                title="Previous match (Shift+Enter)"
-                aria-label="Previous match"
+                title={tr('git.previousMatchShiftEnter')}
+                aria-label={tr('git.previousMatch')}
                 disabled={matchCount === 0}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#999] dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-prev"
@@ -136,8 +137,8 @@ export function DiffFindWidget({
             <button
                 type="button"
                 onClick={onNext}
-                title="Next match (Enter)"
-                aria-label="Next match"
+                title={tr('git.nextMatchEnter')}
+                aria-label={tr('git.nextMatch')}
                 disabled={matchCount === 0}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#999] dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-next"
@@ -147,8 +148,8 @@ export function DiffFindWidget({
             <button
                 type="button"
                 onClick={onClose}
-                title="Close (Esc)"
-                aria-label="Close find"
+                title={tr('git.closeEsc')}
+                aria-label={tr('git.closeFind')}
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] dark:text-[#999] dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-close"
             >
