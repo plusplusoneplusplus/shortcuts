@@ -15,6 +15,9 @@ let capturedOnEditorReady: ((editor: any) => void) | null = null;
 const mockEditorCommands = { setContent: vi.fn(), clearContent: vi.fn() };
 const mockEditor = {
     commands: mockEditorCommands,
+    chain: () => ({
+        setMeta: () => ({ setContent: (...args: any[]) => ({ run: () => mockEditorCommands.setContent(...args) }) }),
+    }),
     getHTML: vi.fn(() => '<p>rich content</p>'),
     isActive: vi.fn(() => false),
     state: { selection: { empty: true } },
@@ -40,8 +43,10 @@ const mockHtmlToMarkdown = vi.fn((html: string) => {
 });
 
 vi.mock('../../src/react/features/notes/editor/noteMarkdown', () => ({
-    markdownToHtml: (...args: any[]) => mockMarkdownToHtml(...args),
-    htmlToMarkdown: (...args: any[]) => mockHtmlToMarkdown(...args),
+    openMarkdownDocument: (md: string) => ({
+        html: mockMarkdownToHtml(md),
+        toMarkdown: (html: string) => mockHtmlToMarkdown(html),
+    }),
 }));
 
 /* ── Mock useTaskComments ── */

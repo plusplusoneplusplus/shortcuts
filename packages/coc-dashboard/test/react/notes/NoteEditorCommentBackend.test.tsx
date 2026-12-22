@@ -40,8 +40,10 @@ const mockIo = {
 vi.mock(
     '../../../src/react/features/notes/editor/noteMarkdown',
     () => ({
-        markdownToHtml: (md: string) => `<p>${md}</p>`,
-        htmlToMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        openMarkdownDocument: (md: string) => ({
+            html: `<p>${md}</p>`,
+            toMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        }),
         rewriteImageSrcToApi: (html: string) => html,
         rewriteImageSrcToRelative: (md: string) => md,
     }),
@@ -63,6 +65,7 @@ const mockEditor = {
     // an empty doc is the least a real editor ever hands it.
     state: { selection: { from: 0, to: 0, empty: true }, doc: { nodesBetween: () => {} } },
     chain: () => ({
+        setMeta: () => ({ setContent: (...args: any[]) => ({ run: () => mockSetContent(...args) }) }),
         focus: () => ({
             toggleBold: () => ({ run: vi.fn() }),
         }),

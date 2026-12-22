@@ -2,7 +2,12 @@
 
 import type { MarkedExtension } from 'marked';
 import { mathMarkdownExtension } from '@plusplusoneplusplus/tiptap-kit/math';
-import { createMarkdownCodec, type MarkdownCodecExtension } from '@plusplusoneplusplus/tiptap-kit/markdown';
+import {
+    createMarkdownCodec,
+    type MarkdownCodecExtension,
+    type MarkdownDocument,
+    type MarkdownDocumentOptions,
+} from '@plusplusoneplusplus/tiptap-kit/markdown';
 import { mapMarkdownExtension, pdfMarkdownExtension } from '@plusplusoneplusplus/tiptap-embeds/markdown';
 import { resolveCodeLanguage } from '@plusplusoneplusplus/tiptap-react/code-block';
 import {
@@ -215,6 +220,14 @@ export function markdownToHtml(md: string): string {
  */
 export function htmlToMarkdown(html: string): string {
     return codec.htmlToMarkdown(html);
+}
+
+/**
+ * Open Markdown for rich editing. Saving through the returned document writes back only what was edited; the rest of
+ * the file, including syntax the editor has no node for, stays as it was.
+ */
+export function openMarkdownDocument(md: string, options: MarkdownDocumentOptions): MarkdownDocument {
+    return codec.openDocument(md, options);
 }
 
 /** Thread shape expected by the export function. */

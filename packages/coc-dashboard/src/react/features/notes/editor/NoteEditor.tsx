@@ -8,8 +8,8 @@ import { defaultNoteEditorIO } from './NoteEditorIO';
 import {
     buildImageMarkdown,
     insertTextAtSelection,
-    markdownToRichEditorHtml,
-    richEditorHtmlToMarkdown,
+    openRichMarkdown,
+    type RichMarkdownDocument,
 } from '../../../shared/markdown-document/markdownRichConversion';
 import type { NoteEditorCommentBackend } from './NoteEditorCommentBackend';
 import { defaultCommentBackend } from './NoteEditorCommentBackend';
@@ -38,6 +38,7 @@ import './noteEditor.css';
 
 import { NoteConflictBanner } from './NoteConflictBanner';
 import { computeBestEffortScrollTop } from '@plusplusoneplusplus/tiptap-kit/scroll';
+import { createHtmlNormalizer } from '@plusplusoneplusplus/tiptap-kit/html';
 import { resetEditorHistory } from '@plusplusoneplusplus/tiptap-kit/history';
 import { FilePreviewTooltip } from './FilePreviewTooltip';
 import { NoteVersionHistoryPanel } from './NoteVersionHistoryPanel';
@@ -283,7 +284,6 @@ export function NoteEditor({
     const workspaceIdRef = useRef(workspaceId);
     const ioRef = useRef(io);
     const commentBackendRef = useRef(commentBackend);
-    const frontMatterResultRef = useRef<FrontMatterParseResult>(frontMatterResult);
     const onNotFoundRef = useRef(onNotFound);
     const rootRef = useRef(root);
 
@@ -293,7 +293,6 @@ export function NoteEditor({
     ioRef.current = io;
     commentBackendRef.current = commentBackend;
     rootRef.current = root;
-    frontMatterResultRef.current = frontMatterResult;
     onNotFoundRef.current = onNotFound;
 
     const loadedThreadsRef = useRef<CommentThread[]>([]);
@@ -303,18 +302,30 @@ export function NoteEditor({
     const editorRef = useRef<Editor | null>(null);
     const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
-    const hydrateLoadedContent = useCallback((ed: Editor, content: string): boolean => {
-        if (ed.isDestroyed) return false;
+    /** The document the rich editor is showing; saves go through it so unedited text is kept. */
+    const richDocumentRef = useRef<RichMarkdownDocument | null>(null);
 
-        const { html } = markdownToRichEditorHtml({
-            markdown: content,
+    /** Replace the rich editor's document. Not an edit: nothing is saved and undo starts over. */
+    const showMarkdown = useCallback((ed: Editor, markdown: string) => {
+        const document = openRichMarkdown({
+            markdown,
             io: ioRef.current,
             workspaceId: workspaceIdRef.current,
             root: rootRef.current,
+            normalizeHtml: createHtmlNormalizer(ed),
         });
-        ed.commands.setContent(html, { emitUpdate: false });
-        ed.commands.setTextSelection?.(1);
+        richDocumentRef.current = document;
+        setFrontMatterResult(document.frontMatter);
+        // Autolink would turn names like `AGENTS.md` into links, which the next save would then write.
+        ed.chain().setMeta('preventAutolink', true).setContent(document.html, { emitUpdate: false }).run();
         resetEditorHistory(ed);
+    }, []);
+
+    const hydrateLoadedContent = useCallback((ed: Editor, content: string): boolean => {
+        if (ed.isDestroyed) return false;
+
+        showMarkdown(ed, content);
+        ed.commands.setTextSelection?.(1);
         setSourceDirty(false);
         contentLoadedRef.current = true;
         setTocEntries(extractHeadings(ed));
@@ -350,7 +361,7 @@ export function NoteEditor({
         }
 
         return true;
-    }, [commentsEnabled, threadsProp]);
+    }, [commentsEnabled, threadsProp, showMarkdown]);
 
     const documentSession = useMarkdownDocumentSession({
         workspaceId,
@@ -360,6 +371,7 @@ export function NoteEditor({
         autosaveDebounceMs: 1500,
         flushBeforeLoad: true,
         onBeforeLoad: () => {
+            richDocumentRef.current = null;
             pendingLoadedContentRef.current = null;
             setViewModeRaw('rich');
             setFrontMatterResult({ kind: 'none' });
@@ -446,10 +458,7 @@ export function NoteEditor({
     // ── Get current editor content as markdown (for Ralph launch) ───────────
     const getCurrentGoalSpec = useCallback(() => {
         if (viewMode === 'source') return rawMarkdown;
-        return richEditorHtmlToMarkdown({
-            html: editorRef.current?.getHTML() ?? '',
-            frontMatter: frontMatterResultRef.current,
-        });
+        return richDocumentRef.current?.toMarkdown(editorRef.current?.getHTML() ?? '') ?? '';
     }, [viewMode, rawMarkdown]);
 
     // ── Load git initialized state (only for default managed root) ────────
@@ -648,10 +657,10 @@ export function NoteEditor({
     }, []);
 
     function scheduleSave(ed: { getHTML: () => string }) {
-        queueSave(richEditorHtmlToMarkdown({
-            html: ed.getHTML(),
-            frontMatter: frontMatterResultRef.current,
-        }));
+        const document = richDocumentRef.current;
+        if (!document) return;
+        const html = ed.getHTML();
+        queueSave(() => document.toMarkdown(html));
     }
 
     // ── Source mode: handle textarea change ─────────────────────────────────
@@ -760,16 +769,8 @@ export function NoteEditor({
         // Convert raw markdown to HTML and load into Tiptap
         const ed = editorRef.current;
         if (ed && !ed.isDestroyed) {
-            const { html, frontMatter } = markdownToRichEditorHtml({
-                markdown: rawMarkdown,
-                io: ioRef.current,
-                workspaceId: workspaceIdRef.current,
-                root: rootRef.current,
-            });
-            setFrontMatterResult(frontMatter);
-            ed.commands.setContent(html, { emitUpdate: false });
+            showMarkdown(ed, rawMarkdown);
             ed.commands.setTextSelection?.(1);
-            resetEditorHistory(ed);
 
             // Cancel any save triggered by setContent
             discardPending();
@@ -789,7 +790,7 @@ export function NoteEditor({
         setSourceDirty(false);
         setDirty(false);
         setViewMode('rich');
-    }, [rawMarkdown, commentsEnabled, setViewMode, flushSave, discardPending, setDirty]);
+    }, [rawMarkdown, commentsEnabled, setViewMode, flushSave, discardPending, setDirty, showMarkdown]);
 
     // ── Conflict resolution handlers ────────────────────────────────────────
 
@@ -805,15 +806,7 @@ export function NoteEditor({
         if (!conflictContent) return;
         const ed = editorRef.current;
         if (ed && !ed.isDestroyed) {
-            const { html, frontMatter } = markdownToRichEditorHtml({
-                markdown: conflictContent,
-                io: ioRef.current,
-                workspaceId: workspaceIdRef.current,
-                root: rootRef.current,
-            });
-            setFrontMatterResult(frontMatter);
-            ed.commands.setContent(html, { emitUpdate: false });
-            resetEditorHistory(ed);
+            showMarkdown(ed, conflictContent);
         }
         setRawMarkdown(conflictContent);
         discardPending();
@@ -825,7 +818,7 @@ export function NoteEditor({
         ioRef.current.loadContent(workspaceIdRef.current, notePathRef.current!, rootRef.current)
             .then(r => { mtimeRef.current = r.mtime; })
             .catch(() => {});
-    }, [conflictContent, discardPending, documentSession, mtimeRef, setConflictContent, setDirty, setRawMarkdown]);
+    }, [conflictContent, discardPending, documentSession, mtimeRef, setConflictContent, setDirty, setRawMarkdown, showMarkdown]);
 
     // ── Apply comment marks from threads prop ─────────────────────────────────
 
@@ -907,18 +900,10 @@ export function NoteEditor({
 
         const ed = editorRef.current;
         if (ed && !ed.isDestroyed) {
-            const { html, frontMatter } = markdownToRichEditorHtml({
-                markdown: preContent,
-                io: ioRef.current,
-                workspaceId: workspaceIdRef.current,
-                root: rootRef.current,
-            });
-            setFrontMatterResult(frontMatter);
             ed.commands.clearEditDiffs?.();
-            ed.commands.setContent(html, { emitUpdate: false });
             // Consistent with the AI-apply path: the restore is not an undoable
             // user edit, so it does not belong in the editor's history stack.
-            resetEditorHistory(ed);
+            showMarkdown(ed, preContent);
         }
 
         setRawMarkdown(preContent);
@@ -930,7 +915,7 @@ export function NoteEditor({
         setAiEditCanDiscard(false);
         setAiEditCount(0);
         setAiEditsVisible(false);
-    }, [flushSave, queueSave, setRawMarkdown]);
+    }, [flushSave, queueSave, setRawMarkdown, showMarkdown]);
 
     // ── AI edit navigator: jump to next region ──────────────────────────
 
@@ -1101,15 +1086,7 @@ export function NoteEditor({
                 // mappable regions), and a snapshot with no pill would go stale.
                 const previousMarkdown = rawMarkdownRef.current;
 
-                const { html, frontMatter } = markdownToRichEditorHtml({
-                    markdown: content,
-                    io: ioRef.current,
-                    workspaceId: workspaceIdRef.current,
-                    root: rootRef.current,
-                });
-                setFrontMatterResult(frontMatter);
-                ed.commands.setContent(html, { emitUpdate: false });
-                resetEditorHistory(ed);
+                showMarkdown(ed, content);
                 setDirty(false);
                 setRawMarkdown(content);
 

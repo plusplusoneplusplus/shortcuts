@@ -48,8 +48,10 @@ const mockIo = {
 vi.mock(
     '../../../src/react/features/notes/editor/noteMarkdown',
     () => ({
-        markdownToHtml: (md: string) => `<p>${md}</p>`,
-        htmlToMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        openMarkdownDocument: (md: string) => ({
+            html: `<p>${md}</p>`,
+            toMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        }),
         rewriteImageSrcToApi: (html: string) => html,
         rewriteImageSrcToRelative: (md: string) => md,
     }),
@@ -74,6 +76,7 @@ const mockEditor = {
     isDestroyed: false,
     state: { doc: {}, selection: { empty: true } },
     chain: () => ({
+        setMeta: () => ({ setContent: (...args: any[]) => ({ run: () => mockSetContent(...args) }) }),
         focus: () => ({
             insertContent: mockInsertContent,
             toggleBold: () => ({ run: vi.fn() }),

@@ -34,6 +34,9 @@ export interface SaveMarkdownDocumentOptions {
     markClean?: boolean;
 }
 
+/** Markdown to save, or a function that produces it when the save runs. */
+export type PendingMarkdown = string | (() => string);
+
 export interface MarkdownDocumentSession {
     content: string;
     setContent: (content: string) => void;
@@ -47,8 +50,8 @@ export interface MarkdownDocumentSession {
     setConflictContent: Dispatch<SetStateAction<string | null>>;
     hasLoaded: boolean;
     mtimeRef: MutableRefObject<number | null>;
-    pendingContentRef: MutableRefObject<string | null>;
-    queueSave: (content: string) => void;
+    pendingContentRef: MutableRefObject<PendingMarkdown | null>;
+    queueSave: (content: PendingMarkdown) => void;
     flushSave: (options?: SaveMarkdownDocumentOptions) => Promise<void>;
     saveNow: (content: string, options?: SaveMarkdownDocumentOptions) => Promise<MarkdownDocumentSaveResult>;
     discardPending: () => void;
@@ -104,7 +107,7 @@ export function useMarkdownDocumentSession(options: MarkdownDocumentSessionOptio
 
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const savedResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const pendingContentRef = useRef<string | null>(null);
+    const pendingContentRef = useRef<PendingMarkdown | null>(null);
     const pendingSaveContextRef = useRef<PendingSaveContext | null>(null);
     const mtimeRef = useRef<number | null>(null);
     const dirtyRef = useRef(false);
@@ -236,15 +239,23 @@ export function useMarkdownDocumentSession(options: MarkdownDocumentSessionOptio
     const flushSave = useCallback(async (saveOptions: SaveMarkdownDocumentOptions = {}) => {
         const pending = pendingContentRef.current;
         if (pending === null) return;
+        let markdown: string;
         try {
-            await saveWithContext(pending, saveOptions, pendingSaveContextRef.current ?? undefined);
+            markdown = typeof pending === 'function' ? pending() : pending;
+        } catch (error) {
+            console.error('Failed to convert the document to markdown:', error);
+            setSaveState('error');
+            return;
+        }
+        try {
+            await saveWithContext(markdown, saveOptions, pendingSaveContextRef.current ?? undefined);
         } catch {
             // Autosave callers observe saveState/conflictContent; they should not
             // receive unhandled promise rejections for background failures.
         }
     }, [saveWithContext]);
 
-    const queueSave = useCallback((nextContent: string) => {
+    const queueSave = useCallback((nextContent: PendingMarkdown) => {
         pendingContentRef.current = nextContent;
         const path = documentPathRef.current;
         pendingSaveContextRef.current = path !== null

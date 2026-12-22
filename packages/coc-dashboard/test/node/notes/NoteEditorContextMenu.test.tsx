@@ -26,8 +26,10 @@ vi.mock('../../../src/react/features/notes/noteCommentsApi', () => ({
 vi.mock(
     '../../../src/react/features/notes/editor/noteMarkdown',
     () => ({
-        markdownToHtml: (md: string) => `<p>${md}</p>`,
-        htmlToMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        openMarkdownDocument: (md: string) => ({
+            html: `<p>${md}</p>`,
+            toMarkdown: (html: string) => html.replace(/<\/?[^>]+>/g, ''),
+        }),
         rewriteImageSrcToApi: (html: string) => html,
         rewriteImageSrcToRelative: (md: string) => md,
     }),
@@ -77,6 +79,7 @@ const mockEditor = {
         },
     },
     chain: () => ({
+        setMeta: () => ({ setContent: (...args: any[]) => ({ run: () => mockSetContent(...args) }) }),
         focus: () => ({
             toggleBold: () => ({ run: vi.fn() }),
             toggleItalic: () => ({ run: vi.fn() }),

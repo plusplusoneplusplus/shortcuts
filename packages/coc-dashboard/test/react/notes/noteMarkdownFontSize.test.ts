@@ -12,10 +12,7 @@ import {
     markdownToHtml,
     htmlToMarkdown,
 } from '../../../src/react/features/notes/editor/noteMarkdown';
-import {
-    markdownToRichEditorHtml,
-    richEditorHtmlToMarkdown,
-} from '../../../src/react/shared/markdown-document/markdownRichConversion';
+import { openRichMarkdown } from '../../../src/react/shared/markdown-document/markdownRichConversion';
 import {
     FONT_SIZE_OPTIONS,
 } from '@plusplusoneplusplus/tiptap-kit/text-style';
@@ -41,8 +38,9 @@ const io = {
 } as never;
 
 function editorRoundTrip(md: string): string {
-    const { html, frontMatter } = markdownToRichEditorHtml({ markdown: md, io, workspaceId: 'ws' });
-    return richEditorHtmlToMarkdown({ html, frontMatter }).trim();
+    const open = (markdown: string) => openRichMarkdown({ markdown, io, workspaceId: 'ws', normalizeHtml: (html) => html });
+    // Saved into an empty document, so every block is serialized instead of kept.
+    return open('').toMarkdown(open(md).html).trim();
 }
 
 describe('noteMarkdown — font size (AC-03)', () => {
@@ -160,7 +158,7 @@ describe('noteMarkdown — font size (AC-03)', () => {
             // A size is a mark, so the heading stays a heading.
             const inHeading = '## <span style="font-size:36px">Title</span>';
             expect(roundTrip(inHeading)).toBe(inHeading);
-            const inList = '-   <span style="font-size:14px">item</span>';
+            const inList = '- <span style="font-size:14px">item</span>';
             expect(roundTrip(inList)).toBe(inList);
         });
 
@@ -184,8 +182,8 @@ describe('noteMarkdown — font size (AC-03)', () => {
             '',
             'Plain paragraph with **bold**, _italic_, `code` and a [link](https://example.com).',
             '',
-            '-   one',
-            '-   two',
+            '- one',
+            '- two',
             '',
             '> quote',
             '',

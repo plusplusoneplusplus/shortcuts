@@ -21,7 +21,7 @@
     "@plusplusoneplusplus/forge": "^1.2.0",
     "@plusplusoneplusplus/monaco-kit": "^0.1.0",
     "@plusplusoneplusplus/tiptap-embeds": "^0.1.0",
-    "@plusplusoneplusplus/tiptap-kit": "^0.1.0",
+    "@plusplusoneplusplus/tiptap-kit": "^0.1.1",
     "@plusplusoneplusplus/tiptap-react": "^0.1.0",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.13",

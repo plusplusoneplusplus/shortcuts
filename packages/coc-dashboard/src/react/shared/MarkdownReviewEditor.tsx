@@ -26,7 +26,9 @@ import { useQueue } from '../contexts/QueueContext';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { isAbsolutePath } from '../utils/path-resolution';
 import { RichEditorCore } from '../features/notes/editor/RichEditorCore';
-import { markdownToHtml, htmlToMarkdown } from '../features/notes/editor/noteMarkdown';
+import { createHtmlNormalizer } from '@plusplusoneplusplus/tiptap-kit/html';
+import type { MarkdownDocument } from '@plusplusoneplusplus/tiptap-kit/markdown';
+import { openMarkdownDocument } from '../features/notes/editor/noteMarkdown';
 import type { Editor } from '@tiptap/core';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { createTasksNoteEditorIO } from '../tasks/TasksNoteEditorIO';
@@ -155,6 +157,7 @@ export function MarkdownReviewEditor({
     const [richEditor, setRichEditor] = useState<Editor | null>(null);
     const [richDirty, setRichDirty] = useState(false);
     const richContentRef = useRef<string>('');
+    const richDocumentRef = useRef<MarkdownDocument | null>(null);
     const rawContentRef = useRef('');
     const reviewIo = useMemo(() => createMarkdownReviewIO(fetchMode), [fetchMode]);
     const documentSession = useMarkdownDocumentSession({
@@ -329,8 +332,8 @@ export function MarkdownReviewEditor({
     // Load content into rich editor when switching to rich mode or when rawContent changes
     useEffect(() => {
         if (viewMode === 'rich' && richEditor && rawContent) {
-            const html = markdownToHtml(rawContent);
-            richEditor.commands.setContent(html);
+            richDocumentRef.current = openMarkdownDocument(rawContent, { normalizeHtml: createHtmlNormalizer(richEditor) });
+            richEditor.chain().setMeta('preventAutolink', true).setContent(richDocumentRef.current.html).run();
             setRichDirty(false);
         }
     }, [viewMode, richEditor, rawContent]);
@@ -338,8 +341,8 @@ export function MarkdownReviewEditor({
     const saveContent = useCallback(async () => {
         if (!isDirty || saving) return;
         try {
-            const contentToSave = viewMode === 'rich'
-                ? htmlToMarkdown(richContentRef.current)
+            const contentToSave = viewMode === 'rich' && richDocumentRef.current
+                ? richDocumentRef.current.toMarkdown(richContentRef.current)
                 : editedContent;
             await documentSession.saveNow(contentToSave);
             setEditedContent(contentToSave);

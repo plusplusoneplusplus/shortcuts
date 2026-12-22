@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     buildImageMarkdown,
     insertTextAtSelection,
-    markdownToRichEditorHtml,
-    richEditorHtmlToMarkdown,
-    parseFrontMatter,
+    openRichMarkdown,
 } from '../../../src/react/shared/markdown-document/markdownRichConversion';
 import type { MarkdownDocumentIO } from '../../../src/react/shared/markdown-document/MarkdownDocumentIO';
 
@@ -19,109 +17,94 @@ const io: MarkdownDocumentIO = {
         `/api/ws/${wsId}/local?path=${encodeURIComponent(absPath)}`,
 };
 
-describe('markdownToRichEditorHtml', () => {
-    it('returns the full markdown as the body when there is no front matter', () => {
-        const markdown = '# Title\n\nHello world';
-        const result = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1' });
-        expect(result.frontMatter.kind).toBe('none');
-        expect(result.body).toBe(markdown);
-        expect(result.html).toContain('Hello world');
+const open = (markdown: string, overrides: Partial<Parameters<typeof openRichMarkdown>[0]> = {}) =>
+    openRichMarkdown({ markdown, io, workspaceId: 'ws1', normalizeHtml: (html) => html, ...overrides });
+
+describe('openRichMarkdown', () => {
+    it('converts the full markdown when there is no front matter', () => {
+        const document = open('# Title\n\nHello world');
+        expect(document.frontMatter.kind).toBe('none');
+        expect(document.html).toContain('Title');
+        expect(document.html).toContain('Hello world');
     });
 
     it('strips valid front matter and converts only the body', () => {
-        const markdown = '---\ntitle: My Note\nstatus: done\n---\n\n# Body Heading\n\nBody text';
-        const result = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1' });
-        expect(result.frontMatter.kind).toBe('valid');
-        expect(result.body).toBe('# Body Heading\n\nBody text');
-        expect(result.html).toContain('Body Heading');
-        expect(result.html).not.toContain('title:');
+        const document = open('---\ntitle: My Note\nstatus: done\n---\n\n# Body Heading\n\nBody text');
+        expect(document.frontMatter.kind).toBe('valid');
+        expect(document.html).toContain('Body Heading');
+        expect(document.html).not.toContain('title:');
     });
 
     it('falls back to the full markdown when front matter is invalid', () => {
         const markdown = '---\nfoo: [1, 2\n---\n\nBody text';
-        const result = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1' });
-        expect(result.frontMatter.kind).toBe('invalid');
-        expect(result.body).toBe(markdown);
+        const document = open(markdown);
+        expect(document.frontMatter.kind).toBe('invalid');
+        expect(document.html).toContain('foo');
+        expect(document.toMarkdown(document.html)).toBe(markdown);
     });
 
     it('rewrites relative .attachments image URLs through io.imageApiUrl', () => {
-        const markdown = '![alt](.attachments/pic.png)';
-        const result = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1', root: 'notes' });
-        expect(result.html).toContain(io.imageApiUrl('ws1', '.attachments/pic.png', 'notes'));
+        const document = open('![alt](.attachments/pic.png)', { root: 'notes' });
+        expect(document.html).toContain(io.imageApiUrl('ws1', '.attachments/pic.png', 'notes'));
     });
 
     it('rewrites absolute local image URLs through io.localImageApiUrl', () => {
-        const markdown = '![chart](/home/user/chart.png)';
-        const result = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1' });
-        expect(result.html).toContain(io.localImageApiUrl('ws1', '/home/user/chart.png'));
+        const document = open('![chart](/home/user/chart.png)');
+        expect(document.html).toContain(io.localImageApiUrl('ws1', '/home/user/chart.png'));
+    });
+
+    it('serializes new content', () => {
+        expect(open('').toMarkdown('<p>Hello world</p>')).toBe('Hello world\n');
+    });
+
+    it.each([
+        ['LF', '---\ntitle: X\n---\n\nold body\n', '---\ntitle: X\n---\n\nnew body\n'],
+        ['no blank line', '---\ntitle: X\n---\nold body\n', '---\ntitle: X\n---\nnew body\n'],
+        ['CRLF', '---\r\ntitle: X\r\n---\r\n\r\nold body\r\n', '---\r\ntitle: X\r\n---\r\n\r\nnew body\r\n'],
+    ])('keeps the front matter block as written (%s)', (_name, markdown, expected) => {
+        expect(open(markdown).toMarkdown('<p>new body</p>')).toBe(expected);
+    });
+
+    it('adds a body to a document that was only front matter', () => {
+        const saved = open('---\ntitle: X\n---').toMarkdown('<p>first line</p>');
+        expect(saved).toBe('---\ntitle: X\n---\n\nfirst line\n');
     });
 });
 
-describe('richEditorHtmlToMarkdown', () => {
-    it('serializes plain HTML with no front matter', () => {
-        const result = richEditorHtmlToMarkdown({
-            html: '<p>Hello world</p>',
-            frontMatter: { kind: 'none' },
-        });
-        expect(result).toBe('Hello world\n');
-    });
-
-    it('re-attaches the original front matter block ahead of the edited body', () => {
-        const parsed = parseFrontMatter('---\ntitle: X\n---\n\nold body');
-        expect(parsed.kind).toBe('valid');
-        const result = richEditorHtmlToMarkdown({ html: '<p>new body</p>', frontMatter: parsed });
-        expect(result.startsWith('---')).toBe(true);
-        expect(result).toContain('title: X');
-        expect(result).toContain('new body');
-    });
-
-    it('rewrites API image URLs back to their relative source form', () => {
-        const html = '<p><img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fpic.png" alt="a"></p>';
-        const result = richEditorHtmlToMarkdown({ html, frontMatter: { kind: 'none' } });
-        expect(result).toContain('![a](.attachments/pic.png)');
-    });
-
-    it('round-trips a document with front matter without losing metadata', () => {
-        const markdown = '---\ntitle: T\n---\n\nHello';
-        const { html, frontMatter, body } = markdownToRichEditorHtml({ markdown, io, workspaceId: 'ws1' });
-        expect(body).toBe('Hello');
-        const saved = richEditorHtmlToMarkdown({ html, frontMatter });
-        expect(saved.startsWith('---')).toBe(true);
-        expect(saved).toContain('title: T');
-        expect(saved).toContain('Hello');
-    });
-});
-
-// Protects the real NoteEditor load/save composition (not just the lower-level
-// converters): a persisted PDF filename with escapable punctuation must reach the
-// rich editor as a literal `data-pdf-label`, while the saved Markdown keeps only
-// the single required escape layer.
-describe('PDF label escaping through the rich-editor pipeline', () => {
-    // richEditorHtmlToMarkdown rewrites API image URLs back to relative paths using
-    // the production `/api/raw?root=notes&id=<ws>&path=` shape, so this io must
-    // mint that shape for the save→load round-trip's PDF URL to survive.
-    const pdfIo: MarkdownDocumentIO = {
+describe('image and PDF URLs through the rich-editor pipeline', () => {
+    // Saving turns API URLs back into paths using the production
+    // `/api/raw?root=notes&id=<ws>&path=` shape, so this io mints that shape.
+    const rawIo: MarkdownDocumentIO = {
         ...io,
-        imageApiUrl: (wsId, relPath) =>
-            `/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(relPath)}`,
+        imageApiUrl: (wsId, relPath) => `/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(relPath)}`,
+        localImageApiUrl: (wsId, absPath) => `/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(absPath)}`,
     };
-    const onDisk = '![OSDI\\_2026\\_Paper\\_Survey.pdf](.attachments/a.pdf)\n';
 
-    it('loads escaped PDF Markdown with a literal label and re-saves one escape layer', () => {
-        // Load 1: the rich-editor HTML carries the literal filename.
-        const load1 = markdownToRichEditorHtml({ markdown: onDisk, io: pdfIo, workspaceId: 'ws1', root: 'notes' });
-        expect(load1.html).toContain('data-pdf-label="OSDI_2026_Paper_Survey.pdf"');
-        expect(load1.html).not.toContain('\\_');
+    it('saves a new image under its relative path', () => {
+        const html = '<p><img src="/api/raw?root=notes&amp;id=ws1&amp;path=.attachments%2Fpic.png" alt="a"></p>';
+        expect(open('', { io: rawIo }).toMarkdown(html)).toContain('![a](.attachments/pic.png)');
+    });
 
-        // Save: back to canonical Markdown with exactly one escape layer.
-        const saved = richEditorHtmlToMarkdown({ html: load1.html, frontMatter: load1.frontMatter });
-        expect(saved).toContain('![OSDI\\_2026\\_Paper\\_Survey.pdf](.attachments/a.pdf)');
-        expect(saved).not.toContain('\\\\_'); // no accumulated double escaping
+    it.each([
+        '![chart_one](.attachments/pic.png "A title")',
+        '![chart](/home/user/my%20chart.png)',
+        '![chart](C:\\src\\repo\\chart.png)',
+        '![OSDI_2026_Survey.pdf](.attachments/a.pdf)',
+    ])('keeps %s as written when another block is edited', (image) => {
+        const document = open(`${image}\n\nold\n`, { io: rawIo, root: 'notes' });
+        expect(document.html).toContain('/api/raw?');
+        expect(document.toMarkdown(document.html.replace('old', 'new'))).toBe(`${image}\n\nnew\n`);
+    });
 
-        // Load 2: identical literal label — the round-trip is stable.
-        const load2 = markdownToRichEditorHtml({ markdown: saved, io: pdfIo, workspaceId: 'ws1', root: 'notes' });
-        expect(load2.html).toContain('data-pdf-label="OSDI_2026_Paper_Survey.pdf"');
-        expect(load2.html).not.toContain('\\_');
+    it('loads an escaped PDF label literally and saves one escape layer', () => {
+        const label = 'data-pdf-label="OSDI_2026_Paper_Survey.pdf"';
+        const loaded = open('![OSDI\\_2026\\_Paper\\_Survey.pdf](.attachments/a.pdf)\n', { io: rawIo, root: 'notes' });
+        expect(loaded.html).toContain(label);
+
+        const saved = open('', { io: rawIo }).toMarkdown(loaded.html);
+        expect(saved).toContain('](.attachments/a.pdf)');
+        expect(saved).not.toContain('\\\\_');
+        expect(open(saved, { io: rawIo, root: 'notes' }).html).toContain(label);
     });
 });
 

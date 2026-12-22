@@ -2175,7 +2175,7 @@ describe('noteMarkdown', () => {
             });
 
             it('keeps a sup inside a list item', () => {
-                expect(htmlToMarkdown('<ul><li><p>x<sup>2</sup></p></li></ul>')).toContain('-   x<sup>2</sup>');
+                expect(htmlToMarkdown('<ul><li><p>x<sup>2</sup></p></li></ul>')).toContain('- x<sup>2</sup>');
             });
 
             it('keeps a sub inside a table cell', () => {
@@ -2217,7 +2217,7 @@ describe('noteMarkdown', () => {
             });
 
             it('survives inside a list item', () => {
-                expect(norm(roundTrip('-   x<sup>2</sup>'))).toBe('-   x<sup>2</sup>');
+                expect(norm(roundTrip('- x<sup>2</sup>'))).toBe('- x<sup>2</sup>');
             });
 
             it('is idempotent across a second save', () => {
