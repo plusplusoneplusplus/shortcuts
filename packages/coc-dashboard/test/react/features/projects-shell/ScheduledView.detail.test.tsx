@@ -9,6 +9,8 @@ interface DetailMockProps {
     history: ScheduleRunRecord[];
     editingId: string | null;
     onEdit: (scheduleId: string) => void;
+    onEditDirtyChange: (dirty: boolean) => void;
+    onCancelEdit: () => void;
     onRunNow: (scheduleId: string) => void;
     onDelete: (scheduleId: string) => void;
 }
@@ -42,13 +44,14 @@ vi.mock('../../../../src/react/api/liveRead', () => ({
 }));
 
 vi.mock('../../../../src/react/features/schedules/ScheduleDetail', () => ({
-    ScheduleDetail: ({ schedule, history, editingId, onEdit, onRunNow, onDelete }: DetailMockProps) => (
+    ScheduleDetail: ({ schedule, history, editingId, onEdit, onEditDirtyChange, onCancelEdit, onRunNow, onDelete }: DetailMockProps) => (
         <div data-testid="mock-schedule-detail">
             <h2>{schedule.name}</h2>
             <p>{schedule.target}</p>
             {history.map(run => <span key={run.id} data-testid={`detail-run-${run.id}`}>{run.status}</span>)}
             {editingId === schedule.id
-                ? <input aria-label="Schedule prompt draft" defaultValue={schedule.target} />
+                ? <><input aria-label="Schedule prompt draft" defaultValue={schedule.target} onChange={event => onEditDirtyChange(event.target.value !== schedule.target)} />
+                    <button type="button" onClick={onCancelEdit}>Cancel edit</button></>
                 : <button type="button" onClick={() => onEdit(schedule.id)}>Edit</button>}
             <button type="button" onClick={() => onRunNow(schedule.id)}>Run now</button>
             <button type="button" onClick={() => onDelete(schedule.id)}>Delete</button>
@@ -147,7 +150,7 @@ describe('ScheduledView schedule details', () => {
         confirm.mockRestore();
     });
 
-    it('keeps existing run history until the refreshed answer arrives', async () => {
+    it('refreshes history after a scheduled run without dropping existing rows', async () => {
         const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
         const firstSchedule = { ...remoteSchedule, lastRun: remoteRun };
         const nextRun = { ...remoteRun, id: 'run-4', startedAt: '2026-12-22T02:00:00.000Z' };
@@ -166,7 +169,7 @@ describe('ScheduledView schedule details', () => {
         render(<ScheduledView sources={[remoteSource]} open={route.open} />);
 
         await screen.findByTestId('detail-run-run-3');
-        fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+        await act(async () => { await liveReads[0](); });
         await waitFor(() => expect(remote.schedules.history).toHaveBeenCalledTimes(2));
         expect(screen.getByTestId('detail-run-run-1')).toBeTruthy();
         expect(screen.getByTestId('detail-run-run-2')).toBeTruthy();
@@ -175,6 +178,22 @@ describe('ScheduledView schedule details', () => {
 
         resolveHistory([...oldRuns, nextRun]);
         await screen.findByTestId('detail-run-run-4');
+    });
+
+    it('refreshes history when a schedule starts running', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource]} open={route.open} />);
+        await screen.findByTestId('detail-run-run-1');
+
+        const runningRun = { ...remoteRun, id: 'run-new', status: 'running' as const };
+        remote.schedules.list.mockResolvedValue([{ ...remoteSchedule, isRunning: true }]);
+        remote.schedules.history.mockResolvedValue([runningRun, remoteRun]);
+        await act(async () => { await liveReads[0](); });
+
+        expect(await screen.findByTestId('detail-run-run-new')).toBeTruthy();
+        expect(remote.schedules.history).toHaveBeenCalledTimes(2);
     });
 
     it('keeps an edited schedule mounted when its remote list read fails', async () => {
@@ -191,6 +210,60 @@ describe('ScheduledView schedule details', () => {
 
         expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.');
         expect(screen.getByRole('textbox', { name: 'Schedule prompt draft' })).toHaveProperty('value', 'Keep this unsaved prompt');
+    });
+
+    it('shows unavailable when the owner confirms the schedule is gone', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource]} open={route.open} />);
+        await screen.findByTestId('mock-schedule-detail');
+
+        remote.schedules.list.mockResolvedValue([]);
+        await act(async () => { await liveReads[0](); });
+
+        expect(screen.getByTestId('projects-scheduled-detail-unavailable')).toBeTruthy();
+        expect(screen.queryByTestId('mock-schedule-detail')).toBeNull();
+        remote.schedules.list.mockRejectedValue(new Error('offline'));
+        await act(async () => { await liveReads[0](); });
+        expect(screen.getByTestId('projects-scheduled-detail-unavailable')).toBeTruthy();
+    });
+
+    it('uses the owner workspace read even when another workspace on the same server fails', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const other = { ...remoteSource, workspaceId: 'other', selectionId: 'remote:ubuntu-arm:other' };
+        remote.schedules.list.mockImplementation(async (workspaceId: string) => workspaceId === remoteSource.workspaceId ? [remoteSchedule] : []);
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource, other]} open={route.open} />);
+        await screen.findByTestId('mock-schedule-detail');
+
+        remote.schedules.list.mockImplementation(async (workspaceId: string) => {
+            if (workspaceId === other.workspaceId) throw new Error('unreadable');
+            return [];
+        });
+        await act(async () => { await liveReads[0](); });
+
+        expect(screen.getByTestId('projects-unreadable-servers')).toBeTruthy();
+        expect(screen.getByTestId('projects-scheduled-detail-unavailable')).toBeTruthy();
+    });
+
+    it('keeps an unsaved draft and says when its schedule is deleted', async () => {
+        const remote = remoteClients.get(remoteSource.baseUrl!) as ReturnType<typeof remoteClient>;
+        const route = parseShellRoute(scheduleHash(remoteSource.selectionId, remoteSchedule.id));
+        if (route.kind !== 'scheduled') throw new Error('Expected scheduled route');
+        render(<ScheduledView sources={[remoteSource]} open={route.open} />);
+        await screen.findByTestId('mock-schedule-detail');
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        fireEvent.change(screen.getByRole('textbox', { name: 'Schedule prompt draft' }), { target: { value: 'Keep my draft' } });
+
+        remote.schedules.list.mockResolvedValue([]);
+        await act(async () => { await liveReads[0](); });
+
+        expect(screen.getByRole('alert').textContent).toContain('schedule was deleted');
+        expect(screen.getByRole('textbox', { name: 'Schedule prompt draft' })).toHaveProperty('value', 'Keep my draft');
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel edit' }));
+        expect(screen.getByTestId('projects-scheduled-detail-unavailable')).toBeTruthy();
     });
 
     it('keeps an unavailable remote address useful when its server cannot be read', async () => {

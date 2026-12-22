@@ -142,6 +142,7 @@ describe('ScheduledView', () => {
         expect(all.items.map(e => `${e.source.name}:${e.schedule.id}`)).toEqual(['No project:g']);
         // A local source that fails names no server.
         expect(all.failedServers).toEqual([]);
+        expect(all.readSources).toEqual([global.selectionId]);
     });
 
     it('names a connected server that fails or never answers, and keeps the rest', async () => {
@@ -155,6 +156,7 @@ describe('ScheduledView', () => {
         }, reads => progress.push(reads.items.map(e => e.schedule.id)), 20);
         expect(all.items.map(e => e.schedule.id)).toEqual(['g']);
         expect(all.failedServers).toEqual(['mac-mini', 'ubuntu-arm']);
+        expect(all.readSources).toEqual([global.selectionId]);
         expect(all.pending).toBe(0);
         // The local result showed before the slow server gave up.
         expect(progress[0]).toEqual(['g']);

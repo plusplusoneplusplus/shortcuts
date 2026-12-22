@@ -189,9 +189,12 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
+    const [editDirty, setEditDirty] = useState(false);
+    const [retainDeletedDraft, setRetainDeletedDraft] = useState(false);
     const [history, setHistory] = useState<ScheduleRunRecord[]>([]);
     const [historyError, setHistoryError] = useState<string | null>(null);
     const [lastKnownOpenEntry, setLastKnownOpenEntry] = useState<ListedSchedule | null>(null);
+    const [confirmedDeletedKey, setConfirmedDeletedKey] = useState<string | null>(null);
     const sourceKey = sources.map(s => `${s.selectionId}@${s.baseUrl ?? ''}`).join('|');
 
     const [followUpReads, setFollowUpReads] = useState<SourceReads<ChatFollowUp> | null>(null);
@@ -212,11 +215,16 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     const listedOpenEntry = open && items?.find(entry =>
         entry.source.selectionId === open.selectionId && entry.schedule.id === open.scheduleId,
     );
-    const openEntry = listedOpenEntry ?? (open
+    const knownOpenEntry = open
         && lastKnownOpenEntry?.source.selectionId === open.selectionId
         && lastKnownOpenEntry.schedule.id === open.scheduleId
         ? lastKnownOpenEntry
-        : null);
+        : null;
+    const openKey = open ? JSON.stringify([open.selectionId, open.scheduleId]) : null;
+    const ownerRead = !!open && !!scheduleReads?.readSources.includes(open.selectionId);
+    const scheduleDeleted = ownerRead ? !listedOpenEntry : !!openKey && confirmedDeletedKey === openKey;
+    const keepDeletedDraft = scheduleDeleted && editingId === open?.scheduleId && (editDirty || retainDeletedDraft);
+    const openEntry = listedOpenEntry ?? (!scheduleDeleted || keepDeletedDraft ? knownOpenEntry : null);
     const names = useMemo(() => splitServerNames(
         [...unreachable, ...(scheduleReads?.offlineServers ?? []), ...(followUpReads?.offlineServers ?? [])],
         [...unreadable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])],
@@ -226,9 +234,16 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         return startLiveRead({ read: reload, everyMs: REFRESH_MS }).stop;
     }, [reload]);
 
-    useEffect(() => { setEditingId(null); }, [open?.selectionId, open?.scheduleId]);
+    useEffect(() => {
+        setEditingId(null);
+        setEditDirty(false);
+        setRetainDeletedDraft(false);
+    }, [open?.selectionId, open?.scheduleId]);
 
-    const openKey = open ? JSON.stringify([open.selectionId, open.scheduleId]) : null;
+    useEffect(() => {
+        if (scheduleDeleted && editingId === open?.scheduleId && editDirty) setRetainDeletedDraft(true);
+    }, [scheduleDeleted, editingId, editDirty, open?.scheduleId]);
+
     useEffect(() => {
         setLastKnownOpenEntry(null);
         setHistory([]);
@@ -238,6 +253,10 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
     useEffect(() => {
         if (listedOpenEntry) setLastKnownOpenEntry(listedOpenEntry);
     }, [listedOpenEntry]);
+
+    useEffect(() => {
+        if (ownerRead) setConfirmedDeletedKey(listedOpenEntry ? null : openKey);
+    }, [ownerRead, listedOpenEntry, openKey]);
 
     useEffect(() => {
         if (!open || !openEntry) return;
@@ -253,6 +272,8 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         openKey,
         openEntry?.source.workspaceId,
         openEntry?.source.baseUrl,
+        openEntry?.schedule.lastRun?.id,
+        openEntry?.schedule.isRunning,
     ]);
 
     const actOnFollowUp = useCallback(async (item: ChatFollowUp, action: 'cancel' | 'pause' | 'resume') => {
@@ -374,6 +395,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                             {openEntry && <ServerName source={openEntry.source} testId="projects-scheduled-detail-server" />}
                         </div>
                         {historyError && <div role="alert" className="text-[12px] text-[#b91c1c]">{historyError}</div>}
+                        {keepDeletedDraft && <div role="alert" className="text-[12px] text-[#b91c1c]">This schedule was deleted. Your unsaved changes are still shown below.</div>}
                         {openEntry ? (
                             <ScheduleDetail
                                 schedule={openEntry.schedule}
@@ -388,10 +410,11 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                     void act(openEntry, schedule.status === 'active' ? 'pause' : 'resume');
                                 }}
                                 onEdit={setEditingId}
+                                onEditDirtyChange={setEditDirty}
                                 onDuplicate={() => undefined}
                                 onDelete={() => { void deleteSchedule(openEntry); }}
-                                onCancelEdit={() => setEditingId(null)}
-                                onSaved={() => { setEditingId(null); void reload(); }}
+                                onCancelEdit={() => { setEditingId(null); setRetainDeletedDraft(false); }}
+                                onSaved={() => { setEditingId(null); setRetainDeletedDraft(false); void reload(); }}
                             />
                         ) : items === null ? (
                             <div className="text-[13px] text-[#616161]">Loading schedule…</div>
