@@ -67,6 +67,28 @@ describe('engine-neutral trusted CDP actions', () => {
         page.dispose();
     });
 
+    it('caps a page-sized title and address before they cross the frame snapshot transport', async () => {
+        let listener!: BrowserCdpListener;
+        const send = vi.fn(async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
+            if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'root', loaderId: 'document' } } };
+            if (method === 'Runtime.enable') listener('Runtime.executionContextCreated', {
+                context: { id: 1, auxData: { frameId: 'root', isDefault: true } },
+            });
+            if (method !== 'Runtime.evaluate') return {};
+            const expression = String(params?.expression);
+            if (expression.includes('"action":"snapshot"')) return { result: { value: { title: '', url: '', elements: [], nextRef: 1 } } };
+            if (expression.includes('document.title')) return { result: { value: new Function('document', 'location', `return ${expression}`)(
+                { title: 'x'.repeat(1_100_000) }, { href: `https://fixture.test/${'y'.repeat(1_100_000)}` }) } };
+            return { result: { value: true } };
+        });
+        const page = new BrowserControlPage(createCdpBrowserControl({ cdp: send, onCdpEvent: callback => { listener = callback; return () => {}; } }), 'win32');
+        await page.configureFrames(true);
+        const snapshot = await page.snapshot();
+        expect(snapshot.title).toBe('x'.repeat(160));
+        expect(snapshot.url).toHaveLength(2048);
+        page.dispose();
+    });
+
     it.each([[true, true], [false, true], [true, false]])('preserves child editor focus and rejects unfocused or clipped input: %s %s', async (focused, visible) => {
         let listener!: BrowserCdpListener;
         const send = vi.fn(async (method: string, params?: Record<string, unknown>): Promise<unknown> => {

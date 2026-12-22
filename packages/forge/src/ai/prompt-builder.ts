@@ -2,7 +2,7 @@
  * Template variable substitution for AI prompts.
  */
 
-import { substituteVariables } from '../utils/template-engine';
+import { substituteTemplate } from '@plusplusoneplusplus/coc-native';
 
 export interface PromptContext {
     /** The selected text to process */
@@ -42,11 +42,13 @@ function substitutePromptVariables(template: string, context: PromptContext): st
         headings: context.headings?.join(', ') ?? ''
     };
 
-    return substituteVariables(template, variables, {
+    const result = substituteTemplate(template, variables, {
         strict: false,
-        missingValueBehavior: 'empty',
-        preserveSpecialVariables: false
+        preserveMissing: false,
+        preserveSpecial: false,
     });
+    // Not strict, so a missing variable becomes '' rather than an error.
+    return 'text' in result ? result.text : template;
 }
 
 /**

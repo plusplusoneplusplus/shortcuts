@@ -1,7 +1,6 @@
-import { forgeConnectorsClassifyCommandError } from '@plusplusoneplusplus/coc-native';
+import { forgeConnectorsClassifyCommandError, forgeConnectorsParseForwardedPort, forgeConnectorsParseHttpPortInfo } from '@plusplusoneplusplus/coc-native';
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
-import { parseDevTunnelForwardedPort, parseDevTunnelHttpPortInfo } from './devtunnel-port-parser';
 import type { DevTunnelConnectionState, RemoteServer, ManagedChildProcess, ProcessStarter, HealthChecker } from './types';
 import { defaultHealthChecker, waitForHealth } from './health';
 
@@ -40,14 +39,16 @@ function runCommand(command: string, args: string[]): Promise<{ stdout: string; 
     });
 }
 
-// `devtunnel connect` prints the forwarded local port to stdout, so pipe it (the shared
-// startProcess uses stdio:'ignore' and would discard that output).
+// `devtunnel connect` prints the forwarded local port to stdout, so pipe it.
 function startDevTunnelProcess(command: string, args: string[]): ManagedChildProcess {
     return spawn(command, args, {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
     }) as ChildProcess as ManagedChildProcess;
 }
+
+/** `devtunnel port list` output without exactly one HTTP port; its message is shown as is. */
+class DevTunnelPortParseError extends Error {}
 
 function classifyCommandError(error: unknown): string {
     const err = error as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
@@ -160,7 +161,11 @@ export class DevTunnelConnector {
         try {
             const { stdout, stderr } = await this.commandRunner('devtunnel', ['port', 'list', tunnelId]);
             this.assertCurrent(tunnelId, entry, generation);
-            const { port, publicUrl } = parseDevTunnelHttpPortInfo(`${stdout}\n${stderr}`);
+            const info = forgeConnectorsParseHttpPortInfo(`${stdout}\n${stderr}`);
+            if ('error' in info) {
+                throw new DevTunnelPortParseError(info.message);
+            }
+            const { port, publicUrl } = info;
 
             if (!entry.child) {
                 entry.intentionalStop = false;
@@ -226,7 +231,7 @@ export class DevTunnelConnector {
                 ...entry.state,
                 tunnelId,
                 status: 'failed',
-                lastError: error instanceof Error && error.name === 'DevTunnelPortParseError'
+                lastError: error instanceof DevTunnelPortParseError
                     ? error.message
                     : classifyCommandError(error),
                 lastChecked: Date.now(),
@@ -273,7 +278,7 @@ export class DevTunnelConnector {
                 return; // stale child or already learned — keep draining the pipe, do nothing
             }
             entry.forwardBuffer = `${entry.forwardBuffer ?? ''}${chunk.toString()}`.slice(-65536);
-            const local = parseDevTunnelForwardedPort(entry.forwardBuffer, hostPort);
+            const local = forgeConnectorsParseForwardedPort(entry.forwardBuffer, hostPort);
             if (local !== undefined) {
                 entry.forwardedPort = local;
                 entry.forwardBuffer = undefined;
