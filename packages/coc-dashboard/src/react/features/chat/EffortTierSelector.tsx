@@ -18,6 +18,7 @@ import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';
 import type { ModelInfo } from '../../hooks/useModels';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { tr } from '../../../i18n';
 
 /** Exact model + reasoning effort chosen instead of a tier. `null` effort = Auto. */
 export interface CustomModelEffort {
@@ -26,20 +27,20 @@ export interface CustomModelEffort {
 }
 
 const TIER_LABELS: Record<EffortTierKey, string> = {
-    'very-low': 'Very Low',
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
+    'very-low': tr('chat.veryLow'),
+    low: tr('chat.low'),
+    medium: tr('chat.medium'),
+    high: tr('chat.high'),
 };
 
 const TIER_KEYS: readonly EffortTierKey[] = ['very-low', 'low', 'medium', 'high'];
 
 function formatReasoningEffort(effort: string): string {
-    return effort || 'Auto';
+    return effort || tr('chat.auto');
 }
 
 function effortChipLabel(effort: string | null): string {
-    return effort ? effort.charAt(0).toUpperCase() + effort.slice(1) : 'Auto';
+    return effort ? effort.charAt(0).toUpperCase() + effort.slice(1) : tr('chat.auto');
 }
 
 function modelLabel(modelId: string, models: readonly ModelInfo[]): string {
@@ -56,10 +57,10 @@ function effortForModel(effort: string | null, model: ModelInfo | undefined): st
 
 function buildTierTitle(tier: EffortTierKey, tiers: LocalEffortTiersMap, autoProviderMode: boolean): string {
     const label = TIER_LABELS[tier];
-    if (autoProviderMode) return `${label}: provider and model resolved by Auto at scheduling time`;
+    if (autoProviderMode) return tr('chat.labelProviderAndModelResolvedBy', { label });
     const entry = tiers[tier];
-    if (!entry?.model) return `${label}: Not configured in Admin`;
-    return `${label}\nModel: ${entry.model}\nReasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`;
+    if (!entry?.model) return tr('chat.labelNotConfiguredInAdmin', { label });
+    return tr('chat.labelModelModelReasoningEffortReasoningEffort', { label, model: entry.model, reasoningEffort: formatReasoningEffort(entry.reasoningEffort) });
 }
 
 /** Heading + detail lines for the trigger's hover tip: the model and effort the chip stands for. */
@@ -69,16 +70,16 @@ export function effortTierTip(
 ): { heading: string; lines: string[] } {
     if (custom) {
         return {
-            heading: 'Custom model & effort',
-            lines: [`Model: ${custom.model}`, `Reasoning effort: ${formatReasoningEffort(custom.reasoningEffort ?? '')}`, 'Overrides the effort tier'],
+            heading: tr('chat.customModelEffort'),
+            lines: [`Model: ${custom.model}`, tr('chat.reasoningEffortReasoningEffort', { reasoningEffort: formatReasoningEffort(custom.reasoningEffort ?? '') }), tr('chat.overridesTheEffortTier')],
         };
     }
     const heading = `Effort: ${TIER_LABELS[tier]}`;
-    if (autoProviderMode) return { heading, lines: ['Provider and model resolved by Auto at scheduling time'] };
+    if (autoProviderMode) return { heading, lines: [tr('chat.providerAndModelResolvedByAuto')] };
     const entry = tiers[tier];
-    if (!entry?.model) return { heading, lines: ['Not configured in Admin'] };
+    if (!entry?.model) return { heading, lines: [tr('chat.notConfiguredInAdmin')] };
     if (fixedEffortNote) return { heading, lines: [`Model: ${entry.model}`, fixedEffortNote] };
-    return { heading, lines: [`Model: ${entry.model}`, `Reasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`] };
+    return { heading, lines: [`Model: ${entry.model}`, tr('chat.reasoningEffortReasoningEffort', { reasoningEffort: formatReasoningEffort(entry.reasoningEffort) })] };
 }
 
 export interface EffortTierSelectorProps {
@@ -208,13 +209,13 @@ export function EffortTierSelector({
                     <button
                         type="button"
                         onClick={() => setView('tiers')}
-                        aria-label="Back to effort tiers"
+                        aria-label={tr('chat.backToEffortTiers')}
                         className="px-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
                         data-testid="effort-tier-custom-back"
                     >‹</button>
-                    <span className="font-semibold">Custom model &amp; effort</span>
+                    <span className="font-semibold">{tr('chat.customModelEffort')}</span>
                 </div>
-                <label className="block text-[11px] text-[#848484] dark:text-[#999] mb-0.5" htmlFor={`${testId}-custom-model`}>Model</label>
+                <label className="block text-[11px] text-[#848484] dark:text-[#999] mb-0.5" htmlFor={`${testId}-custom-model`}>{tr('common.model')}</label>
                 <select
                     id={`${testId}-custom-model`}
                     value={draft.model}
@@ -227,9 +228,9 @@ export function EffortTierSelector({
                 >
                     {models.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
                 </select>
-                <div className="mt-2 mb-0.5 text-[11px] text-[#848484] dark:text-[#999]">Reasoning effort</div>
+                <div className="mt-2 mb-0.5 text-[11px] text-[#848484] dark:text-[#999]">{tr('chat.reasoningEffort')}</div>
                 {efforts.length > 0 ? (
-                    <div role="radiogroup" aria-label="Reasoning effort" className="flex gap-0.5 p-0.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c]" data-testid="effort-tier-custom-efforts">
+                    <div role="radiogroup" aria-label={tr('chat.reasoningEffort')} className="flex gap-0.5 p-0.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c]" data-testid="effort-tier-custom-efforts">
                         {[null, ...efforts].map(effort => (
                             <button
                                 key={effort ?? 'auto'}
@@ -243,13 +244,13 @@ export function EffortTierSelector({
                         ))}
                     </div>
                 ) : (
-                    <div className="text-[11px] text-[#848484] dark:text-[#777]" data-testid="effort-tier-custom-no-efforts">This model has no reasoning effort setting.</div>
+                    <div className="text-[11px] text-[#848484] dark:text-[#777]" data-testid="effort-tier-custom-no-efforts">{tr('chat.thisModelHasNoReasoningEffort')}</div>
                 )}
                 <div className="mt-2 text-[10.5px] leading-snug text-[#848484] dark:text-[#777]">
                     {startedFrom?.model && !activeCustom && (
-                        <div>Started from: {TIER_LABELS[selectedTier]} ({modelLabel(startedFrom.model, models)} · {formatReasoningEffort(startedFrom.reasoningEffort).toLowerCase()})</div>
+                        <div>{tr('chat.startedFromTierLabelsModelReasoningEffort', { TIER_LABELS: TIER_LABELS[selectedTier], model: modelLabel(startedFrom.model, models), reasoningEffort: formatReasoningEffort(startedFrom.reasoningEffort).toLowerCase() })}</div>
                     )}
-                    <div>Applies to this chat only. Tiers are not changed.</div>
+                    <div>{tr('chat.appliesToThisChatOnlyTiers')}</div>
                 </div>
                 <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <button
@@ -258,14 +259,14 @@ export function EffortTierSelector({
                         onClick={() => { onCustomChange?.(null); closeMenu(); }}
                         className="text-[12px] text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-40 disabled:cursor-not-allowed"
                         data-testid="effort-tier-custom-reset"
-                    >Reset to tier</button>
+                    >{tr('chat.resetToTier')}</button>
                     <button
                         type="button"
                         disabled={!draftModel}
                         onClick={() => { onCustomChange?.({ model: draft.model, reasoningEffort: draft.reasoningEffort }); closeMenu(); }}
                         className="px-4 h-[26px] rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         data-testid="effort-tier-custom-apply"
-                    >Use</button>
+                    >{tr('chat.use')}</button>
                 </div>
             </div>
         );
@@ -320,7 +321,7 @@ export function EffortTierSelector({
                 data-custom={activeCustom ? 'true' : undefined}
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                aria-label={activeCustom ? `Custom model and effort: ${selectedLabel}` : `Effort tier: ${selectedLabel}`}
+                aria-label={activeCustom ? tr('chat.customModelAndEffortSelectedLabel', { selectedLabel }) : tr('chat.effortTierSelectedLabel', { selectedLabel })}
                 aria-describedby={hover.describedBy}
             >
                 <span
@@ -329,7 +330,7 @@ export function EffortTierSelector({
                 >
                     {activeCustom
                         ? <span className="text-[#4a3bcc] dark:text-[#cfe6ff]">✎ {selectedLabel}</span>
-                        : <>{!compact && <span className={cn(prefixClassName, mobileTapTarget && 'hidden sm:inline')}>Effort: </span>}{selectedLabel}</>}
+                        : <>{!compact && <span className={cn(prefixClassName, mobileTapTarget && 'hidden sm:inline')}>{tr('chat.effort')}{' '}</span>}{selectedLabel}</>}
                 </span>
                 <svg
                     width="7" height="7"
@@ -353,11 +354,11 @@ export function EffortTierSelector({
                     ref={menuRef}
                     style={{ position: 'fixed', ...menuPosition }}
                     role="group"
-                    aria-label="Effort tier settings"
+                    aria-label={tr('chat.effortTierSettings')}
                     data-testid="effort-tier-menu"
                 >
                     {view === 'custom' ? renderCustomPanel() : <>
-                    <div role="listbox" aria-label="Select effort tier">
+                    <div role="listbox" aria-label={tr('chat.selectEffortTier')}>
                         {TIER_KEYS.map(tier => {
                             const isSelected = tier === selectedTier && !activeCustom;
                             const isConfigured = autoProviderMode || !!tiers[tier]?.model;
@@ -417,7 +418,7 @@ export function EffortTierSelector({
                                 type="button"
                                 disabled={!customAvailable}
                                 onClick={openCustomPanel}
-                                title={autoProviderMode ? 'Pick a provider first' : models.length === 0 ? 'No models available for this provider' : 'Pick an exact model and reasoning effort for this chat'}
+                                title={autoProviderMode ? tr('chat.pickAProviderFirst') : models.length === 0 ? tr('chat.noModelsAvailableForThisProvider') : tr('chat.pickAnExactModelAndReasoning')}
                                 data-selected={activeCustom ? 'true' : 'false'}
                                 className={cn(
                                     'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
@@ -428,7 +429,7 @@ export function EffortTierSelector({
                                 data-testid="effort-tier-custom"
                             >
                                 <span aria-hidden="true">✎</span>
-                                <span className="leading-tight">Custom model &amp; effort…</span>
+                                <span className="leading-tight">{tr('chat.customModelEffort2')}</span>
                             </button>
                         </>
                     )}
@@ -444,7 +445,7 @@ export function EffortTierSelector({
                             triggerRef.current?.focus();
                             openConfiguration(effortTierSettingsHash(provider, baseUrl));
                         }}
-                        title={canConfigure ? "Configure provider effort mappings for all workspaces on the owning server." : "The owning server or provider is unavailable."}
+                        title={canConfigure ? tr('chat.configureProviderEffortMappingsForAll') : tr('chat.theOwningServerOrProviderIs')}
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
                             'text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
@@ -461,7 +462,7 @@ export function EffortTierSelector({
                                 strokeLinecap="round"
                             />
                         </svg>
-                        <span className="leading-tight">Configure tiers…</span>
+                        <span className="leading-tight">{tr('chat.configureTiers')}</span>
                     </button>
                     </>}
                 </div>,

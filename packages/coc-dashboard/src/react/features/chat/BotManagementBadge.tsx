@@ -1,9 +1,10 @@
 import { botControlSourceLabel, readBotControl } from '../../utils/botControl';
+import { tr } from '../../../i18n';
 
 export function BotManagementBadge({ control, compact = false }: { control: unknown; compact?: boolean }) {
     const safe = readBotControl(control);
     if (!safe) return null;
-    const label = `Bot-managed \u00b7 ${botControlSourceLabel(safe)}`;
+    const label = tr('chat.botManagedSafe', { safe: botControlSourceLabel(safe) });
     return (
         <span
             role="img"

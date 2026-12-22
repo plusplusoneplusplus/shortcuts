@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { listStalledMinutes } from './streamStall';
+import { tr } from '../../../i18n';
 
 export function stallLabel(minutes: number): string {
-    return `No new output for ${minutes} min`;
+    return tr('chat.noNewOutputForMinutesMin', { minutes });
 }
 
 /** A quiet note under a streaming reply that has gone silent; Stop is the user's call. */
@@ -21,7 +22,7 @@ export function StreamStallNote({ minutes, onStop }: { minutes: number; onStop?:
                     onClick={onStop}
                     className="rounded border border-[#d0d0d0] px-1.5 py-0.5 text-[11px] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:hover:bg-[#2f2f30]"
                 >
-                    Stop
+                    {tr('chat.stop')}
                 </button>
             )}
         </div>
@@ -40,7 +41,7 @@ export function ListStallHint({ status, lastOutputAt }: { status?: string; lastO
     if (minutes === null) return null;
     return (
         <span data-testid="thread-stall-hint" className="flex-none text-[11px] text-[#848484] dark:text-[#999]">
-            No output for {minutes} min
+            {tr('chat.noOutputForMinutesMin', { minutes })}
         </span>
     );
 }

@@ -11,7 +11,7 @@ import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { toTokenUsage } from '../../api/usageStats';
 import { chatHash, projectHash, withPanelThread, type ShellProject } from './projectsModel';
-import { tr } from '../../../i18n';
+import { locale, tr } from '../../../i18n';
 
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
 const RANGES = [{ days: 7, label: tr('projects.last7Days') }, { days: 30, label: tr('projects.last30Days') }, { days: 0, label: tr('projects.allTime') }] as const;
@@ -32,7 +32,7 @@ export function formatTokens(n: number): string {
     return String(n);
 }
 
-const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const USD = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** "$1,103.29", "<$0.01", "" when there is no price. */
 export function formatUsd(usd: number | undefined): string {
@@ -47,8 +47,8 @@ export function formatShare(part: number, whole: number): string {
     return p === 0 && part > 0 ? '<1%' : `${p}%`;
 }
 
-const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-const DATE_TIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const DATE = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+const DATE_TIME = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** "Dec 3" (or "Dec 3, 2:05 PM" with `withTime`) for a usage row's start; "" when unknown. */
 export function formatStartDate(seconds: bigint | undefined, withTime = false): string {

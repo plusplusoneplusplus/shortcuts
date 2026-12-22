@@ -18,6 +18,8 @@ import { RALPH_MULTI_LOOP } from '../../featureFlags';
 import { ModalJobAiControls, type ResolvedModalJobAiSelection, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import { ralphSessions } from '../../api/ralphSessions';
 import { cleanupWorktree } from '../git/gitModels';
+import { tr } from '../../../i18n';
+import { Tr } from '../../../i18n/Tr';
 
 /** Combined view fetched from the server. */
 export interface RalphSessionView {
@@ -74,19 +76,19 @@ export interface RalphWorkflowPaneProps {
 }
 
 const PHASE_BADGE: Record<RalphSessionRecord['phase'], { label: string; cls: string }> = {
-    grilling: { label: 'Clarifying', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
-    executing: { label: 'Executing', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' },
-    'awaiting-input': { label: 'Awaiting input', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
-    complete: { label: 'Complete', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200' },
+    grilling: { label: tr('chat.clarifying'), cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
+    executing: { label: tr('chat.executing'), cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' },
+    'awaiting-input': { label: tr('chat.awaitingInput2'), cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
+    complete: { label: tr('chat.complete'), cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200' },
 };
 
 const TERMINAL_LABEL: Record<RalphTerminalReason, string> = {
-    RALPH_COMPLETE: 'Completed',
-    MANUAL_VERIFICATION_ONLY: 'Manual verification needed',
-    CAP_REACHED: 'Iteration cap reached',
-    CANCELLED: 'Cancelled',
-    NO_SIGNAL: 'Stopped — no signal',
-    USER_STOPPED: 'Stopped by user',
+    RALPH_COMPLETE: tr('chat.completed'),
+    MANUAL_VERIFICATION_ONLY: tr('chat.manualVerificationNeeded'),
+    CAP_REACHED: tr('chat.iterationCapReached'),
+    CANCELLED: tr('chat.cancelled'),
+    NO_SIGNAL: tr('chat.stoppedNoSignal'),
+    USER_STOPPED: tr('chat.stoppedByUser'),
 };
 
 /**
@@ -125,7 +127,7 @@ function formatSessionFileText(file: RalphSessionFile): SessionFileText {
         if (err instanceof SyntaxError) {
             return {
                 content: file.content,
-                warning: 'Invalid JSON; showing raw text.',
+                warning: tr('chat.invalidJsonShowingRawText'),
             };
         }
         throw err;
@@ -211,7 +213,7 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                 '[@container_ralph-pane_(min-width:900px)]:max-h-none [@container_ralph-pane_(min-width:900px)]:w-[58%] [@container_ralph-pane_(min-width:900px)]:border-l [@container_ralph-pane_(min-width:900px)]:border-t-0',
             )}
             data-testid="ralph-session-files"
-            aria-label="Ralph session files"
+            aria-label={tr('chat.ralphSessionFiles')}
         >
             <button
                 type="button"
@@ -224,10 +226,10 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                     <span aria-hidden className="text-[10px] text-zinc-400 dark:text-zinc-500">
                         {filesExpanded ? '\u25be' : '\u25b8'}
                     </span>
-                    Session files
+                    {tr('chat.sessionFiles')}
                 </h3>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {files.length} {files.length === 1 ? 'file' : 'files'}
+                    {files.length} {files.length === 1 ? tr('chat.file') : tr('chat.files2')}
                 </span>
             </button>
 
@@ -243,7 +245,7 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                     className="flex flex-1 items-center justify-center px-4 py-6 text-xs italic text-zinc-500 dark:text-zinc-400"
                     data-testid="ralph-session-files-empty"
                 >
-                    No session files available.
+                    {tr('chat.noSessionFilesAvailable')}
                 </div>
             ) : (
                 <div className="flex min-h-0 flex-1 flex-col [@container_ralph-pane_(min-width:560px)]:flex-row">
@@ -255,7 +257,7 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                             '[@container_ralph-pane_(min-width:560px)]:max-h-none [@container_ralph-pane_(min-width:560px)]:w-40 [@container_ralph-pane_(min-width:560px)]:overflow-x-hidden [@container_ralph-pane_(min-width:560px)]:overflow-y-auto [@container_ralph-pane_(min-width:560px)]:border-b-0 [@container_ralph-pane_(min-width:560px)]:border-r',
                             '[@container_ralph-pane_(min-width:900px)]:w-48',
                         )}
-                        aria-label="Ralph session file list"
+                        aria-label={tr('chat.ralphSessionFileList')}
                         data-testid="ralph-session-file-list"
                     >
                         <ul className="flex flex-row gap-1 [@container_ralph-pane_(min-width:560px)]:flex-col">
@@ -303,7 +305,7 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
                             </div>
                         ) : (
                             <p className="text-xs italic text-zinc-500 dark:text-zinc-400">
-                                Select a file to view its contents.
+                                {tr('chat.selectAFileToViewIts')}
                             </p>
                         )}
                     </div>
@@ -397,7 +399,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                 data-testid="ralph-workflow-pane-loading"
                 className="flex h-full items-center justify-center text-sm text-zinc-500 dark:text-zinc-400"
             >
-                Loading Ralph session…
+                {tr('chat.loadingRalphSession')}
             </div>
         );
     }
@@ -408,8 +410,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                 data-testid="ralph-workflow-pane-empty"
                 className="flex h-full flex-col items-center justify-center gap-2 text-sm text-zinc-500 dark:text-zinc-400"
             >
-                <p>Ralph session not found.</p>
-                <p className="text-xs">Session id: <code className="font-mono">{sessionId}</code></p>
+                <p>{tr('chat.ralphSessionNotFound')}</p>
+                <p className="text-xs"><Tr k="chat.sessionIdSessionId" vars={{ sessionId }} tags={{ code: <code className="font-mono" /> }} /></p>
             </div>
         );
     }
@@ -489,7 +491,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         } catch (err) {
             // Surface the server's message verbatim and leave the header on the
             // previous cap — nothing changed server-side.
-            setCapError(getSpaCocClientErrorMessage(err, 'Failed to update the iteration cap'));
+            setCapError(getSpaCocClientErrorMessage(err, tr('chat.failedToUpdateTheIterationCap')));
             closeCapEditor();
         }
     };
@@ -506,7 +508,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             || value > RALPH_MAX_ITERATIONS_CAP
         ) {
             // Client guard mirrors the route: stay in edit mode so the value can be corrected, and fire no request.
-            setCapError(`Iteration cap must be a whole number between 1 and ${RALPH_MAX_ITERATIONS_CAP}`);
+            setCapError(tr('chat.iterationCapMustBeAWhole', { RALPH_MAX_ITERATIONS_CAP }));
             setCapState('editing');
             return;
         }
@@ -727,7 +729,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100"
                             title={record.originalGoal}
                         >
-                            Ralph: {singleLine(record.originalGoal, 80)}
+                            {tr('chat.ralphOriginalGoal', { originalGoal: singleLine(record.originalGoal, 80) })}
                         </h2>
                         <span
                             className={cn('rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide', phase.cls)}
@@ -741,12 +743,12 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                     <div className="mt-1 flex flex-col gap-1 [@container_ralph-pane_(min-width:560px)]:flex-row [@container_ralph-pane_(min-width:560px)]:flex-wrap [@container_ralph-pane_(min-width:560px)]:items-center [@container_ralph-pane_(min-width:560px)]:gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                             <span data-testid="ralph-workflow-iteration-count" className="inline-flex items-center gap-1">
-                                Iteration {record.currentIteration} /{' '}
+                                {tr('chat.iterationCurrentIteration', { currentIteration: record.currentIteration })}{' '}
                                 {canEditMaxIterations && (capState === 'editing' || capState === 'submitting') ? (
                                     <input
                                         type="number"
                                         data-testid="ralph-workflow-max-iterations-input"
-                                        aria-label="Total iteration cap"
+                                        aria-label={tr('chat.totalIterationCap')}
                                         value={capDraft}
                                         min={1}
                                         max={RALPH_MAX_ITERATIONS_CAP}
@@ -763,7 +765,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                         type="button"
                                         data-testid="ralph-workflow-max-iterations-edit"
                                         onClick={openCapEditor}
-                                        title="Change the total iteration cap"
+                                        title={tr('chat.changeTheTotalIterationCap')}
                                         className="rounded px-0.5 underline decoration-dotted underline-offset-2 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                                     >
                                         {displayedMaxIterations}
@@ -777,14 +779,14 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-300"
                                     data-testid="ralph-workflow-max-iterations-confirm"
                                 >
-                                    Loop will stop after iteration {capPending}
+                                    {tr('chat.loopWillStopAfterIterationCapPending', { capPending })}
                                     <button
                                         type="button"
                                         data-testid="ralph-workflow-max-iterations-confirm-apply"
                                         onClick={() => { void submitCap(capPending); }}
                                         className="rounded border border-amber-500 px-1.5 py-0.5 hover:bg-amber-100 dark:border-amber-400 dark:hover:bg-amber-900/40"
                                     >
-                                        Apply
+                                        {tr('chat.apply')}
                                     </button>
                                     <button
                                         type="button"
@@ -792,7 +794,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                         onClick={closeCapEditor}
                                         className="rounded border border-zinc-300 px-1.5 py-0.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                                     >
-                                        Cancel
+                                        {tr('common.cancel')}
                                     </button>
                                 </span>
                             )}
@@ -806,10 +808,10 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             )}
                             {RALPH_MULTI_LOOP && record.loops && record.loops.length > 1 && (
                                 <span data-testid="ralph-workflow-loop-count">
-                                    Loop {record.loops.length}
+                                    {tr('chat.loopCount', { count: record.loops.length })}
                                 </span>
                             )}
-                            <span>Started {formatRelativeTime(record.startedAt)}</span>
+                            <span>{tr('chat.startedStartedAt', { startedAt: formatRelativeTime(record.startedAt) })}</span>
                             {record.completedAt && record.terminalReason && (
                                 <span data-testid="ralph-workflow-terminal-reason">
                                     {TERMINAL_LABEL[record.terminalReason] ?? record.terminalReason} ·{' '}
@@ -825,7 +827,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     data-testid="ralph-workflow-continue"
                                     className="rounded border border-blue-500 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 hover:bg-blue-100 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
                                 >
-                                    ↻ Continue loop
+                                    {tr('chat.continueLoop')}
                                 </button>
                             )}
                             {isStuckExecuting && resumeState === 'idle' && (
@@ -835,7 +837,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     data-testid="ralph-workflow-resume"
                                     className="rounded border border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700 hover:bg-amber-100 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-200 dark:hover:bg-amber-900/50"
                                 >
-                                    ↻ Resume
+                                    {tr('chat.resume3')}
                                 </button>
                             )}
                             {RALPH_MULTI_LOOP && isRalphComplete && newLoopState === 'idle' && (
@@ -845,7 +847,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     data-testid="ralph-workflow-new-loop"
                                     className="rounded border border-violet-500 bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700 hover:bg-violet-100 dark:border-violet-400 dark:bg-violet-900/30 dark:text-violet-200 dark:hover:bg-violet-900/50"
                                 >
-                                    ＋ New loop
+                                    {tr('chat.newLoop')}
                                 </button>
                             )}
                             {canSubmitPr && (
@@ -856,7 +858,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     data-testid="ralph-workflow-submit-pr"
                                     className="rounded border border-emerald-500 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-400 dark:bg-emerald-900/30 dark:text-emerald-200 dark:hover:bg-emerald-900/50"
                                 >
-                                    {hasActiveSubmit || submitPrPending ? 'Submitting PR…' : '⇗ Submit PR'}
+                                    {hasActiveSubmit || submitPrPending ? tr('chat.submittingPr') : tr('chat.submitPr')}
                                 </button>
                             )}
                             {submitPrError && (
@@ -886,7 +888,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                 setWorktreeCleaned(res.worktree);
                             } catch (err) {
                                 setWorktreeCleanupError(
-                                    getSpaCocClientErrorMessage(err, 'Failed to clean up worktree'),
+                                    getSpaCocClientErrorMessage(err, tr('chat.failedToCleanUpWorktree')),
                                 );
                             } finally {
                                 setCleaningWorktree(false);
@@ -899,7 +901,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     testId="ralph-workflow-worktree-chip"
                                     onCleanup={handleCleanupWorktree}
                                     canCleanup={!worktreeRunning}
-                                    cleanupDisabledReason="This Ralph session is still running."
+                                    cleanupDisabledReason={tr('chat.thisRalphSessionIsStillRunning')}
                                     cleaningUp={cleaningWorktree}
                                     cleanupError={worktreeCleanupError ?? undefined}
                                 />
@@ -912,10 +914,10 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                     <button
                         type="button"
                         disabled
-                        title="Cancel (not implemented yet)"
+                        title={tr('chat.cancelNotImplementedYet')}
                         className="cursor-not-allowed rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-400 dark:border-zinc-700 dark:bg-zinc-900"
                     >
-                        Cancel
+                        {tr('common.cancel')}
                     </button>
                     {onClose && (
                         <button
@@ -924,7 +926,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             data-testid="ralph-workflow-close"
                             className="rounded border border-zinc-200 px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         >
-                            Close
+                            {tr('common.close')}
                         </button>
                     )}
                 </div>
@@ -938,11 +940,10 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             data-testid="ralph-workflow-resume-confirm"
                         >
                             <p className="mb-2 font-semibold text-amber-900 dark:text-amber-100">
-                                Resume this Ralph session?
+                                {tr('chat.resumeThisRalphSession')}
                             </p>
                             <p className="mb-2 text-amber-800 dark:text-amber-200">
-                                The session appears stuck (no task is running). Resuming will enqueue
-                                iteration {record.currentIteration + 1} to pick up where it left off.
+                                {tr('chat.theSessionAppearsStuckNoTask', { currentIteration: record.currentIteration + 1 })}
                             </p>
                             {resumeError && (
                                 <p className="mb-2 text-red-700 dark:text-red-300" data-testid="ralph-workflow-resume-error">
@@ -951,7 +952,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             )}
                             <div className="mb-2">
                                 <div className="mb-1 text-[11px] font-medium text-amber-900 dark:text-amber-100">
-                                    Agent:
+                                    {tr('chat.agent')}
                                 </div>
                                 <ModalJobAiControls
                                     selection={resumeAiSelection}
@@ -967,7 +968,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                     data-testid="ralph-workflow-resume-cancel"
                                 >
-                                    Cancel
+                                    {tr('common.cancel')}
                                 </button>
                                 <button
                                     type="button"
@@ -976,7 +977,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-amber-500 bg-amber-600 px-2 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                                     data-testid="ralph-workflow-resume-confirm-button"
                                 >
-                                    {resumeState === 'submitting' ? 'Resuming…' : 'Resume'}
+                                    {resumeState === 'submitting' ? tr('chat.resuming') : tr('chat.resume')}
                                 </button>
                             </div>
                         </div>
@@ -987,11 +988,10 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             data-testid="ralph-workflow-continue-confirm"
                         >
                             <p className="mb-2 font-semibold text-blue-900 dark:text-blue-100">
-                                Continue this Ralph loop for {continueDefaultIterations} more iterations?
+                                {tr('chat.continueThisRalphLoopForContinueDefaultIterations', { continueDefaultIterations })}
                             </p>
                             <p className="mb-2 text-blue-800 dark:text-blue-200">
-                                New cap will be {record.maxIterations + continueDefaultIterations}. The journal
-                                continues in the same progress.md.
+                                {tr('chat.newCapWillBeMaxIterationsThe', { maxIterations: record.maxIterations + continueDefaultIterations })}
                             </p>
                             {continueError && (
                                 <p className="mb-2 text-red-700 dark:text-red-300" data-testid="ralph-workflow-continue-error">
@@ -1000,7 +1000,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             )}
                             <div className="mb-2">
                                 <div className="mb-1 text-[11px] font-medium text-blue-900 dark:text-blue-100">
-                                    Agent:
+                                    {tr('chat.agent')}
                                 </div>
                                 <ModalJobAiControls
                                     selection={continueAiSelection}
@@ -1016,7 +1016,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                     data-testid="ralph-workflow-continue-cancel"
                                 >
-                                    Cancel
+                                    {tr('common.cancel')}
                                 </button>
                                 <button
                                     type="button"
@@ -1025,7 +1025,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-blue-500 bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                                     data-testid="ralph-workflow-continue-confirm-button"
                                 >
-                                    {continueState === 'submitting' ? 'Continuing…' : 'Continue'}
+                                    {continueState === 'submitting' ? tr('chat.continuing') : tr('chat.continue')}
                                 </button>
                             </div>
                         </div>
@@ -1036,14 +1036,14 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             data-testid="ralph-workflow-new-loop-confirm"
                         >
                             <p className="mb-2 font-semibold text-violet-900 dark:text-violet-100">
-                                Start a new loop with a different goal?
+                                {tr('chat.startANewLoopWithA')}
                             </p>
                             <p className="mb-2 text-violet-800 dark:text-violet-200">
-                                The session journal and all prior iterations are preserved. Budget: {resolvedNewLoopIterations} iterations.
+                                {tr('chat.theSessionJournalAndAllPrior', { resolvedNewLoopIterations })}
                             </p>
                             <textarea
                                 rows={3}
-                                placeholder="Describe the new goal…"
+                                placeholder={tr('chat.describeTheNewGoal')}
                                 value={newLoopGoal}
                                 onChange={e => setNewLoopGoal(e.target.value)}
                                 disabled={newLoopState === 'submitting'}
@@ -1063,7 +1063,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                     data-testid="ralph-workflow-new-loop-cancel"
                                 >
-                                    Cancel
+                                    {tr('common.cancel')}
                                 </button>
                                 <button
                                     type="button"
@@ -1072,14 +1072,14 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                     className="rounded border border-violet-500 bg-violet-600 px-2 py-1 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50"
                                     data-testid="ralph-workflow-new-loop-confirm-button"
                                 >
-                                    {newLoopState === 'submitting' ? 'Starting…' : 'Start new loop'}
+                                    {newLoopState === 'submitting' ? tr('chat.starting2') : tr('chat.startNewLoop')}
                                 </button>
                             </div>
                         </div>
                     )}
                     {timelineItems.length === 0 ? (
                         <div className="text-xs italic text-zinc-500 dark:text-zinc-400">
-                            Waiting for the first iteration to complete…
+                            {tr('chat.waitingForTheFirstIterationTo')}
                         </div>
                     ) : (
                         <ol className="flex flex-col gap-2">
@@ -1130,8 +1130,8 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                             >
                                                 <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
                                                     {isGapFixDivider
-                                                        ? `Gap fix loop ${loopDivider.loopIndex}`
-                                                        : `Loop ${loopDivider.loopIndex}`}
+                                                        ? tr('chat.gapFixLoopLoopIndex', { loopIndex: loopDivider.loopIndex })
+                                                        : tr('chat.loopLoopIndex', { loopIndex: loopDivider.loopIndex })}
                                                 </span>
                                                 <span className="min-w-0 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
                                                     {singleLine(loopDivider.goal, 100)}

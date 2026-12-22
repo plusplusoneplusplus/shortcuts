@@ -37,6 +37,7 @@ import {
     type ResolvableWorkspace,
 } from '../../../repos/workspacesWithRemote';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
+import { tr } from '../../../../i18n';
 
 function basename(p: string): string {
     const normalized = p.replace(/\\/g, '/');
@@ -211,7 +212,7 @@ function SourceCanvasFileSwitcher({
                 data-testid="source-canvas-file-switcher-trigger"
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                aria-label={`Switch source file, currently ${activeName}`}
+                aria-label={tr('chat.switchSourceFileCurrentlyActiveName', { activeName })}
                 title={fileRef.fullPath}
                 onClick={event => {
                     // Selecting the path text ends in a click here; don't toggle.
@@ -242,7 +243,7 @@ function SourceCanvasFileSwitcher({
                 <div
                     className="absolute left-0 top-full mt-1 z-50 min-w-[220px] max-w-[min(420px,calc(100vw-2rem))] rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] shadow-lg py-1"
                     role="listbox"
-                    aria-label="Conversation source files"
+                    aria-label={tr('chat.conversationSourceFiles')}
                     data-testid="source-canvas-file-switcher-menu"
                 >
                     {repoGroups.map((group) => (
@@ -302,7 +303,7 @@ function SourceCanvasFileSwitcher({
                                             <span className="block text-[11px] text-[#848484] truncate">{sourcePath}</span>
                                         </span>
                                         {selected && (
-                                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]" aria-label="Active file">
+                                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]" aria-label={tr('chat.activeFile')}>
                                                 ✓
                                             </span>
                                         )}
@@ -432,7 +433,7 @@ export function SourceCanvasPanel({
                         data-testid="source-canvas-repo-chip"
                         data-repo-ws-id={repoChip.wsId}
                         data-repo-color={repoChip.color}
-                        title={`Repo: ${repoChip.label}`}
+                        title={tr('chat.repoLabel', { label: repoChip.label })}
                     >
                         <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -483,8 +484,8 @@ export function SourceCanvasPanel({
                         data-testid="source-canvas-copy-btn"
                         onClick={handleCopy}
                         className={headerBtnClass}
-                        aria-label="Copy path"
-                        title={copied ? 'Copied' : 'Copy path'}
+                        aria-label={tr('chat.copyPath')}
+                        title={copied ? tr('common.copied') : tr('chat.copyPath')}
                     >
                         <CopyIcon />
                     </button>
@@ -494,8 +495,8 @@ export function SourceCanvasPanel({
                         onClick={handleReveal}
                         disabled={!effectiveWsId}
                         className={`${headerBtnClass} disabled:opacity-40 disabled:cursor-default`}
-                        aria-label="Reveal in Explorer"
-                        title="Reveal in Explorer"
+                        aria-label={tr('chat.revealInExplorer')}
+                        title={tr('chat.revealInExplorer')}
                     >
                         <RevealInExplorerIcon />
                     </button>
@@ -511,7 +512,7 @@ export function SourceCanvasPanel({
                         data-testid="source-canvas-close-btn"
                         onClick={onClose}
                         className={headerBtnClass}
-                        aria-label="Close"
+                        aria-label={tr('common.close')}
                     >
                         ✕
                     </button>
@@ -548,7 +549,7 @@ export function SourceCanvasPanel({
                             className="flex items-center gap-2 p-4 text-xs text-[#848484]"
                             data-testid="source-canvas-loading"
                         >
-                            <Spinner size="sm" /> Loading {fileName}…
+                            <Spinner size="sm" />{' '}{tr('chat.loadingFileName', { fileName })}
                         </div>
                     )}
                     {content && content.status === 'error' && (
@@ -557,7 +558,7 @@ export function SourceCanvasPanel({
                                 className="font-medium text-[#cc4444] dark:text-[#f48771]"
                                 data-testid="source-canvas-error-msg"
                             >
-                                {`Couldn't load ${content.resolvedPath || path}`}
+                                {tr('chat.couldntLoadResolvedPath', { resolvedPath: content.resolvedPath || path })}
                             </div>
                             {content.error && (
                                 <div className="mt-1 text-[#848484]">{content.error}</div>

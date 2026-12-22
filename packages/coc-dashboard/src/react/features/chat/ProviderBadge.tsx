@@ -7,6 +7,7 @@
 
 import { cn } from '../../ui/cn';
 import { resolveActiveChatProvider } from '../../utils/providerSelection';
+import { tr } from '../../../i18n';
 
 export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ProviderBadgeProvider = ChatProvider | 'auto-pending';
@@ -117,7 +118,7 @@ export interface ProviderBadgeProps {
 
 export function ProviderBadge({ provider, className }: ProviderBadgeProps) {
     const label = provider === 'auto-pending'
-        ? 'Auto (pending)'
+        ? tr('chat.autoPending')
         : getProviderLabel(provider);
     const variant = provider === 'auto-pending'
         ? AUTO_PENDING_VARIANT
@@ -133,7 +134,7 @@ export function ProviderBadge({ provider, className }: ProviderBadgeProps) {
             )}
             data-testid="provider-badge"
             data-provider={provider}
-            title={`Agent: ${label}`}
+            title={tr('chat.agentLabel', { label })}
         >
             <span
                 className={cn('inline-block w-[6px] h-[6px] rounded-full flex-shrink-0', variant.dot)}

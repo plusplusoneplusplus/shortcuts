@@ -13,12 +13,13 @@ import { formatThresholdInput, parseThresholdInput } from '../../utils/autoCompa
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { AutoCompact } from '@plusplusoneplusplus/coc-api';
 import { chatRpc } from '../../api/chatRpc';
+import { tr } from '../../../i18n';
 
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
-const RUNNING_DETAILS = 'Codex: 120s; Copilot/Claude: no overall deadline. Cancellation is queued-only.';
-const PROVIDER_UNSUPPORTED = 'This provider does not support compaction.';
-const READ_ONLY = 'Read-only in this view.';
+const RUNNING_DETAILS = tr('chat.codex120sCopilotClaudeNoOverall');
+const PROVIDER_UNSUPPORTED = tr('chat.thisProviderDoesNotSupportCompaction');
+const READ_ONLY = tr('chat.readOnlyInThisView');
 
 /** The panel's state from the Chat's auto_compact field. */
 export function autoCompactState(auto: AutoCompact | undefined): ProcessAutoCompactState {
@@ -45,20 +46,20 @@ export function deriveAutoCompactStatus(state: ProcessAutoCompactState | undefin
 
 export function describeAutoCompact(state: ProcessAutoCompactState | undefined, status: ContextAutoCompactStatus, usedTokens: number | undefined): string | undefined {
     if (!state?.enabled) return undefined;
-    if (status === 'queued') return 'Queued after earlier messages.';
-    if (status === 'running') return 'Compacting in the background...';
+    if (status === 'queued') return tr('chat.queuedAfterEarlierMessages');
+    if (status === 'running') return tr('chat.compactingInTheBackground');
     const last = state.lastResult;
-    if (state.paused?.reason === 'unsupported') return 'Paused: this provider does not support compaction.';
-    if (state.paused) return `Paused after ${AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES} unsuccessful attempts${last?.error ? `: ${last.error}` : '.'}`;
-    if (usedTokens === undefined) return 'Usage not reported yet; checks after a response once available.';
+    if (state.paused?.reason === 'unsupported') return tr('chat.pausedThisProviderDoesNotSupport');
+    if (state.paused) return tr('chat.pausedAfterAutoCompactMaxConsecutive', { AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES, value: last?.error ? `: ${last.error}` : '.' });
+    if (usedTokens === undefined) return tr('chat.usageNotReportedYetChecksAfter');
     switch (last?.outcome) {
         case 'succeeded': {
             const freed = last.tokensBefore !== undefined && last.tokensAfter !== undefined ? last.tokensBefore - last.tokensAfter : undefined;
-            return `Auto-compacted${freed !== undefined ? ` · freed ~${formatTokenCount(Math.max(0, freed))} tokens` : ''}.`;
+            return tr('chat.autoCompactedValue', { value: freed !== undefined ? ` ${tr('chat.freedValueTokens', { value: formatTokenCount(Math.max(0, freed)) })}` : '' });
         }
-        case 'insufficient': return 'Freed too little. Tries after the next response.';
-        case 'failed': return `Failed${last.error ? `: ${last.error}` : '.'} Tries after the next response.`;
-        case 'cancelled': return 'Queued compaction cancelled. Checks after the next response.';
+        case 'insufficient': return tr('chat.freedTooLittleTriesAfterThe');
+        case 'failed': return tr('chat.failedValueTriesAfterTheNext', { value: last.error ? `: ${last.error}` : '.' });
+        case 'cancelled': return tr('chat.queuedCompactionCancelledChecksAfterThe');
         default: return undefined;
     }
 }
@@ -97,38 +98,38 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
     const runtime = describeAutoCompact(state, status, usedTokens);
     const locked = !!props.readOnly;
     const switchDisabled = locked || (!!props.providerUnsupported && !draftEnabled);
-    const warning = tokenLimit === undefined ? 'Context limit unknown; this threshold may not fire before the window fills.' : undefined;
+    const warning = tokenLimit === undefined ? tr('chat.contextLimitUnknownThisThresholdMay') : undefined;
     let message: string | undefined;
-    if (invalid) message = 'Enter a positive k value, up to 3 decimals, within the safe token range.';
-    else if (saveState.kind === 'error') message = `Could not save: ${saveState.message}`;
+    if (invalid) message = tr('chat.enterAPositiveKValueUp');
+    else if (saveState.kind === 'error') message = tr('chat.couldNotSaveMessage', { message: saveState.message });
     else if (actionError) message = actionError;
     else if (saveState.kind === 'saving') message = 'Saving...';
-    else if (props.configurationError) message = 'Stored threshold is invalid. Set a token threshold to configure this chat.';
+    else if (props.configurationError) message = tr('chat.storedThresholdIsInvalidSetA');
     else if (status === 'queued' || status === 'running' || status === 'paused') message = runtime;
     else if (props.providerUnsupported) message = PROVIDER_UNSUPPORTED;
     else if (locked) message = runtime ?? READ_ONLY;
     else if (warning) message = warning;
-    else if (dirty) message = 'Unsaved. Press Enter or leave the input to retry.';
+    else if (dirty) message = tr('chat.unsavedPressEnterOrLeaveThe');
     else if (runtime) message = runtime;
-    else if (saveState.kind === 'saved') message = 'Saved. Checked after next response.';
-    else if (draftEnabled) message = `Runs after a response goes over ${draftThreshold}k tokens.`;
+    else if (saveState.kind === 'saved') message = tr('chat.savedCheckedAfterNextResponse');
+    else if (draftEnabled) message = tr('chat.runsAfterAResponseGoesOver', { draftThreshold });
     const error = invalid || saveState.kind === 'error' || !!actionError || props.configurationError;
 
     return (
-        <section aria-label="Auto-compact for this chat" data-testid="auto-compact-panel"
+        <section aria-label={tr('chat.autoCompactForThisChat')} data-testid="auto-compact-panel"
             className="mt-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]">
             <div className="flex min-w-0 items-center gap-1.5" data-testid="auto-compact-row">
-                <button type="button" role="switch" aria-checked={draftEnabled} aria-label="Auto-compact" disabled={switchDisabled}
+                <button type="button" role="switch" aria-checked={draftEnabled} aria-label={tr('chat.autoCompact')} disabled={switchDisabled}
                     aria-describedby={`${id}-status`} data-testid="auto-compact-switch" onClick={() => props.onDraftChange({ enabled: !draftEnabled })}
                     className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb]',
                         draftEnabled ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
                     <span aria-hidden="true" className={cn('inline-block h-3 w-3 rounded-full bg-white transition-transform', draftEnabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
                 </button>
-                <label htmlFor={`${id}-input`} className="min-w-0">Auto-compact at</label>
+                <label htmlFor={`${id}-input`} className="min-w-0">{tr('chat.autoCompactAt')}</label>
                 <span className={cn('inline-flex flex-shrink-0 items-center rounded border bg-white dark:bg-[#252526]', !draftEnabled && 'opacity-60',
                     invalid ? 'border-[#f14c4c]' : 'border-[#c8c8c8] dark:border-[#3c3c3c]')}>
                     <input id={`${id}-input`} type="text" inputMode="decimal" value={draftThreshold} disabled={!draftEnabled || locked}
-                        aria-label="Auto-compact threshold in k tokens" aria-invalid={invalid || undefined} aria-describedby={`${id}-status`}
+                        aria-label={tr('chat.autoCompactThresholdInKTokens')} aria-invalid={invalid || undefined} aria-describedby={`${id}-status`}
                         data-testid="auto-compact-input" onChange={event => props.onDraftChange({ threshold: event.target.value })}
                         onBlur={props.onSave} onKeyDown={event => {
                             if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); props.onSave(); }
@@ -136,7 +137,7 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
                         className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]" />
                     <span aria-hidden="true" className="pr-1 text-[#848484] dark:text-[#999999]">k</span>
                 </span>
-                {props.manualCompact && <button type="button" title="Compact now" aria-label="Compact now"
+                {props.manualCompact && <button type="button" title={tr('chat.compactNow')} aria-label={tr('chat.compactNow')}
                     aria-busy={props.manualCompact.pending || undefined} disabled={props.manualCompact.disabled || props.manualCompact.pending}
                     onClick={() => { void props.manualCompact?.onCompact(); }}
                     className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]">
@@ -150,9 +151,9 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
                 className={cn('mt-1 min-h-[1em] flex items-baseline gap-2', error ? 'text-[#f14c4c] dark:text-[#f48771]' : 'text-[#848484] dark:text-[#999999]')}>
                 <span title={status === 'running' ? RUNNING_DETAILS : undefined}>{message}</span>
                 {status === 'queued' && <button type="button" disabled={props.readOnly || props.actionPending || saveState.kind === 'saving'} data-testid="auto-compact-cancel" onClick={props.onCancelQueued}
-                    className="underline flex-shrink-0 disabled:opacity-50">Cancel</button>}
+                    className="underline flex-shrink-0 disabled:opacity-50">{tr('common.cancel')}</button>}
                 {status === 'paused' && <button type="button" disabled={props.readOnly || props.actionPending || saveState.kind === 'saving'} data-testid="auto-compact-resume" onClick={props.onResume}
-                    className="underline flex-shrink-0 disabled:opacity-50">Resume</button>}
+                    className="underline flex-shrink-0 disabled:opacity-50">{tr('chat.resume')}</button>}
             </div>
         </section>
     );
@@ -228,7 +229,7 @@ export function useChatAutoCompact({ available, readOnly, providerUnsupported, p
             onState(autoCompact);
         } catch (error) {
             if (active.current !== session) return;
-            session.saveState = { kind: 'error', message: getSpaCocClientErrorMessage(error, 'Request failed.') };
+            session.saveState = { kind: 'error', message: getSpaCocClientErrorMessage(error, tr('chat.requestFailed')) };
             const latest = draft();
             // Duplicate Enter/blur never retries a failure, but a newer committed setting still gets its own attempt.
             session.commitPending = session.commitPending && (latest.enabled !== submitted.enabled
@@ -252,7 +253,7 @@ export function useChatAutoCompact({ available, readOnly, providerUnsupported, p
                 if (active.current === session) onState(autoCompactState(chat?.autoCompact));
             }
         } catch (error) {
-            if (active.current === session) session.actionError = `Could not ${kind}: ${getSpaCocClientErrorMessage(error, 'Request failed.')}`;
+            if (active.current === session) session.actionError = tr(kind === 'cancel' ? 'chat.couldNotCancelError' : 'chat.couldNotResumeError', { error: getSpaCocClientErrorMessage(error, tr('chat.requestFailed')) });
         } finally { session.actionPending = false; notify(); }
         if (session.commitPending && active.current === session) { session.commitPending = false; void save(); }
     }
@@ -266,7 +267,7 @@ export function useChatAutoCompact({ available, readOnly, providerUnsupported, p
     return {
         status,
         thresholdTokens: state?.thresholdTokens ?? AUTO_COMPACT_THRESHOLD_DEFAULT,
-        label: `${STATUS_LABEL[status]}${status !== 'off' ? ` at ${formatThresholdInput(state?.thresholdTokens ?? AUTO_COMPACT_THRESHOLD_DEFAULT)}k tokens` : ''}`,
+        label: `${STATUS_LABEL[status]}${status !== 'off' ? ` ${tr('chat.atThresholdTokensKTokens', { thresholdTokens: formatThresholdInput(state?.thresholdTokens ?? AUTO_COMPACT_THRESHOLD_DEFAULT) })}` : ''}`,
         panel: <AutoCompactPanel manualCompact={manualCompact} state={state} status={status} tokenLimit={limit} usedTokens={usage}
             draftEnabled={current.enabled} draftThreshold={current.threshold} dirty={dirty()} saveState={session.saveState}
             actionError={session.actionError} actionPending={session.actionPending} configurationError={!!metadata?.autoCompact && !state}

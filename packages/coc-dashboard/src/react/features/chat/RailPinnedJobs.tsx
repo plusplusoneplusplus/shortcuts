@@ -16,6 +16,7 @@ import { getChatRowTitle } from './chatRowHelpers';
 import { loadedPinKeys, pinnedJobKey, selectRailPinnedJobs, type PinnedSnapshot, type RailPinnedTab } from './rail-pinned-jobs';
 import { ToastContext } from '../../contexts/ToastContext';
 import { listRepoPinnedChats } from './repoChatRows';
+import { tr } from '../../../i18n';
 
 const REFETCH_DEBOUNCE_MS = 300;
 
@@ -68,7 +69,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
     if (liveSignature.current !== signature) { liveSignature.current = signature; revision.current++; }
     const refresh = useCallback(async () => {
         const request = ++revision.current;
-        if (unresolvedRemote) { throw new Error('The owning server is unavailable.'); }
+        if (unresolvedRemote) { throw new Error(tr('chat.theOwningServerIsUnavailable')); }
         let response;
         try {
             response = await listRepoPinnedChats(client, workspaceId);
@@ -77,7 +78,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
             throw error;
         }
         if (request !== revision.current || owner.current !== scope) { return; }
-        if (!Array.isArray(response?.entries)) { throw new Error('Invalid pinned jobs response.'); }
+        if (!Array.isArray(response?.entries)) { throw new Error(tr('chat.invalidPinnedJobsResponse')); }
         fetched.current = scope;
         setSnapshot({ scope, entries: response.entries });
     }, [client, workspaceId, scope, unresolvedRemote]);
@@ -91,7 +92,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
         const timer = setTimeout(() => {
             const currentScope = scope;
             refresh().catch(error => {
-                if (owner.current === currentScope) toastRef.current?.addToast(`Could not refresh pinned jobs: ${error.message}`, 'error');
+                if (owner.current === currentScope) toastRef.current?.addToast(tr('chat.couldNotRefreshPinnedJobsMessage', { message: error.message }), 'error');
             });
         }, delay);
         return () => { revision.current++; clearTimeout(timer); };
@@ -128,7 +129,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                 : current);
         } catch (error) {
             if (owner.current === scope && requests.current.get(id) === request) {
-                toastRef.current?.addToast(`Could not unpin job: ${error instanceof Error ? error.message : String(error)}`, 'error');
+                toastRef.current?.addToast(tr('chat.couldNotUnpinJobMessage', { message: error instanceof Error ? error.message : String(error) }), 'error');
             }
         } finally {
             if (requests.current.get(id) === request) {
@@ -148,8 +149,8 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
             controls={[{
                 key: 'pinned',
                 count,
-                label: `${count} pinned ${count === 1 ? 'job' : 'jobs'}`,
-                heading: 'Pinned jobs',
+                label: tr('chat.countPinnedJobs', { count }),
+                heading: tr('chat.pinnedJobs'),
                 className: 'border-[#d0d7de] bg-white text-[#656d76] hover:bg-[#f3f3f3] hover:text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#aaa] dark:hover:bg-[#2d2d2d] dark:hover:text-[#ddd]',
                 badgeClassName: 'bg-[#656d76] dark:bg-[#6e7681]',
                 icon: (
@@ -173,8 +174,8 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                             meta={<RailJobMetadata job={row} />}
                             action={prefs && <button
                                 type="button"
-                                aria-label={`Unpin job: ${title}`}
-                                title="Unpin job"
+                                aria-label={tr('chat.unpinJobTitle', { title })}
+                                title={tr('chat.unpinJob')}
                                 aria-disabled={busy}
                                 aria-busy={busy}
                                 className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"

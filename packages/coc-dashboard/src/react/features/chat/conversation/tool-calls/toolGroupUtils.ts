@@ -17,6 +17,7 @@ import { isProjectInstructionsToolName } from './ProjectInstructionsLine';
 import { isRelayToolName } from '../relayMessages';
 import { isChecklistToolName } from '../checklist';
 import { classifyShellCommand, type ShellSemanticFamily } from './shellCommandClassifier';
+import { tr } from '../../../../../i18n';
 
 export type ToolGroupCategory = 'read' | 'write' | 'shell' | 'agent';
 
@@ -74,14 +75,14 @@ export function getCategoryLabel(
     const total = Object.values(counts).reduce((s, n) => s + n, 0);
     if (category === 'agent') {
         const id = agentId ?? 'unknown';
-        return `${total} poll${total !== 1 ? 's' : ''} → ${id}`;
+        return tr('chat.countPollsId', { count: total, id });
     }
     const detail = Object.entries(counts)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([name, n]) => `${name}×${n}`)
         .join(', ');
-    const noun = category === 'shell' ? 'shell operations' : `${category} operations`;
-    return detail ? `${total} ${noun} (${detail})` : `${total} ${noun}`;
+    const text = tr('chat.countOperations', { count: total, category });
+    return detail ? `${text} (${detail})` : text;
 }
 
 /** Reads a shell command string out of a (possibly JSON-string) args value. */
@@ -123,10 +124,10 @@ export function getShellGroupSemanticLabel(
     if (!families.every(f => f === first)) return null;
     const n = families.length;
     switch (first) {
-        case 'search': return `${n} search${n !== 1 ? 'es' : ''}`;
-        case 'read': return `${n} read${n !== 1 ? 's' : ''}`;
-        case 'files': return `${n} file listing${n !== 1 ? 's' : ''}`;
-        case 'git': return `${n} Git command${n !== 1 ? 's' : ''}`;
+        case 'search': return tr('chat.countSearches', { count: n });
+        case 'read': return tr('chat.countReads', { count: n });
+        case 'files': return tr('chat.countFileListings', { count: n });
+        case 'git': return tr('chat.countGitCommands', { count: n });
     }
 }
 
@@ -145,7 +146,7 @@ export function getToolGroupStatus(
     if (failedCount > 0 && succeededCount > 0) {
         return {
             icon: '❓',
-            summary: `${failedCount} failed, ${succeededCount} succeeded`,
+            summary: tr('chat.failedCountFailedSucceededCountSucceeded', { failedCount, succeededCount }),
         };
     }
     if (failedCount > 0) {
@@ -679,7 +680,7 @@ export function isSubagentTool(toolName: string): boolean {
 }
 
 function buildAgentLabel(args: unknown): string {
-    if (!isRecord(args)) return 'Subagent';
+    if (!isRecord(args)) return tr('chat.subagent');
     const type = typeof args.agent_type === 'string' ? args.agent_type
         : typeof args.subagent_type === 'string' ? args.subagent_type : '';
     let text = typeof args.description === 'string' ? args.description.trim() : '';
@@ -687,7 +688,7 @@ function buildAgentLabel(args: unknown): string {
         const prompt = args.prompt.trim();
         text = prompt.length > 60 ? `${prompt.slice(0, 57)}...` : prompt;
     }
-    return [type && `[${type}]`, text].filter(Boolean).join(' ') || 'Subagent';
+    return [type && `[${type}]`, text].filter(Boolean).join(' ') || tr('chat.subagent');
 }
 
 /**

@@ -6,6 +6,7 @@
  */
 
 import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
+import { tr } from '../../../i18n';
 
 /**
  * Past this many folders the submenu grows a filter input. Below it the list
@@ -24,8 +25,8 @@ export function shouldShowFolderFilter(folderCount: number): boolean {
  */
 export function buildMoveToFolderLabel(selectionCount: number): string {
     return selectionCount > 1
-        ? `Move ${selectionCount} chats to folder`
-        : 'Move to folder';
+        ? tr('chat.moveSelectionCountChatsToFolder', { selectionCount })
+        : tr('chat.moveToFolder');
 }
 
 /** Case-insensitive substring match over folder names, order preserved. */

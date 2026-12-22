@@ -10,6 +10,7 @@
 import { createContext, useContext } from 'react';
 import { normalizeToolName } from './toolNormalization';
 import { isRecord } from '../../../../utils/typeGuards';
+import { tr } from '../../../../../i18n';
 
 export const UPDATE_PROJECT_INSTRUCTIONS_TOOL = 'update_project_instructions';
 
@@ -60,22 +61,22 @@ export function ProjectInstructionsLine({ wsId, turnIndex, cleared }: { wsId?: s
     const isNew = unreadFrom != null && turnIndex != null && turnIndex >= unreadFrom;
     const rule = <span aria-hidden className="h-1.5 flex-1" style={{ backgroundImage: WAVE, backgroundRepeat: 'repeat-x' }} />;
     return (
-        <div role="separator" aria-label={cleared ? 'Cleared project instructions' : 'Updated project instructions'}
+        <div role="separator" aria-label={cleared ? tr('chat.clearedProjectInstructions') : tr('chat.updatedProjectInstructions')}
             data-testid="project-instructions-line"
             className="my-3 flex w-full items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]">
             {rule}
             <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <span>{cleared ? 'Cleared project instructions' : 'Updated project instructions'}</span>
+                <span>{cleared ? tr('chat.clearedProjectInstructions') : tr('chat.updatedProjectInstructions')}</span>
                 {isNew && (
                     <>
                         <span aria-hidden>·</span>
-                        <span className="text-[#5b4bdb] dark:text-[#8577f5]" data-testid="project-instructions-line-new">New</span>
+                        <span className="text-[#5b4bdb] dark:text-[#8577f5]" data-testid="project-instructions-line-new">{tr('chat.new2')}</span>
                     </>
                 )}
                 {open && wsId && (
                     <button type="button" onClick={() => open(wsId)} data-testid="project-instructions-manage"
                         className="ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[#404040] underline underline-offset-[3px] hover:text-[#1e1e1e] dark:text-[#c8c8c8] dark:hover:text-white">
-                        Manage
+                        {tr('chat.manage')}
                     </button>
                 )}
             </span>

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { formatUsageLimitRetryTime, type UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 import { getProviderLabel, type ChatProvider } from './ProviderBadge';
+import { tr } from '../../../i18n';
 
 export interface UsageLimitRetryBannerProps {
     state: UsageLimitRetryState;
@@ -17,11 +18,11 @@ export interface UsageLimitRetryBannerProps {
 /** "2 h 14 m", "5 m", "less than a minute". */
 export function formatWait(ms: number): string {
     const minutes = Math.ceil(ms / 60_000);
-    if (minutes <= 1) return ms <= 0 ? 'any moment now' : 'less than a minute';
+    if (minutes <= 1) return ms <= 0 ? tr('chat.anyMomentNow') : tr('chat.lessThanAMinute');
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor((minutes % 1440) / 60);
     const mins = minutes % 60;
-    const parts = [days ? `${days} d` : '', hours ? `${hours} h` : '', mins && !days ? `${mins} m` : ''].filter(Boolean);
+    const parts = [days ? tr('chat.waitDays', { n: days }) : '', hours ? tr('chat.waitHours', { n: hours }) : '', mins && !days ? tr('chat.waitMinutes', { n: mins }) : ''].filter(Boolean);
     return parts.join(' ');
 }
 
@@ -39,10 +40,10 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
     const current = now();
     const provider = getProviderLabel(state.provider as ChatProvider);
     const when = Number.isFinite(firesAt)
-        ? `at ${formatUsageLimitRetryTime(firesAt, current)} (in ${formatWait(firesAt - current)})`
-        : 'when the limit resets';
+        ? tr('chat.atTimeInWait', { time: formatUsageLimitRetryTime(firesAt, current), wait: formatWait(firesAt - current) })
+        : tr('chat.whenTheLimitResets');
     const detail = state.resetSource === 'backoff'
-        ? `${provider} didn't say when the limit resets, so CoC will check again.`
+        ? tr('chat.providerDidntSayWhenTheLimit', { provider })
         : null;
 
     const run = (kind: 'retry' | 'cancel', action: () => Promise<unknown>) => {
@@ -61,17 +62,16 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
         >
             <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1">
-                    <strong>{provider} usage limit reached.</strong>{' '}
-                    Retrying automatically {when}.
-                    {state.attempt > 1 && <span className="text-[#57606a] dark:text-[#9da5b4]"> Attempt {state.attempt}.</span>}
+                    <strong>{tr('chat.providerUsageLimitReached', { provider })}</strong>{' '}{tr('chat.retryingAutomaticallyWhen', { when })}
+                    {state.attempt > 1 && <span className="text-[#57606a] dark:text-[#9da5b4]">{' '}{tr('chat.attemptAttempt', { attempt: state.attempt })}</span>}
                 </span>
                 <Button size="sm" variant="secondary" loading={busy === 'retry'} disabled={busy !== null}
                     onClick={() => run('retry', onRetryNow)} data-testid="usage-limit-retry-now">
-                    Retry now
+                    {tr('chat.retryNow')}
                 </Button>
                 <Button size="sm" variant="ghost" loading={busy === 'cancel'} disabled={busy !== null}
                     onClick={() => run('cancel', onCancel)} data-testid="usage-limit-retry-cancel">
-                    Cancel
+                    {tr('common.cancel')}
                 </Button>
                 {actions && <span data-testid="usage-limit-retry-restart">{actions}</span>}
             </div>

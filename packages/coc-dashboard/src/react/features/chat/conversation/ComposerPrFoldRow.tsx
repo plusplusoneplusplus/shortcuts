@@ -13,6 +13,7 @@ import React from 'react';
 import { cn } from '../../../ui/cn';
 import { prStatusBadge } from '../../pull-requests/pr-utils';
 import type { FoldedPrChipsSummary } from './composerPrChipFold';
+import { tr } from '../../../../i18n';
 
 const FOLD_ROW_CLASS =
     'composer-pr-row flex min-w-0 w-full flex-nowrap whitespace-nowrap items-center gap-2 px-3 py-1 text-left text-xs ' +
@@ -64,7 +65,7 @@ export interface ComposerPrFoldRowProps {
 }
 
 export function ComposerPrFoldRow({ summary, open, onToggle }: ComposerPrFoldRowProps) {
-    const label = `${summary.count} earlier ${summary.count === 1 ? 'PR' : 'PRs'}`;
+    const label = tr('chat.countEarlierPRs', { count: summary.count });
     const numbers = summary.numbers.map(n => `#${n}`).join(' ');
 
     return (

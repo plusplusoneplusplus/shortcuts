@@ -1,6 +1,7 @@
 /** CronBadge — cron-count pill in the chat header. */
 import React from 'react';
 import { CronIcon } from './icons/CronIcon';
+import { tr } from '../../../i18n';
 
 export interface CronBadgeProps {
     count: number;
@@ -19,7 +20,7 @@ export function CronBadge({ count, hasActiveCrons, onClick }: CronBadgeProps) {
         <button
             type="button"
             className={`cron-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer flex-shrink-0 ${variantClasses}`}
-            title={`${count} cron${count > 1 ? 's' : ''} — click to manage`}
+            title={tr('chat.countCronsClickToManage', { count })}
             onClick={onClick}
             data-testid="cron-badge"
         >
