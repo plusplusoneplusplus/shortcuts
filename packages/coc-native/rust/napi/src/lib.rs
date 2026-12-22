@@ -87,6 +87,7 @@ mod ralph;
 mod ralph_grilling;
 mod ralph_session_store;
 mod remote_connectors;
+mod remote_servers;
 mod repo_files;
 mod repo_groups;
 mod repos;

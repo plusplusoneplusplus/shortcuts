@@ -1235,6 +1235,54 @@ export declare class NativeQueueStoreHandle {
 }
 
 /**
+ * What is known about each remote server's connection (see
+ * `runtime::RemoteServerRuntime`).
+ */
+export declare class NativeRemoteServerRuntime {
+  constructor()
+  /**
+   * A server's runtime, from its record and its connector's state (`null`
+   * when it never connected).
+   */
+  runtime(serverJson: string, stateJson: string): string
+  /** Starts a probe and answers its number; probes before it are revoked. */
+  beginProbe(id: string): number
+  isCurrent(id: string, probe: number): boolean
+  /** Ends the current probe, keeping its health record when there is one. */
+  endProbe(id: string, healthJson?: string | undefined | null): void
+  /** Whether listing should probe this server now. */
+  claimListedProbe(id: string, now: number, freshMs: number): boolean
+  listedProbeDone(id: string): void
+  /** Notes a probe through a Dev Tunnel; true when it should be reconnected. */
+  tunnelProbed(tunnelId: string, healthy: boolean, connected: boolean): boolean
+  /** Forgets a server that was changed or removed. */
+  forget(id: string): void
+}
+
+/** The saved remote servers. */
+export declare class NativeRemoteServerStore {
+  constructor(database: NativeDatabaseHandle)
+  /** Every saved server, oldest first. */
+  list(): string
+  create(inputJson: string, id: string, now: number): string
+  /** The checked fields of a new server, without saving it. */
+  validateCreate(inputJson: string): string
+  update(id: string, patchJson: string, now: number): string
+  /**
+   * Keeps the identity seen through an SSH server's own forward; answers
+   * whether anything was written.
+   */
+  rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /** Removes a server; answers its record, or `null`. */
+  remove(id: string): string | null
+  /**
+   * Fills in missing SSH identities from stored thread results; answers
+   * whether anything was written.
+   */
+  recoverIdentities(now: number): boolean
+}
+
+/**
  * One forge `RepoQueueRegistry`'s repository keys. `cwd` is Node's
  * `process.cwd()` at the call.
  */
@@ -8466,6 +8514,12 @@ export declare function relocateAnchorPosition(content: string, anchor: BaseAnch
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
 
+/**
+ * Runs one stateless operation (`op` names it; see `remote_servers::run`).
+ * Answers `null` for no value; throws the message a refused request shows.
+ */
+export declare function remoteServersRun(opJson: string): string
+
 /** Check a root path to remove from the configured roots. */
 export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
 
@@ -9098,6 +9152,9 @@ export declare function serverFolderBrowse(dir: string, showHidden: boolean): Pr
 
 /** `raw` with `~` expanded, resolved; the home folder when blank. */
 export declare function serverFolderResolve(raw: string, home: string): string
+
+/** This installation's identity, made the first time. */
+export declare function serverIdentity(dataDir: string): string
 
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void

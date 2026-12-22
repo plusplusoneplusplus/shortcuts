@@ -6,8 +6,9 @@
  * sandboxes. New actions add a member to {@link REMOTE_SERVER_ACTIONS}.
  */
 
+import { runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import type { RemoteServerHealth, RemoteServerRuntime } from '@plusplusoneplusplus/coc-shared/coc';
-import { LOCAL_SERVER_ROW_ID, toConnection, type ServerConnection, type ServerListRow } from './server-list';
+import type { ServerConnection, ServerListRow } from './server-list';
 import type { RemoteServerSource } from './workspace-directory';
 
 export const REMOTE_SERVER_ACTIONS = ['reconnect'] as const;
@@ -44,37 +45,16 @@ export function createServerActions(options: ServerActionsOptions): UpdateRemote
     const lastRun = new Map<string, number>();
 
     return async (serverId, action) => {
-        if (!(REMOTE_SERVER_ACTIONS as readonly string[]).includes(action)) {
-            throw new Error(`Unknown action "${action}". Supported: ${REMOTE_SERVER_ACTIONS.join(', ')}.`);
-        }
-        if (serverId === LOCAL_SERVER_ROW_ID) {
-            throw new Error('"local" is this machine; actions apply only to remote servers.');
-        }
         const server = options.remoteServers.list().find(s => s.id === serverId);
-        if (!server) {
-            throw new Error(`No remote server "${serverId}". Use list_remote_servers for ids.`);
-        }
-        const name = server.label || server.id;
-        if (server.kind !== 'ssh' && server.kind !== 'devtunnel') {
-            throw new Error(`"${name}" is reached by URL; CoC has no SSH or Dev Tunnel link to reconnect.`);
-        }
-        const last = lastRun.get(serverId);
         const t = now();
-        if (last !== undefined && t - last < minIntervalMs) {
-            const wait = Math.ceil((minIntervalMs - (t - last)) / 1000);
-            throw new Error(`"${name}" had an action moments ago; try again in ${wait}s.`);
-        }
+        const name = runRemoteServerOp<string>({
+            op: 'serverAction', action, actions: REMOTE_SERVER_ACTIONS, serverId, server, last: lastRun.get(serverId), now: t, minIntervalMs,
+        });
         lastRun.set(serverId, t);
 
         const runtime = await options.remoteServers.reconnect(serverId);
         const health = await options.remoteServers.healthById(serverId).catch(() => undefined);
-        const status = health?.status === 'checking' ? 'connecting' : health?.status ?? runtime?.status;
-        const error = health?.status === 'online' ? undefined : health?.error ?? runtime?.lastError;
-        return {
-            id: serverId, name, kind: server.kind, action: action as RemoteServerAction,
-            connection: toConnection(status),
-            ...(error ? { error } : {}),
-        };
+        return runRemoteServerOp<RemoteServerActionResult>({ op: 'serverActionResult', server, name, action, runtime, health });
     };
 }
 
