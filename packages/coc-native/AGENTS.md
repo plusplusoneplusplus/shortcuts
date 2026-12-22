@@ -22,6 +22,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans, large pasted prompts moved to `paste-context` files and their stale-file cleanup.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping.
+- **Messaging text:** Teams and WhatsApp answer, question and failure text (`rust/core/src/messaging/`). `markdown.rs` ports the `marked` 12 lexer exactly, quirks included, because sent parts are matched against their echoes; do not swap in another Markdown crate.
 - **Platform:** terminals, process trees, Dev Tunnels, remote-server tunnel supervisors, sandbox rules, MCP sign-in stores, webview helpers.
 - **Voice:** dictation text fixes and the learned-fix store, the AI pass's prompt and edit checks (the model call stays in `packages/coc/src/server/voice/dictation-ai-fixes.ts`), whisper.cpp model downloads and one-click install, the warm `whisper-server` pool, whisper-cli and Foundry Local transcription (`voice`). `rust/core/tests/fixtures/voice/golden.json` pins the TypeScript it replaced.
 - **Shared rules:** config registry, model selection, cron, parsing. TypeScript types for these are generated.
@@ -92,6 +93,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - `llm_tools` runs coc's chat tools: `definitions.json` holds each description and input schema (`definitions.rs` fills in the parts that depend on the turn), `run` dispatches a call by tool name, and dotted names (`decisions.answer`) are operations server code shares with a tool. Stores and services are `Host` operations with positional arguments, listed on the Rust handler and bound in `packages/coc/src/server/llm-tools` through `native-tool.ts`.
 - `runLlmToolSync` runs a call to its end on the JavaScript thread, so a read-modify-write over synchronous stores stays atomic; `runLlmTool` may wait. A host error keeps its identity: unless the handler turns it into a result, the wrapper rethrows the original object.
+- `ask_user` answers a plan (post a card, close questions, or nobody can answer) and the `askUser.*` operations decide everything about answers; coc keeps the in-memory map of held questions, the event stream and the process store.
 - `rust/core/tests/fixtures/llm_tools/golden.json` records results and host calls of the TypeScript it replaced (`tests/llm_tools.rs`, `test/llm-tools-boundary.test.ts`).
 
 ### Notes sync
@@ -134,6 +136,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Decisions and parse results cross as JSON text in the old key order; a key the TypeScript set to `undefined` crosses as `{"$undefined":true}` and the wrapper restores it, because record patches are spread over stored records. `adapterContext` never crosses; the wrapper puts the caller's object back on every action. Agent JSON that serde rejects is reported with the host's own `JSON.parse` message through a callback.
 - `rust/core/tests/fixtures/ralph/golden.json` pins the TypeScript it replaced (`tests/ralph.rs`, `test/ralph-boundary.test.ts`). The one known difference: a hint cut inside a surrogate pair drops the half pair instead of keeping a lone surrogate.
 - `ralph::session_store` is the session store (`RalphSessionStore` in `src/ralph-session-store.ts`): `<dataDir>/repos/<workspaceId>/ralph-sessions/<sessionId>/` with `progress.md` (10 MB cap, cut to its last 500 KB), `context.md` and `session.json` (`JSON.stringify(record, null, 2)` through a temp file and a rename). Records stay ordered JSON trees, so unknown fields, key order and odd old files survive a rewrite, and each update follows the JavaScript it replaced (`{ ...rec }`, `+`, truthiness). One operation crosses per call, off the Node thread, holding a per-session lock; `updateSessionRecord` still runs the caller's mutator in JavaScript between a native read and write. It also owns the `session.json` update after an iteration (`recordIterationOutcome`); coc's `record-iteration.ts` keeps the journal mtime check and the HEAD capture. `rust/core/tests/fixtures/ralph_session_store/golden.json` pins the TypeScript it replaced, files on disk included (`tests/ralph_session_store.rs`, `test/ralph-session-store-boundary.test.ts`).
+- `ralph::grilling` is the interview state (`RalphGrillingStore` and the goal helpers in `src/ralph-grilling.ts`): `grilling.json` in the session folder, checked with the zod 4 schema the TypeScript used (unknown keys dropped, schema key order, zod's issue list as a `ZodError` message; a file `JSON.parse` rejects is re-parsed by the wrapper for the engine's `SyntaxError`), and the `## Goal` artifact at `<dataDir>/repos/<ws>/notes/Plans/<sessionId>.goal.md`, valid only while its sha256 revision matches. It also answers the session half of queue admission, the post-turn reconcile (returns a metadata patch the caller spreads), the chat-read projection and the delegated execution owner. coc's `server/ralph/grilling-ops.ts` keeps the locks, the process store, the session-record init and the payload. `rust/core/tests/fixtures/ralph_grilling/golden.json` pins the TypeScript it replaced, files on disk included (`tests/ralph_grilling.rs`, `test/ralph-grilling-boundary.test.ts`).
 
 ### Repo groups (projects)
 
@@ -141,6 +144,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - One synchronous operation crosses per call (`repoGroupRun`) as JSON and does its whole read, change and write. The workspace registry stays in JavaScript: operations that need it take a snapshot, and the wrapper registers or renames the workspace afterwards. `withRepoGroupMutation` serialises changes to one data dir around those steps; `mutateRepoGroup` still runs the caller's change in JavaScript between a native read and write.
 - Reads tolerate junk and drop it. A saved repo URL with credentials is removed from the file on read.
 - `rust/core/tests/fixtures/repo_groups/golden.json` pins the TypeScript it replaced, files on disk included (`tests/repo_groups.rs`, `test/repo-groups-boundary.test.ts`; both take their ops from it). Known differences: times are read as ISO 8601 only, and text cut inside a surrogate pair ends in U+FFFD.
+
+### Workspace folders
+
+- `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
+- Operations cross as JSON and answer a value or `{kind, message, code?, status?}`, which `src/workspace-answer.ts` turns back into the error callers check. Project files are synchronous; My Work, the picker, reads and discovery run on the blocking pool.
+- A My Work task id hashes the raw line text, so any edit changes it. `## Synced Aug 12` headings carry no year: the wrapper passes the local day.
+- `rust/core/tests/fixtures/workspaces/golden.json` pins the TypeScript it replaced (`tests/workspaces.rs`, `test/workspaces-boundary.test.ts`).
 
 ### Data directory snapshots
 

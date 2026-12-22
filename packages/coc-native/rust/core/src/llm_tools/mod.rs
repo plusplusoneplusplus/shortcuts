@@ -13,6 +13,7 @@
 //! in one go ([`run_ready`]), so its read-modify-write stays atomic on the
 //! JavaScript thread.
 
+mod ask_user;
 mod chat;
 mod cron;
 mod decisions;
@@ -83,7 +84,7 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "update_project_instructions" => Ok(project::update_project_instructions(args, host).await),
         "set_thread_reminder" => project::set_thread_reminder(args, ctx, host).await,
         "set_thread_resolved" => project::set_thread_resolved(args, host).await,
-        _ => Err(ToolError::new(format!("unknown LLM tool: {tool}"))),
+        _ => ask_user::run(tool, args, ctx),
     }
 }
 

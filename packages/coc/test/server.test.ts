@@ -16,7 +16,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
-import { MY_WORK_WORKSPACE_ID } from '../src/server/workspaces/my-work-workspace';
+import { MY_WORK_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers

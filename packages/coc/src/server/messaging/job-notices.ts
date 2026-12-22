@@ -25,8 +25,7 @@ import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { onTaskTerminal } from './chat-target';
 import { RELAY_ANSWER_TEXT, findRequestFailureText, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
-import { formatTeamsAnswerChunks } from './teams-answer-format';
-import { formatLabeledWhatsAppChunks, formatWhatsAppAnswer } from './whatsapp-answer-format';
+import { formatTeamsAnswerChunks, formatWhatsAppAnswer, formatWhatsAppResultChunks } from '@plusplusoneplusplus/coc-native';
 import { chunkEchoMatches, echoText, type ConnectorEcho } from './connector-echo';
 
 export type MessagingConnector = 'whatsapp' | 'teams';
@@ -440,8 +439,7 @@ export class MessagingJobNotices {
                             job.resultChunks = job.origin.connector === 'teams'
                                 ? formatTeamsAnswerChunks(notice.body!, resultLabel(entry.taskId),
                                     `Desktop result · Receipt ${entry.taskId} · ${line}`)
-                                : formatLabeledWhatsAppChunks(`${line}\n\n${formatWhatsAppAnswer(notice.body!)}`,
-                                    (part, total) => `CoC · Desktop result · Receipt ${entry.taskId} · Part ${part}/${total}\n\n`);
+                                : formatWhatsAppResultChunks(`${line}\n\n${formatWhatsAppAnswer(notice.body!)}`, entry.taskId);
                             try { this.save(job.workspaceId); }
                             catch { job.resultChunks = undefined; throw new Error('Desktop result preparation storage unavailable'); }
                         }

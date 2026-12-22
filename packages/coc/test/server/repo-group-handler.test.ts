@@ -25,7 +25,7 @@ import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-
 import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import { registerFileService } from '../../src/server/rpc/file-service';
 import { createProjectSearchOps } from '../../src/server/workspaces/project-search-ops';
-import { createProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import { createProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { projectRpcListener } from './helpers/project-rpc-server';
 
 // ============================================================================

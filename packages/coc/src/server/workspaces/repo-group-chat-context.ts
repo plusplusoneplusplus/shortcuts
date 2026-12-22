@@ -40,7 +40,7 @@ import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@pl
 import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
 import { buildRepoGroupAccessPolicy, isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
-import { projectFilesContextSection } from './project-files';
+import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
 import { getProjectRepoClones, listProjectContext, repoPinsContextSection } from './project-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 

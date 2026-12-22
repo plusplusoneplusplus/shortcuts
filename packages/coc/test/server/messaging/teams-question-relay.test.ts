@@ -11,7 +11,7 @@ import { createTeamsMessaging } from '../../../src/server/messaging/teams-messag
 import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/server/messaging/ask-user-relay';
 import { teamsQuestionChatKey } from '../../../src/server/messaging/teams-answer-relay';
 import type { MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
-import { formatTeamsQuestion, formatTeamsQuestionChunks, escapeTeamsHtml } from '../../../src/server/messaging/teams-outbound-format';
+import { formatTeamsQuestion, formatTeamsQuestionChunks, escapeTeamsHtml } from '@plusplusoneplusplus/coc-native';
 import { createAskUserTool, type AskUserPostedResult, type AskUserQuestion } from '../../../src/server/llm-tools/ask-user-tool';
 import { createPostedAnswers } from './helpers/posted-answers';
 

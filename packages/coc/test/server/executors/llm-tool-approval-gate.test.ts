@@ -17,7 +17,6 @@ import { DangerousCommandSessionApprovals } from '../../../src/server/executors/
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import {
-    ASK_USER_LLM_TOOL_APPROVAL_OPTIONS,
     createAskUserTool,
     type AskUserSSEPayload,
 } from '../../../src/server/llm-tools/ask-user-tool';
@@ -309,7 +308,7 @@ describe('applyLlmToolApprovalGate', () => {
             expect(q.approval).toMatchObject({ kind: 'llm-tool', toolName: 'send_message', label: 'Send Message' });
             expect(q.question).toContain('Allow the Send Message tool to run?');
             expect(q.question).toContain('"content": "hello"');
-            expect(q.options).toEqual(ASK_USER_LLM_TOOL_APPROVAL_OPTIONS);
+            expect(q.options).toEqual(['approve-once', 'approve-session', 'deny'].map(value => expect.objectContaining({ value, label: expect.any(String) })));
             expect(q.defaultValue).toBe('deny');
             askUser.answerQuestion(q.questionId, 'approve-once');
             await expect(pending).resolves.toBe('ran');

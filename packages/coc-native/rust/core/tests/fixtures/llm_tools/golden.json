@@ -4,6 +4,7948 @@
  "maxCommentLength": 40,
  "cases": [
   {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Name?",
+      "type": "text",
+      "defaultValue": "x",
+      "extra": 1
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Name?",
+      "type": "text",
+      "defaultValue": "x",
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1
+     },
+     {
+      "question": "Sure?",
+      "type": "yes-no"
+     },
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": "draft"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 3
+     },
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Sure?",
+      "type": "yes-no",
+      "turnIndex": 4,
+      "index": 1,
+      "batchSize": 3
+     },
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": "draft",
+      "turnIndex": 4,
+      "index": 2,
+      "batchSize": 3
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>",
+      "<id>",
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": " example.com ",
+       "viewId": "v1"
+      }
+     },
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com",
+       "viewId": "v1"
+      },
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 2
+     },
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 1,
+      "batchSize": 2
+     }
+    ]
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com",
+       "viewId": ""
+      },
+      "options": [],
+      "defaultValue": "x"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      },
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ]
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Name?",
+      "type": "text"
+     },
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": false,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "result": [
+     {
+      "questionId": "<id>",
+      "answer": null,
+      "skipped": true,
+      "reason": "unavailable",
+      "guidance": "No user is available to answer in this run. Proceed using your best judgment, state the assumption you made explicitly in your output, and do not call ask_user again this turn."
+     },
+     {
+      "questionId": "<id>",
+      "answer": null,
+      "skipped": true,
+      "reason": "unavailable",
+      "guidance": "Sensitive input can only be answered in the CoC desktop app dashboard, and nobody can answer it in this run. Do not ask the user to paste the secret into chat or any other channel. Tell the user to open CoC desktop and ask again from there, or continue without it."
+     }
+    ]
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": false,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user question type \"sensitive-input\" is not enabled on this server"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "elsewhere",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user sensitive-input requires sink to be one of: browser.cookies"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "  "
+      }
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user sensitive-input requires sinkArgs.domain"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user sensitive-input requires sinkArgs.domain"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Cookies?",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com",
+       "viewId": 5
+      }
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user sensitive-input sinkArgs.viewId must be a string"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "options": []
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user textarea does not accept options"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user textarea defaultValue must be a string"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": null
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user textarea defaultValue must be a string"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": "<x*32768>"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": "<x*32768>",
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Edit",
+      "type": "textarea",
+      "defaultValue": "<x*32767>é"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user textarea defaultValue must be at most 32 KiB UTF-8"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": []
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user requires at least one question"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": "Name?"
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user requires at least one question"
+  },
+  {
+   "tool": "ask_user",
+   "args": {},
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user requires at least one question"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B [ Recommended ]"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B — recommended"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B - Recommended "
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "recommended B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "recommended B"
+       }
+      ],
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B (recommended)"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B (recommended)"
+       }
+      ],
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "(recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "(recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A  (recommended)  now   then"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A now then"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A-recommended"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A-recommended"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A – recommended"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": -1
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": null
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 2
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user recommended must be an option index from 0 to 1"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": 0.5
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user recommended must be an option index from 0 to 1"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": "0"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user recommended must be an option index from 0 to 1"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A (recommended)"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ],
+      "recommended": -2
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user recommended must be an option index from 0 to 1"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [],
+      "recommended": 7
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [],
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "a"
+       },
+       {
+        "value": "b",
+        "label": "B (recommended)",
+        "description": "d"
+       }
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "payloads": [
+     {
+      "batchId": "<id>",
+      "questionId": "<id>",
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "a"
+       },
+       {
+        "value": "b",
+        "label": "B",
+        "description": "d"
+       }
+      ],
+      "recommended": 1,
+      "turnIndex": 4,
+      "index": 0,
+      "batchSize": 1
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "batchId": "<id>",
+     "questionIds": [
+      "<id>"
+     ],
+     "guidance": "The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message."
+    }
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     {
+      "questionId": " q1 ",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q2"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "close": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q2"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": []
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close requires a list of { questionId, answer? }"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": "q1"
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close requires a list of { questionId, answer? }"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     {
+      "questionId": " "
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close requires a list of { questionId, answer? }"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     {
+      "questionId": "q1",
+      "answer": 5
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close requires a list of { questionId, answer? }"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     null
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close requires a list of { questionId, answer? }"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     }
+    ]
+   },
+   "host": {},
+   "context": {
+    "canClose": false,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user close is not available in this chat"
+  },
+  {
+   "tool": "ask_user",
+   "args": {
+    "close": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     }
+    ],
+    "questions": []
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "error": "ask_user takes either questions or close, not both"
+  },
+  {
+   "tool": "askUser.approval",
+   "args": {
+    "kind": "dangerous-command",
+    "command": "rm -rf x",
+    "ruleId": "rm",
+    "description": "d",
+    "matchedSegment": "rm -rf x"
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "batchId": "<id>",
+    "questionId": "<id>",
+    "question": "Allow this command to run?\n\nrm -rf x",
+    "type": "select",
+    "options": [
+     {
+      "value": "approve-once",
+      "label": "Approve once",
+      "description": "Run this command now. Ask again next time."
+     },
+     {
+      "value": "approve-session",
+      "label": "Approve for this session",
+      "description": "Run it, and stop asking about this rule for the rest of this chat."
+     },
+     {
+      "value": "deny",
+      "label": "Deny",
+      "description": "Block the command and tell the model why."
+     }
+    ],
+    "defaultValue": "deny",
+    "turnIndex": 4,
+    "index": 0,
+    "batchSize": 1,
+    "approval": {
+     "kind": "dangerous-command",
+     "command": "rm -rf x",
+     "ruleId": "rm",
+     "description": "d",
+     "matchedSegment": "rm -rf x"
+    }
+   }
+  },
+  {
+   "tool": "askUser.approval",
+   "args": {
+    "kind": "llm-tool",
+    "toolName": "t",
+    "label": "Tool",
+    "argsJson": "{}"
+   },
+   "host": {},
+   "context": {
+    "canClose": true,
+    "sensitive": true,
+    "interactive": true,
+    "turnIndex": 4
+   },
+   "calls": [],
+   "result": {
+    "batchId": "<id>",
+    "questionId": "<id>",
+    "question": "Allow the Tool tool to run?\n\n{}",
+    "type": "select",
+    "options": [
+     {
+      "value": "approve-once",
+      "label": "Approve once",
+      "description": "Run this tool call now. Ask again next time."
+     },
+     {
+      "value": "approve-session",
+      "label": "Approve for this session",
+      "description": "Run it, and stop asking about this tool for the rest of this chat."
+     },
+     {
+      "value": "deny",
+      "label": "Deny",
+      "description": "Skip the tool call and tell the model you denied it."
+     }
+    ],
+    "defaultValue": "deny",
+    "turnIndex": 4,
+    "index": 0,
+    "batchSize": 1,
+    "approval": {
+     "kind": "llm-tool",
+     "toolName": "t",
+     "label": "Tool",
+     "argsJson": "{}"
+    }
+   }
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": 3
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "ok": true,
+    "count": 3
+   }
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": 0
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "ok": true,
+    "count": 0
+   }
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": -1
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": 1.5
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": "3"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": 9007199254740992
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": true,
+     "count": 3,
+     "value": "secret"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": false,
+     "reason": "import-failed"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "ok": false,
+    "reason": "import-failed"
+   }
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": false,
+     "reason": "invalid-input"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "ok": false,
+    "reason": "invalid-input"
+   }
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": false,
+     "reason": "the cookie was abc"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": false
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": false,
+     "reason": "import-failed",
+     "count": 1
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {
+     "ok": "true",
+     "count": 1
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": {}
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": []
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": null
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {
+    "receipt": "x"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.parseReceipt",
+   "args": {},
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 3
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "receipt",
+      "answer": {
+       "ok": true,
+       "sink": "browser.cookies",
+       "domain": "example.com",
+       "count": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 0
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "receipt",
+      "answer": {
+       "ok": true,
+       "sink": "browser.cookies",
+       "domain": "example.com",
+       "count": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": -1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 1.5
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": "3"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 9007199254740992
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 3,
+       "value": "secret"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": false,
+       "reason": "import-failed"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "receipt",
+      "answer": {
+       "ok": false,
+       "sink": "browser.cookies",
+       "domain": "example.com",
+       "reason": "import-failed"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": false,
+       "reason": "invalid-input"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "receipt",
+      "answer": {
+       "ok": false,
+       "sink": "browser.cookies",
+       "domain": "example.com",
+       "reason": "invalid-input"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": false,
+       "reason": "the cookie was abc"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": false
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": false,
+       "reason": "import-failed",
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": "true",
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {}
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": []
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": null
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": "a"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": false
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": false
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "missing-answer"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": null
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": null
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "skipped": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "skipped"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "skipped": true,
+      "answer": "a",
+      "note": "n"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "note": "n",
+      "kind": "skipped"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "deferred": true,
+      "note": " why "
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "note": "why",
+      "kind": "deferred"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "reason": "needs-context",
+      "note": " "
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "deferred"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "skipped": true,
+      "deferred": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "skip-and-defer"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "note": 5
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "note"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "note": null
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "note"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "note": " n "
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "note": "n",
+      "kind": "answered",
+      "answer": "a"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "skipped": true,
+      "reason": "unavailable"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "unavailable"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "receipt": {
+       "ok": true,
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "unexpected-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "skipped": "true",
+      "answer": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": "a"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "reason": "user-skipped"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": "a"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "answer": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q2",
+      "kind": "answered",
+      "answer": "a"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "answer": ""
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "textarea"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "answer": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "textarea"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "answer": "<x*32768>"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q2",
+      "kind": "answered",
+      "answer": "<x*32768>"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "answer": "<x*32769>"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "textarea"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q2",
+      "skipped": true,
+      "answer": ""
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q2",
+      "kind": "skipped"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "answer": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-answer"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "skipped": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "skipped"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "skipped": true,
+      "reason": "unavailable"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "unavailable"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "reason": "unavailable"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "unavailable"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "deferred": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q3",
+      "kind": "deferred"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "skipped": true,
+      "receipt": {
+       "ok": true,
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "unexpected-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "elsewhere",
+      "domain": "example.com"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q3",
+      "type": "sensitive-input",
+      "sink": "browser.cookies",
+      "domain": ""
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q3",
+      "receipt": {
+       "ok": true,
+       "count": 1
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "sensitive-receipt"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     },
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     },
+     {
+      "questionId": "q2",
+      "answer": "b"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": true,
+    "answers": [
+     {
+      "questionId": "q1",
+      "kind": "answered",
+      "answer": "a"
+     },
+     {
+      "questionId": "q2",
+      "kind": "answered",
+      "answer": "b"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     },
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     },
+     {
+      "questionId": "q1",
+      "answer": "b"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "question-id"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     },
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     },
+     {
+      "questionId": "q9",
+      "answer": "b"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "question-id"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [
+     {
+      "questionId": "q1",
+      "type": "text"
+     },
+     {
+      "questionId": "q2",
+      "type": "textarea"
+     }
+    ],
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "batch-size"
+   }
+  },
+  {
+   "tool": "askUser.validate",
+   "args": {
+    "questions": [],
+    "answers": []
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "valid": false,
+    "reason": "batch-size"
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "answered",
+    "answer": "a"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "a",
+    "skipped": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "multi-select",
+    "kind": "answered",
+    "answer": [
+     "a",
+     "b"
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": [
+     "a",
+     "b"
+    ],
+    "skipped": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "yes-no",
+    "kind": "answered",
+    "answer": true
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": true,
+    "skipped": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "defaultValue": "draft",
+    "kind": "answered",
+    "answer": "draft"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "draft",
+    "skipped": false,
+    "edited": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "defaultValue": "draft",
+    "kind": "answered",
+    "answer": "draft\n"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "draft\n",
+    "skipped": false,
+    "edited": true
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "defaultValue": "draft",
+    "kind": "answered",
+    "answer": "other"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "other",
+    "skipped": false,
+    "edited": true
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "defaultValue": "a\r\nb",
+    "kind": "answered",
+    "answer": "a\nb"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "a\nb",
+    "skipped": false,
+    "edited": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "kind": "answered",
+    "answer": "new"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": "new",
+    "skipped": false,
+    "edited": true
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "kind": "answered",
+    "answer": ""
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "sensitive-input",
+    "kind": "answered",
+    "answer": "secret"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "sensitive-input",
+    "kind": "receipt",
+    "answer": {
+     "ok": true,
+     "sink": "browser.cookies",
+     "domain": "example.com",
+     "count": 3
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": {
+     "ok": true,
+     "sink": "browser.cookies",
+     "domain": "example.com",
+     "count": 3
+    },
+    "skipped": false
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "skipped"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": true,
+    "reason": "user-skipped"
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "kind": "skipped"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": true,
+    "reason": "user-skipped"
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "cancelled"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": true,
+    "reason": "cancelled"
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "unavailable"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": true,
+    "reason": "unavailable",
+    "guidance": "No user is available to answer in this run. Proceed using your best judgment, state the assumption you made explicitly in your output, and do not call ask_user again this turn."
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "sensitive-input",
+    "kind": "unavailable"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": true,
+    "reason": "unavailable",
+    "guidance": "Sensitive input can only be answered in the CoC desktop app dashboard, and nobody can answer it in this run. Do not ask the user to paste the secret into chat or any other channel. Tell the user to open CoC desktop and ask again from there, or continue without it."
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "deferred"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": false,
+    "deferred": true,
+    "reason": "needs-context",
+    "guidance": "The user marked this question as needing more context. Provide the missing context and ask a revised version of this question again if the answer is still needed. If the question is no longer needed after processing the other answers, explain why instead of ignoring it."
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "textarea",
+    "kind": "deferred",
+    "note": " why "
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": false,
+    "deferred": true,
+    "reason": "needs-context",
+    "note": "why",
+    "guidance": "The user marked this question as needing more context. Provide the missing context and ask a revised version of this question again if the answer is still needed. If the question is no longer needed after processing the other answers, explain why instead of ignoring it."
+   }
+  },
+  {
+   "tool": "askUser.response",
+   "args": {
+    "questionId": "q1",
+    "type": "text",
+    "kind": "deferred",
+    "note": " "
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "questionId": "q1",
+    "answer": null,
+    "skipped": false,
+    "deferred": true,
+    "reason": "needs-context",
+    "guidance": "The user marked this question as needing more context. Provide the missing context and ask a revised version of this question again if the answer is still needed. If the question is no longer needed after processing the other answers, explain why instead of ignoring it."
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "requests": [
+     {
+      "questionId": "q1",
+      "answer": " yes "
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "remaining": [
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "result": {
+     "status": "closed",
+     "closed": [
+      {
+       "questionId": "q1",
+       "question": "Q \"q1\"?",
+       "answer": "yes",
+       "reason": "answered-in-chat"
+      }
+     ],
+     "notFound": []
+    }
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "requests": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q1",
+      "answer": "again"
+     },
+     {
+      "questionId": "q2"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "remaining": [
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "result": {
+     "status": "closed",
+     "closed": [
+      {
+       "questionId": "q1",
+       "question": "Q \"q1\"?",
+       "answer": "yes",
+       "reason": "answered-in-chat"
+      }
+     ],
+     "notFound": [],
+     "keptOpen": [
+      "q2"
+     ],
+     "note": "Questions in keptOpen stay open: close a question only with the answer the user gave in chat, in their words. Leave a question the user has not answered open, even if you think it no longer matters; the user can dismiss it on the card."
+    }
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "requests": [
+     {
+      "questionId": "q1"
+     },
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q2",
+      "answer": " "
+     },
+     {
+      "questionId": "q2"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "remaining": [
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "result": {
+     "status": "closed",
+     "closed": [
+      {
+       "questionId": "q1",
+       "question": "Q \"q1\"?",
+       "answer": "yes",
+       "reason": "answered-in-chat"
+      }
+     ],
+     "notFound": [],
+     "keptOpen": [
+      "q2"
+     ],
+     "note": "Questions in keptOpen stay open: close a question only with the answer the user gave in chat, in their words. Leave a question the user has not answered open, even if you think it no longer matters; the user can dismiss it on the card."
+    }
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "requests": [
+     {
+      "questionId": "q3",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q4",
+      "answer": "yes"
+     },
+     {
+      "questionId": "q9"
+     },
+     {
+      "questionId": "q9"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "remaining": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ],
+    "result": {
+     "status": "closed",
+     "closed": [],
+     "notFound": [
+      "q3",
+      "q4",
+      "q9",
+      "q9"
+     ]
+    }
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "requests": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "result": {
+     "status": "closed",
+     "closed": [
+      {
+       "questionId": "q1",
+       "question": "Q \"q1\"?",
+       "answer": "yes",
+       "reason": "answered-in-chat"
+      }
+     ],
+     "notFound": []
+    }
+   }
+  },
+  {
+   "tool": "askUser.close",
+   "args": {
+    "requests": [
+     {
+      "questionId": "q1",
+      "answer": "yes"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "result": {
+     "status": "closed",
+     "closed": [],
+     "notFound": [
+      "q1"
+     ]
+    }
+   }
+  },
+  {
+   "tool": "askUser.openBlock",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q2",
+      "batchId": "b1",
+      "question": "Q \"q2\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": "<coc-open-questions>\nThese questions you asked with ask_user are still open on the question card:\n- q1: \"Q \\\"q1\\\"?\"\n- q2: \"Q \\\"q2\\\"?\"\nIf the user has already answered one of them in chat (in the message below or in an earlier message), close that one now with ask_user { \"close\": [{ \"questionId\": \"...\", \"answer\": \"<the user's answer, in their words>\" }] }, then continue. An open question keeps this chat marked as waiting on the user. Close only questions the user actually answered. Leave every other question open, even if it seems to no longer matter or the message is about something else: the user can still answer or dismiss it on the card.\n</coc-open-questions>"
+  },
+  {
+   "tool": "askUser.openBlock",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q3",
+      "batchId": "b1",
+      "question": "Q \"q3\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": false
+     },
+     {
+      "questionId": "q4",
+      "batchId": "b1",
+      "question": "Q \"q4\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "approval": {
+       "kind": "llm-tool"
+      }
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.openBlock",
+   "args": {},
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     },
+     {
+      "questionId": "x",
+      "batchId": "b2",
+      "question": "Q \"x\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a",
+      "note": " n "
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": "a",
+      "skipped": false,
+      "deferred": false,
+      "note": "n"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b9",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": "a"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": true
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": "Yes",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": "No",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": [
+       "a",
+       "b"
+      ],
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": 5
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": "5",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "q1",
+      "batchId": "b1",
+      "question": "Q \"q1\"?",
+      "type": "text",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "answer": null
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q1",
+      "question": "Q \"q1\"?",
+      "answer": "null",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "answer": "a"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": "a",
+      "answerLabel": "Option A",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "answer": "b"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": "b",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "answer": "typed"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": "typed",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "answer": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": [
+       "a",
+       "b"
+      ],
+      "answerLabel": [
+       "Option A",
+       "b"
+      ],
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "answer": [
+       "b"
+      ]
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": [
+       "b"
+      ],
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "s1",
+      "batchId": "b1",
+      "question": "Q \"s1\"?",
+      "type": "select",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "options": [
+       {
+        "value": "a",
+        "label": "Option A"
+       },
+       {
+        "value": "b",
+        "label": "b"
+       }
+      ]
+     },
+     {
+      "questionId": "t1",
+      "batchId": "b1",
+      "question": "Q \"t1\"?",
+      "type": "textarea",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "defaultValue": "draft\r\nline"
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "skipped": true
+     },
+     {
+      "questionId": "t1",
+      "deferred": true,
+      "note": "why"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "s1",
+      "question": "Q \"s1\"?",
+      "answer": null,
+      "skipped": true,
+      "deferred": false
+     },
+     {
+      "questionId": "t1",
+      "question": "Q \"t1\"?",
+      "answer": null,
+      "skipped": false,
+      "deferred": true,
+      "reason": "needs-context",
+      "note": "why"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "t1",
+      "batchId": "b1",
+      "question": "Q \"t1\"?",
+      "type": "textarea",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "defaultValue": "draft\r\nline"
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "t1",
+      "answer": "draft\nline"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "t1",
+      "question": "Q \"t1\"?",
+      "answer": "draft\nline",
+      "skipped": false,
+      "deferred": false,
+      "edited": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "t1",
+      "batchId": "b1",
+      "question": "Q \"t1\"?",
+      "type": "textarea",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "defaultValue": "draft\r\nline"
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "t1",
+      "answer": "changed"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "t1",
+      "question": "Q \"t1\"?",
+      "answer": "changed",
+      "skipped": false,
+      "deferred": false,
+      "edited": true
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "t1",
+      "batchId": "b1",
+      "question": "Q \"t1\"?",
+      "type": "textarea",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "defaultValue": "draft\r\nline"
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "t1",
+      "answer": ""
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "c1",
+      "batchId": "b1",
+      "question": "Q \"c1\"?",
+      "type": "sensitive-input",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "receipt": {
+       "ok": true,
+       "count": 3
+      }
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "question": "Q \"c1\"?",
+      "answer": "{\"ok\":true,\"sink\":\"browser.cookies\",\"domain\":\"example.com\",\"count\":3}",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "c1",
+      "batchId": "b1",
+      "question": "Q \"c1\"?",
+      "type": "sensitive-input",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "receipt": {
+       "ok": false,
+       "reason": "import-failed"
+      }
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "question": "Q \"c1\"?",
+      "answer": "{\"ok\":false,\"sink\":\"browser.cookies\",\"domain\":\"example.com\",\"reason\":\"import-failed\"}",
+      "skipped": false,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "c1",
+      "batchId": "b1",
+      "question": "Q \"c1\"?",
+      "type": "sensitive-input",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "skipped": true,
+      "reason": "unavailable"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "question": "Q \"c1\"?",
+      "answer": null,
+      "skipped": true,
+      "deferred": false
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "tool": "askUser.answerRecord",
+   "args": {
+    "pending": [
+     {
+      "questionId": "c1",
+      "batchId": "b1",
+      "question": "Q \"c1\"?",
+      "type": "sensitive-input",
+      "turnIndex": 1,
+      "index": 0,
+      "batchSize": 1,
+      "detached": true,
+      "sink": "browser.cookies",
+      "sinkArgs": {
+       "domain": "example.com"
+      }
+     }
+    ],
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "c1",
+      "answer": "secret"
+     }
+    ],
+    "submittedAt": "2026-03-01T00:00:00.000Z"
+   },
+   "host": {},
+   "calls": [],
+   "result": null
+  },
+  {
+   "tool": "askUser.resumeMessage",
+   "args": {
+    "record": {
+     "batchId": "b1",
+     "answers": [
+      {
+       "questionId": "q",
+       "question": "Q1?",
+       "answer": "a",
+       "skipped": false,
+       "deferred": false
+      }
+     ],
+     "submittedAt": ""
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": "<coc-ask-user-resume>\nThe user answered questions you asked earlier with the ask_user tool. Their answers follow this block. Continue the work with these answers — do not call ask_user again for these same questions.\n</coc-ask-user-resume>\n\n1. Question: \"Q1?\"\n   Answer: a"
+  },
+  {
+   "tool": "askUser.resumeMessage",
+   "args": {
+    "record": {
+     "batchId": "b1",
+     "answers": [
+      {
+       "questionId": "q",
+       "question": "Q1?",
+       "answer": "a",
+       "skipped": false,
+       "deferred": false,
+       "answerLabel": "Option A"
+      },
+      {
+       "questionId": "q",
+       "question": "Q2?",
+       "answer": [
+        "a",
+        "b"
+       ],
+       "skipped": false,
+       "deferred": false,
+       "answerLabel": [
+        "Option A",
+        "b"
+       ]
+      },
+      {
+       "questionId": "q",
+       "question": "Q3?",
+       "answer": [
+        "a",
+        "b"
+       ],
+       "skipped": false,
+       "deferred": false
+      }
+     ],
+     "submittedAt": ""
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": "<coc-ask-user-resume>\nThe user answered questions you asked earlier with the ask_user tool. Their answers follow this block. Continue the work with these answers — do not call ask_user again for these same questions.\nAnswer 1 shows the chosen option label; its option value is: a\nAnswer 2 shows the chosen option label; its option value is: a; b\n</coc-ask-user-resume>\n\n1. Question: \"Q1?\"\n   Answer: Option A\n2. Question: \"Q2?\"\n   Answer: Option A; b\n3. Question: \"Q3?\"\n   Answer: a; b"
+  },
+  {
+   "tool": "askUser.resumeMessage",
+   "args": {
+    "record": {
+     "batchId": "b1",
+     "answers": [
+      {
+       "questionId": "q",
+       "question": "Q1?",
+       "answer": null,
+       "skipped": true,
+       "deferred": false
+      },
+      {
+       "questionId": "q",
+       "question": "Q2?",
+       "answer": null,
+       "skipped": false,
+       "deferred": true,
+       "note": "why"
+      },
+      {
+       "questionId": "q",
+       "question": "Q3?",
+       "answer": null,
+       "skipped": false,
+       "deferred": true
+      }
+     ],
+     "submittedAt": ""
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": "<coc-ask-user-resume>\nThe user answered questions you asked earlier with the ask_user tool. Their answers follow this block. Continue the work with these answers — do not call ask_user again for these same questions.\nFor a question marked \"not answered yet, needs more context\": the user needs more context before they can answer; provide the missing context and ask a revised version of that question again if the answer is still needed.\n</coc-ask-user-resume>\n\n1. Question: \"Q1?\"\n   Answer: (skipped, no answer given)\n2. Question: \"Q2?\"\n   Answer: (not answered yet, needs more context)\n   Note: \"why\"\n3. Question: \"Q3?\"\n   Answer: (not answered yet, needs more context)"
+  },
+  {
+   "tool": "askUser.resumeMessage",
+   "args": {
+    "record": {
+     "batchId": "b1",
+     "answers": [
+      {
+       "questionId": "q",
+       "question": "Add it?",
+       "answer": "allow",
+       "skipped": false,
+       "deferred": false,
+       "answerLabel": "Allow",
+       "outcome": "The repo was added."
+      }
+     ],
+     "submittedAt": ""
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": "<coc-ask-user-resume>\nThe user answered questions you asked earlier with the ask_user tool. Their answers follow this block. Continue the work with these answers — do not call ask_user again for these same questions.\nAnswer 1: The repo was added.\n</coc-ask-user-resume>\n\n1. Question: \"Add it?\"\n   Answer: Allow"
+  },
+  {
+   "tool": "askUser.notes",
+   "args": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q",
+      "question": "Q?",
+      "answer": "a",
+      "skipped": false,
+      "deferred": false
+     },
+     {
+      "questionId": "q",
+      "question": "Q?",
+      "answer": "x",
+      "skipped": true,
+      "deferred": false
+     },
+     {
+      "questionId": "q",
+      "question": "Q?",
+      "answer": "x",
+      "skipped": false,
+      "deferred": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "q",
+     "batchId": "b1",
+     "answer": "a"
+    },
+    {
+     "questionId": "q",
+     "batchId": "b1",
+     "answer": null,
+     "skipped": true
+    },
+    {
+     "questionId": "q",
+     "batchId": "b1",
+     "answer": null,
+     "deferred": true
+    }
+   ]
+  },
+  {
+   "tool": "askUser.notes",
+   "args": {
+    "batchId": "b1",
+    "answers": [
+     {
+      "questionId": "q",
+      "question": "Q?",
+      "answer": null,
+      "skipped": true,
+      "deferred": false
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": []
+  },
+  {
+   "tool": "askUser.notes",
+   "args": {
+    "batchId": "b1",
+    "answers": []
+   },
+   "host": {},
+   "calls": [],
+   "result": []
+  },
+  {
+   "tool": "askUser.addNotes",
+   "args": {
+    "existing": [
+     {
+      "questionId": "a",
+      "answer": "1"
+     },
+     {
+      "questionId": "b",
+      "answer": "2"
+     }
+    ],
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "3"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "b",
+     "answer": "2"
+    },
+    {
+     "questionId": "a",
+     "answer": "3"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.addNotes",
+   "args": {
+    "existing": [
+     {
+      "questionId": "n0",
+      "answer": null
+     },
+     {
+      "questionId": "n1",
+      "answer": null
+     },
+     {
+      "questionId": "n2",
+      "answer": null
+     },
+     {
+      "questionId": "n3",
+      "answer": null
+     },
+     {
+      "questionId": "n4",
+      "answer": null
+     },
+     {
+      "questionId": "n5",
+      "answer": null
+     },
+     {
+      "questionId": "n6",
+      "answer": null
+     },
+     {
+      "questionId": "n7",
+      "answer": null
+     },
+     {
+      "questionId": "n8",
+      "answer": null
+     },
+     {
+      "questionId": "n9",
+      "answer": null
+     },
+     {
+      "questionId": "n10",
+      "answer": null
+     },
+     {
+      "questionId": "n11",
+      "answer": null
+     },
+     {
+      "questionId": "n12",
+      "answer": null
+     },
+     {
+      "questionId": "n13",
+      "answer": null
+     },
+     {
+      "questionId": "n14",
+      "answer": null
+     },
+     {
+      "questionId": "n15",
+      "answer": null
+     },
+     {
+      "questionId": "n16",
+      "answer": null
+     },
+     {
+      "questionId": "n17",
+      "answer": null
+     },
+     {
+      "questionId": "n18",
+      "answer": null
+     },
+     {
+      "questionId": "n19",
+      "answer": null
+     },
+     {
+      "questionId": "n20",
+      "answer": null
+     },
+     {
+      "questionId": "n21",
+      "answer": null
+     },
+     {
+      "questionId": "n22",
+      "answer": null
+     },
+     {
+      "questionId": "n23",
+      "answer": null
+     },
+     {
+      "questionId": "n24",
+      "answer": null
+     },
+     {
+      "questionId": "n25",
+      "answer": null
+     },
+     {
+      "questionId": "n26",
+      "answer": null
+     },
+     {
+      "questionId": "n27",
+      "answer": null
+     },
+     {
+      "questionId": "n28",
+      "answer": null
+     },
+     {
+      "questionId": "n29",
+      "answer": null
+     },
+     {
+      "questionId": "n30",
+      "answer": null
+     },
+     {
+      "questionId": "n31",
+      "answer": null
+     },
+     {
+      "questionId": "n32",
+      "answer": null
+     },
+     {
+      "questionId": "n33",
+      "answer": null
+     },
+     {
+      "questionId": "n34",
+      "answer": null
+     },
+     {
+      "questionId": "n35",
+      "answer": null
+     },
+     {
+      "questionId": "n36",
+      "answer": null
+     },
+     {
+      "questionId": "n37",
+      "answer": null
+     },
+     {
+      "questionId": "n38",
+      "answer": null
+     },
+     {
+      "questionId": "n39",
+      "answer": null
+     },
+     {
+      "questionId": "n40",
+      "answer": null
+     },
+     {
+      "questionId": "n41",
+      "answer": null
+     },
+     {
+      "questionId": "n42",
+      "answer": null
+     },
+     {
+      "questionId": "n43",
+      "answer": null
+     },
+     {
+      "questionId": "n44",
+      "answer": null
+     },
+     {
+      "questionId": "n45",
+      "answer": null
+     },
+     {
+      "questionId": "n46",
+      "answer": null
+     },
+     {
+      "questionId": "n47",
+      "answer": null
+     },
+     {
+      "questionId": "n48",
+      "answer": null
+     },
+     {
+      "questionId": "n49",
+      "answer": null
+     },
+     {
+      "questionId": "n50",
+      "answer": null
+     },
+     {
+      "questionId": "n51",
+      "answer": null
+     },
+     {
+      "questionId": "n52",
+      "answer": null
+     },
+     {
+      "questionId": "n53",
+      "answer": null
+     },
+     {
+      "questionId": "n54",
+      "answer": null
+     },
+     {
+      "questionId": "n55",
+      "answer": null
+     },
+     {
+      "questionId": "n56",
+      "answer": null
+     },
+     {
+      "questionId": "n57",
+      "answer": null
+     },
+     {
+      "questionId": "n58",
+      "answer": null
+     },
+     {
+      "questionId": "n59",
+      "answer": null
+     },
+     {
+      "questionId": "n60",
+      "answer": null
+     },
+     {
+      "questionId": "n61",
+      "answer": null
+     },
+     {
+      "questionId": "n62",
+      "answer": null
+     },
+     {
+      "questionId": "n63",
+      "answer": null
+     },
+     {
+      "questionId": "n64",
+      "answer": null
+     },
+     {
+      "questionId": "n65",
+      "answer": null
+     },
+     {
+      "questionId": "n66",
+      "answer": null
+     },
+     {
+      "questionId": "n67",
+      "answer": null
+     },
+     {
+      "questionId": "n68",
+      "answer": null
+     },
+     {
+      "questionId": "n69",
+      "answer": null
+     },
+     {
+      "questionId": "n70",
+      "answer": null
+     },
+     {
+      "questionId": "n71",
+      "answer": null
+     },
+     {
+      "questionId": "n72",
+      "answer": null
+     },
+     {
+      "questionId": "n73",
+      "answer": null
+     },
+     {
+      "questionId": "n74",
+      "answer": null
+     },
+     {
+      "questionId": "n75",
+      "answer": null
+     },
+     {
+      "questionId": "n76",
+      "answer": null
+     },
+     {
+      "questionId": "n77",
+      "answer": null
+     },
+     {
+      "questionId": "n78",
+      "answer": null
+     },
+     {
+      "questionId": "n79",
+      "answer": null
+     },
+     {
+      "questionId": "n80",
+      "answer": null
+     },
+     {
+      "questionId": "n81",
+      "answer": null
+     },
+     {
+      "questionId": "n82",
+      "answer": null
+     },
+     {
+      "questionId": "n83",
+      "answer": null
+     },
+     {
+      "questionId": "n84",
+      "answer": null
+     },
+     {
+      "questionId": "n85",
+      "answer": null
+     },
+     {
+      "questionId": "n86",
+      "answer": null
+     },
+     {
+      "questionId": "n87",
+      "answer": null
+     },
+     {
+      "questionId": "n88",
+      "answer": null
+     },
+     {
+      "questionId": "n89",
+      "answer": null
+     },
+     {
+      "questionId": "n90",
+      "answer": null
+     },
+     {
+      "questionId": "n91",
+      "answer": null
+     },
+     {
+      "questionId": "n92",
+      "answer": null
+     },
+     {
+      "questionId": "n93",
+      "answer": null
+     },
+     {
+      "questionId": "n94",
+      "answer": null
+     },
+     {
+      "questionId": "n95",
+      "answer": null
+     },
+     {
+      "questionId": "n96",
+      "answer": null
+     },
+     {
+      "questionId": "n97",
+      "answer": null
+     },
+     {
+      "questionId": "n98",
+      "answer": null
+     },
+     {
+      "questionId": "n99",
+      "answer": null
+     },
+     {
+      "questionId": "n100",
+      "answer": null
+     },
+     {
+      "questionId": "n101",
+      "answer": null
+     },
+     {
+      "questionId": "n102",
+      "answer": null
+     },
+     {
+      "questionId": "n103",
+      "answer": null
+     },
+     {
+      "questionId": "n104",
+      "answer": null
+     },
+     {
+      "questionId": "n105",
+      "answer": null
+     },
+     {
+      "questionId": "n106",
+      "answer": null
+     },
+     {
+      "questionId": "n107",
+      "answer": null
+     },
+     {
+      "questionId": "n108",
+      "answer": null
+     },
+     {
+      "questionId": "n109",
+      "answer": null
+     },
+     {
+      "questionId": "n110",
+      "answer": null
+     },
+     {
+      "questionId": "n111",
+      "answer": null
+     },
+     {
+      "questionId": "n112",
+      "answer": null
+     },
+     {
+      "questionId": "n113",
+      "answer": null
+     },
+     {
+      "questionId": "n114",
+      "answer": null
+     },
+     {
+      "questionId": "n115",
+      "answer": null
+     },
+     {
+      "questionId": "n116",
+      "answer": null
+     },
+     {
+      "questionId": "n117",
+      "answer": null
+     },
+     {
+      "questionId": "n118",
+      "answer": null
+     },
+     {
+      "questionId": "n119",
+      "answer": null
+     },
+     {
+      "questionId": "n120",
+      "answer": null
+     },
+     {
+      "questionId": "n121",
+      "answer": null
+     },
+     {
+      "questionId": "n122",
+      "answer": null
+     },
+     {
+      "questionId": "n123",
+      "answer": null
+     },
+     {
+      "questionId": "n124",
+      "answer": null
+     },
+     {
+      "questionId": "n125",
+      "answer": null
+     },
+     {
+      "questionId": "n126",
+      "answer": null
+     },
+     {
+      "questionId": "n127",
+      "answer": null
+     },
+     {
+      "questionId": "n128",
+      "answer": null
+     },
+     {
+      "questionId": "n129",
+      "answer": null
+     },
+     {
+      "questionId": "n130",
+      "answer": null
+     },
+     {
+      "questionId": "n131",
+      "answer": null
+     },
+     {
+      "questionId": "n132",
+      "answer": null
+     },
+     {
+      "questionId": "n133",
+      "answer": null
+     },
+     {
+      "questionId": "n134",
+      "answer": null
+     },
+     {
+      "questionId": "n135",
+      "answer": null
+     },
+     {
+      "questionId": "n136",
+      "answer": null
+     },
+     {
+      "questionId": "n137",
+      "answer": null
+     },
+     {
+      "questionId": "n138",
+      "answer": null
+     },
+     {
+      "questionId": "n139",
+      "answer": null
+     },
+     {
+      "questionId": "n140",
+      "answer": null
+     },
+     {
+      "questionId": "n141",
+      "answer": null
+     },
+     {
+      "questionId": "n142",
+      "answer": null
+     },
+     {
+      "questionId": "n143",
+      "answer": null
+     },
+     {
+      "questionId": "n144",
+      "answer": null
+     },
+     {
+      "questionId": "n145",
+      "answer": null
+     },
+     {
+      "questionId": "n146",
+      "answer": null
+     },
+     {
+      "questionId": "n147",
+      "answer": null
+     },
+     {
+      "questionId": "n148",
+      "answer": null
+     },
+     {
+      "questionId": "n149",
+      "answer": null
+     },
+     {
+      "questionId": "n150",
+      "answer": null
+     },
+     {
+      "questionId": "n151",
+      "answer": null
+     },
+     {
+      "questionId": "n152",
+      "answer": null
+     },
+     {
+      "questionId": "n153",
+      "answer": null
+     },
+     {
+      "questionId": "n154",
+      "answer": null
+     },
+     {
+      "questionId": "n155",
+      "answer": null
+     },
+     {
+      "questionId": "n156",
+      "answer": null
+     },
+     {
+      "questionId": "n157",
+      "answer": null
+     },
+     {
+      "questionId": "n158",
+      "answer": null
+     },
+     {
+      "questionId": "n159",
+      "answer": null
+     },
+     {
+      "questionId": "n160",
+      "answer": null
+     },
+     {
+      "questionId": "n161",
+      "answer": null
+     },
+     {
+      "questionId": "n162",
+      "answer": null
+     },
+     {
+      "questionId": "n163",
+      "answer": null
+     },
+     {
+      "questionId": "n164",
+      "answer": null
+     },
+     {
+      "questionId": "n165",
+      "answer": null
+     },
+     {
+      "questionId": "n166",
+      "answer": null
+     },
+     {
+      "questionId": "n167",
+      "answer": null
+     },
+     {
+      "questionId": "n168",
+      "answer": null
+     },
+     {
+      "questionId": "n169",
+      "answer": null
+     },
+     {
+      "questionId": "n170",
+      "answer": null
+     },
+     {
+      "questionId": "n171",
+      "answer": null
+     },
+     {
+      "questionId": "n172",
+      "answer": null
+     },
+     {
+      "questionId": "n173",
+      "answer": null
+     },
+     {
+      "questionId": "n174",
+      "answer": null
+     },
+     {
+      "questionId": "n175",
+      "answer": null
+     },
+     {
+      "questionId": "n176",
+      "answer": null
+     },
+     {
+      "questionId": "n177",
+      "answer": null
+     },
+     {
+      "questionId": "n178",
+      "answer": null
+     },
+     {
+      "questionId": "n179",
+      "answer": null
+     },
+     {
+      "questionId": "n180",
+      "answer": null
+     },
+     {
+      "questionId": "n181",
+      "answer": null
+     },
+     {
+      "questionId": "n182",
+      "answer": null
+     },
+     {
+      "questionId": "n183",
+      "answer": null
+     },
+     {
+      "questionId": "n184",
+      "answer": null
+     },
+     {
+      "questionId": "n185",
+      "answer": null
+     },
+     {
+      "questionId": "n186",
+      "answer": null
+     },
+     {
+      "questionId": "n187",
+      "answer": null
+     },
+     {
+      "questionId": "n188",
+      "answer": null
+     },
+     {
+      "questionId": "n189",
+      "answer": null
+     },
+     {
+      "questionId": "n190",
+      "answer": null
+     },
+     {
+      "questionId": "n191",
+      "answer": null
+     },
+     {
+      "questionId": "n192",
+      "answer": null
+     },
+     {
+      "questionId": "n193",
+      "answer": null
+     },
+     {
+      "questionId": "n194",
+      "answer": null
+     },
+     {
+      "questionId": "n195",
+      "answer": null
+     },
+     {
+      "questionId": "n196",
+      "answer": null
+     },
+     {
+      "questionId": "n197",
+      "answer": null
+     },
+     {
+      "questionId": "n198",
+      "answer": null
+     },
+     {
+      "questionId": "n199",
+      "answer": null
+     }
+    ],
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "3"
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "n1",
+     "answer": null
+    },
+    {
+     "questionId": "n2",
+     "answer": null
+    },
+    {
+     "questionId": "n3",
+     "answer": null
+    },
+    {
+     "questionId": "n4",
+     "answer": null
+    },
+    {
+     "questionId": "n5",
+     "answer": null
+    },
+    {
+     "questionId": "n6",
+     "answer": null
+    },
+    {
+     "questionId": "n7",
+     "answer": null
+    },
+    {
+     "questionId": "n8",
+     "answer": null
+    },
+    {
+     "questionId": "n9",
+     "answer": null
+    },
+    {
+     "questionId": "n10",
+     "answer": null
+    },
+    {
+     "questionId": "n11",
+     "answer": null
+    },
+    {
+     "questionId": "n12",
+     "answer": null
+    },
+    {
+     "questionId": "n13",
+     "answer": null
+    },
+    {
+     "questionId": "n14",
+     "answer": null
+    },
+    {
+     "questionId": "n15",
+     "answer": null
+    },
+    {
+     "questionId": "n16",
+     "answer": null
+    },
+    {
+     "questionId": "n17",
+     "answer": null
+    },
+    {
+     "questionId": "n18",
+     "answer": null
+    },
+    {
+     "questionId": "n19",
+     "answer": null
+    },
+    {
+     "questionId": "n20",
+     "answer": null
+    },
+    {
+     "questionId": "n21",
+     "answer": null
+    },
+    {
+     "questionId": "n22",
+     "answer": null
+    },
+    {
+     "questionId": "n23",
+     "answer": null
+    },
+    {
+     "questionId": "n24",
+     "answer": null
+    },
+    {
+     "questionId": "n25",
+     "answer": null
+    },
+    {
+     "questionId": "n26",
+     "answer": null
+    },
+    {
+     "questionId": "n27",
+     "answer": null
+    },
+    {
+     "questionId": "n28",
+     "answer": null
+    },
+    {
+     "questionId": "n29",
+     "answer": null
+    },
+    {
+     "questionId": "n30",
+     "answer": null
+    },
+    {
+     "questionId": "n31",
+     "answer": null
+    },
+    {
+     "questionId": "n32",
+     "answer": null
+    },
+    {
+     "questionId": "n33",
+     "answer": null
+    },
+    {
+     "questionId": "n34",
+     "answer": null
+    },
+    {
+     "questionId": "n35",
+     "answer": null
+    },
+    {
+     "questionId": "n36",
+     "answer": null
+    },
+    {
+     "questionId": "n37",
+     "answer": null
+    },
+    {
+     "questionId": "n38",
+     "answer": null
+    },
+    {
+     "questionId": "n39",
+     "answer": null
+    },
+    {
+     "questionId": "n40",
+     "answer": null
+    },
+    {
+     "questionId": "n41",
+     "answer": null
+    },
+    {
+     "questionId": "n42",
+     "answer": null
+    },
+    {
+     "questionId": "n43",
+     "answer": null
+    },
+    {
+     "questionId": "n44",
+     "answer": null
+    },
+    {
+     "questionId": "n45",
+     "answer": null
+    },
+    {
+     "questionId": "n46",
+     "answer": null
+    },
+    {
+     "questionId": "n47",
+     "answer": null
+    },
+    {
+     "questionId": "n48",
+     "answer": null
+    },
+    {
+     "questionId": "n49",
+     "answer": null
+    },
+    {
+     "questionId": "n50",
+     "answer": null
+    },
+    {
+     "questionId": "n51",
+     "answer": null
+    },
+    {
+     "questionId": "n52",
+     "answer": null
+    },
+    {
+     "questionId": "n53",
+     "answer": null
+    },
+    {
+     "questionId": "n54",
+     "answer": null
+    },
+    {
+     "questionId": "n55",
+     "answer": null
+    },
+    {
+     "questionId": "n56",
+     "answer": null
+    },
+    {
+     "questionId": "n57",
+     "answer": null
+    },
+    {
+     "questionId": "n58",
+     "answer": null
+    },
+    {
+     "questionId": "n59",
+     "answer": null
+    },
+    {
+     "questionId": "n60",
+     "answer": null
+    },
+    {
+     "questionId": "n61",
+     "answer": null
+    },
+    {
+     "questionId": "n62",
+     "answer": null
+    },
+    {
+     "questionId": "n63",
+     "answer": null
+    },
+    {
+     "questionId": "n64",
+     "answer": null
+    },
+    {
+     "questionId": "n65",
+     "answer": null
+    },
+    {
+     "questionId": "n66",
+     "answer": null
+    },
+    {
+     "questionId": "n67",
+     "answer": null
+    },
+    {
+     "questionId": "n68",
+     "answer": null
+    },
+    {
+     "questionId": "n69",
+     "answer": null
+    },
+    {
+     "questionId": "n70",
+     "answer": null
+    },
+    {
+     "questionId": "n71",
+     "answer": null
+    },
+    {
+     "questionId": "n72",
+     "answer": null
+    },
+    {
+     "questionId": "n73",
+     "answer": null
+    },
+    {
+     "questionId": "n74",
+     "answer": null
+    },
+    {
+     "questionId": "n75",
+     "answer": null
+    },
+    {
+     "questionId": "n76",
+     "answer": null
+    },
+    {
+     "questionId": "n77",
+     "answer": null
+    },
+    {
+     "questionId": "n78",
+     "answer": null
+    },
+    {
+     "questionId": "n79",
+     "answer": null
+    },
+    {
+     "questionId": "n80",
+     "answer": null
+    },
+    {
+     "questionId": "n81",
+     "answer": null
+    },
+    {
+     "questionId": "n82",
+     "answer": null
+    },
+    {
+     "questionId": "n83",
+     "answer": null
+    },
+    {
+     "questionId": "n84",
+     "answer": null
+    },
+    {
+     "questionId": "n85",
+     "answer": null
+    },
+    {
+     "questionId": "n86",
+     "answer": null
+    },
+    {
+     "questionId": "n87",
+     "answer": null
+    },
+    {
+     "questionId": "n88",
+     "answer": null
+    },
+    {
+     "questionId": "n89",
+     "answer": null
+    },
+    {
+     "questionId": "n90",
+     "answer": null
+    },
+    {
+     "questionId": "n91",
+     "answer": null
+    },
+    {
+     "questionId": "n92",
+     "answer": null
+    },
+    {
+     "questionId": "n93",
+     "answer": null
+    },
+    {
+     "questionId": "n94",
+     "answer": null
+    },
+    {
+     "questionId": "n95",
+     "answer": null
+    },
+    {
+     "questionId": "n96",
+     "answer": null
+    },
+    {
+     "questionId": "n97",
+     "answer": null
+    },
+    {
+     "questionId": "n98",
+     "answer": null
+    },
+    {
+     "questionId": "n99",
+     "answer": null
+    },
+    {
+     "questionId": "n100",
+     "answer": null
+    },
+    {
+     "questionId": "n101",
+     "answer": null
+    },
+    {
+     "questionId": "n102",
+     "answer": null
+    },
+    {
+     "questionId": "n103",
+     "answer": null
+    },
+    {
+     "questionId": "n104",
+     "answer": null
+    },
+    {
+     "questionId": "n105",
+     "answer": null
+    },
+    {
+     "questionId": "n106",
+     "answer": null
+    },
+    {
+     "questionId": "n107",
+     "answer": null
+    },
+    {
+     "questionId": "n108",
+     "answer": null
+    },
+    {
+     "questionId": "n109",
+     "answer": null
+    },
+    {
+     "questionId": "n110",
+     "answer": null
+    },
+    {
+     "questionId": "n111",
+     "answer": null
+    },
+    {
+     "questionId": "n112",
+     "answer": null
+    },
+    {
+     "questionId": "n113",
+     "answer": null
+    },
+    {
+     "questionId": "n114",
+     "answer": null
+    },
+    {
+     "questionId": "n115",
+     "answer": null
+    },
+    {
+     "questionId": "n116",
+     "answer": null
+    },
+    {
+     "questionId": "n117",
+     "answer": null
+    },
+    {
+     "questionId": "n118",
+     "answer": null
+    },
+    {
+     "questionId": "n119",
+     "answer": null
+    },
+    {
+     "questionId": "n120",
+     "answer": null
+    },
+    {
+     "questionId": "n121",
+     "answer": null
+    },
+    {
+     "questionId": "n122",
+     "answer": null
+    },
+    {
+     "questionId": "n123",
+     "answer": null
+    },
+    {
+     "questionId": "n124",
+     "answer": null
+    },
+    {
+     "questionId": "n125",
+     "answer": null
+    },
+    {
+     "questionId": "n126",
+     "answer": null
+    },
+    {
+     "questionId": "n127",
+     "answer": null
+    },
+    {
+     "questionId": "n128",
+     "answer": null
+    },
+    {
+     "questionId": "n129",
+     "answer": null
+    },
+    {
+     "questionId": "n130",
+     "answer": null
+    },
+    {
+     "questionId": "n131",
+     "answer": null
+    },
+    {
+     "questionId": "n132",
+     "answer": null
+    },
+    {
+     "questionId": "n133",
+     "answer": null
+    },
+    {
+     "questionId": "n134",
+     "answer": null
+    },
+    {
+     "questionId": "n135",
+     "answer": null
+    },
+    {
+     "questionId": "n136",
+     "answer": null
+    },
+    {
+     "questionId": "n137",
+     "answer": null
+    },
+    {
+     "questionId": "n138",
+     "answer": null
+    },
+    {
+     "questionId": "n139",
+     "answer": null
+    },
+    {
+     "questionId": "n140",
+     "answer": null
+    },
+    {
+     "questionId": "n141",
+     "answer": null
+    },
+    {
+     "questionId": "n142",
+     "answer": null
+    },
+    {
+     "questionId": "n143",
+     "answer": null
+    },
+    {
+     "questionId": "n144",
+     "answer": null
+    },
+    {
+     "questionId": "n145",
+     "answer": null
+    },
+    {
+     "questionId": "n146",
+     "answer": null
+    },
+    {
+     "questionId": "n147",
+     "answer": null
+    },
+    {
+     "questionId": "n148",
+     "answer": null
+    },
+    {
+     "questionId": "n149",
+     "answer": null
+    },
+    {
+     "questionId": "n150",
+     "answer": null
+    },
+    {
+     "questionId": "n151",
+     "answer": null
+    },
+    {
+     "questionId": "n152",
+     "answer": null
+    },
+    {
+     "questionId": "n153",
+     "answer": null
+    },
+    {
+     "questionId": "n154",
+     "answer": null
+    },
+    {
+     "questionId": "n155",
+     "answer": null
+    },
+    {
+     "questionId": "n156",
+     "answer": null
+    },
+    {
+     "questionId": "n157",
+     "answer": null
+    },
+    {
+     "questionId": "n158",
+     "answer": null
+    },
+    {
+     "questionId": "n159",
+     "answer": null
+    },
+    {
+     "questionId": "n160",
+     "answer": null
+    },
+    {
+     "questionId": "n161",
+     "answer": null
+    },
+    {
+     "questionId": "n162",
+     "answer": null
+    },
+    {
+     "questionId": "n163",
+     "answer": null
+    },
+    {
+     "questionId": "n164",
+     "answer": null
+    },
+    {
+     "questionId": "n165",
+     "answer": null
+    },
+    {
+     "questionId": "n166",
+     "answer": null
+    },
+    {
+     "questionId": "n167",
+     "answer": null
+    },
+    {
+     "questionId": "n168",
+     "answer": null
+    },
+    {
+     "questionId": "n169",
+     "answer": null
+    },
+    {
+     "questionId": "n170",
+     "answer": null
+    },
+    {
+     "questionId": "n171",
+     "answer": null
+    },
+    {
+     "questionId": "n172",
+     "answer": null
+    },
+    {
+     "questionId": "n173",
+     "answer": null
+    },
+    {
+     "questionId": "n174",
+     "answer": null
+    },
+    {
+     "questionId": "n175",
+     "answer": null
+    },
+    {
+     "questionId": "n176",
+     "answer": null
+    },
+    {
+     "questionId": "n177",
+     "answer": null
+    },
+    {
+     "questionId": "n178",
+     "answer": null
+    },
+    {
+     "questionId": "n179",
+     "answer": null
+    },
+    {
+     "questionId": "n180",
+     "answer": null
+    },
+    {
+     "questionId": "n181",
+     "answer": null
+    },
+    {
+     "questionId": "n182",
+     "answer": null
+    },
+    {
+     "questionId": "n183",
+     "answer": null
+    },
+    {
+     "questionId": "n184",
+     "answer": null
+    },
+    {
+     "questionId": "n185",
+     "answer": null
+    },
+    {
+     "questionId": "n186",
+     "answer": null
+    },
+    {
+     "questionId": "n187",
+     "answer": null
+    },
+    {
+     "questionId": "n188",
+     "answer": null
+    },
+    {
+     "questionId": "n189",
+     "answer": null
+    },
+    {
+     "questionId": "n190",
+     "answer": null
+    },
+    {
+     "questionId": "n191",
+     "answer": null
+    },
+    {
+     "questionId": "n192",
+     "answer": null
+    },
+    {
+     "questionId": "n193",
+     "answer": null
+    },
+    {
+     "questionId": "n194",
+     "answer": null
+    },
+    {
+     "questionId": "n195",
+     "answer": null
+    },
+    {
+     "questionId": "n196",
+     "answer": null
+    },
+    {
+     "questionId": "n197",
+     "answer": null
+    },
+    {
+     "questionId": "n198",
+     "answer": null
+    },
+    {
+     "questionId": "n199",
+     "answer": null
+    },
+    {
+     "questionId": "a",
+     "answer": "3"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": {
+     "status": "posted",
+     "batchId": "b1",
+     "questionIds": [
+      "a",
+      "b",
+      "c",
+      5,
+      "z"
+     ],
+     "guidance": "g"
+    },
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": [
+       "x"
+      ]
+     },
+     {
+      "questionId": "b",
+      "answer": null,
+      "skipped": true
+     },
+     {
+      "questionId": "c",
+      "answer": null,
+      "deferred": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": "{\"status\":\"answered\",\"batchId\":\"b1\",\"questionIds\":[\"a\",\"b\",\"c\",5,\"z\"],\"guidance\":\"g\",\"answers\":[{\"questionId\":\"a\",\"answer\":[\"x\"]},{\"questionId\":\"b\",\"skipped\":true},{\"questionId\":\"c\",\"deferred\":true,\"reason\":\"needs-context\"}]}"
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": "{\"status\":\"posted\",\"batchId\":\"b1\",\"questionIds\":[\"a\"],\"guidance\":\"g\"}",
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "old"
+     },
+     {
+      "questionId": "a",
+      "answer": "new",
+      "inChat": true
+     }
+    ]
+   },
+   "host": {},
+   "calls": [],
+   "result": "{\"status\":\"answered\",\"batchId\":\"b1\",\"questionIds\":[\"a\"],\"guidance\":\"g\",\"answers\":[{\"questionId\":\"a\",\"answer\":\"new\",\"inChat\":true}]}"
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": {
+     "status": "posted",
+     "batchId": "b1",
+     "questionIds": [
+      "a"
+     ],
+     "guidance": "g"
+    },
+    "notes": [
+     {
+      "questionId": "b",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": {
+     "status": "posted",
+     "batchId": "b1",
+     "questionIds": "a",
+     "guidance": "g"
+    },
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": {
+     "status": "closed",
+     "batchId": "b1",
+     "questionIds": [
+      "a"
+     ],
+     "guidance": "g"
+    },
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": "not json",
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredResult",
+   "args": {
+    "result": [
+     1
+    ],
+    "notes": [
+     {
+      "questionId": "a",
+      "answer": "x"
+     }
+    ]
+   },
+   "host": {},
+   "calls": []
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     {
+      "question": "Which?",
+      "type": "select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": ""
+       }
+      ]
+     },
+     {
+      "question": "Which?",
+      "type": "multi-select",
+      "options": [
+       {
+        "value": "v0",
+        "label": "A"
+       },
+       {
+        "value": "v1",
+        "label": "B"
+       }
+      ]
+     },
+     {
+      "question": "Sure?",
+      "type": "yes-no"
+     },
+     {
+      "question": "Go?",
+      "type": "confirm"
+     },
+     {
+      "question": "Name?"
+     }
+    ],
+    "result": {
+     "status": "answered",
+     "questionIds": [
+      "q0",
+      "q1",
+      "q2",
+      "q3",
+      "q4"
+     ],
+     "answers": [
+      {
+       "questionId": "q0",
+       "answer": "v1"
+      },
+      {
+       "questionId": "q1",
+       "answer": [
+        "v0",
+        "v1",
+        "x"
+       ]
+      },
+      {
+       "questionId": "q2",
+       "answer": "TRUE"
+      },
+      {
+       "questionId": "q3",
+       "answer": false
+      },
+      {
+       "questionId": "q4",
+       "answer": "x"
+      }
+     ]
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "q0",
+     "question": "Which?",
+     "type": "select",
+     "options": [
+      "A",
+      "v1"
+     ],
+     "multiple": false,
+     "answer": "v1"
+    },
+    {
+     "questionId": "q1",
+     "question": "Which?",
+     "type": "multi-select",
+     "options": [
+      "A",
+      "B"
+     ],
+     "multiple": true,
+     "answer": "A, B, x"
+    },
+    {
+     "questionId": "q2",
+     "question": "Sure?",
+     "type": "yes-no",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "multiple": false,
+     "answer": "Yes"
+    },
+    {
+     "questionId": "q3",
+     "question": "Go?",
+     "type": "confirm",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "multiple": false,
+     "answer": "No"
+    },
+    {
+     "questionId": "q4",
+     "question": "Name?",
+     "type": "text",
+     "options": [],
+     "multiple": false,
+     "answer": "x"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     {
+      "question": "Sure?",
+      "type": "yes-no"
+     },
+     {
+      "question": "Go?",
+      "type": "confirm"
+     },
+     {
+      "question": "Name?",
+      "type": "text"
+     }
+    ],
+    "result": {
+     "status": "answered",
+     "questionIds": [
+      "q0",
+      "q1",
+      "q2"
+     ],
+     "answers": [
+      {
+       "questionId": "q0",
+       "answer": "maybe"
+      },
+      {
+       "questionId": "q1",
+       "skipped": true
+      },
+      {
+       "questionId": "q2",
+       "deferred": true
+      }
+     ]
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "q0",
+     "question": "Sure?",
+     "type": "yes-no",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "multiple": false,
+     "answer": "maybe"
+    },
+    {
+     "questionId": "q1",
+     "question": "Go?",
+     "type": "confirm",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "multiple": false,
+     "answer": "Skipped"
+    },
+    {
+     "questionId": "q2",
+     "question": "Name?",
+     "type": "text",
+     "options": [],
+     "multiple": false,
+     "answer": "Needs more context"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     {
+      "question": "Name?",
+      "type": "text"
+     },
+     "x",
+     {
+      "question": 5
+     },
+     {
+      "question": "Null?",
+      "type": "text"
+     }
+    ],
+    "result": {
+     "status": "answered",
+     "questionIds": [
+      "q0",
+      "q1",
+      "q2",
+      "q3"
+     ],
+     "answers": [
+      {
+       "questionId": "q0"
+      },
+      {
+       "questionId": "q1",
+       "answer": "a"
+      },
+      {
+       "questionId": "q2",
+       "answer": "a"
+      },
+      {
+       "questionId": "q3",
+       "answer": null
+      }
+     ]
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "q3",
+     "question": "Null?",
+     "type": "text",
+     "options": [],
+     "multiple": false,
+     "answer": "null"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     "{\"question\":\"Name?\",\"type\":\"text\"}"
+    ],
+    "result": {
+     "status": "answered",
+     "questionIds": [
+      "q0"
+     ],
+     "answers": [
+      {
+       "questionId": "q0",
+       "answer": 5
+      }
+     ]
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": [
+    {
+     "questionId": "q0",
+     "question": "Name?",
+     "type": "text",
+     "options": [],
+     "multiple": false,
+     "answer": "5"
+    }
+   ]
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     {
+      "question": "Name?",
+      "type": "text"
+     }
+    ],
+    "result": {
+     "status": "posted",
+     "questionIds": [
+      "q0"
+     ],
+     "answers": [
+      {
+       "questionId": "q0",
+       "answer": "a"
+      }
+     ]
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": []
+  },
+  {
+   "tool": "askUser.answeredQuestions",
+   "args": {
+    "questions": [
+     {
+      "question": "Name?",
+      "type": "text"
+     }
+    ],
+    "result": {
+     "status": "answered",
+     "questionIds": [
+      "q0"
+     ],
+     "answers": "a"
+    }
+   },
+   "host": {},
+   "calls": [],
+   "result": []
+  },
+  {
    "tool": "react",
    "args": {
     "emoji": "🎉"
@@ -3683,7 +11625,7 @@
   {
    "tool": "update_project_instructions",
    "args": {
-    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    "instructions": "<x*8000>"
    },
    "host": {},
    "calls": [
@@ -3694,7 +11636,7 @@
     {
      "op": "instructions.write",
      "args": [
-      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      "<x*8000>"
      ]
     }
    ],
@@ -3706,7 +11648,7 @@
   {
    "tool": "update_project_instructions",
    "args": {
-    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    "instructions": "<x*8001>"
    },
    "host": {},
    "calls": [
@@ -3717,7 +11659,7 @@
     {
      "op": "instructions.write",
      "args": [
-      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      "<x*8001>"
      ]
     }
    ],
@@ -3730,7 +11672,7 @@
   {
    "tool": "update_project_instructions",
    "args": {
-    "instructions": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    "instructions": "<x*16001>"
    },
    "host": {},
    "calls": [],

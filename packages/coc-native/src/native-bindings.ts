@@ -3488,6 +3488,12 @@ export declare function encodeRootPath(rootPath: string): string
  */
 export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
 
+/** Escape every HTML special character. */
+export declare function escapeTeamsHtml(text: string): string
+
+/** Escape Markdown punctuation in plain text sent as Markdown. */
+export declare function escapeTeamsMarkdown(text: string): string
+
 /**
  * Cost of `usage` on `modelId` at Copilot's published per-token rates, or
  * undefined for a model without a price.
@@ -3864,6 +3870,27 @@ export declare function forgeTemplateVariables(templateText: string, excludeSpec
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
+/**
+ * An answer as ordered Teams HTML replies. Throws `RangeError` for a bad
+ * limit and `TypeError` for a request label that is not an identifier.
+ */
+export declare function formatTeamsAnswerChunks(answer: string, labels: NativeTeamsAnswerLabels): Array<string>
+
+/**
+ * Safe Teams HTML for a Markdown (or, with `html`, ready HTML) message, with
+ * the attribution in its first text block.
+ */
+export declare function formatTeamsOutbound(text: string, html: boolean): string
+
+/** A relayed question as one Teams HTML post. */
+export declare function formatTeamsQuestion(question: NativeTeamsQuestion): string
+
+/** A relayed question as bounded Teams HTML posts, the hint in the last one. */
+export declare function formatTeamsQuestionChunks(question: NativeTeamsQuestion): Array<string>
+
+/** A Markdown answer for WhatsApp: tables become labeled lines. */
+export declare function formatWhatsAppAnswer(text: string): string
+
 /** Bold sender, agent/repo/title lines, then the message. */
 export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
 
@@ -3872,6 +3899,9 @@ export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): st
  * the reply hint.
  */
 export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
+
+/** A desktop result split into WhatsApp messages, each headed by its receipt. */
+export declare function formatWhatsAppResultChunks(text: string, receipt: string): Array<string>
 
 /** One `compaction` / `compaction_failed` record. */
 export interface FreehandJournalCompaction {
@@ -5226,6 +5256,15 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
+/**
+ * Runs one operation on the My Work notes in `notes_dir` (see
+ * `my_work::run_on_disk`).
+ */
+export declare function myWorkNotesRun(notesDir: string, opJson: string): Promise<string>
+
+/** Runs one operation on My Work note text (see `my_work::run`). */
+export declare function myWorkTextRun(opJson: string): string
+
 export interface NativeAutocompleteOptions {
   workspaceId?: string
   processId?: string
@@ -5886,6 +5925,14 @@ export interface NativeRecentProcessFilter {
   includeArchived?: boolean
 }
 
+/** Failure evidence of one relayed request. */
+export interface NativeRelayedRequestFailure {
+  interruptionReason?: string
+  content?: string
+  processError?: string
+  closed: boolean
+}
+
 export interface NativeRelayFailure {
   interrupted: boolean
   interruptionReason?: string
@@ -5898,6 +5945,34 @@ export interface NativeRelayProjection {
   closed: boolean
   answer?: string
   failure?: NativeRelayFailure
+}
+
+/** The parts of an `ask_user` question a chat reply is read against. */
+export interface NativeRelayQuestion {
+  type: string
+  options?: Array<NativeRelayQuestionOption>
+  /** A textarea question's draft. */
+  defaultText?: string
+  recommended?: number
+}
+
+export interface NativeRelayQuestionOption {
+  value: string
+  label: string
+  description?: string
+}
+
+/** A read reply. An `answer` sets exactly one of `flag`, `text` and `list`. */
+export interface NativeRelayQuestionReply {
+  /** `answer`, `skip` or `invalid`. */
+  kind: string
+  flag?: boolean
+  text?: string
+  list?: Array<string>
+  /** Textarea answers only: whether the draft was changed. */
+  edited?: boolean
+  /** `invalid` only. */
+  error?: string
 }
 
 export interface NativeRepoEventSnapshotLimits {
@@ -6229,6 +6304,24 @@ export interface NativeTaskRootOptions {
   dataDir: string
   rootPath: string
   workspaceId: string
+}
+
+/** How an answer's parts are labeled and bounded. */
+export interface NativeTeamsAnswerLabels {
+  request: string
+  context?: string
+  reservedContext?: string
+  legacyAttribution: boolean
+  maxBytes: number
+}
+
+/** A relayed question's parts. */
+export interface NativeTeamsQuestion {
+  progress?: string
+  question: string
+  options: Array<string>
+  draft?: string
+  hint: string
 }
 
 /** A session's `.json` record. */
@@ -6893,6 +6986,9 @@ export declare function parseMessagingCommand(text: string, platformName?: strin
 /** Parse a supported PR web URL. Invalid identities return null. */
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
 
+/** Read a chat reply as the answer to `question`. */
+export declare function parseRelayQuestionReply(question: NativeRelayQuestion, text: string): NativeRelayQuestionReply
+
 /**
  * Parse an `on:` block given as JSON text: `{ ok: true, value: { cron?,
  * events } }` or `{ ok: false, error }`, as JSON text.
@@ -7098,6 +7194,18 @@ export interface ProcessTreeTermination {
   /** PIDs still alive after the forced kill. */
   survivors: Array<number>
 }
+
+/** The Content-Type a project file is served with. */
+export declare function projectFileContentType(file: string): string
+
+/**
+ * Runs one operation on a project's files folder (`op` names it; see
+ * `project_files::run`).
+ */
+export declare function projectFilesRun(root: string, opJson: string): string
+
+/** Writes a project file, creating its folders; answers its entry. */
+export declare function projectFilesWrite(root: string, relative: string, data: Buffer): string
 
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
@@ -7431,6 +7539,21 @@ export declare function ralphFormatHumanInputSection(inputJson: string, requestC
 /** `formatProgressSection`. */
 export declare function ralphFormatProgressSection(iteration: number, signal: string, timestamp: string, body?: string | undefined | null): string
 
+/** `extractGoalSpecFromGrillingResponse`. */
+export declare function ralphGrillingExtractGoalSpec(text?: string | undefined | null): string | null
+
+/** `RalphGrillingStore.goalPath`. */
+export declare function ralphGrillingGoalPath(dataDir: string, workspaceId: string, sessionId: string): string
+
+/** `goalRevision`: sha256 (hex) of the trimmed text. */
+export declare function ralphGrillingGoalRevision(text: string): string
+
+/** `isValidRalphGoal`. */
+export declare function ralphGrillingIsValidGoal(text: string): boolean
+
+/** Runs one grilling operation (see `grilling::run`). */
+export declare function ralphGrillingRun(dataDir: string, opJson: string): Promise<string>
+
 /** `parseProgressSections`: JSON array of `{ iteration, signal, timestamp, body }`. */
 export declare function ralphParseProgressSections(progressMd: string): string
 
@@ -7616,6 +7739,18 @@ export interface RegisterMcpOAuthInput {
   originalMessage?: string
   originalTurnIndex?: number
 }
+
+/**
+ * The failure text safe to send to a chat: one of `safeTexts`, a provider
+ * limit with its reset time, or the fixed text. Never the raw error.
+ */
+export declare function relayFailureMessage(failure: NativeRelayedRequestFailure, safeTexts: Array<string>): string
+
+/** The one-line reply hint of `question`, e.g. `Reply: 1-3, …`. */
+export declare function relayQuestionHint(question: NativeRelayQuestion): string
+
+/** The numbered option lines of a choice question; empty for any other. */
+export declare function relayQuestionOptionLines(question: NativeRelayQuestion): Array<string>
 
 /**
  * A preparation finished: granted = its slot goes to the oldest waiter,
@@ -8244,6 +8379,15 @@ export declare function selectLanguageServersForWorkspace(candidates: Array<Lang
  */
 export declare function serializeToolResultWithImages(value: string): string | null
 
+/** A file of at most 1 MiB. The caller checks that the path is trusted. */
+export declare function serverFileRead(path: string): Promise<string>
+
+/** One folder's sub-folders for the repo folder picker. */
+export declare function serverFolderBrowse(dir: string, showHidden: boolean): Promise<string>
+
+/** `raw` with `~` expanded, resolved; the home folder when blank. */
+export declare function serverFolderResolve(raw: string, home: string): string
+
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
 
@@ -8702,6 +8846,9 @@ export interface TaskTypeDef {
   exclusive: boolean
   visible: boolean
 }
+
+/** A Markdown code span whose fence is longer than any backtick run in `text`. */
+export declare function teamsCodeSpan(text: string): string
 
 export interface TemplateResult {
   text?: string
@@ -9250,6 +9397,9 @@ export declare function windowsPathToWslPath(p: string): string | null
 
 export declare function withCiInfraSection(promptText: string, section: string): string
 
+/** Markdown without its top-level quotations. */
+export declare function withoutMarkdownBlockquotes(text: string): string
+
 /**
  * `pluginDirectories` with every plugin that holds one of the folder's
  * shadowed skills swapped for a copy without them, under
@@ -9258,6 +9408,18 @@ export declare function withCiInfraSection(promptText: string, section: string):
  * the original would show the hidden skills. Synchronous.
  */
 export declare function withoutShadowedPluginSkills(pluginDirectories: Array<string>, folder: EffectiveSkillsFolder): Array<string>
+
+/** Git repos at `dir` and its direct children that are not `registered` roots. */
+export declare function workspaceDiscoverRepos(dir: string, registered: Array<string>): Promise<string>
+
+/**
+ * Creates a virtual workspace's root, seeding the My Work notes on first use
+ * when asked; answers whether it seeded.
+ */
+export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): string
+
+/** True when a workspace root holds `.git`. */
+export declare function workspaceHasGitDirectory(root: string): boolean
 
 /** `writeFileAtomic`: one file through a temp and a rename. */
 export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void

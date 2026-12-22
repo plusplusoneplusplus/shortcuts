@@ -6,7 +6,7 @@ import { FileService, RootKind, createCocClient, createCocTransport } from '@plu
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerFileService } from '../../src/server/rpc/file-service';
 import type { RepoTreeService } from '../../src/server/repos/tree-service';
-import type { ProjectFileOps } from '../../src/server/workspaces/project-file-ops';
+import type { ProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../../src/server/notes/notes-file-ops';
 
 /** Notes roots (repo and project file roots: rpc-file-service-roots.test.ts). Canned REST answers keyed by `METHOD path?query`; anything else is a 404. */
