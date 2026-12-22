@@ -26,7 +26,7 @@ type Job = { id: number; name: string; conclusion: string };
 function fakeGitHub(jobs: Record<string, Job[]>, logs: Record<number, string | Error>) {
     const respond = (status: number, body: unknown) => ({
         ok: status < 400, status, headers: { get: () => null },
-        json: async () => body, text: async () => String(body),
+        json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
     });
     return vi.fn(async (url: string, _init?: { headers?: Record<string, string> }) => {
         const runMatch = url.match(/\/actions\/runs\/(\d+)\/jobs/);
@@ -199,7 +199,7 @@ describe('createCiLogFetcher — CI infrastructure classification', () => {
     it('reads annotations when a lost runner left no log, and reports a run still going as not completed', async () => {
         const fetch = vi.fn(async (url: string) => {
             const respond = (status: number, body: unknown) => ({
-                ok: status < 400, status, headers: { get: () => null }, json: async () => body, text: async () => String(body),
+                ok: status < 400, status, headers: { get: () => null }, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
             });
             if (url.includes('/actions/runs/100/jobs')) {
                 return respond(200, { jobs: [

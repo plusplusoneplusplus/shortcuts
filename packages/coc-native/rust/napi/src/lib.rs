@@ -94,6 +94,7 @@ mod task;
 mod task_group_store;
 mod terminal_sessions;
 mod transcripts;
+mod trigger_fetch;
 mod trigger_lifecycle;
 mod trigger_store;
 mod triggers;
