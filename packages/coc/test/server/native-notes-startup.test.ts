@@ -92,6 +92,7 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.NativeTaskGroupStoreHandle = real.NativeTaskGroupStoreHandle;\n' +
                 'module.exports.planSyncMirror = real.planSyncMirror;\n' +
                 'module.exports.planSyncUnionMerge = real.planSyncUnionMerge;\n' +
+                'for (const k of ["syncReadReconcileMarker", "syncWriteReconcileMarker", "syncReadResolutionMarker", "syncWriteResolutionMarker", "syncIsUnrelatedHistoriesError", "syncShouldReconcile", "syncReconcileCommitMessage", "syncSummarizeMergePlan", "syncResolutionCommitMessage", "syncResolutionStrategyLabel", "syncBuildConflictBlob", "syncIsNotesTreeNonEmpty", "syncScanTree", "syncWriteMergePlan", "syncResolveConflictSimple", "syncConflictPrompt", "syncFinishAiResolution", "syncGitRun"]) module.exports[k] = real[k];\n' +
                 'module.exports.validateCronExpression = real.validateCronExpression;\n' +
                 'module.exports.nextCronTimeMs = real.nextCronTimeMs;\n' +
                 'module.exports.describeCronExpression = real.describeCronExpression;\n' +

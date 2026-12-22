@@ -9,8 +9,6 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
 import {
-    resolveConflictSimple,
-    resolveConflictWithAI,
     SyncEngine,
     SyncScheduler,
     copyDirContents,
@@ -21,7 +19,12 @@ import {
     MAX_SYNC_BACKOFF_MINUTES,
 } from '../../src/server/sync/sync-engine';
 import type { SyncStatus, ReconcileResult } from '../../src/server/sync/sync-engine';
-import { readReconcileMarker, readResolutionMarker } from '../../src/server/sync/sync-reconcile';
+import {
+    readSyncReconcileMarker as readReconcileMarker,
+    readSyncResolutionMarker as readResolutionMarker,
+    resolveSyncConflictSimple as resolveConflictSimple,
+    resolveSyncConflictWithAI as resolveConflictWithAI,
+} from '@plusplusoneplusplus/coc-native';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 
 interface GitEnvSnapshot {

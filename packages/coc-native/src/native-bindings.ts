@@ -7068,6 +7068,62 @@ export declare function stripWhatsAppGlobalPrefix(text: string): string | null
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
 
+/** An AI answer checked: the resolved text, or the error to throw. */
+export interface SyncAiResolution {
+  resolved?: string
+  error?: string
+}
+
+/** Wrap two versions of a text in add/add conflict markers. */
+export declare function syncBuildConflictBlob(localText: string, remoteText: string): string
+
+/** The prompt the AI resolver is sent for one file. */
+export declare function syncConflictPrompt(fileName: string, content: string): string
+
+export declare function syncFinishAiResolution(success: boolean, response?: string | undefined | null, error?: string | undefined | null): SyncAiResolution
+
+export interface SyncFlaggedBinary {
+  path: string
+  localVariantPath: string
+}
+
+/** What a sync git operation answered; only its field is set. */
+export interface SyncGitAnswer {
+  flag?: boolean
+  text?: string
+  /** `ensureRemote`: `unchanged`, `updated` or `added`. */
+  remoteChange?: string
+  files?: Array<string>
+  tree?: Array<SyncTreeFile>
+}
+
+/**
+ * One sync git operation. `op` names it (`isUsable`, `ensureRemote`,
+ * `clone`, `hasRemoteCommits`, `hasRemoteChanges`, `stageAll`, `commit`,
+ * `pull`, `push`, `pushTag`, `tag`, `headSha`, `fetchHeadSha`, `readTree`,
+ * `defaultBranch`, `setHeadToBranch`, `resetMixed`, `conflictedFiles`,
+ * `add`, `checkoutTheirs`); the other fields are its arguments.
+ */
+export interface SyncGitOp {
+  op: string
+  remote?: string
+  message?: string
+  name?: string
+  rev?: string
+  branch?: string
+  file?: string
+  ignore?: Array<string>
+}
+
+/** Run one sync git operation in the mirror at `dir`. */
+export declare function syncGitRun(dir: string, op: SyncGitOp): Promise<SyncGitAnswer>
+
+/** Whether `dir` holds a non-ignored, non-directory entry at any depth. */
+export declare function syncIsNotesTreeNonEmpty(dir: string, ignore: Array<string>): Promise<boolean>
+
+/** Whether a failed pull is git refusing to merge unrelated histories. */
+export declare function syncIsUnrelatedHistoriesError(message: string): boolean
+
 /** How many paths landed in each outcome. */
 export interface SyncMergeCounts {
   identical: number
@@ -7143,6 +7199,86 @@ export interface SyncNameFolding {
   normalizeUnicode: boolean
 }
 
+/**
+ * Read the reconcile marker: its validated JSON text (`{ version,
+ * mergedCommit, reconciledAt, report? }`, the report's lists passed through
+ * as stored), or `null` when absent, unreadable or untrustworthy.
+ */
+export declare function syncReadReconcileMarker(syncRepoDir: string): Promise<string | null>
+
+/** Read the last-resolution marker, or `null`. */
+export declare function syncReadResolutionMarker(syncRepoDir: string): Promise<SyncResolutionReport | null>
+
+/** The message for the reconcile's squashed commit. */
+export declare function syncReconcileCommitMessage(localCount: number, remoteCount: number, plan: SyncMergePlan): string
+
+/** A reconcile marker to write. */
+export interface SyncReconcileMarker {
+  version: number
+  mergedCommit: string
+  reconciledAt: string
+  report?: SyncReconcileSummary
+}
+
+/** What the union merge did, as reported. */
+export interface SyncReconcileSummary {
+  counts: SyncSummaryCounts
+  total: number
+  combined: Array<string>
+  flagged: Array<SyncFlaggedBinary>
+  /** Absent (`null`) when nothing was pushed. */
+  backupTag?: string
+}
+
+/** The steady-state resolution commit's message. */
+export declare function syncResolutionCommitMessage(files: Array<SyncResolvedFile>): string
+
+/** A steady-state tick's resolution record. */
+export interface SyncResolutionReport {
+  resolvedAt: string
+  files: Array<SyncResolvedFile>
+  commit: string
+}
+
+/** How a strategy reads in the commit body and the UI. */
+export declare function syncResolutionStrategyLabel(strategy: string): string
+
+/** Keep both sides of every conflict region. */
+export declare function syncResolveConflictSimple(content: string): string
+
+/**
+ * One conflicted note and how it was resolved: `ai`, `simple` or
+ * `keptRemoteFallback`.
+ */
+export interface SyncResolvedFile {
+  path: string
+  strategy: string
+}
+
+/** The resolved text of one `combined` path. */
+export interface SyncResolvedText {
+  path: string
+  text: string
+}
+
+/** Every regular file under `dir`, `/`-keyed, ignored names skipped. */
+export declare function syncScanTree(dir: string, ignore: Array<string>): Promise<Array<SyncTreeFile>>
+
+/** Whether a tick enters reconcile instead of the copy/stage/push flow. */
+export declare function syncShouldReconcile(markerPresent: boolean, localTreeNonEmpty: boolean, remoteHasCommits: boolean): boolean
+
+/** Boil a plan down to what gets reported. */
+export declare function syncSummarizeMergePlan(plan: SyncMergePlan, backupTag?: string | undefined | null): SyncReconcileSummary
+
+/** Per-outcome numbers of a stored summary. */
+export interface SyncSummaryCounts {
+  identical: number
+  addedFromLocal: number
+  keptFromRemote: number
+  combined: number
+  keptBothBinary: number
+}
+
 /** One directory entry of a snapshot, in readdir order. */
 export interface SyncTreeEntry {
   name: string
@@ -7161,6 +7297,18 @@ export interface SyncTreeFile {
   path: string
   bytes: Buffer
 }
+
+/**
+ * Write plan entries into `destDir` (never deleting); the paths written,
+ * sorted.
+ */
+export declare function syncWriteMergePlan(destDir: string, entries: Array<SyncMergeEntry>, local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>, resolved: Array<SyncResolvedText>): Promise<Array<string>>
+
+/** Write the reconcile marker (temp file + rename, `.git` created). */
+export declare function syncWriteReconcileMarker(syncRepoDir: string, marker: SyncReconcileMarker): Promise<void>
+
+/** Write the last-resolution marker (temp file + rename, `.git` created). */
+export declare function syncWriteResolutionMarker(syncRepoDir: string, report: SyncResolutionReport): Promise<void>
 
 export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string | null
 
