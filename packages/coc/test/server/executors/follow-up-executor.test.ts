@@ -126,7 +126,6 @@ vi.mock('../../../src/server/executors/prompt-builder', () => ({
 
 vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
     buildChatToolBundle: (...args: any[]) => mockBuildChatToolBundle(...args),
-    isToolScriptingMcpEnabled: () => false,
 }));
 
 const mockEmitMessageSteering = vi.fn();

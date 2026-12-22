@@ -22,7 +22,6 @@ vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
         tools: [], toolGuidance: '',
         askUser: { cancelAll: vi.fn(), hasPending: () => false, answerQuestion: () => false, skipQuestion: () => false },
     }),
-    isToolScriptingMcpEnabled: () => false,
 }));
 function modeOptions(prompt: string): ChatModeAIOptions {
     return { agentMode: 'interactive', systemMessage: undefined, tools: [], effectivePrompt: prompt };
