@@ -1,12 +1,10 @@
 /**
  * Self-contained CSS for the WelcomeTour modal.
  *
- * Lives next to the component as a string so the entire onboarding
- * surface is one isolated bundle — the SPA's Tailwind/utility classes
- * carry no risk of clashing with the rest of the dashboard chrome.
+ * Lives next to the component as a string so the entire onboarding surface is one isolated bundle — the SPA's
+ * Tailwind/utility classes carry no risk of clashing with the rest of the dashboard chrome.
  *
- * All selectors are namespaced under `.welcome-tour__*` so the CSS
- * never leaks beyond the modal.
+ * All selectors are namespaced under `.welcome-tour__*` so the CSS never leaks beyond the modal.
  */
 export const WELCOME_TOUR_STYLES = `
 .welcome-tour__scrim {

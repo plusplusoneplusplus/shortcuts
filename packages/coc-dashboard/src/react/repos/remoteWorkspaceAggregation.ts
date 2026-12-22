@@ -1,24 +1,11 @@
 /**
- * Remote workspace aggregation (AC-01).
+ * Remote workspace aggregation.
  *
- * Folds workspaces from SSH/devtunnel-connected remote CoC servers into the
- * local repo data flow. For each ONLINE remote server we fetch its
- * `/api/workspaces` + git-info batch at the server's `effectiveUrl`
- * (the already-forwarded `http://127.0.0.1:{localPort}`, reached through the page
- * server's relay for off-machine viewers), tag every workspace
- * with `{ baseUrl, serverId, serverLabel }` plus a remote marker, and merge the
- * result with the local list. Offline / unreachable servers contribute their
- * LAST-KNOWN list from a persisted cache, each entry flagged `offline`.
- *
- * Routing seam: a remote workspace carries `baseUrl` (= the server's
- * effectiveUrl); local workspaces have none. Server-generated machine-scoped
- * workspace IDs are the primary identity. A dashboard-only `cloneKey` is also
- * attached so cached/legacy duplicate workspace IDs can still be selected and
+ * A dashboard-only `cloneKey` is also attached so cached/legacy duplicate workspace IDs can still be selected and
  * routed without replacing one another.
  *
- * The remote fetch here is intentionally self-contained (a small CocClient bound
- * to `effectiveUrl`); it does NOT re-plumb the shared SPA client (AC-03 owns
- * per-clone request routing).
+ * The remote fetch here is intentionally self-contained (a small CocClient bound to `effectiveUrl`); it does NOT
+ * re-plumb the shared SPA client (AC-03 owns per-clone request routing).
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -41,17 +28,15 @@ import { listRepoGit, type RepoGit } from './repoGitRead';
 import { listWorkspaceRows } from './projectRepos';
 
 /**
- * Remote server connection state, mirrored from the registry's runtime status.
- * Drives the status dot's connection-first blend (AC-05): `offline`/`failed` →
- * offline indicator, `connecting`/`idle` (not yet online) → connecting indicator,
- * `online` → defer to the remote queue status.
+ * Remote server connection state, mirrored from the registry's runtime status. Drives the status dot's
+ * connection-first blend: `offline`/`failed` → offline indicator, `connecting`/`idle` (not yet online) → connecting
+ * indicator, `online` → defer to the remote queue status.
  */
 export type RemoteConnectionStatus = RemoteServerRuntimeStatus;
 
 /**
- * Remote queue state for a single remote workspace, derived from the remote
- * server's GetQueue include_repos. Same vocabulary as the local clone-status map so
- * the dot renders identically once a server is online.
+ * Remote queue state for a single remote workspace, derived from the remote server's GetQueue include_repos. Same
+ * vocabulary as the local clone-status map so the dot renders identically once a server is online.
  */
 export type RemoteQueueStatus = 'idle' | 'running' | 'queued' | 'paused';
 
@@ -71,23 +56,20 @@ export interface RemoteWorkspaceMarker {
     /** True when this entry came from cache because the server is offline/unreachable. */
     offline: boolean;
     /**
-     * Raw connection state of the contributing server (AC-05). Lets the status
-     * dot distinguish `connecting` from `offline` even though both currently take
-     * the cached-workspace path. `idle`/`connecting` ⇒ connecting; `offline`/
-     * `failed` ⇒ offline; `online` ⇒ use `queue`.
+     * Raw connection state of the contributing server. Lets the status dot distinguish `connecting` from `offline`
+     * even though both currently take the cached-workspace path.
      */
     connection: RemoteConnectionStatus;
     /**
-     * Remote queue status for THIS workspace (AC-05), present only for online
-     * sources; `'idle'` when the server is offline or the queue fetch failed.
+     * Remote queue status for THIS workspace, present only for online sources; `'idle'` when the server is offline or
+     * the queue fetch failed.
      */
     queue: RemoteQueueStatus;
 }
 
 /**
- * A workspace tagged as remote. The marker lives under the `remote` key so
- * downstream code (AC-03/04/05) can reliably tell remote from local: local
- * workspaces never carry `remote` / `baseUrl`.
+ * A workspace tagged as remote. The marker lives under the `remote` key so downstream code can reliably tell remote
+ * from local: local workspaces never carry `remote` / `baseUrl`.
  */
 export type RemoteWorkspaceInfo = WorkspaceInfo & {
     /** Present on remote workspaces only; absent on local ones. */
@@ -109,10 +91,8 @@ export interface RemoteWorkspaceSource {
     online: boolean;
     workspaces: RemoteWorkspaceInfo[];
     /**
-     * The server's repo-group virtual workspaces (`group-<slug>`), tagged the same
-     * way but kept OUT of `workspaces` so they never reach the repo grid — a group
-     * is a picker entry, not a repository. The dashboard lists them in the picker's
-     * "Repo groups" section with this server's badge. (AC-02)
+     * The server's repo-group virtual workspaces (`group-<slug>`), tagged the same way but kept OUT of `workspaces`
+     * so they never reach the repo grid — a group is a picker entry, not a repository.
      */
     groupWorkspaces: RemoteWorkspaceInfo[];
     /** git-info keyed by remote workspace id; empty for offline (cached) sources. */
@@ -141,9 +121,8 @@ export interface RemoteSourceFailure {
 export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. Update it to see its projects.';
 
 /**
- * Turn a failed remote read into the text the projects section shows. Only a
- * missing RPC (Connect `unimplemented`, which a 404 also maps to) or a 404
- * route means "older server"; anything else shows the error itself.
+ * Turn a failed remote read into the text the projects section shows. Only a missing RPC (Connect `unimplemented`,
+ * which a 404 also maps to) or a 404 route means "older server"; anything else shows the error itself.
  */
 export function describeRemoteLoadError(
     error: unknown,
@@ -186,7 +165,7 @@ export interface AggregatedRemoteWorkspaces {
     sources: RemoteWorkspaceSource[];
     /** Flat list of all tagged remote workspaces across every source. */
     workspaces: RemoteWorkspaceInfo[];
-    /** Flat list of every server's tagged repo-group virtual workspaces. (AC-02) */
+    /** Flat list of every server's tagged repo-group virtual workspaces. */
     groupWorkspaces: RemoteWorkspaceInfo[];
     /** Merged git-info across all online sources, keyed by remote workspace id. */
     gitInfo: RemoteGitInfoMap;
@@ -208,11 +187,9 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
 /**
  * Last aggregated remote workspace list, published on every aggregation run.
  *
- * ReposContext is the reactive source of these rows, but code that runs OUTSIDE
- * the provider (App.tsx's `coc-open-markdown-review` handler, which lives above
- * `<ReposProvider>`) still has to resolve a remote workspace id to its
- * `rootPath`. This module-level snapshot is that non-React seam, mirroring what
- * `registerCloneBaseUrls` does for routing.
+ * ReposContext is the reactive source of these rows, but code that runs OUTSIDE the provider (App.tsx's
+ * `coc-open-markdown-review` handler, which lives above `<ReposProvider>`) still has to resolve a remote workspace id
+ * to its `rootPath`.
  */
 let remoteWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
 /** Last aggregated remote project (repo-group) rows; kept apart from repos. */
@@ -248,10 +225,8 @@ export interface RemoteTagStatus {
 }
 
 /**
- * Tag a server's raw workspace list with its remote marker. Pure: no I/O.
- * `offline` flags entries served from cache for an unreachable server. `status`
- * carries the AC-05 connection state and per-workspace remote queue status; when
- * omitted (e.g. cache path before queue is known) each row defaults to an
+ * Tag a server's raw workspace list with its remote marker. `status` carries the AC-05 connection state and
+ * per-workspace remote queue status; when omitted (e.g. cache path before queue is known) each row defaults to an
  * offline connection with an idle queue.
  */
 export function tagRemoteWorkspaces(
@@ -281,9 +256,8 @@ export function tagRemoteWorkspaces(
 }
 
 /**
- * Derive a remote workspace's queue status from a GetQueue include_repos entry.
- * Mirrors the local clone-status precedence: paused > running > queued > idle.
- * Pure; tolerant of partial/legacy entries.
+ * Derive a remote workspace's queue status from a GetQueue include_repos entry. Pure; tolerant of partial/legacy
+ * entries.
  */
 export function remoteQueueStatusFromRepo(
     entry: { isPaused?: boolean; runningCount?: number; queuedCount?: number } | undefined,
@@ -295,11 +269,7 @@ export function remoteQueueStatusFromRepo(
     return 'idle';
 }
 
-/**
- * Build the per-workspace remote queue map for one online server from its
- * `queue.repos()` response. The endpoint keys by `repoId`, which equals the
- * workspace id in this codebase (the local `repoQueueMap` is keyed the same way).
- */
+/** Build the per-workspace remote queue map for one online server from its `queue.repos()` response. */
 function queueMapFromReposResponse(response: QueueReposResponse | undefined): Record<string, RemoteQueueStatus> {
     const map: Record<string, RemoteQueueStatus> = {};
     for (const entry of response?.repos ?? []) {
@@ -315,12 +285,11 @@ function isServerOnline(server: RemoteServer): server is RemoteServer & { effect
 
 
 /**
- * Split a server's raw workspace list into the repo rows the grid shows and the
- * repo-group virtual workspaces the picker shows.
+ * Split a server's raw workspace list into the repo rows the grid shows and the repo-group virtual workspaces the
+ * picker shows.
  *
- * Every other virtual workspace (the global workspace, My Work / My Life) is
- * dropped as before — only `group-<slug>` is rescued, because a remote group has
- * to be selectable in the dashboard's "Repo groups" section. (AC-02)
+ * Every other virtual workspace (the global workspace, My Work / My Life) is dropped as before — only `group-<slug>`
+ * is rescued, because a remote group has to be selectable in the dashboard's "Repo groups" section.
  */
 export function splitRemoteWorkspaces(workspaces: WorkspaceInfo[]): {
     repos: WorkspaceInfo[];
@@ -354,8 +323,8 @@ function offlineSourceFromCache(
     // Preserve the real connection state so the dot can show CONNECTING (not just
     // OFFLINE) while a server is still coming up. No live queue for cached rows.
     const connection: RemoteConnectionStatus = server.status ?? 'offline';
-    // Cached entries carry the server's repo groups too, so an offline server's
-    // groups stay visible (greyed + read-only) instead of vanishing. (AC-04)
+    // Cached entries carry the server's repo groups too, so an offline server's groups stay visible (greyed +
+    // read-only) instead of vanishing.
     const { repos, groups } = splitRemoteWorkspaces(cached.workspaces);
     // Cached rows retain their observed owner, even if the current probe has no identity.
     const cachedServer = { ...server, serverIdentity: cached.serverIdentity };
@@ -374,9 +343,8 @@ function offlineSourceFromCache(
 interface SourceResult { source?: RemoteWorkspaceSource; warning?: string; failure?: RemoteSourceFailure }
 
 /**
- * Fetch + tag one online server's workspaces (and git-info batch) directly at
- * its effectiveUrl, and refresh its cache entry. On failure, fall back to the
- * cached (offline-flagged) list so a transient error never drops the server.
+ * Fetch + tag one online server's workspaces (and git-info batch) directly at its effectiveUrl, and refresh its cache
+ * entry. On failure, fall back to the cached (offline-flagged) list so a transient error never drops the server.
  */
 async function loadOnlineSource(
     server: RemoteServer & { effectiveUrl: string },
@@ -389,16 +357,15 @@ async function loadOnlineSource(
         const remoteClient = new CocClient({ baseUrl: dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin), fetch, timeoutMs: 15_000 });
         const rawWorkspaces = await listWorkspaceRows(remoteClient);
         markRemoteAnswered(server.id);
-        // Repo-group virtual workspaces are kept aside: they get no git-info,
-        // no queue row, but they DO get tagged + cached
-        // so the picker can list and route them. (AC-02)
+        // Repo-group virtual workspaces are kept aside: they get no git-info, no queue row, but they DO get tagged +
+        // cached so the picker can list and route them.
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = includeGit && visible.length > 0
             ? (await listRepoGit(remoteClient, visible.map(ws => ws.id), { trigger: 'remote-topology-load' }))
             : {};
 
-        // Remote queue status (AC-05) for the status dot. Resilient: a queue
-        // fetch failure must never drop the server — fall back to an idle map.
+        // Remote queue status for the status dot. Resilient: a queue fetch failure must never drop the server — fall
+        // back to an idle map.
         let queueByWorkspace: Record<string, RemoteQueueStatus> = {};
         try {
             queueByWorkspace = queueMapFromReposResponse(await readQueueRepos(remoteClient));
@@ -449,12 +416,7 @@ export function probeRemoteServer(baseUrl: string): Promise<boolean> {
     return probeHealth(`${dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin)}/api/health`);
 }
 
-/**
- * Aggregate remote workspaces across all configured servers.
- *
- * Online servers are fetched live (and cached); offline/unreachable servers
- * yield their last-known cached entries flagged `offline`.
- */
+/** Aggregate remote workspaces across all configured servers. */
 export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean } = {}): Promise<AggregatedRemoteWorkspaces> {
     let servers: RemoteServer[];
     try {
@@ -502,14 +464,9 @@ export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean 
         }
     }
 
-    // Publish the workspaceId → baseUrl lookup (AC-07) so non-React services and
-    // hooks route a remote clone's per-clone REST/WS to its server. Full replace,
-    // covering online AND cached/offline remote rows (an offline-selected clone
-    // still resolves to its last-known baseUrl rather than silently hitting the
-    // local server).
-    // Remote GROUPS are registered alongside repos so every workspace-scoped
-    // request made from a remote group's view (chat list, submission, tabs) routes
-    // to the server the group lives on. (AC-02/AC-03)
+    // Publish the workspaceId → baseUrl lookup so non-React services and hooks route a remote clone's per-clone
+    // REST/WS to its server. Full replace, covering online AND cached/offline remote rows (an offline-selected clone
+    // still resolves to its last-known baseUrl rather than silently hitting the local server).
     registerCloneBaseUrls([...workspaces, ...groupWorkspaces].map(ws => ({
         workspaceId: ws.id,
         serverId: ws.remote.serverId,

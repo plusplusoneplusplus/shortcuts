@@ -1,20 +1,12 @@
 /**
- * PdfRegionAskLayer — drag-a-box "ask about a figure/equation" over a PDF
- * (Goal 4 AC-01, client capture half).
+ * PdfRegionAskLayer — drag-a-box "ask about a figure/equation" over a PDF (Goal 4 AC-01, client capture half).
  *
- * The text-selection {@link PdfQuickAskLayer} can only ask about real glyphs, so
- * a figure, chart, or rendered equation is unreachable. This layer adds the
- * missing gesture: a ▢ toggle arms a rubber-band mode; the reader drags a box
- * over a page; on release the covered region is
+ * The text-selection {@link PdfQuickAskLayer} can only ask about real glyphs, so a figure, chart, or rendered
+ * equation is unreachable. This layer adds the missing gesture: a ▢ toggle arms a rubber-band mode; the reader drags
+ * a box over a page; on release the covered region is
  *
- *   1. cropped from the page's `<canvas>` to a PNG data URL ({@link captureRegion}),
- *   2. sent — with an optional question — to the same stateless
- *      ChatService QuickAsk RPC, which routes an `{image}` body to a
- *      vision-capable model (Goal 4 AC-01 server half).
- *
- * It reuses the shared {@link QuickAskInput} (optional question) and
- * {@link QuickAskSidenotePopover} (answer) wholesale, and — like the Quick Ask
- * layer — the answer never enters a chat thread. A no-op without a `workspaceId`.
+ * It reuses the shared {@link QuickAskInput} (optional question) and {@link QuickAskSidenotePopover} (answer)
+ * wholesale, and — like the Quick Ask layer — the answer never enters a chat thread. A no-op without a `workspaceId`.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

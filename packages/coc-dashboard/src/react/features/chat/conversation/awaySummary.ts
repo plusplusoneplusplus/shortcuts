@@ -1,10 +1,9 @@
 /**
- * "While you were away": the thread results a chat (usually a project's
- * orchestrator) got while the user was gone, folded into one card.
+ * "While you were away": the thread results a chat (usually a project's orchestrator) got while the user was gone,
+ * folded into one card.
  *
- * Built from loaded turns and grouped by the project thread listing when
- * available, so it never depends on how the orchestrator worded its replies.
- * Nothing is sent or changed: the folded turns stay behind "Show all".
+ * Built from loaded turns and grouped by the project thread listing when available, so it never depends on how the
+ * orchestrator worded its replies.
  */
 import { parseThreadResultPayload, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { relayItemsFromTurn, relayPreview } from './relayMessages';
@@ -150,9 +149,8 @@ export function awayDuration(start: number, end: number): string {
 }
 
 /**
- * Folds the turns after `left`, up to `back`, until the first message the
- * user typed. Null unless at least `minResults` thread results came: one alone
- * shows as it always has. `turns` must be in display order. A reply still
+ * Folds the turns after `left`, up to `back`, until the first message the user typed. Null unless at least
+ * `minResults` thread results came: one alone shows as it always has. `turns` must be in display order. A reply still
  * being written (streaming) is never folded.
  */
 export function buildAwaySummary(

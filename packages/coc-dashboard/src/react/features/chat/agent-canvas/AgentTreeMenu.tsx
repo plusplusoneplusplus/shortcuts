@@ -1,6 +1,5 @@
-// Header popover for navigating a chat's agent-run tree. It keeps the parent
-// -> child structure visible with indentation and routes every agent selection
-// into the shared sub-agent detail view.
+// Header popover for navigating a chat's agent-run tree. It keeps the parent -> child structure visible with
+// indentation and routes every agent selection into the shared sub-agent detail view.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { cn } from '../../../ui/cn';

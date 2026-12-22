@@ -1,7 +1,4 @@
-/**
- * BottomNav — mobile top navigation bar (positioned below the TopBar).
- * Renders only on viewports < 768px (mobile). Hidden on tablet/desktop.
- */
+/** BottomNav — mobile top navigation bar (positioned below the TopBar). Renders only on viewports < 768px (mobile). */
 
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useApp } from '../contexts/AppContext';
@@ -22,9 +19,8 @@ export function BottomNav() {
     const serversEnabled = isServersEnabled();
     const navItems = useMemo(() => getNavItems(serversEnabled), [serversEnabled]);
 
-    // Nav is only visible on mobile when no repo is selected (MobileTabBar handles
-    // repo-level nav) and off the repos tab, where `MobileScopeBar` takes the row:
-    // there the scope, not the admin destinations, is the primary axis.
+    // Nav is only visible on mobile when no repo is selected (MobileTabBar handles repo-level nav) and off the repos
+    // tab, where `MobileScopeBar` takes the row: there the scope, not the admin destinations, is the primary axis.
     const isNavVisible = isMobile && !selectedRepoId && state.activeTab !== 'repos';
 
     const switchTab = useCallback((tab: DashboardTab) => {

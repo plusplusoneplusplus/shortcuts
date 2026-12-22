@@ -1,16 +1,12 @@
 /**
- * Safe Markdown for text CoC did not write: AI-supplied questions, pull request
- * descriptions from GitHub or Azure DevOps, and similar.
+ * Safe Markdown for text CoC did not write: AI-supplied questions, pull request descriptions from GitHub or Azure
+ * DevOps, and similar.
  *
- *  - Raw HTML in the source is escaped (no <script>, no event handlers); only a
- *    bare `<br>` survives, as in chat.
- *  - Link and image URLs with schemes other than http(s), mailto, anchors and
- *    relative paths are neutralized, so `javascript:`, `data:` and `vbscript:`
- *    cannot run.
+ *  - Raw HTML in the source is escaped (no <script>, no event handlers); only a bare `<br>` survives, as in chat.
+ *  - Link and image URLs with schemes other than http(s), mailto, anchors and relative paths are neutralized, so
+ *    `javascript:`, `data:` and `vbscript:` cannot run.
  *  - External links open in a new tab with rel="noopener noreferrer".
  *  - Math renders through the shared KaTeX extension.
- *
- * It is the `safeUrls` flavor of the shared engine in `markdownCore.ts`.
  */
 import type { Marked } from 'marked';
 import { createMarkdown } from './markdownCore';

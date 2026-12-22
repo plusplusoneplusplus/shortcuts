@@ -1,30 +1,15 @@
 /**
  * MonacoFileDiffViewer — one file's diff in Monaco's diff editor.
  *
- * Both sides arrive as text from the host (full files from the server, or a
- * chat snapshot's labelled excerpts); this component never reconstructs files
- * from a patch. It renders a host element, measures it, and
- * hands everything else to `monacoDiffController`: editor creation, models,
- * options, theme, diff readiness, hunk navigation and disposal.
+ * Both sides arrive as text from the host (full files from the server, or a chat snapshot's labelled excerpts); this
+ * component never reconstructs files from a patch.
  *
- * Monaco supplies syntax highlighting (language from the file name), find
- * (Ctrl/Cmd+F), the overview ruler (in place of `DiffMiniMap`) and virtualized
- * rendering. The imperative handle is the subset of `UnifiedDiffViewerHandle`
- * the working-tree surface and `useCrossFileNav` drive, plus `revealComment`.
+ * The original side stays read-only.
  *
- * Diff comments render through `MonacoDiffCommentLayer` once the editor is
- * attached and Monaco has computed the diff for the current models.
- *
- * With `editable`, an on-disk modified side (see `isEditableDiff`) accepts
- * edits: each edit is reported through `onModifiedChange`, Monaco recomputes
- * the hunks live, and Ctrl/Cmd+S calls `onSave`. The original side stays
- * read-only.
- *
- * Unstaged modified sides, disk-matching staged indexes and disk-matching commit/branch heads share the
- * explorer's language features through `useDiffLanguageFeatures`. With
- * `historicalDefinitions`, every ref-backed side instead gets best-effort
- * current-code go-to-definition (`mountDiffCurrentCodeModel`), which never
- * opens a language document.
+ * Unstaged modified sides, disk-matching staged indexes and disk-matching commit/branch heads share the explorer's
+ * language features through `useDiffLanguageFeatures`. With `historicalDefinitions`, every ref-backed side instead
+ * gets best-effort current-code go-to-definition (`mountDiffCurrentCodeModel`), which never opens a language
+ * document.
  */
 
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -88,10 +73,7 @@ export interface MonacoFileDiffViewerProps extends MonacoDiffCommentHandlers {
     original: string;
     /** Full text of the changed side (index for staged, disk for unstaged). */
     modified: string;
-    /**
-     * Gutter labels when both sides are excerpts of a snapshot rather than full
-     * files; requires `modelIdentity`. Omitted: plain line numbers.
-     */
+    /** Gutter labels when both sides are excerpts of a snapshot rather than full files; requires `modelIdentity`. */
     lineLabels?: DiffLineLabels;
     viewMode: DiffViewMode;
     /** Hunk to reveal once the diff for this file is ready. */
@@ -99,9 +81,8 @@ export interface MonacoFileDiffViewerProps extends MonacoDiffCommentHandlers {
     /** Monaco's line changes for the current file, on every diff update. */
     onLineChanges?: (changes: readonly DiffLineChange[]) => void;
     /**
-     * TEMPORARY compatibility shim (see `monacoDiffLineShim.ts`): the classic
-     * `DiffLine[]` synthesized from Monaco's line changes, for consumers that
-     * have not migrated off `DiffLine[]`. Remove with the shim.
+     * TEMPORARY compatibility shim (see `monacoDiffLineShim.ts`): the classic `DiffLine[]` synthesized from Monaco's
+     * line changes, for consumers that have not migrated off `DiffLine[]`.
      */
     onLinesReady?: (lines: DiffLine[]) => void;
     /** Called when the editor could not be created. */
@@ -259,8 +240,7 @@ export const MonacoFileDiffViewer = forwardRef<MonacoFileDiffViewerHandle, Monac
             };
         }, [identical]);
 
-        // Models first, then the held hunk target, so the target applies to
-        // this file's diff once it is computed.
+        // Models first, then the held hunk target, so the target applies to this file's diff once it is computed.
         const initialHunkTargetRef = useRef(initialHunkTarget);
         initialHunkTargetRef.current = initialHunkTarget;
         useEffect(() => {

@@ -1,13 +1,11 @@
 /**
  * Clipboard support for the shared xterm.js terminal.
  *
- * Everything here works against a small structural slice of the xterm
- * `Terminal` API (`ClipboardTerminal`) so the behaviour can be unit-tested
- * without a real terminal instance or a DOM canvas.
+ * Everything here works against a small structural slice of the xterm `Terminal` API (`ClipboardTerminal`) so the
+ * behaviour can be unit-tested without a real terminal instance or a DOM canvas.
  *
- * Key handling deliberately resolves to an explicit action instead of leaning
- * on xterm's default key processing: `Ctrl+C` has to choose between copying a
- * selection and sending SIGINT, and making that choice visible keeps it
+ * Key handling deliberately resolves to an explicit action instead of leaning on xterm's default key processing:
+ * `Ctrl+C` has to choose between copying a selection and sending SIGINT, and making that choice visible keeps it
  * testable.
  */
 
@@ -48,9 +46,8 @@ export const SIGINT_SEQUENCE = '\x03';
 /**
  * Decide what a key event means for the terminal.
  *
- * macOS: Cmd+C / Cmd+V are the clipboard keys and Ctrl+C always reaches the
- * shell. Elsewhere: Ctrl+Shift+C / Ctrl+Shift+V copy and paste, and a bare
- * Ctrl+C copies only when something is selected.
+ * macOS: Cmd+C / Cmd+V are the clipboard keys and Ctrl+C always reaches the shell. Elsewhere: Ctrl+Shift+C /
+ * Ctrl+Shift+V copy and paste, and a bare Ctrl+C copies only when something is selected.
  */
 export function classifyTerminalKeyEvent(
     event: TerminalKeyEventLike,
@@ -78,8 +75,7 @@ export function classifyTerminalKeyEvent(
 
     if (ctrl && !meta) {
         if (shift) {
-            // Swallow a selection-less Ctrl+Shift+C so it cannot reach the
-            // shell as a stray SIGINT.
+            // Swallow a selection-less Ctrl+Shift+C so it cannot reach the shell as a stray SIGINT.
             if (key === 'c') return opts.hasSelection ? 'copy' : 'noop';
             return 'passthrough';
         }
@@ -89,12 +85,7 @@ export function classifyTerminalKeyEvent(
     return 'passthrough';
 }
 
-/**
- * Flatten the whole scrollback buffer to plain text.
- *
- * Trailing whitespace is trimmed per line, and the trailing run of blank lines
- * (the unused rows below the prompt) is dropped.
- */
+/** Flatten the whole scrollback buffer to plain text. */
 export function readTerminalBuffer(term: ClipboardTerminal): string {
     const active = term.buffer?.active;
     if (!active) return term.getSelection() ?? '';
@@ -121,9 +112,7 @@ export interface TerminalClipboardActions {
     /** Wipe the local UI scrollback. Sends nothing to the shell. */
     clearTerminal: () => void;
     hasSelection: () => boolean;
-    /**
-     * xterm `attachCustomKeyEventHandler` callback: `false` swallows the key.
-     */
+    /** xterm `attachCustomKeyEventHandler` callback: `false` swallows the key. */
     handleKeyEvent: (event: TerminalKeyEventLike) => boolean;
 }
 
@@ -223,10 +212,7 @@ export function useTerminalClipboard({
     return { copySelection, paste, copyAll, selectAll, clearTerminal, hasSelection, handleKeyEvent };
 }
 
-/**
- * The terminal right-click menu. Kept next to the actions so the wiring can be
- * asserted without rendering xterm.
- */
+/** The terminal right-click menu. Kept next to the actions so the wiring can be asserted without rendering xterm. */
 export function buildTerminalContextMenuItems(
     actions: Pick<TerminalClipboardActions, 'copySelection' | 'paste' | 'copyAll' | 'selectAll' | 'clearTerminal'>,
     opts: { hasSelection: boolean },

@@ -1,11 +1,9 @@
 /**
- * ChatFolderArchiveDialog — the confirm shown before archiving every chat in a
- * folder (AC-09).
+ * ChatFolderArchiveDialog — the confirm shown before archiving every chat in a folder.
  *
- * The title names the count, because that is the only thing the user needs to
- * weigh, and the body says what survives: the folder itself, and each chat's
- * place in it. Pinned members are skipped, and the dialog says so when there
- * are any — they cannot be archived while pinned.
+ * The title names the count, because that is the only thing the user needs to weigh, and the body says what survives:
+ * the folder itself, and each chat's place in it. Pinned members are skipped, and the dialog says so when there are
+ * any — they cannot be archived while pinned.
  */
 import React from 'react';
 import { Button, Dialog } from '../../ui';

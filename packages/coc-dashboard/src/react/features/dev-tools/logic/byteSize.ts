@@ -1,7 +1,6 @@
 /**
- * Byte-size conversion between raw bytes and both unit families: decimal
- * (KB = 1000 bytes) and binary (KiB = 1024 bytes). Both are always produced so
- * the card can show them side by side.
+ * Byte-size conversion between raw bytes and both unit families: decimal (KB = 1000 bytes) and binary (KiB = 1024
+ * bytes). Both are always produced so the card can show them side by side.
  *
  * React-free; parsing returns a result rather than throwing.
  */
@@ -85,10 +84,7 @@ export function describeBytes(bytes: number): ByteSizeResult<ByteSizeView> {
     };
 }
 
-/**
- * Parse `"1.5 MiB"`, `"2GB"` or a bare number (read as bytes) into a byte
- * count.
- */
+/** Parse `"1.5 MiB"`, `"2GB"` or a bare number (read as bytes) into a byte count. */
 export function parseByteSize(text: string): ByteSizeResult<number> {
     const trimmed = text.trim();
     if (!trimmed) return { ok: false, error: 'Enter a size' };

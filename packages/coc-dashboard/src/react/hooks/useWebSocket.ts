@@ -1,7 +1,4 @@
-/**
- * WebSocket hook: connection with exponential backoff reconnect.
- * React state wrapper around the realtime primitives in api/coc-client.
- */
+/** WebSocket hook: connection with exponential backoff reconnect. */
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import type { ConnectionStatus, ProcessWebSocketConnection } from '../api/coc-client';

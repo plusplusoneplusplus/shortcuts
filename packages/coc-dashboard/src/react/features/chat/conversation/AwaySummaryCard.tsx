@@ -1,9 +1,6 @@
 /**
- * AwaySummaryCard — "While you were away": the threads that reported while
- * the user was gone, grouped Needs you / Done / Still working, in place of the
- * turns they posted (see awaySummary.ts). "Show all N messages" puts those
- * turns back under the card; a thread's row opens its updates and a link to
- * the thread.
+ * AwaySummaryCard — "While you were away": the threads that reported while the user was gone, grouped Needs you /
+ * Done / Still working, in place of the turns they posted (see awaySummary.ts).
  */
 import { useEffect, useRef, useState } from 'react';
 import { ThreadQuestionCard } from './ThreadQuestionCard';
@@ -158,9 +155,8 @@ export interface AwayWindow {
 }
 
 /**
- * The stretch the user missed in this chat: from the last-read point when the
- * chat opens (read before the "New" divider records this visit), or from when
- * the page was hidden for a while, to when they came back.
+ * The stretch the user missed in this chat: from the last-read point when the chat opens (read before the "New"
+ * divider records this visit), or from when the page was hidden for a while, to when they came back.
  */
 export function useAwayWindow(chatKey: string | undefined): AwayWindow | null {
     const opened = useRef<{ chatKey: string; left: number | null; at: number } | null>(null);

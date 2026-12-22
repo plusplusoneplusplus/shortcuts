@@ -2,14 +2,9 @@
  * SourceCanvasDock — host layout for the docked source-file canvas.
  *
  * Picks the surface for the single `SourceCanvasPanel` slot:
- *  - mobile → a full-height `BottomSheet` (AC-05: notes render the editable
- *    NoteEditor inside the same sheet the read-only viewer uses).
+ *  - mobile → a full-height `BottomSheet` (AC-05: notes render the editable NoteEditor inside the same sheet the
+ *    read-only viewer uses).
  *  - desktop → a resizable, full-height sibling column with a drag handle.
- *
- * The panel chrome + body-mode switch (`kind: 'note'` editor vs `'code'`
- * read-only viewer) live in `SourceCanvasPanel`; this component only owns the
- * mobile-vs-desktop shell + resizing, mirroring the branch that used to live
- * inline in `ChatDetail`.
  */
 import { BottomSheet } from '../../../ui/BottomSheet';
 import { SourceCanvasPanel } from './SourceCanvasPanel';

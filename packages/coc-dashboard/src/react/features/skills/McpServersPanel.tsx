@@ -48,12 +48,9 @@ interface McpServersPanelProps {
     /** Called after a server is added or deleted so the parent can refresh the list. */
     onMutate?: () => void;
     /**
-     * Repo-group mode. A group is a virtual workspace with no git checkout, so
-     * there is nowhere to write a workspace-scoped server definition
-     * (`<root>/.vscode/mcp.json`). Enablement and the per-tool allow-list still
-     * work — they live on the group workspace record and its preferences file —
-     * but every affordance that edits a server *definition* (add, edit env/args,
-     * change scope, delete) is dropped and replaced with a short hint.
+     * Repo-group mode. Enablement and the per-tool allow-list still work — they live on the group workspace record
+     * and its preferences file — but every affordance that edits a server *definition* (add, edit env/args, change
+     * scope, delete) is dropped and replaced with a short hint.
      */
     groupMode?: boolean;
 }
@@ -420,22 +417,18 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
 }) {
     const loaded = detail && detail !== 'loading' ? detail : null;
 
-    // Args state
     const [argsText, setArgsText] = useState('');
     const [argsSaving, setArgsSaving] = useState(false);
     const [argsError, setArgsError] = useState('');
 
-    // Env state
     const [newEnvKey, setNewEnvKey] = useState('');
     const [newEnvValue, setNewEnvValue] = useState('');
     const [envSaving, setEnvSaving] = useState(false);
     const [envError, setEnvError] = useState('');
 
-    // Tool scope state
     const [toolScope, setToolScope] = useState<'all' | 'readonly' | 'allowlist'>('all');
     const [scopeSaving, setScopeSaving] = useState(false);
 
-    // Config scope state
     const [configScope, setConfigScope] = useState<McpServerSource>('workspace');
     const [migrateSaving, setMigrateSaving] = useState(false);
 
@@ -1161,9 +1154,8 @@ export function McpServersPanel({
     const [filterTab, setFilterTab] = useState<FilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
 
-    // Workspace-scoped state (detail cache, discovery, allow-list, OAuth flow,
-    // expanded row, inspector tab) plus mutation actions all live in the
-    // controller so switching workspaces never reuses another repo's state.
+    // Workspace-scoped state (detail cache, discovery, allow-list, OAuth flow, expanded row, inspector tab) plus
+    // mutation actions all live in the controller so switching workspaces never reuses another repo's state.
     const controller = useMcpServerInspectorController(workspaceId, {
         enabledMcpTools,
         onSaveTools: onSaveEnabledMcpTools,
@@ -1232,7 +1224,6 @@ export function McpServersPanel({
             {/* Configuration sources */}
             <SourcePathsCard sources={legacySources} groupMode={groupMode} />
 
-            {/* Toolbar */}
             <div className="mcp-toolbar">
                 <div className="mcp-seg" role="tablist">
                     {([
@@ -1280,7 +1271,6 @@ export function McpServersPanel({
                 )}
             </div>
 
-            {/* Server list */}
             <div className="mcp-server-list" data-testid="mcp-server-list">
                 {rows.length === 0 ? (
                     <div className="mcp-empty-state">
@@ -1376,7 +1366,6 @@ export function McpServersPanel({
                 />
             )}
 
-            {/* Footer */}
             <div className="mcp-footer">
                 <p className="mcp-small">
                     Learn more about <button className="mcp-link" type="button">the Model Context Protocol</button> or browse the <button className="mcp-link" type="button">MCP server registry</button>.

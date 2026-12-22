@@ -1,8 +1,4 @@
-/**
- * NoteConflictBanner — displayed when a save is rejected due to an
- * mtime mismatch (409 Conflict). Lets the user choose between keeping
- * their local edits or loading the disk version.
- */
+/** NoteConflictBanner — displayed when a save is rejected due to an mtime mismatch (409 Conflict). */
 
 interface NoteConflictBannerProps {
     onKeepMine: () => void;

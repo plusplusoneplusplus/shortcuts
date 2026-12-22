@@ -1,9 +1,5 @@
-// Recursive agent-run tree consumed by the "Agents" canvas view — a spatial
-// map of the orchestrator and its (recursively spawned) sub-agent runs.
-//
-// Ported from the design prototype (coc-chat/agent-canvas.jsx), adapted to the
-// dashboard's real conversation data: every node is either the synthetic
-// orchestrator root or a sub-agent run derived from a `Task` tool call.
+// Recursive agent-run tree consumed by the "Agents" canvas view — a spatial map of the orchestrator and its
+// (recursively spawned) sub-agent runs.
 
 /** Run lifecycle state, using the prototype's vocabulary so the CSS port maps 1:1. */
 export type AgentRunStatus = 'queued' | 'running' | 'done' | 'failed';
@@ -35,10 +31,9 @@ export interface AgentRunNode {
     /** Full result/output the run produced, if available. */
     result?: string;
     /**
-     * 1-based human turn ordinal of the user turn that spawned this run. Set only
-     * on the orchestrator's direct (depth-1) children by
-     * `buildAgentRunTreeFromTurns`; it drives the canvas's per-turn grouping and
-     * dividers. Undefined for the root, nested (L2+) runs, and synthetic nodes.
+     * 1-based human turn ordinal of the user turn that spawned this run. Set only on the orchestrator's direct
+     * (depth-1) children by `buildAgentRunTreeFromTurns`; it drives the canvas's per-turn grouping and dividers.
+     * Undefined for the root, nested (L2+) runs, and synthetic nodes.
      */
     turn?: number;
     /** Recursively spawned child runs. */

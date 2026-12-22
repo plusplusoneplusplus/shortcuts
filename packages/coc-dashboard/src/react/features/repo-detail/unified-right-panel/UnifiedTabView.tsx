@@ -1,37 +1,30 @@
 /**
- * UnifiedTabView — the body for one unified-panel tab (AC-04).
+ * UnifiedTabView — the body for one unified-panel tab.
  *
- * Every kind maps onto a view that already exists elsewhere in the app; nothing
- * here is a second editor, a second file transport, or a second canvas store:
+ * Every kind maps onto a view that already exists elsewhere in the app; nothing here is a second editor, a second
+ * file transport, or a second canvas store:
  *
- *  - `notes` — the full editable `NotesView`. There is no Explorer
- *    tab: the file tree is the panel's own right-edge column, which the panel
- *    shell renders beside whichever view is active. Terminal, Settings, To-do,
- *    Canvas and Git are `coc://` pages inside web tabs (`UnifiedCocPage`); Git's
- *    page is an empty host the split workspace's `RepoGitTab` portals its
- *    detail pane into (`UnifiedGitTab`), so the commit / file diff / range /
- *    working-tree views are the same components the middle pane used.
- *  - `file` — the Explorer's `PreviewPane`, the same buffer controller the
- *    Explorer sub-tab uses, so load/retry/dirty/save/status behave
- *    identically wherever a file was opened from. Trusted absolute paths are
+ *  - `notes` — the full editable `NotesView`. There is no Explorer tab: the file tree is the panel's own right-edge
+ *    column, which the panel shell renders beside whichever view is active. Terminal, Settings, To-do, Canvas and Git
+ *    are `coc://` pages inside web tabs (`UnifiedCocPage`); Git's page is an empty host the split workspace's
+ *    `RepoGitTab` portals its detail pane into (`UnifiedGitTab`), so the commit / file diff / range / working-tree
+ *    views are the same components the middle pane used.
+ *  - `file` — the Explorer's `PreviewPane`, the same buffer controller the Explorer sub-tab uses, so
+ *    load/retry/dirty/save/status behave identically wherever a file was opened from. Trusted absolute paths are
  *    recognized inside `PreviewPane`, which keeps their write route absent.
- *  - `diff` — the chat's own read-only `WhisperDiffPanel`, resolved through the
- *    `unifiedDiffSources` registry, because a diff is reconstructed from an
- *    in-memory tool-call group rather than fetched. A tab whose group is gone
- *    shows the expired state (`UnifiedDiffTab`) — except a chat's own Changes
- *    tab, which rebuilds itself from the chat, so the scope and the owning chat
- *    go down with it.
- *  - `note` — the editable `NoteEditor`, wired exactly as the docked source
- *    canvas wires a note link, with the resolution decoded from the descriptor
- *    rather than re-run (`UnifiedNoteTab`).
+ *  - `diff` — the chat's own read-only `WhisperDiffPanel`, resolved through the `unifiedDiffSources` registry,
+ *    because a diff is reconstructed from an in-memory tool-call group rather than fetched. A tab whose group is gone
+ *    shows the expired state (`UnifiedDiffTab`) — except a chat's own Changes tab, which rebuilds itself from the
+ *    chat, so the scope and the owning chat go down with it.
+ *  - `note` — the editable `NoteEditor`, wired exactly as the docked source canvas wires a note link, with the
+ *    resolution decoded from the descriptor rather than re-run (`UnifiedNoteTab`).
  *
- * The fallback state is for a descriptor this build has no view for at all — a
- * kind from a newer version, say — never for a kind listed above.
+ * The fallback state is for a descriptor this build has no view for at all — a kind from a newer version, say — never
+ * for a kind listed above.
  *
- * Dirty and error state are reported upward rather than shown here, because the
- * strip is where a hidden tab's state has to be visible — a background buffer
- * with unsaved edits or a failed read must be findable without selecting every
- * tab in turn.
+ * Dirty and error state are reported upward rather than shown here, because the strip is where a hidden tab's state
+ * has to be visible — a background buffer with unsaved edits or a failed read must be findable without selecting
+ * every tab in turn.
  */
 
 import { useCallback } from 'react';
@@ -67,25 +60,22 @@ export interface UnifiedTabViewProps {
     /** Load failure state for this tab, for the strip's error marker. */
     onErrorChange?: (tabId: string, hasError: boolean) => void;
     /**
-     * Hands the panel a way to write this tab's buffer (AC-05), so the
-     * unsaved-changes prompt can save without the user re-visiting the tab.
-     * Called with `null` when the buffer stops being editable or unmounts.
+     * Hands the panel a way to write this tab's buffer, so the unsaved-changes prompt can save without the user
+     * re-visiting the tab. Called with `null` when the buffer stops being editable or unmounts.
      */
     onRegisterSave?: (tabId: string, save: (() => Promise<boolean>) | null) => void;
     /**
-     * Where a language-server jump out of a file tab goes. `origin` carries the
-     * SOURCE tab's owner and repo label, not the dock's current target, so a
-     * definition found in a group member's file opens against that member even
-     * after the dock has been pointed somewhere else (AC-04).
+     * Where a language-server jump out of a file tab goes. `origin` carries the SOURCE tab's owner and repo label,
+     * not the dock's current target, so a definition found in a group member's file opens against that member even
+     * after the dock has been pointed somewhere else.
      */
     onOpenFile?: (
         file: { path: string; name: string; line: number; column: number; symbolCandidate?: true },
         origin: { ownerWorkspaceId: string; ownerRoutingRef?: string | null; repoLabel?: string },
     ) => void;
     /**
-     * Where a definition that lands OUTSIDE every workspace goes. `origin` is
-     * the SOURCE tab's owner, because the capability belongs to the member and
-     * concrete clone whose language server produced the result.
+     * Where a definition that lands OUTSIDE every workspace goes. `origin` is the SOURCE tab's owner, because the
+     * capability belongs to the member and concrete clone whose language server produced the result.
      */
     onOpenExternal?: (
         source: { resourceId: string; name: string; line: number; column: number },
@@ -123,9 +113,8 @@ export function UnifiedTabView({
     blameShown, onBlameSupportChange, onOpenBlameCommit,
 }: UnifiedTabViewProps) {
     const panelHost = useUnifiedPanelHost();
-    // One instance of this component exists per tab (the panel keys the list by
-    // tab id), so binding the id here keeps the callbacks the reused views see
-    // stable — `PreviewPane` re-registers its save handler whenever they change.
+    // One instance of this component exists per tab (the panel keys the list by tab id), so binding the id here keeps
+    // the callbacks the reused views see stable — `PreviewPane` re-registers its save handler whenever they change.
     const close = useCallback(() => onClose(tab.id), [onClose, tab.id]);
     const handleDirty = useCallback(
         (isDirty: boolean) => onDirtyChange?.(tab.id, isDirty),

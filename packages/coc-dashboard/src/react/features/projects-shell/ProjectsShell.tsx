@@ -1,15 +1,8 @@
 import { requestNewChatFocus } from '../chat/newChatFocus';
 /**
- * ProjectsShell — the "New look: Projects" dashboard shell (`features.projectsShell`),
- * laid out like the Claude app.
+ * ProjectsShell — the "New look: Projects" dashboard shell (`features.projectsShell`), laid out like the Claude app.
  *
- * Replaces the classic top bar and router with a sidebar (New chat, Search,
- * Projects, Inbox, the projects, Recents, a collapsed Repos section) and a main
- * area with a Threads/Context panel. Chats are global by default: they live in
- * CoC's built-in Global workspace. A project is a repo group (possibly empty)
- * whose chats get its repos as context. Routes reuse the classic `#repos/...`
- * hashes, so deep links and the composer's post-send navigation work in both
- * looks.
+ * Chats are global by default: they live in CoC's built-in Global workspace.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -80,9 +73,8 @@ import {
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
 
 /**
- * The shell's route. Admin is an overlay over the current view, so an admin
- * hash keeps the route underneath: the open project and its lists stay as they
- * were instead of switching to Home and reading everything again.
+ * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
+ * project and its lists stay as they were instead of switching to Home and reading everything again.
  */
 export function useShellRoute(): ShellRoute {
     const [hash, setHash] = useState(() => (isAdminShellHash(window.location.hash) ? '' : window.location.hash));
@@ -115,10 +107,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [drawerOpen, setDrawerOpen] = useState(false);
     // Project notifications (browser only; the desktop app shows its own).
     useEffect(() => startProjectNotifications(), []);
-    // macOS desktop app: no native title bar (hiddenInset), so this shell must
-    // supply the drag area that moves the window and zooms it on double-click.
-    // Like the Claude app, there is no blank title strip: the real headers
-    // start at the top of the window and the top row doubles as the drag area.
+    // macOS desktop app: no native title bar (hiddenInset), so this shell must supply the drag area that moves the
+    // window and zooms it on double-click.
     const macTitleBar = useMemo(() => isMacDesktopShell(), []);
     // Desktop: the title bar's sidebar button hides the left column; remembered per browser.
     const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed());
@@ -427,11 +417,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportStatus} />)}
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
-                // The window's drag area: the top row of the window, behind the
-                // headers that start there (chat header, Threads | Context tabs).
-                // Painted beneath them (-z) so clicks still reach their controls,
-                // and first in the DOM so the no-drag rule on those controls
-                // (tailwind.css, .mac-titlebar-shell) cuts them out of it.
+                // The window's drag area: the top row of the window, behind the headers that start there (chat
+                // header, Threads | Context tabs). Painted beneath them (-z) so clicks still reach their controls,
+                // and first in the DOM so the no-drag rule on those controls (tailwind.css, .mac-titlebar-shell) cuts
+                // them out of it.
                 <div className="drag-region absolute inset-x-0 top-0 -z-10 h-10"
                     data-testid="projects-mac-titlebar" aria-hidden="true" />
             )}

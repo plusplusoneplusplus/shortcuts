@@ -1,16 +1,12 @@
 /**
- * FileMentionMenu — autocomplete dropdown for file-path mentions in the chat
- * composer (AC-02).
+ * FileMentionMenu — autocomplete dropdown for file-path mentions in the chat composer.
  *
- * Rows come from `useFileMentionSearch`, already merged and ranked across every
- * repo in the group, so each row carries its own repo label. The Rust scorer's
- * match `indices` are highlighted with the same helpers `QuickOpen` uses, which
- * keeps "fuzzy file search" looking identical wherever it appears.
+ * Rows come from `useFileMentionSearch`, already merged and ranked across every repo in the group, so each row
+ * carries its own repo label.
  *
- * Like `RepoMentionMenu` this component is deliberately dumb: it renders the
- * list and reports clicks. Selection state and the keyboard chain live in the
- * composer, because the file popup must sit *after* the `/`, model, and `#repo`
- * menus in key precedence (AC-05) and only the composer knows that order.
+ * Like `RepoMentionMenu` this component is deliberately dumb: it renders the list and reports clicks. Selection state
+ * and the keyboard chain live in the composer, because the file popup must sit *after* the `/`, model, and `#repo`
+ * menus in key precedence and only the composer knows that order.
  */
 
 import { ComposerPopup, POPUP_HINT, PopupGlyph, popupRowClass } from './ComposerPopup';

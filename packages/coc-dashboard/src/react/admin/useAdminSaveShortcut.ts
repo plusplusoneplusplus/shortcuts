@@ -1,12 +1,10 @@
 /**
  * useAdminSaveShortcut — Ctrl/Cmd+S for the admin configuration pages.
  *
- * While `active`, the shortcut always blocks the browser's "Save page" dialog.
- * A page passes one save target per draft card it shows (e.g. a section card
- * plus its registry feature card); the shortcut saves each target that is
- * dirty and not already saving. Pages without draft cards (they persist on
- * change or use per-item actions) pass no targets and get the dialog
- * suppression only.
+ * While `active`, the shortcut always blocks the browser's "Save page" dialog. A page passes one save target per
+ * draft card it shows (e.g. a section card plus its registry feature card); the shortcut saves each target that is
+ * dirty and not already saving. Pages without draft cards (they persist on change or use per-item actions) pass no
+ * targets and get the dialog suppression only.
  */
 import { useEffect, useRef } from 'react';
 

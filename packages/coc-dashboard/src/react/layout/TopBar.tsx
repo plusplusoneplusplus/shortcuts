@@ -1,17 +1,12 @@
 /**
  * TopBar — top navigation bar with tab switching and the status/action cluster.
  *
- * Right-side layout (the cluster itself lives in `StatusActions`):
- *   [Right-panel toggle?] [Connected pill] [NotificationBell] [Quota] [Admin] [Theme]
- *
- * In the remote-first shell (desktop), the cluster moves to a global bottom
- * status bar spanning every tab (see `GlobalStatusDock` → `StatusActions`
- * variant="sidebar", mounted by the App shell), so it is hidden here whenever
+ * In the remote-first shell (desktop), the cluster moves to a global bottom status bar spanning every tab (see
+ * `GlobalStatusDock` → `StatusActions` variant="sidebar", mounted by the App shell), so it is hidden here whenever
  * that dock is on screen (`statusInDock`).
  *
- * The Skills / Logs / Usage / Models / Servers nav targets now live in
- * the Admin page's left-panel "Tools" group — see `AdminPanel.tsx`. They
- * are no longer rendered as a topbar dropdown.
+ * The Skills / Logs / Usage / Models / Servers nav targets now live in the Admin page's left-panel "Tools" group —
+ * see `AdminPanel.tsx`. They are no longer rendered as a topbar dropdown.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -57,14 +52,11 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const brandTooltip = hostname ? `Copilot of Copilot @ ${hostname}` : 'Copilot of Copilot';
     const myWorkEnabled = useMyWorkEnabled();
     const todayViewEnabled = useMyWorkTodayViewEnabled();
-    // Locked pop-out window (AC-02): when set, this window is pinned to one scope,
-    // so every cross-scope switcher (segmented switcher, My Work / My Life toggles,
-    // classic repo tab strip, identity chip) is hidden. The in-scope tab clusters
-    // (workspace identity and page tabs) stay available for the selected scope.
+    // Locked pop-out window: when set, this window is pinned to one scope, so every cross-scope switcher (segmented
+    // switcher, My Work / My Life toggles, classic repo tab strip, identity chip) is hidden.
     const isWindowLocked = !!useLockedWorkspaceId();
-    // On macOS desktop the native title bar is replaced by hiddenInset traffic lights
-    // that overlay the left edge of this header. Reserve space so they don't cover
-    // the hamburger button.
+    // On macOS desktop the native title bar is replaced by hiddenInset traffic lights that overlay the left edge of
+    // this header. Reserve space so they don't cover the hamburger button.
     const isMacDesktop = isMacDesktopShell();
 
     const goToRepos = useCallback(() => {
@@ -86,39 +78,31 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const selectedRepo = useMemo(() => {
         return findRepoBySelectionId(repos, state.selectedRepoId);
     }, [repos, state.selectedRepoId]);
-    // Repo whose identity the scope switcher's workspace segment shows. When a
-    // virtual scope (My Work / My Life) is active, `selectedRepo` is undefined
-    // (the id is virtual), so fall back to the last-active workspace so the
-    // segment keeps its identity + switch-back target. Display-only — this does
-    // NOT change routing or the active scope, and only feeds the switcher.
+    // Repo whose identity the scope switcher's workspace segment shows. When a virtual scope (My Work / My Life) is
+    // active, `selectedRepo` is undefined (the id is virtual), so fall back to the last-active workspace so the
+    // segment keeps its identity + switch-back target. Display-only — this does NOT change routing or the active
+    // scope, and only feeds the switcher.
     const displayRepo = useMemo(() => {
         if (selectedRepo) return selectedRepo;
         const rememberedId = state.lastWorkspaceRepoId;
         if (!rememberedId) return undefined;
         return findRepoBySelectionId(repos, rememberedId) || undefined;
     }, [selectedRepo, state.lastWorkspaceRepoId, repos]);
-    // The remote-first header is used on every desktop page, regardless of
-    // whether a concrete repository is selected. The
-    // header design stays stable across cold loads and the Admin page; repository
-    // selection controls what is rendered *inside* the header (full clusters vs.
-    // the unselected picker), not which header system is shown.
+    // The remote-first header is used on every desktop page, regardless of whether a concrete repository is selected.
+    // The header design stays stable across cold loads and the Admin page; repository selection controls what is
+    // rendered *inside* the header (full clusters vs. the unselected picker), not which header system is shown.
     const showRemoteHeader = !isMobile;
 
-    // Scope slide switcher (features.scopeSwitcher): one sliding segmented
-    // control (My Work · My Life · active workspace) that replaces the
-    // standalone 💼/🏠 toggles and the identity chips inside the header
-    // variants. Remote-first desktop shell only; classic shell and mobile keep
-    // the legacy controls regardless of the flag.
+    // Scope slide switcher (features.scopeSwitcher): one sliding segmented control (My Work · My Life · active
+    // workspace) that replaces the standalone 💼/🏠 toggles and the identity chips inside the header variants.
+    // Remote-first desktop shell only; classic shell and mobile keep the legacy controls regardless of the flag.
     const showScopeSwitcher = scopeSwitcherEnabled && showRemoteHeader && !isWindowLocked;
     // Identity chip / picker is hidden either when the slide switcher owns identity
     // OR when the window is locked to a single scope (no cross-scope UI at all).
     const hideScopeIdentity = showScopeSwitcher || isWindowLocked;
 
-    // Repo-group virtual workspaces are recognized by id prefix (not id equality
-    // like My Work / My Life — many groups may exist). The header label is the
-    // registered workspace name — local list for a local group, aggregated remote
-    // groups for a remote one — falling back to the id while those lists load.
-    // Groups have no feature flag: they only exist when the user created one.
+    // Repo-group virtual workspaces are recognized by id prefix (not id equality like My Work / My Life — many groups
+    // may exist). Groups have no feature flag: they only exist when the user created one.
     const groupHeaderConfig = useMemo(() => {
         if (!isOnReposTab || !isRepoGroupWorkspaceId(state.selectedRepoId)) return null;
         const id = state.selectedRepoId!;
@@ -128,22 +112,19 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
         );
     }, [isOnReposTab, state.selectedRepoId, state.workspaces, remoteGroupWorkspaces]);
 
-    // Virtual workspaces (My Work / repo groups) have no real repo, so
-    // they never hit `showRemoteHeader`. Give them the same single-row shell via
-    // a dedicated header that renders their identity + sub-tabs + actions instead
-    // of the repo-picker / clone-switcher clusters.
+    // Virtual workspaces (My Work / repo groups) have no real repo, so they never hit `showRemoteHeader`. Give them
+    // the same single-row shell via a dedicated header that renders their identity + sub-tabs + actions instead of
+    // the repo-picker / clone-switcher clusters.
     const virtualHeaderConfig =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
             ? getMyWorkHeaderConfig(todayViewEnabled)
             : groupHeaderConfig;
     const showVirtualHeader = !isMobile && !!virtualHeaderConfig;
 
-    // In the remote-first shell the status cluster (connection / notifications /
-    // quota / admin / theme) moves to a global bottom status bar
-    // (`GlobalStatusDock`) that spans every tab on desktop. Hide the topbar
-    // cluster exactly when that dock is on screen so the two never both show —
-    // and, on mobile / classic mode where the dock is absent, keep it here so
-    // the controls never vanish. Must match GlobalStatusDock's own gate.
+    // In the remote-first shell the status cluster (connection / notifications / quota / admin / theme) moves to a
+    // global bottom status bar (`GlobalStatusDock`) that spans every tab on desktop. Hide the topbar cluster exactly
+    // when that dock is on screen so the two never both show — and, on mobile / classic mode where the dock is
+    // absent, keep it here so the controls never vanish. Must match GlobalStatusDock's own gate.
     const statusInDock = !isMobile;
 
     return (

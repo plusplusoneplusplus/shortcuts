@@ -1,9 +1,7 @@
 /**
- * Project settings > Usage: what one project's chats used and produced
- * (ProjectService.GetProjectUsage) for Last 7 days, Last 30 days or All
- * time: totals, tokens by kind and model, and the threads that used the most,
- * each opening its chat. Counts are whole-chat totals of the chats active in
- * the period.
+ * Project settings > Usage: what one project's chats used and produced (ProjectService.GetProjectUsage) for Last 7
+ * days, Last 30 days or All time: totals, tokens by kind and model, and the threads that used the most, each opening
+ * its chat.
  */
 
 import { useEffect, useState } from 'react';
@@ -57,9 +55,8 @@ export function formatStartDate(seconds: bigint | undefined, withTime = false): 
 }
 
 /**
- * The name each usage row shows. The project chat reads "Project chat"; a row
- * whose name another row also uses gets its start date (and time, when the
- * date is shared too), so they can be told apart.
+ * The name each usage row shows. The project chat reads "Project chat"; a row whose name another row also uses gets
+ * its start date (and time, when the date is shared too), so they can be told apart.
  */
 export function usageThreadNames(threads: ReadonlyArray<Pick<ProjectUsageThread, 'chatId' | 'title' | 'projectChat' | 'startedAt'>>): Map<string, string> {
     const base = (t: Pick<ProjectUsageThread, 'title' | 'projectChat'>) => (t.projectChat ? 'Project chat' : t.title);

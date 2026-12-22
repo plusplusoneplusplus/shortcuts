@@ -1,8 +1,7 @@
 /**
- * AskUserMarkdown — AI-supplied markdown inside the AskUserInline form, through
- * the shared safe renderer (`shared/markdown/safeMarkdown.ts`). Use `inline`
- * for short labels/descriptions and the default block mode for the question
- * body (which may contain lists, code, etc.).
+ * AskUserMarkdown — AI-supplied markdown inside the AskUserInline form, through the shared safe renderer
+ * (`shared/markdown/safeMarkdown.ts`). Use `inline` for short labels/descriptions and the default block mode for the
+ * question body (which may contain lists, code, etc.).
  */
 
 import { useMemo } from 'react';

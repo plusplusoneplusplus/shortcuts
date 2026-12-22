@@ -1,8 +1,6 @@
 /**
- * List badge counts for many repos/projects of one server in one call
- * (ProjectService.ListRepos `badges`): unread chats and Ralph sessions
- * awaiting input. Replaces an unread-count and a Ralph-attention request per
- * repo. Ids the server doesn't know count 0.
+ * List badge counts for many repos/projects of one server in one call (ProjectService.ListRepos `badges`): unread
+ * chats and Ralph sessions awaiting input. Ids the server doesn't know count 0.
  */
 
 import { ProjectService } from '@plusplusoneplusplus/coc-api';

@@ -1,12 +1,4 @@
-/**
- * Shared file-path utilities for the SPA dashboard.
- *
- * - `shortenFilePath` — trims common home-directory prefixes for display.
- * - `FILE_PATH_RE` — regex matching absolute file paths (Unix + Windows).
- * - `linkifyFilePaths` — post-processes HTML to wrap paths in interactive
- *   `.file-path-link` spans (used by the global hover/click delegation in
- *   `file-path-preview.ts`).
- */
+/** Shared file-path utilities for the SPA dashboard. */
 
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 
@@ -94,13 +86,10 @@ const ABSOLUTE_PATH_ROOTS = new Set([
 ]);
 
 /**
- * Recover a local file href that the browser resolved against the dashboard
- * origin. Copying rendered chat HTML serializes `<a href="src/a.rs:3">` as
- * `http://127.0.0.1:4000/src/a.rs:3`, and the pasted markdown keeps that URL.
+ * Recover a local file href that the browser resolved against the dashboard origin.
  *
- * Returns the file href (line suffix or `#L` hash kept, path still
- * URL-encoded) for a same-origin URL whose last segment names a file. Returns
- * null for other origins, query strings, SPA hash routes, `/api/` routes and
+ * Returns the file href (line suffix or `#L` hash kept, path still URL-encoded) for a same-origin URL whose last
+ * segment names a file. Returns null for other origins, query strings, SPA hash routes, `/api/` routes and
  * directory-like paths, so ordinary web links stay web links.
  */
 export function recoverDashboardFileHref(
@@ -231,13 +220,8 @@ function splitTerminalProsePunctuation(token: string): {
 }
 
 /**
- * Post-process HTML to wrap file paths in interactive `.file-path-link` spans.
- * Only operates on text outside HTML tags and `<code>` blocks.
- *
- * A path may carry an optional `:line` or `:start-end` suffix. The resulting
- * span keeps `data-full-path` as the bare path (no suffix) and additionally
- * carries `data-line` / `data-end-line` so click handlers can scroll to and
- * highlight the referenced line(s).
+ * Post-process HTML to wrap file paths in interactive `.file-path-link` spans. Only operates on text outside HTML
+ * tags and `<code>` blocks.
  */
 export function linkifyFilePaths(html: string): string {
     let insideCode = 0;

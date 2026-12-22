@@ -1,14 +1,10 @@
 /**
- * Ralph launch, Start from an interview, cross-target Start approval, Ask ->
- * Ralph promotion and the capabilities check, over
- * AutomationService.CreateAutomation `ralph`.
+ * Ralph launch, Start from an interview, cross-target Start approval, Ask -> Ralph promotion and the capabilities
+ * check, over AutomationService.CreateAutomation `ralph`.
  *
- * The launch surfaces aim at a server by its REST API base (local `/api`, a
- * remote's `<url>/api`), so these take that base; promotion takes the
- * clone-aware `CocClient` the chat uses. Bodies and answers keep the old REST
- * shapes (`processId`, `workspaceId`, `config: { model, ... }`) so callers
- * keep their handling. Connect errors throw as plain `Error`s with the
- * server's message and the HTTP `status` the old route sent.
+ * The launch surfaces aim at a server by its REST API base (local `/api`, a remote's `<url>/api`), so these take that
+ * base; promotion takes the clone-aware `CocClient` the chat uses. Bodies and answers keep the old REST shapes
+ * (`processId`, `workspaceId`, `config: { model, ... }`) so callers keep their handling.
  */
 
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';

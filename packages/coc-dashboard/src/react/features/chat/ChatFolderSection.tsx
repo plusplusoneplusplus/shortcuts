@@ -1,15 +1,12 @@
 /**
- * ChatFolderSection — the explorer-style "Folders" tree section of the chat
- * list (AC-04).
+ * ChatFolderSection — the explorer-style "Folders" tree section of the chat list.
  *
- * One renderer for all four list surfaces (Activity, Chats, Tasks, and a repo
- * group's Workspace tab): they all go through `ChatListPane`, so this component
- * is rendered from a single place and the section JSX is never duplicated per
- * mode.
+ * One renderer for all four list surfaces (Activity, Chats, Tasks, and a repo group's Workspace tab): they all go
+ * through `ChatListPane`, so this component is rendered from a single place and the section JSX is never duplicated
+ * per mode.
  *
- * Members reuse the existing nested-row treatment (`isGroupChild`) rather than
- * a second nesting style — the list already has one visual language for "this
- * row hangs off the row above it".
+ * Members reuse the existing nested-row treatment (`isGroupChild`) rather than a second nesting style — the list
+ * already has one visual language for "this row hangs off the row above it".
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
@@ -26,9 +23,8 @@ interface FolderGlyphProps {
 }
 
 /**
- * Inline SVG folder glyph, tinted with the folder color. Deliberately not an
- * emoji: emoji render inconsistently across platforms and cannot take the
- * folder color.
+ * Inline SVG folder glyph, tinted with the folder color. Deliberately not an emoji: emoji render inconsistently
+ * across platforms and cannot take the folder color.
  */
 function FolderGlyph({ color, open }: FolderGlyphProps): React.ReactElement {
     return (
@@ -66,9 +62,8 @@ export interface ChatFolderChipProps {
 }
 
 /**
- * Truncated folder-name chip, shown on a filed row that also appears in
- * Running / Queued (and on flattened search results in AC-08) so the row still
- * says where it lives.
+ * Truncated folder-name chip, shown on a filed row that also appears in Running / Queued (and on flattened search
+ * results in AC-08) so the row still says where it lives.
  */
 export function ChatFolderChip({ name, color, maxChars = 14 }: ChatFolderChipProps): React.ReactElement {
     const hex = chatFolderColorHex(color);
@@ -86,9 +81,7 @@ export function ChatFolderChip({ name, color, maxChars = 14 }: ChatFolderChipPro
     );
 }
 
-// ============================================================================
-// Inline create / rename (AC-05)
-// ============================================================================
+// ── Inline create / rename (AC-05) ──
 
 export interface ChatFolderNameEditorProps {
     /** Seed text — empty for create, the current name for rename. */
@@ -106,9 +99,8 @@ export interface ChatFolderNameEditorProps {
 /**
  * One inline editor row, shared by create and rename.
  *
- * Commit rules (identical for both, by decision): Enter commits, Esc cancels,
- * blur with text commits, blur while empty cancels. Validation is the same
- * `normalizeChatFolderName` the server runs, so the client never sends a name
+ * Commit rules (identical for both, by decision): Enter commits, Esc cancels, blur with text commits, blur while
+ * empty cancels. Validation is the same `normalizeChatFolderName` the server runs, so the client never sends a name
  * the server would reject.
  */
 export function ChatFolderNameEditor({
@@ -136,8 +128,7 @@ export function ChatFolderNameEditor({
         if (settledRef.current) {return;}
         settledRef.current = true;
         const parsed = normalizeChatFolderName(value);
-        // An empty name is a cancel, not an error — the same rule the server
-        // states by rejecting it.
+        // An empty name is a cancel, not an error — the same rule the server states by rejecting it.
         if (!parsed.ok) {onCancel(); return;}
         onCommit(parsed.value, chosen);
     }, [onCommit, onCancel]);
@@ -259,9 +250,8 @@ export interface ChatFolderSectionProps {
     /** Greys out collapse-all when there is nothing to collapse. */
     collapseAllDisabled?: boolean;
     /**
-     * Keep the header mounted with an empty body when there are no rows, so
-     * ＋New folder stays reachable in a workspace that has no folders yet.
-     * False while searching, where an empty tree means "no folder matched".
+     * Keep the header mounted with an empty body when there are no rows, so ＋New folder stays reachable in a
+     * workspace that has no folders yet.
      */
     showWhenEmpty?: boolean;
 }
@@ -351,9 +341,8 @@ export function ChatFolderSection({
     collapseAllDisabled,
     showWhenEmpty,
 }: ChatFolderSectionProps): React.ReactElement | null {
-    // An empty tree still keeps the header when the caller asks for it, so
-    // ＋New folder is reachable with zero folders. Otherwise — searching, or a
-    // tab where no folder applies — no rows means no section, except while a
+    // An empty tree still keeps the header when the caller asks for it, so ＋New folder is reachable with zero
+    // folders. Otherwise — searching, or a tab where no folder applies — no rows means no section, except while a
     // create row is open, which has to live somewhere.
     if (rows.length === 0 && !creating && !showWhenEmpty) {return null;}
 
@@ -469,8 +458,7 @@ function ChatFolderTreeRow({
     const { folder, members, memberCount, runningCount, isEmpty, collapsed } = row;
     const hex = chatFolderColorHex(folder.color);
     const expanded = !collapsed;
-    // A row with an open rename input must not be draggable: the drag would
-    // swallow text selection inside the input.
+    // A row with an open rename input must not be draggable: the drag would swallow text selection inside the input.
     const dragEnabled = !!onFolderDragStart && !renaming;
     const bodyDropProps = onFolderDragOver && onFolderDrop
         ? {
@@ -524,8 +512,7 @@ function ChatFolderTreeRow({
                 </span>
                 <FolderGlyph color={hex} open={expanded} />
                 {renaming && onCommitRename && onCancelRename ? (
-                    // Same row, no dialog and no layout shift: the label becomes
-                    // an input in place.
+                    // Same row, no dialog and no layout shift: the label becomes an input in place.
                     <div className="min-w-0 flex-1" onClick={event => event.stopPropagation()}>
                         <ChatFolderNameEditor
                             initialName={folder.name}

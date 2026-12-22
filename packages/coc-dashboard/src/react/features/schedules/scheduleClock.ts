@@ -1,8 +1,6 @@
 /**
- * Which clock a schedule time uses. Cron schedules run on the server's clock,
- * so "Every day at 09:00" means 09:00 where the server is. These helpers add the
- * zone, and the viewer's own time, when the two differ. Every place that shows
- * a schedule goes through them.
+ * Which clock a schedule time uses. Cron schedules run on the server's clock, so "Every day at 09:00" means 09:00
+ * where the server is.
  */
 
 export interface ScheduleClockOptions {
@@ -82,9 +80,8 @@ function resolve(opts: ScheduleClockOptions, hour?: number, minute?: number): Re
 }
 
 /**
- * "Every day at 09:00" -> "Every day at 09:00 UTC (1:00 AM your time)" when the
- * server's zone differs from the viewer's. Returns `text` unchanged when the
- * zones match, the zone is unknown, or the text has no clock time.
+ * "Every day at 09:00" -> "Every day at 09:00 UTC (1:00 AM your time)" when the server's zone differs from the
+ * viewer's.
  */
 export function describeScheduleClock(text: string, opts: ScheduleClockOptions): string {
     const m = CLOCK_TIME.exec(text);

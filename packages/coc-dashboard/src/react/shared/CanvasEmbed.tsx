@@ -74,12 +74,11 @@ function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
 }
 
 /**
- * The embed's "open in panel" action (AC-04).
+ * The embed's "open in panel" action.
  *
- * Rendered only when a unified right panel is on screen for THIS embed's chat:
- * elsewhere the inline preview is still the only surface. The canvas is
- * filed against the chat it was embedded in and the clone it was fetched from,
- * so a background transcript can never repoint the visible panel.
+ * Rendered only when a unified right panel is on screen for THIS embed's chat: elsewhere the inline preview is still
+ * the only surface. The canvas is filed against the chat it was embedded in and the clone it was fetched from, so a
+ * background transcript can never repoint the visible panel.
  */
 function CanvasEmbedOpenAction({
     workspaceId,

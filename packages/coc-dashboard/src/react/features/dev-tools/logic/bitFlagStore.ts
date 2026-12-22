@@ -1,19 +1,14 @@
 /**
- * Named saved sets for the Bit flag decoder card (AC-04).
+ * Named saved sets for the Bit flag decoder card.
  *
- * Pasted C++ definitions are worth keeping — re-pasting the same enum every
- * time you want to decode a value is the whole annoyance the card exists to
- * remove. Storage is `localStorage` and nothing else: the Dev Tools panel is
- * documented as "localStorage, no server round-trips", so there is deliberately
- * no sync, no sharing, and no server route here.
+ * Storage is `localStorage` and nothing else: the Dev Tools panel is documented as "localStorage, no server
+ * round-trips", so there is deliberately no sync, no sharing, and no server route here.
  *
- * Only the raw pasted `source` is persisted. Parsed flags are derived on load
- * by `parseFlagDefinitions`, so improving the parser retro-fixes every saved
- * set instead of leaving stale parse output on disk.
+ * Only the raw pasted `source` is persisted. Parsed flags are derived on load by `parseFlagDefinitions`, so improving
+ * the parser retro-fixes every saved set instead of leaving stale parse output on disk.
  *
- * Every function is pure over an injected `StorageLike`, which keeps the tests
- * deterministic and means a browser that denies storage access degrades to an
- * in-memory session rather than crashing the panel.
+ * Every function is pure over an injected `StorageLike`, which keeps the tests deterministic and means a browser that
+ * denies storage access degrades to an in-memory session rather than crashing the panel.
  */
 
 /** The slice of the DOM `Storage` interface this module needs. */
@@ -67,9 +62,8 @@ function isSet(value: unknown): value is SavedFlagSet {
 }
 
 /**
- * Reads the saved sets. Anything unreadable — missing key, invalid JSON, an
- * array where an object belongs, entries with the wrong shape — degrades to an
- * empty list rather than throwing, because a bad storage blob must never take
+ * Reads the saved sets. Anything unreadable — missing key, invalid JSON, an array where an object belongs, entries
+ * with the wrong shape — degrades to an empty list rather than throwing, because a bad storage blob must never take
  * the whole Dev Tools panel down with it.
  */
 export function loadStore(storage: StorageLike | null): BitFlagStore {
@@ -106,10 +100,7 @@ export function saveStore(storage: StorageLike | null, store: BitFlagStore): voi
     }
 }
 
-/**
- * A set id that cannot collide with one already saved. Deterministic (no
- * randomness, no clock) so tests can assert exact output.
- */
+/** A set id that cannot collide with one already saved. */
 export function nextSetId(store: BitFlagStore): string {
     const taken = new Set(store.sets.map(s => s.id));
     for (let n = 1; ; n += 1) {
@@ -119,9 +110,8 @@ export function nextSetId(store: BitFlagStore): string {
 }
 
 /**
- * `base`, or `base 2` / `base 3` / … when that name is already taken. The set
- * at `excludeId` does not count against itself, so renaming a set to its own
- * name is a no-op rather than a bump to `Foo 2`.
+ * `base`, or `base 2` / `base 3` / … when that name is already taken. The set at `excludeId` does not count against
+ * itself, so renaming a set to its own name is a no-op rather than a bump to `Foo 2`.
  */
 export function uniqueSetName(store: BitFlagStore, base: string, excludeId?: string): string {
     const trimmed = base.trim() || 'Set';
@@ -153,10 +143,7 @@ export function addSet(store: BitFlagStore, name: string, source: string): BitFl
     return { sets: [...store.sets, set], lastSelectedId: id };
 }
 
-/**
- * Applies `patch` to one set. A renamed set is de-duplicated against the
- * others; an unknown id leaves the store untouched.
- */
+/** Applies `patch` to one set. */
 export function updateSet(
     store: BitFlagStore,
     id: string,
@@ -173,9 +160,8 @@ export function updateSet(
 }
 
 /**
- * Removes a set. When the deleted set was selected, selection falls to the one
- * that took its place in the list (or the new last one), so the card always has
- * something loaded if any set remains.
+ * Removes a set. When the deleted set was selected, selection falls to the one that took its place in the list (or
+ * the new last one), so the card always has something loaded if any set remains.
  */
 export function deleteSet(store: BitFlagStore, id: string): BitFlagStore {
     const index = store.sets.findIndex(s => s.id === id);

@@ -7,10 +7,9 @@ import {
 import { notesRootParam } from './useNotesTrees';
 
 /**
- * The same create/rename/delete/reorder operations `useNotesTree` exposes, but
- * with the root passed per call instead of baked into the hook. Stacked
- * sections each act on their own root, so a single-root-bound mutation set no
- * longer works.
+ * The same create/rename/delete/reorder operations `useNotesTree` exposes, but with the root passed per call instead
+ * of baked into the hook. Stacked sections each act on their own root, so a single-root-bound mutation set no longer
+ * works.
  */
 export interface NotesRootMutations {
     createNode: (rootId: string, parentPath: string, name: string, type: 'notebook' | 'section' | 'page') => Promise<CreateNoteNodeResponse>;
@@ -22,10 +21,9 @@ export interface NotesRootMutations {
 /**
  * Root-parameterized notes mutations.
  *
- * Each call targets one root and re-fetches only that root afterwards via
- * `refresh` (normally `useNotesTrees().refresh`), matching `useNotesTree`'s
- * mutate-then-refetch semantics. A failed request rejects without refreshing,
- * exactly as before.
+ * Each call targets one root and re-fetches only that root afterwards via `refresh` (normally
+ * `useNotesTrees().refresh`), matching `useNotesTree`'s mutate-then-refetch semantics. A failed request rejects
+ * without refreshing, exactly as before.
  */
 export function useNotesRootMutations(
     workspaceId: string,

@@ -1,16 +1,8 @@
 /**
  * diffDefinitionRoute — where a go-to-definition that started in a diff lands.
  *
- * Three destinations, in order of preference:
- *
- *   - the same file: stay in this diff and reveal the line on the side the
- *     jump started from;
- *   - another file this review changed: switch the review to that file's diff
- *     and reveal the line on the same side;
- *   - anything else: open the current version of the file at the line.
- *
- * A target in another workspace is never routed (multi-repo safety). Pure, so
- * the decision is testable without an editor or a host.
+ * A target in another workspace is never routed (multi-repo safety). Pure, so the decision is testable without an
+ * editor or a host.
  */
 
 import type { LanguageNavigationTarget } from '../../language-servers/editorNavigation';

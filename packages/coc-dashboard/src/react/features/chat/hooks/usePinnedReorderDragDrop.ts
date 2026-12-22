@@ -1,20 +1,8 @@
 /**
- * usePinnedReorderDragDrop — drag a pinned entry to a new slot in the Pinned
- * section.
+ * usePinnedReorderDragDrop — drag a pinned entry to a new slot in the Pinned section.
  *
- * Each pinned entry renders inside a wrapper that gets `entryProps(key)`. The
- * wrapper adds no new desktop gesture: a row's own drag (session context,
- * folder move) bubbles its `dragstart` up to the wrapper, which adds the
- * pinned-reorder MIME last. A row that has no drag of its own (a pinned group
- * row with folders off) is dragged through the wrapper, which is `draggable`.
- *
- * Targets only answer drags that carry the pinned MIME *and* started in this
- * list, so folder filing, composer drops and queue reorder never see them, and
- * `getData` is only read on `drop` (it is blocked during `dragover`).
- *
- * Touch devices get a grip: `gripTouchStart(key)` starts a drag at once (no
- * long-press, which already opens the context menu) and the finger is tracked
- * with `elementFromPoint` over `[data-pinned-key]` wrappers.
+ * Targets only answer drags that carry the pinned MIME *and* started in this list, so folder filing, composer drops
+ * and queue reorder never see them, and `getData` is only read on `drop` (it is blocked during `dragover`).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

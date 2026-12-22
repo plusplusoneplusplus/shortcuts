@@ -1,24 +1,22 @@
 /**
  * ContentSearchPanel — the Explorer sidebar's Search view.
  *
- * Types a query, debounces it, calls FileService content search (`SearchFiles`, REPO root) through
- * `explorerApi`, and renders the capped result set grouped by file. Query and
- * toggles are persisted per workspace; results live in memory (see
- * explorerStateStore), so switching to the tree view and back shows the same
- * results without re-running the search.
+ * Types a query, debounces it, calls FileService content search (`SearchFiles`, REPO root) through `explorerApi`, and
+ * renders the capped result set grouped by file. Query and toggles are persisted per workspace; results live in
+ * memory (see explorerStateStore), so switching to the tree view and back shows the same results without re-running
+ * the search.
  *
  * Two rules drive the request effect:
  *  - a *typed* change waits `SEARCH_DEBOUNCE_MS` of quiet before firing;
- *  - a *toggle* change re-runs the query it already has immediately, because the
- *    user has expressed intent and there is no further keystroke to wait for.
+ *  - a *toggle* change re-runs the query it already has immediately, because the user has expressed intent and there
+ *    is no further keystroke to wait for.
  *
- * Enter in the query box takes that second path too: it is the same re-run the
- * toolbar's Refresh issues, so it skips whatever debounce is still pending. The
- * box is a textarea, so Shift+Enter adds a line and the query goes multi-line.
+ * Enter in the query box takes that second path too: it is the same re-run the toolbar's Refresh issues, so it skips
+ * whatever debounce is still pending. The box is a textarea, so Shift+Enter adds a line and the query goes
+ * multi-line.
  *
- * Every request carries an AbortSignal and a monotonic run id. A superseded
- * response is dropped on the run-id check, so a slow early response can never
- * paint over a fast later one.
+ * Every request carries an AbortSignal and a monotonic run id. A superseded response is dropped on the run-id check,
+ * so a slow early response can never paint over a fast later one.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -68,9 +66,8 @@ import {
 } from './types';
 
 /**
- * One testid per error kind, so a test can assert *which* input the message is
- * blaming without parsing the message itself. `regex` and `request` keep the
- * ids they have always had.
+ * One testid per error kind, so a test can assert *which* input the message is blaming without parsing the message
+ * itself. `regex` and `request` keep the ids they have always had.
  */
 const SEARCH_ERROR_TESTIDS: Record<ContentSearchErrorKind, string> = {
     regex: 'content-search-regex-error',
@@ -78,11 +75,7 @@ const SEARCH_ERROR_TESTIDS: Record<ContentSearchErrorKind, string> = {
     request: 'content-search-error',
 };
 
-/**
- * Replacing more than one span at a time asks first. A single match row applies
- * straight away, as VS Code's does — one span is a change the user can see in
- * full before clicking, and a modal per match would make the row action useless.
- */
+/** Replacing more than one span at a time asks first. */
 export const REPLACE_CONFIRM_THRESHOLD = 2;
 
 /** Shown in place of the replace field for a query the endpoint would reject. */
@@ -97,46 +90,33 @@ export interface ContentSearchPanelProps {
     routingRef?: string | null;
     stateKey?: string;
     /**
-     * Bump to move focus into the query box. A counter rather than a boolean
-     * because the request ("Find in Folder") can arrive while the view is
-     * already showing, when there is no mount to hang an autoFocus on; every
-     * distinct value is one focus request. Zero means "never asked".
+     * Bump to move focus into the query box. A counter rather than a boolean because the request ("Find in Folder")
+     * can arrive while the view is already showing, when there is no mount to hang an autoFocus on; every distinct
+     * value is one focus request. Zero means "never asked".
      */
     focusQueryToken?: number;
     /** Open a file at a one-based line — the click-through for a match. */
     onOpenMatch: (path: string, line: number) => void;
-    /**
-     * Show the result set as a read-only text buffer in the preview pane
-     * (§2.7's "Open in Editor"). The panel builds the text — it owns the query,
-     * the filters and the surviving matches — and the host decides where it
-     * goes. A host with nowhere to put it omits the prop and the toolbar button
-     * stays disabled.
-     */
+    /** Show the result set as a read-only text buffer in the preview pane (§2.7's "Open in Editor"). */
     onOpenInEditor?: (text: string, query: string) => void;
     /**
-     * Lay the panel out for a sidebar too narrow for the desktop shape: mode
-     * toggles move below the query box, the `…` joins them, and the action strip
-     * collapses. Derived from the sidebar width by the host, not measured here.
+     * Lay the panel out for a sidebar too narrow for the desktop shape: mode toggles move below the query box, the
+     * `…` joins them, and the action strip collapses. Derived from the sidebar width by the host, not measured here.
      */
     narrow?: boolean;
     /**
-     * Where the action strip goes. A host that has a header for it (the
-     * Explorer's, beside the Files / Search tabs) passes the element and the
-     * strip is portalled in, which keeps its handlers here and saves the panel a
-     * row. Without one the strip stays at the top of the panel.
+     * Where the action strip goes. A host that has a header for it (the Explorer's, beside the Files / Search tabs)
+     * passes the element and the strip is portalled in, which keeps its handlers here and saves the panel a row.
+     * Without one the strip stays at the top of the panel.
      */
     toolbarSlot?: HTMLElement | null;
 }
 
 /**
- * Classify a failed search. The route answers an unparseable pattern — or an
- * unparseable include/exclude glob — with 400 and the engine's own message,
- * which belongs inline against the input at fault; any other failure is generic
- * and retryable.
+ * Classify a failed search.
  *
- * The glob check runs first and is message-driven rather than mode-driven: a
- * bad glob is a 400 whether or not `.*` happens to be on, so keying off
- * `regexMode` alone would file it under the query box.
+ * The glob check runs first and is message-driven rather than mode-driven: a bad glob is a 400 whether or not `.*`
+ * happens to be on, so keying off `regexMode` alone would file it under the query box.
  */
 export function classifySearchError(error: unknown, regexMode: boolean): ContentSearchState {
     const message = error instanceof Error ? error.message : '';
@@ -161,10 +141,8 @@ export function classifySearchError(error: unknown, regexMode: boolean): Content
 }
 
 /**
- * Narrow a carried-over collapsed set to the paths the new result set actually
- * has, so a file that stops matching does not leave its path behind forever.
- * Returns the shared empty array when nothing survives, keeping the reference
- * stable for consumers.
+ * Narrow a carried-over collapsed set to the paths the new result set actually has, so a file that stops matching
+ * does not leave its path behind forever.
  */
 export function keepCollapsedPaths(
     collapsed: readonly string[],
@@ -204,26 +182,22 @@ export function ContentSearchPanel({
     // The `…` section starts open when it is already filtering, so a persisted
     // filter is never hidden behind a collapsed chevron on the first render.
     const [filtersExpanded, setFiltersExpanded] = useState(() => contentSearchFiltersActive(filters));
-    // Same rule for the replace chevron: a persisted replacement is never left
-    // hidden behind a collapsed row.
+    // Same rule for the replace chevron: a persisted replacement is never left hidden behind a collapsed row.
     const [replaceExpanded, setReplaceExpanded] = useState(() => replace.replacement.length > 0);
 
-    // The outcome of the last replace, shown under the toolbar until the query
-    // changes. It survives the re-run a replace triggers on purpose: that re-run
-    // is how the results stop being stale, and it must not erase the report.
+    // The outcome of the last replace, shown under the toolbar until the query changes. It survives the re-run a
+    // replace triggers on purpose: that re-run is how the results stop being stale, and it must not erase the report.
     const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
 
-    // Bumped by the toolbar's Refresh. It is an effect dep but not part of
-    // `typedSignature`, so the re-run it triggers takes the zero-delay path: a
-    // refresh is intent, like a toggle, and must not wait out the debounce.
+    // Bumped by the toolbar's Refresh. It is an effect dep but not part of `typedSignature`, so the re-run it
+    // triggers takes the zero-delay path: a refresh is intent, like a toggle, and must not wait out the debounce.
     const [refreshTick, setRefreshTick] = useState(0);
 
     // Monotonic run id: only the newest request may write results.
     const runIdRef = useRef(0);
     const abortRef = useRef<AbortController | null>(null);
-    // What the previous effect run typed — query plus the two glob boxes. A
-    // change to any of them is a keystroke and waits out the debounce; a change
-    // to a toggle is intent and re-runs at once, because no further keystroke is
+    // What the previous effect run typed — query plus the two glob boxes. A change to any of them is a keystroke and
+    // waits out the debounce; a change to a toggle is intent and re-runs at once, because no further keystroke is
     // coming.
     const lastTypedRef = useRef<string | null>(null);
     const queryInputRef = useRef<HTMLTextAreaElement>(null);
@@ -234,8 +208,7 @@ export function ContentSearchPanel({
         if (focusQueryToken > 0) queryInputRef.current?.focus();
     }, [focusQueryToken]);
 
-    // A new query makes the old report meaningless — it described a result set
-    // that is now gone.
+    // A new query makes the old report meaningless — it described a result set that is now gone.
     useEffect(() => { setReplaceNotice(null); }, [query]);
 
     const trimmed = query.trim();
@@ -301,16 +274,14 @@ export function ContentSearchPanel({
                         error: null,
                         errorKind: null,
                         query: trimmed,
-                        // A new query starts fully expanded; a re-run of the same
-                        // one keeps the groups the user closed, which is what
-                        // makes the collapse state survive a tree round trip (the
-                        // panel re-searches on every remount) and a Refresh.
+                        // A new query starts fully expanded; a re-run of the same one keeps the groups the user
+                        // closed, which is what makes the collapse state survive a tree round trip (the panel
+                        // re-searches on every remount) and a Refresh.
                         collapsed: prev.query === trimmed
                             ? keepCollapsedPaths(prev.collapsed, response.matches)
                             : NO_COLLAPSED_GROUPS,
-                        // Dismissals are per result list, not per file, so any
-                        // new response — including a Refresh of the same query —
-                        // brings the hidden rows back.
+                        // Dismissals are per result list, not per file, so any new response — including a Refresh of
+                        // the same query — brings the hidden rows back.
                         dismissed: NO_DISMISSED_ROWS,
                     }));
                 })
@@ -382,19 +353,16 @@ export function ContentSearchPanel({
     // only re-fires because this counter moved.
     const onRefresh = useCallback(() => setRefreshTick(tick => tick + 1), []);
 
-    // Clear wipes the query and the filters together — the filters are part of
-    // the search, and leaving a stale include glob behind after "Clear" would
-    // silently narrow the next query.
+    // Clear wipes the query and the filters together — the filters are part of the search, and leaving a stale
+    // include glob behind after "Clear" would silently narrow the next query.
     const onClearAll = useCallback(() => {
         setQuery('');
         setFilters(DEFAULT_CONTENT_SEARCH_FILTERS);
         setReplace(DEFAULT_CONTENT_SEARCH_REPLACE);
     }, [setQuery, setFilters, setReplace]);
 
-    // Derived from `prev.matches` rather than the rendered `groups` so the
-    // updater stays pure and cannot collapse against a stale result set. It
-    // collects the directory rows too, so one click closes everything in either
-    // layout — and switching layouts afterwards finds it already collapsed.
+    // Derived from `prev.matches` rather than the rendered `groups` so the updater stays pure and cannot collapse
+    // against a stale result set.
     const onCollapseAll = useCallback(() => {
         setState(prev => {
             const paths = collapsibleTreePaths(groupMatchesByFile(prev.matches));
@@ -413,8 +381,7 @@ export function ContentSearchPanel({
         setState(prev => ({ ...prev, dismissed: NO_DISMISSED_ROWS }));
     }, [setState]);
 
-    // Built from the dismissal-filtered matches, not `state.matches`: the buffer
-    // is an export of what is on screen.
+    // Built from the dismissal-filtered matches, not `state.matches`: the buffer is an export of what is on screen.
     const onOpenInEditorClick = useCallback(() => {
         if (!onOpenInEditor) return;
         onOpenInEditor(
@@ -429,9 +396,8 @@ export function ContentSearchPanel({
         );
     }, [onOpenInEditor, state.query, state.truncated, trimmed, modes, filters, visibleMatches]);
 
-    // Replacing is possible only when the row is showing (so a replacement is
-    // visible and editable) and the query is single-line (the endpoint answers a
-    // multi-line one with a 400).
+    // Replacing is possible only when the row is showing (so a replacement is visible and editable) and the query is
+    // single-line (the endpoint answers a multi-line one with a 400).
     const replaceAvailable = replaceExpanded && !isMultiLineQuery(query);
 
     // Guards against a second write while the first is in flight — the results
@@ -439,10 +405,9 @@ export function ContentSearchPanel({
     const replacingRef = useRef(false);
 
     /**
-     * Write the given matches. The request lists exactly these spans and the
-     * endpoint never re-searches, so a replace can only ever touch rows the user
-     * is looking at. Afterwards the result set describes a file that no longer
-     * says that, so the search is re-run.
+     * Write the given matches. The request lists exactly these spans and the endpoint never re-searches, so a replace
+     * can only ever touch rows the user is looking at. Afterwards the result set describes a file that no longer says
+     * that, so the search is re-run.
      */
     const runReplace = useCallback(async (matches: readonly ExplorerContentMatch[]) => {
         const files = buildReplaceFiles(matches);

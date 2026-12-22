@@ -1,19 +1,17 @@
 /**
- * sidenoteHighlight — DOM primitives for AC-01: persistently highlight a
- * resolved side-note source phrase, scroll it into view, and flash the whole
- * turn when the source cannot be located. Also provides the always-on
- * anchor-indicator wrap (dotted underline) that marks every located
- * side-note's source phrase, independent of the click-activated highlight.
+ * sidenoteHighlight — DOM primitives for AC-01: persistently highlight a resolved side-note source phrase, scroll it
+ * into view, and flash the whole turn when the source cannot be located. Also provides the always-on anchor-indicator
+ * wrap (dotted underline) that marks every located side-note's source phrase, independent of the click-activated
+ * highlight.
  *
- * The rendered assistant turn is plain markdown DOM (not a ProseMirror editor),
- * so the highlight is a set of wrapper `<span>` elements injected around the
- * matched text nodes — NOT a persisted mark. Wrapping is text-neutral (the spans
- * add no characters), so `container.textContent` is unchanged and
- * `resolveSidenoteAnchor` keeps resolving correctly across repeated clicks.
+ * The rendered assistant turn is plain markdown DOM (not a ProseMirror editor), so the highlight is a set of wrapper
+ * `<span>` elements injected around the matched text nodes — NOT a persisted mark. Wrapping is text-neutral (the
+ * spans add no characters), so `container.textContent` is unchanged and `resolveSidenoteAnchor` keeps resolving
+ * correctly across repeated clicks.
  *
- * Pure DOM logic with no React dependency, so the primitives are unit-testable
- * (jsdom provides `splitText`/`normalize`/`insertBefore`). `scrollIntoView` is
- * absent in jsdom, so callers go through the guarded helper below.
+ * Pure DOM logic with no React dependency, so the primitives are unit-testable (jsdom provides
+ * `splitText`/`normalize`/`insertBefore`). `scrollIntoView` is absent in jsdom, so callers go through the guarded
+ * helper below.
  */
 
 import { collectTextNodes } from './sidenoteAnchoring';
@@ -30,9 +28,8 @@ export const SIDENOTE_ANCHOR_INDICATOR_ATTR = 'data-quick-ask-anchor-indicator';
 export const SIDENOTE_ANCHOR_INDICATOR_CLASS = 'quick-ask-sidenote-anchor-indicator';
 
 /**
- * Remove every marked span (matched by `attr`) inside `container`, moving each
- * span's children back out before deleting it, then merging the split text
- * nodes so a subsequent resolve/wrap sees clean, un-fragmented nodes. Idempotent.
+ * Remove every marked span (matched by `attr`) inside `container`, moving each span's children back out before
+ * deleting it, then merging the split text nodes so a subsequent resolve/wrap sees clean, un-fragmented nodes.
  */
 function clearMarkedSpans(container: HTMLElement | null, attr: string): void {
     if (!container) {return;}
@@ -76,15 +73,11 @@ function wrapSlice(doc: Document, node: Text, start: number, end: number, attr: 
 }
 
 /**
- * Wrap the plain-text half-open interval `[from, to)` inside `container` by
- * wrapping the overlapping portion of each text node in a marker span
- * (`attr` + `className`). Offsets are into `container.textContent` (as
- * returned by `resolveSidenoteAnchor`). Returns the spans created in document
- * order; empty when nothing overlapped.
+ * Wrap the plain-text half-open interval `[from, to)` inside `container` by wrapping the overlapping portion of each
+ * text node in a marker span (`attr` + `className`).
  *
- * Nodes are collected up front; splitting one node never shifts another node's
- * data or the pre-computed offset accounting, so a single pass is correct even
- * when the phrase straddles inline-markup boundaries.
+ * Nodes are collected up front; splitting one node never shifts another node's data or the pre-computed offset
+ * accounting, so a single pass is correct even when the phrase straddles inline-markup boundaries.
  */
 function wrapRange(container: HTMLElement, from: number, to: number, attr: string, className: string): HTMLElement[] {
     const doc = container.ownerDocument;
@@ -111,18 +104,14 @@ export function highlightSidenoteRange(container: HTMLElement, from: number, to:
 }
 
 /**
- * Mark the plain-text half-open interval `[from, to)` with the always-on,
- * subtle anchor indicator (dotted underline) so every located side-note's
- * source phrase is visually scannable without hovering or clicking.
+ * Mark the plain-text half-open interval `[from, to)` with the always-on, subtle anchor indicator (dotted underline)
+ * so every located side-note's source phrase is visually scannable without hovering or clicking.
  */
 export function indicateSidenoteAnchor(container: HTMLElement, from: number, to: number): HTMLElement[] {
     return wrapRange(container, from, to, SIDENOTE_ANCHOR_INDICATOR_ATTR, SIDENOTE_ANCHOR_INDICATOR_CLASS);
 }
 
-/**
- * Scroll an element into view, guarded for environments (jsdom) where
- * `scrollIntoView` is not implemented.
- */
+/** Scroll an element into view, guarded for environments (jsdom) where `scrollIntoView` is not implemented. */
 export function scrollElementIntoView(el: Element | null | undefined, opts?: ScrollIntoViewOptions): void {
     if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
         (el as HTMLElement).scrollIntoView(opts);
@@ -130,9 +119,8 @@ export function scrollElementIntoView(el: Element | null | undefined, opts?: Scr
 }
 
 /**
- * Briefly flash `container` (the not-located fallback): re-adds the flash class
- * after a reflow so a second click restarts the animation, and clears it once
- * the animation has run.
+ * Briefly flash `container` (the not-located fallback): re-adds the flash class after a reflow so a second click
+ * restarts the animation, and clears it once the animation has run.
  */
 export function flashTurn(container: HTMLElement | null): void {
     if (!container) {return;}

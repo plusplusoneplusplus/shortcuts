@@ -76,10 +76,9 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         direction: 'right',
     });
 
-    // The unified right panel, when one is on screen for THIS chat (AC-04).
-    // Null with the flag off, outside a dock host (pop-outs, note/PR/work-item
-    // chat panels), or while the panel is showing another chat's tabs — in all
-    // of those the entry points below keep their existing sibling columns.
+    // The unified right panel, when one is on screen for THIS chat. Null with the flag off, outside a dock host
+    // (pop-outs, note/PR/work-item chat panels), or while the panel is showing another chat's tabs — in all of those
+    // the entry points below keep their existing sibling columns.
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
 
     // Commit rows in this conversation open in the panel's Git tab, so the chat
@@ -89,31 +88,27 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         return target ? (commitHash: string) => openPanelGitCommit(appDispatch, target, commitHash) : null;
     }, [unifiedPanelHost, workspaceId, appDispatch]);
 
-    // Path resolution for a clicked source link needs the remote-server
-    // workspaces folded in, exactly as the docked canvas's own hook does — a
-    // link clicked in a remote conversation names a workspace that is not in
+    // Path resolution for a clicked source link needs the remote-server workspaces folded in, exactly as the docked
+    // canvas's own hook does — a link clicked in a remote conversation names a workspace that is not in
     // `state.workspaces`, and without it nothing resolves.
     const resolvableWorkspaces = useWorkspacesWithRemote();
 
-    // `useChatSSE` captures its callbacks when it opens the EventSource and does
-    // not re-subscribe when they change, so the canvas-updated handler reads the
-    // host and the workspace list through refs. Without them a stream opened
-    // before the panel mounted (or before the workspaces resolved) would never
-    // route an AI canvas to its tab for the life of the chat.
+    // `useChatSSE` captures its callbacks when it opens the EventSource and does not re-subscribe when they change,
+    // so the canvas-updated handler reads the host and the workspace list through refs. Without them a stream opened
+    // before the panel mounted (or before the workspaces resolved) would never route an AI canvas to its tab for the
+    // life of the chat.
     const unifiedPanelHostRef = useRef(unifiedPanelHost);
     unifiedPanelHostRef.current = unifiedPanelHost;
     const resolvableWorkspacesRef = useRef(resolvableWorkspaces);
     resolvableWorkspacesRef.current = resolvableWorkspaces;
 
-    // A clicked changed-file row dispatches its diff context on `window` rather
-    // than prop-drilling through the conversation tree (mirrors the
-    // `coc-open-source-canvas` bridge); open the docked panel from it.
+    // A clicked changed-file row dispatches its diff context on `window` rather than prop-drilling through the
+    // conversation tree (mirrors the `coc-open-source-canvas` bridge); open the docked panel from it.
     //
-    // With a unified panel hosting this chat, the same context becomes a `diff`
-    // tab instead: `whisperDiffTabInput` registers the group in the transient
-    // source registry and returns the descriptor, so the panel rebuilds exactly
-    // this diff. The chat's own `whisperDiff` state then never opens, which is
-    // what keeps `whisperDiffColumn` null — one right-side surface, not two.
+    // With a unified panel hosting this chat, the same context becomes a `diff` tab instead: `whisperDiffTabInput`
+    // registers the group in the transient source registry and returns the descriptor, so the panel rebuilds exactly
+    // this diff. The chat's own `whisperDiff` state then never opens, which is what keeps `whisperDiffColumn` null —
+    // one right-side surface, not two.
     const openWhisperDiff = whisperDiff.open;
     useEffect(() => {
         const handler = (event: Event) => {
@@ -129,8 +124,7 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
                         // The clone the edited files belong to; the host's id is
                         // only the panel's scope (a group id inside a repo group).
                         ownerWorkspaceId: workspaceId ?? unifiedPanelHost.workspaceId,
-                        // The originating chat, never whichever chat is selected
-                        // by the time this lands.
+                        // The originating chat, never whichever chat is selected by the time this lands.
                         chatId: taskId,
                         workspaceRootPath,
                     }),
@@ -143,9 +137,8 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         return () => window.removeEventListener(WHISPER_DIFF_EVENT, handler as EventListener);
     }, [openWhisperDiff, unifiedPanelHost, workspaceId, taskId, workspaceRootPath]);
 
-    // Hosted file links use the workspace panel. Async group/folder resolution
-    // belongs to the initiating chat; a later selection must not claim it.
-    // Mobile and embedded chats without a matching host keep the source dock.
+    // Hosted file links use the workspace panel. Async group/folder resolution belongs to the initiating chat; a
+    // later selection must not claim it. Mobile and embedded chats without a matching host keep the source dock.
     const openSourceCanvas = sourceCanvas.open;
     const fileLinkRequest = useRef<AbortController | null>(null);
     useEffect(() => () => fileLinkRequest.current?.abort(),
@@ -221,20 +214,17 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         return () => window.removeEventListener('coc-open-source-canvas', handler as EventListener);
     }, [openFileRef, openSourceCanvas, taskId]);
 
-    // Session-scoped, per-conversation memory of which side view is open in each
-    // chat (restore-open-canvas-on-chat-switch). Held in memory only — keyed by
-    // `pid = processId ?? bareTaskId`, NEVER persisted to localStorage/disk, so
-    // it is intentionally forgotten on a full reload. `openCanvasDescriptorRef`
-    // tracks the CURRENT chat's open surface continuously; the map is written only
-    // on switch-away (effect cleanup) so the new chat's record can't be clobbered
-    // before its restore runs.
+    // Session-scoped, per-conversation memory of which side view is open in each chat
+    // (restore-open-canvas-on-chat-switch). Held in memory only — keyed by `pid = processId ?? bareTaskId`, NEVER
+    // persisted to localStorage/disk, so it is intentionally forgotten on a full reload. `openCanvasDescriptorRef`
+    // tracks the CURRENT chat's open surface continuously; the map is written only on switch-away (effect cleanup) so
+    // the new chat's record can't be clobbered before its restore runs.
     const openCanvasMemoryRef = useRef<Map<string, OpenCanvasMemory>>(new Map());
     const openCanvasDescriptorRef = useRef<OpenCanvasMemory>(null);
 
-    // Keep the live open-view descriptor for the CURRENT chat continuously up to
-    // date (restore-open-canvas-on-chat-switch, AC-01). The snapshot effect below
-    // reads this ref on switch-away so the remembered surface survives the reset.
-    // Surfaces are mutually exclusive, so this collapses to one descriptor.
+    // Keep the live open-view descriptor for the CURRENT chat continuously up to date
+    // (restore-open-canvas-on-chat-switch, AC-01). The snapshot effect below reads this ref on switch-away so the
+    // remembered surface survives the reset.
     useEffect(() => {
         openCanvasDescriptorRef.current = deriveOpenCanvasMemory({
             sourceFileRef: sourceCanvas.fileRef,
@@ -242,11 +232,10 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         });
     }, [sourceCanvas.fileRef, whisperDiff.ctx]);
 
-    // Snapshot the current chat's open view into the session memory map on
-    // switch-AWAY (effect cleanup), keyed by the OLD pid captured in closure. The
-    // cleanup runs in React's destroy phase — before the switch effect below
-    // resets the views in its create phase — so the old chat's descriptor is
-    // captured intact and the new chat's record is never clobbered.
+    // Snapshot the current chat's open view into the session memory map on switch-AWAY (effect cleanup), keyed by the
+    // OLD pid captured in closure. The cleanup runs in React's destroy phase — before the switch effect below resets
+    // the views in its create phase — so the old chat's descriptor is captured intact and the new chat's record is
+    // never clobbered.
     useEffect(() => {
         const pid = canvasPid;
         if (!pid) return;
@@ -255,17 +244,14 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         };
     }, [canvasPid]);
 
-    // Source/note/folder and whisper-diff views on chat switch
-    // (restore-open-canvas-on-chat-switch, AC-02): reset the previous chat's
-    // views, then reopen THIS chat's remembered one. A record holding `null` is
-    // the explicit "nothing open" state and stays closed; a chat with no record
-    // at all also opens nothing. AI canvases are not restored here at all — they
-    // are the shared right panel's tabs, restored by its own persistence, so no
-    // retired canvas preference can suppress the views below.
+    // Source/note/folder and whisper-diff views on chat switch (restore-open-canvas-on-chat-switch, AC-02): reset the
+    // previous chat's views, then reopen THIS chat's remembered one. A record holding `null` is the explicit "nothing
+    // open" state and stays closed; a chat with no record at all also opens nothing. AI canvases are not restored
+    // here at all — they are the shared right panel's tabs, restored by its own persistence, so no retired canvas
+    // preference can suppress the views below.
     useEffect(() => {
-        // Clear the previous chat's transient views first; the branch below
-        // reopens the remembered one (if any) in the SAME synchronous commit, so
-        // a restored view never flashes closed/empty.
+        // Clear the previous chat's transient views first; the branch below reopens the remembered one (if any) in
+        // the SAME synchronous commit, so a restored view never flashes closed/empty.
         sourceCanvas.close();
         whisperDiff.close();
 
@@ -278,14 +264,12 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         }
     }, [taskId, workspaceId, canvasPid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Docked source-file canvas: a full-height sibling column on desktop, a
-    // full-height BottomSheet on mobile. Mutually exclusive with the agent
-    // canvas above (only one of these columns is ever non-null at a time).
+    // Docked source-file canvas: a full-height sibling column on desktop, a full-height BottomSheet on mobile.
+    // Mutually exclusive with the agent canvas above (only one of these columns is ever non-null at a time).
     const sourceCanvasFileRef = sourceCanvas.fileRef;
     const sourceCanvasWsId = sourceCanvasFileRef?.wsId ?? workspaceId ?? null;
-    // Notes (`kind: 'note'`) load/save through the embedded NoteEditor and
-    // folders (`kind: 'dir'`) walk through `useSourceCanvasTree`, so skip the
-    // read-only file fetch for both — it would be unused.
+    // Notes (`kind: 'note'`) load/save through the embedded NoteEditor and folders (`kind: 'dir'`) walk through
+    // `useSourceCanvasTree`, so skip the read-only file fetch for both — it would be unused.
     const sourceCanvasContent = useSourceCanvasContent(
         sourceCanvasFileRef?.kind === 'note' || sourceCanvasFileRef?.kind === 'dir'
             ? null
@@ -294,9 +278,8 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
     const sourceCanvasTree = useSourceCanvasTree(
         sourceCanvasFileRef?.kind === 'dir' ? sourceCanvasFileRef : null,
     );
-    // A panel thread is too narrow to split: the file covers the conversation
-    // (kept mounted underneath, so ‹ returns to the same scroll spot) unless
-    // the user asked for it beside the chat.
+    // A panel thread is too narrow to split: the file covers the conversation (kept mounted underneath, so ‹ returns
+    // to the same scroll spot) unless the user asked for it beside the chat.
     const [fileBeside, setFileBeside] = useState(false);
     useEffect(() => { if (!sourceCanvas.isOpen) setFileBeside(false); }, [sourceCanvas.isOpen]);
     const fileCovers = fileLinksCover && !fileBeside && !isMobile && sourceCanvas.isOpen && !!sourceCanvasFileRef;
@@ -390,9 +373,8 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
         });
     }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
-    // Transient read-only whisper diff: a full-height sibling column on desktop,
-    // a full-height BottomSheet on mobile. Mutually exclusive with the agent
-    // canvas + source canvas above (only one right column is non-null at once).
+    // Transient read-only whisper diff: a full-height sibling column on desktop, a full-height BottomSheet on mobile.
+    // Mutually exclusive with the agent canvas + source canvas above (only one right column is non-null at once).
     const whisperDiffColumn = (whisperDiff.isOpen && whisperDiff.ctx) ? (
         <WhisperDiffDock
             state={whisperDiffState}

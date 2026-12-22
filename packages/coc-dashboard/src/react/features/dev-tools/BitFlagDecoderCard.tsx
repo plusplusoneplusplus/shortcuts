@@ -1,19 +1,16 @@
 /**
- * BitFlagDecoderCard — paste a C++ flag enum, then read a number as flag names
- * and tick flag names back into a number.
+ * BitFlagDecoderCard — paste a C++ flag enum, then read a number as flag names and tick flag names back into a
+ * number.
  *
- * Every bit of parsing, decoding and storage lives in `logic/bitFlags.ts` and
- * `logic/bitFlagStore.ts`; this file is wiring only. The two directions share
- * one piece of state — `value` — so there is no "apply" button: typing updates
+ * Every bit of parsing, decoding and storage lives in `logic/bitFlags.ts` and `logic/bitFlagStore.ts`; this file is
+ * wiring only. The two directions share one piece of state — `value` — so there is no "apply" button: typing updates
  * the checkboxes and ticking updates the number.
  *
- * Ticks are applied as plain bit operations on `value` rather than by
- * re-encoding the whole selection. Re-encoding loses bits no flag names, and it
- * cannot express "untick A" when A is also covered by a matched alias, which
- * would silently re-set the bit.
+ * Ticks are applied as plain bit operations on `value` rather than by re-encoding the whole selection. Re-encoding
+ * loses bits no flag names, and it cannot express "untick A" when A is also covered by a matched alias, which would
+ * silently re-set the bit.
  *
- * Saved sets are localStorage only, matching the panel's "no server
- * round-trips" rule. Nothing here fetches.
+ * Saved sets are localStorage only, matching the panel's "no server round-trips" rule.
  */
 
 import { useMemo, useState } from 'react';

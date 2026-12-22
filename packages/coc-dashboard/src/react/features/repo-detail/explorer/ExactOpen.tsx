@@ -1,9 +1,4 @@
-/**
- * ExactOpen — Ctrl+O file opener with exact/prefix filename matching.
- * Debounces keystrokes and delegates search to the server-side /search endpoint.
- * Supports absolute paths within trusted directories (e.g., ~/.copilot).
- * Portal-rendered to document.body.
- */
+/** ExactOpen — Ctrl+O file opener with exact/prefix filename matching. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ReactDOM from 'react-dom';
@@ -31,10 +26,7 @@ function dirName(p: string): string {
     return idx < 0 ? '' : p.slice(0, idx);
 }
 
-/**
- * Exact-match filter: exact basename match ranks first, prefix match second.
- * Returns 2 for exact, 1 for prefix, 0 for no match.
- */
+/** Exact-match filter: exact basename match ranks first, prefix match second. */
 export function exactMatchScore(query: string, filePath: string): 0 | 1 | 2 {
     if (!query) return 1;
     const q = query.toLowerCase();

@@ -7,23 +7,15 @@ import {
 } from './spawned-tree-grouping';
 
 /**
- * SpawnedTreeRow — renders a `send_message` spawn tree in the chat list
- * (AC-03). Unlike the Ralph session rows (whose parent is a
- * synthetic run header), every node here is a real chat: the root row is the
- * originating chat itself, and its spawned descendants nest recursively beneath
- * it with a chevron, indentation, and a connector.
+ * SpawnedTreeRow — renders a `send_message` spawn tree in the chat list.
  *
- * Each node renders its own chat row via `renderTaskCard`. Parent nodes pass an
- * expand/collapse chevron as the row's `leadingElement`, which replaces the
- * status dot in the first grid column so the mode pill/avatar stays aligned with
- * non-spawned rows; leaf nodes pass none and keep their status dot. A sub-job
- * count chip sits to the row's right showing the total recursive descendant
- * count. Collapse state is per-node, keyed by node id; a node absent from
- * `collapsedIds` renders expanded (default-expanded contract).
+ * Parent nodes pass an expand/collapse chevron as the row's `leadingElement`, which replaces the status dot in the
+ * first grid column so the mode pill/avatar stays aligned with non-spawned rows; leaf nodes pass none and keep their
+ * status dot. Collapse state is per-node, keyed by node id; a node absent from `collapsedIds` renders expanded
+ * (default-expanded contract).
  *
- * Presentational only: collapse persistence + the feature toggle live in
- * {@link ./spawned-tree-view-state}; the grouping lives in
- * {@link ./spawned-tree-grouping}.
+ * Presentational only: collapse persistence + the feature toggle live in {@link ./spawned-tree-view-state}; the
+ * grouping lives in {@link ./spawned-tree-grouping}.
  */
 
 export interface SpawnedTreeRowProps {
@@ -34,10 +26,9 @@ export interface SpawnedTreeRowProps {
     /** Toggle a node's collapsed state (by node id). */
     onToggleCollapsed: (nodeId: string) => void;
     /**
-     * Render the chat row for a node's underlying task.
-     * `leadingElement`, when provided, replaces the row's status dot in the first
-     * grid column — used to drop the expand/collapse chevron into the dot slot so
-     * the avatar/mode pill stays aligned with non-spawned rows.
+     * Render the chat row for a node's underlying task. `leadingElement`, when provided, replaces the row's status
+     * dot in the first grid column — used to drop the expand/collapse chevron into the dot slot so the avatar/mode
+     * pill stays aligned with non-spawned rows.
      */
     renderTaskCard: (
         task: any,

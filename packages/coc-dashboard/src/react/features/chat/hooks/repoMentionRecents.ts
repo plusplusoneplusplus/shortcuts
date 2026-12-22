@@ -1,8 +1,7 @@
 /**
- * repoMentionRecents — which remote repos were picked in the composer's `#`
- * picker, and when. Stored in localStorage so the picker can list the repos
- * picked most recently first. Keyed by the row's `remote:<serverId>:<id>`
- * clone key, so renaming a server keeps its history.
+ * repoMentionRecents — which remote repos were picked in the composer's `#` picker, and when. Stored in localStorage
+ * so the picker can list the repos picked most recently first. Keyed by the row's `remote:<serverId>:<id>` clone key,
+ * so renaming a server keeps its history.
  */
 
 export const REPO_MENTION_RECENTS_KEY = 'coc.repoMention.recent.v1';

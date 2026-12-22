@@ -1,8 +1,7 @@
 /**
- * Source links become chat-owned file tabs on the resource's concrete server.
- * In-repo paths use Explorer's editable blob transport; outside-root paths and
- * forced source views use the workspace-authorized read-only preview transport.
- * Group ownership and directory navigation are resolved by resolveChatFileLink.
+ * Source links become chat-owned file tabs on the resource's concrete server. In-repo paths use Explorer's editable
+ * blob transport; outside-root paths and forced source views use the workspace-authorized read-only preview
+ * transport.
  */
 
 import { isAbsolutePath } from '../../../utils/path-resolution';
@@ -95,9 +94,8 @@ export function sourceLinkTabInput(args: SourceLinkTabInputArgs): OpenUnifiedTab
         resourceId: readOnlyPreview ? WORKSPACE_PREVIEW_PREFIX + resolved.path : relativePath,
         label: resourcePathName(resolved.path),
         ...(repoLabel === undefined ? {} : { repoLabel }),
-        // A link names the lines it points at, so a single `:line` highlights
-        // as a one-line range. Search and symbol jumps only scroll; they send
-        // no `endLine`.
+        // A link names the lines it points at, so a single `:line` highlights as a one-line range. Search and symbol
+        // jumps only scroll; they send no `endLine`.
         ...(fileRef.line === undefined ? {} : { line: fileRef.line, endLine: fileRef.endLine ?? fileRef.line }),
     };
 }

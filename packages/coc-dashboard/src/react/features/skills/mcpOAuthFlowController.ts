@@ -1,15 +1,12 @@
 /**
  * OAuth polling lifecycle for the MCP servers panel.
  *
- * OAuth setup is security-sensitive and long-running: a flow can complete after
- * the user has navigated to a different workspace. This registry owns the
- * `setInterval` pollers so completion/failure/timeout handling, self-cleanup,
- * and stale-guarding live in one framework-free place that can be unit-tested
- * with fake timers and a mocked `fetch`.
+ * OAuth setup is security-sensitive and long-running: a flow can complete after the user has navigated to a different
+ * workspace. This registry owns the `setInterval` pollers so completion/failure/timeout handling, self-cleanup, and
+ * stale-guarding live in one framework-free place that can be unit-tested with fake timers and a mocked `fetch`.
  *
- * Each poller checks its `isStale` guard on every tick (and again after the
- * network round-trip) so a result that arrives after a workspace switch is
- * dropped and the poller stops itself instead of refreshing the wrong panel.
+ * Each poller checks its `isStale` guard on every tick (and again after the network round-trip) so a result that
+ * arrives after a workspace switch is dropped and the poller stops itself instead of refreshing the wrong panel.
  */
 
 import { ExtensionService, McpAuthStatus } from '@plusplusoneplusplus/coc-api';
@@ -35,17 +32,13 @@ export interface McpOAuthStartOptions {
     intervalMs?: number;
     timeoutMs?: number;
     /**
-     * Returns true when the flow that started this poller is no longer current
-     * (e.g. the workspace changed). When it returns true the poller stops
-     * silently without firing either handler.
+     * Returns true when the flow that started this poller is no longer current (e.g. the workspace changed). When it
+     * returns true the poller stops silently without firing either handler.
      */
     isStale?: () => boolean;
 }
 
-/**
- * Manages the active OAuth pollers for a panel instance. One poller per key;
- * starting a second poller for the same key replaces the first.
- */
+/** Manages the active OAuth pollers for a panel instance. */
 export class McpOAuthFlowController {
     private readonly pollers = new Map<string, ReturnType<typeof setInterval>>();
 

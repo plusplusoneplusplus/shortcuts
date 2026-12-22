@@ -48,10 +48,9 @@ export interface MarkdownToRichEditorHtmlResult {
 /**
  * Convert document markdown into HTML for the rich editor.
  *
- * When the document has valid YAML front matter, only the body is converted;
- * the parsed front matter is returned so callers can surface metadata and
- * re-attach it on save. Invalid or absent front matter falls back to converting
- * the full markdown, matching the notes editor's long-standing behavior.
+ * When the document has valid YAML front matter, only the body is converted; the parsed front matter is returned so
+ * callers can surface metadata and re-attach it on save. Invalid or absent front matter falls back to converting the
+ * full markdown, matching the notes editor's long-standing behavior.
  */
 export function markdownToRichEditorHtml(
     params: MarkdownToRichEditorHtmlParams,
@@ -66,19 +65,15 @@ export function markdownToRichEditorHtml(
 export interface RichEditorHtmlToMarkdownParams {
     /** HTML from `editor.getHTML()`. */
     html: string;
-    /**
-     * Front matter parsed when the document was loaded. When `kind: 'valid'`
-     * the original front matter block is re-composed ahead of the edited body.
-     */
+    /** Front matter parsed when the document was loaded. */
     frontMatter: FrontMatterParseResult;
 }
 
 /**
  * Serialize rich editor HTML back to document markdown.
  *
- * Image `src` API URLs are rewritten back to their relative/absolute source
- * form and, when the loaded document carried valid front matter, that block is
- * prepended so metadata survives body-only rich edits.
+ * Image `src` API URLs are rewritten back to their relative/absolute source form and, when the loaded document
+ * carried valid front matter, that block is prepended so metadata survives body-only rich edits.
  */
 export function richEditorHtmlToMarkdown(params: RichEditorHtmlToMarkdownParams): string {
     const { html, frontMatter } = params;
@@ -94,13 +89,7 @@ export function buildImageMarkdown(fileName: string, path: string): string {
     return `![${fileName}](${path})`;
 }
 
-/**
- * Insert `insert` into `source` replacing the `[start, end)` range.
- *
- * Used by source-mode paste to drop an uploaded image at the caret/selection.
- * When no textarea selection is available, callers pass `start = end =
- * source.length` to append.
- */
+/** Insert `insert` into `source` replacing the `[start, end)` range. */
 export function insertTextAtSelection(
     source: string,
     start: number,

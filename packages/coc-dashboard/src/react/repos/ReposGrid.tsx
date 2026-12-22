@@ -1,8 +1,4 @@
-/**
- * ReposGrid — left sidebar listing repos grouped by remote URL.
- * Owns data fetching and enrichment for all repo sub-tabs.
- * Supports drag-and-drop reordering of groups persisted in the user preferences.
- */
+/** ReposGrid — left sidebar listing repos grouped by remote URL. */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../contexts/AppContext';
@@ -177,7 +173,6 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
 
         if (targetIdx === srcIdx) return;
 
-        // Reorder
         const reordered = [...groups];
         const [moved] = reordered.splice(srcIdx, 1);
         reordered.splice(targetIdx, 0, moved);
@@ -367,7 +362,6 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                 </div>
             )}
 
-            {/* Add dialogs */}
             <AddRepoDialog
                 open={addOpen}
                 onClose={() => setAddOpen(false)}

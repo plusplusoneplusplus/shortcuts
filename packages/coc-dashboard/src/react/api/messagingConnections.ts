@@ -1,12 +1,6 @@
 /**
- * The Teams and WhatsApp messaging connections over MessagingService
- * (Get/UpdateMessagingConnection, StartMessagingSignIn, connection
- * attempts, WhatsApp groups, Teams channel binding).
- *
- * The Settings cards were written against `/api/messaging/{teams,whatsapp}/*`
- * fetches; `messagingFetch(target)` keeps that fetch shape (same URLs,
- * Responses with the same JSON and HTTP statuses) and answers each request
- * from the RPCs.
+ * The Teams and WhatsApp messaging connections over MessagingService (Get/UpdateMessagingConnection,
+ * StartMessagingSignIn, connection attempts, WhatsApp groups, Teams channel binding).
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';

@@ -1,6 +1,4 @@
-/**
- * Ported from the vanilla utils.ts — same implementations.
- */
+/** Ported from the vanilla utils.ts — same implementations. */
 
 export function formatDuration(ms: number | null | undefined): string {
     if (ms == null || ms < 0) return '';
@@ -68,11 +66,10 @@ export async function copyToClipboard(text: string): Promise<void> {
 /**
  * Copy rich HTML to the clipboard with an optional distinct plain-text flavor.
  *
- * The `text/html` flavor keeps the rendered markup (including rendered KaTeX
- * math); the `text/plain` flavor should carry the readable source. When
- * `plainText` is omitted the HTML is used for both flavors (legacy behavior).
- * Passing the original conversation/markdown text keeps math delimiters (`$…$`,
- * `\[…\]`, etc.) intact in the plain-text flavor instead of leaking HTML markup.
+ * The `text/html` flavor keeps the rendered markup (including rendered KaTeX math); the `text/plain` flavor should
+ * carry the readable source. When `plainText` is omitted the HTML is used for both flavors (legacy behavior). Passing
+ * the original conversation/markdown text keeps math delimiters (`$…$`, `\[…\]`, etc.) intact in the plain-text
+ * flavor instead of leaking HTML markup.
  */
 export async function copyHtmlToClipboard(html: string, plainText?: string): Promise<void> {
     const text = plainText ?? html;
@@ -136,12 +133,9 @@ function blobToDataUri(blob: Blob): Promise<string> {
 }
 
 /**
- * Fetch an image `src` and return it as a base64 `data:` URI, or `null` when it
- * cannot be inlined. Same-origin proxy URLs
- * (`/api/raw?root=repo&id=…&path=…`) inline reliably; cross-origin
- * remote URLs may reject the fetch (CORS), in which case the caller keeps the
- * original URL. Never throws. A `src` that is already a `data:` URI is returned
- * unchanged.
+ * Fetch an image `src` and return it as a base64 `data:` URI, or `null` when it cannot be inlined. Same-origin proxy
+ * URLs (`/api/raw?root=repo&id=…&path=…`) inline reliably; cross-origin remote URLs may reject the fetch (CORS), in
+ * which case the caller keeps the original URL. Never throws.
  */
 export async function imageSrcToDataUri(src: string): Promise<string | null> {
     if (!src) return null;
@@ -157,12 +151,9 @@ export async function imageSrcToDataUri(src: string): Promise<string | null> {
 }
 
 /**
- * Walk a cloned selection fragment, inline every `img.chat-inline-image` as a
- * base64 `data:` URI (falling back to the resolved absolute URL when the image
- * cannot be fetched), strip app-only attributes, and return the serialized
- * HTML. This is what lets inline images survive a paste into Word / Google
- * Docs / rich email, where relative proxy URLs are dropped. The passed fragment
- * is not mutated.
+ * Walk a cloned selection fragment, inline every `img.chat-inline-image` as a base64 `data:` URI (falling back to the
+ * resolved absolute URL when the image cannot be fetched), strip app-only attributes, and return the serialized HTML.
+ * The passed fragment is not mutated.
  */
 export async function enrichSelectionHtmlWithInlineImages(fragment: DocumentFragment): Promise<string> {
     const container = document.createElement('div');
@@ -190,21 +181,18 @@ function serializeFragment(fragment: DocumentFragment): string {
 }
 
 /**
- * Handle a native `copy` gesture over a rendered markdown preview so a mixed
- * text+image selection keeps its inline images when pasted into an external
- * rich-text app.
+ * Handle a native `copy` gesture over a rendered markdown preview so a mixed text+image selection keeps its inline
+ * images when pasted into an external rich-text app.
  *
- * Returns `null` when the selection is empty or contains no inline image — the
- * caller must NOT `preventDefault`, leaving the browser's normal copy intact
- * (no regression for plain-text/rich copies). When it returns a Promise the
+ * Returns `null` when the selection is empty or contains no inline image — the caller must NOT `preventDefault`,
+ * leaving the browser's normal copy intact (no regression for plain-text/rich copies). When it returns a Promise the
  * handler has already:
  *   1. called `preventDefault()`, and
- *   2. written a synchronous best-effort `text/html` + `text/plain` fallback to
- *      `clipboardData` (un-inlined, but guarantees the clipboard has content).
- * The returned Promise performs the async upgrade — inline each image as a
- * `data:` URI and overwrite the clipboard via `navigator.clipboard.write`. It
- * resolves on success and rejects if the async write fails; callers should
- * attach a `.catch` (e.g. to surface a toast) to avoid an unhandled rejection.
+ *   2. written a synchronous best-effort `text/html` + `text/plain` fallback to `clipboardData` (un-inlined, but
+ *      guarantees the clipboard has content). The returned Promise performs the async upgrade — inline each image as
+ *      a `data:` URI and overwrite the clipboard via `navigator.clipboard.write`. It resolves on success and rejects
+ *      if the async write fails; callers should attach a `.catch` (e.g. to surface a toast) to avoid an unhandled
+ *      rejection.
  */
 export function copySelectionWithInlineImages(
     selection: Selection | null,
@@ -294,11 +282,7 @@ export interface MarkdownSection {
     body: string;
 }
 
-/**
- * Split markdown content into sections delimited by H2/H3 headings.
- * Each section contains the heading line and all content up to the next same-or-higher-level heading.
- * Content before the first heading (preamble) is returned with heading='' and level=0.
- */
+/** Split markdown content into sections delimited by H2/H3 headings. */
 export function splitMarkdownSections(content: string): MarkdownSection[] {
     if (!content || !content.trim()) return [];
 

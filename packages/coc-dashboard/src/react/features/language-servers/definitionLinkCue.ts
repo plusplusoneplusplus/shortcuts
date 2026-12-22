@@ -1,9 +1,8 @@
 /**
  * Ctrl/Cmd-hover definition cue for Explorer-backed Monaco models.
  *
- * Standalone Monaco cannot decorate cross-file definitions until their target
- * model exists. This cue asks the live language document directly and applies
- * Monaco's built-in link class without changing global model resolution.
+ * Standalone Monaco cannot decorate cross-file definitions until their target model exists. This cue asks the live
+ * language document directly and applies Monaco's built-in link class without changing global model resolution.
  */
 import type { editor as monacoEditor } from 'monaco-editor';
 import { isMacPlatform } from '../../utils/composerKeyboardShortcuts';
@@ -157,27 +156,22 @@ export function installDefinitionLinkCue({
         }, DEFINITION_LINK_CUE_DELAY_MS);
     };
 
-    // Monaco draws this same underline itself, and now has what it was missing:
-    // its contribution decorates only once the definition target resolves to a
-    // real model, which the preview source now creates. So the word carries two
-    // cues, and Monaco retires its own on the editor key release — the release
-    // this cue exists because the editor never receives. Dropping it alongside
-    // ours is what keeps the word from staying underlined until the next mouse
-    // move. Absent or renamed upstream, this is a no-op and only Monaco's half
-    // lingers, exactly as it would without the call.
+    // Monaco draws this same underline itself, and now has what it was missing: its contribution decorates only once
+    // the definition target resolves to a real model, which the preview source now creates. So the word carries two
+    // cues, and Monaco retires its own on the editor key release — the release this cue exists because the editor
+    // never receives. Dropping it alongside ours is what keeps the word from staying underlined until the next mouse
+    // move. Absent or renamed upstream, this is a no-op and only Monaco's half lingers, exactly as it would without
+    // the call.
     const retireMonacoCue = (): void => {
         editor.getContribution?.<MonacoLinkContribution>(MONACO_LINK_CONTRIBUTION_ID)
             ?.removeLinkDecorations?.();
     };
 
-    // Monaco only reports a key release while it holds DOM focus, and this cue
-    // routinely appears without it: the modifier rides on the mouse event, so
-    // hovering decorates the word whatever is focused. Left to the editor alone
-    // the underline outlives the release and is retired by the next mouse move
-    // instead — the move that opens a click. Tearing the decoration down there
-    // re-renders the line under the pointer mid-gesture, and the click that
-    // follows focuses the editor without moving the caret. Watching the window
-    // catches the release wherever it lands, which is before that click.
+    // Monaco only reports a key release while it holds DOM focus, and this cue routinely appears without it: the
+    // modifier rides on the mouse event, so hovering decorates the word whatever is focused. Left to the editor alone
+    // the underline outlives the release and is retired by the next mouse move instead — the move that opens a click.
+    // Tearing the decoration down there re-renders the line under the pointer mid-gesture, and the click that follows
+    // focuses the editor without moving the caret.
     const onGlobalKeyUp = (event: KeyboardEvent): void => {
         if (modifierFrom(event)) return;
         modifierHeld = false;

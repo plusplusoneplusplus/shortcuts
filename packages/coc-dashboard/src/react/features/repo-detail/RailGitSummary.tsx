@@ -1,7 +1,6 @@
 /**
- * RailGitSummary — Git tiles on the collapsed workspace rail: working changes,
- * upstream sync and a vertical branch spine, sharing `RailHoverPreview`'s
- * hover/focus preview. A repo group shows member counts and lists each member's
+ * RailGitSummary — Git tiles on the collapsed workspace rail: working changes, upstream sync and a vertical branch
+ * spine, sharing `RailHoverPreview`'s hover/focus preview. A repo group shows member counts and lists each member's
  * own branch; it never presents a group branch.
  */
 import { useCallback, useContext, useRef, useState, type ReactNode } from 'react';
@@ -138,10 +137,7 @@ interface RepoProps {
     routingRef: string;
     client: CocClient;
     scopeLabel: string;
-    /**
-     * Open (or focus) the workspace panel's Git tab on a view. When set, "Open
-     * working tree" shows the pending changes there and keeps the chat on screen.
-     */
+    /** Open (or focus) the workspace panel's Git tab on a view. */
     onRevealGitView?: (view: PersistedGitView) => void;
 }
 

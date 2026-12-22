@@ -1,15 +1,12 @@
 /**
- * WslBadge — the small `WSL` pill shown on repo-picker rows whose checkout
- * lives inside WSL, so a user with both a native-Windows and a WSL clone of the
- * same remote can tell them apart at a glance.
+ * WslBadge — the small `WSL` pill shown on repo-picker rows whose checkout lives inside WSL, so a user with both a
+ * native-Windows and a WSL clone of the same remote can tell them apart at a glance.
  *
- * Purely presentational: the server decides whether a workspace is WSL-hosted
- * (`workspace.wsl`, see `src/server/wsl-workspace.ts`) and the SPA only renders
- * the marker. There is no client-side path sniffing here by design.
+ * Purely presentational: the server decides whether a workspace is WSL-hosted (`workspace.wsl`, see
+ * `src/server/wsl-workspace.ts`) and the SPA only renders the marker.
  *
- * The distro never becomes visible row text — it would compete with the repo
- * name for the row's narrow width — so it lives in the hover/accessible text
- * only: `Hosted in WSL (Ubuntu)`, or `Hosted in WSL` when unknown.
+ * The distro never becomes visible row text — it would compete with the repo name for the row's narrow width — so it
+ * lives in the hover/accessible text only: `Hosted in WSL (Ubuntu)`, or `Hosted in WSL` when unknown.
  */
 
 /** Hover + accessible label for the pill. */

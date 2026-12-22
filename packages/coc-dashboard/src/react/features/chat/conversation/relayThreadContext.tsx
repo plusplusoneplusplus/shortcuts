@@ -1,9 +1,7 @@
 /**
- * What a relay row's thread chip can learn from the view it sits in. A
- * project view knows its threads: it names a chip whose message did not carry
- * the thread's title, and opens the thread in its side panel on click instead
- * of leaving the project. Elsewhere there is no provider and the chip only
- * follows its link, when it has one.
+ * What a relay row's thread chip can learn from the view it sits in. A project view knows its threads: it names a
+ * chip whose message did not carry the thread's title, and opens the thread in its side panel on click instead of
+ * leaving the project. Elsewhere there is no provider and the chip only follows its link, when it has one.
  */
 
 import { createContext, useContext } from 'react';

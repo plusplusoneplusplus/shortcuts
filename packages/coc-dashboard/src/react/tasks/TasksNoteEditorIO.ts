@@ -1,15 +1,11 @@
 /**
  * TasksNoteEditorIO — NoteEditorIO adapter backed by the tasks content API.
  *
- * Allows the shared NoteEditor component to edit task/plan files
- * (served by the tasks REST API) instead of notes files.
+ * Allows the shared NoteEditor component to edit task/plan files (served by the tasks REST API) instead of notes
+ * files.
  *
- * Image upload and serving reuse the notes image endpoint (V1 decision):
- * plan-file images are stored under the notes `.attachments/` directory.
- *
- * Every call is routed through the clone registry by `workspaceId` so a REMOTE
- * workspace's task file is read/written on its own server; local ids resolve to
- * the default page-origin client, unchanged.
+ * Every call is routed through the clone registry by `workspaceId` so a REMOTE workspace's task file is read/written
+ * on its own server; local ids resolve to the default page-origin client, unchanged.
  */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
@@ -52,12 +48,7 @@ function imageApiBase(workspaceId: string): string {
     return remoteCloneApiBase(workspaceId) ?? '/api';
 }
 
-/**
- * Create a NoteEditorIO that reads/writes task content via the tasks API.
- *
- * Call once per editor mount (or memoize at the component level) —
- * the returned object is stateless so sharing is fine.
- */
+/** Create a NoteEditorIO that reads/writes task content via the tasks API. */
 export function createTasksNoteEditorIO(routingRef?: string | null): NoteEditorIO {
     const client = (workspaceId: string) => routingRef === undefined
         ? getCocClientForWorkspace(workspaceId) : workspacePreviewClient(workspaceId, routingRef);

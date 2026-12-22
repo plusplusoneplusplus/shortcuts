@@ -1,12 +1,8 @@
 /**
- * RemoteProviderBadge — renders the hosting provider as a small logo (GitHub /
- * Azure DevOps) instead of an uppercase text keyword. Unknown remotes fall back
- * to the plain "Remote" text label. The provider name is still exposed via
- * title/aria-label so the badge stays accessible and testable, and a
- * `data-provider` attribute carries the resolved kind for tests and styling.
- *
- * Distinct from `features/chat/ProviderBadge`, which badges the AI/model
- * provider (Copilot / Codex / Claude) for a chat.
+ * RemoteProviderBadge — renders the hosting provider as a small logo (GitHub / Azure DevOps) instead of an uppercase
+ * text keyword. Unknown remotes fall back to the plain "Remote" text label. The provider name is still exposed via
+ * title/aria-label so the badge stays accessible and testable, and a `data-provider` attribute carries the resolved
+ * kind for tests and styling.
  */
 import { remoteProviderKind, remoteProviderLabel } from './shellModel';
 

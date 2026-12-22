@@ -1,10 +1,9 @@
 /**
- * "New" divider: a blue-violet wavy rule above the first message that arrived
- * after the user last had this chat open, like the Claude app.
+ * "New" divider: a blue-violet wavy rule above the first message that arrived after the user last had this chat open,
+ * like the Claude app.
  *
- * The last-read point is the newest turn timestamp the user saw, stored per
- * chat in localStorage. It is read once when the chat opens, and the divider
- * position is frozen at that moment so messages that arrive (or that the user
+ * The last-read point is the newest turn timestamp the user saw, stored per chat in localStorage. It is read once
+ * when the chat opens, and the divider position is frozen at that moment so messages that arrive (or that the user
  * sends) while the chat is open never move it.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -40,9 +39,8 @@ function turnTime(turn: { timestamp?: string }): number | null {
 }
 
 /**
- * Index of the first turn newer than `lastRead`, or null. No divider when the
- * chat was never opened before (nothing to compare with) or when every turn is
- * new (the divider would only sit above the first message).
+ * Index of the first turn newer than `lastRead`, or null. No divider when the chat was never opened before (nothing
+ * to compare with) or when every turn is new (the divider would only sit above the first message).
  */
 export function firstUnreadIndex(turns: ReadonlyArray<{ timestamp?: string }>, lastRead: number | null): number | null {
     if (lastRead == null) return null;
@@ -54,9 +52,8 @@ export function firstUnreadIndex(turns: ReadonlyArray<{ timestamp?: string }>, l
 }
 
 /**
- * `turnIndex` of the turn to draw the "New" divider above, or null. `turns`
- * must be in display order. `ready` is false while the conversation is still
- * loading, so the position is frozen against the real history rather than an
+ * `turnIndex` of the turn to draw the "New" divider above, or null. `turns` must be in display order. `ready` is
+ * false while the conversation is still loading, so the position is frozen against the real history rather than an
  * empty first render.
  */
 export function useUnreadDivider(

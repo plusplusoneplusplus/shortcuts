@@ -86,9 +86,8 @@ function formatInteger(value: number): string {
 const REASONING_EFFORT_DEFAULT = 'Default';
 
 /**
- * Display label for the conversation's recorded response style. The server
- * records a style on every turn, so a conversation with nothing stored has only
- * ever run on Default — which is exactly what the row then shows.
+ * Display label for the conversation's recorded response style. The server records a style on every turn, so a
+ * conversation with nothing stored has only ever run on Default — which is exactly what the row then shows.
  */
 function formatChatStyle(value: unknown): string {
     return CHAT_STYLE_LABELS[isChatStyle(value) ? value : DEFAULT_CHAT_STYLE];
@@ -597,11 +596,9 @@ export interface ConversationMetadataPopoverProps {
     onStartFreshSameContext?: () => Promise<boolean> | boolean | void;
     startingFreshSameContext?: boolean;
     /**
-     * Extra metadata rows appended after the standard compact rows. Used by
-     * read-only surfaces (e.g. native CLI sessions) to surface fields that have
-     * no built-in slot in {@link buildRows} — repository, branch, working
-     * directory, host, created/updated, stored summary — without forking the
-     * popover. Absent for CoC chats, which keep their existing rows unchanged.
+     * Extra metadata rows appended after the standard compact rows. Used by read-only surfaces (e.g. native CLI
+     * sessions) to surface fields that have no built-in slot in {@link buildRows} — repository, branch, working
+     * directory, host, created/updated, stored summary — without forking the popover.
      */
     extraRows?: MetaRow[];
     /**

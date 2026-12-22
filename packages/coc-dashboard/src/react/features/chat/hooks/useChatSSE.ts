@@ -44,9 +44,8 @@ export interface AskUserQuestion {
     index: number;
     batchSize: number;
     /**
-     * Set only on an approval prompt (dangerous-command guard or a gated LLM
-     * tool). Its presence is what marks this question as the approval variant;
-     * the three options come through as an ordinary select, so a client that
+     * Set only on an approval prompt (dangerous-command guard or a gated LLM tool). Its presence is what marks this
+     * question as the approval variant; the three options come through as an ordinary select, so a client that
      * ignores the field still renders something answerable.
      */
     approval?: {
@@ -94,22 +93,19 @@ export interface UseChatSSEOptions {
     task: any;
     processId: string | null;
     /**
-     * Workspace owning this chat. When it is a remote clone, the process-event
-     * SSE stream is opened against that clone's server (AC-07); local/undefined
-     * keeps the default page-origin stream.
+     * Workspace owning this chat. When it is a remote clone, the process-event SSE stream is opened against that
+     * clone's server; local/undefined keeps the default page-origin stream.
      */
     workspaceId?: string;
     sourceBaseUrl?: string;
     setIsStreaming: (v: boolean) => void;
     setTask: (updater: (prev: any) => any) => void;
     /**
-     * Optional setter for the locally-cached process details. When provided,
-     * `finish()` updates `processDetails.status` synchronously so that
-     * `effectiveStatus = processDetails?.status ?? task?.status` no longer
-     * lags behind reality during the brief window between SSE termination
-     * and the async `refreshConversation()` HTTP refresh. Without this, a
-     * follow-up sent immediately after a task completes can be misrouted
-     * through the active-generation path and skip the optimistic user bubble.
+     * Optional setter for the locally-cached process details. When provided, `finish()` updates
+     * `processDetails.status` synchronously so that `effectiveStatus = processDetails?.status ?? task?.status` no
+     * longer lags behind reality during the brief window between SSE termination and the async
+     * `refreshConversation()` HTTP refresh. Without this, a follow-up sent immediately after a task completes can be
+     * misrouted through the active-generation path and skip the optimistic user bubble.
      */
     setProcessDetails?: (updater: (prev: any) => any) => void;
     setPendingQueue: SetPendingQueue;
@@ -337,10 +333,9 @@ export function useChatSSE({
             } catch { /* ignore */ }
         };
 
-        // Progress updates the existing running call in place: same row, same
-        // name/args/parent/startTime/status. An event for an unknown or already
-        // settled call is ignored so it can never create a phantom row or
-        // reopen a finished one.
+        // Progress updates the existing running call in place: same row, same name/args/parent/startTime/status. An
+        // event for an unknown or already settled call is ignored so it can never create a phantom row or reopen a
+        // finished one.
         es.addEventListener('tool-progress', (event: Event) => {
             try {
                 const data = JSON.parse((event as MessageEvent).data);
@@ -371,18 +366,16 @@ export function useChatSSE({
         es.addEventListener('tool-failed', handleToolSSE('tool-failed'));
 
         es.addEventListener('message-queued', (_event: Event) => {
-            // Acknowledged — the server has committed the user turn.
-            // No client-side queue reconciliation needed; pending follow-ups
-            // arrive via the 'pending-message-added' event instead.
+            // Acknowledged — the server has committed the user turn. No client-side queue reconciliation needed;
+            // pending follow-ups arrive via the 'pending-message-added' event instead.
         });
 
         es.addEventListener('message-steering', (event: Event) => {
             if (eventSourceRef.current !== es) return;
             try {
                 const payload = JSON.parse((event as MessageEvent).data);
-                // A queued message steered in while only background tasks ran
-                // keeps its queue id as the steering id: leave the queue first,
-                // so a problem placing the turn cannot leave it showing as queued.
+                // A queued message steered in while only background tasks ran keeps its queue id as the steering id:
+                // leave the queue first, so a problem placing the turn cannot leave it showing as queued.
                 if (typeof payload?.optimisticId === 'string') {
                     setPendingQueue(prev => prev.some(m => m.id === payload.optimisticId)
                         ? prev.filter(m => m.id !== payload.optimisticId)
@@ -424,24 +417,20 @@ export function useChatSSE({
             const costTimeMs = Date.now() - sseStartTime;
             closeSSE();
             setBackgroundTasks(null);
-            // Flip non-terminal status (running OR a stale synthesised `queued`
-            // from the queue route fallback) to terminal so the UI doesn't lag
-            // behind the SSE close event.
+            // Flip non-terminal status (running OR a stale synthesised `queued` from the queue route fallback) to
+            // terminal so the UI doesn't lag behind the SSE close event.
             const NON_TERMINAL = new Set(['running', 'queued', 'cancelling']);
             setTask(prev => prev && NON_TERMINAL.has(prev.status) ? { ...prev, status: finalStatus } : prev);
-            // Mirror the terminal status onto the locally-cached processDetails so
-            // `effectiveStatus = processDetails?.status ?? task?.status` flips to
-            // terminal in the same render. Without this, a follow-up sent in the
-            // window before refreshConversation() resolves is misrouted through
-            // the active-generation enqueue path and the optimistic user bubble
-            // is skipped, leaving the new message invisible until the user
-            // re-selects the chat.
+            // Mirror the terminal status onto the locally-cached processDetails so `effectiveStatus =
+            // processDetails?.status ?? task?.status` flips to terminal in the same render. Without this, a follow-up
+            // sent in the window before refreshConversation() resolves is misrouted through the active-generation
+            // enqueue path and the optimistic user bubble is skipped, leaving the new message invisible until the
+            // user re-selects the chat.
             setProcessDetails?.(prev => prev && NON_TERMINAL.has(prev.status)
                 ? { ...prev, status: finalStatus, endTime: prev.endTime ?? new Date().toISOString() }
                 : prev);
-            // Stamp costTimeMs on the last assistant turn before server refresh,
-            // and end its streaming state: no more events arrive once the run is
-            // terminal, so a stopped turn must not keep showing "Responding…".
+            // Stamp costTimeMs on the last assistant turn before server refresh, and end its streaming state: no more
+            // events arrive once the run is terminal, so a stopped turn must not keep showing "Responding…".
             setTurnsAndRef(prev => {
                 for (let i = prev.length - 1; i >= 0; i--) {
                     if (prev[i].role === 'assistant') {
@@ -468,11 +457,9 @@ export function useChatSSE({
             } catch { /* ignore */ }
         });
 
-        // SSE auto-reconnects natively on transient errors. Only close
-        // permanently when the task reaches a terminal status (handled by
-        // finish()) or the component unmounts (handled by cleanup return).
-        // Track consecutive errors and fall back to a full refresh if the
-        // connection keeps failing.
+        // SSE auto-reconnects natively on transient errors. Only close permanently when the task reaches a terminal
+        // status (handled by finish()) or the component unmounts (handled by cleanup return). Track consecutive
+        // errors and fall back to a full refresh if the connection keeps failing.
         let consecutiveErrors = 0;
         const MAX_SSE_ERRORS = 5;
 

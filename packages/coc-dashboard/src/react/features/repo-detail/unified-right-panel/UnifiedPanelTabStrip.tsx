@@ -1,40 +1,29 @@
 /**
- * UnifiedPanelTabStrip — the Chrome-style resource tab strip at the top of the
- * unified right panel.
+ * UnifiedPanelTabStrip — the Chrome-style resource tab strip at the top of the unified right panel.
  *
- * Renders the session owned by `useUnifiedPanelTabs` in fixed sections:
- * Automation, Git, Canvas and Artifacts, then everything else
- * (`stripSections`). A thin divider marks where each non-empty section starts;
- * beside host tabs (Threads, Context) the Automation tab joins them instead;
- * every tab is always rendered and the row scrolls when it runs out of room.
+ * A thin divider marks where each non-empty section starts; beside host tabs (Threads, Context) the Automation tab
+ * joins them instead; every tab is always rendered and the row scrolls when it runs out of room.
  *
  * Three details that are easy to lose:
- *  - **Reorder is reachable without a mouse.** Drag is the fast path, but
- *    Alt+Arrow moves the focused tab. The menu also offers Move left/right.
- *    Moves stay inside the tab's section; Escape cancels a drag.
- *  - **Promotion is a gesture, not a button.** Double-clicking a preview tab
- *    (or pressing Enter on it) makes it permanent; the strip only reports the
- *    gesture, the model owns the one-way rule (AC-04).
- *  - **State without color.** Dirty is a dot, errors a warning sign, and the
- *    active tab carries `aria-selected` plus a raised surface — the strip stays
- *    readable to anyone who cannot separate the accents.
- *  - **Overflow scrolls, chrome does not.** Tabs are `flex-shrink-0` inside a
- *    scrolling row so labels truncate at a sane width instead of collapsing to
- *    nothing. The row sizes to its tabs, so the "+" sits right after the last
- *    tab like a browser's new-tab button; it is outside the scrolling row, so
- *    once the row fills the strip and scrolls, the "+" stays reachable.
- *  - **Browser tabs share one width.** Like a browser's own strip, page tabs
- *    are sized by the strip, not by their titles: each starts at 160px and they
- *    shrink together to 96px before the row scrolls, so long titles ellipsize.
- *  - **The scrollbar is an overlay.** The native bar is hidden (it is thick on
- *    macOS and draws over the labels); a 3px thumb along the bottom edge shows
- *    on hover and can be dragged, and a plain vertical wheel scrolls the row
+ *  - **Reorder is reachable without a mouse.** Drag is the fast path, but Alt+Arrow moves the focused tab. The menu
+ *    also offers Move left/right. Moves stay inside the tab's section; Escape cancels a drag.
+ *  - **Promotion is a gesture, not a button.** Double-clicking a preview tab (or pressing Enter on it) makes it
+ *    permanent; the strip only reports the gesture, the model owns the one-way rule.
+ *  - **State without color.** Dirty is a dot, errors a warning sign, and the active tab carries `aria-selected` plus
+ *    a raised surface — the strip stays readable to anyone who cannot separate the accents.
+ *  - **Overflow scrolls, chrome does not.** Tabs are `flex-shrink-0` inside a scrolling row so labels truncate at a
+ *    sane width instead of collapsing to nothing. The row sizes to its tabs, so the "+" sits right after the last tab
+ *    like a browser's new-tab button; it is outside the scrolling row, so once the row fills the strip and scrolls,
+ *    the "+" stays reachable.
+ *  - **Browser tabs share one width.** Like a browser's own strip, page tabs are sized by the strip, not by their
+ *    titles: each starts at 160px and they shrink together to 96px before the row scrolls, so long titles ellipsize.
+ *  - **The scrollbar is an overlay.** The native bar is hidden (it is thick on macOS and draws over the labels); a
+ *    3px thumb along the bottom edge shows on hover and can be dragged, and a plain vertical wheel scrolls the row
  *    sideways, as in VS Code.
  *
- * The strip is also an inline-size container named `unified-panel-strip`, so the
- * chrome parked at its end can condense against the panel's width rather than
- * the viewport's — that is how the repo picker drops its label on a narrow
- * panel.
+ * The strip is also an inline-size container named `unified-panel-strip`, so the chrome parked at its end can
+ * condense against the panel's width rather than the viewport's — that is how the repo picker drops its label on a
+ * narrow panel.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -61,12 +50,9 @@ import { browserTabAriaKeyShortcut, browserTabShortcutDigits, browserTabShortcut
 import './unifiedPanelTabs.css';
 
 /**
- * The tooltip a tab shows on hover: the full label, its repo if any, and — for
- * the preview slot — what the italics mean. Italics alone say "temporary" only
- * to someone who already knows the convention, so the words are always there
- * too, in the tooltip and in the tab's screen-reader text (AC-03). A file-backed
- * tab (file, note, HTML page) shows a truncated name on the strip, so its
- * tooltip carries the repo-qualified path that tells same-name files apart.
+ * The tooltip a tab shows on hover: the full label, its repo if any, and — for the preview slot — what the italics
+ * mean. Italics alone say "temporary" only to someone who already knows the convention, so the words are always there
+ * too, in the tooltip and in the tab's screen-reader text.
  */
 export function unifiedTabTooltip(tab: UnifiedPanelTab, hideBrowserRepoLabels = false): string {
     const repoLabel = unifiedTabRepoLabel(tab, hideBrowserRepoLabels);
@@ -291,10 +277,7 @@ export interface UnifiedPanelTabStripProps {
     /** The chat's Automation tab: always present, so it cannot be moved or closed. */
     fixedId?: string | null;
     /**
-     * Make a preview tab permanent (AC-04). Raised by a double click on the
-     * tab, the strip's half of "double-click to keep open" that the preview
-     * tooltip promises. A no-op for a tab that is already permanent, so the
-     * strip does not have to check.
+     * Make a preview tab permanent. A no-op for a tab that is already permanent, so the strip does not have to check.
      */
     onPromote?: (id: string) => void;
     /** Resolve file-only command availability for a tab. */
@@ -312,26 +295,22 @@ export interface UnifiedPanelTabStripProps {
      * reorder and split docking keep reading the tab id.
      */
     contextDragPayload?: (tab: UnifiedPanelTab) => PointerContextDragPayload | null;
-    /** The trailing "+" — opens the searchable resource menu (AC-03). */
+    /** The trailing "+" — opens the searchable resource menu. */
     onOpenMenu?: (event?: ReactMouseEvent<HTMLElement>) => void;
     /**
-     * The file-tree toggle, parked beside the "+" whenever the panel's own
-     * toolbar row is not rendered (a non-file tab, or no tabs at all) so the
-     * tree is always one click away. One of the strip's two guests, and the
-     * conditional one — nothing else portals in here, because the strip is the
-     * panel's one tab row.
+     * The file-tree toggle, parked beside the "+" whenever the panel's own toolbar row is not rendered (a non-file
+     * tab, or no tabs at all) so the tree is always one click away. One of the strip's two guests, and the
+     * conditional one — nothing else portals in here, because the strip is the panel's one tab row.
      */
     trailing?: ReactNode;
     /**
-     * The repo picker, sitting just left of the "+". Its own prop rather than
-     * part of `trailing` because it is present on every tab state: the panel's
-     * repo scope does not come and go with the breadcrumb toolbar.
+     * The repo picker, sitting just left of the "+". Its own prop rather than part of `trailing` because it is
+     * present on every tab state: the panel's repo scope does not come and go with the breadcrumb toolbar.
      */
     leadingControls?: ReactNode;
     /**
-     * Host tabs pinned before the resource tabs (the Projects view's Threads
-     * and Context). Never closable or movable; outside the scrolling row so
-     * they stay reachable however many tabs are open.
+     * Host tabs pinned before the resource tabs (the Projects view's Threads and Context). Never closable or movable;
+     * outside the scrolling row so they stay reachable however many tabs are open.
      */
     hostTabs?: readonly { id: string; label: string; icon?: ReactNode }[];
     /** The selected host tab, or null when a resource tab is selected. */
@@ -374,10 +353,9 @@ export function UnifiedPanelTabStrip({
     const [draggedId, setDraggedId] = useState<string | null>(null);
     const [dropIndicator, setDropIndicator] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
     const [liveMessage, setLiveMessage] = useState('');
-    // Hover uses the native `title`; keyboard focus gets this tooltip, so a
-    // file tab's full path is reachable without a pointer. It sits above the
-    // tab when there is room and is a native-view passthrough, so it never
-    // blanks a desktop page view below the strip.
+    // Hover uses the native `title`; keyboard focus gets this tooltip, so a file tab's full path is reachable without
+    // a pointer. It sits above the tab when there is room and is a native-view passthrough, so it never blanks a
+    // desktop page view below the strip.
     const pathTipId = useId();
     const [pathTip, setPathTip] = useState<{ tabId: string; left: number; top: number; above: boolean } | null>(null);
     const pointerFocus = useRef(false);
@@ -431,9 +409,8 @@ export function UnifiedPanelTabStrip({
         return () => document.removeEventListener('keydown', escape, true);
     }, [draggedId, cancelDrag]);
 
-    // Keep the active tab visible: it is routinely activated from far outside
-    // the strip — a chat source link, a canvas event, a restored selection —
-    // while sitting past the overflow.
+    // Keep the active tab visible: it is routinely activated from far outside the strip — a chat source link, a
+    // canvas event, a restored selection — while sitting past the overflow.
     useEffect(() => {
         const activeChanged = previousActiveId.current !== activeId;
         previousActiveId.current = activeId;
@@ -758,9 +735,8 @@ export function UnifiedPanelTabStrip({
                                 {isDirty ? ' (unsaved changes)' : ''}
                                 {hasError ? ' (unavailable)' : ''}
                             </span>
-                            {/* The dirty dot occupies the close button's slot and swaps
-                              * with it on hover or focus, so a dirty tab keeps its close
-                              * affordance and the strip never jumps width. */}
+                            {/* The dirty dot occupies the close button's slot and swaps with it on hover or focus, so
+                                a dirty tab keeps its close affordance and the strip never jumps width. */}
                             {isDirty && (
                                 <span
                                     aria-hidden="true"
@@ -898,9 +874,8 @@ interface ThumbGeometry {
 }
 
 /**
- * Drives the tab row's overlay scrollbar: measures the thumb from the row's
- * scroll state, lets the thumb be dragged, and turns a vertical wheel into a
- * horizontal scroll (the row has nothing to scroll vertically).
+ * Drives the tab row's overlay scrollbar: measures the thumb from the row's scroll state, lets the thumb be dragged,
+ * and turns a vertical wheel into a horizontal scroll (the row has nothing to scroll vertically).
  */
 function useOverlayScrollbar(tabs: readonly UnifiedPanelTab[]) {
     const listRef = useRef<HTMLDivElement>(null);

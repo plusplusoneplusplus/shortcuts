@@ -1,13 +1,11 @@
 /**
- * Keeps a chat scroller pinned to its newest message while content keeps
- * growing after the first render (PR chips, relay rows, checklist cards,
- * images, late settings rows), until the user scrolls up or an explicit
- * target (turnIndex link, search hit) takes over.
+ * Keeps a chat scroller pinned to its newest message while content keeps growing after the first render (PR chips,
+ * relay rows, checklist cards, images, late settings rows), until the user scrolls up or an explicit target
+ * (turnIndex link, search hit) takes over.
  *
- * Turn-based "scroll to bottom on new turns" effects only run when `turns`
- * change, so anything that grows afterwards left the newest reply cut off.
- * A ResizeObserver on the scroller and its direct children sees every height
- * change and snaps back to the bottom while the pin holds.
+ * Turn-based "scroll to bottom on new turns" effects only run when `turns` change, so anything that grows afterwards
+ * left the newest reply cut off. A ResizeObserver on the scroller and its direct children sees every height change
+ * and snaps back to the bottom while the pin holds.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 

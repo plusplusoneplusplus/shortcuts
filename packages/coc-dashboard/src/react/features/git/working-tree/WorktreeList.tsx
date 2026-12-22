@@ -1,18 +1,14 @@
 /**
- * WorktreeList — repo-scoped list of CoC-created Git worktrees (AC-06).
+ * WorktreeList — repo-scoped list of CoC-created Git worktrees.
  *
- * A small collapsible section under the Git tab's local-tree actions that lists
- * the worktrees CoC created for the selected workspace, with a Cleanup action on
- * each still-active record. Strictly workspace-scoped: it fetches only the
- * selected clone's worktrees (via `useCocClient`), so records never mix across
- * workspaces or remote targets.
+ * A small collapsible section under the Git tab's local-tree actions that lists the worktrees CoC created for the
+ * selected workspace, with a Cleanup action on each still-active record. Strictly workspace-scoped: it fetches only
+ * the selected clone's worktrees (via `useCocClient`), so records never mix across workspaces or remote targets.
  *
- * Cleanup removes the checkout (`git worktree remove`, never `--force`) and keeps
- * the branch. The server refuses cleanup while a linked task/session is running
- * or when Git refuses removal (e.g. a dirty worktree) — those come back as a 409
- * and are surfaced inline on the row while the record stays active. Rendered only
- * when the `gitWorktreeExecution` feature flag is on; renders nothing when the
- * workspace has no CoC-created worktrees.
+ * Cleanup removes the checkout (`git worktree remove`, never `--force`) and keeps the branch. The server refuses
+ * cleanup while a linked task/session is running or when Git refuses removal (e.g. a dirty worktree) — those come
+ * back as a 409 and are surfaced inline on the row while the record stays active. Rendered only when the
+ * `gitWorktreeExecution` feature flag is on; renders nothing when the workspace has no CoC-created worktrees.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
@@ -69,9 +65,8 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
     const handleCleanup = useCallback(
         async (id: string) => {
             const result = await cleanup(id);
-            // On success replace the record with the cleaned one (status → cleaned).
-            // On failure/refusal the error is surfaced on the chip and the record
-            // stays active (no local mutation).
+            // On success replace the record with the cleaned one (status → cleaned). On failure/refusal the error is
+            // surfaced on the chip and the record stays active (no local mutation).
             if (result) {
                 setRecords(prev => prev.map(r => (r.id === id ? result.worktree : r)));
             }

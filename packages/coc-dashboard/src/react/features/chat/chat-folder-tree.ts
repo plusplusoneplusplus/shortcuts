@@ -1,26 +1,19 @@
 /**
- * chat-folder-tree — pure view-model helpers for the chat-folders section
- * (AC-04).
+ * chat-folder-tree — pure view-model helpers for the chat-folders section.
  *
- * The renderer in `ChatListPane` is already very large, so all of the folder
- * bucketing logic lives here as plain functions over plain data: no React, no
- * DOM, no network. Everything the section needs is derived from
+ * The renderer in `ChatListPane` is already very large, so all of the folder bucketing logic lives here as plain
+ * functions over plain data: no React, no DOM, no network. Everything the section needs is derived from
  *
- *  - the folder list (`GET /api/workspaces/:id/chat-folders`), and
- *  - `folderId` as it already rides on each process index entry (AC-02).
- *
- * There is deliberately no client-side join against a folder-members endpoint:
- * membership is a property of the process, so a row's folder is read straight
- * off the row (or off the process summary that describes it).
+ * There is deliberately no client-side join against a folder-members endpoint: membership is a property of the
+ * process, so a row's folder is read straight off the row (or off the process summary that describes it).
  */
 
 import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { collectGroupProcessIds, getGroupFolderKeyForEntry } from './group-folder-key';
 
 /**
- * The 6 preset folder colors, as hex. These mirror the accent values already
- * used by the chat list rather than introducing a second palette; the server
- * stores the *name*, so theming stays possible.
+ * The 6 preset folder colors, as hex. These mirror the accent values already used by the chat list rather than
+ * introducing a second palette; the server stores the *name*, so theming stays possible.
  */
 export const CHAT_FOLDER_COLOR_HEX: Record<ChatFolderColor, string> = {
     purple: '#c586c0',
@@ -41,9 +34,8 @@ export function chatFolderColorHex(color: string | undefined): string {
 }
 
 /**
- * Order folders the way the server does: `sortIndex` ascending, ties broken on
- * `createdAt` descending. Kept in sync with `sortChatFolders` on the server so
- * the tree and the "Move to folder" submenu agree (AC-06).
+ * Order folders the way the server does: `sortIndex` ascending, ties broken on `createdAt` descending. Kept in sync
+ * with `sortChatFolders` on the server so the tree and the "Move to folder" submenu agree.
  */
 export function sortChatFolders<T extends { sortIndex?: number; createdAt?: string }>(folders: readonly T[]): T[] {
     return [...folders].sort((a, b) => {
@@ -57,13 +49,11 @@ export function sortChatFolders<T extends { sortIndex?: number; createdAt?: stri
 }
 
 /**
- * Build a `processId -> folderId` lookup from process summaries
- * (`GET /api/processes/summaries?workspace=<id>`, fetched workspace-scoped by
- * `useChatFolderMembership` against the server that owns the workspace).
+ * Build a `processId -> folderId` lookup from process summaries (`GET /api/processes/summaries?workspace=<id>`,
+ * fetched workspace-scoped by `useChatFolderMembership` against the server that owns the workspace).
  *
- * The list rows themselves come from the queue / history endpoints, which do
- * not carry `folderId`, so the summaries are the single source of truth the
- * client reads. It is still not a *join*: `folderId` is a field on the process,
+ * The list rows themselves come from the queue / history endpoints, which do not carry `folderId`, so the summaries
+ * are the single source of truth the client reads. It is still not a *join*: `folderId` is a field on the process,
  * not a member list hanging off the folder.
  */
 export function buildFolderIdByProcess(processes: readonly any[] | undefined): Map<string, string> {
@@ -79,15 +69,10 @@ export function buildFolderIdByProcess(processes: readonly any[] | undefined): M
 }
 
 /**
- * Count how many processes sit in each folder across the whole workspace,
- * ignoring the current tab's scope predicate. Used to tell "this folder is
- * empty everywhere" (render it dimmed at count 0) apart from "this folder has
- * members, none of which belong on this tab" (hide it here).
+ * Count how many processes sit in each folder across the whole workspace, ignoring the current tab's scope predicate.
  *
- * `excludeProcessIds` takes the archived rows out of the count (AC-09). A
- * folder whose every member is archived is a container you keep reusing, so it
- * has to stay on screen at count 0 — counting archived members would instead
- * class it as "has members, none on this tab" and hide it, leaving no way to
+ * A folder whose every member is archived is a container you keep reusing, so it has to stay on screen at count 0 —
+ * counting archived members would instead class it as "has members, none on this tab" and hide it, leaving no way to
  * drag anything back into it.
  */
 export function buildFolderMemberCounts(
@@ -98,8 +83,8 @@ export function buildFolderMemberCounts(
     const counts = new Map<string, number>();
     for (const [processId, folderId] of folderIdByProcess) {
         if (excludeProcessIds?.has(processId)) {continue;}
-        // A chat inside a filed group is not a member in its own right — the
-        // group is the member, and it is counted once below (AC-02).
+        // A chat inside a filed group is not a member in its own right — the group is the member, and it is counted
+        // once below.
         if (groupIndex?.folderIdByGroupChild.has(processId)) {continue;}
         counts.set(folderId, (counts.get(folderId) ?? 0) + 1);
     }
@@ -112,12 +97,10 @@ export function buildFolderMemberCounts(
 /**
  * The resolved group-folder state for one rendered list.
  *
- * Built per render from (a) the group rows the list currently has and (b) the
- * `"<type>:<groupId>" -> folderId` map from
- * `GET /api/workspaces/:ws/group-folders`. Because it is derived rather than
- * stored, a child enqueued after the move — a new Ralph iteration, a later
- * spawned chat, a freshly delegated chat — lands inside the folder with no
- * extra write (AC-05).
+ * Built per render from (a) the group rows the list currently has and (b) the `"<type>:<groupId>" -> folderId` map
+ * from `GET /api/workspaces/:ws/group-folders`. Because it is derived rather than stored, a child enqueued after the
+ * move — a new Ralph iteration, a later spawned chat, a freshly delegated chat — lands inside the folder with no
+ * extra write.
  */
 export interface GroupFolderIndex {
     /** `"<type>:<groupId>" -> folderId`, restricted to groups actually present. */
@@ -133,11 +116,10 @@ export const EMPTY_GROUP_FOLDER_INDEX: GroupFolderIndex = {
 };
 
 /**
- * Resolve which of the currently rendered group rows are filed, and which
- * chats those groups contain.
+ * Resolve which of the currently rendered group rows are filed, and which chats those groups contain.
  *
- * Only groups present in `entries` are indexed: a stale assignment for a group
- * that no longer renders must not inflate a folder's count badge.
+ * Only groups present in `entries` are indexed: a stale assignment for a group that no longer renders must not
+ * inflate a folder's count badge.
  */
 export function buildGroupFolderIndex(
     entries: readonly any[] | undefined,
@@ -165,14 +147,12 @@ export function buildGroupFolderIndex(
 /**
  * Resolve the folder a list entry belongs to, or `null`.
  *
- * Two kinds of entry are filable. An individual chat row reads its own
- * `folderId` (from `task_group_members`); a group row — ralph session,
- * spawned tree — resolves through the group-folder index, which
- * is keyed on the group rather than on its children (AC-02).
+ * Two kinds of entry are filable. An individual chat row reads its own `folderId` (from `task_group_members`); a
+ * group row — ralph session, spawned tree — resolves through the group-folder index, which is keyed on the group
+ * rather than on its children.
  *
- * A group never splits across folders: for a chat nested inside a filed group,
- * the group's folder wins over any per-chat membership the row may still carry
- * from before the move (AC-06).
+ * A group never splits across folders: for a chat nested inside a filed group, the group's folder wins over any
+ * per-chat membership the row may still carry from before the move.
  */
 export function resolveEntryFolderId(
     entry: any,
@@ -214,9 +194,8 @@ export interface ChatFolderRow {
 export interface BuildChatFolderRowsInput {
     folders: readonly ChatFolder[];
     /**
-     * Candidate rows for the current tab, already scope-filtered and already
-     * recency-sorted. Pinned and archived rows must NOT be included: pinned wins
-     * over filed, and archived rows live in the Archived section.
+     * Candidate rows for the current tab, already scope-filtered and already recency-sorted. Pinned and archived rows
+     * must NOT be included: pinned wins over filed, and archived rows live in the Archived section.
      */
     entries: readonly any[];
     folderIdByProcess: ReadonlyMap<string, string>;
@@ -229,11 +208,7 @@ export interface BuildChatFolderRowsInput {
     runningIds?: ReadonlySet<string>;
 }
 
-/**
- * Is this row live? A group row counts as running when *any* chat inside it is
- * — the live dot is about the folder having activity, and a group row has no
- * process id of its own.
- */
+/** Is this row live? */
 function isEntryRunning(entry: any, runningIds?: ReadonlySet<string>): boolean {
     if (!runningIds) {return false;}
     if (entry?.kind) {return collectGroupProcessIds(entry).some(id => runningIds.has(id));}
@@ -243,11 +218,10 @@ function isEntryRunning(entry: any, runningIds?: ReadonlySet<string>): boolean {
 /**
  * Build the ordered folder rows for one list surface.
  *
- * A folder is omitted when it has members in the workspace but none of them
- * pass the current tab's scope predicate — the count badge must always match
- * what expanding reveals, and a permanently-zero row on the Tasks tab is just
- * noise. A folder that is empty *everywhere* is still shown (dimmed, count 0)
- * so a freshly created folder does not vanish before anything is filed into it.
+ * A folder is omitted when it has members in the workspace but none of them pass the current tab's scope predicate —
+ * the count badge must always match what expanding reveals, and a permanently-zero row on the Tasks tab is just
+ * noise. A folder that is empty *everywhere* is still shown (dimmed, count 0) so a freshly created folder does not
+ * vanish before anything is filed into it.
  */
 export function buildChatFolderRows(input: BuildChatFolderRowsInput): ChatFolderRow[] {
     const { folders, entries, folderIdByProcess, collapsedIds, groupIndex } = input;
@@ -285,12 +259,10 @@ export function buildChatFolderRows(input: BuildChatFolderRowsInput): ChatFolder
 }
 
 /**
- * Split entries into the ones that were pulled into a folder row and the ones
- * that stay in their normal date bucket. A filed row is removed from its date
- * bucket; a row whose folder is unknown (deleted underneath us) stays put.
+ * Split entries into the ones that were pulled into a folder row and the ones that stay in their normal date bucket.
  *
- * Rows that a folder row would drop — because the folder is hidden on this tab
- * — are NOT considered filed here, so nothing can disappear from the list.
+ * Rows that a folder row would drop — because the folder is hidden on this tab — are NOT considered filed here, so
+ * nothing can disappear from the list.
  */
 export function partitionFiledEntries(
     entries: readonly any[],
@@ -309,19 +281,13 @@ export function partitionFiledEntries(
 }
 
 /**
- * A text matcher with the same shape as the list's own `taskMatchesSearch`.
- * It is passed in rather than imported so this module stays free of React and
- * of `ChatListPane` — there is exactly one matcher implementation, and the pane
+ * A text matcher with the same shape as the list's own `taskMatchesSearch`. It is passed in rather than imported so
+ * this module stays free of React and of `ChatListPane` — there is exactly one matcher implementation, and the pane
  * hands it down.
  */
 export type ChatFolderSearchMatcher = (task: any, query: string) => boolean;
 
-/**
- * Does a folder's *name* match the active query?
- *
- * The folder is shaped as a `{ title }` task and run through the list's own
- * matcher so folder-name ranking stays consistent with chat-title ranking (AC-08).
- */
+/** Does a folder's *name* match the active query? */
 export function chatFolderMatchesSearch(
     folder: Pick<ChatFolder, 'name'>,
     query: string,
@@ -368,18 +334,15 @@ export interface BuildSearchChatFolderRowsInput {
 }
 
 /**
- * Build the folder rows shown *while a search is active* (AC-08).
+ * Build the folder rows shown *while a search is active*.
  *
- * The tree flattens: only folders whose **name** matches survive, and each one
- * renders expanded with all of its members beneath it, so typing a folder name
- * is a fast way to pull up its contents. Every other folder dissolves — its
- * matching members fall back into the flat date buckets carrying a folder chip,
- * which happens for free because the caller derives its "visible folder ids"
- * from these rows.
+ * The tree flattens: only folders whose **name** matches survive, and each one renders expanded with all of its
+ * members beneath it, so typing a folder name is a fast way to pull up its contents. Every other folder dissolves —
+ * its matching members fall back into the flat date buckets carrying a folder chip, which happens for free because
+ * the caller derives its "visible folder ids" from these rows.
  *
- * Collapse state is deliberately *read* but never written here: rows come back
- * expanded without touching the persisted set, so clearing the query restores
- * exactly the prior expansion.
+ * Collapse state is deliberately *read* but never written here: rows come back expanded without touching the
+ * persisted set, so clearing the query restores exactly the prior expansion.
  */
 export function buildSearchChatFolderRows(input: BuildSearchChatFolderRowsInput): ChatFolderRow[] {
     const { folders, query, matches, membersByFolder } = input;

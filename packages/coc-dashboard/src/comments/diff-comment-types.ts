@@ -1,10 +1,4 @@
-/**
- * Core TypeScript types for diff comments in the web UI.
- * Browser-compatible with no platform dependencies.
- *
- * Selection and context types are re-exported from forge.
- * CoC-specific types (DiffComment, DiffCommentsData) are defined here.
- */
+/** Core TypeScript types for diff comments in the web UI. */
 
 // Re-export diff selection/context types from forge
 export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusplus/coc-shared/editor/types';
@@ -12,9 +6,7 @@ export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusp
 import type { CommentCategory } from './comment-constants';
 import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
 
-// ============================================================================
-// Diff Comment Types
-// ============================================================================
+// ── Diff Comment Types ──
 
 export type DiffCommentStatus = 'open' | 'resolved' | 'orphaned';
 
@@ -39,9 +31,7 @@ export function isLineDiffComment(comment: DiffComment): comment is LineDiffComm
     return !isFileDiffComment(comment) && !!comment.selection;
 }
 
-/**
- * A single comment on a diff in the web UI.
- */
+/** A single comment on a diff in the web UI. */
 export interface DiffComment {
     /** Unique identifier (UUID) */
     id: string;
@@ -80,9 +70,7 @@ export interface DiffCommentReply {
     isAI?: boolean;
 }
 
-/**
- * Container for all comments on a single diff.
- */
+/** Container for all comments on a single diff. */
 export interface DiffCommentsData {
     /** Stable key identifying the diff (e.g. "<repositoryId>:<filePath>:<oldRef>..<newRef>") */
     diffId: string;

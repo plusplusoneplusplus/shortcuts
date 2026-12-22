@@ -544,7 +544,6 @@ export function NoteVersionHistoryPanel({
                 </div>
             )}
 
-            {/* Preview dialog */}
             {previewVersion && (
                 <PreviewDialog
                     version={previewVersion}

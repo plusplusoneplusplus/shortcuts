@@ -1,7 +1,6 @@
 /**
- * Implementation runs recorded on a plan chat (`metadata.implementations`):
- * keeps their PR-gate records in sync and resolves each run's live status,
- * from the queue when it is there and from its owning server otherwise.
+ * Implementation runs recorded on a plan chat (`metadata.implementations`): keeps their PR-gate records in sync and
+ * resolves each run's live status, from the queue when it is there and from its owning server otherwise.
  */
 
 import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
@@ -122,8 +121,8 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
         implFetchedRef.current = true;
         Promise.all(
             unknown.map(async (run) => {
-                // Remote runs live on the target server, so resolve their status via
-                // the target-routed client; local runs use the default client (AC-05).
+                // Remote runs live on the target server, so resolve their status via the target-routed client; local
+                // runs use the default client.
                 const runClient = run.isRemoteTarget
                     ? getCocClientForWorkspace(run.targetWorkspaceId)
                     : client;

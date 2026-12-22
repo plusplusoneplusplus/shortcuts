@@ -1,19 +1,16 @@
 /**
- * Decides which diff engine a file renders with, and why the
- * classic viewer is used instead of the editor (Monaco).
+ * Decides which diff engine a file renders with, and why the classic viewer is used instead of the editor (Monaco).
  *
- * Pure: the surface feeds in whether the editor can be used, the stage, the content-load
- * state and whether the editor itself failed; the result drives both the
- * viewer choice and the fallback banner.
+ * Pure: the surface feeds in whether the editor can be used, the stage, the content-load state and whether the editor
+ * itself failed; the result drives both the viewer choice and the fallback banner.
  */
 
 /** Why the editor could be used but the classic viewer is shown. */
 export type DiffEngineFallbackReason = 'binary' | 'tooLarge' | 'loadFailed' | 'editorFailed';
 
 /**
- * When several reasons apply, the first one in this list wins. Content flags
- * come first because they describe the file itself and retrying cannot
- * change them.
+ * When several reasons apply, the first one in this list wins. Content flags come first because they describe the
+ * file itself and retrying cannot change them.
  */
 export const FALLBACK_REASON_PRECEDENCE: readonly DiffEngineFallbackReason[] = [
     'binary',

@@ -1,9 +1,6 @@
 /**
- * ProviderConfigPanel — inline UI shown when a provider is detected from the
- * git remote URL but no credentials are configured. Renders the appropriate
- * token input field(s), saves them (a GitHub token becomes a connected
- * account; for Azure DevOps the organization URL is saved, sign-in comes from
- * the Azure CLI), and re-triggers the PR fetch on success.
+ * ProviderConfigPanel — inline UI shown when a provider is detected from the git remote URL but no credentials are
+ * configured.
  */
 
 import { useState } from 'react';

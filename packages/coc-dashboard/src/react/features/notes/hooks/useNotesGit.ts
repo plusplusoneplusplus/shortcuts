@@ -1,11 +1,4 @@
-/**
- * useNotesGit — encapsulates all notes-git API interactions and
- * window-event-driven auto-refresh.
- *
- * Fetches status + log on mount.  Re-reads when the server signals a notes
- * change (EventService `changes` topic "notes") to keep data fresh after
- * auto-commits or manual saves.
- */
+/** useNotesGit — encapsulates all notes-git API interactions and window-event-driven auto-refresh. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { notesApi } from '../notesApi';

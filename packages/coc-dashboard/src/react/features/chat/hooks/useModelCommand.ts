@@ -1,8 +1,7 @@
 /**
  * useModelCommand — manages the `/model` meta-command state.
  *
- * Handles model picker visibility, filtering, keyboard navigation,
- * and the modelOverride that persists until cleared.
+ * Handles model picker visibility, filtering, keyboard navigation, and the modelOverride that persists until cleared.
  */
 
 import { useState, useCallback } from 'react';
@@ -36,13 +35,10 @@ export interface UseModelCommandResult {
 }
 
 /**
- * Resolve the list of models the chat composer's `/model` picker should
- * surface. Prefers the user-enabled subset, but falls back to the full
- * model list when nothing is enabled — otherwise the dropdown silently
- * renders nothing on accounts where Copilot returns every model as
- * `enabled: false` (fresh installs, accounts that haven't opted into the
- * per-model admin toggles, etc.). Mirrors the same fallback used by
- * EnqueueDialog/RunScriptDialog/etc.
+ * Resolve the list of models the chat composer's `/model` picker should surface. Prefers the user-enabled subset, but
+ * falls back to the full model list when nothing is enabled — otherwise the dropdown silently renders nothing on
+ * accounts where Copilot returns every model as `enabled: false` (fresh installs, accounts that haven't opted into
+ * the per-model admin toggles, etc.). Mirrors the same fallback used by EnqueueDialog/RunScriptDialog/etc.
  */
 export function selectPickableModels(availableModels: ModelInfo[]): ModelInfo[] {
     const enabled = availableModels.filter(m => m.enabled);

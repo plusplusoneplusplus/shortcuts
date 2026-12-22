@@ -126,8 +126,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             event.preventDefault();
             event.stopPropagation();
             request?.abort();
-            // A remote resource's canvas lives on its remote clone, so the
-            // clone key routes the tab's requests there.
+            // A remote resource's canvas lives on its remote clone, so the clone key routes the tab's requests there.
             const result = openCanvasLink({
                 canvasId,
                 ...(detail?.artifact ? { artifact: true } : {}),

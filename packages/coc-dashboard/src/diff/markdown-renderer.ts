@@ -1,24 +1,20 @@
 /**
- * Raw Markdown source view: per-line syntax highlighting with a line-number
- * gutter, for the review editor's and work item description's Source mode.
- * Rendered Markdown goes through `shared/markdown/renderMarkdown.ts`.
+ * Raw Markdown source view: per-line syntax highlighting with a line-number gutter, for the review editor's and work
+ * item description's Source mode.
  */
 
 import { applySourceModeHighlighting } from '@plusplusoneplusplus/coc-shared/editor/rendering';
 
 /**
- * Convert markdown content to a source-mode HTML view with per-line syntax
- * highlighting and line-number gutters.
+ * Convert markdown content to a source-mode HTML view with per-line syntax highlighting and line-number gutters.
  *
- * Each line is wrapped in a `source-line` div with a `data-line` attribute
- * (1-based) and two child spans: `line-number` and `line-content`.
- * Empty lines render as `<br>` inside the `line-content` span.
+ * Each line is wrapped in a `source-line` div with a `data-line` attribute (1-based) and two child spans:
+ * `line-number` and `line-content`.
  */
 export function renderSourceModeToHtml(content: string): string {
     if (!content) return '';
 
-    // Normalize Windows line endings so that \r does not produce extra blank
-    // lines or misaligned data-line numbers.
+    // Normalize Windows line endings so that \r does not produce extra blank lines or misaligned data-line numbers.
     const text = content.replace(/\r\n/g, '\n');
     const lines = text.split('\n');
 

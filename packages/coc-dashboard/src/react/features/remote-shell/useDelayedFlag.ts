@@ -3,10 +3,7 @@ import { useEffect, useState } from 'react';
 /** How long a connected server must stay unreachable before the sidebar shows it as offline. */
 export const OFFLINE_SETTLE_MS = 5_000;
 
-/**
- * Follows `flag`, but a flag that turns on only shows after it has held for `ms`.
- * Turning off is immediate. A flag that is already on at mount shows at once.
- */
+/** Follows `flag`, but a flag that turns on only shows after it has held for `ms`. */
 export function useDelayedFlag(flag: boolean, ms: number): boolean {
     const [shown, setShown] = useState(flag);
     useEffect(() => {

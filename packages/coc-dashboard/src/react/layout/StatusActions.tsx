@@ -1,30 +1,23 @@
 /**
- * StatusActions — the shared status/action cluster:
- *   [Connection status] [NotificationBell] [Quota] [Admin] [Theme]
+ * StatusActions — the shared status/action cluster: [Connection status] [NotificationBell] [Quota] [Admin] [Theme]
  *
  * Two placements share one implementation:
- *   - `variant="topbar"` renders the historic top-right header cluster
- *     (connection pill on desktop, bare dot on mobile). Admin routing is
- *     delegated to `onAdminOpen` so the topbar keeps its existing callback.
- *   - `variant="sidebar"` renders a docked footer bar for the bottom of the
- *     left sidebar (remote-first shell). It full-bleeds a top border and lays
- *     the icon buttons and connection label out as a single row, ordered
- *     left→right as [Admin] [NotificationBell] [Quota] [DevTools] [Theme] with the
- *     connection pill pushed to the right edge (`justify-between`). It uses the
- *     shell's neutral chrome background (matching the topbar/bottom-nav) with a
- *     top border, so the dock reads as part of the shell chrome and is set off
- *     from the sidebar body by the border rather than a colored tint.
- *     The bell/quota popovers open upward (`placement="up"`) since the dock
- *     sits at the bottom edge of the viewport.
+ *   - `variant="topbar"` renders the historic top-right header cluster (connection pill on desktop, bare dot on
+ *     mobile). Admin routing is delegated to `onAdminOpen` so the topbar keeps its existing callback.
+ *   - `variant="sidebar"` renders a docked footer bar for the bottom of the left sidebar (remote-first shell). It
+ *     full-bleeds a top border and lays the icon buttons and connection label out as a single row, ordered left→right
+ *     as [Admin] [NotificationBell] [Quota] [DevTools] [Theme] with the connection pill pushed to the right edge
+ *     (`justify-between`). It uses the shell's neutral chrome background (matching the topbar/bottom-nav) with a top
+ *     border, so the dock reads as part of the shell chrome and is set off from the sidebar body by the border rather
+ *     than a colored tint. The bell/quota popovers open upward (`placement="up"`) since the dock sits at the bottom
+ *     edge of the viewport.
  *
- * The sidebar variant uses distinct `data-testid`s while preserving the stable
- * Admin and Theme IDs used by navigation and automation. Breakpoint and view
- * gates ensure only one status cluster is mounted at a time.
+ * The sidebar variant uses distinct `data-testid`s while preserving the stable Admin and Theme IDs used by navigation
+ * and automation. Breakpoint and view gates ensure only one status cluster is mounted at a time.
  *
- * When docked in a collapsed `SplitWorkspacePanel`,
- * the sidebar variant also portals an Admin gear and a second quota trigger into
- * the rail. They share this cluster's admin handler and quota hook, so the rail
- * adds no requests and always shows the same owner's quota.
+ * When docked in a collapsed `SplitWorkspacePanel`, the sidebar variant also portals an Admin gear and a second quota
+ * trigger into the rail. They share this cluster's admin handler and quota hook, so the rail adds no requests and
+ * always shows the same owner's quota.
  */
 
 import { useState } from 'react';
@@ -53,10 +46,9 @@ export const wsStatusConfig: Record<WsStatus, { color: string; label: string; pu
 };
 
 /**
- * Compose the connection pill tooltip: the status label plus the backend
- * endpoints (host:port, REST API, WebSocket) the SPA is connected to, so
- * hovering reveals which server and port is behind "Connected". Falls back to
- * the bare label when the endpoint can't be resolved (e.g. no browser location).
+ * Compose the connection pill tooltip: the status label plus the backend endpoints (host:port, REST API, WebSocket)
+ * the SPA is connected to, so hovering reveals which server and port is behind "Connected". Falls back to the bare
+ * label when the endpoint can't be resolved (e.g. no browser location).
  */
 export function connectionTooltip(label: string): string {
     const endpoint = getBackendEndpointInfo();
@@ -66,8 +58,7 @@ export function connectionTooltip(label: string): string {
 
 export interface StatusActionsProps {
     variant?: 'topbar' | 'sidebar';
-    /** Admin-open handler for the topbar variant. The sidebar variant defaults
-     *  to navigating to `#admin`. */
+    /** Admin-open handler for the topbar variant. The sidebar variant defaults to navigating to `#admin`. */
     onAdminOpen?: () => void;
 }
 
@@ -84,9 +75,8 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
     const wsTooltip = connectionTooltip(wsConfig.label);
     const quotaRoutingTarget = state.selectedRepoId ?? undefined;
 
-    // The admin shell hosts `admin` itself plus the embedded tool routes
-    // (skills/logs/stats/servers). Reflect "user is in the admin shell" in the
-    // highlight for any of those tabs.
+    // The admin shell hosts `admin` itself plus the embedded tool routes (skills/logs/stats/servers). Reflect "user
+    // is in the admin shell" in the highlight for any of those tabs.
     const inAdminShell = state.activeTab === 'admin'
         || state.activeTab === 'skills'
         || state.activeTab === 'logs'

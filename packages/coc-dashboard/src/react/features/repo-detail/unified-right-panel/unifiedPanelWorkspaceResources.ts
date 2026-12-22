@@ -1,10 +1,8 @@
 /**
- * unifiedPanelWorkspaceResources — the one way to open or focus a workspace's
- * resource tools. Notes and Settings belong to the panel workspace and are
- * `coc://notes[/<path>]` and `coc://settings` pages. WI/PR tabs
- * carry a concrete repo or group-member owner. The add-tab menu and
- * every link outside the panel build the same descriptor and land on the same
- * tab instead of switching a page-level view.
+ * unifiedPanelWorkspaceResources — the one way to open or focus a workspace's resource tools. Notes and Settings
+ * belong to the panel workspace and are `coc://notes[/<path>]` and `coc://settings` pages. WI/PR tabs carry a
+ * concrete repo or group-member owner. The add-tab menu and every link outside the panel build the same descriptor
+ * and land on the same tab instead of switching a page-level view.
  */
 
 import { useCallback } from 'react';
@@ -79,9 +77,8 @@ export function panelGitInput(
 }
 
 /**
- * Open (or focus) `owner`'s resource tab and reveal its panel; returns the
- * tab id. A `notePath` selects that note in the Notes tab, mounted or not. A
- * `gitMemberId`/`view` deep-links the Git page, mounted or not.
+ * Open (or focus) `owner`'s resource tab and reveal its panel; returns the tab id. A `notePath` selects that note in
+ * the Notes tab, mounted or not. A `gitMemberId`/`view` deep-links the Git page, mounted or not.
  */
 export function openPanelWorkspaceResource(
     kind: PanelWorkspaceResourceKind,
@@ -104,10 +101,9 @@ export function openPanelWorkspaceResource(
             return opened;
         });
     } else if (kind === 'git') {
-        // Like Notes (and unlike the focus-only `openCocPageTab`), every open
-        // must land its address on the tab even when one is already open —
-        // switching commit, member or view while the page is already showing
-        // is the common case, not just the first open.
+        // Like Notes (and unlike the focus-only `openCocPageTab`), every open must land its address on the tab even
+        // when one is already open — switching commit, member or view while the page is already showing is the common
+        // case, not just the first open.
         const input = panelGitInput(owner, { gitMemberId: options.gitMemberId, view: options.view });
         updateUnifiedPanelState(owner.workspaceId, prev => {
             const opened = openTab(prev, input);
@@ -129,9 +125,8 @@ export interface PanelWorkspaceResourceOptions {
 }
 
 /**
- * An opener for Notes/Settings in the panel hosting this subtree, or null when
- * `workspaceId` (a raw repo/group id) does not own that panel. A link for
- * another workspace (a group member, a panel-less mobile host) is then not
+ * An opener for Notes/Settings in the panel hosting this subtree, or null when `workspaceId` (a raw repo/group id)
+ * does not own that panel. A link for another workspace (a group member, a panel-less mobile host) is then not
  * offered, rather than opening a tab for the wrong owner.
  */
 export function usePanelWorkspaceResourceOpener(

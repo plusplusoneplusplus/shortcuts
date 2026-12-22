@@ -1,19 +1,15 @@
 /**
  * Pure selection transitions for CommitList.
  *
- * Every desktop and mobile gesture that changes which commits are selected
- * funnels through these helpers so the single/multi/range/keyboard paths
- * cannot drift apart. They take and return plain data — no React state — so
- * the ordering guarantee (`onMultiSelect` always receives commits in display
- * order) is testable without rendering the list.
+ * Every desktop and mobile gesture that changes which commits are selected funnels through these helpers so the
+ * single/multi/range/keyboard paths cannot drift apart. They take and return plain data — no React state — so the
+ * ordering guarantee (`onMultiSelect` always receives commits in display order) is testable without rendering the
+ * list.
  */
 
 import type { GitCommitItem } from './commitListTypes';
 
-/**
- * Normalize the two selection prop shapes into one set. `selectedHashes`
- * supersedes `selectedHash` when present, matching the prop contract.
- */
+/** Normalize the two selection prop shapes into one set. */
 export function resolveSelectedSet(
     selectedHashes: ReadonlySet<string> | undefined,
     selectedHash: string | null | undefined,
@@ -48,10 +44,7 @@ export function resolveFocusedHash(
     return null;
 }
 
-/**
- * Index that ArrowUp/ArrowDown should move to. Clamps at both ends and treats
- * "nothing focused" (idx === -1) as "start at the top" for ArrowDown.
- */
+/** Index that ArrowUp/ArrowDown should move to. */
 export function computeKeyboardTargetIndex(
     commitCount: number,
     focusedIndex: number,
@@ -65,9 +58,8 @@ export function computeKeyboardTargetIndex(
 }
 
 /**
- * Shift+click / Shift+Arrow range from `anchorHash` to `targetHash`, inclusive
- * and order-independent. Falls back to just the target commit when either end
- * is no longer in the list (e.g. the anchor scrolled out of a refreshed page).
+ * Shift+click / Shift+Arrow range from `anchorHash` to `targetHash`, inclusive and order-independent. Falls back to
+ * just the target commit when either end is no longer in the list (e.g. the anchor scrolled out of a refreshed page).
  */
 export function computeRangeSelection(
     commits: GitCommitItem[],

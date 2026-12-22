@@ -1,7 +1,4 @@
-/**
- * AppContext — centralised state for the processes/repos UI.
- * Replaces the global mutable appState singleton from state.ts.
- */
+/** AppContext — centralised state for the processes/repos UI. */
 
 import { createContext, useContext, useReducer, useEffect, useRef, type ReactNode, type Dispatch } from 'react';
 import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, SkillsSubTab, AdminSubTab } from '../types/dashboard';
@@ -50,10 +47,8 @@ export function getRepoSubTabFromRouteSuffix(suffix: string | null | undefined):
 }
 
 /**
- * Read the persisted per-repo sub-tab map from localStorage. Values that are
- * not a currently-known sub-tab (e.g. a removed/renamed tab id) are silently
- * dropped so a stale entry can never wedge the UI. Any parse/access failure
- * (SSR, disabled storage, corrupt JSON) yields an empty map.
+ * Read the persisted per-repo sub-tab map from localStorage. Values that are not a currently-known sub-tab (e.g. a
+ * removed/renamed tab id) are silently dropped so a stale entry can never wedge the UI.
  */
 export function getInitialRepoTabState(): Record<string, RepoSubTab> {
     try {
@@ -104,11 +99,10 @@ function persistRepoRouteState(repoRouteState: Record<string, string>): void {
 }
 
 /**
- * Read the "which member repo was I last looking at in this group's Git tab"
- * map. Keys are `group-<slug>` workspace ids, values are member workspace ids.
- * The member is only a *preference*: the Git tab re-validates it against the
- * current membership on restore, so an id that has since left the group or gone
- * stale simply falls back to the first healthy member.
+ * Read the "which member repo was I last looking at in this group's Git tab" map. Keys are `group-<slug>` workspace
+ * ids, values are member workspace ids. The member is only a *preference*: the Git tab re-validates it against the
+ * current membership on restore, so an id that has since left the group or gone stale simply falls back to the first
+ * healthy member.
  */
 export function getInitialRepoGroupGitMemberState(): Record<string, string> {
     try {
@@ -137,15 +131,13 @@ function persistRepoGroupGitMemberState(memberState: Record<string, string>): vo
 export const LAST_CLONE_BY_REMOTE_KEY = 'coc-last-clone-by-remote';
 
 /**
- * Read the persisted "which clone of this remote was I last on" map from
- * localStorage. Keys are `groupKey(group)` (a normalized remote URL, or the
- * `workspace:<id>` fallback); values are repo selection ids — the space
- * `selectClone` accepts, so a remote clone is `remote:<serverId>:<workspaceId>`.
+ * Read the persisted "which clone of this remote was I last on" map from localStorage. Keys are `groupKey(group)` (a
+ * normalized remote URL, or the `workspace:<id>` fallback); values are repo selection ids — the space `selectClone`
+ * accepts, so a remote clone is `remote:<serverId>:<workspaceId>`.
  *
- * Which machine's clone you were viewing is a per-device fact, so this is local
- * storage rather than a server-shared preference. Non-string entries are dropped
- * and any parse/access failure (SSR, disabled storage, corrupt JSON) yields an
- * empty map — a missing entry just falls back to the cluster's primary clone.
+ * Which machine's clone you were viewing is a per-device fact, so this is local storage rather than a server-shared
+ * preference. Non-string entries are dropped and any parse/access failure (SSR, disabled storage, corrupt JSON)
+ * yields an empty map — a missing entry just falls back to the cluster's primary clone.
  */
 export function getInitialLastCloneByRemote(): Record<string, string> {
     try {
@@ -196,10 +188,8 @@ export interface AppContextState {
     workspaces: any[];
     selectedRepoId: string | null;
     /**
-     * Last-active NON-virtual workspace selection id, so the scope switcher can
-     * keep showing (and switch back to) that workspace while a virtual scope
-     * (My Work / My Life) is active. Updated whenever a concrete repo is selected;
-     * preserved across virtual selections and deselection.
+     * Last-active NON-virtual workspace selection id, so the scope switcher can keep showing (and switch back to)
+     * that workspace while a virtual scope (My Work / My Life) is active.
      */
     lastWorkspaceRepoId: string | null;
     activeRepoSubTab: RepoSubTab;
@@ -216,16 +206,14 @@ export interface AppContextState {
     /** Per-repo remembered inner route suffix, persisted locally and restored on workspace switch. */
     repoRouteState: Record<string, string>;
     /**
-     * Per repo-group remembered Git-tab member repo, keyed by the `group-<slug>`
-     * workspace id. Persisted locally so the same member comes back across tab
-     * switches and reloads; validated against current membership on restore.
+     * Per repo-group remembered Git-tab member repo, keyed by the `group-<slug>` workspace id. Persisted locally so
+     * the same member comes back across tab switches and reloads; validated against current membership on restore.
      */
     repoGroupGitMemberState: Record<string, string>;
     /**
-     * Which clone (machine) of each git-remote cluster the user was last on,
-     * keyed by `groupKey(group)`, valued with a repo selection id. Persisted
-     * locally so the remotes picker and the pinned scope segments both return
-     * you to that clone across tab switches and reloads.
+     * Which clone (machine) of each git-remote cluster the user was last on, keyed by `groupKey(group)`, valued with
+     * a repo selection id. Persisted locally so the remotes picker and the pinned scope segments both return you to
+     * that clone across tab switches and reloads.
      */
     lastCloneByRemote: Record<string, string>;
     /** Per-workspace remembered note path (in-memory only, resets on page refresh). */
@@ -408,20 +396,18 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
                 : state.notePathState;
             const restoredNotePath = action.id ? (savedNoteState[action.id] ?? null) : null;
             if (savedTabState !== state.repoTabState) persistRepoTabState(savedTabState);
-            // Remember the last concrete (non-virtual) workspace so the scope
-            // switcher can keep showing / switch back to it while a virtual scope
-            // (My Work / My Life / a repo group) is active. Virtual, repo-group,
-            // and null selections preserve the previous remembered id.
+            // Remember the last concrete (non-virtual) workspace so the scope switcher can keep showing / switch back
+            // to it while a virtual scope (My Work / My Life / a repo group) is active. Virtual, repo-group, and null
+            // selections preserve the previous remembered id.
             const lastWorkspaceRepoId = action.id && !isVirtualWorkspaceId(action.id) && !isRepoGroupWorkspaceId(action.id)
                 ? action.id
                 : state.lastWorkspaceRepoId;
             return { ...state, selectedRepoId: action.id, lastWorkspaceRepoId, repoTabState: savedTabState, activeRepoSubTab: restoredTab, notePathState: savedNoteState, selectedNotePath: restoredNotePath };
         }
         case 'SEED_LAST_WORKSPACE_REPO': {
-            // Cold-load restore (AC-03): seed the remembered workspace from
-            // persistence so the scope switcher keeps showing (and can switch back
-            // to) it after a reload that lands on a virtual scope. Only fills an
-            // EMPTY slot — never clobbers an id set by a real in-session selection.
+            // Cold-load restore: seed the remembered workspace from persistence so the scope switcher keeps showing
+            // (and can switch back to) it after a reload that lands on a virtual scope. Only fills an EMPTY slot —
+            // never clobbers an id set by a real in-session selection.
             if (state.lastWorkspaceRepoId || !action.id) return state;
             return { ...state, lastWorkspaceRepoId: action.id };
         }
@@ -694,9 +680,8 @@ export function useApp() {
 }
 
 /**
- * The app context when mounted, else `null` — for leaf components that only want
- * app state when it happens to be available (and are rendered standalone in tests
- * or pop-out shells otherwise).
+ * The app context when mounted, else `null` — for leaf components that only want app state when it happens to be
+ * available (and are rendered standalone in tests or pop-out shells otherwise).
  */
 export function useAppOptional() {
     return useContext(AppContext);

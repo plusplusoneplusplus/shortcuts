@@ -1,12 +1,9 @@
 /**
- * ExplorerCloseTabsDialog — the Save / Don't Save / Cancel prompt shown when
- * closing one or more editor tabs that still hold unsaved edits (AC-04 of
- * explorer editor tabs).
+ * ExplorerCloseTabsDialog — the Save / Don't Save / Cancel prompt shown when closing one or more editor tabs that
+ * still hold unsaved edits (AC-04 of explorer editor tabs).
  *
- * Purely presentational: it is told which files are at stake and reports which
- * of the three outcomes the user picked. The owner (ExplorerPanel) decides what
- * "Save" means, keeps the tabs whose write failed open and dirty, and feeds the
- * failure back in through `error` so the user can retry from the same prompt.
+ * The owner (ExplorerPanel) decides what "Save" means, keeps the tabs whose write failed open and dirty, and feeds
+ * the failure back in through `error` so the user can retry from the same prompt.
  */
 
 import { Dialog, Button } from '../../../ui';

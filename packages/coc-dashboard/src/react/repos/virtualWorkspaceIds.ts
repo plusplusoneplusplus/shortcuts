@@ -3,11 +3,8 @@ import { parseRemoteCloneKey } from './cloneIdentity';
 /**
  * Canonical ids for the client-side virtual scopes (My Work).
  *
- * Kept in a small pure module so low-level modules — e.g. the AppContext
- * reducer, which cannot import `MyWorkView` without a cycle (those
- * views import `useApp` from AppContext) — can test whether a selection is a
- * virtual scope. `MyWorkView` re-exports these ids so there is a
- * single source of truth.
+ * Kept in a small pure module so low-level modules — e.g. the AppContext reducer, which cannot import `MyWorkView`
+ * without a cycle (those views import `useApp` from AppContext) — can test whether a selection is a virtual scope.
  */
 
 export const MY_WORK_WORKSPACE_ID = 'my_work';

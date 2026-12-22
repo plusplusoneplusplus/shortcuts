@@ -1,15 +1,13 @@
 /**
- * monacoCommentThreads — where diff comments go in a Monaco diff editor, and
- * the view-zone bookkeeping that keeps one zone per comment thread (AC-05).
+ * monacoCommentThreads — where diff comments go in a Monaco diff editor, and the view-zone bookkeeping that keeps one
+ * zone per comment thread.
  *
- * Pure: placement runs through `diffCoords` (no line math here) and the zone
- * manager talks only to the narrow `CommentZoneHost` slice of the owned
- * `DiffEditorAdapter`, so both are testable without Monaco.
+ * Pure: placement runs through `diffCoords` (no line math here) and the zone manager talks only to the narrow
+ * `CommentZoneHost` slice of the owned `DiffEditorAdapter`, so both are testable without Monaco.
  *
- * View zones are editor state, not model state: a model swap drops every
- * zone. The manager keeps each thread's DOM node across swaps and moves (so
- * the React portal inside it — and any half-typed reply — survives) and only
- * re-adds the zone. `invalidate()` marks that the editor already dropped them.
+ * View zones are editor state, not model state: a model swap drops every zone. The manager keeps each thread's DOM
+ * node across swaps and moves (so the React portal inside it — and any half-typed reply — survives) and only re-adds
+ * the zone.
  */
 
 import type { DiffComment } from '../../../../comments/diff-comment-types';
@@ -109,9 +107,7 @@ export interface CommentZoneEntry {
 
 export interface CommentZoneManager {
     /**
-     * Makes the editor's zones match `entries` (one per id): adds new ones,
-     * moves changed ones, removes missing ones. Returns id → zone DOM node;
-     * the same Map instance while the set of nodes is unchanged.
+     * Makes the editor's zones match `entries` (one per id): adds new ones, moves changed ones, removes missing ones.
      */
     sync(entries: readonly CommentZoneEntry[]): ReadonlyMap<string, HTMLElement>;
     /** Records a thread's measured height and relayouts its zone if it changed. */

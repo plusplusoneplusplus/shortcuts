@@ -1,23 +1,16 @@
 /**
- * buildWhisperCombinedDiff — concatenates the per-file whisper diffs for a whole
- * whisper group into one unified diff covering every reconstructable file (AC-01).
+ * buildWhisperCombinedDiff — concatenates the per-file whisper diffs for a whole whisper group into one unified diff
+ * covering every reconstructable file.
  *
- * The combined whisper diff panel shows the entire change across all files in a
- * whisper group in one scroll. This builder is the synchronous, network-free
- * source for that view: it replays the group's already-captured tool calls
- * through the existing `buildWhisperFileHunks` once per file — in popover (group)
- * order — and concatenates each reconstructable file's `diff --git a/… b/…`
- * section into a single unified diff string.
+ * Files that cannot contribute a diff body are NOT reconstructed here; they are reported so the panel can list them
+ * separately ("not shown"):
+ *   - deleted files — a later shell command removed them, and no reconstructed deletion diff is available (deletions
+ *     are out of scope for the combined view).
+ *   - non-reconstructable files — Codex-style structured changes that carry no line content, so
+ *     `buildWhisperFileDiff` returns `null`.
  *
- * Files that cannot contribute a diff body are NOT reconstructed here; they are
- * reported so the panel can list them separately ("not shown"):
- *   - deleted files — a later shell command removed them, and no reconstructed
- *     deletion diff is available (deletions are out of scope for the combined view).
- *   - non-reconstructable files — Codex-style structured changes that carry no
- *     line content, so `buildWhisperFileDiff` returns `null`.
- *
- * This mirrors the single-file path's decisions but drops its commit/network
- * fallback (that stays single-file only), so the combined view opens instantly.
+ * This mirrors the single-file path's decisions but drops its commit/network fallback (that stays single-file only),
+ * so the combined view opens instantly.
  */
 import {
     buildWhisperFileHunks,
@@ -37,11 +30,7 @@ export interface CombinedWhisperDiffSection {
 }
 
 export interface CombinedWhisperDiff {
-    /**
-     * One concatenated unified diff — a `diff --git a/… b/…` section per
-     * reconstructable file, in group order. Empty string when no file in the
-     * group has a reconstructable diff (the panel shows its no-diff message).
-     */
+    /** One concatenated unified diff — a `diff --git a/… b/…` section per reconstructable file, in group order. */
     diffText: string;
     /**
      * Per-file reconstructed sections, in group order. Lets the panel render a
@@ -80,9 +69,8 @@ export function buildWhisperCombinedDiff(
         if (hunks) {
             sections.push({ file, diff: formatWhisperFileDiff(file.path, hunks), hunks });
         } else {
-            // No reconstructable diff (e.g. Codex structured changes with no line
-            // content). The single-file path would fall back to a commit diff, but
-            // the combined path stays synchronous, so list it as "not shown".
+            // No reconstructable diff (e.g. Codex structured changes with no line content). The single-file path
+            // would fall back to a commit diff, but the combined path stays synchronous, so list it as "not shown".
             nonReconstructableFiles.push(file);
         }
     }

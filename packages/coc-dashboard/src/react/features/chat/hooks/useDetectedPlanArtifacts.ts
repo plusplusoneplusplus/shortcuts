@@ -1,7 +1,6 @@
 /**
- * Plan and goal files a chat produced: `.plan.md` files and plan canvases
- * found in its turns, merged with the plan path the task was created with.
- * File-based plans take precedence over canvas-backed ones.
+ * Plan and goal files a chat produced: `.plan.md` files and plan canvases found in its turns, merged with the plan
+ * path the task was created with.
  */
 
 import { useMemo } from 'react';
@@ -27,9 +26,8 @@ export function useDetectedPlanArtifacts({ createdFiles, turns, planPath, explic
         () => createdFiles.find(f => f.filePath.endsWith('.plan.md'))?.filePath ?? '',
         [createdFiles],
     );
-    // Detect ALL .plan.md files (AC-01), preserving conversation scan order. The
-    // first equals `detectedPlanFile` (default effective plan); the rest power the
-    // Implement banner's plan-file selector when 2+ plans exist.
+    // Detect ALL .plan.md files, preserving conversation scan order. The first equals `detectedPlanFile` (default
+    // effective plan); the rest power the Implement banner's plan-file selector when 2+ plans exist.
     const detectedPlanFiles = useMemo(
         () => createdFiles.filter(f => f.filePath.endsWith('.plan.md')).map(f => f.filePath),
         [createdFiles],
@@ -50,9 +48,8 @@ export function useDetectedPlanArtifacts({ createdFiles, turns, planPath, explic
     const effectivePlanCanvasId = detectedPlanFile || (planPath && !persistedPlanCanvasId)
         ? undefined
         : (detectedPlanCanvas?.canvasId ?? persistedPlanCanvasId);
-    // Keep every auto-detected plan switchable even after the first path is
-    // persisted to metadata. Only a path supplied by the task itself, or a
-    // canvas-backed plan, intentionally keeps the banner single-file.
+    // Keep every auto-detected plan switchable even after the first path is persisted to metadata. Only a path
+    // supplied by the task itself, or a canvas-backed plan, intentionally keeps the banner single-file.
     const switchablePlanFiles = useMemo(
         () => resolveSwitchablePlanFiles({
             detectedPlanFiles,

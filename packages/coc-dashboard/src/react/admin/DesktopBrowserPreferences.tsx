@@ -8,9 +8,8 @@ import { AdminRow, AdminToggle } from './adminControls';
 interface BrowserSection { id: string; label: string }
 
 /**
- * Sections in page order: the desktop-installation groups (or their single
- * availability notice outside the desktop app), then the registry groups the
- * "Browser features" card renders as `browser-group-<groupId>`.
+ * Sections in page order: the desktop-installation groups (or their single availability notice outside the desktop
+ * app), then the registry groups the "Browser features" card renders as `browser-group-<groupId>`.
  */
 export function getBrowserSections(bridge = desktopBrowserBridge()): BrowserSection[] {
     const desktop: BrowserSection[] = !bridge

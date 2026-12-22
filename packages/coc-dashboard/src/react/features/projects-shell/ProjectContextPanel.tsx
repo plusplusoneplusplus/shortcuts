@@ -1,9 +1,6 @@
 /**
- * The Context tab's list of what every chat in a project works in: folders on
- * the project's computer, and GitHub / Azure DevOps repos added by URL. A repo
- * with no checkout yet is cloned by CoC on the first chat that needs it (or
- * now, from its menu). "+ Add context" adds a folder, a repo picked from the
- * connected accounts, or any repo URL.
+ * The Context tab's list of what every chat in a project works in: folders on the project's computer, and GitHub /
+ * Azure DevOps repos added by URL.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

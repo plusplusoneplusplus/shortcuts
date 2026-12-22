@@ -145,9 +145,8 @@ function EnvironmentEditor({ initial, busy, onSave, onCancel, onDelete }: {
 }
 
 /**
- * Saved environments on the configured machine: setup steps for fresh
- * sandboxes plus variables and secrets for setup and the agent. A project
- * picks one in its settings.
+ * Saved environments on the configured machine: setup steps for fresh sandboxes plus variables and secrets for setup
+ * and the agent.
  */
 export function EnvironmentsCard() {
     const server = useAdminServer();

@@ -14,9 +14,8 @@ import {
 const DEFAULT_ROOT_ID = 'default';
 
 /**
- * Scroll scope for the stacked sidebar. Every root shares one scroll container
- * there, so its position belongs to the whole column rather than to whichever
- * section was touched last.
+ * Scroll scope for the stacked sidebar. Every root shares one scroll container there, so its position belongs to the
+ * whole column rather than to whichever section was touched last.
  */
 export const NOTES_STACKED_SCROLL_ROOT_ID = '__all__';
 
@@ -145,13 +144,11 @@ export interface UseNotesTreesExpansionResult {
 }
 
 /**
- * Expanded-folder state for several roots at once — the stacked-sections
- * counterpart of `useNotesTreeExpansion`, which only covers a single root and
- * cannot be called once per root in a loop.
+ * Expanded-folder state for several roots at once — the stacked-sections counterpart of `useNotesTreeExpansion`,
+ * which only covers a single root and cannot be called once per root in a loop.
  *
- * Storage keys are identical to the single-root hook's, so a root's folders
- * stay expanded across the switch to stacked sections. Entries are read from
- * storage on first sight and written back only after a user change.
+ * Storage keys are identical to the single-root hook's, so a root's folders stay expanded across the switch to
+ * stacked sections. Entries are read from storage on first sight and written back only after a user change.
  */
 export function useNotesTreesExpansion(
     workspaceId: string,
@@ -175,8 +172,7 @@ export function useNotesTreesExpansion(
         return next;
     }, [rootsKey, state, workspaceId]);
 
-    // Drop cached entries when the workspace changes so another workspace's
-    // folders never leak into this one.
+    // Drop cached entries when the workspace changes so another workspace's folders never leak into this one.
     useEffect(() => {
         dirtyRef.current.clear();
         setState(prev => (prev.scopeKey === workspaceId ? prev : { scopeKey: workspaceId, entries: {} }));
@@ -224,9 +220,8 @@ export function useNotesTreesExpansion(
 }
 
 /**
- * Persisted open/closed state for one sidebar section, scoped to a workspace
- * and Notes root. `defaultExpanded` applies only until the user toggles the
- * section for the first time; after that the stored value wins.
+ * Persisted open/closed state for one sidebar section, scoped to a workspace and Notes root. `defaultExpanded`
+ * applies only until the user toggles the section for the first time; after that the stored value wins.
  */
 export function useNotesSectionExpanded(
     workspaceId: string,
@@ -269,20 +264,14 @@ export interface UseNotesSectionsExpandedResult {
 }
 
 /**
- * Open/closed state for a stack of root sections — the multi-root counterpart of
- * `useNotesSectionExpanded`, which covers one root and so cannot be called once
- * per root in a loop.
+ * Open/closed state for a stack of root sections — the multi-root counterpart of `useNotesSectionExpanded`, which
+ * covers one root and so cannot be called once per root in a loop.
  *
- * Storage keys match the single-root hook's, so a section keeps its state across
- * reloads. A root with nothing stored starts open only when it is the fallback
- * root: `defaultExpandedRootId` (the previously selected root) when it is still
- * listed, else the first listed root — which is what guarantees at least one
- * open section on a first load (AC-02). A root the user explicitly collapsed
- * stays collapsed, even if that leaves every section closed.
+ * Storage keys match the single-root hook's, so a section keeps its state across reloads. A root the user explicitly
+ * collapsed stays collapsed, even if that leaves every section closed.
  *
- * The fallback is pinned for as long as the workspace and that root survive:
- * `defaultExpandedRootId` follows the active root, and letting it move would
- * silently close the section the user just navigated away from.
+ * The fallback is pinned for as long as the workspace and that root survive: `defaultExpandedRootId` follows the
+ * active root, and letting it move would silently close the section the user just navigated away from.
  */
 export function useNotesSectionsExpanded(
     workspaceId: string,
@@ -360,13 +349,11 @@ export function useNotesSectionsExpanded(
 }
 
 /**
- * Restores the scroll position once the scoped tree is ready, saves scrolls at
- * most once per animation frame, and flushes the last position on scope change
- * or unmount.
+ * Restores the scroll position once the scoped tree is ready, saves scrolls at most once per animation frame, and
+ * flushes the last position on scope change or unmount.
  *
- * `scopeRootId` is the root whose scroll this is. A stacked sidebar shows every
- * root in one container, so it passes {@link NOTES_STACKED_SCROLL_ROOT_ID}
- * instead of a real root id.
+ * `scopeRootId` is the root whose scroll this is. A stacked sidebar shows every root in one container, so it passes
+ * {@link NOTES_STACKED_SCROLL_ROOT_ID} instead of a real root id.
  */
 export function useNotesTreeScroll(
     workspaceId: string,

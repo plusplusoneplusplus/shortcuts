@@ -18,18 +18,13 @@ import { isLlmToolOn, listLlmTools } from '../../features/repo-settings/llmTools
 import { chatRpc } from '../../api/chatRpc';
 
 /**
- * One relay on the existing socket; only the socket owning the selected clone advertises.
- * With background control on, scopes with active turns stay retained and served after a switch,
- * and targets off screen in the foreground scope run unseen without changing the selected tab.
- * Background actions the desktop reports as `foreground-required:` wait, without a timeout,
- * behind a Switch back notice; Switch back shows the target and re-runs them in the foreground.
- * Navigations the desktop holds during a turn are asked of the owning server; its prompts
- * show in the conversation's chat and are blocked when the socket goes away.
+ * One relay on the existing socket; only the socket owning the selected clone advertises. With background control on,
+ * scopes with active turns stay retained and served after a switch, and targets off screen in the foreground scope
+ * run unseen without changing the selected tab. Background actions the desktop reports as `foreground-required:`
+ * wait, without a timeout, behind a Switch back notice; Switch back shows the target and re-runs them in the
+ * foreground.
  */
-/**
- * Every live relay's retention hook. A desktop window has one relay per server socket, and the
- * desktop finishes unretained turns on any rebind, so all relays retain before any relay binds.
- */
+/** Every live relay's retention hook. */
 const retainers = new Set<(foreground: string | null) => void>();
 
 export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnection, 'send'>, baseUrl?: string) {

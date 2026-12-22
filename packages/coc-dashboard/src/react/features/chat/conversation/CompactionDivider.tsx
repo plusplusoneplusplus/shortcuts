@@ -6,9 +6,8 @@ import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
 export const COMPACTION_DIVIDER_LABEL = 'Earlier messages summarized';
 
 /**
- * The display-only turn the server appends after a `/compact` (manual or
- * queued). It carries only the counts line and, when the provider returned
- * one, the summary; it renders as a divider instead of a reply bubble.
+ * The display-only turn the server appends after a `/compact` (manual or queued). It carries only the counts line
+ * and, when the provider returned one, the summary; it renders as a divider instead of a reply bubble.
  */
 export function isCompactionResultTurn(turn: { role: string; displayOnly?: boolean; content?: string }): boolean {
     return turn.role === 'assistant' && turn.displayOnly === true && (turn.content ?? '').startsWith('Context compacted');

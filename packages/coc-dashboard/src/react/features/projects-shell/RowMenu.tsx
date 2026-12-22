@@ -1,7 +1,6 @@
 /**
- * RowMenu — the "⋯" button and its pop-up menu used on Projects look rows
- * (projects in the sidebar, threads in the Threads tab). The menu opens below
- * the button (above it near the bottom of the window), arrow keys move between
+ * RowMenu — the "⋯" button and its pop-up menu used on Projects look rows (projects in the sidebar, threads in the
+ * Threads tab). The menu opens below the button (above it near the bottom of the window), arrow keys move between
  * items, Escape closes it, and while it is open each item's key runs it.
  */
 

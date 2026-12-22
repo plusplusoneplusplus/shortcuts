@@ -1,11 +1,10 @@
 /**
  * useTransientToast — the Git tab's single bottom-right toast surface.
  *
- * Skill enqueue, cherry-pick, squash, reorder, conflict actions and auto-pull
- * skips all report through one toast. Sharing a hook (rather than a shared
- * `setState` + ad-hoc `setTimeout` at each call site) means a newer message
- * always cancels the older message's dismissal timer, so a toast can never be
- * cleared early by a timer armed for a message that is no longer showing.
+ * Skill enqueue, cherry-pick, squash, reorder, conflict actions and auto-pull skips all report through one toast.
+ * Sharing a hook (rather than a shared `setState` + ad-hoc `setTimeout` at each call site) means a newer message
+ * always cancels the older message's dismissal timer, so a toast can never be cleared early by a timer armed for a
+ * message that is no longer showing.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

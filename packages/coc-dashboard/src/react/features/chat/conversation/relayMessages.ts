@@ -1,15 +1,9 @@
 /**
- * Cross-chat messages ("relays") between a project's orchestrator and its
- * threads, or between any two chats via `send_message`. Each one is a
- * {@link RelayItem}:
+ * Cross-chat messages ("relays") between a project's orchestrator and its threads, or between any two chats via
+ * `send_message`.
  *
- * - `sent`   — this chat's `send_message` / `cancel_thread` tool call
- * - `from`   — a user turn another chat posted here (`turnSource.source === 'chat'`)
- * - `result` — a thread's result handed back automatically (delegated result turn)
- * - `autofix` — a PR auto-fix repair prompt the CI/conflict monitor wrote here
- *
- * The transcript shows them Claude-style: a quiet collapsible row such as
- * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
+ * The transcript shows them Claude-style: a quiet collapsible row such as "Sent to orchestrator, sent to ‹thread›",
+ * never a user bubble.
  */
 
 import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
@@ -99,9 +93,8 @@ interface RelayToolCallLike {
 }
 
 /**
- * A `send_message` / `cancel_thread` call as a relay item, or null for any
- * other tool. A call the user denied was never sent: it keeps its tool card
- * and approval badge.
+ * A `send_message` / `cancel_thread` call as a relay item, or null for any other tool. A call the user denied was
+ * never sent: it keeps its tool card and approval badge.
  */
 export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null {
     if (!isRelayToolName(call.toolName) || call.approvalOutcome === 'deny') return null;
@@ -175,9 +168,8 @@ interface RelayTurnLike {
 }
 
 /**
- * A user turn another chat posted, or a delegated result, as relay items: one
- * per thread for several results posted together, else at most one; empty for
- * a typed message.
+ * A user turn another chat posted, or a delegated result, as relay items: one per thread for several results posted
+ * together, else at most one; empty for a typed message.
  */
 export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
     if (turn.role === 'user' && turn.turnSource?.source !== 'chat' && turn.content?.includes(THREAD_RESULT_PREFIX)) {
@@ -386,10 +378,8 @@ export function relayViewLabel(target: RelayTarget, kind?: RelayKind): string {
 }
 
 /**
- * For each turn, the thread results that steered into the reply it started:
- * a thread result turn (not itself steered) collects the steered result turns
- * that follow it, up to the next turn the user or another chat started. The
- * reply's "N threads" chip counts them with the turn's own results.
+ * For each turn, the thread results that steered into the reply it started: a thread result turn (not itself steered)
+ * collects the steered result turns that follow it, up to the next turn the user or another chat started.
  */
 export function steeredThreadResults(turns: readonly (RelayTurnLike & { steered?: boolean })[]): RelayItem[][] {
     const extra: RelayItem[][] = turns.map(() => []);

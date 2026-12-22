@@ -9,16 +9,14 @@ export interface CompactionBubbleProps {
 }
 
 /**
- * Synthetic, in-progress "user action" bubble shown while a `/compact` runs
- * (AC-02). It mirrors the user-message bubble style (right-aligned, rounded)
- * so the `/compact` action reads as something the user did, and shows a live
- * "Compacting context…" status with a spinner.
+ * Synthetic, in-progress "user action" bubble shown while a `/compact` runs. It mirrors the user-message bubble style
+ * (right-aligned, rounded) so the `/compact` action reads as something the user did, and shows a live "Compacting
+ * context…" status with a spinner.
  *
- * This bubble is PURELY a client render driven by the process compaction state
- * (local optimistic flag on the triggering tab; `metadata.compaction.state`
- * on reloads / other tabs). It is never persisted as a conversation turn and
- * never enters the provider model history. Once compaction settles, the
- * persisted display-only result turn (AC-03) supersedes it.
+ * This bubble is PURELY a client render driven by the process compaction state (local optimistic flag on the
+ * triggering tab; `metadata.compaction.state` on reloads / other tabs). It is never persisted as a conversation turn
+ * and never enters the provider model history. Once compaction settles, the persisted display-only result turn
+ * supersedes it.
  */
 export function CompactionBubble({ instructions, queued, onCancel }: CompactionBubbleProps) {
     const trimmed = instructions?.trim();
@@ -51,10 +49,7 @@ export function CompactionBubble({ instructions, queued, onCancel }: CompactionB
     );
 }
 
-/**
- * Quiet note for a compaction that failed: not a chat error, since the
- * conversation itself is fine. Dismissible.
- */
+/** Quiet note for a compaction that failed: not a chat error, since the conversation itself is fine. */
 export function CompactionErrorNote({ error, onDismiss }: { error: string; onDismiss?: () => void }) {
     return (
         <div role="status" data-testid="compaction-error" className="flex items-start gap-2 text-xs text-[#848484]">

@@ -1,8 +1,6 @@
 /**
- * RailPinnedJobs — collapsed-rail pinned-jobs control. `RepoChatTab` portals it
- * in the collapsed rail so it reads the list's own pin/archive state and
- * opens rows through the tab's `selectTask` (clone route included). Hover/focus
- * previews and click-to-expand come from `SplitWorkspacePanel`'s rail controls.
+ * RailPinnedJobs — collapsed-rail pinned-jobs control. `RepoChatTab` portals it in the collapsed rail so it reads the
+ * list's own pin/archive state and opens rows through the tab's `selectTask` (clone route included).
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';

@@ -1,27 +1,21 @@
 /**
- * explorerDirtyStore — per-workspace "has unsaved editor edits" signal for the
- * File Explorer, plus the guard that prompts before a workspace switch discards
- * them (AC-03 of preserve-explorer-state).
+ * explorerDirtyStore — per-workspace "has unsaved editor edits" signal for the File Explorer, plus the guard that
+ * prompts before a workspace switch discards them (AC-03 of preserve-explorer-state).
  *
- * The problem: ExplorerPanel (and its Monaco-backed PreviewPane) is remounted
- * with `key={ws.id}` on every workspace switch, and the switch itself is
- * dispatched from outside the explorer (the workspace tab strip → the nav hooks
- * `useWorkspaceNavigation` / `useShellNavigation`). To warn the user before their
- * dirty buffer is thrown away, the switch handler must be able to read, at switch
- * time, whether the workspace it is leaving has an unsaved explorer edit. A
- * component's local `useState` cannot answer that — so PreviewPane reports its
- * dirtiness into this tiny module-level store, and the nav hooks read it
- * synchronously.
+ * The problem: ExplorerPanel (and its Monaco-backed PreviewPane) is remounted with `key={ws.id}` on every workspace
+ * switch, and the switch itself is dispatched from outside the explorer (the workspace tab strip → the nav hooks
+ * `useWorkspaceNavigation` / `useShellNavigation`). To warn the user before their dirty buffer is thrown away, the
+ * switch handler must be able to read, at switch time, whether the workspace it is leaving has an unsaved explorer
+ * edit. A component's local `useState` cannot answer that — so PreviewPane reports its dirtiness into this tiny
+ * module-level store, and the nav hooks read it synchronously.
  *
- * Multiple ExplorerPanel instances can be mounted for the same workspace at once
- * (the RepoDetail explorer sub-tab AND the unified right panel), so dirtiness is
- * tracked as a *set of instance ids* per workspace rather than a single boolean:
- * a workspace is dirty while any of its editor instances is dirty, and one
- * instance reporting clean never clobbers another that is still dirty.
+ * Multiple ExplorerPanel instances can be mounted for the same workspace at once (the RepoDetail explorer sub-tab AND
+ * the unified right panel), so dirtiness is tracked as a *set of instance ids* per workspace rather than a single
+ * boolean: a workspace is dirty while any of its editor instances is dirty, and one instance reporting clean never
+ * clobbers another that is still dirty.
  *
- * This is in-memory only and intentionally leaf-level (React + `window` only, no
- * explorer/Monaco imports) so the nav hooks can import it without dragging the
- * heavy editor graph into every consumer of the tab strip.
+ * This is in-memory only and intentionally leaf-level (React + `window` only, no explorer/Monaco imports) so the nav
+ * hooks can import it without dragging the heavy editor graph into every consumer of the tab strip.
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
@@ -30,9 +24,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 export const EXPLORER_UNSAVED_SWITCH_MESSAGE =
     'You have unsaved changes in the file editor. Discard them and switch workspaces?';
 
-// ---------------------------------------------------------------------------
-// Module-level per-workspace dirty registry + pub/sub.
-// ---------------------------------------------------------------------------
+// ── Module-level per-workspace dirty registry + pub/sub. ──
 
 /** workspaceId → set of dirty editor-instance ids. Absent/empty means clean. */
 const dirtyInstances = new Map<string, Set<string>>();
@@ -146,9 +138,8 @@ function notify(workspaceId: string): void {
 }
 
 /**
- * Record whether a single editor instance (identified by a stable per-mount id)
- * currently holds unsaved edits for a workspace. Subscribers are notified only
- * when the workspace's overall dirty state actually flips.
+ * Record whether a single editor instance (identified by a stable per-mount id) currently holds unsaved edits for a
+ * workspace. Subscribers are notified only when the workspace's overall dirty state actually flips.
  */
 export function setExplorerInstanceDirty(workspaceId: string, instanceId: string, isDirty: boolean): void {
     let set = dirtyInstances.get(workspaceId);
@@ -175,10 +166,7 @@ export function isExplorerDirty(workspaceId: string | null | undefined): boolean
     return (dirtyInstances.get(workspaceId)?.size ?? 0) > 0;
 }
 
-/**
- * Drop all dirty tracking for a workspace (or every workspace when omitted).
- * Used after a confirmed discard and to isolate tests. Subscribers are notified.
- */
+/** Drop all dirty tracking for a workspace (or every workspace when omitted). */
 export function clearExplorerDirty(workspaceId?: string): void {
     if (workspaceId === undefined) {
         const keys = [...dirtyInstances.keys()];
@@ -198,21 +186,9 @@ export function useIsExplorerDirty(workspaceId: string): boolean {
     );
 }
 
-// ---------------------------------------------------------------------------
-// The workspace-switch guard.
-// ---------------------------------------------------------------------------
+// ── The workspace-switch guard. ──
 
-/**
- * Gate a workspace switch on unsaved explorer edits (AC-03).
- *
- * When switching away from `fromWorkspaceId` to a *different* `toWorkspaceId`,
- * and the workspace being left has a dirty editor buffer, prompt the user
- * (`window.confirm`, matching the SPA's existing dirty-navigation guards in
- * WorkItemDetail / MarkdownReviewEditor). Returns `true` if the switch may
- * proceed — either nothing was dirty, or the user confirmed the discard — in
- * which case the workspace's dirty flag is cleared. Returns `false` to cancel the
- * switch (the user chose to stay), leaving the dirty buffer intact.
- */
+/** Gate a workspace switch on unsaved explorer edits. */
 export function confirmDiscardExplorerEditsOnSwitch(
     fromWorkspaceId: string | null | undefined,
     toWorkspaceId: string,

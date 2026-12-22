@@ -1,13 +1,7 @@
 /**
  * screenshotAttachment — turn a desktop-pushed screenshot PNG into a chat attachment.
  *
- * The CoC desktop shell (packages/coc-desktop) captures + annotates a screenshot,
- * then pushes the flattened PNG data URL to the main SPA window over the
- * `coc-desktop:screenshot-attach` channel (AC-04 chat-attach sink). This module
- * is the pure, framework-free receive handler: it validates the data URL, enforces
- * the same attachment limits the paste/file pipeline enforces (MAX_ATTACHMENTS and
- * MAX_FILE_SIZE), and builds a `ChatAttachment` the composer can drop straight into
- * its draft. Kept a plain function (no React) so the limit logic is unit-testable.
+ * Kept a plain function (no React) so the limit logic is unit-testable.
  */
 
 import type { ChatAttachment } from '../../../types/attachments';
@@ -19,9 +13,8 @@ import {
 } from '../../../types/attachments';
 
 /**
- * Estimate the decoded byte size of a base64 data URL without materializing the
- * bytes. Every 4 base64 chars encode 3 bytes; trailing `=` padding trims 1–2.
- * Non-base64 / malformed URLs fall back to the raw payload length, which only
+ * Estimate the decoded byte size of a base64 data URL without materializing the bytes. Every 4 base64 chars encode 3
+ * bytes; trailing `=` padding trims 1–2. Non-base64 / malformed URLs fall back to the raw payload length, which only
  * over-estimates (so the size guard stays conservative).
  */
 export function estimateDataUrlBytes(dataUrl: string): number {
@@ -46,14 +39,13 @@ export interface BuildScreenshotAttachmentResult {
 }
 
 /**
- * Build a `ChatAttachment` from a pushed screenshot PNG data URL, enforcing the
- * composer's attachment limits against the CURRENT attachment count:
+ * Build a `ChatAttachment` from a pushed screenshot PNG data URL, enforcing the composer's attachment limits against
+ * the CURRENT attachment count:
  *   - reject a non-image data URL,
- *   - reject once `currentCount >= maxAttachments` (defaults to the global
- *     `MAX_ATTACHMENTS`, but a composer with a smaller cap passes its own),
- *   - reject when the decoded size exceeds `MAX_FILE_SIZE`.
- * On success the attachment is `category: 'image'` with the given `dataUrl` and a
- * timestamped `screenshot-<ms>.png` name. `now` is injectable for deterministic tests.
+ *   - reject once `currentCount >= maxAttachments` (defaults to the global `MAX_ATTACHMENTS`, but a composer with a
+ *     smaller cap passes its own),
+ *   - reject when the decoded size exceeds `MAX_FILE_SIZE`. On success the attachment is `category: 'image'` with the
+ *     given `dataUrl` and a timestamped `screenshot-<ms>.png` name. `now` is injectable for deterministic tests.
  */
 export function buildScreenshotAttachment(
     dataUrl: string,

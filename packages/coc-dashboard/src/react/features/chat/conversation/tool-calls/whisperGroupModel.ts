@@ -1,12 +1,8 @@
 /**
  * whisperGroupModel — pure model construction for a WhisperCollapsedGroup.
  *
- * Turns a WhisperSummary into the ordered header parts (and their plain-text
- * form + duration) the collapsed header renders, and flattens the group's
- * preceding chunks into the reconstructable tool calls that back the file-diff
- * panels. Keeping this out of JSX makes the audit-critical counts (file edits,
- * deleted files, commits/fixups/pushes/PRs) and the diff replay source testable
- * without rendering the component.
+ * Keeping this out of JSX makes the audit-critical counts (file edits, deleted files, commits/fixups/pushes/PRs) and
+ * the diff replay source testable without rendering the component.
  */
 
 import type { ToolChunk, ToolGroupChunk, WhisperSummary } from './toolGroupUtils';
@@ -50,12 +46,7 @@ export function buildWhisperAgentPart(summary: WhisperSummary): WhisperHeaderPar
     };
 }
 
-/**
- * Builds the ordered header parts for a collapsed group. Order is significant —
- * it is the reading order of the collapsed header — and mirrors the historical
- * inline construction exactly (tool calls · messages · agents · files · removed ·
- * commits · amended · fixups · PRs · pushed · skills · memories).
- */
+/** Builds the ordered header parts for a collapsed group. */
 export function buildWhisperHeaderParts(summary: WhisperSummary): WhisperHeaderPart[] {
     const parts: WhisperHeaderPart[] = [];
     if (summary.toolCallCount > 0) {
@@ -116,9 +107,8 @@ export function buildWhisperGroupModel(summary: WhisperSummary): WhisperGroupMod
 }
 
 /**
- * Flattens a group's preceding chunks into the reconstructable tool calls used
- * as the primary diff source when a file row is clicked. Walks both standalone
- * `tool` chunks and `tool-group` chunks (via their `toolIds`), preserving order.
+ * Flattens a group's preceding chunks into the reconstructable tool calls used as the primary diff source when a file
+ * row is clicked.
  */
 export function collectGroupToolCalls(
     precedingChunks: readonly (ToolChunk | ToolGroupChunk)[],

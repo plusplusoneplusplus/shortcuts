@@ -1,11 +1,9 @@
 /**
  * useQueueTaskGeneration — hook for submitting AI task generation to the queue.
  *
- * Instead of streaming results inline (like useTaskGeneration), this hook
- * starts a task-generation chat (ChatService.CreateChat with a queue `task`
- * carrying `context.taskGeneration`)
- * and returns immediately with its queue task id. The user can track progress
- * in the Queue tab.
+ * Instead of streaming results inline (like useTaskGeneration), this hook starts a task-generation chat
+ * (ChatService.CreateChat with a queue `task` carrying `context.taskGeneration`) and returns immediately with its
+ * queue task id.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';

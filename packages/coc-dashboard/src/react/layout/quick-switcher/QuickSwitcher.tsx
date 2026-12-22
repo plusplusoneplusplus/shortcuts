@@ -1,11 +1,9 @@
 /**
- * QuickSwitcher — Ctrl/Cmd+K search box that jumps to a workspace, a recent
- * chat on this server, a local project's sandbox thread (wherever it runs), or
- * a dashboard page. Empty queries show attention items, recents and actions;
- * typed queries also search local chat messages.
+ * QuickSwitcher — Ctrl/Cmd+K search box that jumps to a workspace, a recent chat on this server, a local project's
+ * sandbox thread (wherever it runs), or a dashboard page.
  *
- * The shortcut is ignored while focus is in an input, textarea, contenteditable,
- * Monaco or a terminal, because those editors bind Ctrl/Cmd+K themselves.
+ * The shortcut is ignored while focus is in an input, textarea, contenteditable, Monaco or a terminal, because those
+ * editors bind Ctrl/Cmd+K themselves.
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -59,11 +57,7 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
     };
 }
 
-/**
- * Each listed local project's own chat id, from the project details (the same
- * lookup the project page uses). Read once per project while the dialog is
- * open; a project with no own chat, or whose details fail, maps to nothing.
- */
+/** Each listed local project's own chat id, from the project details (the same lookup the project page uses). */
 export function useLocalProjectChats(projectIds: readonly string[]): ReadonlyMap<string, string> {
     const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
     const asked = useRef(new Set<string>());
@@ -106,9 +100,8 @@ export function sandboxThreadInputs(project: { selectionId: string; name: string
 }
 
 /**
- * Each listed local project's sandbox threads, from the same shared listing
- * the sidebar and Inbox read (one read per project, reused while fresh;
- * never one per result). A project whose listing fails lists none.
+ * Each listed local project's sandbox threads, from the same shared listing the sidebar and Inbox read (one read per
+ * project, reused while fresh; never one per result).
  */
 export function useLocalSandboxThreads(projects: readonly { workspaceId: string; selectionId: string; name: string }[], enabled: boolean): QuickSwitcherSandboxThreadInput[] {
     const [found, setFound] = useState<ReadonlyMap<string, QuickSwitcherSandboxThreadInput[]>>(() => new Map());

@@ -1,9 +1,7 @@
 /**
- * UnifiedPanelGitSwitchSubmenu — the body of a repo-group Git tab's "Switch
- * repository" submenu: every group member in group order, with the same
- * branch / dirty / ahead-behind badges as the Git toolbar's member picker.
- * Stale members are listed but disabled with their reason. Badges load from one
- * batch request when the submenu opens.
+ * UnifiedPanelGitSwitchSubmenu — the body of a repo-group Git tab's "Switch repository" submenu: every group member
+ * in group order, with the same branch / dirty / ahead-behind badges as the Git toolbar's member picker. Stale
+ * members are listed but disabled with their reason.
  */
 
 import { useEffect, useMemo } from 'react';
@@ -31,14 +29,9 @@ export interface UnifiedPanelGitSwitchSource {
 }
 
 /**
- * The Switch repository source of a repo group's `coc://git` page tab, or null
- * for any other tab (a single repo has no `members`). The current member and a
- * pick follow the Git toolbar picker's rules: the page's explicit member wins
- * over the remembered preference, and a pick of another healthy member updates
- * that preference and points the page, in place, at what that member last
- * showed, or its Branch changes on a first visit. The Git page tab shows only
- * the detail, so landing on an empty "select a commit" state would leave no way
- * to reach the new member's commits; Branch changes carries the commit switcher.
+ * The Switch repository source of a repo group's `coc://git` page tab, or null for any other tab (a single repo has
+ * no `members`). The Git page tab shows only the detail, so landing on an empty "select a commit" state would leave
+ * no way to reach the new member's commits; Branch changes carries the commit switcher.
  */
 export function gitTabSwitchSource(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'browserUrl'>,

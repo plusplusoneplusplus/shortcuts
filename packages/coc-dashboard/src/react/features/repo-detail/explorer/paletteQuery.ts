@@ -1,19 +1,12 @@
 /**
  * The palette's query grammar — one dialog, several modes, no extra dialogs.
  *
- * Visual Studio's Go To All is a single box whose leading characters say what
- * you are looking for: `t ` for a type, `m ` for a member, `f ` for a file,
- * `:120` for a line. CoC's palette copies that, which means `Ctrl+P` and
- * `Ctrl+,` are the same component opened on a different default and the user
- * can cross between them without closing anything.
+ * CoC's palette copies that, which means `Ctrl+P` and `Ctrl+,` are the same component opened on a different default
+ * and the user can cross between them without closing anything.
  *
- * The one rule worth stating: a prefix needs its trailing space. `f` on its own
- * is a search for something called `f`, and there are plenty of those; `f ` is
- * the file filter. Backspacing the space therefore restores the mode the dialog
- * was opened in, which is why the default is a parameter rather than a constant.
- *
- * Pure on purpose — the dialog is awkward to drive in a test, and the grammar
- * is the part with edge cases.
+ * The one rule worth stating: a prefix needs its trailing space. `f` on its own is a search for something called `f`,
+ * and there are plenty of those; `f ` is the file filter. Backspacing the space therefore restores the mode the
+ * dialog was opened in, which is why the default is a parameter rather than a constant.
  */
 
 import { parseFilePathRef } from '../../../shared/file-path-utils';

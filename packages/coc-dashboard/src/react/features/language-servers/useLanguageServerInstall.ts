@@ -1,10 +1,8 @@
 /**
  * One-click install for a language server that is not installed.
  *
- * Asks the owning host only once a document's server is `unavailable`, and
- * offers an install only when that host says it can install this definition
- * (its package manager is present). The install itself runs on the host; the
- * caller retries the document's session when it succeeds.
+ * Asks the owning host only once a document's server is `unavailable`, and offers an install only when that host says
+ * it can install this definition (its package manager is present).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';

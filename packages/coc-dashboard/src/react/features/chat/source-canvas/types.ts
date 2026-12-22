@@ -1,19 +1,14 @@
 /**
  * Types for the docked, read-only source-file canvas panel.
  *
- * A `SourceCanvasFileRef` is what the chat-link click handler hands to the
- * panel: the *bare* path to resolve/fetch plus the optional `:line`/`:start-end`
- * info that travels separately for scroll + highlight (never folded into the
+ * A `SourceCanvasFileRef` is what the chat-link click handler hands to the panel: the *bare* path to resolve/fetch
+ * plus the optional `:line`/`:start-end` info that travels separately for scroll + highlight (never folded into the
  * fetched path).
  */
 import type { FileBlob } from '../../../shared/file-viewer/types';
 
 export interface SourceCanvasFileRef {
-    /**
-     * The bare file path to resolve + fetch — never includes a `:line` suffix.
-     * May be absolute (matched against a workspace `rootPath`) or relative
-     * (resolved against `sourceFilePath` or the workspace root).
-     */
+    /** The bare file path to resolve + fetch — never includes a `:line` suffix. */
     fullPath: string;
     /** Optional path to show in the header (defaults to `fullPath`). */
     displayPath?: string;
@@ -26,15 +21,13 @@ export interface SourceCanvasFileRef {
     /** Workspace-id hint from the clicked container, if known. */
     wsId?: string;
     /**
-     * Exact owner route (clone key) for a file already resolved to `wsId` on
-     * another server, such as a remote project file. With it, `fullPath` is
-     * read as-is from that owner; an unresolved route fails, never local.
+     * Exact owner route (clone key) for a file already resolved to `wsId` on another server, such as a remote project
+     * file. With it, `fullPath` is read as-is from that owner; an unresolved route fails, never local.
      */
     routingRef?: string;
     /**
-     * Body mode for the docked panel: `'note'` renders the editable markdown
-     * NoteEditor; `'dir'` renders the read-only folder explorer (entries loaded
-     * via the workspace-routed `explorer.tree` API); `'code'` (or omitted)
+     * Body mode for the docked panel: `'note'` renders the editable markdown NoteEditor; `'dir'` renders the
+     * read-only folder explorer (entries loaded via the workspace-routed `explorer.tree` API); `'code'` (or omitted)
      * renders the read-only source viewer.
      */
     kind?: 'note' | 'code' | 'dir';
@@ -44,9 +37,8 @@ export interface SourceCanvasFileRef {
 export type SourceCanvasContentStatus = 'loading' | 'success' | 'error';
 
 /**
- * Everything the docked panel needs to render one file. Public: both
- * `SourceCanvasPanel` and `SourceCanvasDock` take it as a prop, so the shape —
- * including the empty-string (never `undefined`) defaults — is fixed.
+ * Everything the docked panel needs to render one file. Public: both `SourceCanvasPanel` and `SourceCanvasDock` take
+ * it as a prop, so the shape — including the empty-string (never `undefined`) defaults — is fixed.
  */
 export interface SourceCanvasContentState extends FileBlob {
     status: SourceCanvasContentStatus;

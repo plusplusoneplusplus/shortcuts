@@ -1,21 +1,17 @@
 /**
  * Who answers Ctrl/Cmd+W (close the active tab) in the unified right panel.
  *
- * Ctrl/Cmd+W is the browser's own close-tab/close-window key, so the panel may
- * only take it while it actually holds the keyboard — and when it does hold the
- * keyboard it must take it *completely*: falling through to the browser because
- * the panel happened to have nothing to close would shut the whole window on a
- * user who was only trying to tidy a tab strip. That is why "focused but
- * nothing to close" is its own outcome rather than "not ours".
+ * Ctrl/Cmd+W is the browser's own close-tab/close-window key, so the panel may only take it while it actually holds
+ * the keyboard — and when it does hold the keyboard it must take it *completely*: falling through to the browser
+ * because the panel happened to have nothing to close would shut the whole window on a user who was only trying to
+ * tidy a tab strip. That is why "focused but nothing to close" is its own outcome rather than "not ours".
  *
- * The one carve-out is the terminal. A plain Ctrl+W in a shell is readline's
- * delete-previous-word, and a user typing into a PTY means that far more often
- * than "close this tab". So while focus is inside the active *terminal* tab's
- * view, a plain Ctrl+W is handed to xterm (which sends `\x17` and preventDefaults
- * it itself, so the browser still never sees it); Cmd/Meta+W closes as usual.
- * The carve-out is keyed on the tab kind and where the focus is, never on
- * platform detection — the accepted consequence is that on Linux/Windows a
- * terminal tab is closed with the ✕ or a middle click rather than the keyboard.
+ * The one carve-out is the terminal. A plain Ctrl+W in a shell is readline's delete-previous-word, and a user typing
+ * into a PTY means that far more often than "close this tab". So while focus is inside the active *terminal* tab's
+ * view, a plain Ctrl+W is handed to xterm (which sends `\x17` and preventDefaults it itself, so the browser still
+ * never sees it); Cmd/Meta+W closes as usual. The carve-out is keyed on the tab kind and where the focus is, never on
+ * platform detection — the accepted consequence is that on Linux/Windows a terminal tab is closed with the ✕ or a
+ * middle click rather than the keyboard.
  */
 
 /** Whether this key event is the close-tab shortcut. Mirrors `quickOpenShortcut`. */
@@ -39,11 +35,7 @@ export interface CloseTabOwnerContext {
     hasActiveTab: boolean;
 }
 
-/**
- * `'close'` — swallow the event and close the active tab.
- * `'swallow'` — swallow the event and do nothing (nothing to close).
- * `'ignore'` — not ours; leave the event entirely alone.
- */
+/** `'close'` — swallow the event and close the active tab. `'ignore'` — not ours; leave the event entirely alone. */
 export type CloseTabOutcome = 'close' | 'swallow' | 'ignore';
 
 /** Pure routing decision — see the module comment for the rule. */
@@ -67,9 +59,8 @@ export interface CollapseAfterCloseContext {
 }
 
 /**
- * Whether a user close that just finished should collapse the panel. Only an
- * empty strip collapses it, and the navigator keeps it open: a panel showing
- * the tree still has something on it. Other chats' tabs never reach
+ * Whether a user close that just finished should collapse the panel. Only an empty strip collapses it, and the
+ * navigator keeps it open: a panel showing the tree still has something on it. Other chats' tabs never reach
  * `visibleTabCount`, so they do not hold the panel open.
  */
 export function shouldCollapseAfterClose(context: CollapseAfterCloseContext): boolean {

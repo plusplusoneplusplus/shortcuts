@@ -1,35 +1,29 @@
 /**
- * The single owner of a workspace's MCP *policy* — the enabled-server list and
- * the per-server enabled-tools allow-list.
+ * The single owner of a workspace's MCP *policy* — the enabled-server list and the per-server enabled-tools
+ * allow-list.
  *
- * Both fields live behind one REST resource but have separate persistence
- * owners, and three surfaces used to mutate them independently: two parent
- * screens each with their own optimistic server-toggle state, plus the inspector
- * controller, which re-sent an `enabledMcpServers` snapshot captured in a React
- * callback closure every time a tool checkbox changed. A tool save that started
- * after a server toggle could therefore write back the PRE-toggle server list
- * and silently revert the user's configuration — in a multi-repo security
- * boundary, that quietly re-enables a server someone just turned off.
+ * Both fields live behind one REST resource but have separate persistence owners, and three surfaces used to mutate
+ * them independently: two parent screens each with their own optimistic server-toggle state, plus the inspector
+ * controller, which re-sent an `enabledMcpServers` snapshot captured in a React callback closure every time a tool
+ * checkbox changed. A tool save that started after a server toggle could therefore write back the PRE-toggle server
+ * list and silently revert the user's configuration — in a multi-repo security boundary, that quietly re-enables a
+ * server someone just turned off.
  *
  * This hook removes that class of bug structurally:
  *
- *   - **One owner.** Canonical `enabledMcpServers` / `enabledMcpTools` state and
- *     every write to them live here; callers issue field-specific commands.
- *   - **Partial writes.** A tool command sends only `enabledMcpTools`, so it can
- *     never carry a server-list snapshot at all.
- *   - **Serialized persistence.** Writes run through one promise chain, so no
- *     two policy requests are ever in flight and an older response cannot land
- *     after a newer one.
- *   - **Coalescing + revision guards.** Optimistic state applies immediately and
- *     bumps a revision; a queued flush reads the LATEST local state at send
- *     time, and a failure only rolls back when no newer mutation has happened.
- *   - **Workspace scoping.** A generation token is bumped on every `workspaceId`
- *     change; loads and saves captured under an older generation are dropped
- *     rather than written into the new workspace's state.
+ *   - **One owner.** Canonical `enabledMcpServers` / `enabledMcpTools` state and every write to them live here;
+ *     callers issue field-specific commands.
+ *   - **Partial writes.** A tool command sends only `enabledMcpTools`, so it can never carry a server-list snapshot
+ *     at all.
+ *   - **Serialized persistence.** Writes run through one promise chain, so no two policy requests are ever in flight
+ *     and an older response cannot land after a newer one.
+ *   - **Coalescing + revision guards.** Optimistic state applies immediately and bumps a revision; a queued flush
+ *     reads the LATEST local state at send time, and a failure only rolls back when no newer mutation has happened.
+ *   - **Workspace scoping.** A generation token is bumped on every `workspaceId` change; loads and saves captured
+ *     under an older generation are dropped rather than written into the new workspace's state.
  *
- * Every request goes to ExtensionService on the server behind the injected
- * `resolveClient`, so a remote clone's writes reach the server that OWNS the
- * repo (MCP config lives on that machine's disk).
+ * Every request goes to ExtensionService on the server behind the injected `resolveClient`, so a remote clone's
+ * writes reach the server that OWNS the repo (MCP config lives on that machine's disk).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -103,8 +97,7 @@ export function useWorkspaceMcpConfigController({
     const dirtyRef = useRef<DirtyFields>({ ...CLEAN });
     const queuedRef = useRef(false);
     const chainRef = useRef<Promise<void>>(Promise.resolve());
-    // Held in a ref so an inline resolver from a parent cannot re-trigger the
-    // workspace-reset effect on every render.
+    // Held in a ref so an inline resolver from a parent cannot re-trigger the workspace-reset effect on every render.
     const resolveClientRef = useRef(resolveClient);
     resolveClientRef.current = resolveClient;
 
@@ -164,10 +157,9 @@ export function useWorkspaceMcpConfigController({
     }, [load]);
 
     /**
-     * Queue a persistence flush for the currently dirty fields. Only one flush is
-     * ever queued: a second command before the queued one runs simply marks its
-     * field dirty and is picked up by the same flush, which reads the latest
-     * local policy. Writes are chained, so requests never overlap.
+     * Queue a persistence flush for the currently dirty fields. Only one flush is ever queued: a second command
+     * before the queued one runs simply marks its field dirty and is picked up by the same flush, which reads the
+     * latest local policy. Writes are chained, so requests never overlap.
      */
     const schedule = useCallback(() => {
         if (queuedRef.current) return; // coalesced into the already-queued flush
@@ -178,15 +170,13 @@ export function useWorkspaceMcpConfigController({
             queuedRef.current = false;
             const fields = dirtyRef.current;
             dirtyRef.current = { ...CLEAN };
-            // A flush left over from the previous workspace, or with nothing to
-            // write, still has to release `saving`.
+            // A flush left over from the previous workspace, or with nothing to write, still has to release `saving`.
             if (genRef.current !== gen || (!fields.servers && !fields.tools)) {
                 if (genRef.current === gen && !queuedRef.current) setSaving(false);
                 return;
             }
 
-            // The field mask names only the dirty fields, so a tool save never
-            // carries a server-list snapshot.
+            // The field mask names only the dirty fields, so a tool save never carries a server-list snapshot.
             const paths: string[] = [];
             if (fields.servers) paths.push('mcp_policy.enabled_servers');
             if (fields.tools) paths.push('mcp_policy.enabled_tools');
@@ -251,8 +241,7 @@ export function useWorkspaceMcpConfigController({
         const nextList = checked
             ? [...new Set([...currentList, serverName])]
             : currentList.filter(n => n !== serverName);
-        // "Every server enabled" is stored as `null` so newly added servers
-        // default to enabled.
+        // "Every server enabled" is stored as `null` so newly added servers default to enabled.
         mutate({ servers: nextList.length === allNames.length ? null : nextList });
     }, [mutate]);
 

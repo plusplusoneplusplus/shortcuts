@@ -1,16 +1,11 @@
 /**
  * useGitOperationActions — every mutating git action the tab can run.
  *
- * Fetch, pull, push, push-to-commit, rebase autosquash, hard reset, amend,
- * reword, drop, cherry-pick (same clone), reorder, and conflict continue/abort
- * all live here, together with the four async-job pollers they need. Keeping
- * them in one hook means the in-flight flags, the single `actionError` banner
- * and the poller lifecycle are owned in one place: a poll can no longer outlive
- * a workspace switch, and no handler can leave a spinner stuck on.
+ * Keeping them in one hook means the in-flight flags, the single `actionError` banner and the poller lifecycle are
+ * owned in one place: a poll can no longer outlive a workspace switch, and no handler can leave a spinner stuck on.
  *
- * All calls route through the clone-aware client for `workspaceId` (AC-07).
- * The hook never refreshes data itself — it calls the injected `refreshAll`,
- * so data loading stays the data hook's responsibility.
+ * All calls route through the clone-aware client for `workspaceId`. The hook never refreshes data itself — it calls
+ * the injected `refreshAll`, so data loading stays the data hook's responsibility.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,10 +22,7 @@ import { gitService } from '../gitService';
 /** A failed pull recovered on mount is only worth surfacing this recently. */
 export const PULL_FAILURE_TTL_MS = 5 * 60 * 1000;
 
-/**
- * Best-effort rebind of commit-chat binding when a hash changes.
- * Fires and forgets — failure is silent (the old binding simply orphans).
- */
+/** Best-effort rebind of commit-chat binding when a hash changes. */
 export async function rebindCommitChat(
     workspaceId: string,
     oldHash: string,
@@ -86,7 +78,6 @@ export interface UseGitOperationActionsReturn {
     reword: (commit: GitCommitItem, title: string) => Promise<void>;
     dropCommit: (commit: GitCommitItem) => Promise<void>;
     cherryPickToBranch: (commits: GitCommitItem[], targetBranch: string) => Promise<void>;
-    // Reorder
     applyReorder: () => Promise<void>;
     cancelReorder: () => void;
     // Conflict resolution
@@ -100,7 +91,7 @@ export function useGitOperationActions({
     workspaceId, refreshAll, showToast, repoState, commits, unpushedCount,
     pendingReorder, setPendingReorder, onManualPull,
 }: UseGitOperationActionsOptions): UseGitOperationActionsReturn {
-    // AC-07: every mutation targets the selected clone's server.
+    // Every mutation targets the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
     const [actionError, setActionError] = useState<string | null>(null);

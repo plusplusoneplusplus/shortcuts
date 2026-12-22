@@ -101,9 +101,8 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
         const diffLines = useMemo(() => computeDiffLines(lines), [lines]);
         // Generated/huge files skip highlight + word-level intra-line diff (fast path).
         const skipHighlight = useMemo(() => shouldSkipHighlight(fileName, lines.length), [fileName, lines.length]);
-        // File-name banners (continuous diff view) replace each git preamble with
-        // one full-width row. Code-cell `originalIndex` values are untouched, so
-        // find-match ranges keyed by diff-line index still line up.
+        // File-name banners (continuous diff view) replace each git preamble with one full-width row. Code-cell
+        // `originalIndex` values are untouched, so find-match ranges keyed by diff-line index still line up.
         const fileBanners = useMemo(
             () => (showFileBanners ? parseFileBanners(lines) : undefined),
             [lines, showFileBanners],
@@ -127,10 +126,9 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
         const containerRef        = useRef<HTMLDivElement>(null);
         const currentHunkIndexRef = useRef<number>(-1);
 
-        // Column the in-progress text selection started in. Left and right cells are
-        // interleaved per row in the DOM, so a native drag down one column would otherwise
-        // also sweep the interleaved cells of the other column. While a drag is active we
-        // set the OTHER column to `user-select: none`; reset to null on mouse up.
+        // Column the in-progress text selection started in. Left and right cells are interleaved per row in the DOM,
+        // so a native drag down one column would otherwise also sweep the interleaved cells of the other column.
+        // While a drag is active we set the OTHER column to `user-select: none`; reset to null on mouse up.
         const [selectSide, setSelectSide] = useState<'left' | 'right' | null>(null);
 
         const [toolbar, setToolbar] = useState<{
@@ -144,9 +142,8 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
         // Stores the last validated selection so handleContextMenu can use it without stale closures.
         const pendingSelectionRef = useRef<{ selection: DiffCommentSelection; selectedText: string } | null>(null);
 
-        // Latest-ref pattern: keep onLinesReady always current without adding it
-        // to the diffLines effect's dependency array, preventing stale callback
-        // from resetting navigation position on every parent re-render.
+        // Latest-ref pattern: keep onLinesReady always current without adding it to the diffLines effect's dependency
+        // array, preventing stale callback from resetting navigation position on every parent re-render.
         const onLinesReadyRef = useRef(onLinesReady);
         useEffect(() => { onLinesReadyRef.current = onLinesReady; });
 
@@ -213,9 +210,8 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
             return map;
         }, [sxsLines]);
 
-        // Banner docked at the top edge. Entries are in `sxsLines` row-index
-        // space — the same space the top row is reported in — so no mapping back
-        // to diff-line indices is needed.
+        // Banner docked at the top edge. Entries are in `sxsLines` row-index space — the same space the top row is
+        // reported in — so no mapping back to diff-line indices is needed.
         const bannerRowEntries = useMemo(() => {
             const entries: { rowIndex: number; banner: FileBanner }[] = [];
             sxsLines.forEach((row, rowIdx) => {
@@ -465,9 +461,8 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
         }, [toolbar.visible]);
 
         /**
-         * The row list itself. Wrapped in the horizontal scroller when banners
-         * are on, so long lines still scroll sideways while the docked banner
-         * above stays outside that scroller.
+         * The row list itself. Wrapped in the horizontal scroller when banners are on, so long lines still scroll
+         * sideways while the docked banner above stays outside that scroller.
          */
         function rowList() {
             if (!virtualized) return sxsLines.map((row, rowIdx) => renderRow(row, rowIdx));
@@ -494,8 +489,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
         }
 
         function renderRow(row: SideBySideLine, rowIdx: number) {
-            // File-banner row: spans full width, replaces the git preamble and
-            // acts as this file's scroll anchor.
+            // File-banner row: spans full width, replaces the git preamble and acts as this file's scroll anchor.
             if (row.fileBanner) {
                 return <FileBannerRow key={`${pickerScope}:${rowIdx}`} banner={row.fileBanner} files={pickerFiles} onSelectFile={selectFile} />;
             }
@@ -683,10 +677,9 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                     onDragEnd={diffSelectionDragSource ? handleDragEnd : undefined}
                     className={`font-mono text-xs leading-tight ${showFileBanners ? '' : 'overflow-x-auto '}text-[#1e1e1e] dark:text-[#cccccc] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded`}
                 >
-                    {/* Docked outside the horizontal scroller below — sticky
-                        inside it would anchor to a box that never scrolls
-                        vertically and never engage (see useDockedFileBanner).
-                        Zero-height wrapper, so mounting it never shifts rows. */}
+                    {/* Docked outside the horizontal scroller below — sticky inside it would anchor to a box that
+                        never scrolls vertically and never engage (see useDockedFileBanner). Zero-height wrapper, so
+                        mounting it never shifts rows. */}
                     {dockedBanner && (
                         <div className="sticky top-0 z-20 h-0" data-testid="diff-file-banner-pinned-wrapper">
                             <div className="absolute inset-x-0 top-0">

@@ -1,9 +1,6 @@
 import type { BrowserDemoGapReason, BrowserDemoSnapshot, BrowserDemoStep, BrowserDemoTab } from './browser-bridge';
 
-/**
- * Review edits for one unsent demo. They stay in this window's memory, keyed by demo
- * id and the draft's stable step ids, so closing and reopening the review keeps them.
- */
+/** Review edits for one unsent demo. */
 export interface BrowserDemoEdits {
     removed: number[];
     notes: Record<number, string>;
@@ -117,10 +114,7 @@ export interface BrowserDemoAttachment {
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
-/**
- * The exact text attached to the chat on Send: a numbered step list, then the same
- * steps as JSON. Removed steps are left out; notes and examples are the user's.
- */
+/** The exact text attached to the chat on Send: a numbered step list, then the same steps as JSON. */
 export function buildBrowserDemoAttachment(snapshot: BrowserDemoSnapshot, review: BrowserDemoEdits, now = new Date()): BrowserDemoAttachment {
     const removed = new Set(review.removed);
     const steps = snapshot.steps.filter(step => !removed.has(step.id));

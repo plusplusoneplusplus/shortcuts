@@ -1,24 +1,19 @@
 import { editingModelTarget } from './editingModels';
 /**
- * Surface-aware navigation — where "go to definition" lands (AC-03).
+ * Surface-aware navigation — where "go to definition" lands.
  *
- * Monaco resolves a definition or a reference to a URI plus a range. When that
- * URI names the model the user is already in, Monaco moves the cursor itself
- * and this module never runs. When it names another file, Monaco asks its
- * editor service to open it, and a standalone Monaco has nowhere to put it: the
- * default behaviour is to do nothing at all.
+ * Monaco resolves a definition or a reference to a URI plus a range. When that URI names the model the user is
+ * already in, Monaco moves the cursor itself and this module never runs. When it names another file, Monaco asks its
+ * editor service to open it, and a standalone Monaco has nowhere to put it: the default behaviour is to do nothing at
+ * all.
  *
- * `monaco.editor.registerEditorOpener` is the supported seam for that, and it
- * hands the callback the code editor that STARTED the navigation. That is the
- * whole reason this module exists: the Explorer sub-tab and the right panel
- * both render the same preview pane, so the target has to open in the strip the
- * user was looking at, not in whichever surface mounted last. Each pane
- * registers its own handler against its own model, and the opener dispatches on
- * the source editor's model.
+ * `monaco.editor.registerEditorOpener` is the supported seam for that, and it hands the callback the code editor that
+ * STARTED the navigation. That is the whole reason this module exists: the Explorer sub-tab and the right panel both
+ * render the same preview pane, so the target has to open in the strip the user was looking at, not in whichever
+ * surface mounted last.
  *
- * Like its neighbours, this module carries no runtime Monaco dependency: the
- * namespace and the editor are structurally typed arguments, so the registry
- * and the dispatch are testable without a bundle.
+ * Like its neighbours, this module carries no runtime Monaco dependency: the namespace and the editor are
+ * structurally typed arguments, so the registry and the dispatch are testable without a bundle.
  */
 
 import { parseBrowserDocumentUri } from './documentStore';
@@ -40,9 +35,8 @@ export interface LanguageNavigationTarget {
 }
 
 /**
- * A definition in a file outside every workspace — a standard-library header, a
- * dependency source. It is addressed by the opaque capability the owning host
- * issued, never by a path, and it opens read-only.
+ * A definition in a file outside every workspace — a standard-library header, a dependency source. It is addressed by
+ * the opaque capability the owning host issued, never by a path, and it opens read-only.
  */
 export interface ExternalNavigationTarget {
     external: true;
@@ -55,9 +49,8 @@ export interface ExternalNavigationTarget {
 }
 
 /**
- * Opens `target` in the surface that owns the initiating editor. Returning
- * `false` declines the navigation, which lets Monaco fall through to any other
- * opener rather than silently swallowing it.
+ * Opens `target` in the surface that owns the initiating editor. Returning `false` declines the navigation, which
+ * lets Monaco fall through to any other opener rather than silently swallowing it.
  */
 export type LanguageNavigationHandler = (
     target: LanguageNavigationTarget | ExternalNavigationTarget,
@@ -110,9 +103,8 @@ const navigators = new Map<NavigationModel, LanguageNavigationHandler>();
 let installed: NavigationDisposable | null = null;
 
 /**
- * Claim navigations that start in `model`. One model, one handler: a second
- * registration for the same model replaces the first, and disposing only clears
- * the entry it made, so a late unmount cannot unregister a fresh pane.
+ * Claim navigations that start in `model`. One model, one handler: a second registration for the same model replaces
+ * the first, and disposing only clears the entry it made, so a late unmount cannot unregister a fresh pane.
  */
 export function registerEditorNavigator(
     model: NavigationModel,
@@ -139,9 +131,8 @@ export function toRevealPosition(
 }
 
 /**
- * Install the single global opener. Idempotent, because the module that owns
- * the Monaco bundle imports it once but a test may not: a second call returns
- * the first registration rather than stacking a second opener that would answer
+ * Install the single global opener. Idempotent, because the module that owns the Monaco bundle imports it once but a
+ * test may not: a second call returns the first registration rather than stacking a second opener that would answer
  * the same navigation twice.
  */
 export function installLanguageEditorOpener(monaco: NavigationMonaco): NavigationDisposable {

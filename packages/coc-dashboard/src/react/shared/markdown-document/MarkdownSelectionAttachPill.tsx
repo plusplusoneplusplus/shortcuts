@@ -18,9 +18,8 @@ export interface MarkdownSelectionAttachPillProps {
 }
 
 /**
- * "Attach as context" for a text selection in a rendered Markdown preview:
- * the Monaco editor pill's DOM-selection twin. It attaches the selected
- * excerpt with its raw-file line range through the shared file-selection flow.
+ * "Attach as context" for a text selection in a rendered Markdown preview: the Monaco editor pill's DOM-selection
+ * twin.
  */
 export function MarkdownSelectionAttachPill({ containerRef, content, workspaceId, filePath, destinationId = workspaceId }: MarkdownSelectionAttachPillProps) {
     const actionsRef = useRef<HTMLDivElement>(null);

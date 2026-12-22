@@ -1,10 +1,8 @@
 /**
- * DevToolsPanel — one scrollable page of collapsible tool cards with a filter
- * box at the top.
+ * DevToolsPanel — one scrollable page of collapsible tool cards with a filter box at the top.
  *
- * State (filter text, which cards are expanded) is in-memory only: it lives as
- * long as the dialog is mounted and resets when the dialog is reopened. No
- * localStorage, no server round-trips.
+ * State (filter text, which cards are expanded) is in-memory only: it lives as long as the dialog is mounted and
+ * resets when the dialog is reopened.
  */
 
 import { useMemo, useState } from 'react';

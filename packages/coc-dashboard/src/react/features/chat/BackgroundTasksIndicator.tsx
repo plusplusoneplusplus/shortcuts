@@ -2,12 +2,10 @@
  * BackgroundTasksIndicator — inline status bar for a turn's background tasks.
  *
  * Two states, kept apart on purpose:
- * - The agent is still working and also has background tasks: a quiet
- *   "Background tasks running" line.
- * - The reply is finished and only background tasks keep the turn open
- *   (`agentIdle`), e.g. a dev server the agent left running: "Reply finished ·
- *   still running", the full task list, a note that new messages go in at
- *   once, and a Stop button that ends the tasks.
+ * - The agent is still working and also has background tasks: a quiet "Background tasks running" line.
+ * - The reply is finished and only background tasks keep the turn open (`agentIdle`), e.g. a dev server the agent
+ *   left running: "Reply finished · still running", the full task list, a note that new messages go in at once, and a
+ *   Stop button that ends the tasks.
  */
 import React, { useState, useCallback, useEffect } from 'react';
 import { cn } from '../../ui/cn';

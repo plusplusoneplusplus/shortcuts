@@ -1,19 +1,15 @@
 /**
  * Which file banner to dock at the top edge while the continuous diff scrolls.
  *
- * The docked banner is an overlay rather than `position: sticky` on the in-flow
- * row. The row list lives inside a horizontal scroller (long code lines must
- * scroll sideways), and a sticky descendant anchors to the nearest scrollport —
- * that horizontal scroller, which never scrolls vertically — so it would never
- * engage. `overflow-y: clip` does not buy a way out either: beside a non-visible
- * `overflow-x`, browsers compute it to `hidden`, which is still a scrollport.
- * The viewers therefore keep the overlay *outside* the horizontal scroller,
- * where its nearest scrollport is the host's own scroll container.
+ * The docked banner is an overlay rather than `position: sticky` on the in-flow row. The row list lives inside a
+ * horizontal scroller (long code lines must scroll sideways), and a sticky descendant anchors to the nearest
+ * scrollport — that horizontal scroller, which never scrolls vertically — so it would never engage. `overflow-y:
+ * clip` does not buy a way out either: beside a non-visible `overflow-x`, browsers compute it to `hidden`, which is
+ * still a scrollport.
  *
- * Two ways to find the current file, because the row list has two shapes:
- * windowed rows are absolutely positioned and off-screen rows are not mounted,
- * so that path reads the top row from the virtualizer; the eager path measures
- * the mounted banner rows directly.
+ * Two ways to find the current file, because the row list has two shapes: windowed rows are absolutely positioned and
+ * off-screen rows are not mounted, so that path reads the top row from the virtualizer; the eager path measures the
+ * mounted banner rows directly.
  */
 
 import { useEffect, useState, type RefObject } from 'react';
@@ -27,9 +23,8 @@ export interface DockedFileBannerOptions {
     /** The host scroll container the diff scrolls inside of. */
     scrollEl: HTMLElement | null;
     /**
-     * Banner rows in document order. `rowIndex` is in the viewer's own row-index
-     * space (unified: diff-line indices, split: `sxsLines` indices) and is only
-     * read on the windowed path.
+     * Banner rows in document order. `rowIndex` is in the viewer's own row-index space (unified: diff-line indices,
+     * split: `sxsLines` indices) and is only read on the windowed path.
      */
     entries: { rowIndex: number; banner: FileBanner }[];
     virtualized: boolean;

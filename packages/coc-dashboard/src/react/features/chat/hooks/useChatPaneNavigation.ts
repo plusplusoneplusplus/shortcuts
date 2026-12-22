@@ -1,10 +1,8 @@
 /**
- * useChatPaneNavigation — vim-style `h` / `l` navigation between the chat
- * list pane (left) and the chat detail pane (right), plus `j` / `k` /
- * `Enter` / `o` / `i` while the list pane has focus.
+ * useChatPaneNavigation — vim-style `h` / `l` navigation between the chat list pane (left) and the chat detail pane
+ * (right), plus `j` / `k` / `Enter` / `o` / `i` while the list pane has focus.
  *
- * Mounted once by `RepoChatTab`. Uses a window-level
- * keydown listener gated on:
+ * Uses a window-level keydown listener gated on:
  *   - `enabled === true`
  *   - active element is NOT editable (input/textarea/contenteditable)
  *   - no Ctrl/Meta/Alt modifier (Shift allowed but unused)
@@ -16,18 +14,13 @@
  *   - `i` → focus the chat input (returns to typing).
  *
  * List-pane-only shortcuts (when `focusedPane === 'list'`):
- *   - `j` / `k` → step to the next/previous navigable task card (no wrap)
- *     and **open it immediately** via `onSelectTask` (Slack/Gmail style).
- *     Cursor mirrors the new selection.
- *   - `Enter` / `o` → re-open the cursor's chat, or `selectedTaskId` if no
- *     cursor is set. Useful after `Esc` blurred the input.
+ *   - `j` / `k` → step to the next/previous navigable task card (no wrap) and **open it immediately** via
+ *     `onSelectTask` (Slack/Gmail style). Cursor mirrors the new selection.
+ *   - `Enter` / `o` → re-open the cursor's chat, or `selectedTaskId` if no cursor is set. Useful after `Esc` blurred
+ *     the input.
  *
- * Cards are discovered from `listContainerRef.querySelectorAll('[data-task-id]')`
- * at keypress time, naturally honoring whatever filter/sort the list applies.
- *
- * Conflict avoidance with the j/k message-nav hook (in `ConversationArea`):
- * that hook attaches its listener to its own conversation container, so when
- * the list pane holds focus the conversation listener does not fire.
+ * Conflict avoidance with the j/k message-nav hook (in `ConversationArea`): that hook attaches its listener to its
+ * own conversation container, so when the list pane holds focus the conversation listener does not fire.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

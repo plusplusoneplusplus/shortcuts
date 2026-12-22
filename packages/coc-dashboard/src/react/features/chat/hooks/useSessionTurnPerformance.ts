@@ -11,11 +11,7 @@ export interface SessionTurnPerformance {
     turnCount: number;
 }
 
-/**
- * Collapse a `groupBy=turnIndex&processId=<id>` aggregation response into the
- * two per-session headline numbers. Each group holds exactly one turn, so its
- * p50 is that turn's exact value.
- */
+/** Collapse a `groupBy=turnIndex&processId=<id>` aggregation response into the two per-session headline numbers. */
 export function deriveSessionTurnPerformance(
     response: TurnPerformanceStatsResponse | null | undefined
 ): SessionTurnPerformance | null {
@@ -49,10 +45,9 @@ export function deriveSessionTurnPerformance(
 }
 
 /**
- * Per-session latency/throughput for the chat surface. Fetches once per
- * processId (unbounded window — a session's rows must not age out of view)
- * and resolves to null when the session has no recorded metrics, so callers
- * can hide the display cleanly.
+ * Per-session latency/throughput for the chat surface. Fetches once per processId (unbounded window — a session's
+ * rows must not age out of view) and resolves to null when the session has no recorded metrics, so callers can hide
+ * the display cleanly.
  */
 export function useSessionTurnPerformance(processId: string | null | undefined): {
     data: SessionTurnPerformance | null;

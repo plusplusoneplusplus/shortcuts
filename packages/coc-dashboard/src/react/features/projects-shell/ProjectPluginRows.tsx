@@ -1,9 +1,7 @@
 /**
- * Project settings > General > Plugins: per-project on/off for each CoC
- * plugin. "Default" follows the plugin's global switch (Settings > Plugins).
- * Read from and saved on the server that owns the project. Renders nothing
- * while plugins are off there (the server answers 404); with none installed
- * it points to Settings > Plugins so the feature can be found.
+ * Project settings > General > Plugins: per-project on/off for each CoC plugin. "Default" follows the plugin's global
+ * switch (Settings > Plugins). Renders nothing while plugins are off there (the server answers 404); with none
+ * installed it points to Settings > Plugins so the feature can be found.
  */
 
 import { useEffect, useMemo, useState } from 'react';

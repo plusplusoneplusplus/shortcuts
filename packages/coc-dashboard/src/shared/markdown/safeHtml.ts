@@ -1,13 +1,11 @@
 /**
- * Raw HTML inside Markdown documents (README-style `<p align="center">`,
- * `<img>`, `<picture>`, `<details>`), reduced to a safe subset.
+ * Raw HTML inside Markdown documents (README-style `<p align="center">`, `<img>`, `<picture>`, `<details>`), reduced
+ * to a safe subset.
  *
- * marked hands raw HTML over in fragments: a whole HTML block, or a single
- * inline tag such as `<em>` whose text and closing tag come as separate
- * tokens. So this works tag by tag instead of parsing a tree: every allowed
- * tag is rebuilt from scratch with only allowed attributes and safe URLs,
- * every other tag is dropped with its text kept (script-like elements drop
- * their content too), comments go, and text is escaped.
+ * marked hands raw HTML over in fragments: a whole HTML block, or a single inline tag such as `<em>` whose text and
+ * closing tag come as separate tokens. So this works tag by tag instead of parsing a tree: every allowed tag is
+ * rebuilt from scratch with only allowed attributes and safe URLs, every other tag is dropped with its text kept
+ * (script-like elements drop their content too), comments go, and text is escaped.
  */
 import { escapeHtmlText } from '@plusplusoneplusplus/tiptap-kit/html';
 

@@ -1,14 +1,11 @@
 /**
  * BranchPickerModal — server-driven branch picker with debounced search and pagination.
  *
- * Opens as a modal overlay. Fetches local branches from GET /workspaces/:id/git/branches
- * using search + pagination. By default it switches branches via
- * GitService.Run branch_switch; callers may provide onSelected to
- * reuse the picker as a branch-selection modal without switching here.
- * Supports keyboard navigation (ArrowUp/Down, Enter, Escape).
+ * By default it switches branches via GitService.Run branch_switch; callers may provide onSelected to reuse the
+ * picker as a branch-selection modal without switching here.
  *
- * With `anchorRect` it renders as a dropdown under that rect (no backdrop,
- * last-commit subject per row) instead of a centered modal.
+ * With `anchorRect` it renders as a dropdown under that rect (no backdrop, last-commit subject per row) instead of a
+ * centered modal.
  */
 
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
@@ -291,7 +288,6 @@ export function BranchPickerModal({
                     </button>
                 </div>
 
-                {/* Error */}
                 {error && (
                     <div
                         className="px-4 py-2 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
@@ -369,7 +365,6 @@ export function BranchPickerModal({
                     })}
                 </ul>
 
-                {/* Load more */}
                 {hasMore && !isLoading && (
                     <div className="px-4 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <button

@@ -1,14 +1,10 @@
 /**
  * "Everything else" — the non-urgent remainder, collapsed behind a disclosure.
  *
- * The collapse is the point of the three-bucket layout: Today has to be
- * scannable in about five seconds, and anything that cannot survive that bar
- * belongs behind a triangle with a count on it.
+ * The collapse is the point of the three-bucket layout: Today has to be scannable in about five seconds, and anything
+ * that cannot survive that bar belongs behind a triangle with a count on it.
  *
- * Renders nothing when the bucket is empty — no stray header, no empty toggle.
- *
- * Expansion state lives in the parent so the keyboard layer's nav order can
- * match what is actually on screen.
+ * Expansion state lives in the parent so the keyboard layer's nav order can match what is actually on screen.
  */
 import type { WorkItem } from '@plusplusoneplusplus/coc-api';
 import { TaskRow, type TaskRowActions } from './TaskRow';

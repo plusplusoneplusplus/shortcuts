@@ -1,7 +1,6 @@
 /**
- * Stall rule for a running reply: no new stream output for 3 minutes while no
- * tool call is open. A long tool call that has started but not finished is
- * work in progress, not a stall. Display only; nothing here cancels a chat.
+ * Stall rule for a running reply: no new stream output for 3 minutes while no tool call is open. A long tool call
+ * that has started but not finished is work in progress, not a stall. Display only; nothing here cancels a chat.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../types/dashboard';

@@ -1,25 +1,22 @@
 /**
- * Pure conversions between the persisted diff-comment coordinates
- * (`DiffCommentSelection`) and Monaco diff-editor ranges (AC-02).
+ * Pure conversions between the persisted diff-comment coordinates (`DiffCommentSelection`) and Monaco diff-editor
+ * ranges.
  *
- * Nothing here imports Monaco at runtime — only structural types — so the
- * layer is testable without a real editor and without the Monaco bundle.
+ * Nothing here imports Monaco at runtime — only structural types — so the layer is testable without a real editor and
+ * without the Monaco bundle.
  *
  * The two coordinate systems differ in these ways, each easy to get wrong:
  *
- *   - Persisted file lines (`oldLine*` / `newLine*`) are already one-based, the
- *     same as Monaco line numbers. Persisted columns are zero-based offsets;
- *     Monaco columns are one-based. Both count UTF-16 code units (a JS string
- *     index), so the conversion is a pure +1 and stays correct for astral-plane
- *     characters. Never count code points here.
- *   - `diffLineStart` / `diffLineEnd` index the classic viewer's rendered patch
- *     and mean nothing to Monaco. They are only produced (via an optional
- *     resolver) so the classic viewer can still place comments made in Monaco.
- *   - A `context` line exists on both sides. It is always placed on the
- *     modified editor, and a modified-editor range on an unchanged line always
- *     converts back to `context`, so round-tripping never flips the side.
- *   - Classic selections store `NaN`/`null`/`0` for a side that has no line
- *     (e.g. `oldLineStart` on an added line); all of those mean "missing".
+ *   - Persisted file lines (`oldLine*` / `newLine*`) are already one-based, the same as Monaco line numbers.
+ *     Persisted columns are zero-based offsets; Monaco columns are one-based. Both count UTF-16 code units (a JS
+ *     string index), so the conversion is a pure +1 and stays correct for astral-plane characters. Never count code
+ *     points here.
+ *   - `diffLineStart` / `diffLineEnd` index the classic viewer's rendered patch and mean nothing to Monaco. They are
+ *     only produced (via an optional resolver) so the classic viewer can still place comments made in Monaco.
+ *   - A `context` line exists on both sides. It is always placed on the modified editor, and a modified-editor range
+ *     on an unchanged line always converts back to `context`, so round-tripping never flips the side.
+ *   - Classic selections store `NaN`/`null`/`0` for a side that has no line (e.g. `oldLineStart` on an added line);
+ *     all of those mean "missing".
  */
 
 import type { DiffComment, DiffCommentSelection } from '../../../../comments/diff-comment-types';
@@ -35,20 +32,13 @@ export interface DiffSideRange extends MonacoRange {
     side: DiffEditorSide;
 }
 
-/**
- * The slice of Monaco's `ITextModel` this module reads. A real model satisfies
- * it structurally; tests use `createLineSource`.
- */
+/** The slice of Monaco's `ITextModel` this module reads. */
 export interface DiffLineSource {
     getLineCount(): number;
     getLineContent(lineNumber: number): string;
 }
 
-/**
- * Monaco's `ILineChange`, structurally typed. An `*EndLineNumber` of 0 means
- * that side has no lines in the change (a pure insertion or deletion), and the
- * matching start number is the line *after which* the change sits.
- */
+/** Monaco's `ILineChange`, structurally typed. */
 export interface DiffLineChange {
     originalStartLineNumber: number;
     originalEndLineNumber: number;
@@ -57,13 +47,12 @@ export interface DiffLineChange {
 }
 
 /**
- * Outcome of placing a persisted selection in Monaco. AC-05 renders the three
- * statuses differently, so they are never collapsed:
+ * Outcome of placing a persisted selection in Monaco. AC-05 renders the three statuses differently, so they are never
+ * collapsed:
  *   - `exact`: placed from the stored file-line coordinates.
- *   - `recovered`: file lines were missing (legacy comment); placed by the
- *     anchor fingerprint.
- *   - `unresolved`: neither worked; the comment is orphaned.
- * `clamped` is true when the stored position pointed past the current text.
+ *   - `recovered`: file lines were missing (legacy comment); placed by the anchor fingerprint.
+ *   - `unresolved`: neither worked; the comment is orphaned. `clamped` is true when the stored position pointed past
+ *     the current text.
  */
 export type SelectionPlacement =
     | { status: 'exact'; range: DiffSideRange; clamped: boolean }
@@ -154,9 +143,8 @@ function recoverByFingerprint(
 }
 
 /**
- * Places a persisted selection in a Monaco diff editor. Uses the stored file
- * lines when present; otherwise falls back to the anchor fingerprint. Never
- * throws: out-of-range positions clamp and report `clamped`.
+ * Places a persisted selection in a Monaco diff editor. Uses the stored file lines when present; otherwise falls back
+ * to the anchor fingerprint. Never throws: out-of-range positions clamp and report `clamped`.
  */
 export function selectionToMonaco(
     selection: DiffCommentSelection,
@@ -219,11 +207,7 @@ export function counterpartLine(side: DiffEditorSide, line: number, lineChanges:
     return mapped >= 1 ? mapped : undefined;
 }
 
-/**
- * Converts a range selected in a Monaco diff editor into the persisted
- * selection shape. The side comes from the range's start line: a changed line
- * is `removed`/`added`, an unchanged one is `context`.
- */
+/** Converts a range selected in a Monaco diff editor into the persisted selection shape. */
 export function monacoToSelection(
     side: DiffEditorSide,
     range: MonacoRange,
@@ -273,12 +257,9 @@ export interface ThreadZoneAnchor {
 }
 
 /**
- * Line a comment thread renders below. In split view a thread sits under the
- * last line of its range on its own side. In unified view Monaco shows only
- * the modified editor (removed lines are drawn inside it but are not
- * addressable), so a thread on the original side moves to the modified
- * editor: below its unchanged counterpart, or below the change block that
- * replaced the removed lines (line 0 = above the first line).
+ * Line a comment thread renders below. In unified view Monaco shows only the modified editor (removed lines are drawn
+ * inside it but are not addressable), so a thread on the original side moves to the modified editor: below its
+ * unchanged counterpart, or below the change block that replaced the removed lines (line 0 = above the first line).
  */
 export function threadZoneAnchor(
     range: DiffSideRange,

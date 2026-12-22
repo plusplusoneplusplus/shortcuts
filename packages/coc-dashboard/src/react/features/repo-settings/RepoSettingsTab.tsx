@@ -1,11 +1,4 @@
-/**
- * RepoSettingsTab — Split-panel layout with grouped sidebar navigation and a
- * card-based content surface. Sidebar groups items into Repository (Info,
- * Preferences, Plans Folder, Notes) and Agent (MCP Servers, Agent Skills,
- * LLM Tools, Instructions) sections, with a client-side filter to
- * narrow the list. Each section renders a header (title + description +
- * optional save/refresh affordances) followed by the section content.
- */
+/** RepoSettingsTab — Split-panel layout with grouped sidebar navigation and a card-based content surface. */
 
 import { chatReads } from '../../api/chatReads';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -45,10 +38,7 @@ import { repoInstructionsApi } from '../../api/integrations';
 interface RepoSettingsTabProps {
     workspaceId: string;
     repo: RepoData;
-    /**
-     * When true, dock the shared status/action cluster in the settings sidebar
-     * footer. Hosts with their own shared body-level footer leave this off.
-     */
+    /** When true, dock the shared status/action cluster in the settings sidebar footer. */
     dockStatusFooter?: boolean;
     navigation?: 'route' | 'local';
     selectionId?: string;
@@ -404,7 +394,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         >
             {activeSection === 'info' && (
                         <>
-                            {/* WORKSPACE card */}
                             <SectionCard label="Workspace" testId="info-workspace-card">
                                 <div className="flex flex-col">
                                     <MetaRow label="Path">{ws.rootPath || '—'}</MetaRow>
@@ -433,7 +422,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 </div>
                             </SectionCard>
 
-                            {/* DESCRIPTION card */}
                             <SectionCard label="Description" testId="info-description-card">
                                 <textarea
                                     id="repo-description-textarea"
@@ -447,7 +435,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 />
                             </SectionCard>
 
-                            {/* ACTIVITY card */}
                             <SectionCard
                                 label="Activity"
                                 testId="info-activity-card"
@@ -460,10 +447,8 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                     </span>
                                 }
                             >
-                                {/* Four tiles share ~343px on a phone, which cuts
-                                    the "Completed" label in half; a
-                                    2-up grid below `md` gives each label room.
-                                    `md:flex` restores the single desktop row. */}
+                                {/* Four tiles share ~343px on a phone, which cuts the "Completed" label in half; a
+                                    2-up grid below `md` gives each label room. */}
                                 <div className="grid grid-cols-2 gap-2.5 md:flex">
                                     <StatCard value={repo.taskCount || 0} label="Plans" testId="info-stat-plans" />
                                     <StatCard value={stats.running} label="Running" dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />

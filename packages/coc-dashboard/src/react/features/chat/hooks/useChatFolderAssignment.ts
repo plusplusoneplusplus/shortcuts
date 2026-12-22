@@ -1,11 +1,8 @@
 /**
- * useChatFolderAssignment — filing rows into (and out of) chat folders from the
- * row context menu (AC-06).
+ * useChatFolderAssignment — filing rows into (and out of) chat folders from the row context menu.
  *
- * Membership is a property of the process, so a move is a write against the
- * process endpoints, not against the folder. The update is optimistic: the
- * membership map is patched through `onProcessFoldersChanged` — the same
- * seam AC-05's undo uses — and reconciled by the next summaries fetch.
+ * Membership is a property of the process, so a move is a write against the process endpoints, not against the
+ * folder.
  */
 import { useCallback, useRef } from 'react';
 import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';
@@ -23,10 +20,7 @@ export interface UseChatFolderAssignmentOptions {
 }
 
 export interface UseChatFolderAssignmentResult {
-    /**
-     * File every id into `folderId`, or unfile them all with `null`.
-     * Rows already in the target are skipped, and an empty result issues no request.
-     */
+    /** File every id into `folderId`, or unfile them all with `null`. */
     moveToFolder: (ids: readonly string[], folderId: string | null) => Promise<void>;
 }
 

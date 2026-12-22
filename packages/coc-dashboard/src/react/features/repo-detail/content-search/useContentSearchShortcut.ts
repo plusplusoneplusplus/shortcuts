@@ -1,11 +1,10 @@
 /**
  * Mounts the one capture-phase Ctrl/Cmd+Shift+F listener for a page.
  *
- * Capture phase, on `document`, is what lets the overlay win while focus sits
- * in a Monaco buffer or an ordinary input: both would otherwise consume the
- * keypress first. The decision itself is `contentSearchOwner` in
- * `./contentSearchShortcut` — this hook only supplies the live facts (scope,
- * terminal focus, whether the overlay is already up) and performs the outcome.
+ * Capture phase, on `document`, is what lets the overlay win while focus sits in a Monaco buffer or an ordinary
+ * input: both would otherwise consume the keypress first. The decision itself is `contentSearchOwner` in
+ * `./contentSearchShortcut` — this hook only supplies the live facts (scope, terminal focus, whether the overlay is
+ * already up) and performs the outcome.
  */
 import { useEffect } from 'react';
 import { focusedMonacoSelection } from '@plusplusoneplusplus/monaco-kit';
@@ -19,10 +18,9 @@ import {
 /**
  * Whether the focused element is inside a terminal.
  *
- * xterm.js parks focus on a helper textarea inside its `.xterm` container, and
- * every terminal surface in the app (the Terminal sub-tab and the right panel's
- * terminal tab) renders through that same component — so one class check covers
- * both hosts without either of them registering anything.
+ * xterm.js parks focus on a helper textarea inside its `.xterm` container, and every terminal surface in the app (the
+ * Terminal sub-tab and the right panel's terminal tab) renders through that same component — so one class check
+ * covers both hosts without either of them registering anything.
  */
 export function focusIsInTerminal(doc: Document = document): boolean {
     const focused = doc.activeElement;

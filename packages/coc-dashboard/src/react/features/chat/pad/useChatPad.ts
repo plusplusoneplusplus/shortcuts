@@ -1,8 +1,7 @@
 /**
- * Chat Pad data for one chat: loads the pad from the chat's owning server,
- * applies live `pad-updated` events, and saves user edits with a revision
- * check. A stale save resolves `{ ok: false, conflict: true }` after adopting
- * the server's current pad, so the card can keep the user's unsaved draft.
+ * Chat Pad data for one chat: loads the pad from the chat's owning server, applies live `pad-updated` events, and
+ * saves user edits with a revision check. A stale save resolves `{ ok: false, conflict: true }` after adopting the
+ * server's current pad, so the card can keep the user's unsaved draft.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';

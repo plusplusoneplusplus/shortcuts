@@ -1,23 +1,15 @@
 /**
- * explorerStateStore — per-owner, localStorage-backed persistence for the
- * File Explorer's UI state (expanded tree nodes + selected/open preview file).
+ * explorerStateStore — per-owner, localStorage-backed persistence for the File Explorer's UI state (expanded tree
+ * nodes + selected/open preview file).
  *
- * ExplorerPanel is mounted with its clone-owner key at both mount sites
- * (RepoDetail, unified right panel), so every owner switch fully remounts it and wipes all
- * local `useState`. To make the explorer's state survive a switch (and a page
- * reload), the persisted pieces live here instead — keyed per owner under the
- * existing `split-workspace:<ownerKey>:*` localStorage convention (see
- * `WorkspaceDockToggle.tsx`).
+ * ExplorerPanel is mounted with its clone-owner key at both mount sites (RepoDetail, unified right panel), so every
+ * owner switch fully remounts it and wipes all local `useState`. To make the explorer's state survive a switch (and a
+ * page reload), the persisted pieces live here instead — keyed per owner under the existing
+ * `split-workspace:<ownerKey>:*` localStorage convention (see `WorkspaceDockToggle.tsx`).
  *
  * Storage split (matching the feature decision):
  *  - expanded paths + selected/open file → localStorage (this module)
  *  - fetched tree data cache (rootEntries/childrenMap) → in-memory only (elsewhere)
- *
- * Each field is exposed through a `useState`-compatible hook backed by a tiny
- * module-level pub/sub over localStorage, surfaced via `useSyncExternalStore` —
- * the same pattern as `useDockOpen`. This keeps every consumer of the same
- * workspace in sync (both mount sites, if simultaneously mounted) and persists
- * across reloads.
  */
 
 import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
@@ -47,24 +39,15 @@ import { isExplorerPathAffected } from './explorerDirtyStore';
 export interface ExplorerPreviewFile {
     path: string;
     name: string;
-    /**
-     * One-based line to reveal when the file opens. Set when the file is opened
-     * from a content-search hit or a language-server navigation; absent for a
-     * plain tree click.
-     */
+    /** One-based line to reveal when the file opens. */
     line?: number;
-    /**
-     * One-based column within `line` for the cursor. Only a language-server
-     * navigation supplies one.
-     */
+    /** One-based column within `line` for the cursor. Only a language-server navigation supplies one. */
     column?: number;
     /** Present when a fuzzy repository symbol lookup opened this location. */
     symbolCandidate?: true;
 }
 
-// ---------------------------------------------------------------------------
-// Storage keys (per workspace) — follow the `split-workspace:<wsId>:*` pattern.
-// ---------------------------------------------------------------------------
+// ── Storage keys (per workspace) — follow the `split-workspace:<wsId>:*` pattern. ──
 
 /** localStorage key for the set of expanded tree-node paths, per workspace. */
 export function explorerExpandedStorageKey(workspaceId: string): string {
@@ -82,9 +65,8 @@ export function explorerPreviewStorageKey(workspaceId: string): string {
 }
 
 /**
- * localStorage key for the open editor-tab session (tabs, active tab, MRU),
- * per workspace. Only the tab *structure* is stored here — see
- * `serializeExplorerTabs`; unsaved buffer contents never leave memory.
+ * localStorage key for the open editor-tab session (tabs, active tab, MRU), per workspace. Only the tab *structure*
+ * is stored here — see `serializeExplorerTabs`; unsaved buffer contents never leave memory.
  */
 export function explorerTabsStorageKey(workspaceId: string): string {
     return `split-workspace:${workspaceId}:explorer-tabs`;
@@ -270,9 +252,7 @@ const FILTERS_CODEC: Codec<ContentSearchFilters> = {
     },
 };
 
-// ---------------------------------------------------------------------------
-// Module-level pub/sub over localStorage with snapshot caching.
-// ---------------------------------------------------------------------------
+// ── Module-level pub/sub over localStorage with snapshot caching. ──
 
 const listeners = new Map<string, Set<() => void>>();
 
@@ -347,9 +327,8 @@ export function removeDeletedExplorerEntry(owner: string, path: string): void {
 }
 
 /**
- * A `useState`-compatible hook whose value is persisted to localStorage under
- * `storageKey` and shared across every consumer of that key. The setter accepts
- * a value or an updater function, exactly like `useState`.
+ * A `useState`-compatible hook whose value is persisted to localStorage under `storageKey` and shared across every
+ * consumer of that key.
  */
 function usePersistedValue<T>(storageKey: string, codec: Codec<T>): [T, Dispatch<SetStateAction<T>>] {
     const value = useSyncExternalStore(
@@ -389,9 +368,8 @@ export function useExplorerPreviewFile(workspaceId: string): [ExplorerPreviewFil
 
 
 /**
- * Persisted editor-tab session for a workspace: the raw
- * `[state, setState]` pair. Callers normally want the operation-shaped
- * `useExplorerTabs` wrapper instead of driving `ExplorerTabsState` by hand.
+ * Persisted editor-tab session for a workspace: the raw `[state, setState]` pair. Callers normally want the
+ * operation-shaped `useExplorerTabs` wrapper instead of driving `ExplorerTabsState` by hand.
  */
 export function useExplorerTabsState(
     workspaceId: string,
@@ -464,18 +442,15 @@ export interface ContentSearchState {
     /** The query these results answer — may lag the typed query while loading. */
     query: string;
     /**
-     * Paths of the result groups the user has collapsed. Lives with the results
-     * rather than in localStorage so it survives a switch to the tree view and
-     * back, and is wiped whenever a new result set is written — collapsing a
+     * Paths of the result groups the user has collapsed. Lives with the results rather than in localStorage so it
+     * survives a switch to the tree view and back, and is wiped whenever a new result set is written — collapsing a
      * file in one search says nothing about the next one.
      */
     collapsed: readonly string[];
     /**
-     * Keys of the rows the user has dismissed with `X` — a file path for a whole
-     * group, or `matchDismissKey(match)` for one row. View-only: nothing is
-     * written to disk, and unlike `collapsed` it is wiped on *every* new result
-     * set, including a re-run of the same query, because a dismissal says "not
-     * this list", not "not this file".
+     * Keys of the rows the user has dismissed with `X` — a file path for a whole group, or `matchDismissKey(match)`
+     * for one row. View-only: nothing is written to disk, and unlike `collapsed` it is wiped on *every* new result
+     * set, including a re-run of the same query, because a dismissal says "not this list", not "not this file".
      */
     dismissed: readonly string[];
 }
@@ -505,10 +480,7 @@ function contentSearchKey(workspaceId: string): string {
     return `content-search::${workspaceId}`;
 }
 
-/**
- * Content-search results for a workspace, shared across every mounted consumer.
- * Same `[value, setValue]` shape as the persisted hooks above.
- */
+/** Content-search results for a workspace, shared across every mounted consumer. */
 export function useExplorerContentResults(
     workspaceId: string,
 ): [ContentSearchState, Dispatch<SetStateAction<ContentSearchState>>] {
@@ -544,10 +516,7 @@ export function useExplorerContentResults(
     return [value, setValue];
 }
 
-/**
- * Drops cached content-search results — for one workspace, or all of them with
- * no argument (used to isolate tests). Subscribers re-render against idle.
- */
+/** Drops cached content-search results — for one workspace, or all of them with no argument (used to isolate tests). */
 export function clearExplorerContentResults(workspaceId?: string): void {
     const keys = workspaceId === undefined
         ? [...contentSearchStates.keys()]
@@ -580,10 +549,7 @@ function searchBufferKey(workspaceId: string): string {
     return `search-buffers::${workspaceId}`;
 }
 
-/**
- * Tab id → buffer text for this workspace's open search tabs, shared across
- * every mounted consumer. Same `[value, setValue]` shape as the hooks above.
- */
+/** Tab id → buffer text for this workspace's open search tabs, shared across every mounted consumer. */
 export function useExplorerSearchBuffers(
     workspaceId: string,
 ): [ReadonlyMap<string, string>, Dispatch<SetStateAction<ReadonlyMap<string, string>>>] {
@@ -620,10 +586,7 @@ export function useExplorerSearchBuffers(
     return [value, setValue];
 }
 
-/**
- * Drops cached search-buffer texts — for one workspace, or all of them with no
- * argument (used to isolate tests). Subscribers re-render against empty.
- */
+/** Drops cached search-buffer texts — for one workspace, or all of them with no argument (used to isolate tests). */
 export function clearExplorerSearchBuffers(workspaceId?: string): void {
     const keys = workspaceId === undefined
         ? [...searchBuffers.keys()]

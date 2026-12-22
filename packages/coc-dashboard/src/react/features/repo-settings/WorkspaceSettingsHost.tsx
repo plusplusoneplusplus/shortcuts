@@ -12,12 +12,7 @@ interface SettingsHost {
 
 const SettingsHostContext = createContext<SettingsHost | null>(null);
 
-/**
- * Owns one workspace's Settings page for its right-panel Settings tab. The page
- * mounts on first open and then stays mounted: while no panel slot is attached
- * it is parked in a hidden node, so closing and reopening the tab (or switching
- * chats) keeps pending edits, validation errors and save state.
- */
+/** Owns one workspace's Settings page for its right-panel Settings tab. */
 export function WorkspaceSettingsProvider(props: {
     ownerKey: string;
     renderPage: () => ReactNode;
@@ -43,9 +38,8 @@ function SettingsOwner({ ownerKey, renderPage, children }: Parameters<typeof Wor
     const destination = panelHost ?? parkingHost;
     useLayoutEffect(() => {
         if (panelHost) setVisited(true);
-        // Keep the portal target stable: changing a portal's target remounts the
-        // form and destroys pending edits, validation errors and save state.
-        // An explicit reload remounts the children instead, through refreshNonce.
+        // Keep the portal target stable: changing a portal's target remounts the form and destroys pending edits,
+        // validation errors and save state. An explicit reload remounts the children instead, through refreshNonce.
         destination?.appendChild(container);
         return () => { container.remove(); };
     }, [container, destination, panelHost]);

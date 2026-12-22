@@ -1,9 +1,8 @@
 /**
  * Scope-owned state for the tracked-content overlay.
  *
- * Controls are compact and survive a reload in localStorage. Result payloads
- * stay in this module's memory: they survive closing or leaving and returning
- * to a scope in the same page, but a reload never replays stale matches.
+ * Controls are compact and survive a reload in localStorage. Result payloads stay in this module's memory: they
+ * survive closing or leaving and returning to a scope in the same page, but a reload never replays stale matches.
  */
 import {
     useCallback,

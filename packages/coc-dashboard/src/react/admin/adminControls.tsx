@@ -1,11 +1,4 @@
-/**
- * Admin row primitives — shared presentational controls for settings surfaces.
- *
- * Extracted from `AdminPanel.tsx` so other admin-shell views (e.g. the Dreams
- * tab) can render the same Linear-inspired rows/toggles/segments without
- * duplicating markup. Visuals come from `admin-redesign.css`; these components
- * are pure and carry no behaviour of their own.
- */
+/** Admin row primitives — shared presentational controls for settings surfaces. */
 
 import type { ReactNode } from 'react';
 import { highlightSettingsTerms, matchesSettingsTerms, nodeText, useAdminSettingsSearch } from './adminSettingsSearch';

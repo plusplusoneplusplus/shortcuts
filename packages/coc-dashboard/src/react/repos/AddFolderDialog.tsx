@@ -1,10 +1,4 @@
-/**
- * AddFolderDialog — bulk-add repos found under a parent directory.
- *
- * Phase A: Pick parent folder via the inline filesystem browser.
- * Phase B: Show discovered git repos in a checklist.
- * Phase C: Bulk-add selected repos and show progress.
- */
+/** AddFolderDialog — bulk-add repos found under a parent directory. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Dialog, Button } from '../ui';
@@ -30,8 +24,8 @@ interface AddFolderDialogProps {
     onClose: () => void;
     onAdded: () => void;
     /**
-     * Server to pre-select when the dialog is launched from a remote context
-     * (the remote picker's "Add workspace folder"). Omitted = Local.
+     * Server to pre-select when the dialog is launched from a remote context (the remote picker's "Add workspace
+     * folder").
      */
     serverId?: string;
     /** That server's base URL, so it is targetable before the list loads. */
@@ -87,9 +81,8 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, serverId, baseUrl]);
 
-    // A path only means something on the server it came from, so switching
-    // servers drops it, forgets any scan results, and re-roots the browser at
-    // the new box's home.
+    // A path only means something on the server it came from, so switching servers drops it, forgets any scan
+    // results, and re-roots the browser at the new box's home.
     const changeServer = useCallback((nextServerId: string) => {
         server.selectServer(nextServerId);
         resetBrowser();
@@ -167,9 +160,8 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                 addedNames.push(repo.name);
             } catch (error) {
                 if (!isCurrent()) return;
-                // Stop on the first failure: a registry that just rejected one
-                // repo will most likely reject the rest, and hammering it hides
-                // the real error. Successes are kept, never rolled back.
+                // Stop on the first failure: a registry that just rejected one repo will most likely reject the rest,
+                // and hammering it hides the real error. Successes are kept, never rolled back.
                 newErrors.push(`${repo.name}: ${describeServerFailure(getRepositoryApiErrorMessage(error, 'Failed', 'Network error'), target)}`);
                 notAddedNames.push(...selected.slice(i).map(r => r.name));
                 break;
@@ -234,7 +226,6 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                 <Button variant="secondary" onClick={() => { cancelRef.current = true; }}>Cancel</Button>
             );
         }
-        // done
         return (
             <Button variant="primary" id="folder-add-done-btn" data-testid="folder-add-done-btn" onClick={handleDone}>
                 {errors.length > 0 ? 'Close' : 'Done'}

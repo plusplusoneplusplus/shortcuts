@@ -1,10 +1,4 @@
-/**
- * useFileDiff — fetch hook for single-file diffs.
- *
- * Abstracts the two diff-loading strategies (cached commit diff vs. direct
- * branch-range fetch with truncation) behind one return type: both go through
- * DiffSource.fetchFileDiff and the shared client-side diff cache.
- */
+/** useFileDiff — fetch hook for single-file diffs. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { loadSourceFileDiff, peekDiffCache } from '../diff/diffSource';
@@ -22,9 +16,8 @@ export interface FileDiffState {
     /** Call to re-fetch with full=true. No-op if not truncated. */
     requestFullDiff: () => void;
     /**
-     * True when a full-context diff was requested but the server could not
-     * produce one after loading/fetching PR commits. The diff field holds
-     * the normal hunk-only diff as a fallback.
+     * True when a full-context diff was requested but the server could not produce one after loading/fetching PR
+     * commits. The diff field holds the normal hunk-only diff as a fallback.
      */
     fullContextUnavailable?: boolean;
 }

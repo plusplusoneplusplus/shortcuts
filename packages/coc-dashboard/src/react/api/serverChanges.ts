@@ -1,10 +1,7 @@
 /**
- * Server change signals: one EventService.Watch `changes` stream per server,
- * shared by every live view on the page. Views re-read (over RPC) when their
- * topic changes, and again after every (re)connect since changes made while
- * disconnected were never signalled. Lists that also poll fall back to slow
- * polling while the stream is live. The topics are documented on
- * `ChangesRequest` in event.proto.
+ * Server change signals: one EventService.Watch `changes` stream per server, shared by every live view on the page.
+ * Views re-read (over RPC) when their topic changes, and again after every (re)connect since changes made while
+ * disconnected were never signalled. Lists that also poll fall back to slow polling while the stream is live.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -140,9 +137,8 @@ function join(client: CocClient, add: (feed: Feed) => () => void): () => void {
 }
 
 /**
- * Call `listener` when `topic` changes on the client's server, with the
- * workspaces and items that changed (each empty = unknown, treat as any). The
- * first listener opens the server's stream, the last one closes it.
+ * Call `listener` when `topic` changes on the client's server, with the workspaces and items that changed (each empty
+ * = unknown, treat as any).
  */
 export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, listener: (workspaceIds: string[], ids: string[]) => void): () => void {
     const own: Listener = (changed, change) => { if (changed === topic) listener(change.workspaceIds, change.ids); };
@@ -153,10 +149,8 @@ export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, li
 }
 
 /**
- * Call `listener` each time the client's server stream (re)connects and is
- * listening: changes made while it was down were never signalled, so views
- * re-read then. `reconnect` is false for the stream's first connect, which
- * follows reads made just before. Keeps the stream open like a topic listener.
+ * Call `listener` each time the client's server stream (re)connects and is listening: changes made while it was down
+ * were never signalled, so views re-read then.
  */
 export function subscribeServerConnected(client: CocClient, listener: (reconnect: boolean) => void): () => void {
     return join(client, feed => {

@@ -1,7 +1,4 @@
-/**
- * AddRepoDialog — dual-mode dialog for adding and editing a workspace.
- * Includes inline filesystem browser.
- */
+/** AddRepoDialog — dual-mode dialog for adding and editing a workspace. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Dialog, Button } from '../ui';
@@ -42,8 +39,8 @@ interface AddRepoDialogProps {
     repos: RepoData[];
     onSuccess: () => void;
     /**
-     * Server to pre-select when the dialog is launched from a remote context
-     * (the remote picker's "Add specific repository"). Omitted = Local.
+     * Server to pre-select when the dialog is launched from a remote context (the remote picker's "Add specific
+     * repository").
      */
     serverId?: string;
     /** That server's base URL, so it is targetable before the list loads. */
@@ -70,10 +67,9 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const handleClose = () => { invalidate(); onClose(); };
     const [path, setPath] = useState('');
     const [name, setName] = useState('');
-    // Mirrors `name` synchronously so the browser can decide whether to re-derive
-    // it without waiting for a render, and remembers the last value the browser
-    // filled in: browsing keeps the name in step with the directory on screen,
-    // but stops the moment the user types a name of their own.
+    // Mirrors `name` synchronously so the browser can decide whether to re-derive it without waiting for a render,
+    // and remembers the last value the browser filled in: browsing keeps the name in step with the directory on
+    // screen, but stops the moment the user types a name of their own.
     const nameRef = useRef('');
     const autoFilledNameRef = useRef<string | null>(null);
     const writeName = useCallback((value: string, fromBrowser: boolean) => {
@@ -85,7 +81,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
     const [validation, setValidation] = useState<{ msg: string; ok: boolean } | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    // Browser state
     const [showBrowser, setShowBrowser] = useState(false);
     const browser = useRepositoryFolderBrowser({
         open,
@@ -228,7 +223,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <RepositoryServerField id="add-repo-server-select" server={server} onChange={changeServer} />
                 )}
 
-                {/* Path */}
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Path</label>
                 <div className="flex gap-2">
                     <input
@@ -291,7 +285,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     </div>
                 )}
 
-                {/* Name */}
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Name</label>
                 <input
                     id="repo-alias"
@@ -302,7 +295,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     placeholder="Alias / display name"
                 />
 
-                {/* Color */}
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Color</label>
                 <div className="flex gap-1.5 items-center" id="repo-color-picker" data-testid="repo-color-picker">
                     {COLOR_PALETTE.map(c => {
@@ -336,7 +328,6 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     })}
                 </div>
 
-                {/* Validation */}
                 {validation && (
                     <div id="repo-validation" data-testid="repo-validation" className={`text-xs px-2 py-1 rounded ${validation.ok ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'}`}>
                         {validation.msg}

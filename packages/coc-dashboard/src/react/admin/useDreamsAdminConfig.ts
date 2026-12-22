@@ -1,12 +1,7 @@
 /**
- * useDreamsAdminConfig — controller for the admin Dreams tab (Knowledge nav
- * group).
+ * useDreamsAdminConfig — controller for the admin Dreams tab (Knowledge nav group).
  *
- * Owns the global Dreams config form (enable, provider, model, idle-check
- * interval, run timeout), its dirty snapshot, the save/cancel handlers, and the
- * provider-activity feed shown alongside the config. The Dreams config loads
- * with the rest of the admin config, so `hydrate` is called from the shared
- * config loader.
+ * The Dreams config loads with the rest of the admin config, so `hydrate` is called from the shared config loader.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AdminConfigUpdate } from '@plusplusoneplusplus/coc-shared/coc';
@@ -68,8 +63,7 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
         }
         setDreamsSaving(true);
         try {
-            // Write only the fields the user changed, so untouched defaults
-            // stay out of config.yaml.
+            // Write only the fields the user changed, so untouched defaults stay out of config.yaml.
             const patch: AdminConfigUpdate = {};
             const changed = (key: keyof DreamsConfigForm) => dreamsForm[key] !== dreamsSnapshot[key];
             if (changed('enabled')) patch['dreams.enabled'] = dreamsForm.enabled;

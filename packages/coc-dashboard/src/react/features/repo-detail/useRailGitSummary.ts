@@ -1,12 +1,9 @@
 /**
  * Owner-scoped reads behind the collapsed rail's Git tiles.
  *
- * A repo reads its `git-info` (shared through `api/workspaceReads.ts`) and its
- * working tree; a group reads one `git-info` batch for its live members. Reads
- * run on mount, owner change, preview open, manual sidebar refresh and when `ReposContext` refreshes
- * the owner's git-info after a `git-changed` event — never on a timer. Owner
- * changes and unmount discard late responses; unresolved remote owners read
- * nothing and stay unavailable.
+ * A repo reads its `git-info` (shared through `api/workspaceReads.ts`) and its working tree; a group reads one
+ * `git-info` batch for its live members. Reads run on mount, owner change, preview open, manual sidebar refresh and
+ * when `ReposContext` refreshes the owner's git-info after a `git-changed` event — never on a timer.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Repo } from '@plusplusoneplusplus/coc-api';

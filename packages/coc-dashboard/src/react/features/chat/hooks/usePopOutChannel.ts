@@ -1,9 +1,7 @@
 /**
  * usePopOutChannel — BroadcastChannel-based communication between parent and pop-out windows.
  *
- * Provides a stable `postMessage` function and subscribes to incoming messages
- * via the 'coc-activity-popout' channel.  Falls back to `localStorage` storage
- * events on browsers without `BroadcastChannel` support.
+ * Falls back to `localStorage` storage events on browsers without `BroadcastChannel` support.
  */
 
 import { useEffect, useRef, useCallback } from 'react';

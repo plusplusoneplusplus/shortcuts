@@ -1,24 +1,18 @@
 /**
- * unifiedPanelHost — the context that tells a chat subtree "a unified right
- * panel is on screen for you" (AC-04).
+ * unifiedPanelHost — the context that tells a chat subtree "a unified right panel is on screen for you".
  *
- * `openUnifiedPanelTab` writes straight through the store, so an entry point
- * can file a tab from anywhere. That is exactly why the *decision* to reroute
- * needs a signal: `ChatDetail` renders under a dozen hosts (pop-out windows,
- * note editors, PR/commit side panels, work items). Rerouting a diff or a
- * source link into a panel that is not mounted there would make the resource
- * vanish instead of opening. So the two dock hosts — `RepoDetail` and
+ * `openUnifiedPanelTab` writes straight through the store, so an entry point can file a tab from anywhere. That is
+ * exactly why the *decision* to reroute needs a signal: `ChatDetail` renders under a dozen hosts (pop-out windows,
+ * note editors, PR/commit side panels, work items). Rerouting a diff or a source link into a panel that is not
+ * mounted there would make the resource vanish instead of opening. So the two dock hosts — `RepoDetail` and
  * `RepoGroupView` — publish their panel here, and everything below them asks.
  *
  * Two fields are load-bearing for chat entry points:
- *  - `workspaceId` is the panel's SCOPE (the group id inside a repo group), the
- *    key its store is saved under — not necessarily the clone a resource's
- *    bytes come from, which travels as the descriptor's `ownerWorkspaceId`.
- *  - `chatId` is the chat whose tabs the panel currently shows. An entry point
- *    in a *different* chat must not reroute: its tab would be filed under its
- *    own scope, invisible in the strip, and the reveal would pop an empty
- *    panel open. `useUnifiedPanelHostForChat` is that check, so callers cannot
- *    forget it.
+ *  - `workspaceId` is the panel's SCOPE (the group id inside a repo group), the key its store is saved under — not
+ *    necessarily the clone a resource's bytes come from, which travels as the descriptor's `ownerWorkspaceId`.
+ *  - `chatId` is the chat whose tabs the panel currently shows. An entry point in a *different* chat must not
+ *    reroute: its tab would be filed under its own scope, invisible in the strip, and the reveal would pop an empty
+ *    panel open. `useUnifiedPanelHostForChat` is that check, so callers cannot forget it.
  */
 
 import { createContext, useContext, useMemo } from 'react';
@@ -42,10 +36,9 @@ export interface UnifiedPanelHostProviderProps {
 }
 
 /**
- * Publish (or explicitly un-publish) the unified panel to this subtree. Pass
- * `host={null}` with the flag off or the dock unavailable — consumers then see
- * exactly what they see outside a dock host, so there is one code path for
- * "no panel here" rather than a flag check duplicated at every entry point.
+ * Publish (or explicitly un-publish) the unified panel to this subtree. Pass `host={null}` with the flag off or the
+ * dock unavailable — consumers then see exactly what they see outside a dock host, so there is one code path for "no
+ * panel here" rather than a flag check duplicated at every entry point.
  */
 export function UnifiedPanelHostProvider({ host, children }: UnifiedPanelHostProviderProps) {
     const value = useMemo(
@@ -69,10 +62,8 @@ export function useUnifiedPanelHost(): UnifiedPanelHost | null {
 /**
  * The hosting panel, but only when it is currently showing `chatId`'s tabs.
  *
- * Entry points inside a chat use this one: a resource opened from a background
- * chat belongs to that chat's tab set, which the panel is not displaying, so
- * rerouting it would hide the resource instead of showing it. Those callers
- * keep their existing in-chat surface.
+ * Entry points inside a chat use this one: a resource opened from a background chat belongs to that chat's tab set,
+ * which the panel is not displaying, so rerouting it would hide the resource instead of showing it.
  */
 export function useUnifiedPanelHostForChat(chatId: string | null | undefined): UnifiedPanelHost | null {
     const host = useUnifiedPanelHost();
@@ -82,14 +73,11 @@ export function useUnifiedPanelHostForChat(chatId: string | null | undefined): U
 }
 
 /**
- * A chat shown *inside* the panel (a project thread opened in the Threads
- * tab), whose canvases and artifacts may still open as panel tabs.
+ * A chat shown *inside* the panel (a project thread opened in the Threads tab), whose canvases and artifacts may
+ * still open as panel tabs.
  *
- * That chat sits under `host={null}`: its file links, diffs and commits keep
- * their own in-thread surfaces, because rerouting them would cover the thread
- * the user is reading. Canvases and artifacts are the exception — they have no
- * in-thread surface besides the inline preview, and the panel can show them as
- * tabs of the chat it is displaying (`host.chatId`) next to the Threads tab.
+ * That chat sits under `host={null}`: its file links, diffs and commits keep their own in-thread surfaces, because
+ * rerouting them would cover the thread the user is reading.
  */
 export interface CanvasTabGuest {
     /** The chat rendered inside the panel. */

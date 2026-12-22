@@ -1,13 +1,11 @@
 /**
- * useRepoGroupMemberGitInfo — branch/dirty/ahead-behind badges for a group's
- * member repos, fetched the same way the repo grid fetches them.
+ * useRepoGroupMemberGitInfo — branch/dirty/ahead-behind badges for a group's member repos, fetched the same way the
+ * repo grid fetches them.
  *
- * One `POST /api/git-info/batch` covers every member, rather than N individual
- * `git-info` calls: a group can hold a dozen repos and the picker shows all of
- * them at once. After that, the server's `git` change signal for one member
- * refreshes just that member — the same targeted refresh `ReposContext` does,
- * so a commit or push in the panel updates its own badge without re-reading the
- * whole group.
+ * One `POST /api/git-info/batch` covers every member, rather than N individual `git-info` calls: a group can hold a
+ * dozen repos and the picker shows all of them at once. After that, the server's `git` change signal for one member
+ * refreshes just that member — the same targeted refresh `ReposContext` does, so a commit or push in the panel
+ * updates its own badge without re-reading the whole group.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -41,8 +39,7 @@ export function useRepoGroupMemberGitInfo(memberIds: readonly string[]): RepoGro
                 if (!cancelled) setInfo(data ?? {});
             })
             .catch(() => {
-                // A failed batch just leaves the rows badge-less; the picker
-                // still lists and selects members.
+                // A failed batch just leaves the rows badge-less; the picker still lists and selects members.
                 if (!cancelled) setInfo({});
             });
         return () => {

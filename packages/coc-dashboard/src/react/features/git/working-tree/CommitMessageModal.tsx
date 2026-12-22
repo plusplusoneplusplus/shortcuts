@@ -1,11 +1,8 @@
 /**
  * CommitMessageModal — commit the working-tree changes with an AI-drafted message.
  *
- * Opening the dialog asks the server for a Conventional Commits message for the
- * changes the commit will take (staged files when any are staged, otherwise
- * every change including untracked). The message stays editable, can be
- * regenerated, and can be typed by hand when generation fails. Commit errors
- * keep the dialog open with the message intact.
+ * Opening the dialog asks the server for a Conventional Commits message for the changes the commit will take (staged
+ * files when any are staged, otherwise every change including untracked).
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';

@@ -1,12 +1,4 @@
-/**
- * RalphAwaitingInputNode — timeline node shown after the iteration that ended
- * with RALPH_NEEDS_INPUT. Renders the agent's context and question batch, and
- * lets the user answer (or fill every answer from the agent's
- * recommendations), add a note, and either submit or stop the session.
- *
- * Question text and option labels go through `AskUserMarkdown`, the same
- * sanitizing renderer the ask_user form uses.
- */
+/** RalphAwaitingInputNode — timeline node shown after the iteration that ended with RALPH_NEEDS_INPUT. */
 
 import type React from 'react';
 import { useEffect, useState } from 'react';

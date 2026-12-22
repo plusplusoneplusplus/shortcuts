@@ -1,13 +1,11 @@
 /**
  * workingTreeDefinitionTarget — which working-change entry shows a definition.
  *
- * One path can have staged, unstaged and untracked entries, each a different
- * snapshot on each diff side (staged: HEAD → index; unstaged: index → disk;
- * untracked: disk only). A definition answers in current-code coordinates, so
- * an entry is a destination only when `locateDefinitionInSnapshot` places it
- * in that entry's snapshot of the jump's side. A snapshot equal to current
- * code wins; otherwise the stage closest to current code (untracked, unstaged,
- * staged). No located entry means the caller opens labeled current source.
+ * One path can have staged, unstaged and untracked entries, each a different snapshot on each diff side (staged: HEAD
+ * → index; unstaged: index → disk; untracked: disk only). A definition answers in current-code coordinates, so an
+ * entry is a destination only when `locateDefinitionInSnapshot` places it in that entry's snapshot of the jump's
+ * side. A snapshot equal to current code wins; otherwise the stage closest to current code (untracked, unstaged,
+ * staged).
  */
 
 import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-shared/coc';

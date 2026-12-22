@@ -1,7 +1,6 @@
 /**
- * Which hash was last filled in from a workspace's remembered route rather than
- * asked for by the user. A remembered chat can disappear (deleted, or moved
- * into a project), and a stale memory must fall back to the chat list instead
+ * Which hash was last filled in from a workspace's remembered route rather than asked for by the user. A remembered
+ * chat can disappear (deleted, or moved into a project), and a stale memory must fall back to the chat list instead
  * of the dead end an explicit link to a missing chat deliberately shows.
  */
 let restoredHash: string | null = null;

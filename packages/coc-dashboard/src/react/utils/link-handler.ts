@@ -1,12 +1,11 @@
 /**
  * Generic configurable link handler registry.
  *
- * Provides a declarative list of named handlers that intercept specific URLs
- * and open them in their respective desktop applications instead of a browser tab.
+ * Provides a declarative list of named handlers that intercept specific URLs and open them in their respective
+ * desktop applications instead of a browser tab.
  *
- * All handlers are **enabled by default**. The consumer passes the per-user
- * config (from `useLinkHandlers`) as a parameter so this module stays pure
- * and testable with no side effects at import time.
+ * All handlers are **enabled by default**. The consumer passes the per-user config (from `useLinkHandlers`) as a
+ * parameter so this module stays pure and testable with no side effects at import time.
  */
 
 // ── Types ─────────────────────────────────────────────────────────────────────

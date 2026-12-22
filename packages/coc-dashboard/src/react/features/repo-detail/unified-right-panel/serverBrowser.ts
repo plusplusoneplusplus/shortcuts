@@ -1,9 +1,7 @@
 /**
  * serverBrowser: the dashboard's side of a server's own browser (`browserControl.serverBrowserEnabled`).
  *
- * Each chat has one `/ws/browser` connection to the server that owns it. The connection carries the
- * chat's pages, the frames of the one being looked at, and the viewer's input. A panel view is bound
- * to the chat whose browser it shows, so it stays on that chat while the main pane moves on.
+ * A panel view is bound to the chat whose browser it shows, so it stays on that chat while the main pane moves on.
  */
 
 import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';

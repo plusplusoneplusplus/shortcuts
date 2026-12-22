@@ -1,13 +1,11 @@
 /**
- * Notes files (tree, content, create, rename, delete, order, search) over
- * `FileService` with a NOTES root, aimed at the same server (and through the
- * same fetch) as the clone-aware `CocClient` the caller holds.
+ * Notes files (tree, content, create, rename, delete, order, search) over `FileService` with a NOTES root, aimed at
+ * the same server (and through the same fetch) as the clone-aware `CocClient` the caller holds.
  *
- * `notesFiles(client)` keeps the old notes client's method names and answers
- * (`NoteTreeResponse`, `NoteContentResponse`, ...) so the notes UI keeps its
- * result handling. Connect errors throw as plain `Error`s with the server's
- * message; a stale save throws an `Error('conflict')` with `status: 409`,
- * `currentMtime` and `currentContent`, like the old REST 409.
+ * `notesFiles(client)` keeps the old notes client's method names and answers (`NoteTreeResponse`,
+ * `NoteContentResponse`, ...) so the notes UI keeps its result handling. Connect errors throw as plain `Error`s with
+ * the server's message; a stale save throws an `Error('conflict')` with `status: 409`, `currentMtime` and
+ * `currentContent`, like the old REST 409.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';

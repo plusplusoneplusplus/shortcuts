@@ -1,11 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 export interface UseResizablePanelOptions {
-    /**
-     * Initial size of the panel in pixels. This is a width for horizontal
-     * (`left`/`right`) panels and a height for vertical (`top`/`bottom`) panels.
-     * Default: 320
-     */
+    /** Initial size of the panel in pixels. Default: 320 */
     initialWidth?: number;
     /** Minimum size of the panel in pixels. Default: 160 */
     minWidth?: number;
@@ -23,9 +19,8 @@ export interface UseResizablePanelOptions {
      */
     direction?: 'left' | 'right' | 'top' | 'bottom';
     /**
-     * Size in px of the space the panel is a share of (e.g. the measured width
-     * of the row it splits). The persisted size is stored as a fraction of this
-     * reference so the panel keeps its proportion when the window is resized.
+     * Size in px of the space the panel is a share of (e.g. the measured width of the row it splits). The persisted
+     * size is stored as a fraction of this reference so the panel keeps its proportion when the window is resized.
      * Defaults to the viewport width (horizontal) or height (vertical).
      */
     relativeTo?: number;
@@ -33,8 +28,7 @@ export interface UseResizablePanelOptions {
 
 export interface UseResizablePanelReturn {
     /**
-     * Current size of the panel in px — a width for horizontal panels, a height
-     * for vertical (`top`/`bottom`) panels.
+     * Current size of the panel in px — a width for horizontal panels, a height for vertical (`top`/`bottom`) panels.
      */
     width: number;
     /** Whether the user is currently dragging the resize handle. */
@@ -45,22 +39,17 @@ export interface UseResizablePanelReturn {
     handleTouchStart: (e: React.TouchEvent) => void;
     resetWidth: () => void;
     /**
-     * Apply a size in px without persisting to localStorage. Clamps to min/max.
-     * Intended for computed defaults (e.g. proportional layout on first mount)
-     * that should display immediately but not be treated as a user intent.
+     * Apply a size in px without persisting to localStorage. Intended for computed defaults (e.g. proportional layout
+     * on first mount) that should display immediately but not be treated as a user intent.
      */
     applySize: (px: number) => void;
-    /**
-     * Apply and persist a size in px (e.g. keyboard resizing). Clamps to
-     * min/max. Persisted as a fraction of the reference size.
-     */
+    /** Apply and persist a size in px (e.g. keyboard resizing). */
     setSize: (px: number) => void;
 }
 
 /**
- * Persisted sizes are stored as a fraction (0, 1] of a reference size, so a
- * divider keeps its proportion when the window changes size. Values > 1 are
- * legacy absolute px from before this format and are migrated on first read.
+ * Persisted sizes are stored as a fraction (0, 1] of a reference size, so a divider keeps its proportion when the
+ * window changes size. Values > 1 are legacy absolute px from before this format and are migrated on first read.
  */
 export type StoredPanelSize = { fraction: number } | { px: number };
 
@@ -83,9 +72,8 @@ export function writePanelSize(key: string, px: number, reference: number): void
 }
 
 /**
- * Read a persisted panel size in px for the given reference size. A legacy px
- * value is returned as-is and rewritten as a fraction of `reference`
- * (one-time migration).
+ * Read a persisted panel size in px for the given reference size. A legacy px value is returned as-is and rewritten
+ * as a fraction of `reference` (one-time migration).
  */
 export function readPersistedPanelSize(key: string | undefined, reference: number): number | undefined {
     if (!key) return undefined;
@@ -147,18 +135,15 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
     widthRef.current = width;
     const referenceRef = useRef(reference);
     referenceRef.current = reference;
-    // Set by applySize to tell the sync effect not to overwrite the computed
-    // default on the same render cycle.
+    // Set by applySize to tell the sync effect not to overwrite the computed default on the same render cycle.
     const applySizeSkipSyncRef = useRef(false);
-    // Computed default from applySize (never persisted). Used in place of
-    // `initialWidth` while nothing is stored, so a window resize does not snap
-    // the panel back to the constant default. Cleared on storage key change.
+    // Computed default from applySize (never persisted). Used in place of `initialWidth` while nothing is stored, so
+    // a window resize does not snap the panel back to the constant default. Cleared on storage key change.
     const appliedDefaultRef = useRef<number | null>(null);
     const lastStorageKeyRef = useRef(storageKey);
 
-    // A drag away from the anchored edge grows the panel: dragging right/down
-    // grows a left/top panel (+delta), dragging left/up grows a right/bottom
-    // panel (−delta).
+    // A drag away from the anchored edge grows the panel: dragging right/down grows a left/top panel (+delta),
+    // dragging left/up grows a right/bottom panel (−delta).
     const growSign = direction === 'right' || direction === 'bottom' ? -1 : 1;
 
     const persist = useCallback((px: number) => {
@@ -180,9 +165,8 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
         persist(widthRef.current);
     }, [persist]);
 
-    // Re-derive the px size from storage whenever the inputs change: a
-    // workspace switch (new key), new limits, or a new reference size (window
-    // or container resize), so the stored fraction scales with the layout.
+    // Re-derive the px size from storage whenever the inputs change: a workspace switch (new key), new limits, or a
+    // new reference size (window or container resize), so the stored fraction scales with the layout.
     useEffect(() => {
         if (isDragging) return;
         const keyChanged = lastStorageKeyRef.current !== storageKey;
@@ -204,13 +188,10 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
     useEffect(() => {
         if (!isDragging) return;
 
-        // While dragging, cover the viewport with a transparent overlay so the
-        // pointer stays over the main document the whole time. Without it, a
-        // drag that crosses an <iframe> (e.g. the canvas panel) stalls: the
-        // iframe is a separate document that swallows `mousemove`, so the drag
-        // only tracks while the cursor is exactly over the thin resize handle.
-        // The overlay keeps pointer events flowing regardless of what sits
-        // underneath, and gives a consistent resize cursor across the window.
+        // While dragging, cover the viewport with a transparent overlay so the pointer stays over the main document
+        // the whole time. Without it, a drag that crosses an <iframe> (e.g. the canvas panel) stalls: the iframe is a
+        // separate document that swallows `mousemove`, so the drag only tracks while the cursor is exactly over the
+        // thin resize handle.
         const overlay = document.createElement('div');
         overlay.setAttribute('data-resize-overlay', '');
         overlay.style.position = 'fixed';

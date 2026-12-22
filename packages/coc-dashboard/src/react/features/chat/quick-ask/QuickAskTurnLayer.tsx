@@ -1,15 +1,8 @@
 /**
  * QuickAskTurnLayer — per-assistant-turn glue for Quick Ask side-notes.
  *
- * Watches for text selections inside the turn's content container and raises
- * the ✨ Ask AI pill; renders the collected "💡 Side notes" chips; and opens the
- * answer popover on chip click.
- *
- * Chips whose source phrase resolves inside the rendered turn are injected
- * **inline** at that phrase (AC-03); chips whose source can't be located fall
- * back to the detached "💡 Side notes (N)" footer row. Both kinds of chip run
- * the same click behavior: scroll-to + persistently highlight the source (or,
- * when unresolved, flash the whole turn) and open the answer popover.
+ * Chips whose source phrase resolves inside the rendered turn are injected **inline** at that phrase; chips whose
+ * source can't be located fall back to the detached "💡 Side notes (N)" footer row.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -47,24 +40,13 @@ export interface QuickAskTurnLayerProps {
     onDelete: (id: string) => void;
     /** `text` carries the whole thread transcript for a multi-turn side-note. */
     onCopy: (note: ClientSideNote, text?: string) => void;
-    /**
-     * Ask a follow-up on an answered side-note. When supplied, the answer
-     * popover becomes a multi-turn thread with a reply row (same control the
-     * notes and PDF surfaces use); when absent it stays a one-shot answer.
-     */
+    /** Ask a follow-up on an answered side-note. */
     onFollowUp?: (id: string, question: string) => void;
     /** Re-run one turn of a thread after a failure (index 0 = the original ask). */
     onRetryTurn?: (id: string, turnIndex: number) => void;
-    /**
-     * Attach the current selection as chat context. When supplied, the selection
-     * pill gains a "📎 Attach" action beside "✨ Ask AI".
-     */
+    /** Attach the current selection as chat context. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
-    /**
-     * Reply to the selection with a normal chat message. When supplied, the pill
-     * gains "↩ Reply" (and a mic when voice dictation is on), which opens an
-     * inline reply box quoting the selection.
-     */
+    /** Reply to the selection with a normal chat message. */
     onReply?: (selectedText: string, reply: string) => void;
 }
 
@@ -106,8 +88,8 @@ export function QuickAskTurnLayer({
     onReply,
 }: QuickAskTurnLayerProps) {
     const [selection, setSelection] = useState<QuickAskSelection | null>(null);
-    // Selection whose Ask AI pill has been triggered and expanded into the
-    // inline question input (AC-01). Null when no input is open.
+    // Selection whose Ask AI pill has been triggered and expanded into the inline question input. Null when no input
+    // is open.
     const [input, setInput] = useState<QuickAskSelection | null>(null);
     const [open, setOpen] = useState<OpenPopover | null>(null);
     // Selection whose inline reply box is open (null when closed).
@@ -120,12 +102,11 @@ export function QuickAskTurnLayer({
     inputRef.current = input;
     const openRef = useRef<OpenPopover | null>(open);
     openRef.current = open;
-    // Id of the side-note whose source phrase currently carries the persistent
-    // highlight (null when nothing is highlighted). Drives the outside-click
-    // clearing below.
+    // Id of the side-note whose source phrase currently carries the persistent highlight (null when nothing is
+    // highlighted). Drives the outside-click clearing below.
     const [highlightId, setHighlightId] = useState<string | null>(null);
-    // Ids of notes whose anchor resolved inline this render (AC-03). These render
-    // as injected inline markers and are omitted from the footer fallback row.
+    // Ids of notes whose anchor resolved inline this render. These render as injected inline markers and are omitted
+    // from the footer fallback row.
     const [locatedIds, setLocatedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
 
     const clearSelection = useCallback(() => setSelection(null), []);
@@ -170,8 +151,7 @@ export function QuickAskTurnLayer({
                 const next = getQuickAskSelection(container, turnIndex);
                 if (next) {
                     e.preventDefault();
-                    // AC-01: expand into the inline question input instead of
-                    // firing the lookup immediately.
+                    // Expand into the inline question input instead of firing the lookup immediately.
                     setInput(next);
                     window.getSelection()?.removeAllRanges();
                     setSelection(null);
@@ -182,8 +162,7 @@ export function QuickAskTurnLayer({
         return () => document.removeEventListener('keydown', onKey);
     }, [containerRef, streaming, turnIndex]);
 
-    // Close the reply box on an outside pointer-down, like the Ask input. A
-    // typed reply is dropped, as Escape does.
+    // Close the reply box on an outside pointer-down, like the Ask input. A typed reply is dropped, as Escape does.
     useEffect(() => {
         if (!reply) {return;}
         const onDown = (e: MouseEvent) => {
@@ -212,9 +191,8 @@ export function QuickAskTurnLayer({
     }, [onReply]);
     const cancelReply = useCallback(() => setReply(null), []);
 
-    // Dismiss the open input when the user points down anywhere outside it
-    // (mirrors today's pill dismiss-on-outside-click behavior). Escape is
-    // handled inside QuickAskInput.
+    // Dismiss the open input when the user points down anywhere outside it (mirrors today's pill
+    // dismiss-on-outside-click behavior). Escape is handled inside QuickAskInput.
     useEffect(() => {
         if (!input) {return;}
         const onDown = (e: MouseEvent) => {
@@ -226,8 +204,8 @@ export function QuickAskTurnLayer({
         return () => document.removeEventListener('mousedown', onDown);
     }, [input]);
 
-    // AC-01: clicking the pill expands into the inline question input at the
-    // same anchor rather than firing the lookup immediately.
+    // Clicking the pill expands into the inline question input at the same anchor rather than firing the lookup
+    // immediately.
     const handleAsk = useCallback(() => {
         const sel = selectionRef.current;
         if (!sel) {return;}
@@ -236,9 +214,8 @@ export function QuickAskTurnLayer({
         setSelection(null);
     }, []);
 
-    // Dismiss the pill the same way Ask AI does (drop the DOM selection + clear
-    // our state), then attach. The order matters: the host focuses its composer
-    // and places the caret there, so clearing the selection afterwards would
+    // Dismiss the pill the same way Ask AI does (drop the DOM selection + clear our state), then attach. The order
+    // matters: the host focuses its composer and places the caret there, so clearing the selection afterwards would
     // remove that caret and the user could not type.
     const handleAttach = useCallback(() => {
         const sel = selectionRef.current;
@@ -260,10 +237,9 @@ export function QuickAskTurnLayer({
 
     const cancelInput = useCallback(() => setInput(null), []);
 
-    // Activate a chip (footer button OR injected inline marker): (AC-01) locate +
-    // scroll-to + persistently highlight the source phrase — or, when it can't be
-    // located, scroll the turn into view and flash it once — and (AC-02) toggle
-    // the answer popover on the same click.
+    // Activate a chip (footer button OR injected inline marker): locate + scroll-to + persistently highlight the
+    // source phrase — or, when it can't be located, scroll the turn into view and flash it once — and toggle the
+    // answer popover on the same click.
     const activateChip = useCallback((chipEl: HTMLElement, id: string) => {
         const rect = chipEl.getBoundingClientRect();
         const container = containerRef.current;
@@ -301,15 +277,13 @@ export function QuickAskTurnLayer({
     const activateRef = useRef(activateChip);
     activateRef.current = activateChip;
 
-    // AC-03: place a clickable inline chip at each side-note's resolved source
-    // phrase inside the rendered turn. Recomputed every render from the anchors
-    // (never persisted), so it degrades gracefully when the turn re-renders or the
+    // Place a clickable inline chip at each side-note's resolved source phrase inside the rendered turn. Recomputed
+    // every render from the anchors (never persisted), so it degrades gracefully when the turn re-renders or the
     // source text moves — unresolved notes simply fall back to the footer row.
     //
-    // Runs as a layout effect so the DOM markers + `locatedIds` are applied before
-    // paint (no footer→inline flash). Markers are cleared first every pass, and
-    // are injected highest-offset-first so an earlier insertion never invalidates
-    // a not-yet-injected range.
+    // Runs as a layout effect so the DOM markers + `locatedIds` are applied before paint (no footer→inline flash).
+    // Markers are cleared first every pass, and are injected highest-offset-first so an earlier insertion never
+    // invalidates a not-yet-injected range.
     useLayoutEffect(() => {
         const container = containerRef.current;
         clearInlineChips(container);
@@ -330,9 +304,8 @@ export function QuickAskTurnLayer({
         located.sort((a, b) => b.to - a.to || b.from - a.from);
 
         for (const { note, from, to, range } of located) {
-            // Persistent indicator first: it only wraps text nodes (adds no
-            // characters), so the chip's range — resolved from the same
-            // container.textContent offsets — remains valid for insertion.
+            // Persistent indicator first: it only wraps text nodes (adds no characters), so the chip's range —
+            // resolved from the same container.textContent offsets — remains valid for insertion.
             indicateSidenoteAnchor(container, from, to);
             injectInlineChip(container, range, {
                 id: note.id,
@@ -352,9 +325,8 @@ export function QuickAskTurnLayer({
         };
     }, [notes, containerRef, streaming]);
 
-    // AC-01: a persistent highlight clears when the user clicks anywhere that is
-    // not a side-note chip (chips manage their own highlight) and not inside the
-    // open answer popover (so reading the answer doesn't dismiss the highlight).
+    // A persistent highlight clears when the user clicks anywhere that is not a side-note chip (chips manage their
+    // own highlight) and not inside the open answer popover (so reading the answer doesn't dismiss the highlight).
     useEffect(() => {
         if (!highlightId) {return;}
         const onDown = (ev: MouseEvent) => {
@@ -375,9 +347,8 @@ export function QuickAskTurnLayer({
     }, [containerRef]);
 
     const openNote = open ? notes.find(n => n.id === open.id) ?? null : null;
-    // Multi-turn thread for the open note — only when the host wired follow-ups
-    // AND the note has an answer to follow up on. A still-asking or failed note
-    // keeps the one-shot popover (there is nothing to reply to yet).
+    // Multi-turn thread for the open note — only when the host wired follow-ups AND the note has an answer to follow
+    // up on. A still-asking or failed note keeps the one-shot popover (there is nothing to reply to yet).
     const openThread: QuickAskTurn[] | null = onFollowUp && openNote && openNote.status === 'ready'
         ? openNote.thread ?? [{ question: openNote.question, answer: openNote.answer, status: 'ready' }]
         : null;

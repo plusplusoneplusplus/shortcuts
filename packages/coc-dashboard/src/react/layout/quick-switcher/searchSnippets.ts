@@ -4,10 +4,9 @@ const HIT_OPEN = '\u0001';
 const HIT_CLOSE = '\u0002';
 
 /**
- * Plain, one-line text for a stored message excerpt. Messages are markdown and
- * span lines; shown inline, `## ` headings and table pipes read as noise and
- * paragraphs run together ("…the conversation.Shortcuts still…"), so markdown
- * syntax is dropped and each line break becomes a visible " … " separator.
+ * Plain, one-line text for a stored message excerpt. Messages are markdown and span lines; shown inline, `## `
+ * headings and table pipes read as noise and paragraphs run together ("…the conversation.Shortcuts still…"), so
+ * markdown syntax is dropped and each line break becomes a visible " … " separator.
  */
 export function plainSnippetText(text: string): string {
     const lines = text.split(/\r?\n/).map((line) => line
@@ -61,9 +60,8 @@ export function onePerChat(results: readonly ProcessSearchResult[]): ProcessSear
 export const SNIPPET_LEAD = 24;
 
 /**
- * Snippet runs trimmed so the first highlight sits near the start: earlier
- * text is cut at a word boundary and replaced with "…". Runs with no
- * highlight come back unchanged.
+ * Snippet runs trimmed so the first highlight sits near the start: earlier text is cut at a word boundary and
+ * replaced with "…".
  */
 export function leadToFirstHit(parts: ReadonlyArray<{ text: string; hit: boolean }>, lead = SNIPPET_LEAD): Array<{ text: string; hit: boolean }> {
     const first = parts.findIndex(part => part.hit);

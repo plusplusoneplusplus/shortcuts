@@ -1,12 +1,8 @@
 /**
- * useServerRuntime — controller for server display-name and lifecycle
- * (rebuild + restart).
+ * useServerRuntime — controller for server display-name and lifecycle (rebuild + restart).
  *
- * Restart is shared between two call sites — the always-visible sidebar restart
- * button and the Server tab's "Rebuild & Restart" row — so its state lives here
- * rather than inside `ServerRuntimePanel`. Restart is a two-part design (server
- * exits 75, an external supervisor re-forks it); the desktop-shell guard that
- * hides the controls stays at the call sites.
+ * Restart is shared between two call sites — the always-visible sidebar restart button and the Server tab's "Rebuild
+ * & Restart" row — so its state lives here rather than inside `ServerRuntimePanel`.
  */
 import { useCallback, useRef, useState } from 'react';
 import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-shared/coc';

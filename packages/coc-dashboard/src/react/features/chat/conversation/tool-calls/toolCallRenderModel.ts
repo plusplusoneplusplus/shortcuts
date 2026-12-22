@@ -1,12 +1,9 @@
 /**
  * toolCallRenderModel — the pure "kernel" behind ToolCallView.
  *
- * Given a raw tool call and a render variant, this computes everything the
- * component needs to render (normalized identity, parsed args, summary text,
- * detail-section inputs, result truncation, preview eligibility, metrics, and
- * duration/start labels) without any React or DOM dependency. Keeping it pure
- * makes tool-call display policy testable in isolation and shared verbatim by
- * the whisper-row and default-card variants.
+ * Given a raw tool call and a render variant, this computes everything the component needs to render (normalized
+ * identity, parsed args, summary text, detail-section inputs, result truncation, preview eligibility, metrics, and
+ * duration/start labels) without any React or DOM dependency.
  */
 
 import { shortenFilePath } from '../../../../shared';
@@ -27,9 +24,8 @@ import {
 } from './toolNormalization';
 
 /**
- * Display overrides for tools whose raw name reads poorly and whose runs can be
- * long. `label` replaces the wire name in the row/card title; `waitingText` is
- * the status line shown while the call is running and the provider has not
+ * Display overrides for tools whose raw name reads poorly and whose runs can be long. `label` replaces the wire name
+ * in the row/card title; `waitingText` is the status line shown while the call is running and the provider has not
  * reported progress yet.
  */
 export const LONG_RUNNING_TOOL_DISPLAY: Record<string, { label: string; waitingText: string }> = {
@@ -234,9 +230,8 @@ export function formatStartTime(startTime?: string): string {
 }
 
 /**
- * Same clock as {@link formatStartTime} but with seconds — the expanded detail
- * body has room for them, and tool calls that fire in the same minute are only
- * distinguishable at second granularity.
+ * Same clock as {@link formatStartTime} but with seconds — the expanded detail body has room for them, and tool calls
+ * that fire in the same minute are only distinguishable at second granularity.
  */
 export function formatStartTimeDetailed(startTime?: string): string {
     if (!startTime) return '';
@@ -253,9 +248,8 @@ export function formatStartTimeDetailed(startTime?: string): string {
 }
 
 /**
- * Elapsed time between start and end. A call that has not ended yet measures
- * against `now`, so passing a ticking clock renders a live duration (and makes
- * the value deterministic in tests).
+ * Elapsed time between start and end. A call that has not ended yet measures against `now`, so passing a ticking
+ * clock renders a live duration (and makes the value deterministic in tests).
  */
 export function formatDuration(startTime?: string, endTime?: string, now?: number): string {
     if (!startTime) return '';
@@ -299,9 +293,8 @@ export interface ToolCallModelInput extends ToolLikeForNormalization {
 }
 
 /**
- * Fully-derived view of a tool call, independent of variant-specific chrome.
- * Every field here is a pure function of the input tool call (plus the variant,
- * which only gates the whisper-row `metric`).
+ * Fully-derived view of a tool call, independent of variant-specific chrome. Every field here is a pure function of
+ * the input tool call (plus the variant, which only gates the whisper-row `metric`).
  */
 export interface ToolCallRenderModel {
     /** Stable identifier used for the `data-tool-id` attribute. */
@@ -309,10 +302,9 @@ export interface ToolCallRenderModel {
     /** Normalized, canonical tool name ('unknown' when absent). */
     name: string;
     /**
-     * Title-cased label shown as the card/header title. Matches the kind-pill
-     * label for shell-like tools (so a semantically-classified `shell` call reads
-     * as "Search"/"Read"/"Git" rather than the internal lowercase `shell`); for
-     * every other tool it stays the canonical lowercase name, unchanged.
+     * Title-cased label shown as the card/header title. Matches the kind-pill label for shell-like tools (so a
+     * semantically-classified `shell` call reads as "Search"/"Read"/"Git" rather than the internal lowercase
+     * `shell`); for every other tool it stays the canonical lowercase name, unchanged.
      */
     displayName: string;
     status?: string;
@@ -363,9 +355,8 @@ export interface ToolCallRenderModel {
     kindInfo: ToolKindInfo;
     kindPillClass: string;
     /**
-     * True when a generic shell call was relabeled to a semantic family
-     * (Search/Read/Files/Git). Drives the honest "executed through shell"
-     * pill tooltip; false for every non-shell tool and for Shell fallback.
+     * True when a generic shell call was relabeled to a semantic family (Search/Read/Files/Git). Drives the honest
+     * "executed through shell" pill tooltip; false for every non-shell tool and for Shell fallback.
      */
     isSemanticShell: boolean;
     /** Whisper-row metric (lines/hits/files/diff); null for the card variant. */
@@ -373,10 +364,9 @@ export interface ToolCallRenderModel {
     /** Row path text with an 'error' fallback, used by the whisper-row variant. */
     rowSummary: string;
     /**
-     * Single-line status text for a running call: the latest provider progress
-     * message, or the long-running fallback for tools known to take a while.
-     * Always '' once the call has settled — terminal state wins over any
-     * progress message still present on persisted data.
+     * Single-line status text for a running call: the latest provider progress message, or the long-running fallback
+     * for tools known to take a while. Always '' once the call has settled — terminal state wins over any progress
+     * message still present on persisted data.
      */
     progressText: string;
     /** Accessible status for the running indicator ('' when not running). */
@@ -427,11 +417,10 @@ export function buildToolCallRenderModel(
     const applyPatchText = name === 'apply_patch' ? getApplyPatchText(normalized.args) : '';
     const codexFileChanges = name === 'apply_patch' ? getCodexFileChanges(normalized.args) : [];
 
-    // Display-only semantic classification for generic shell commands. `shell`
-    // (Codex `command_execution`) and `bash` route real commands like rg/sed/git
-    // through one tool; when the command text is confidently a single clear
-    // family we relabel the pill/summary/metric. PowerShell keeps its existing
-    // display. The canonical name, args, and raw command are never touched.
+    // Display-only semantic classification for generic shell commands. `shell` (Codex `command_execution`) and `bash`
+    // route real commands like rg/sed/git through one tool; when the command text is confidently a single clear
+    // family we relabel the pill/summary/metric. PowerShell keeps its existing display. The canonical name, args, and
+    // raw command are never touched.
     const bashCommandForClass = isShellLike ? (argsObj?.command ?? argsObj?.cmd) : undefined;
     const semantic = (name === 'shell' || name === 'bash')
         ? classifyShellCommand(bashCommandForClass)
@@ -484,9 +473,8 @@ export function buildToolCallRenderModel(
         ? { label: semantic.label, cls: semantic.cls }
         : getToolKindInfo(name);
     const kindPillClass = KIND_PILL_CLASSES[kindInfo.cls];
-    // Card title: a semantically-classified shell reads as its family label, and
-    // the internal lowercase `shell` (Codex) reads as "Shell"; every other tool
-    // keeps its canonical lowercase name unchanged.
+    // Card title: a semantically-classified shell reads as its family label, and the internal lowercase `shell`
+    // (Codex) reads as "Shell"; every other tool keeps its canonical lowercase name unchanged.
     const longRunning = LONG_RUNNING_TOOL_DISPLAY[name];
     const displayName = longRunning?.label
         ?? ((semantic || name === 'shell') ? kindInfo.label : name);

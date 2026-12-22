@@ -1,13 +1,10 @@
 /**
  * UnifiedSourceMirror — the second view of a file shown in both split panes.
  *
- * It is a plain Monaco editor attached to the SAME text model as the file
- * tab's `PreviewPane`, so the two panes share text, undo, dirty state and the
- * language document while keeping their own selection and scroll. Edits made
- * here reach the pane's buffer through the model's change events; saving goes
- * through the tab's registered save handler, so there is never a second
- * buffer or write path for one file. Selections attach as chat context with
- * the identity the file tab's editor published alongside the model.
+ * It is a plain Monaco editor attached to the SAME text model as the file tab's `PreviewPane`, so the two panes share
+ * text, undo, dirty state and the language document while keeping their own selection and scroll. Edits made here
+ * reach the pane's buffer through the model's change events; saving goes through the tab's registered save handler,
+ * so there is never a second buffer or write path for one file.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

@@ -1,11 +1,8 @@
 /**
  * monacoDiffEditorAdapter — the one place `DiffEditorAdapter` meets Monaco.
  *
- * Deliberately thin: each method is a direct Monaco call. Ordering, readiness,
- * staleness and disposal policy live in `monacoDiffController.ts`; model
- * sharing lives in `monacoDiffModelRegistry.ts`. The `monaco` namespace is
- * passed in (from `@monaco-editor/react`'s loader, configured with the local
- * bundle in `monaco-setup.ts`), so this module has no Monaco value import.
+ * The `monaco` namespace is passed in (from `@monaco-editor/react`'s loader, configured with the local bundle in
+ * `monaco-setup.ts`), so this module has no Monaco value import.
  */
 
 import { loader } from '@monaco-editor/react';
@@ -93,9 +90,8 @@ export function createMonacoDiffEditorAdapter(
         removeGlyph();
     };
 
-    // The modified model, only when it is exactly the working-copy document.
-    // Compared in Monaco's normalized form, so encoding differences cannot let
-    // a synthetic or conflict-variant URI through.
+    // The modified model, only when it is exactly the working-copy document. Compared in Monaco's normalized form, so
+    // encoding differences cannot let a synthetic or conflict-variant URI through.
     const documentModel = (documentUri: string): TextModel | null => {
         const model = editor.getModifiedEditor().getModel();
         return model && model.uri.toString() === monaco.Uri.parse(documentUri).toString() ? model : null;
@@ -127,9 +123,8 @@ export function createMonacoDiffEditorAdapter(
     return {
         getSelectionEditor: sideEditor,
         setModels(models) {
-            // Detach and release the old pair first, so a refreshed file gets
-            // its real URI back instead of a conflict variant. Language
-            // providers go before their model can be disposed.
+            // Detach and release the old pair first, so a refreshed file gets its real URI back instead of a conflict
+            // variant. Language providers go before their model can be disposed.
             unmountLanguage();
             unmountHistorical();
             clearOverlays();

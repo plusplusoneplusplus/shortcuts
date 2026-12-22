@@ -1,19 +1,14 @@
 /**
- * PaperInlineViewer — ephemeral in-place PDF viewer for a decorated paper link
- * (paper-link-embed, AC-03).
+ * PaperInlineViewer — ephemeral in-place PDF viewer for a decorated paper link (paper-link-embed, AC-03).
  *
- * Rendered beneath a paper link's paragraph when the reader clicks ▸ Open inline.
- * It resolves the link to a renderable, pdf.js-loadable URL (the `.pdf` href
- * itself) via the host's
- * {@link resolveSource} callback, then renders it through {@link PdfJsRenderer}
- * so the text layer stays host-selectable. If pdf.js cannot load the document it
- * falls back to a plain `<iframe>`; if resolution itself fails it shows an error
- * with an "open in a new tab" escape hatch.
+ * Rendered beneath a paper link's paragraph when the reader clicks ▸ Open inline. It resolves the link to a
+ * renderable, pdf.js-loadable URL (the `.pdf` href itself) via the host's {@link resolveSource} callback, then
+ * renders it through {@link PdfJsRenderer} so the text layer stays host-selectable. If pdf.js cannot load the
+ * document it falls back to a plain `<iframe>`; if resolution itself fails it shows an error with an "open in a new
+ * tab" escape hatch.
  *
- * This view is purely ephemeral: the expand state lives in the decoration
- * plugin, never in the document, so a reload returns the link to plain text and
- * the saved `.md` is never rewritten. A ✕ close control collapses it via
- * {@link onClose}.
+ * This view is purely ephemeral: the expand state lives in the decoration plugin, never in the document, so a reload
+ * returns the link to plain text and the saved `.md` is never rewritten.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -26,9 +21,8 @@ export interface PaperInlineViewerProps {
     /** The classified paper link to render. */
     info: PaperLinkInfo;
     /**
-     * Resolve the paper to a pdf.js-loadable target ({url,label}). For arXiv this
-     * ingests + caches the PDF; for a direct `.pdf` it echoes the href. Rejects
-     * when the paper cannot be prepared (network / ingest failure).
+     * Resolve the paper to a pdf.js-loadable target ({url,label}). For arXiv this ingests + caches the PDF; for a
+     * direct `.pdf` it echoes the href. Rejects when the paper cannot be prepared (network / ingest failure).
      */
     resolveSource: (info: PaperLinkInfo) => Promise<PdfPopupTarget>;
     /** Collapse the inline viewer back to a plain link (the ✕ / close control). */

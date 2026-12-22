@@ -1,12 +1,8 @@
 /**
- * useReviewComments — every diff comment of one review (commit, branch range or
- * working tree) across all of its files, read from the review's owner.
+ * useReviewComments — every diff comment of one review (commit, branch range or working tree) across all of its
+ * files, read from the review's owner.
  *
- * Files need not be selected or loaded: the list comes from the owner's
- * comment store filtered by the review's refs. Mutations derive each comment's
- * storage key from its own context. Owner/review switches discard in-flight
- * reads, and owner WebSocket events refresh the list when a comment of this
- * review is added, updated or deleted (for example from a file diff panel).
+ * Files need not be selected or loaded: the list comes from the owner's comment store filtered by the review's refs.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';

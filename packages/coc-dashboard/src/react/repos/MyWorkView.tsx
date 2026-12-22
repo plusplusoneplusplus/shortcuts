@@ -1,11 +1,9 @@
 /**
  * MyWorkView — landing page for the "My Work" virtual workspace.
  *
- * Activity reuses RepoChatTab; Notes reuses NotesView. In the remote-first
- * desktop shell the header (identity + sub-tabs + Sync/Generate actions) lives in
- * the global TopBar (`VirtualWorkspaceShellHeader`); in the classic shell and on
- * mobile it renders here as `VirtualWorkspaceInlineHeader` so tab switching and
- * the actions stay reachable.
+ * In the remote-first desktop shell the header (identity + sub-tabs + Sync/Generate actions) lives in the global
+ * TopBar (`VirtualWorkspaceShellHeader`); in the classic shell and on mobile it renders here as
+ * `VirtualWorkspaceInlineHeader` so tab switching and the actions stay reachable.
  */
 
 import { useMemo } from 'react';
@@ -53,10 +51,8 @@ export const MY_WORK_HEADER_CONFIG: VirtualWorkspaceHeaderConfig = {
 };
 
 /**
- * The My Work header config, gated by the `myWork.todayView` flag. When on, a
- * Today tab is prepended and becomes the default landing tab; when off the
- * config is `MY_WORK_HEADER_CONFIG` unchanged (Notes stays the landing tab).
- * Shared by the in-body header here and the remote-shell TopBar so both agree.
+ * The My Work header config, gated by the `myWork.todayView` flag. When on, a Today tab is prepended and becomes the
+ * default landing tab; when off the config is `MY_WORK_HEADER_CONFIG` unchanged (Notes stays the landing tab).
  */
 export function getMyWorkHeaderConfig(todayViewEnabled: boolean): VirtualWorkspaceHeaderConfig {
     if (!todayViewEnabled) return MY_WORK_HEADER_CONFIG;
@@ -79,9 +75,8 @@ export function MyWorkView() {
     // (`VirtualWorkspaceShellHeader`); render the in-body header everywhere else.
     const headerInTopBar = !isMobile;
 
-    // Hide the standalone Schedules tab when schedule management has moved into
-    // the chat-list "Scheduled" slide (feature flag). The Activity tab reuses
-    // RepoChatTab, which hosts that slide, so nothing is stranded.
+    // Hide the standalone Schedules tab when schedule management has moved into the chat-list "Scheduled" slide
+    // (feature flag). The Activity tab reuses RepoChatTab, which hosts that slide, so nothing is stranded.
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     // Today view (default-off flag): prepends a Today tab that becomes the
     // landing tab. Off → tabs + default are byte-for-byte today's behavior.
@@ -92,9 +87,8 @@ export function MyWorkView() {
         [schedulesInScheduledSlideEnabled, headerConfig.tabs],
     );
 
-    // Landing tab when the current sub-tab is not one of the visible My Work
-    // tabs. Mirrors useVirtualWorkspaceHeader so the highlighted header tab and
-    // the content pane always agree.
+    // Landing tab when the current sub-tab is not one of the visible My Work tabs. Mirrors useVirtualWorkspaceHeader
+    // so the highlighted header tab and the content pane always agree.
     const fallbackTab = headerConfig.defaultTab && visibleTabs.some(t => t.key === headerConfig.defaultTab)
         ? headerConfig.defaultTab
         : 'notes';

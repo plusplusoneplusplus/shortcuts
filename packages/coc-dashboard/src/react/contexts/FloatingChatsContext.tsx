@@ -1,9 +1,4 @@
-/**
- * FloatingChatsContext — tracks tasks currently floated as overlay dialogs.
- *
- * Components call `floatChat` to detach a chat into a floating dialog,
- * `unfloatChat` to restore it inline, and `isFloating` to check the state.
- */
+/** FloatingChatsContext — tracks tasks currently floated as overlay dialogs. */
 
 import { createContext, useContext, useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { WorkspaceOwner } from '../repos/workspaceOwnerContext';

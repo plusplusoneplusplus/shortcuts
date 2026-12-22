@@ -132,9 +132,8 @@ interface AskUserClosedQuestion {
 }
 
 /**
- * What an `ask_user` `close` call settled: questions the user answered in the
- * chat instead of on the card (with their answer), or that no longer matter.
- * Null for any other call or before the result arrives.
+ * What an `ask_user` `close` call settled: questions the user answered in the chat instead of on the card (with their
+ * answer), or that no longer matter. Null for any other call or before the result arrives.
  */
 export function getAskUserClosedQuestions(toolCall: AskUserHistoryToolCall): AskUserClosedQuestion[] | null {
     let parsed = toolCall.result;

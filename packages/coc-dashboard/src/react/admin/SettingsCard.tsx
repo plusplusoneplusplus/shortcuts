@@ -1,11 +1,8 @@
 /**
  * SettingsCard — reusable wrapper for a category of settings.
- * Renders a titled card with optional description and badge,
- * and a Save/Cancel footer when dirty.
  *
- * Visuals come from `admin-redesign.css` (Linear-inspired). The component
- * keeps its prior public API (title/description/badge/dirty/saving/onSave/
- * onCancel/data-testid) so callers and tests need no changes.
+ * The component keeps its prior public API (title/description/badge/dirty/saving/onSave/onCancel/data-testid) so
+ * callers and tests need no changes.
  */
 
 import type { ReactNode } from 'react';

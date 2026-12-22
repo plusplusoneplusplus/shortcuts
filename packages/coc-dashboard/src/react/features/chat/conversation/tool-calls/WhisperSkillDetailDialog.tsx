@@ -79,9 +79,8 @@ function readBoundaryRect(boundary: HTMLElement | null): BoundaryRect {
 }
 
 /**
- * Fetch a single skill's detail, remote-clone-safe. Tries the workspace-scoped
- * endpoint first (when a workspace id is known), then falls back to the global
- * endpoint on the same clone-routed client.
+ * Fetch a single skill's detail, remote-clone-safe. Tries the workspace-scoped endpoint first (when a workspace id is
+ * known), then falls back to the global endpoint on the same clone-routed client.
  */
 async function fetchSkillDetail(workspaceId: string | undefined, name: string): Promise<SkillInfo | null> {
     const client = getCocClientForWorkspace(workspaceId);

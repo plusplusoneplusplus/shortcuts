@@ -1,9 +1,7 @@
 /**
  * GitReviewPopOutContext — tracks git reviews currently popped out into separate browser windows.
  *
- * Components check `poppedOutReviews` to know if a given commit/branch-range review
- * is already open in a pop-out. Uses BroadcastChannel (with localStorage fallback)
- * for cross-window communication.
+ * Uses BroadcastChannel (with localStorage fallback) for cross-window communication.
  */
 
 import { createContext, useContext, useReducer, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';

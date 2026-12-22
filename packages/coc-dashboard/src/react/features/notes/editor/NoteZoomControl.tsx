@@ -13,13 +13,9 @@ export interface NoteZoomControlProps {
 }
 
 /**
- * Toolbar zoom control for the individual note page (AC-01).
+ * Toolbar zoom control for the individual note page.
  *
- * Renders a `−` button, a clickable current-percentage readout, and a `+`
- * button. `−`/`+` step by `NOTE_ZOOM_STEP` (10%) clamped to 50%–200%. Clicking
- * the readout opens a preset menu (50…200%) plus a "Reset to 100%" entry. The
- * percentage is always shown (even at 100%). The `−`/`+` buttons disable at the
- * min/max bound.
+ * The percentage is always shown (even at 100%).
  */
 export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
     const { zoom: level, setZoom, zoomIn, zoomOut, reset, canZoomIn, canZoomOut } = zoom;

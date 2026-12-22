@@ -53,10 +53,7 @@ function initialState(route: CloneRouteResolution): QuotaLoadState {
     };
 }
 
-/**
- * Fetches and polls agent provider quota every 5 minutes.
- * Shared by AgentProviderQuotaIndicator, PauseDurationMenu, and pill controls.
- */
+/** Fetches and polls agent provider quota every 5 minutes. */
 export function useAgentProvidersQuota(
     routingTarget?: AgentProvidersQuotaRoutingTarget,
 ): UseAgentProvidersQuotaResult {

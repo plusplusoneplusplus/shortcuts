@@ -1,9 +1,4 @@
-/**
- * Banner for a chat waiting out its provider's usage limit. The server records
- * the plan as `metadata.usageLimitRetry` and sends a "continue" turn on the
- * same provider once the limit resets; this shows when, with Retry now and
- * Cancel. Sending a message yourself also cancels the wait (server side).
- */
+/** Banner for a chat waiting out its provider's usage limit. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatUsageLimitRetryTime, type UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';

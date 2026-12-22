@@ -1,20 +1,13 @@
 /**
- * useVoiceDictation — record from the microphone and transcribe on the CoC
- * server that serves this dashboard (never a remote clone). Audio is captured
- * as PCM, converted to a 16 kHz WAV in the page, and transcribed locally by
- * the server (whisper.cpp or Foundry Local on localhost).
+ * useVoiceDictation — record from the microphone and transcribe on the CoC server that serves this dashboard (never a
+ * remote clone).
  *
- * Text arrives while you speak: each pause ends a phrase, which is
- * transcribed and committed (`onTranscript`). When the server says live
- * previews are available, the phrase being spoken is also re-transcribed
- * about once a second and handed to `onPartial`; the next partial or the
- * phrase's commit replaces it.
+ * Text arrives while you speak: each pause ends a phrase, which is transcribed and committed (`onTranscript`). When
+ * the server says live previews are available, the phrase being spoken is also re-transcribed about once a second and
+ * handed to `onPartial`; the next partial or the phrase's commit replaces it.
  *
- * Each clip is sent with a prompt: the text before the dictation
- * (`getContext`) and the phrases already committed, so whisper hears every
- * phrase in context instead of on its own. When a recording ended up as
- * several phrases, the whole recording is transcribed once more on stop and
- * handed to `onFinal`, which may replace the phrase-by-phrase text.
+ * Each clip is sent with a prompt: the text before the dictation (`getContext`) and the phrases already committed, so
+ * whisper hears every phrase in context instead of on its own.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -81,8 +74,8 @@ export async function transcribeWav(wav: ArrayBuffer, prompt = '', context = '')
 }
 
 /**
- * Tell the server which dictated words the user corrected before sending, so
- * corrections made twice are applied from then on. Best effort.
+ * Tell the server which dictated words the user corrected before sending, so corrections made twice are applied from
+ * then on.
  */
 export function recordDictationFix(dictated: string, sent: string): void {
     void localServer().recordDictationFix({ dictated, sent }).catch(() => {});
@@ -252,11 +245,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     }, [release, commit]);
     abortRef.current = () => { void stop(true); };
 
-    /**
-     * End dictation at once and drop anything not yet in the draft, with no
-     * further callbacks. Used when the message is sent: the draft as shown
-     * (live preview included) is what goes out.
-     */
+    /** End dictation at once and drop anything not yet in the draft, with no further callbacks. */
     const cancel = useCallback(() => {
         generationRef.current++;
         const rec = recorderRef.current;

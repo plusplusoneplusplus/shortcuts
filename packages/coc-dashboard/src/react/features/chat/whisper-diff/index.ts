@@ -1,6 +1,4 @@
-/**
- * Barrel for the transient read-only whisper diff panel (AC-03).
- */
+/** Barrel for the transient read-only whisper diff panel. */
 export { WhisperDiffPanel } from './WhisperDiffPanel';
 export type { WhisperDiffPanelProps } from './WhisperDiffPanel';
 export { WhisperDiffDock } from './WhisperDiffDock';

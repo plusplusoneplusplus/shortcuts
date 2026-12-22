@@ -1,9 +1,7 @@
 /**
- * useFileContent — the fetch/edit state machine a file viewer needs: abort and
- * refetch on `key` change, loading/error/retry, the 10 MB UTF-8 oversize cut, and
- * the edit buffer. Transport is injected, so no endpoint leaks in here. Host
- * callback plumbing (`onDirtyChange`/`onStatusChange`/`onRegisterSave`) stays
- * with the host as thin effects over the values returned here.
+ * useFileContent — the fetch/edit state machine a file viewer needs: abort and refetch on `key` change,
+ * loading/error/retry, the 10 MB UTF-8 oversize cut, and the edit buffer. Transport is injected, so no endpoint leaks
+ * in here.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,12 +12,10 @@ export const MAX_FILE_VIEW_SIZE = 10 * 1024 * 1024; // 10 MB
 
 export interface UseFileContentOptions {
     /**
-     * Identity of the file being viewed. Changing it aborts any in-flight read
-     * and starts a fresh one, discarding the previous edit buffer.
+     * Identity of the file being viewed.
      *
-     * `null` means "there is nothing to read (yet)": no request is issued and
-     * the buffer sits in `loading`. Hosts that resolve a target before they can
-     * fetch use it for the not-yet-resolvable case.
+     * `null` means "there is nothing to read (yet)": no request is issued and the buffer sits in `loading`. Hosts
+     * that resolve a target before they can fetch use it for the not-yet-resolvable case.
      */
     key: string | null;
     /** Reads the file. Rejections surface as `error`; aborts are ignored. */
@@ -31,14 +27,12 @@ export interface UseFileContentOptions {
 }
 
 /**
- * How a `reload` ended. Only `reloaded` replaced the buffer; every other
- * outcome left the text on screen untouched.
+ * How a `reload` ended. Only `reloaded` replaced the buffer; every other outcome left the text on screen untouched.
  *
- *  - `edited` — the buffer was edited or saved while the read was in flight,
- *    so the read may be older than what the user has.
+ *  - `edited` — the buffer was edited or saved while the read was in flight, so the read may be older than what the
+ *    user has.
  *  - `failed` — the read was rejected; `message` says why.
- *  - `stale` — the file identity changed, the hook unmounted, or another
- *    reload/save was already running.
+ *  - `stale` — the file identity changed, the hook unmounted, or another reload/save was already running.
  */
 export type FileReloadResult =
     | { kind: 'reloaded' }
@@ -57,11 +51,9 @@ export interface UseFileContent {
     status: FileViewerStatus;
     retry: () => void;
     /**
-     * Re-reads the same file in place, keeping the current buffer on screen
-     * until the new bytes arrive. Replaces unsaved edits made BEFORE the call
-     * (the host confirms that), never ones made while the read runs.
-     * `beforeApply` runs right before the buffer is replaced. Without a loaded
-     * blob this is a plain `retry`.
+     * Re-reads the same file in place, keeping the current buffer on screen until the new bytes arrive. Replaces
+     * unsaved edits made BEFORE the call (the host confirms that), never ones made while the read runs. `beforeApply`
+     * runs right before the buffer is replaced. Without a loaded blob this is a plain `retry`.
      */
     reload: (beforeApply?: () => void) => Promise<FileReloadResult>;
     /** True while a `reload` read is in flight. */

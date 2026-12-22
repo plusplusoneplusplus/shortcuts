@@ -1,23 +1,19 @@
 /**
- * UnifiedPanelRepoPicker — the unified right panel's repo scope, shown on the
- * tab strip beside the "+" instead of hidden inside its popover.
+ * UnifiedPanelRepoPicker — the unified right panel's repo scope, shown on the tab strip beside the "+" instead of
+ * hidden inside its popover.
  *
- * The panel's target is what "New Terminal", "Explorer" and file search act on,
- * so it has to be readable without opening a menu and switchable in one click.
- * Two things the component insists on:
+ * The panel's target is what "New Terminal", "Explorer" and file search act on, so it has to be readable without
+ * opening a menu and switchable in one click. Two things the component insists on:
  *
- *  - **One repo means no control.** A single-target panel renders nothing, and
- *    that check lives here so neither the strip nor the panel repeats it.
- *  - **The label is never a lie.** It is derived from the `target` prop, so a
- *    switch the dock refuses (`onSelectTarget` returning `false` — the discard
- *    prompt on unsaved Explorer edits) leaves the trigger reading the repo the
- *    panel is still pointing at, with the list still open to try again.
+ *  - **One repo means no control.** A single-target panel renders nothing, and that check lives here so neither the
+ *    strip nor the panel repeats it.
+ *  - **The label is never a lie.** It is derived from the `target` prop, so a switch the dock refuses
+ *    (`onSelectTarget` returning `false` — the discard prompt on unsaved Explorer edits) leaves the trigger reading
+ *    the repo the panel is still pointing at, with the list still open to try again.
  *
- * At the panel's minimum width the label collapses away and the trigger is a
- * chevron with the repo name on `aria-label`/`title`, so the chrome row still
- * fits "+" and the navigator toggles. That is a container query against the
- * strip, not a resize observer: the panel's width, not the viewport's, is what
- * decides.
+ * At the panel's minimum width the label collapses away and the trigger is a chevron with the repo name on
+ * `aria-label`/`title`, so the chrome row still fits "+" and the navigator toggles. That is a container query against
+ * the strip, not a resize observer: the panel's width, not the viewport's, is what decides.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

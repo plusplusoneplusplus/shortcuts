@@ -1,10 +1,8 @@
 /**
- * useSeenMap — the read state (process id → seen stamp) of the chats in a
- * set of workspaces on one server, kept current: it reloads when `refreshKey`
- * changes or the server announces an update to a finished chat (read marks
- * made on another device, such as the iOS app), and follows read/unread
- * changes made anywhere in this dashboard (`SEEN_STATE_CHANGED_EVENT`).
- * Process ids are unique, so the maps merge.
+ * useSeenMap — the read state (process id → seen stamp) of the chats in a set of workspaces on one server, kept
+ * current: it reloads when `refreshKey` changes or the server announces an update to a finished chat (read marks made
+ * on another device, such as the iOS app), and follows read/unread changes made anywhere in this dashboard
+ * (`SEEN_STATE_CHANGED_EVENT`). Process ids are unique, so the maps merge.
  */
 
 import { useEffect, useState } from 'react';

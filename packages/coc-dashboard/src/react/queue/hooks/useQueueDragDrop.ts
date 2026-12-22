@@ -1,9 +1,4 @@
-/**
- * useQueueDragDrop — HTML5 drag-and-drop for reordering queued tasks.
- *
- * Follows the same factory-handler pattern as useTaskDragDrop.ts with
- * enter-count ref for flicker prevention and a custom MIME type.
- */
+/** useQueueDragDrop — HTML5 drag-and-drop for reordering queued tasks. */
 
 import { useCallback, useRef, useState } from 'react';
 

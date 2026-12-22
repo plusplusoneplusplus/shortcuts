@@ -1,8 +1,6 @@
 /**
- * RemoteStatusDot — green / yellow / red dot for a remote CoC server's
- * connection, shown wherever remote servers or their projects appear in the
- * Projects look. State comes from `remoteConnectionStatus`; hover text is
- * `<server>: Connected` (or Connecting…, Reconnecting…, Offline).
+ * RemoteStatusDot — green / yellow / red dot for a remote CoC server's connection, shown wherever remote servers or
+ * their projects appear in the Projects look.
  */
 
 import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
