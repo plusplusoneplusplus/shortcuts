@@ -107,7 +107,7 @@ describe('canvas web links open in the panel browser tab', () => {
         expect(events).toHaveLength(1);
     });
 
-    it('keeps the default when no panel takes it, outside the desktop app, or without a hosting panel', () => {
+    it('keeps the default when no panel takes it or without a hosting panel', () => {
         panelTakes = false;
         renderCanvas('[Docs](https://example.com/docs)');
         expect(click('Docs').prevented).toBe(false);
@@ -116,13 +116,6 @@ describe('canvas web links open in the panel browser tab', () => {
 
         panelTakes = true;
         events = [];
-        delete (window as { cocDesktop?: unknown }).cocDesktop;
-        renderCanvas('[Docs](https://example.com/docs)');
-        expect(click('Docs').prevented).toBe(false);
-        expect(events).toHaveLength(0);
-        cleanup();
-
-        Object.defineProperty(window, 'cocDesktop', { value: { isDesktop: true, browser: { open: vi.fn() } }, configurable: true });
         renderCanvas('[Docs](https://example.com/docs)', { hosted: false });
         expect(click('Docs').prevented).toBe(false);
         expect(events).toHaveLength(0);

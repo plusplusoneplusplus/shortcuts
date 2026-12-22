@@ -351,11 +351,10 @@ export interface OpenBrowserUrlDetail {
 }
 
 /**
- * Ask the mounted right panel to open `url` in a browser tab. Returns false when there is no desktop browser view or
- * no panel took it, so the caller keeps its normal link behavior.
+ * Ask the mounted right panel to open `url` in a browser tab. Returns false
+ * when no panel can show it, so the caller keeps its normal link behavior.
  */
 export function requestPanelBrowserTab(url: string, owner?: OpenBrowserUrlOwner): boolean {
-    if (!desktopBrowserBridge()) return false;
     const detail: OpenBrowserUrlDetail = { url, ...(owner ? { owner } : {}) };
     window.dispatchEvent(new CustomEvent(OPEN_BROWSER_URL_EVENT, { detail }));
     return detail.handled === true;

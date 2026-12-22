@@ -103,6 +103,7 @@ import {
     readUnifiedPanelState,
     writeUnifiedPanelState,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { showServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { canvasPageInput, notesPageInput } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import {
     EMPTY_UNIFIED_PANEL,
@@ -997,6 +998,27 @@ describe('UnifiedRightPanel', () => {
             const taken = { url: 'https://example.com', handled: true };
             act(() => { window.dispatchEvent(new CustomEvent('coc-open-browser-url', { detail: taken })); });
             expect(browserTabs()).toHaveLength(2);
+        });
+
+        it('outside the desktop app takes only local links, and only beside a chat whose server has a browser', () => {
+            delete (window as { cocDesktop?: unknown }).cocDesktop;
+            renderPanel({ chatId: 'chat-1' });
+            const taken = (url: string) => {
+                const detail = { url, handled: false };
+                act(() => { window.dispatchEvent(new CustomEvent('coc-open-browser-url', { detail })); });
+                return detail.handled;
+            };
+            expect(taken('http://localhost:3999/')).toBe(false);
+            let hide!: () => void;
+            act(() => { hide = showServerBrowserChat({ scope: WS, state: 'on', chat: { workspaceId: WS, routingRef: WS, processId: 'chat-1' } }); });
+            try {
+                expect(taken('https://example.com/')).toBe(false);
+                // This dashboard's own address stays a normal link.
+                expect(taken(`${window.location.origin}/#settings`)).toBe(false);
+                expect(browserTabs()).toHaveLength(0);
+                expect(taken('http://localhost:3999/')).toBe(true);
+                expect(browserTabs()).toHaveLength(1);
+            } finally { act(() => hide()); }
         });
 
         it('opens a canvas web link under the canvas owner and only in its own panel scope', async () => {

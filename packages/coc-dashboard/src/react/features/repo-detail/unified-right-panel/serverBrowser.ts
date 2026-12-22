@@ -8,6 +8,7 @@ import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStream
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
+import { isLoopbackUrl } from './unifiedBrowserTabs';
 
 export interface ServerBrowserChat {
     workspaceId: string;
@@ -196,4 +197,9 @@ export function subscribeShownServerBrowserChats(listener: () => void): () => vo
 
 export function shownServerBrowserChat(scope: string): ShownChat | undefined {
     return shownChats.filter(entry => entry.scope === scope).at(-1);
+}
+
+/** Whether a link beside the chat on screen means its server's machine. Links to this dashboard itself do not. */
+export function opensInServerBrowser(scope: string, url: string): boolean {
+    return isLoopbackUrl(url) && new URL(url).origin !== window.location.origin && shownServerBrowserChat(scope)?.state === 'on';
 }
