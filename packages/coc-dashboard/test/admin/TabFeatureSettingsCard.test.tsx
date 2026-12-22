@@ -312,27 +312,17 @@ describe('TabFeatureSettingsCard', () => {
         }
     });
 
-    it('groups Appearance into interface sections with navigable ids and experimental badges', () => {
+    it('shows everyday Appearance groups first and folds rare settings under Advanced', () => {
         render(<Harness tabs={['appearance']} />);
         const section = withinSection('appearance');
-        const heads = Array.from(section.querySelectorAll('.ar-feature-group-head')).map(h => h.textContent);
-        expect(heads).toEqual(['Layout & Navigation', 'Chat Interface', 'Editors & Files']);
-        for (const group of ['uiGeneral', 'uiChat', 'editorFiles']) {
-            expect(section.querySelector(`#appearance-group-${group}`), group).not.toBeNull();
-        }
-        const editorGroup = section.querySelector('#appearance-group-editorFiles')!;
-        const chatGroup = section.querySelector('#appearance-group-uiChat')!;
-        for (const testId of ['toggle-explorer-editor-tabs-enabled']) {
-            expect(editorGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
-        }
-        for (const testId of ['toggle-chat-folders-enabled']) {
-            expect(chatGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
-        }
-        for (const testId of ['toggle-explorer-editor-tabs-enabled']) {
-            const toggle = section.querySelector(`[data-testid="${testId}"]`) as HTMLInputElement;
-            // Default-on experimental toggles drop the Experimental pill.
-            expect(toggle.checked, testId).toBe(true);
-            expect(toggle.closest('.ar-row')?.textContent, testId).not.toContain('Experimental');
+        const advanced = section.querySelector<HTMLDetailsElement>('[data-testid="appearance-advanced"]')!;
+        expect(advanced.open).toBe(false);
+        const heads = Array.from(section.querySelectorAll('.ar-feature-group-head'))
+            .filter(h => !advanced.contains(h)).map(h => h.textContent);
+        expect(heads).toEqual(['My Work', 'Layout', 'Chat list & review chat', 'Files & diffs']);
+        for (const def of getTabFeatureSettings('appearance').filter(d => !d.ui!.dependsOn)) {
+            const row = section.querySelector(`[data-testid="${def.ui!.testId}"]`);
+            expect(advanced.contains(row), def.key).toBe(def.ui!.advanced === true);
         }
     });
 
@@ -352,8 +342,8 @@ describe('TabFeatureSettingsCard', () => {
 
     it('shows group headings only when the tab spans more than one group', () => {
         render(<Harness tabs={['ai']} />);
-        const groups = new Set(getTabFeatureSettings('ai').map(d => d.ui!.group));
-        const heads = withinSection('ai').querySelectorAll('.ar-feature-group-head');
+        const groups = new Set(getTabFeatureSettings('ai').filter(d => !d.ui!.advanced).map(d => d.ui!.group));
+        const heads = Array.from(withinSection('ai').querySelectorAll('.ar-feature-group-head')).filter(h => !h.closest('details'));
         expect(heads.length).toBe(groups.size > 1 ? groups.size : 0);
     });
 

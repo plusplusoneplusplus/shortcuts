@@ -115,42 +115,42 @@ export const BROWSER_TOOL_PARAMETERS = {
 
 export const FEATURE_CARD_GROUPS = [
     {
-        "heading": "Dashboard Modules",
+        "heading": "My Work",
         "id": "dashboard",
         "testId": "feature-group-dashboard"
     },
     {
-        "heading": "Layout & Navigation",
+        "heading": "Layout",
         "id": "uiGeneral",
         "testId": "feature-group-ui-general"
     },
     {
-        "heading": "Chat Interface",
+        "heading": "Chat list & review chat",
         "id": "uiChat",
         "testId": "feature-group-ui-chat"
     },
     {
-        "heading": "Editors & Files",
+        "heading": "Files & diffs",
         "id": "editorFiles",
         "testId": "feature-group-editor-files"
     },
     {
-        "heading": "Development Tools",
+        "heading": "Pull requests & terminal",
         "id": "devTools",
         "testId": "feature-group-dev-tools"
     },
     {
-        "heading": "AI Execution Modes",
+        "heading": "Agent behavior",
         "id": "aiModes",
         "testId": "feature-group-ai-modes"
     },
     {
-        "heading": "Code Review & Collaboration",
+        "heading": "Artifacts & AI tools",
         "id": "review",
         "testId": "feature-group-review"
     },
     {
-        "heading": "Infrastructure",
+        "heading": "Background & connections",
         "id": "infrastructure",
         "testId": "feature-group-infrastructure"
     },
@@ -160,7 +160,7 @@ export const FEATURE_CARD_GROUPS = [
         "testId": "feature-group-browser-automation"
     },
     {
-        "heading": "Pages & Previews",
+        "heading": "Pages & search",
         "id": "browserPages",
         "testId": "feature-group-browser-pages"
     },

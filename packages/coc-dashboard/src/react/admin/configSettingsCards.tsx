@@ -1,10 +1,6 @@
-/**
- * configSettingsCards — presentational cards for the AI & Execution, Chat Experience, and Appearance & Navigation
- * settings sections, plus the Appearance tab's section jump bar.
- */
+/** configSettingsCards — presentational cards for the AI behavior, Chat and Appearance settings pages. */
 import { SettingsCard } from './SettingsCard';
-import { AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
-import { VALID_OUTPUT_OPTIONS } from './useAdminConfigForm';
+import { AdminAdvanced, AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
 import type { TaskCardDensity, Theme, ToolCompactness } from './useAdminPreferencesForm';
 
 interface SourceProps {
@@ -12,7 +8,7 @@ interface SourceProps {
     isDefaultValue: (key: string) => boolean | undefined;
 }
 
-// ── AI & Execution ──────────────────────────────────────────────────────────
+// ── Task limits ──────────────────────────────────────────────────────────
 export interface AiExecutionCardProps extends SourceProps {
     configForm: Record<string, string>;
     setConfigForm: React.Dispatch<React.SetStateAction<Record<string, string>>>;
@@ -25,26 +21,13 @@ export interface AiExecutionCardProps extends SourceProps {
 export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSave, onCancel, sources, isDefaultValue }: AiExecutionCardProps) {
     return (
         <SettingsCard
-            title="AI & Execution"
-            description="Default model, parallelism, timeout, and output format for AI tasks."
+            title="Task limits"
             dirty={dirty}
             saving={saving}
             onSave={onSave}
             onCancel={onCancel}
             data-testid="settings-ai-execution"
         >
-            <AdminRow
-                name="Model"
-                hint="AI model identifier (leave blank to use server default)."
-            >
-                <input
-                    id="admin-config-model"
-                    className="ar-input ar-long ar-mono"
-                    value={configForm.model}
-                    onChange={e => setConfigForm(f => ({ ...f, model: e.target.value }))}
-                />
-                <SourceBadge source={sources['model']} isDefault={isDefaultValue('model')} />
-            </AdminRow>
             <AdminRow
                 name="Parallelism"
                 hint="Number of parallel AI tasks. Read-write tasks always run sequentially."
@@ -59,59 +42,47 @@ export function AiExecutionCard({ configForm, setConfigForm, dirty, saving, onSa
                 />
                 <SourceBadge source={sources['parallel']} isDefault={isDefaultValue('parallel')} />
             </AdminRow>
-            <AdminRow
-                name="Timeout"
-                hint="Per-task wall-clock limit. Leave blank for the 6-hour default."
-            >
-                <AdminInputSuffix suffix="sec">
-                    <input
-                        id="admin-config-timeout"
-                        type="number"
-                        min={1}
-                        placeholder="3600"
-                        className="ar-input ar-short"
-                        value={configForm.timeout}
-                        onChange={e => setConfigForm(f => ({ ...f, timeout: e.target.value }))}
-                    />
-                </AdminInputSuffix>
-                <SourceBadge source={sources['timeout']} isDefault={isDefaultValue('timeout')} />
-            </AdminRow>
-            <AdminRow
-                name="Idle timeout"
-                hint="Kills a session after this long with no streaming activity. Leave blank for the 1-hour default. Copilot sessions only."
-            >
-                <AdminInputSuffix suffix="sec">
-                    <input
-                        id="admin-config-idle-timeout"
-                        type="number"
-                        min={1}
-                        placeholder="3600"
-                        className="ar-input ar-short"
-                        value={configForm.idleTimeout ?? ''}
-                        onChange={e => setConfigForm(f => ({ ...f, idleTimeout: e.target.value }))}
-                    />
-                </AdminInputSuffix>
-                <SourceBadge source={sources['idleTimeout']} isDefault={isDefaultValue('idleTimeout')} />
-            </AdminRow>
-            <AdminRow
-                name="Output"
-                hint="Default format for CLI commands that print structured data."
-            >
-                <select
-                    id="admin-config-output"
-                    className="ar-select ar-med"
-                    value={configForm.output}
-                    onChange={e => setConfigForm(f => ({ ...f, output: e.target.value }))}
+            <AdminAdvanced>
+                <AdminRow
+                    name="Timeout"
+                    hint="Per-task wall-clock limit. Leave blank for the 6-hour default."
                 >
-                    {VALID_OUTPUT_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-                <SourceBadge source={sources['output']} isDefault={isDefaultValue('output')} />
-            </AdminRow>
+                    <AdminInputSuffix suffix="sec">
+                        <input
+                            id="admin-config-timeout"
+                            type="number"
+                            min={1}
+                            placeholder="21600"
+                            className="ar-input ar-short"
+                            value={configForm.timeout}
+                            onChange={e => setConfigForm(f => ({ ...f, timeout: e.target.value }))}
+                        />
+                    </AdminInputSuffix>
+                    <SourceBadge source={sources['timeout']} isDefault={isDefaultValue('timeout')} />
+                </AdminRow>
+                <AdminRow
+                    name="Idle timeout"
+                    hint="Kills a session after this long with no streaming activity. Leave blank for the 1-hour default. Copilot sessions only."
+                >
+                    <AdminInputSuffix suffix="sec">
+                        <input
+                            id="admin-config-idle-timeout"
+                            type="number"
+                            min={1}
+                            placeholder="3600"
+                            className="ar-input ar-short"
+                            value={configForm.idleTimeout ?? ''}
+                            onChange={e => setConfigForm(f => ({ ...f, idleTimeout: e.target.value }))}
+                        />
+                    </AdminInputSuffix>
+                    <SourceBadge source={sources['idleTimeout']} isDefault={isDefaultValue('idleTimeout')} />
+                </AdminRow>
+            </AdminAdvanced>
         </SettingsCard>
     );
 }
 
-// ── Chat Experience ─────────────────────────────────────────────────────────
+// ── Suggestions & questions ─────────────────────────────────────────────────────────
 export interface ChatExperienceCardProps extends SourceProps {
     chatFollowUpEnabled: boolean;
     setChatFollowUpEnabled: (v: boolean) => void;
@@ -133,8 +104,7 @@ export function ChatExperienceCard({
 }: ChatExperienceCardProps) {
     return (
         <SettingsCard
-            title="Chat Experience"
-            description="Controls how the AI assistant behaves during conversations."
+            title="Suggestions & questions"
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -153,8 +123,8 @@ export function ChatExperienceCard({
                 />
             </AdminRow>
             <AdminRow
-                name="Count"
-                hint="Number of follow-up suggestions to generate (1–5)."
+                name="Number of suggestions"
+                hint="1 to 5."
             >
                 <input
                     type="number"
@@ -182,51 +152,7 @@ export function ChatExperienceCard({
     );
 }
 
-// ── Appearance & Navigation ─────────────────────────────────────────────────
-
-/**
- * Sections of the Appearance tab, in page order: the preference card's groups followed by the registry "Interface
- * features" groups. Each `id` is the DOM id of the section's group so the jump bar can scroll to it.
- */
-export const APPEARANCE_SECTIONS = [
-    { id: 'appearance-group-theme-layout', label: 'Theme & Layout' },
-    { id: 'appearance-group-chat-display', label: 'Chat Display' },
-    { id: 'appearance-group-prompt-input', label: 'Prompt Input' },
-    { id: 'appearance-group-uiGeneral', label: 'Layout & Navigation' },
-    { id: 'appearance-group-uiChat', label: 'Chat Interface' },
-    { id: 'appearance-group-editorFiles', label: 'Editors & Files' },
-] as const;
-
-type AppearanceSectionId = typeof APPEARANCE_SECTIONS[number]['id'];
-
-function AppearanceGroup({ id, children }: { id: AppearanceSectionId; children: React.ReactNode }) {
-    const heading = APPEARANCE_SECTIONS.find(section => section.id === id)!.label;
-    return (
-        <div className="ar-feature-group" id={id} data-testid={id}>
-            <div className="ar-feature-group-head">{heading}</div>
-            {children}
-        </div>
-    );
-}
-
-/** Compact in-page navigation for the Appearance tab's grouped sections. */
-export function AppearanceSectionNav() {
-    return (
-        <nav className="ar-section-jump" aria-label="Appearance sections" data-testid="appearance-section-nav">
-            {APPEARANCE_SECTIONS.map(section => (
-                <button
-                    key={section.id}
-                    type="button"
-                    className="ar-btn ar-btn-ghost ar-btn-sm"
-                    onClick={() => document.getElementById(section.id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
-                    data-testid={`appearance-jump-${section.id}`}
-                >
-                    {section.label}
-                </button>
-            ))}
-        </nav>
-    );
-}
+// ── Theme & chat display ─────────────────────────────────────────────────
 
 export interface AppearanceCardProps extends SourceProps {
     theme: Theme;
@@ -269,28 +195,74 @@ export function AppearanceCard({
 }: AppearanceCardProps) {
     return (
         <SettingsCard
-            title="Appearance & Navigation"
-            badge="Global"
-            description="Theme, layout density, chat transcript display, and prompt input preferences."
+            title="Theme & chat display"
             dirty={dirty}
             saving={saving}
             onSave={onSave}
             onCancel={onCancel}
             data-testid="settings-appearance"
         >
-            <AppearanceGroup id="appearance-group-theme-layout">
-                <AdminRow name="Theme" hint="Color scheme for this device. Auto follows the OS preference.">
-                    <select
-                        className="ar-select ar-med"
-                        value={theme}
-                        onChange={e => setTheme(e.target.value as Theme)}
-                        data-testid="pref-theme"
-                    >
-                        <option value="auto">auto</option>
-                        <option value="light">light</option>
-                        <option value="dark">dark</option>
-                    </select>
-                </AdminRow>
+            <AdminRow name="Theme" hint="Color scheme for this device. Auto follows the OS preference.">
+                <select
+                    className="ar-select ar-med"
+                    value={theme}
+                    onChange={e => setTheme(e.target.value as Theme)}
+                    data-testid="pref-theme"
+                >
+                    <option value="auto">auto</option>
+                    <option value="light">light</option>
+                    <option value="dark">dark</option>
+                </select>
+            </AdminRow>
+            <AdminRow
+                name="Tool call detail"
+                hint="How much of each tool call to show in chats."
+            >
+                <SourceBadge source={sources['toolCompactness']} isDefault={isDefaultValue('toolCompactness')} />
+                <AdminSeg<ToolCompactness>
+                    value={toolCompactness}
+                    onChange={setToolCompactness}
+                    aria-label="Tool call detail"
+                    options={[
+                        { value: 0, label: 'Full', testId: 'tool-compactness-full' },
+                        { value: 1, label: 'Compact', testId: 'tool-compactness-compact' },
+                        { value: 2, label: 'Minimal', testId: 'tool-compactness-minimal' },
+                        { value: 3, label: 'Whisper', testId: 'tool-compactness-whisper' },
+                    ]}
+                />
+            </AdminRow>
+            <AdminRow
+                name="Inline HTML previews"
+                hint={<>Render local <span className="ar-mono">.html</span> links titled <span className="ar-mono">embed</span> as sandboxed chat previews.</>}
+            >
+                <AdminToggle
+                    checked={htmlEmbedEnabled}
+                    onChange={setHtmlEmbedEnabled}
+                    data-testid="pref-html-embed-enabled"
+                />
+            </AdminRow>
+            <AdminRow
+                name="Suggest text while typing"
+                hint="Show gray autocomplete text in the message box."
+            >
+                <AdminToggle
+                    checked={promptAutocompleteEnabled}
+                    onChange={setPromptAutocompleteEnabled}
+                    data-testid="pref-prompt-autocomplete-enabled"
+                />
+            </AdminRow>
+            <AdminRow
+                name="Use AI for typing suggestions"
+                hint="Write the suggestions with AI from your past messages in this workspace."
+            >
+                <AdminToggle
+                    checked={promptAutocompleteAiEnabled}
+                    disabled={!promptAutocompleteEnabled}
+                    onChange={setPromptAutocompleteAiEnabled}
+                    data-testid="pref-prompt-autocomplete-ai-enabled"
+                />
+            </AdminRow>
+            <AdminAdvanced>
                 <AdminRow
                     name="Repos sidebar collapsed"
                     hint="Whether the repos sidebar starts collapsed on load."
@@ -327,8 +299,6 @@ export function AppearanceCard({
                         data-testid="toggle-history-grouping"
                     />
                 </AdminRow>
-            </AppearanceGroup>
-            <AppearanceGroup id="appearance-group-chat-display">
                 <AdminRow
                     name="Intent announcements"
                     hint="Show a short “I'm about to…” line above each tool call."
@@ -340,57 +310,7 @@ export function AppearanceCard({
                         data-testid="toggle-show-report-intent"
                     />
                 </AdminRow>
-                <AdminRow
-                    name="Tool call verbosity"
-                    hint="How much detail to show for each tool invocation in the transcript."
-                >
-                    <SourceBadge source={sources['toolCompactness']} isDefault={isDefaultValue('toolCompactness')} />
-                    <AdminSeg<ToolCompactness>
-                        value={toolCompactness}
-                        onChange={setToolCompactness}
-                        aria-label="Tool call verbosity"
-                        options={[
-                            { value: 0, label: 'Full', testId: 'tool-compactness-full' },
-                            { value: 1, label: 'Compact', testId: 'tool-compactness-compact' },
-                            { value: 2, label: 'Minimal', testId: 'tool-compactness-minimal' },
-                            { value: 3, label: 'Whisper', testId: 'tool-compactness-whisper' },
-                        ]}
-                    />
-                </AdminRow>
-                <AdminRow
-                    name="Inline HTML previews"
-                    hint={<>Render local <span className="ar-mono">.html</span> links titled <span className="ar-mono">embed</span> as sandboxed chat previews.</>}
-                >
-                    <AdminToggle
-                        checked={htmlEmbedEnabled}
-                        onChange={setHtmlEmbedEnabled}
-                        data-testid="pref-html-embed-enabled"
-                    />
-                </AdminRow>
-            </AppearanceGroup>
-            <AppearanceGroup id="appearance-group-prompt-input">
-                <AdminRow
-                    name="Prompt ghost text"
-                    hint="Show inline autocomplete in Queue Task and follow-up inputs."
-                >
-                    <AdminToggle
-                        checked={promptAutocompleteEnabled}
-                        onChange={setPromptAutocompleteEnabled}
-                        data-testid="pref-prompt-autocomplete-enabled"
-                    />
-                </AdminRow>
-                <AdminRow
-                    name="AI prompt ghost text"
-                    hint="Generate ghost text with AI using workspace-scoped user history."
-                >
-                    <AdminToggle
-                        checked={promptAutocompleteAiEnabled}
-                        disabled={!promptAutocompleteEnabled}
-                        onChange={setPromptAutocompleteAiEnabled}
-                        data-testid="pref-prompt-autocomplete-ai-enabled"
-                    />
-                </AdminRow>
-            </AppearanceGroup>
+            </AdminAdvanced>
         </SettingsCard>
     );
 }

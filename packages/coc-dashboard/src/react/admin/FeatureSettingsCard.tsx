@@ -6,9 +6,9 @@
  */
 import { useId } from 'react';
 import { SettingsCard } from './SettingsCard';
-import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
+import { AdminAdvanced, AdminRow, AdminToggle, SourceBadge } from './adminControls';
 import { FEATURE_CARD_GROUPS, getFeatureCardSettings } from '@plusplusoneplusplus/coc-shared/coc';
-import type { AdminSettingDefinition, FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AdminSettingDefinition, FeatureGroupSpec, FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { highlightSettingsTerms, useAdminSettingsSearch } from './adminSettingsSearch';
 import type { FeatureValues } from './useAdminFeatureSettings';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
@@ -199,7 +199,7 @@ export interface TabFeatureSettingsCardProps {
 
 /**
  * Registry-driven "Features" section for a settings tab. Lists only toggles placed on `tab`, with group headings
- * shown when the tab spans more than one `FEATURE_CARD_GROUPS` group.
+ * shown when the tab spans more than one `FEATURE_CARD_GROUPS` group, and `ui.advanced` rows folded at the end.
  */
 export function TabFeatureSettingsCard({
     tab,
@@ -227,7 +227,22 @@ export function TabFeatureSettingsCard({
         }))
         .filter(entry => entry.defs.length > 0);
     if (groups.length === 0) return null;
-    const showHeadings = groups.length > 1;
+    const everyday = groups
+        .map(({ group, defs }) => ({ group, defs: defs.filter(def => !def.ui!.advanced) }))
+        .filter(entry => entry.defs.length > 0);
+    const advanced = groups.flatMap(({ group, defs }) => defs.filter(def => def.ui!.advanced).map(def => ({ group, def })));
+    const renderRow = (group: FeatureGroupSpec, def: AdminSettingDefinition) => (
+        <FeatureSettingRow
+            key={def.key}
+            def={def}
+            groupHeading={group.heading}
+            featureValues={featureValues}
+            setFeatureValues={setFeatureValues}
+            sources={sources}
+            isDefaultValue={isDefaultValue}
+            placeholder={placeholders?.[def.key]}
+        />
+    );
 
     return (
         <SettingsCard
@@ -239,23 +254,17 @@ export function TabFeatureSettingsCard({
             onCancel={onCancel}
             data-testid={dataTestId}
         >
-            {groups.map(({ group, defs }) => (
+            {everyday.map(({ group, defs }) => (
                 <div className="ar-feature-group" key={group.id} id={`${tab}-group-${group.id}`} data-testid={`${tab}-group-${group.id}`}>
-                    {showHeadings && <div className="ar-feature-group-head">{group.heading}</div>}
-                    {defs.map(def => (
-                        <FeatureSettingRow
-                            key={def.key}
-                            def={def}
-                            groupHeading={group.heading}
-                            featureValues={featureValues}
-                            setFeatureValues={setFeatureValues}
-                            sources={sources}
-                            isDefaultValue={isDefaultValue}
-                            placeholder={placeholders?.[def.key]}
-                        />
-                    ))}
+                    {everyday.length > 1 && <div className="ar-feature-group-head">{group.heading}</div>}
+                    {defs.map(def => renderRow(group, def))}
                 </div>
             ))}
+            {advanced.length > 0 && (
+                <AdminAdvanced data-testid={`${tab}-advanced`}>
+                    {advanced.map(({ group, def }) => renderRow(group, def))}
+                </AdminAdvanced>
+            )}
         </SettingsCard>
     );
 }

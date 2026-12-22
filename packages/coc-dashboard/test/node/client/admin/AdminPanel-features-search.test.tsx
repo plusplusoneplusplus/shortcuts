@@ -341,8 +341,7 @@ describe('AdminPanel — Workspace Features search', () => {
 
     it('has no Sentinel settings tab', async () => {
         render(<AdminPanel />);
-        await screen.findByRole('tab', { name: /Chat/ });
-        expect(screen.queryByRole('tab', { name: /Sentinel/ })).toBeNull();
+        await screen.findByTestId('settings-subtab-chat');
         expect(screen.queryByTestId('settings-subtab-sentinel')).toBeNull();
     });
 
@@ -388,15 +387,15 @@ describe('AdminPanel — settings search', () => {
         render(<AdminPanel />);
         await search('vim');
 
-        // Results replace the page: no settings sub-tab bar, breadcrumb says Search.
-        expect(screen.queryByTestId('settings-subtab-ai')).toBeNull();
+        // Results replace the page: no page row stays highlighted, breadcrumb says Search.
+        expect(screen.getByTestId('settings-subtab-appearance').getAttribute('aria-current')).toBeNull();
         expect(screen.getByText('Search settings')).toBeTruthy();
         const section = within(screen.getByTestId('admin-settings-search-section-appearance'));
         const toggle = section.getByTestId('toggle-vim-navigation-enabled') as HTMLInputElement;
         expect(screen.getAllByTestId('toggle-vim-navigation-enabled')).toHaveLength(1);
         // No "lives on another page" links anywhere.
         expect(screen.queryAllByRole('link')).toHaveLength(0);
-        expect(screen.getByText('Configure › Appearance')).toBeTruthy();
+        expect(within(screen.getByTestId('admin-settings-search-section-appearance')).getByText('Appearance')).toBeTruthy();
 
         fireEvent.click(toggle);
         expect(toggle.checked).toBe(true);
@@ -450,6 +449,26 @@ describe('AdminPanel — settings search', () => {
             .toBe(`${rows} ${rows === 1 ? 'setting matches' : 'settings match'} “vim”`));
     });
 
+    it('lists pages by name or common words, and opens one', async () => {
+        render(<AdminPanel />);
+        await search('github');
+        const pages = within(screen.getByTestId('admin-settings-search-pages'));
+        expect(pages.getAllByRole('button').map(b => b.textContent)).toEqual(['◇ Accounts']);
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'teams' } });
+        fireEvent.click(within(screen.getByTestId('admin-settings-search-pages')).getByRole('button', { name: /Teams/ }));
+        expect(screen.queryByTestId('admin-settings-search-results')).toBeNull();
+        expect(await screen.findByTestId('settings-tab-features-teams')).toBeTruthy();
+    });
+
+    it('folds rare settings into Advanced on a page, but lists them directly in search', async () => {
+        render(<AdminPanel />);
+        fireEvent.click(await screen.findByTestId('settings-subtab-ai'));
+        const row = await screen.findByTestId('toggle-cron-enabled');
+        expect(row.closest('details')?.open).toBe(false);
+        await search('cron');
+        expect(results().getByTestId('toggle-cron-enabled').closest('details')).toBeNull();
+    });
+
     it('shows the empty state when nothing matches', async () => {
         render(<AdminPanel />);
         await search('zzzznomatch');
@@ -461,7 +480,9 @@ describe('AdminPanel — settings search', () => {
         render(<AdminPanel />);
         await search('port');
         const server = screen.getByTestId('admin-settings-search-section-server');
-        expect(Array.from(server.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Listening on', 'Dedicated Dev Tunnel phone port Restart']);
+        expect(Array.from(server.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Listening on']);
+        const phones = screen.getByTestId('admin-settings-search-section-phones');
+        expect(Array.from(phones.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Dedicated Dev Tunnel phone port Restart']);
         const names = Array.from(screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row .ar-name')).map(n => n.textContent ?? '');
         expect(names.some(n => /transport|support/i.test(n))).toBe(false);
 

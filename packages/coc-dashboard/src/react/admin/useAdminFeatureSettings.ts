@@ -1,4 +1,4 @@
-/** useAdminFeatureSettings — controller for the registry-driven "Workspace Features" card. */
+/** useAdminFeatureSettings — controller for the registry-driven "Code & tools" card. */
 import { useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
