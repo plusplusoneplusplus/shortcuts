@@ -12,12 +12,12 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    CiFailureEvaluator,
+    buildCiFixPrompt as buildCiFailurePrompt,
+    buildConflictRepairPrompt,
     type CiFailedJob,
-    type CiInfraRerunner,
     type CiPrChecksSnapshot,
-} from '../../../src/server/triggers/ci-failure-evaluator';
-import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../../src/server/triggers/ci-failure-prompt';
+} from '@plusplusoneplusplus/coc-native';
+import { CiFailureEvaluator, type CiInfraRerunner } from '../../../src/server/triggers/ci-failure-evaluator';
 import type {
     ConditionMonitorEvent,
     Trigger,

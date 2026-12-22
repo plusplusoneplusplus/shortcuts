@@ -61,6 +61,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `store::queue_domain` and `store::task_group_domain` map queue and task-group rows to and from forge's domain objects, which cross as JSON. Reads copy JSON columns as raw text; an update re-encodes the merged `extra` exactly as `JSON.stringify` would. `rust/core/tests/fixtures/queue_domain/golden.json` pins the TypeScript they replaced, rows written included.
 - `workspace_id` computes machine-scoped workspace IDs with this platform's `path.resolve` rules; `rust/core/tests/fixtures/workspace_id/golden.json` pins POSIX and Windows inputs.
 
+### PR triggers
+
+- `triggers` holds the decisions of coc's PR auto-repair triggers (`packages/coc/src/server/triggers`): the `ci-failure` evaluator, the CI infrastructure-failure classifier, the failed-job log excerpt and the texts around the repair prompts. `evaluate_ci_failure` is pure: it decides the tick, or asks for the failing jobs' logs or for infra-failed runs to be re-run; `evaluateCiFailure` in `src/triggers.ts` answers through the caller's callbacks and asks again. The next monitor event is an ordered patch (fields in the order the old TypeScript first set them), so `{ ...event, ...patch }` keeps the persisted key order. Provider calls (checks, job logs, reruns) and the trigger manager stay in coc. `rust/core/tests/fixtures/triggers/golden.json` pins the TypeScript it replaced (`tests/triggers.rs`, `test/triggers-boundary.test.ts`).
+- `store::trigger` owns the `triggers` rows (`NativeTriggerStore`): it creates the table, adds the Sentinel to-do columns to older ones and enforces the 50-active-trigger limit. coc's `TriggerStore` serializes and parses the JSON columns.
+
 ### Rust front
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.
