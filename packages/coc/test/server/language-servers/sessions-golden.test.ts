@@ -40,6 +40,7 @@ const golden = JSON.parse(fs.readFileSync(path.join(fixtures, 'golden.json'), 'u
     manager: { name: string; scenario: unknown; log: unknown[] }[];
 };
 const scenarios = createRequire(__filename)(path.join(fixtures, 'scenarios.cjs')) as {
+    ROOT: string;
     runSessionScenario: (scenario: unknown, deps: unknown) => Promise<{ states: string[]; log: unknown[] }>;
     runManagerScenario: (scenario: unknown, deps: unknown) => Promise<{ log: unknown[] }>;
 };
@@ -56,10 +57,35 @@ function withoutEnv(log: unknown[]): unknown[] {
     });
 }
 
+/**
+ * golden.json was recorded on POSIX, where the scenarios' project root is
+ * `/work/project`; elsewhere it resolves to a drive path. Error texts that
+ * name the root are written with this host's root before the replay, and
+ * the logged errors written back, so the session sees the same root its
+ * `rootPath` names.
+ */
+const RECORDED_ROOT = '/work/project';
+function withHostRoot(scenario: unknown): unknown {
+    const recorded = scenario as { attempts?: { message?: string }[] };
+    if (scenarios.ROOT === RECORDED_ROOT || !recorded.attempts) return scenario;
+    return {
+        ...recorded,
+        attempts: recorded.attempts.map((attempt) => (typeof attempt.message === 'string'
+            ? { ...attempt, message: attempt.message.split(RECORDED_ROOT).join(scenarios.ROOT) }
+            : attempt)),
+    };
+}
+function withRecordedRoot(log: unknown[]): unknown[] {
+    if (scenarios.ROOT === RECORDED_ROOT) return log;
+    return log.map((entry) => (Array.isArray(entry) && entry[0] === 'error' && typeof entry[1] === 'string'
+        ? [entry[0], entry[1].split(scenarios.ROOT).join(RECORDED_ROOT), ...entry.slice(2)]
+        : entry));
+}
+
 describe('language-server session golden replay', () => {
     for (const recorded of golden.sessions) {
         it(recorded.name, async () => {
-            const actual = await scenarios.runSessionScenario(recorded.scenario, {
+            const actual = await scenarios.runSessionScenario(withHostRoot(recorded.scenario), {
                 LanguageServerSession,
                 RequestError: LanguageServerRequestError,
                 setConnectionFactory: (factory: (options: unknown) => unknown) => {
@@ -67,7 +93,7 @@ describe('language-server session golden replay', () => {
                 },
             });
             expect(actual.states).toEqual(recorded.states);
-            expect(actual.log).toEqual(recorded.log);
+            expect(withRecordedRoot(actual.log)).toEqual(recorded.log);
         });
     }
 });

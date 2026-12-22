@@ -641,4 +641,18 @@ mod tests {
         assert_eq!(basename(true, "C:\\a\\b.exe"), "b.exe");
         assert_eq!(basename(true, "C:x"), "x");
     }
+
+    #[test]
+    fn sanitize_names_a_win32_root_by_its_basename() {
+        let lifecycle = SessionLifecycle::new(LifecycleOptions {
+            root_path: "D:\\work\\project".to_owned(),
+            command: "demo-ls".to_owned(),
+            win32: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            lifecycle.sanitize("bad root D:\\work\\project/x KEY=v"),
+            "bad root project/x [environment value]"
+        );
+    }
 }
