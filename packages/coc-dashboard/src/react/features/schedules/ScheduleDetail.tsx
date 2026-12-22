@@ -131,7 +131,9 @@ function HeaderIcon({ schedule }: { schedule: Schedule }) {
 }
 
 export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
-    const targetBasename = schedule.targetType === 'script' || schedule.params?.pipeline
+    const isPathTarget = schedule.targetType === 'script' || !!schedule.params?.pipeline
+        || (!/\s/.test(schedule.target) && /[/\\]/.test(schedule.target));
+    const targetBasename = isPathTarget
         ? schedule.target.split(/[/\\]/).pop() ?? schedule.target
         : schedule.target;
     const paramEntries = Object.entries(schedule.params ?? {});
