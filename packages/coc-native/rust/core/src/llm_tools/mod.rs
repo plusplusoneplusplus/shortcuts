@@ -23,7 +23,7 @@ mod keyed_locks;
 mod project;
 mod projects;
 mod send;
-mod threads;
+pub(crate) mod threads;
 
 use std::future::Future;
 use std::pin::{pin, Pin};
