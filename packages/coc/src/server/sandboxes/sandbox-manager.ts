@@ -343,6 +343,11 @@ export class SandboxManager {
      * per-repo usage, disk, the warm cache and Git sign-ins. `enabled` is the
      * host's hosting switch.
      */
+    async diskFreeBytes(): Promise<number | undefined> {
+        await this.prepareLocation();
+        return this.freeBytes(this.sandboxesDir);
+    }
+
     async status(enabled: boolean): Promise<SandboxManagerStatus> {
         await this.prepareLocation();
         const location = this.sandboxesDir;
