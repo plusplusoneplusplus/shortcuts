@@ -17,6 +17,7 @@ import {
     UNIFIED_TREE_DEFAULT_WIDTH,
     UNIFIED_TREE_MAX_WIDTH,
     UNIFIED_TREE_MIN_PANEL_WIDTH,
+    UNIFIED_TREE_MIN_SCREEN_WIDTH,
     UNIFIED_TREE_MIN_WIDTH,
     clampUnifiedTreeWidth,
     clearUnifiedTreeState,
@@ -94,6 +95,12 @@ describe('unifiedPanelTree width rules', () => {
 
     it('keeps a closed tree hidden however wide the panel is', () => {
         expect(isUnifiedTreeVisible({ open: false, width: 200 }, 5000)).toBe(false);
+    });
+
+    it('needs more room when the panel covers the page, so a phone never shows two thin columns', () => {
+        const state = { open: true, width: 200 };
+        expect(isUnifiedTreeVisible(state, UNIFIED_TREE_MIN_SCREEN_WIDTH - 1, true)).toBe(false);
+        expect(isUnifiedTreeVisible(state, UNIFIED_TREE_MIN_SCREEN_WIDTH, true)).toBe(true);
     });
 });
 
