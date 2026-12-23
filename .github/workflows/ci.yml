@@ -94,7 +94,9 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
 
       # The Rust capabilities ship in the release binaries too.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       - name: Audit the Rust dependency graph
         run: |
@@ -128,7 +130,7 @@ jobs:
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs scripts/merge-native-bindings.test.mjs
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
@@ -263,7 +265,9 @@ jobs:
           node-version: 24.x
           package-manager-cache: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       - name: Compute the native binary cache key
         id: native-key
@@ -520,8 +524,9 @@ jobs:
         with:
           # sdks/addon/ (formatting-checked here) sits beside the SDK submodules.
           submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rustfmt, clippy
       # Saved from main only (native-rust-warm): pull-request copies no other
       # branch can read.
@@ -563,8 +568,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rustfmt, clippy
       - id: rust-cache
         uses: Swatinem/rust-cache@v2
@@ -840,8 +846,9 @@ jobs:
         with:
           before-install: apt-get install -y --no-install-recommends build-essential
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rust-analyzer
 
       # e2e boots the real server from build-server's output.
@@ -912,8 +919,10 @@ jobs:
       # built `coc serve` above and proxies to it, and the Connect conformance
       # suite runs through it. A debug build is enough and needs no cache: the
       # crate's dependencies are tokio and hyper only.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         if: runner.os == 'Linux'
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
       - name: Compile the coc-server Rust front
         if: runner.os == 'Linux'
         run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
