@@ -857,6 +857,13 @@ test("main saves the Rust suites' dependency cache that pull requests restore", 
     assert.equal(run.if, `steps.${warm.id}.outputs.cache-hit != 'true'`);
 });
 
+// rust-cache keys on CARGO_* variables, so the job that saves the cache on main
+// and the one that restores it on pull requests must build with the same ones.
+test("the Rust suites build without debug info, the same way on main and on pull requests", () => {
+    assert.deepEqual(jobOf("native-rust-checks").env, { CARGO_PROFILE_DEV_DEBUG: "0" });
+    assert.deepEqual(jobOf("native-rust-warm").env, jobOf("native-rust-checks").env);
+});
+
 test("the Rust lint and crate suites run beside coc-native, not ahead of it", () => {
     assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
     assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
