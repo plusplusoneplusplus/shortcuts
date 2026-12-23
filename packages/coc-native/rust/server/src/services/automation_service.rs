@@ -1,6 +1,7 @@
 //! `coc.v1.AutomationService` methods answered by this front: list, get,
 //! create, update and delete of schedules, which are the files of the
-//! `schedules` store. A chat's own automations, Ralph sessions, dreams, event
+//! `schedules` store, and a schedule's runs when this front owns the chat
+//! database (`sqlite`). A chat's own automations, Ralph sessions, dreams, event
 //! logs and prompt refinement live in Node, so requests for those are
 //! declined, and so is starting a run.
 //!
@@ -20,7 +21,8 @@ use coc_api::v1::{
     ApiTrigger, Automation, AutomationAction, AutomationActionKind, AutomationChatPolicy,
     AutomationRun, AutomationRunStatus, AutomationSource, AutomationState, AutomationTrigger,
     CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
-    DeleteAutomationResponse, GetAutomationRequest, GetAutomationResponse, ListAutomationsRequest,
+    DeleteAutomationResponse, GetAutomationRequest, GetAutomationResponse,
+    ListAutomationRunsRequest, ListAutomationRunsResponse, ListAutomationsRequest,
     ListAutomationsResponse, RepoEventFilter, RepoEventTrigger, UpdateAutomationRequest,
     UpdateAutomationResponse,
 };
@@ -35,12 +37,14 @@ use coc_native_core::schedules::request::{
 };
 use coc_native_core::schedules::store_service::{Destination, RepoSchedules};
 use coc_native_core::schedules::{js_trim, truthy};
+use coc_native_core::store::schedule_run::{load_runs, ScheduleRunRow};
 use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
 use serde::Deserialize;
 
 use super::{Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
+use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::rpc::Upstream;
 
@@ -50,6 +54,7 @@ pub const GET: &str = "coc.v1.AutomationService/GetAutomation";
 pub const CREATE: &str = "coc.v1.AutomationService/CreateAutomation";
 pub const UPDATE: &str = "coc.v1.AutomationService/UpdateAutomation";
 pub const DELETE: &str = "coc.v1.AutomationService/DeleteAutomation";
+pub const LIST_RUNS: &str = "coc.v1.AutomationService/ListAutomationRuns";
 
 /// Node's `schedule-changed` event and `schedule-context` query
 /// (`server/front-events.ts`).
@@ -61,7 +66,11 @@ const UPDATABLE: [&str; 7] =
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(store) = &context.stores.schedules else { return };
-    let service = Service { node: context.node.clone(), store: store.clone() };
+    let service = Service {
+        node: context.node.clone(),
+        store: store.clone(),
+        chats: context.stores.chats.clone(),
+    };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
             let service = service.clone();
@@ -76,6 +85,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(CREATE, create);
     method!(UPDATE, update);
     method!(DELETE, delete);
+    if service.chats.is_some() {
+        method!(LIST_RUNS, list_runs);
+    }
 }
 
 fn invalid(message: impl Into<String>) -> Answer {
@@ -140,6 +152,23 @@ struct Run {
     error: Option<String>,
     summary: Option<String>,
     duration_ms: Option<f64>,
+}
+
+impl From<ScheduleRunRow> for Run {
+    fn from(row: ScheduleRunRow) -> Self {
+        Self {
+            id: row.id,
+            status: row.status,
+            trigger: row.trigger,
+            started_at: Some(row.started_at),
+            completed_at: row.completed_at,
+            process_id: row.process_id,
+            task_id: row.task_id,
+            error: row.error,
+            summary: row.summary,
+            duration_ms: row.duration_ms,
+        }
+    }
 }
 
 impl Run {
@@ -430,6 +459,8 @@ struct Found {
 struct Service {
     node: Upstream,
     store: FileStore,
+    /// `None` while Node owns the chat database.
+    chats: Option<ChatDatabase>,
 }
 
 impl Service {
@@ -527,6 +558,21 @@ impl Service {
         let found = self.find(&req.id).await?;
         let automation = automation(&found.workspace, &found.time_zone, &found.entry, true)?;
         Ok(GetAutomationResponse { automation: Some(automation), ..Default::default() })
+    }
+
+    /// Node writes each run to the database as it starts and ends.
+    async fn list_runs(
+        &self,
+        req: ListAutomationRunsRequest,
+    ) -> Result<ListAutomationRunsResponse, Answer> {
+        let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
+        let found = self.find(&req.id).await?;
+        let schedule = text(&found.entry, "id")?.to_owned();
+        let rows = blocking(move || load_runs(&database, &found.workspace.id, &schedule))
+            .await?
+            .map_err(|_| Answer::Decline)?;
+        let runs = rows.into_iter().map(|row| Run::from(row).message()).collect::<Result<_, _>>()?;
+        Ok(ListAutomationRunsResponse { runs })
     }
 
     async fn create(
