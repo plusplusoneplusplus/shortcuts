@@ -47,6 +47,8 @@ pub mod page_sockets;
 pub mod pairings;
 pub mod prompt_completion;
 pub mod proxy;
+mod pull_request_lookup;
+mod pull_request_opener;
 pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
