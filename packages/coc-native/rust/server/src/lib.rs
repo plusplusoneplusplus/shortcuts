@@ -33,7 +33,6 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 2;
         }
     };
-    let local = services::Registry::for_owners(&owners);
     let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -65,6 +64,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
+    let local = services::Registry::for_owners(&owners, upstream);
     // The internal channel. Nothing is owned by this front yet, so a channel
     // that cannot listen only leaves the child without one (its calls fail
     // with `Unavailable`).

@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use coc_api::v1::{CheckClaudeProxyRequest, CheckClaudeProxyResponse};
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use super::{json_field, Code, ConnectError, JsonCodec, Registry};
+use super::{json_field, Code, ConnectError, JsonCodec, JsonObject, Registry};
 
 pub const SERVICE: &str = "SettingService";
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
@@ -25,13 +25,9 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 pub fn register(registry: &mut Registry) {
     registry.register_unary(
         CHECK_CLAUDE_PROXY,
-        JsonCodec { decode: decode_check_request, encode: |_: &CheckClaudeProxyResponse| empty() },
-        |req: CheckClaudeProxyRequest| async move { check_claude_proxy(&req.base_url).await },
+        JsonCodec { decode: decode_check_request, encode: |_| JsonObject::default().finish() },
+        |req: CheckClaudeProxyRequest| async move { Ok(check_claude_proxy(&req.base_url).await?) },
     );
-}
-
-fn empty() -> Value {
-    Value::Object(Map::new())
 }
 
 /// `{"baseUrl": "..."}` (or `base_url`; `null` or absent is empty). Anything

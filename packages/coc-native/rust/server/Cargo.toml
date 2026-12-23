@@ -13,9 +13,9 @@ path = "src/main.rs"
 # hyper, hyper-util and tokio are already in the workspace lockfile (napi's
 # `tokio_rt`, and reqwest's hyper stack in core); the server and signal
 # features add only `httpdate` and `signal-hook-registry`.
-# It does not depend on coc-native-core: its child-process helper is sync
-# std::process with a polling thread, and linking gix, tree-sitter and SQLite
-# into a reverse proxy would only slow its build.
+# coc-native-core brings gix, tree-sitter and SQLite into this binary's link; the
+# handlers need its path containment and file reads, and a second copy of those
+# rules would be worse than the extra link time.
 [dependencies]
 bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
@@ -24,6 +24,10 @@ coc-api = { path = "../api" }
 # Service owners (`COC_SERVICE_OWNER_*`) and the rules handlers share with the
 # Node side (`claude.baseUrl`). No N-API: the `napi` feature stays off.
 coc-base = { path = "../base" }
+# The operations the Node server runs through the addon (repo file reads, the
+# folder picker), so both processes share one implementation. No N-API here
+# either.
+coc-native-core = { path = "../core" }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"
@@ -36,6 +40,9 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # The internal channel's JSON bodies; already in the workspace lockfile.
 serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+# Gzip for answers connect-node would compress; coc-native-core's zlib.
+zlib-rs = "0.6"
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
