@@ -11,6 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { closeCheckJson, closeCheckMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 
 function git(cwd: string, ...args: string[]): string {
@@ -111,6 +112,22 @@ describe('sandbox close check', () => {
         git(app.path, 'push', '-q', 'origin', `HEAD:refs/heads/${sandbox.branch}`);
         const after = await service.closeCheck(sandbox.id);
         expect(after.repos).toEqual([{ name: lib.name, uncommitted: true, unpushedCommits: 0 }]);
+    });
+
+    it('says when Git cannot read a checkout, instead of reporting nothing or guessing', async () => {
+        const sandbox = await make([URL_APP, URL_LIB]);
+        const [app, lib] = sandbox.repos;
+        fs.writeFileSync(path.join(app.path, '.git'), 'gitdir: nowhere\n');
+        fs.rmSync(path.join(lib.path, '.git'));
+
+        const { repos } = await service.closeCheck(sandbox.id);
+        expect(repos).toEqual([
+            { name: app.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
+            { name: lib.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
+        ]);
+        expect(closeCheckJson(closeCheckMessage({ running: [], waiting: [], repos })).repos).toEqual(repos);
+        await expect(service.park(sandbox.id)).rejects.toThrow();
+        expect(fs.existsSync(app.path) && fs.existsSync(lib.path)).toBe(true);
     });
 
     it('refuses to close a busy sandbox unless asked to stop its chats, then stops them and parks it', async () => {
