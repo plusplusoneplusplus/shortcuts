@@ -140,8 +140,20 @@ async fn a_repo_node_refuses_is_left_to_node() {
     assert_eq!(repo_root(addr, "gone").await, Err(Answer::Decline));
     let (addr, _) = fake_node(StatusCode::OK, Vec::new()).await;
     assert_eq!(repo_root(addr, "no-folder").await, Err(Answer::Decline));
-    let (addr, _) = fake_node(StatusCode::OK, vec![0xff, 0xff, 0xff]).await;
-    assert_eq!(repo_root(addr, "garbage").await, Err(Answer::Decline));
+}
+
+#[tokio::test]
+async fn a_failed_repo_lookup_is_an_error_and_not_left_to_node() {
+    for (status, body) in [
+        (StatusCode::OK, vec![0xff, 0xff, 0xff]),
+        (StatusCode::INTERNAL_SERVER_ERROR, br#"{"code":"internal"}"#.to_vec()),
+    ] {
+        let (addr, _) = fake_node(status, body).await;
+        match repo_root(addr, "ws-1").await {
+            Err(Answer::Error(error)) => assert_eq!(error.code, Code::Internal),
+            other => panic!("expected Internal, got {other:?}"),
+        }
+    }
 }
 
 #[tokio::test]

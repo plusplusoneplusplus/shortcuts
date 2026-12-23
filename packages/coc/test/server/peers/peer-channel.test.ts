@@ -174,11 +174,69 @@ describe('PeerChannel between two servers', () => {
         expect(atRemote).toEqual([1, 2]);
     }, 40_000);
 
+    it('lets the server that cannot dial ask the one that holds its stream', async () => {
+        const remote = open('remote-id', null);
+        const home = open('home-id', null);
+        home.on<{ text: string }>('echo', e => ({ echoed: e.payload.text, from: e.from }));
+        home.on('fail', () => { throw new Error('no thanks'); });
+        const server = await serve(remote);
+        cleanups.push(() => server.close());
+        // No stream from home yet: refused at once, with the reason.
+        await expect(remote.request('home-id', 'echo', { text: 'early' })).rejects.toThrow(/no connection open to this server/);
+
+        home.setPeers([{ identity: 'remote-id', url: server.url }]);
+        await until('home holds its stream', () => home.status()[0]?.connected === true);
+        await expect(remote.request('home-id', 'echo', { text: 'hi' })).resolves.toEqual({ echoed: 'hi', from: 'remote-id' });
+        await expect(remote.request('home-id', 'fail', {})).rejects.toThrow(/no thanks/);
+        await expect(remote.request('home-id', 'nobody-handles-this', {})).resolves.toBeUndefined();
+    });
+
+    it('refuses a request to a server on an older CoC with an update message, instead of waiting', async () => {
+        const remote = open('remote-id', null);
+        // An older dialer holds its stream without saying it takes requests.
+        const abort = new AbortController();
+        const stream = remote.stream('home-id', 0, '', abort.signal);
+        cleanups.push(() => abort.abort());
+        await stream.next();
+        await expect(remote.request('home-id', 'echo', {})).rejects.toThrow(/older CoC.*Update CoC on home-id/);
+        // Its queued events still go out on that stream.
+        remote.send('home-id', 'ping', { n: 1 });
+        const next = await stream.next();
+        expect(next.value).toMatchObject({ event: { type: 'ping', epoch: expect.any(String) } });
+    });
+
+    it('works the same when both servers can dial each other, each event running once', async () => {
+        const a = open('a-id', tempDir());
+        const b = open('b-id', tempDir());
+        const atA: number[] = [];
+        const atB: number[] = [];
+        a.on<{ n: number }>('ping', e => { atA.push(e.payload.n); });
+        b.on<{ n: number }>('ping', e => { atB.push(e.payload.n); });
+        a.on<{ n: number }>('double', e => e.payload.n * 2);
+        b.on<{ n: number }>('double', e => e.payload.n * 2);
+        const serverA = await serve(a);
+        const serverB = await serve(b);
+        cleanups.push(() => serverA.close(), () => serverB.close());
+        for (let n = 0; n < 5; n++) { a.send('b-id', 'ping', { n }); b.send('a-id', 'ping', { n }); }
+        a.setPeers([{ identity: 'b-id', url: serverB.url }]);
+        b.setPeers([{ identity: 'a-id', url: serverA.url }]);
+        await until('both ways', () => atA.length === 5 && atB.length === 5);
+        await until('each delivers its own events', () => a.status()[0]?.delivering === true && b.status()[0]?.delivering === true);
+        for (let n = 5; n < 10; n++) { a.send('b-id', 'ping', { n }); b.send('a-id', 'ping', { n }); }
+        await until('more both ways', () => atA.length >= 10 && atB.length >= 10);
+        await new Promise(r => setTimeout(r, 500));
+        const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        expect(atA).toEqual(all);
+        expect(atB).toEqual(all);
+        await expect(a.request('b-id', 'double', { n: 2 })).resolves.toBe(4);
+        await expect(b.request('a-id', 'double', { n: 3 })).resolves.toBe(6);
+    }, 30_000);
+
     it('answers a repeated delivery from its record without running the handler again', async () => {
         const remote = open('remote-id', null);
         let runs = 0;
         remote.on('count', () => ({ run: ++runs }));
-        const event = { id: 'e1', type: 'count', payloadJson: '{}', from: 'home-id', createdAt: '', seq: 0 };
+        const event = { id: 'e1', type: 'count', payloadJson: '{}', from: 'home-id', createdAt: '', seq: 0, epoch: '' };
         const [first, second] = await Promise.all([remote.deliver('home-id', [event]), remote.deliver('home-id', [event])]);
         const third = await remote.deliver('home-id', [event]);
         expect(runs).toBe(1);
