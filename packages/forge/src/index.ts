@@ -118,18 +118,6 @@ export { SqliteQueueStore } from './sqlite-queue-store';
 export { initializeDatabase, checkpointWal, type WalCheckpointResult, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
-// Pipeline Phase/Event Types (from pipeline-types)
-// ============================================================================
-
-export type {
-    PipelinePhase,
-    PipelinePhaseStatus,
-    PipelinePhaseEvent,
-    PipelineProgressEvent,
-    ItemProcessEventData,
-} from './pipeline-types';
-
-// ============================================================================
 // Queue System
 // ============================================================================
 
