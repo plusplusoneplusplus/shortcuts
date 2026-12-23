@@ -352,7 +352,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessSummaries(filter?: ProcessFilter): Promise<{ entries: ProcessIndexEntry[]; total: number }> {
-        const page = await this.native.getProcessSummaries({ ...nativeProcessFilter(filter), ids: filter?.ids, limit: filter?.limit, offset: filter?.offset }, this.bus.lastOutputTimes());
+        const page = await this.native.getProcessSummaries({ ...nativeProcessFilter(filter), ids: filter?.ids, limit: filter?.limit, offset: filter?.offset }, this.lastOutputTimes());
         return page as { entries: ProcessIndexEntry[]; total: number };
     }
 
@@ -814,6 +814,10 @@ export class SqliteProcessStore implements ProcessStore {
     unregisterFlushHandler(id: string): void {
         this.flushHandlers.delete(id);
         this.liveTurnReaders.delete(id);
+    }
+
+    lastOutputTimes(): Record<string, string> {
+        return this.bus.lastOutputTimes();
     }
 
     getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {

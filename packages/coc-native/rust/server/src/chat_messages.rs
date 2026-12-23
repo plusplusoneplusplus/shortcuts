@@ -9,7 +9,7 @@ mod file_edits;
 mod steer;
 mod tools;
 mod turns;
-mod values;
+pub mod values;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -32,7 +32,7 @@ use regress::Regex;
 pub use steer::{has_strayed_steer, turn_index};
 use steer::{is_user, sections};
 pub use tools::{add_file_edits, limit_outputs};
-pub use turns::turn as whole_turn;
+pub use turns::{json_struct, turn as whole_turn};
 pub use values::{date, timestamp, Read};
 use values::{
     date_or_epoch, int32, is_true, items, number, produced_at, rounded, slice, string, text,
@@ -224,12 +224,12 @@ fn field_mut<'a>(value: &'a mut Js, key: &str) -> Option<&'a mut Js> {
     }
 }
 
-fn units(text: &str) -> Vec<u16> {
+pub fn units(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
 }
 
 /// A user turn's text without the blocks the server put in it.
-fn visible(content: &str) -> String {
+pub fn visible(content: &str) -> String {
     String::from_utf16_lossy(&visible_prompt_text(&units(content)))
 }
 
@@ -464,7 +464,7 @@ fn approval(value: &Js) -> Option<&Js> {
     value.get("approval").filter(|a| string(a, "kind") == Some("project-access"))
 }
 
-fn open_question(question: &Js) -> Read<Question> {
+pub fn open_question(question: &Js) -> Read<Question> {
     let kind = text(question, "type");
     let asked = text_of(question, "question")?;
     let sensitive = kind == "sensitive-input";
@@ -611,7 +611,7 @@ fn attachments(turn: &Js) -> Read<Vec<Attachment>> {
 }
 
 /// An image a user turn stored as a data URL.
-fn image_attachment(url: &str, index: usize) -> Read<Option<Attachment>> {
+pub fn image_attachment(url: &str, index: usize) -> Read<Option<Attachment>> {
     let Some(found) = DATA_URL.find(url) else { return Ok(None) };
     let group = |n| found.group(n).map(|range| &url[range]);
     let mime_type = group(1).unwrap_or_default();

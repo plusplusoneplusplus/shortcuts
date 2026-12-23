@@ -3,6 +3,7 @@ import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunn
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
+import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -1042,6 +1043,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
+    const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1049,7 +1051,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         peers: peerChannel,
         store,
         server: {
-            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+            getName: getServerName,
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
@@ -1100,6 +1102,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'chat-context': createChatContext({
+            store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
+            chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+        }).query,
         'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();

@@ -7,7 +7,10 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
+use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
+use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
@@ -28,6 +31,26 @@ use tokio::sync::watch;
 /// What the fake Node server knows about schedules.
 const CONTEXT: &str =
     r#"{"result":{"timeZone":"UTC","workspaces":[{"id":"ws","running":[],"lastRuns":{}}]}}"#;
+
+/// Node's part of the asked chats: `busy` runs a command, the reply of `live`
+/// is streaming.
+fn chat_context(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
+    if body["whole"] == true && ids.clone().any(|id| id == "live") {
+        return serde_json::json!({ "result": { "live": true } }).to_string();
+    }
+    let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
+    let chat = |id: &str| Chat {
+        id: id.to_owned(),
+        folder_id: "folder".to_owned(),
+        background_commands: (id == "busy").then(command).into_iter().collect(),
+        ..Default::default()
+    };
+    let chats = ListChatsResponse { chats: ids.map(chat).collect(), ..Default::default() };
+    let chats = BASE64_STANDARD.encode(chats.encode_to_vec());
+    serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
+}
 
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
@@ -51,6 +74,7 @@ async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
                         let body = String::from_utf8_lossy(&body).into_owned();
                         let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
                             Some("schedule-context") => CONTEXT.to_owned(),
+                            Some("chat-context") => chat_context(&body),
                             Some("data-dir") => data_dir,
                             _ => "\"node\"".to_owned(),
                         };

@@ -1,0 +1,302 @@
+//! One chat (`GetChat`) and the project and global chat lists (`ListChats`)
+//! of `chat_service`: the stored part is read from the chat database, the part
+//! only Node knows is asked for with the `chat-context` query (coc's
+//! `server/rpc/chat-context.ts`).
+//!
+//! Left to Node: a chat still in the queue, one whose reply is streaming, the
+//! full and job views, one repo's list, the index of every workspace and the
+//! project feed.
+
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use base64::prelude::{Engine, BASE64_STANDARD};
+use coc_api::v1::{
+    Chat, ChatState, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
+};
+use coc_api::Message;
+use coc_api_core::paging::{offset_page, parse_offset_token};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::file::read as read_group;
+use coc_native_core::repo_groups::values::is_group_id;
+use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::process::get_seen_map;
+use coc_native_core::store::process_index::{heads_json, summaries_json, ReplyPreviews};
+use coc_native_core::store::process_ops::get_workspaces_json;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use super::chat_service::{History, PAGE_SIZE};
+use super::Answer;
+use crate::chat_database::ChatDatabase;
+use crate::chat_messages::Read;
+use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
+use crate::rpc::{query, Upstream};
+
+const CONTEXT_QUERY: &str = "chat-context";
+/// Chats asked for at once; Node takes 500, and a body of 64 KiB.
+const CONTEXT_CHATS: usize = 250;
+/// Ids per read of the chat index, as Node splits them.
+const SUMMARY_IDS: usize = 500;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked<'a> {
+    id: &'a str,
+    workspace_id: &'a str,
+}
+
+/// What Node answers.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Context {
+    /// The chat's reply is streaming: its newest text is only in Node.
+    #[serde(default)]
+    live: bool,
+    #[serde(default)]
+    chats: String,
+    /// Chats with a command still running after their turn.
+    #[serde(default)]
+    running: HashSet<String>,
+    /// When each streaming chat last produced output.
+    #[serde(default)]
+    last_output: HashMap<String, String>,
+}
+
+impl Context {
+    async fn ask(node: &Upstream, chats: &[Asked<'_>], whole: bool) -> Read<Self> {
+        let body = json!({ "chats": chats, "whole": whole });
+        let answer = query(node, CONTEXT_QUERY, &body).await.map_err(|_| Answer::Decline)?;
+        serde_json::from_value(answer).map_err(|_| Answer::Decline)
+    }
+
+    /// The asked chats, holding only Node's part.
+    fn parts(&self, asked: usize) -> Read<Vec<Chat>> {
+        let bytes = BASE64_STANDARD.decode(&self.chats).map_err(|_| Answer::Decline)?;
+        let answer = ListChatsResponse::decode(bytes.as_slice()).map_err(|_| Answer::Decline)?;
+        Some(answer.chats).filter(|chats| chats.len() == asked).ok_or(Answer::Decline)
+    }
+}
+
+/// Put Node's part into a stored chat.
+fn complete(chat: &mut Chat, node: Chat) {
+    chat.pull_requests = node.pull_requests;
+    chat.run_location = node.run_location;
+    chat.background_commands = node.background_commands;
+    chat.folder_id = node.folder_id;
+    chat.queue = node.queue;
+    chat.work_repo_ids = node.work_repo_ids;
+    chat.pad = node.pad;
+}
+
+pub struct ChatReads {
+    pub chats: ChatDatabase,
+    pub node: Upstream,
+    /// Kept between lists: reading one takes a chat's last turns.
+    previews: ReplyPreviews,
+}
+
+/// The open database and the data directory it is in.
+struct Store {
+    database: Database,
+    data_dir: PathBuf,
+}
+
+impl Store {
+    fn workspace(&self, id: &str) -> Read<Workspace> {
+        let seen = get_seen_map(&self.database, id).map_err(|_| Answer::Decline)?;
+        Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
+    }
+
+    fn group(&self, id: &str) -> Option<Js> {
+        read_group(&self.data_dir.to_string_lossy(), id, false)
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Read<T> + Send + 'static,
+) -> Result<T, Answer> {
+    tokio::task::spawn_blocking(work).await.unwrap_or(Err(Answer::Decline))
+}
+
+impl ChatReads {
+    pub fn new(chats: ChatDatabase, node: Upstream) -> Arc<Self> {
+        Arc::new(Self { chats, node, previews: ReplyPreviews::default() })
+    }
+
+    fn store(&self) -> Read<Store> {
+        let database = self.chats.get().ok_or(Answer::Decline)?;
+        let data_dir = self.chats.data_dir().ok_or(Answer::Decline)?;
+        Ok(Store { database, data_dir })
+    }
+
+    pub async fn get(self: Arc<Self>, req: GetChatRequest) -> Result<GetChatResponse, Answer> {
+        let more = req.include_children
+            || req.job_preview
+            || req.include_queue_images
+            || req.include_resolved_prompt
+            || req.include_queue_task
+            || req.include_queue_providers;
+        let whole = matches!(req.view(), ChatView::Full | ChatView::Record);
+        if more || whole || !req.workspace_id.is_empty() {
+            return Err(Answer::Decline);
+        }
+        let store = self.store()?;
+        let (store, history, workspace) = blocking(move || {
+            let history = History::read(&store.database, &req.id, "", PAGE_SIZE, None)?;
+            let history = history.ok_or(Answer::Decline)?;
+            let workspace = Entry::whole(&history.process)?.workspace.to_owned();
+            Ok((store, history, workspace))
+        })
+        .await?;
+        let id = Entry::whole(&history.process)?.id.to_owned();
+        let asked = [Asked { id: &id, workspace_id: &workspace }];
+        let context = Context::ask(&self.node, &asked, true).await?;
+        if context.live {
+            return Err(Answer::Decline);
+        }
+        blocking(move || {
+            let part = context.parts(1)?.pop().ok_or(Answer::Decline)?;
+            let entry = Entry::whole(&history.process)?;
+            let runs_commands = !part.background_commands.is_empty();
+            let workspace = store.workspace(&workspace)?;
+            let mut chat = entry.chat(&workspace, runs_commands, &history.turns)?;
+            complete(&mut chat, part);
+            Ok(GetChatResponse { chat: Some(chat), children: Vec::new() })
+        })
+        .await
+    }
+
+    pub async fn list(self: Arc<Self>, req: ListChatsRequest) -> Result<ListChatsResponse, Answer> {
+        if req.project_feed.is_some() || req.all_workspaces || !req.repo_id.is_empty() {
+            return Err(Answer::Decline);
+        }
+        let offset = req.page_token.as_bytes().to_vec();
+        let offset = parse_offset_token(&offset).ok_or(Answer::Decline)?;
+        let store = self.store()?;
+        let context = Context::ask(&self.node, &[], false).await?;
+        let reads = Arc::clone(&self);
+        let (mut chats, workspaces, next_page_token) = blocking(move || {
+            let mut rows = reads.rows(&store, &req, &context)?;
+            let size = match u64::try_from(req.page_size) {
+                Ok(size) if size > 0 => size,
+                _ => (rows.len() as u64).max(1),
+            };
+            let page = offset_page(rows.len() as u64, offset, size);
+            let next = if page.more { page.end.to_string() } else { String::new() };
+            let page = rows.drain(page.start as usize..page.end as usize);
+            let (chats, workspaces): (Vec<Chat>, Vec<String>) = page.unzip();
+            Ok((chats, workspaces, next))
+        })
+        .await?;
+        let asked: Vec<Asked> = (chats.iter().zip(&workspaces))
+            .map(|(chat, workspace)| Asked { id: &chat.id, workspace_id: workspace })
+            .collect();
+        let mut parts = Vec::with_capacity(asked.len());
+        for asked in asked.chunks(CONTEXT_CHATS) {
+            parts.extend(Context::ask(&self.node, asked, false).await?.parts(asked.len())?);
+        }
+        for (chat, part) in chats.iter_mut().zip(parts) {
+            complete(chat, part);
+        }
+        Ok(ListChatsResponse { chats, next_page_token, ..Default::default() })
+    }
+
+    /// Every chat the request lists, in order, with its workspace.
+    fn rows(
+        &self,
+        store: &Store,
+        req: &ListChatsRequest,
+        context: &Context,
+    ) -> Read<Vec<(Chat, String)>> {
+        let mut ids = vec![GLOBAL_WORKSPACE.to_owned()];
+        if req.all_projects {
+            let known = get_workspaces_json(&store.database).map_err(|_| Answer::Decline)?;
+            let Some(Js::Arr(known)) = Js::parse(&known) else { return Err(Answer::Decline) };
+            ids.extend(known.iter().filter_map(|workspace| match workspace.get("id") {
+                Some(Js::Str(id)) if is_group_id(id) => Some(id.clone()),
+                _ => None,
+            }));
+        } else if !req.project_id.is_empty() {
+            ids = vec![req.project_id.clone()];
+        }
+        let mut rows = Vec::new();
+        for id in ids {
+            let workspace = store.workspace(&id)?;
+            for record in self.records(store, &id, workspace.group.as_ref(), req, context)? {
+                let entry = Entry::listed(&record)?;
+                if (entry.archived() && !req.include_archived)
+                    || (req.pinned_only && !entry.pinned())
+                {
+                    continue;
+                }
+                let mut chat = entry.row(&workspace, context.running.contains(entry.id))?;
+                let listed = (req.kinds.is_empty() || req.kinds.contains(&chat.kind))
+                    && (req.states.is_empty() || req.states.contains(&chat.state))
+                    && (req.include_done || chat.state() != ChatState::Done);
+                if !listed {
+                    continue;
+                }
+                if req.include_detail {
+                    chat.detail = Some(entry.detail()?);
+                }
+                rows.push((entry.pinned_at(), chat, id.clone()));
+            }
+        }
+        let updated = |chat: &Chat| chat.updated_at.as_ref().map_or(0, |at| at.seconds);
+        match req.pinned_only {
+            // An app's Pinned list: newest pin first, so rows stay put while
+            // their chats run.
+            true => rows.sort_by(|(a_pin, a, _), (b_pin, b, _)| {
+                b_pin.total_cmp(a_pin).then_with(|| updated(b).cmp(&updated(a)))
+            }),
+            false => rows.sort_by_key(|(_, chat, _)| Reverse((chat.pinned, updated(chat)))),
+        }
+        Ok(rows.into_iter().map(|(_, chat, workspace)| (chat, workspace)).collect())
+    }
+
+    /// The index entries a list of one workspace can show. Chats it certainly
+    /// drops are skipped before their entry is read: a big project has
+    /// thousands of finished chats and shows a few.
+    fn records(
+        &self,
+        store: &Store,
+        workspace: &str,
+        group: Option<&Js>,
+        req: &ListChatsRequest,
+        context: &Context,
+    ) -> Read<Vec<Js>> {
+        let read = |filter: ProcessFilter| -> Read<Vec<Js>> {
+            let filter = ProcessFilter { workspace_id: Some(workspace.to_owned()), ..filter };
+            let page =
+                summaries_json(&store.database, &self.previews, &filter, &context.last_output);
+            let page = page.ok().and_then(|page| Js::parse(&page)).ok_or(Answer::Decline)?;
+            match page.prop("entries") {
+                Js::Arr(entries) => Ok(entries),
+                _ => Err(Answer::Decline),
+            }
+        };
+        if req.include_done && !req.pinned_only {
+            let archived = if req.include_archived { None } else { Some(false) };
+            return read(ProcessFilter { archived, ..Default::default() });
+        }
+        let heads = heads_json(&store.database, workspace, &[]).map_err(|_| Answer::Decline)?;
+        let heads = Js::parse(&heads).ok_or(Answer::Decline)?;
+        let listed = Listed {
+            include_done: req.include_done,
+            include_archived: req.include_archived,
+            pinned_only: req.pinned_only,
+        };
+        let Some(ids) = listed.ids(&heads, group, &context.running)? else {
+            return read(ProcessFilter::default());
+        };
+        let mut entries = Vec::with_capacity(ids.len());
+        for ids in ids.chunks(SUMMARY_IDS) {
+            entries.extend(read(ProcessFilter { ids: Some(ids.to_vec()), ..Default::default() })?);
+        }
+        Ok(entries)
+    }
+}

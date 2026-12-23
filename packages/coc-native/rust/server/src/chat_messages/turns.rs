@@ -21,7 +21,7 @@ fn owned(value: &Js, key: &str) -> String {
 }
 
 /// A JSON object as a `Struct`, its fields in JavaScript's order.
-fn json_struct(value: &Js) -> Struct {
+pub fn json_struct(value: &Js) -> Struct {
     let field =
         |(key, value): &(String, Js)| Entry { key: key.clone(), value: Some(json_value(value)) };
     let fields = value.js_entries().into_iter().filter(|(_, value)| *value != Js::Undef);
