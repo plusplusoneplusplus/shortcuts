@@ -546,6 +546,14 @@ pub fn run(op: &Js) -> Outcome {
     }
 }
 
+/// Both lists of the My Work notes under `data_dir`, as `run_on_disk`'s `list`
+/// answers them, read on this machine's local day.
+pub fn list(data_dir: &str) -> Outcome {
+    let today = jiff::Zoned::now().date().to_string();
+    let op = Js::obj(vec![("op", Js::str("list")), ("today", Js::Str(today))]);
+    run_on_disk(&join(data_dir, &["repos", "my_work", "notes"]), &op)
+}
+
 /// Runs one operation on the notes in `notes_dir`, read fresh from disk. A
 /// missing file reads as empty.
 pub fn run_on_disk(notes_dir: &str, op: &Js) -> Outcome {

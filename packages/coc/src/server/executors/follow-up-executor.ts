@@ -73,7 +73,7 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { resolveTurnNativeCompaction, turnEnvironmentVariables } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, rememberClaudeContextWindow, turnEnvironmentVariables } from '../processes/auto-compact';
 import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
@@ -937,6 +937,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             if (!result.success) {
                 throw new Error(result.error || 'Follow-up execution failed');
             }
+            // The window Claude reported for this turn's model, so the next
+            // chat's first turn starts with the same environment.
+            if (sessionProvider === 'claude') rememberClaudeContextWindow(this.dataDir, policy.modelId, result.tokenUsage?.tokenLimit);
             if (continuation.strictResume && (strictResumeMismatch || (result.sessionId !== undefined && result.sessionId !== strictResumeSessionId))) {
                 throw new Error('Provider did not resume the stopped SDK session.');
             }
