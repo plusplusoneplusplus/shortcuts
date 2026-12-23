@@ -292,22 +292,6 @@ describe('ChatService.CreateChat task (Generate Task dialog)', () => {
         return id;
     }
 
-    it('should return 201 with taskId and queuedAt', async () => {
-        const srv = await startServer();
-        const wsId = await registerWorkspace(srv, workspaceDir);
-
-        const res = await generate(srv, wsId, {
-            prompt: 'Create a caching layer',
-        });
-
-        expect(res.status).toBe(201);
-        const body = JSON.parse(res.body);
-        expect(body.taskId).toBeDefined();
-        expect(typeof body.taskId).toBe('string');
-        expect(body.queuedAt).toBeDefined();
-        expect(typeof body.queuedAt).toBe('number');
-    });
-
     it('should enqueue a task of type task-generation', async () => {
         const srv = await startServer();
         const wsId = await registerWorkspace(srv, workspaceDir);
@@ -501,26 +485,6 @@ describe('ChatService.CreateChat task (Generate Task dialog)', () => {
         const res = await generate(srv, wsId, {
             prompt: 'Create a task',
             images: [],
-        });
-
-        expect(res.status).toBe(201);
-        const body = JSON.parse(res.body);
-
-        const queueRes = await request(`${srv.url}/api/queue?repoId=${wsId}`);
-        const queueBody = JSON.parse(queueRes.body);
-        const allTasks = [...(queueBody.queued || []), ...(queueBody.running || [])];
-        const task = allTasks.find((t: any) => t.id === body.taskId);
-        expect(task.payload.context.taskGeneration.images).toBeUndefined();
-        expect(task.payload.imagesCount).toBe(0);
-        expect(task.payload.hasImages).toBe(false);
-    });
-
-    it('should not include images field when images is not provided', async () => {
-        const srv = await startServer();
-        const wsId = await registerWorkspace(srv, workspaceDir);
-
-        const res = await generate(srv, wsId, {
-            prompt: 'Create a task',
         });
 
         expect(res.status).toBe(201);

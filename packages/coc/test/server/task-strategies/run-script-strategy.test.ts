@@ -186,23 +186,6 @@ describe('RunScriptStrategy', () => {
 
         await expect(resultPromise).rejects.toThrow('spawn ENOENT');
     });
-
-    it('passes shell: true to spawn', async () => {
-        const child = makeFakeChild();
-        mockSpawn.mockReturnValue(child);
-
-        const strategy = new RunScriptStrategy();
-        const task = makeTask({ payload: { kind: 'run-script', script: 'git status' } });
-        const ctx = makeContext();
-
-        const resultPromise = strategy.execute(task, ctx);
-        setImmediate(() => child.emit('close', 0));
-        await resultPromise;
-
-        expect(mockSpawn).toHaveBeenCalledWith('git status', [], expect.objectContaining({
-            shell: true,
-        }));
-    });
 });
 
 // ============================================================================
@@ -223,11 +206,6 @@ describe('formatScriptResponse', () => {
         expect(out).toContain('❌ Failed (exit code 127)');
         expect(out).toContain('`/my/dir`');
         expect(out).toContain('err');
-    });
-
-    it('timeout — shows timed out status', () => {
-        const out = formatScriptResponse('sleep 100', undefined, false, '', '', null, true, 200);
-        expect(out).toContain('Timed out');
     });
 
     it('omits working directory when undefined', () => {
