@@ -529,21 +529,42 @@ describe('SandboxManager', () => {
         expect(removedHook).toEqual([]);
     });
 
-    it('does not remove or sweep a checkout Git cannot read', async () => {
+    it('keeps a file that sits beside a worktree a chat added in an untracked folder', async () => {
         const sandbox = await ready();
         const repo = sandbox.repos[0];
-        const run = manager.git;
-        const broken = vi.spyOn(manager, 'git').mockImplementation(async (args, cwd, opts) => {
-            if (cwd === repo.path) {throw new Error('bad object');}
-            return run(args, cwd, opts);
-        });
+        git(repo.path, 'worktree', 'add', '-q', '-b', 'side', path.join(repo.path, 'scratch', 'side'), 'HEAD');
+        await expect(manager.worktreeWork(sandbox, repo)).resolves.toMatchObject([{ uncommitted: false }, { uncommitted: false }]);
+        fs.writeFileSync(path.join(repo.path, 'scratch', 'notes.txt'), 'only here');
 
         await expect(manager.release(sandbox.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('uncommitted changes') });
+        await expect(manager.release(sandbox.id, { park: true, force: true })).resolves.toMatchObject({ status: 'parked' });
+        expect(git(clonePath(manager.sandboxesDir, repo.url), 'show', `${sandbox.branch}:scratch/notes.txt`)).toBe('only here');
+    });
+
+    // Really broken checkouts, not a faked Git error: on Windows Git spells the
+    // folder its own way (forward slashes, long names), and so does the check.
+    it.each([
+        ['a damaged index', (gitDir: string, _checkout: string) => fs.writeFileSync(path.join(gitDir, 'index'), 'not an index')],
+        ['a .git file that points nowhere', (_gitDir: string, checkout: string) => {
+            // Git hides .git on Windows, and a hidden file can be deleted but not overwritten.
+            fs.rmSync(path.join(checkout, '.git'));
+            fs.writeFileSync(path.join(checkout, '.git'), 'gitdir: nowhere\n');
+        }],
+    ])('does not remove or sweep a checkout Git cannot read: %s', async (_name, damage) => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        fs.writeFileSync(path.join(repo.path, 'unsaved.txt'), 'work');
+        damage(git(repo.path, 'rev-parse', '--absolute-git-dir').trim(), repo.path);
+
+        await expect(manager.release(sandbox.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('uncommitted changes') });
+        await expect(manager.release(sandbox.id, { park: true, force: true })).rejects.toThrow();
         now = '2026-12-20T00:00:00.000Z';
         expect(await manager.sweepIdle(7)).toEqual([]);
-        broken.mockRestore();
+        await manager.settleDeletes();
         expect(manager.get(sandbox.id)?.status).toBe('ready');
         expect(fs.readFileSync(path.join(repo.path, 'README.md'), 'utf8')).toBe('hello');
+        expect(fs.readFileSync(path.join(repo.path, 'unsaved.txt'), 'utf8')).toBe('work');
+        expect(removedHook).toEqual([]);
     });
 
     it('removes a parked sandbox and its branch only after its 30 days, and leaves others alone', async () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createSystemOneTool } from '../../../src/server/llm-tools/system-one-tool';
 import { DecisionBackendError } from '../../../src/server/decisions/decision-backend';
-import type { LedgerEntry } from '../../../src/server/executors/tool-call-ledger';
+import type { LedgerEntry } from '@plusplusoneplusplus/coc-native';
 
 const RESPONSE: DecisionResponse = {
     model: 'gpt-6-luna',

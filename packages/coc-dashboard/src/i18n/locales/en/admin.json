@@ -981,6 +981,7 @@
     "countMoreLower": "+{{count}} more",
     "countChatsNames_other": "{{count}} chats: {{names}}",
     "countChatsNames_one": "{{count}} chat: {{names}}",
+    "whateverNameHoldsUnreadable": "any work in {{name}} (Git can't read it, so CoC can't tell what it holds)",
     "uncommittedChangesInName": "uncommitted changes in {{name}}",
     "columnSandbox": "Sandbox",
     "columnRepos": "Repos",

@@ -37,6 +37,14 @@ export function getModelContextWindow(modelId: string): number | undefined {
     return rule('model.contextWindow', { model: modelId });
 }
 
+/**
+ * Claude Code's context window for a model, used until the CLI reports the
+ * live one: 1M for a `[1m]` model, else 200K (the provider default included).
+ */
+export function getClaudeContextWindow(modelId: string | undefined): number {
+    return rule('model.claudeContextWindow', { model: modelId });
+}
+
 export type EffortTierKey = 'very-low' | 'low' | 'medium' | 'high';
 
 export interface EffortTierDefaultEntry {

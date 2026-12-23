@@ -12,7 +12,7 @@ import type { DecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
 import { DecisionBackendError } from '../decisions/decision-backend';
 import type { DecisionService } from '../decisions/decision-service';
-import type { LedgerScope, ToolCallLedger } from '../executors/tool-call-ledger';
+import type { LedgerScope, ToolCallLedger } from '@plusplusoneplusplus/coc-native';
 import { nativeTool } from './native-tool';
 
 export interface SystemOneToolDeps {

@@ -39,7 +39,7 @@ export interface SandboxRow {
 export interface SandboxBlockers {
     running: Array<{ chatId: string; title?: string }>;
     waiting: Array<{ chatId: string; title?: string; questions: number }>;
-    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number }>;
+    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number; unreadable?: boolean }>;
 }
 
 export type SandboxActionResult =

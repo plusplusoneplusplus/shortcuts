@@ -14,7 +14,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, turnEnvironmentVariables } from '../processes/auto-compact';
 import type {
     AgentMode,
     Attachment,
@@ -77,7 +77,8 @@ import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conv
 import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
 import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
-import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
+import { assertIncomingImageFiles, assertChatImageTransport, cleanupChatAttachmentTempDir } from './chat-image-policy';
+import { assertCopilotImageModel, createToolCallLedger, getChatImageAttachments } from '@plusplusoneplusplus/coc-native';
 import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
@@ -87,7 +88,6 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
 import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '@plusplusoneplusplus/coc-native';
 import type { RepoGroupChatContext } from '@plusplusoneplusplus/coc-native';
-import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
@@ -1464,9 +1464,24 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 workingDirectory,
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
-            const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
-            // A first turn has no usage yet, so only Codex's background compaction switch applies.
-            const { codexThreadConfig } = nativeCompactionOptions(taskProvider, undefined, readNativeCompactionSettings(this.dataDir));
+            // Copilot and Claude compact in the background themselves. A first
+            // turn has no reported window yet, so the model's known one stands
+            // in; the follow-up computes the same options, and a live Claude
+            // session (pinned orchestrators) is not restarted for a changed
+            // environment after its first turn.
+            const nativeCompaction = await resolveTurnNativeCompaction({
+                store: this.store,
+                dataDir: this.dataDir,
+                processId,
+                provider: taskProvider,
+                orchestrator: !!pinWarm,
+                process: await Promise.resolve(this.store.getProcess(processId)).catch(() => undefined),
+                modelId: policy.modelId,
+                modelMetadata: policy.modelMetadata,
+            });
+            const environmentVariables = turnEnvironmentVariables(
+                await this.resolveChatEnvironmentVariables(payload.workspaceId), nativeCompaction);
+            const { codexThreadConfig } = nativeCompaction;
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1496,6 +1511,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(nativeCompaction.backgroundCompactionThreshold !== undefined
+                        ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
+                        : {}),
                     ...(codexThreadConfig ? { codexThreadConfig } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,

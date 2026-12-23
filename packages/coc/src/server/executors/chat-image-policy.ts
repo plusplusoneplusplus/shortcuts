@@ -1,70 +1,39 @@
+/**
+ * The chat image checks that stay in coc: the WSL transport check and the
+ * revalidation of connector image files (they stream through
+ * `downloadInboundImage`), plus the logging around the temp-folder cleanup.
+ * The failure texts, the image filter, the Copilot vision check and the
+ * cleanup itself run natively (coc-native `executor-policies`).
+ */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { downloadInboundImage, cleanupTempDir, MAX_ATTACHMENT_SIZE, parseDataUrl } from '@plusplusoneplusplus/coc-native';
+import {
+    CHAT_IMAGE_FAILURE_TEXT,
+    cleanupChatImageTempDir,
+    downloadInboundImage,
+    getChatImageAttachments,
+    MAX_ATTACHMENT_SIZE,
+    parseDataUrl,
+    resolveWorkspaceExecutionContext,
+    translatePathForExecution,
+} from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 import type { Attachment } from '../../agents';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider } from '../tasks/task-types';
 
-/** Fixed messages safe to send through either messaging answer relay. */
-export const CHAT_IMAGE_FAILURE_TEXT = {
-    storage: 'The saved images are missing or invalid. Send the images again with your instructions.',
-    provider: 'This provider cannot receive image attachments. Select Copilot, Codex, or Claude and send the images again.',
-    wsl: 'These image attachments cannot be accessed from this WSL workspace. Send the images again from the same workspace.',
-    model: 'This model cannot receive image attachments. Select a model with vision support and send the images again.',
-    unknownModel: 'Image support could not be confirmed for this model. Select an explicit Copilot model with vision support and send the images again.',
-} as const;
-
-export function getChatImageAttachments(attachments: readonly Attachment[] | undefined): Attachment[] {
-    return attachments?.filter(attachment => attachment.type === 'file'
-        && /\.(?:png|jpe?g|gif|webp)$/i.test(attachment.path)) ?? [];
-}
-
-/** Keep admitted image paths readable by local children after their owning turn settles. */
+/**
+ * Keep admitted image paths readable by local children after their owning turn
+ * settles; the rest of the temp folder is removed natively.
+ */
 export function cleanupChatAttachmentTempDir(
     tempDir: string | undefined,
     attachments?: readonly Attachment[],
     images?: readonly unknown[],
 ): void {
-    if (!tempDir) return;
-    const imageExtensions = new Set(images?.flatMap(image => {
-        // Persisted history can be damaged; never let cleanup throw.
-        const parsed = typeof image === 'string' ? parseDataUrl(image) : null;
-        return parsed ? [`.${parsed.extension}`] : [];
-    }));
-    const imagePaths = new Set([
-        ...getChatImageAttachments(attachments),
-        ...(attachments?.filter(attachment => attachment.type === 'file'
-            && imageExtensions.has(path.extname(attachment.path).toLowerCase())) ?? []),
-    ].map(attachment => path.resolve(attachment.path))
-        .filter(filePath => path.dirname(filePath) === path.resolve(tempDir)));
-    if (!imagePaths.size) {
-        cleanupTempDir(tempDir);
-        return;
-    }
-    let names: string[];
-    try {
-        names = fs.readdirSync(tempDir);
-    } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+    if (cleanupChatImageTempDir(tempDir, attachments, images)) {
         getLogger().warn(LogCategory.AI, '[ChatImages] Could not list temporary attachments for non-image cleanup');
-        return;
     }
-    // Upload directories can also contain text/binary attachments; keep their cleanup.
-    for (const name of names) {
-        const filePath = path.join(tempDir, name);
-        if (!imagePaths.has(path.resolve(filePath))) cleanupTempDir(filePath);
-    }
-}
-
-/** Copilot's catalog advertises vision; provider-default identity is unknown. */
-export function assertCopilotImageModel(modelId: string | undefined, model: ModelInfo | undefined): void {
-    if (!modelId || model?.id !== modelId || typeof model.capabilities?.supports?.vision !== 'boolean') {
-        throw new Error(CHAT_IMAGE_FAILURE_TEXT.unknownModel);
-    }
-    if (!model.capabilities.supports.vision) throw new Error(CHAT_IMAGE_FAILURE_TEXT.model);
 }
 
 /** Check adapter transport support before calling the SDK, including resumed turns. */

@@ -26,6 +26,10 @@ import type { AIProcess, GenericProcessMetadata, ProcessStore } from '@pluspluso
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AutoCompactSettingsRequest, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
+    getClaudeContextWindow,
+    nativeCompactionOptions,
+    type ModelInfo,
+    type NativeCompactionOptions,
     parseAutoCompactSettings as nativeParseAutoCompactSettings,
     planAutoCompactCheck,
     planAutoCompactResume,
@@ -41,6 +45,7 @@ import { APIError } from '../errors';
 import { readActiveProviderSession } from './active-provider-session';
 import * as path from 'path';
 import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
+import { modelMetadataStore } from '../../agents/model-metadata-store';
 
 // The decisions (settings checks, provider-native options, every state
 // change) run natively; this module holds the admission lock, reads the
@@ -108,6 +113,63 @@ export async function ensureOrchestratorAutoCompact(
         await store.updateProcess(proc.id, { metadata });
         return { ...proc, metadata };
     });
+}
+
+/**
+ * The model's known context window, for native compaction before the provider
+ * has reported one: Claude Code's window for the model, else the Copilot
+ * catalog's (or the static registry's). Codex compaction needs none.
+ */
+export function turnContextWindow(
+    provider: string, modelId: string | undefined, modelMetadata?: ModelInfo,
+): number | undefined {
+    if (provider === 'claude') return getClaudeContextWindow(modelId);
+    if (provider !== 'copilot') return undefined;
+    return modelMetadata?.capabilities?.limits?.max_context_window_tokens
+        ?? (modelId ? modelMetadataStore.getContextWindow(modelId) : undefined);
+}
+
+export interface TurnNativeCompactionInput {
+    store: ProcessStore;
+    dataDir: string | undefined;
+    processId: string;
+    provider: string;
+    /** A project orchestrator chat, which gets the orchestrator default threshold. */
+    orchestrator: boolean;
+    /** The process as the turn read it. */
+    process: AIProcess | undefined;
+    /** The model sent to the provider, and its catalog metadata. */
+    modelId: string | undefined;
+    modelMetadata?: ModelInfo;
+}
+
+/**
+ * The provider-native compaction options of one chat turn: the chat's
+ * auto-compact threshold as Copilot's background compaction threshold,
+ * Claude Code's auto-compact percentage or Codex thread config. First turns
+ * and follow-ups both come here, so a live provider session sees the same
+ * options (and Claude the same environment) on every turn and is not
+ * restarted for a difference: before the provider reports the window, the
+ * model's known one stands in.
+ */
+export async function resolveTurnNativeCompaction(input: TurnNativeCompactionInput): Promise<NativeCompactionOptions> {
+    // A project chat without its own setting starts compacting at the
+    // orchestrator default, so its context does not grow without bound.
+    const proc = input.orchestrator
+        ? await ensureOrchestratorAutoCompact(input.store, input.processId, readOrchestratorAutoCompactTokens(input.dataDir)) ?? input.process
+        : input.process;
+    return nativeCompactionOptions(input.provider, proc, readNativeCompactionSettings(input.dataDir),
+        turnContextWindow(input.provider, input.modelId, input.modelMetadata));
+}
+
+/** The turn's environment: the chat's variables, then native compaction's. */
+export function turnEnvironmentVariables(
+    chatEnvironment: Record<string, string> | undefined,
+    nativeCompaction: NativeCompactionOptions,
+): Record<string, string> | undefined {
+    return chatEnvironment || nativeCompaction.environmentVariables
+        ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
+        : undefined;
 }
 
 /**
