@@ -169,6 +169,8 @@ export function rustFrontUnavailable(): string | undefined {
 export interface RustFront {
     /** The URL coc-server printed (its bound address). */
     readonly url: string;
+    /** coc-server's process id. */
+    readonly pid: number;
     readonly dataDir: string;
     /** Everything coc-server and its Node child have printed. */
     log(): string;
@@ -247,6 +249,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
     });
     return {
         url: baseUrl,
+        pid: child.pid!,
         dataDir,
         log: () => output,
         async kill() {
