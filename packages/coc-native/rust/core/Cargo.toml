@@ -97,6 +97,9 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # inode, or volume and file index on Windows); already in the tree under ignore.
 same-file = "1"
 coc-base = { path = "../base" }
+# An MCP tool's structured answer is checked against its output schema, as the
+# MCP SDK does. No resolver: a schema never makes CoC fetch another one.
+jsonschema = { version = "0.33", default-features = false }
 # Plugin tarballs from GitHub are gzip; already in the tree under gix.
 zlib-rs = "0.6"
 
