@@ -3,7 +3,7 @@ import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxGitRunner } from './sandbox-manager';
 
-const generated = new Set(['node_modules', 'target', 'dist', 'build', '.venv', 'venv', '.next', '.turbo', 'coverage', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.dart_tool']);
+const generated = new Set(['node_modules', 'target', 'dist', 'build', '.venv', 'venv', '.next', '.turbo', 'coverage', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.dart_tool', 'DerivedData', '.build', 'Pods', 'obj', '.cache', '.parcel-cache', '.nuxt', '.svelte-kit', '.tox', 'test-results', 'playwright-report', '.nyc_output']);
 const compiled = new Set(['.node', '.o', '.a', '.so', '.dylib', '.dll', '.exe', '.pdb', '.class', '.pyc', '.tsbuildinfo']);
 const maxFile = 5 * 1024 * 1024;
 const maxTotal = 50 * 1024 * 1024;
@@ -35,8 +35,8 @@ export async function saveSandboxLocalFiles(
     const parent = path.dirname(destination);
     await fs.promises.mkdir(parent, { recursive: true, mode: 0o700 });
     await fs.promises.chmod(parent, 0o700);
-    if (!verify && fs.existsSync(destination)) {throw new Error('Saved local files already exist');}
-    const stage = await fs.promises.mkdtemp(path.join(parent, '.pending-'));
+    const stagePrefix = `.${record.id}-pending-`;
+    const stage = await fs.promises.mkdtemp(path.join(parent, stagePrefix));
     await fs.promises.chmod(stage, 0o700);
     const entries: Entry[] = [];
     const seen = new Set<string>();
@@ -62,7 +62,7 @@ export async function saveSandboxLocalFiles(
                 entries.push({ path: relative, mode: 0, link });
                 return;
             }
-            if (!stat.isFile()) {throw new Error('A local file cannot be safely copied');}
+            if (!stat.isFile()) {return;}
             if (compiled.has(path.extname(file).toLowerCase())) {return;}
             const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
             try {
@@ -133,10 +133,26 @@ export async function saveSandboxLocalFiles(
         }
         if (!entries.length) {
             await fs.promises.rmdir(stage);
+            if (fs.existsSync(destination)) {await fs.promises.rm(destination, { recursive: true, force: true });}
             return 0;
         }
         await fs.promises.writeFile(path.join(stage, 'manifest.json'), JSON.stringify(entries), { mode: 0o600, flag: 'wx' });
-        await fs.promises.rename(stage, destination);
+        const previous = `${stage}-previous`;
+        let moved = false;
+        if (fs.existsSync(destination)) {
+            await fs.promises.rename(destination, previous);
+            moved = true;
+        }
+        try {
+            await fs.promises.rename(stage, destination);
+        } catch (error) {
+            if (moved) {await fs.promises.rename(previous, destination);}
+            throw error;
+        }
+        if (moved) {await fs.promises.rm(previous, { recursive: true, force: true });}
+        for (const name of await fs.promises.readdir(parent)) {
+            if (name.startsWith(stagePrefix)) {await fs.promises.rm(path.join(parent, name), { recursive: true, force: true });}
+        }
         return entries.length;
     } catch (error) {
         await fs.promises.rm(stage, { recursive: true, force: true });
@@ -144,24 +160,29 @@ export async function saveSandboxLocalFiles(
     }
 }
 
-export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxInfo): Promise<void> {
+export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxInfo): Promise<boolean> {
     const backup = backupPath(dataDir, record.id);
-    if (!fs.existsSync(backup)) {return;}
+    const conflictsDir = `${backup}-conflicts`;
+    const existingConflicts = fs.existsSync(conflictsDir);
+    if (!fs.existsSync(backup)) {return existingConflicts;}
     const entries: Entry[] = JSON.parse(await fs.promises.readFile(path.join(backup, 'manifest.json'), 'utf8'));
     const root = path.resolve(record.rootPath);
+    const conflicts: Entry[] = [];
     for (const entry of entries) {
         const target = path.resolve(root, entry.path);
         const relative = path.relative(root, target);
         if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {throw new Error('Invalid saved file path');}
         let current = root;
         const parts = relative.split(path.sep);
+        let blocked = false;
         for (const part of parts.slice(0, -1)) {
             current = path.join(current, part);
             try {await fs.promises.mkdir(current, { mode: 0o700 });} catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;}
             }
-            if (!(await fs.promises.lstat(current)).isDirectory()) {throw new Error('Cannot safely restore local files');}
+            if (!(await fs.promises.lstat(current)).isDirectory()) {blocked = true; break;}
         }
+        if (blocked) {conflicts.push(entry); continue;}
         try {
             if (entry.link !== undefined) {await fs.promises.symlink(entry.link, target);}
             else {
@@ -176,11 +197,35 @@ export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxI
                 : stat.isFile() && !stat.isSymbolicLink()
                     && (await fs.promises.readFile(target)).equals(await fs.promises.readFile(path.join(backup, 'files', relative)))
                     && (stat.mode & 0o7777) === entry.mode;
-            if (!identical) {throw new Error('A local file already exists; saved files were kept');}
+            if (!identical) {conflicts.push(entry);}
         }
     }
+    if (conflicts.length) {
+        await fs.promises.mkdir(conflictsDir, { recursive: true, mode: 0o700 });
+        const batch = await fs.promises.mkdtemp(path.join(conflictsDir, 'saved-'));
+        for (const entry of conflicts) {
+            if (entry.link !== undefined) {continue;}
+            const file = path.join(batch, 'files', entry.path);
+            await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+            await fs.promises.copyFile(path.join(backup, 'files', entry.path), file, fs.constants.COPYFILE_EXCL);
+            await fs.promises.chmod(file, 0o600);
+        }
+        await fs.promises.writeFile(path.join(batch, 'manifest.json'), JSON.stringify(conflicts), { mode: 0o600, flag: 'wx' });
+    }
+    return existingConflicts || conflicts.length > 0;
 }
 
 export async function removeSandboxLocalFiles(dataDir: string, id: string): Promise<void> {
     await fs.promises.rm(backupPath(dataDir, id), { recursive: true, force: true });
+}
+
+export async function removeAllSandboxLocalFiles(dataDir: string, id: string): Promise<void> {
+    await removeSandboxLocalFiles(dataDir, id);
+    await fs.promises.rm(`${backupPath(dataDir, id)}-conflicts`, { recursive: true, force: true });
+    const parent = path.dirname(backupPath(dataDir, id));
+    if (fs.existsSync(parent)) {
+        for (const name of await fs.promises.readdir(parent)) {
+            if (name.startsWith(`.${id}-pending-`)) {await fs.promises.rm(path.join(parent, name), { recursive: true, force: true });}
+        }
+    }
 }

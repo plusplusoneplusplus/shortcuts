@@ -9,10 +9,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
 import { once } from 'events';
+import { createServer } from 'net';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { sandboxBaseRefError as baseRefError, sandboxBuildWorktreeBranch as buildWorktreeBranch, sandboxClonePath as clonePath, sandboxSlugifyBranchComponent as slugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
 import { SandboxManager, SandboxError, readMachineLoad, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
-import { restoreSandboxLocalFiles } from '../../../../src/server/sandboxes/sandbox-local-files';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 const URL_LIB = 'https://git.example.test/acme/lib.git';
@@ -443,17 +443,96 @@ describe('SandboxManager', () => {
         expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('secret');
     });
 
-    it('never overwrites a file on restore and keeps the backup on conflict', async () => {
+    it('opens a partial restore with conflicts, preserves them across another park, and deletes them on final removal', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0].path;
+        fs.writeFileSync(path.join(repo, '.gitignore'), '.env\nother.local\n');
+        fs.writeFileSync(path.join(repo, '.env'), 'saved');
+        fs.writeFileSync(path.join(repo, 'other.local'), 'other');
+        await manager.release(sandbox.id, { park: 'always' });
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        fs.writeFileSync(path.join(repo, '.env'), 'new');
+        fs.unlinkSync(path.join(repo, 'other.local'));
+        failPrepare = false;
+        const restored = await manager.restore(sandbox.id);
+        expect(restored.status).toBe('ready');
+        expect(restored.error).toMatch(/not restored/);
+        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('new');
+        expect(fs.readFileSync(path.join(repo, 'other.local'), 'utf8')).toBe('other');
+        const conflicts = path.join(tmp, 'data', 'sandbox-local-files', `${sandbox.id}-conflicts`);
+        const batch = fs.readdirSync(conflicts)[0];
+        expect(fs.readFileSync(path.join(conflicts, batch, 'files', 'app', '.env'), 'utf8')).toBe('saved');
+        expect(fs.existsSync(path.join(conflicts, batch, 'files', 'app', 'other.local'))).toBe(false);
+        await manager.release(sandbox.id, { park: 'always' });
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(conflicts, batch, 'files', 'app', '.env'), 'utf8')).toBe('saved');
+        expect(manager.get(sandbox.id)?.error).toMatch(/not restored/);
+        await manager.release(sandbox.id, { force: true });
+        expect(fs.existsSync(conflicts)).toBe(false);
+    });
+
+    it('replaces an interrupted backup with the current checkout', async () => {
         const sandbox = await ready();
         const repo = sandbox.repos[0].path;
         fs.writeFileSync(path.join(repo, '.gitignore'), '.env\n');
-        fs.writeFileSync(path.join(repo, '.env'), 'saved');
+        fs.writeFileSync(path.join(repo, '.env'), 'old');
         await manager.release(sandbox.id, { park: 'always' });
-        fs.mkdirSync(repo, { recursive: true });
-        fs.writeFileSync(path.join(repo, '.env'), 'new');
-        await expect(restoreSandboxLocalFiles(path.join(tmp, 'data'), sandbox)).rejects.toThrow('already exists');
-        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('new');
-        expect(fs.existsSync(path.join(tmp, 'data', 'sandbox-local-files', sandbox.id))).toBe(true);
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        failPrepare = false;
+        await manager.restore(sandbox.id);
+        const backup = path.join(tmp, 'data', 'sandbox-local-files', sandbox.id);
+        fs.mkdirSync(path.join(backup, 'files', 'app'), { recursive: true });
+        fs.writeFileSync(path.join(backup, 'manifest.json'), '[]');
+        fs.writeFileSync(path.join(backup, 'files', 'app', '.env'), 'stale');
+        fs.writeFileSync(path.join(repo, '.env'), 'current');
+        await manager.release(sandbox.id, { park: 'always' });
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('current');
+    });
+
+    it.runIf(process.platform !== 'win32')('skips ignored sockets, FIFOs and generated directories', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0].path;
+        fs.writeFileSync(path.join(repo, '.gitignore'), '*.sock\n*.fifo\nDerivedData/\n');
+        fs.mkdirSync(path.join(repo, 'DerivedData'));
+        fs.writeFileSync(path.join(repo, 'DerivedData', 'large'), '');
+        fs.truncateSync(path.join(repo, 'DerivedData', 'large'), 60 * 1024 * 1024);
+        execFileSync('mkfifo', [path.join(repo, 'stale.fifo')]);
+        const server = createServer();
+        const socket = path.join(os.tmpdir(), `sandbox-${sandbox.id}.sock`);
+        await new Promise<void>((resolve, reject) => server.once('error', reject).listen(socket, resolve));
+        fs.renameSync(socket, path.join(repo, 'live.sock'));
+        try {
+            await manager.release(sandbox.id, { park: 'always' });
+            await manager.restore(sandbox.id);
+            expect(fs.existsSync(path.join(repo, 'stale.fifo'))).toBe(false);
+            expect(fs.existsSync(path.join(repo, 'live.sock'))).toBe(false);
+            expect(fs.existsSync(path.join(repo, 'DerivedData'))).toBe(false);
+        } finally {
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+    });
+
+    it('waits an hour after an automatic file refusal unless chat activity resumes', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0].path;
+        const db = path.join(repo, 'local.db');
+        fs.writeFileSync(path.join(repo, '.gitignore'), 'local.db\n');
+        fs.writeFileSync(db, '');
+        fs.truncateSync(db, 60 * 1024 * 1024);
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('size limit');
+        fs.truncateSync(db, 1);
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('checked again later');
+        lastActivity = Date.parse(now) + 1;
+        await manager.release(sandbox.id, { park: 'always', automatic: true });
+        await manager.restore(sandbox.id);
+        fs.truncateSync(db, 60 * 1024 * 1024);
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('size limit');
+        fs.truncateSync(db, 1);
+        now = new Date(Date.parse(now) + 60 * 60 * 1000).toISOString();
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).resolves.toMatchObject({ status: 'parked' });
     });
 
     it('deletes saved files when a parked sandbox is removed for good', async () => {

@@ -67,7 +67,7 @@ import {
 import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
-import { removeSandboxLocalFiles, restoreSandboxLocalFiles, saveSandboxLocalFiles } from './sandbox-local-files';
+import { removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, saveSandboxLocalFiles } from './sandbox-local-files';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -283,6 +283,7 @@ export class SandboxManager {
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
     private readonly restoring = new Set<string>();
+    private readonly localFileRetry = new Map<string, { until: number; activity: number }>();
     /** Bytes held for checkouts being written now. */
     private reservedBytes = 0;
     /** Preparations running now, and those waiting for a slot. */
@@ -558,6 +559,11 @@ export class SandboxManager {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
+        const retry = this.localFileRetry.get(id);
+        if (options.automatic && retry && Date.parse(this.now()) < retry.until) {
+            const activity = await this.options.activity.lastActivity(record).catch(() => retry.activity);
+            if (activity <= retry.activity) {throw new SandboxError(409, 'Sandbox local files will be checked again later');}
+        }
         if (record.status !== 'parked') {await this.assertNotBusy(record, options.automatic === true);}
         if (options.automatic && record.status !== 'ready' && record.status !== 'parked' && fs.existsSync(record.rootPath)) {
             const message = 'Sandbox kept: its checkout is not ready, so local files cannot be safely saved.';
@@ -580,6 +586,10 @@ export class SandboxManager {
                 savedFiles = (await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git)) > 0;
                 hasUnsavedWork ||= savedFiles;
             } catch {
+                if (options.automatic) {
+                    const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
+                    this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
+                }
                 const message = 'Sandbox kept: local files could not be saved or exceed the backup size limit.';
                 this.save({ ...record, error: message });
                 throw new SandboxError(409, message);
@@ -621,6 +631,10 @@ export class SandboxManager {
                     try {
                         await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git, true);
                     } catch {
+                        if (options.automatic) {
+                            const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
+                            this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
+                        }
                         const message = 'Sandbox kept: local files changed or could not be saved.';
                         this.save({ ...record, error: message });
                         throw new SandboxError(409, message);
@@ -639,6 +653,7 @@ export class SandboxManager {
                 keptBranches: [...new Set([...(record.keptBranches ?? []), ...keptBranches])],
             };
             this.save(checkpoint);
+            this.localFileRetry.delete(id);
             try {
                 for (const clone of new Set(record.repos.map(repo => sandboxClonePath(location, repo.url)))) {
                     if (fs.existsSync(clone)) {
@@ -667,7 +682,7 @@ export class SandboxManager {
             if (!fs.existsSync(clone)) {continue;}
             await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
-        await removeSandboxLocalFiles(this.options.dataDir, record.id);
+        await removeAllSandboxLocalFiles(this.options.dataDir, record.id);
         const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
@@ -737,15 +752,16 @@ export class SandboxManager {
                 await this.initSubmodules(clone, repo.path, parsed[index]);
                 sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
+            let conflicts: boolean;
             try {
-                await restoreSandboxLocalFiles(this.options.dataDir, record);
+                conflicts = await restoreSandboxLocalFiles(this.options.dataDir, record);
             } catch {
                 throw new Error('Could not restore saved local files; the private copy was kept');
             }
             await this.options.onPrepared?.(record);
             await removeSandboxLocalFiles(this.options.dataDir, record.id);
             const { parkedAt: _parkedAt, keptBranches: _kept, error, ...rest } = record;
-            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now(), ...(error && !error.startsWith(POST_MOVE_ERROR) ? { error } : {}) };
+            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now(), ...(conflicts ? { error: 'Some saved local files were not restored and remain in private storage.' } : error && !error.startsWith(POST_MOVE_ERROR) ? { error } : {}) };
             this.save(restored);
             return restored;
         } catch (error) {
