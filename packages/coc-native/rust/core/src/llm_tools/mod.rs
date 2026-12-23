@@ -14,7 +14,7 @@
 //! JavaScript thread.
 
 mod artifacts;
-mod ask_user;
+pub(crate) mod ask_user;
 mod browser;
 mod browser_sites;
 mod chat;
