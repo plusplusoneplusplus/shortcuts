@@ -6,21 +6,24 @@
 //! small hardcoded set of shapes that are almost never what anyone meant. A
 //! command matching nothing runs exactly as it does today.
 //!
-//! One command is split into segments on `;`, `&&`, `||`, `|` and newlines,
-//! because `ls && rm -rf /` is two commands and only the second one matters.
-//! Each rule then matches either a single segment or the whole command:
-//! pipe-to-shell (`curl … | sh`) is dangerous *because* of the pipe, so it is
-//! the one shape that has to see the text the splitter took apart.
+//! One command is split into segments at every place the shell starts a new
+//! command: `;`, `&&`, `||`, `|`, a single `&`, newlines, parentheses,
+//! substitutions (`$(…)`, backticks, `<(…)`) and the keywords before a command
+//! (`then`, `do`, `!`, `time`). `ls && rm -rf /` is two commands and only the
+//! second one matters. Each rule then matches either a single segment or the
+//! whole command: pipe-to-shell (`curl … | sh`) is dangerous *because* of the
+//! pipe, so it is the one shape that has to see the text the splitter took
+//! apart.
 //!
-//! ## Quoting is not parsed, on purpose
+//! ## Quotes
 //!
-//! The splitter does not track quotes. Because every command rule anchors at
-//! the start of a segment, `echo "rm -rf /"` does **not** match — `echo` is
-//! where the segment starts. But a quoted string holding a *separator* does
-//! split, so `echo "hi; rm -rf /"` yields a second segment that matches and
-//! prompts. That is the intended trade: this is a prompt, not a block, and a
-//! shell-accurate parser is a much larger thing to get right than the failure
-//! mode it removes. A false prompt costs a click; a missed `rm -rf /` costs a
+//! The splitter is a careful scanner, not a shell parser. Text in single quotes
+//! never runs, and a separator inside double quotes is plain text, so
+//! `git commit -m "fix a; dd b"` does not match. `$(…)` and backticks inside
+//! double quotes do run, so they are scanned. A quoted string is also scanned as
+//! a command line when a shell word comes before it (`bash -c "dd …"`). An
+//! unterminated quote is treated as plain text, so the rest of the line is
+//! still checked. A false prompt costs a click; a missed `rm -rf /` costs a
 //! machine.
 
 use std::sync::OnceLock;
@@ -30,7 +33,7 @@ use regex::Regex;
 /// Whether a rule looks at one segment of a command or the whole thing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Scope {
-    /// Matched against each `;`/`&&`/`||`/`|`/newline-separated segment.
+    /// Matched against each segment the splitter produces.
     Segment,
     /// Matched against the raw command, before splitting. Only for shapes
     /// defined by an operator the splitter would otherwise consume.
@@ -124,13 +127,166 @@ fn compiled() -> &'static Vec<(&'static Rule, Regex)> {
     })
 }
 
+/// Words that run their quoted argument as a command line.
+const SHELL_WORDS: &[&str] =
+    &["sh", "bash", "zsh", "dash", "ksh", "ash", "eval", "su", "ssh", "xargs", "watch"];
+
+/// Words that may sit in front of a command without changing what runs.
+const LEADING_KEYWORDS: &[&str] =
+    &["if", "then", "else", "elif", "while", "until", "do", "!", "time", "{", "}"];
+
 /// Split a command into the pieces a shell would run separately.
 ///
-/// Empty pieces are dropped, so a trailing `;` or a blank line costs nothing.
+/// Breaks at `;`, `|`, `||`, `&&`, a single `&`, line breaks, parentheses,
+/// `$(`, `<(`, `>(` and backticks. Single quotes hide everything. Double quotes
+/// hide separators but not `$(…)` or backticks, which the shell still runs. A
+/// quoted string is read as a command line only when the words before it
+/// include a shell (`bash -c "…"`, `eval '…'`). An unterminated quote is plain
+/// text, so the rest of the line is still checked. `&` is not a separator
+/// inside `>&`, `<&` and `&>`. Keywords such as `then` and `!` are dropped from
+/// the front of a piece. Empty pieces are dropped.
 pub fn segments(command: &str) -> Vec<&str> {
-    static SPLITTER: OnceLock<Regex> = OnceLock::new();
-    let splitter = SPLITTER.get_or_init(|| Regex::new(r"\|\||&&|;|\||\n|\r").expect("splitter"));
-    splitter.split(command).map(str::trim).filter(|segment| !segment.is_empty()).collect()
+    let mut found = Vec::new();
+    scan(command, 0, false, &mut found);
+    found.into_iter().filter_map(strip_keywords).collect()
+}
+
+fn strip_keywords(mut piece: &str) -> Option<&str> {
+    loop {
+        piece = piece.trim();
+        let word_end = piece.find(char::is_whitespace).unwrap_or(piece.len());
+        let word = &piece[..word_end];
+        if !LEADING_KEYWORDS.contains(&word) {
+            break;
+        }
+        piece = &piece[word_end..];
+        if word == "time" {
+            // `time -p dd …`
+            while let Some(rest) = piece.trim_start().strip_prefix('-') {
+                piece = rest.find(char::is_whitespace).map_or("", |i| &rest[i..]);
+            }
+        }
+    }
+    (!piece.is_empty()).then_some(piece)
+}
+
+fn is_shell_prefix(prefix: &str) -> bool {
+    prefix.split_whitespace().any(|word| {
+        let name = word.rsplit('/').next().unwrap_or(word);
+        SHELL_WORDS.contains(&name)
+    })
+}
+
+/// Collect pieces from `text[from..]`. With `nested`, stop at the `)` that
+/// closes a substitution and return the index after it.
+fn scan<'a>(text: &'a str, from: usize, nested: bool, out: &mut Vec<&'a str>) -> usize {
+    let bytes = text.as_bytes();
+    let mut start = from;
+    let mut i = from;
+    // Cut the piece that runs up to `end`, then continue after `resume`.
+    macro_rules! cut {
+        ($end:expr, $resume:expr) => {{
+            out.push(&text[start..$end]);
+            i = $resume;
+            start = i;
+        }};
+    }
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b';' | b'|' | b'\n' | b'\r' => cut!(i, i + 1),
+            b'&' => {
+                let redirect = bytes.get(i + 1) == Some(&b'>')
+                    || (i > from && matches!(bytes[i - 1], b'>' | b'<'));
+                if redirect {
+                    i += 1;
+                } else {
+                    cut!(i, i + 1);
+                }
+            }
+            b')' if nested => {
+                out.push(&text[start..i]);
+                return i + 1;
+            }
+            b')' => cut!(i, i + 1),
+            b'(' => {
+                let open =
+                    if i > from && matches!(bytes[i - 1], b'$' | b'<' | b'>') { i - 1 } else { i };
+                out.push(&text[start..open]);
+                i = scan(text, i + 1, true, out);
+                start = i;
+            }
+            b'`' => match find_backtick(bytes, i + 1) {
+                Some(close) => {
+                    out.push(&text[start..i]);
+                    scan(&text[i + 1..close], 0, false, out);
+                    i = close + 1;
+                    start = i;
+                }
+                None => i += 1,
+            },
+            b'\'' => match bytes[i + 1..].iter().position(|&b| b == b'\'') {
+                Some(len) => {
+                    let close = i + 1 + len;
+                    if is_shell_prefix(&text[start..i]) {
+                        scan(&text[i + 1..close], 0, false, out);
+                    }
+                    i = close + 1;
+                }
+                None => i += 1,
+            },
+            b'"' => {
+                let mut inner = Vec::new();
+                match scan_double(text, i + 1, &mut inner) {
+                    Some(close) => {
+                        if is_shell_prefix(&text[start..i]) {
+                            scan(&text[i + 1..close], 0, false, out);
+                        }
+                        out.extend(inner);
+                        i = close + 1;
+                    }
+                    None => i += 1,
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    out.push(&text[start.min(text.len())..]);
+    text.len()
+}
+
+fn find_backtick(bytes: &[u8], mut i: usize) -> Option<usize> {
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'`' => return Some(i),
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Walk a double-quoted string from `from`, collecting the commands inside
+/// `$(…)` and backticks. Returns the index of the closing quote.
+fn scan_double<'a>(text: &'a str, from: usize, out: &mut Vec<&'a str>) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = from;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return Some(i),
+            b'$' if bytes.get(i + 1) == Some(&b'(') => {
+                i = scan(text, i + 2, true, out);
+            }
+            b'`' => {
+                let close = find_backtick(bytes, i + 1)?;
+                scan(&text[i + 1..close], 0, false, out);
+                i = close + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 /// Match one command against the built-in rule set.

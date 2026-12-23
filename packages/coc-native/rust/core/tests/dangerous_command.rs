@@ -181,16 +181,112 @@ fn matches_a_dangerous_segment_anywhere_in_the_command() {
     assert!(!hit.description.is_empty());
 }
 
-/// The documented consequence of not parsing quotes.
-///
-/// A quoted string containing no separator is safe, because rules anchor at the
-/// start of a segment. A quoted string containing one splits, and the guard
-/// prompts — a false prompt, accepted deliberately over a shell parser.
+const DD: &str = "dd if=/dev/zero of=/dev/null count=1";
+
 #[test]
-fn quoting_is_not_parsed_and_this_is_the_documented_behavior() {
-    assert_clean("echo \"rm -rf /\"");
-    assert_clean("git commit -m 'never run rm -rf /'");
-    assert_rule("echo \"careful; rm -rf /\"", "rm-recursive-dangerous-target");
+fn catches_a_command_after_any_separator() {
+    for command in [
+        format!("true & {DD}"),
+        format!("true&{DD}"),
+        format!("true ; {DD}"),
+        format!("true;{DD}"),
+        format!("true | {DD}"),
+        format!("false || {DD}"),
+        format!("true && {DD}"),
+        format!("true\n{DD}"),
+        format!("true\r\n{DD}"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_in_a_subshell_or_group() {
+    assert_rule(&format!("({DD})"), "disk-destructive-tool");
+    assert_rule(&format!("{{ {DD}; }}"), "disk-destructive-tool");
+    assert_rule(&format!("true && ({DD}) && true"), "disk-destructive-tool");
+}
+
+#[test]
+fn catches_a_command_in_a_substitution() {
+    for command in [
+        format!("echo $({DD})"),
+        format!("echo `{DD}`"),
+        format!("cat <({DD})"),
+        format!("tee >({DD})"),
+        format!("echo \"$({DD})\""),
+        format!("echo \"`{DD}`\""),
+        format!("echo \"x: $(true; {DD})\""),
+        format!("echo $(echo $({DD}))"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_behind_a_keyword() {
+    for command in [
+        format!("if true; then {DD}; fi"),
+        format!("if {DD}; then true; fi"),
+        format!("while true; do {DD}; done"),
+        format!("while {DD}; do :; done"),
+        format!("until false; do {DD}; done"),
+        format!("! {DD}"),
+        format!("time {DD}"),
+        format!("time -p {DD}"),
+        format!("if a; then b; else {DD}; fi"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_quoted_for_a_shell() {
+    assert_rule(&format!("bash -c \"{DD}\""), "disk-destructive-tool");
+    assert_rule(&format!("sh -c '{DD}'"), "disk-destructive-tool");
+    assert_rule(&format!("sudo /bin/bash -c \"echo hi; {DD}\""), "disk-destructive-tool");
+    assert_rule(&format!("eval \"{DD}\""), "disk-destructive-tool");
+}
+
+#[test]
+fn an_unterminated_quote_does_not_hide_a_command() {
+    assert_rule(&format!("echo \"unterminated; {DD}"), "disk-destructive-tool");
+    assert_rule(&format!("echo 'unterminated; {DD}"), "disk-destructive-tool");
+}
+
+#[test]
+fn an_ampersand_in_a_redirect_is_not_a_separator() {
+    assert_eq!(segments("ls 2>&1"), vec!["ls 2>&1"]);
+    assert_eq!(segments("ls &>file"), vec!["ls &>file"]);
+    assert_eq!(segments("echo hi >&2"), vec!["echo hi >&2"]);
+    assert_eq!(segments("cat <&3"), vec!["cat <&3"]);
+    assert_clean("ls 2>&1");
+    assert_clean("ls &>file");
+    assert_clean("echo hi >&2");
+    assert_rule(&format!("make 2>&1 & {DD}"), "disk-destructive-tool");
+}
+
+#[test]
+fn quoted_text_is_not_a_command() {
+    for command in [
+        "echo 'a & dd if=x'",
+        "echo 'a; dd if=x'",
+        "echo \"dd & friends\"",
+        "git commit -m \"fix a; dd b\"",
+        "echo \"hi; rm -rf /\"",
+        "echo \"a && dd if=x || dd if=y\"",
+        "echo 'it is $(dd if=x)'",
+        "echo \"a\\\" ; dd if=x\"",
+    ] {
+        assert_clean(command);
+    }
+}
+
+#[test]
+fn keywords_alone_do_not_match() {
+    assert_clean("if true; then echo dd; fi");
+    assert_clean("echo time dd");
+    assert_clean("git status !dd");
 }
 
 #[test]
