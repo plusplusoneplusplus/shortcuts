@@ -19,6 +19,7 @@ describe('front registrations', () => {
         chats: { store },
         agentProviders: undefined,
         turns: {} as FrontRegistrationDeps['turns'],
+        completionAi: undefined,
     };
 
     // Subsets, so a new registration never has to edit this test.
