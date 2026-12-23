@@ -58,18 +58,15 @@ import {
 } from './chat-style-prompt';
 import {
     buildChatModeDisplayBlock,
+    extractPrompt,
     prependChatModeDirective,
+    prependSelectedSkillsDirective,
     resolveFirstTurnDirectiveMode,
-} from './chat-mode-directive';
+} from '@plusplusoneplusplus/coc-native';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatProvider } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
-import {
-    extractPrompt,
-    applySkillContent,
-    prependSelectedSkillsDirective,
-} from './prompt-builder';
 import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
@@ -683,7 +680,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             || task.payload.workspaceId !== task.repoId)) {
             throw new Error('Bot-controlled task requires a matching chat workspace');
         }
-        const rawPrompt = applySkillContent(extractPrompt(task), task);
+        const rawPrompt = extractPrompt(task);
         const payload = task.payload as any;
         // Style selected for this brand-new conversation. `undefined` means the
         // feature is off or this task type is out of scope, in which case no

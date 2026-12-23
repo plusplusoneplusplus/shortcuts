@@ -117,6 +117,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Each store operation reads, changes and writes its list in one transaction on the writer connection; stored records keep their key order and unknown fields. Values cross as JSON; failures come back as envelopes the wrapper throws as the old errors (`DreamCandidatePrefilterError` with its reasons).
 - coc keeps the AI steps, the queue enqueue, the process-store reads and the idle scheduler's timer. `rust/core/tests/fixtures/dreams/golden.json` pins the TypeScript it replaced (pinned clock and id suffixes per store operation); `tests/dreams.rs`, `test/dreams-boundary.test.ts` and coc's `dream-parity.test.ts` replay it.
 
+### Executor prompts
+
+- `executors` (`src/executor-prompts.ts`) holds the chat executors' prompt text from coc's `server/executors`: tagged blocks, the system message builder (default agent instructions, admin global prompt, `.github/coc` instructions read natively, tool guidance, note file) and the chat-turn message in its fixed block order, the ask-mode `<coc-chat-mode>` directive with its plan save guidance, its re-injection decision and stored-marker parsing, the first-turn disclosure mode, the selected-skills directive, a queued task's prompt, the reply text and the continuation mode.
+- Each operation crosses as JSON by its old name. Turns cross slimmed to role, `displayOnly`, `chatModeContext`, compaction items and the timestamp; task payloads without their images. The read-only rules are a copy of coc's `READ_ONLY_SYSTEM_MESSAGE`; coc's `executors-prompt-builder.test.ts` keeps them equal.
+- coc keeps the store writes (`persistChatModeContextOnUserTurn`), the mode-instruction load and the tool addons. `rust/core/tests/fixtures/executor_prompts/golden.json` pins the TypeScript it replaced (`tests/executor_prompts.rs`, `test/executor-prompts-boundary.test.ts`).
+
 ### Notes git
 
 - `notes_git` is the git repository inside a workspace's managed notes folder (`notesGitRepo` in `src/notes-git.ts`): status, log, file history, diffs, revisions, init and deinit, commits (all or named files), restore, sync with an origin and reset from it, plus the request checks (paths inside the folder, 4–40 hex revisions, 404 for a missing revision, 409 when not initialized; refusals cross as `[notes-git:<code>]`). Git runs on `execGitAsync`'s route: 30 s per command, 120 s for `fetch`/`push`, no deadline for `clone`.

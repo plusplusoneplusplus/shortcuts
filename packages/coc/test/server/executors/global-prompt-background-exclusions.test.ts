@@ -28,9 +28,11 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DreamInternalProcessExecutor } from '../../../src/server/executors/dream-internal-process-executor';
-import { GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+
+const { GLOBAL_SYSTEM_PROMPT_TAG } = executorPromptConstants();
 
 /** The labeled wrapper any global-prompt injection would introduce. */
 const GLOBAL_BLOCK_MARKER = `<${GLOBAL_SYSTEM_PROMPT_TAG}>`;

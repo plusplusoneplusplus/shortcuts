@@ -44,6 +44,7 @@ mod cron;
 mod dangerous_command;
 mod devtunnel;
 mod dreams;
+mod executor_prompts;
 mod file_category;
 mod forge_ai;
 mod forge_git;
