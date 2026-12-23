@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use coc_api::v1::{
-    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, Server,
+    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
+    ListReposResponse, Server,
 };
 use coc_api::Message;
 use http_body_util::{BodyExt, Full};
@@ -143,4 +144,16 @@ pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer
             "the CoC server is not reachable",
         ))),
     }
+}
+
+/// The folder of registered repo `id`, or `None` for an id the Node server's
+/// workspace list does not have: `ProjectService.ListRepos` for that one id,
+/// which reads nothing but the list. A sandbox checkout's id is not in it, and
+/// Node's file reads refuse those. Asked on every call and never kept: a repo
+/// can move or go away at any time, and the list is Node's.
+pub async fn registered_repo_root(addr: SocketAddr, id: &str) -> Result<Option<String>, RpcError> {
+    let request = ListReposRequest { ids: vec![id.to_owned()], ..Default::default() };
+    let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
+    let repo = response.repos.into_iter().find(|repo| repo.id == id);
+    Ok(repo.map(|repo| repo.root_path).filter(|root| !root.is_empty()))
 }
