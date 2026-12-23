@@ -927,7 +927,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
+    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
