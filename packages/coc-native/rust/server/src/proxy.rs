@@ -122,13 +122,15 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     match wait_ready(shared.ready.clone()).await {
         Readiness::Ready => {}
         Readiness::Starting => {
+            drain_refused(req).await;
             let mut res =
                 local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server is still starting");
             res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
             return res;
         }
         Readiness::Failed => {
-            return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start")
+            drain_refused(req).await;
+            return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start");
         }
     }
     if is_upgrade(req.headers()) {
@@ -154,6 +156,23 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     }
     let (parts, body) = req.into_parts();
     forward(shared, parts, body.boxed(), peer).await
+}
+
+/// Read and drop the body of a request answered here without Node, up to
+/// 64 KiB. Closing a socket with unread bytes in it resets the connection on
+/// macOS, and the client then loses the answer.
+async fn drain_refused(req: Request<Incoming>) {
+    const LIMIT: usize = 64 * 1024;
+    let declared = req
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if declared.is_some_and(|length| length > LIMIT as u64) {
+        return;
+    }
+    let body = Limited::new(req.into_body(), LIMIT).collect();
+    let _ = tokio::time::timeout(Duration::from_secs(2), body).await;
 }
 
 /// Send one request on to the Node server and pass its answer back.

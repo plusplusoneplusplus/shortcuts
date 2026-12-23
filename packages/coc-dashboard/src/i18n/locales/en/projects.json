@@ -547,6 +547,8 @@
     "waitingOnYourAnswerCountChats_one": "Waiting on your answer: {{count}} chat. Its questions are dropped.",
     "waitingOnYourAnswerCountChats_other": "Waiting on your answer: {{count}} chats. Their questions are dropped.",
     "workNotInAPullRequest": "Work not in a pull request:",
+    "gitCantReadCheckout": "Git can't read these checkouts",
+    "unreadableWorkIsUnknown": "CoC can't tell what work they hold, so it keeps the folder until you repair it or delete the sandbox.",
     "nameUncommittedChangesSavedAsA": "{{name}}: uncommitted changes (saved as a snapshot commit)",
     "nameCountCommitsNotPushed_one": "{{name}}: {{count}} commit not pushed",
     "nameCountCommitsNotPushed_other": "{{name}}: {{count}} commits not pushed",

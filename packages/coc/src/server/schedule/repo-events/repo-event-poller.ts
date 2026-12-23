@@ -17,55 +17,28 @@
  *   minutes after, further events on that same item are skipped for that
  *   schedule, so a "fix on synchronize" automation can't trigger itself.
  * - The hourly cap and the one-at-a-time queue live in ScheduleManager.
+ * coc-native decides the first four (`RepoEventWatch`, `advanceRepoEventCursor`).
  * Every match that started no run is logged as a skip with its reason.
  */
 
-import { type RepoEvent, type RepoEventKind, type RepoEventSkip, type RepoEventSkipReason, type RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoEvent, RepoEventKind, RepoEventSkip, RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    diffRepoItems, matchesRepoEventTrigger, REPO_EVENT_SNAPSHOT_RETENTION_MS, repoEventItemKey, summarizeRepoEvent,
+    advanceRepoEventCursor, isRepoEventCursorStale, planRepoEventReads, repoEventRateLimitReason, repoEventSkip, RepoEventWatch,
+    type RepoEventPage, type RepoEventSource, type RepoEventStore,
 } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../logging/server-logger';
 import type { BackgroundScheduler } from '../background-scheduler';
-import type { ScheduleFire } from '../schedule-fire';
-import type { ScheduleEntry } from '../schedule-manager-types';
+import type { ScheduleEntry, ScheduleFire } from '../schedule-manager-types';
 import { ScheduleFireError, type ScheduleFireResult } from '../schedule-manager';
-import { fetchGitHubRepoItems } from './github-repo-event-source';
-import { fetchAdoPullRequests } from './ado-repo-event-source';
-import {
-    REPO_SOURCE_KINDS,
-    REPO_SOURCE_LABELS,
-    RepoEventRateLimitError,
-    repoSourceName,
-    type ListOptions,
-    type ListPageResult,
-    type RepoSource,
-    type RepoSourceProvider,
-} from './repo-event-source';
-import type { RepoEventStore } from '@plusplusoneplusplus/coc-native';
+import { readRepoEventPage } from './repo-event-source';
 
 export const REPO_EVENT_JOB_ID = 'repo-events:poll';
 export const DEFAULT_REPO_EVENT_POLL_MS = 60_000;
-/** A list not read for this long is re-baselined instead of diffed. */
-export const REBASELINE_AFTER_MS = 10 * 60_000;
-/** How long after a run ends its item stays guarded. */
-export const LOOP_GUARD_COOLDOWN_MS = 2 * 60_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
 
 export type RepoResolution =
-    | { ok: true; source: RepoSource }
+    | { ok: true; source: RepoEventSource }
     | { ok: false; reason: string };
-
-/** Read one list page from the workspace's provider. */
-function fetchRepoItems(source: RepoSource, kind: RepoEventKind, options: ListOptions): Promise<ListPageResult> {
-    return source.provider === 'github'
-        ? fetchGitHubRepoItems(source, kind, options)
-        : fetchAdoPullRequests(source, options);
-}
-
-const SIGN_IN_HINTS: Record<RepoSourceProvider, string> = {
-    github: 'No GitHub account is connected for this repo on this server (Settings > Accounts)',
-    ado: 'No Azure DevOps account is signed in for this repo on this server (Settings > Accounts)',
-};
 
 export interface RepoEventPollerDeps {
     scheduler: BackgroundScheduler;
@@ -75,26 +48,17 @@ export interface RepoEventPollerDeps {
     fireEvent: (repoId: string, scheduleId: string, fire: ScheduleFire) => Promise<ScheduleFireResult>;
     resolveRepo: (repoId: string) => Promise<RepoResolution>;
     /** The token for this repo's account, or undefined when it is not signed in. */
-    getToken: (source: RepoSource, repoId: string) => Promise<string | undefined>;
+    getToken: (source: RepoEventSource, repoId: string) => Promise<string | undefined>;
     fetch?: typeof fetch;
     intervalMs?: number;
     now?: () => number;
 }
 
-interface GuardState {
-    inFlight: number;
-    until: number;
-}
-
 export class RepoEventPoller {
     private readonly now: () => number;
     private readonly statuses = new Map<string, RepoEventSourceStatus>();
-    /** Per schedule: its event-trigger signature and when that was first seen. */
-    private readonly armed = new Map<string, { signature: string; at: number }>();
-    private readonly guards = new Map<string, GuardState>();
+    private readonly watch = new RepoEventWatch();
     private readonly retryAt = new Map<string, number>();
-    private polledRepos = new Set<string>();
-    private firstCycle = true;
     private lastPruneAt = 0;
 
     constructor(private readonly deps: RepoEventPollerDeps) {
@@ -126,32 +90,14 @@ export class RepoEventPoller {
     /** One polling pass over every watched workspace. */
     async pollAll(): Promise<void> {
         const now = this.now();
-        const byRepo = new Map<string, ScheduleEntry[]>();
-        const seen = new Set<string>();
-        for (const { repoId, schedule } of this.deps.listSchedules()) {
-            if (schedule.status !== 'active' || !schedule.events?.length) continue;
-            const key = `${repoId}|${schedule.id}`;
-            seen.add(key);
-            const signature = JSON.stringify(schedule.events);
-            if (this.armed.get(key)?.signature !== signature) {
-                // Schedules present at startup keep catching up from the stored
-                // cursor; ones set up later only see events from now on.
-                this.armed.set(key, { signature, at: this.firstCycle ? 0 : now });
-            }
-            byRepo.set(repoId, [...(byRepo.get(repoId) ?? []), schedule]);
-        }
-        for (const key of this.armed.keys()) if (!seen.has(key)) this.armed.delete(key);
-        this.firstCycle = false;
-
-        for (const repoId of this.polledRepos) {
-            if (byRepo.has(repoId)) continue;
+        const { repos, dropped } = this.watch.begin(this.deps.listSchedules(), now);
+        for (const repoId of dropped) {
             this.deps.store.retainCursors(repoId, new Set());
             this.statuses.delete(repoId);
             this.retryAt.delete(repoId);
         }
-        this.polledRepos = new Set(byRepo.keys());
 
-        for (const [repoId, schedules] of byRepo) {
+        for (const { repoId, schedules } of repos) {
             try {
                 await this.pollRepo(repoId, schedules);
             } catch (err) {
@@ -174,38 +120,29 @@ export class RepoEventPoller {
             return;
         }
         const { source } = resolved;
-        const repo = repoSourceName(source);
-        const label = REPO_SOURCE_LABELS[source.provider];
-        const watched = new Set<RepoEventKind>(schedules.flatMap(s => s.events!.map(t => t.event)));
-        const kinds = REPO_SOURCE_KINDS[source.provider].filter(kind => watched.has(kind));
-        if (kinds.length === 0) {
-            this.statuses.set(repoId, {
-                state: 'unavailable', repo,
-                reason: `${label} repos support ${REPO_SOURCE_KINDS[source.provider].map(k => k.replace('_', ' ')).join(', ')} events only`,
-            });
-            return;
-        }
-        const token = await this.deps.getToken(source, repoId);
+        const { repo, kinds, unsupported, signIn } = planRepoEventReads(source, schedules.flatMap(s => s.events!.map(t => t.event)));
+        const token = unsupported ? undefined : await this.deps.getToken(source, repoId);
         if (!token) {
-            this.statuses.set(repoId, { state: 'unavailable', repo, reason: SIGN_IN_HINTS[source.provider] });
+            this.statuses.set(repoId, { state: 'unavailable', repo, reason: unsupported ?? signIn });
             return;
         }
 
         this.deps.store.retainCursors(repoId, new Set(kinds.map(kind => `${repo}:${kind}`)));
         for (const kind of kinds) {
             try {
-                const events = await this.pollList(repoId, source, repo, kind, token);
-                for (const event of events) {
-                    for (const schedule of schedules) await this.deliver(repoId, schedule, event);
-                }
-            } catch (err) {
-                if (err instanceof RepoEventRateLimitError) {
-                    this.retryAt.set(repoId, err.retryAt);
+                const read = await this.pollList(repoId, source, repo, kind, token);
+                if (!Array.isArray(read)) {
+                    if (read.status === 'rate-limited') this.retryAt.set(repoId, read.retryAt);
                     this.statuses.set(repoId, {
-                        state: 'error', repo, reason: `${err.message}; retrying after ${new Date(err.retryAt).toISOString()}`,
+                        state: 'error', repo,
+                        reason: read.status === 'rate-limited' ? repoEventRateLimitReason(read.message, read.retryAt) : read.message,
                     });
                     return;
                 }
+                for (const event of read) {
+                    for (const schedule of schedules) await this.deliver(repoId, schedule, event);
+                }
+            } catch (err) {
                 this.statuses.set(repoId, { state: 'error', repo, reason: err instanceof Error ? err.message : String(err) });
                 return;
             }
@@ -213,114 +150,56 @@ export class RepoEventPoller {
         this.statuses.set(repoId, { state: 'ok', repo, lastPolledAt: new Date(this.now()).toISOString() });
     }
 
-    /** Read one list and return its new events, oldest first. */
+    /** Read one list: its new events, oldest first, or why it could not be read. */
     private async pollList(
         repoId: string,
-        source: RepoSource,
+        source: RepoEventSource,
         repo: string,
         kind: RepoEventKind,
         token: string,
-    ): Promise<RepoEvent[]> {
+    ): Promise<RepoEvent[] | Extract<RepoEventPage, { status: 'rate-limited' | 'failed' }>> {
         const key = `${repo}:${kind}`;
         const now = this.now();
-        const nowIso = new Date(now).toISOString();
         const cursor = this.deps.store.getCursor(repoId, key);
-        const stale = !cursor || now - Date.parse(cursor.lastPolledAt) > REBASELINE_AFTER_MS;
-
-        const page = await fetchRepoItems(source, kind, {
+        const page = await readRepoEventPage(source, kind, {
             token,
-            etag: stale ? undefined : cursor.etag,
+            etag: isRepoEventCursorStale(cursor, now) ? undefined : cursor?.etag,
             fetch: this.deps.fetch,
             now: this.now,
         });
-        if (page.status === 'not-modified') {
-            this.deps.store.putCursor(repoId, key, { ...cursor!, lastPolledAt: nowIso });
-            return [];
-        }
-        if (stale) {
-            const baseline = diffRepoItems({ kind, repo, previous: {}, page: page.items, newSince: '￿', nowMs: now });
-            this.deps.store.putCursor(repoId, key, { etag: page.etag, baselineAt: nowIso, lastPolledAt: nowIso, items: baseline.snapshot });
-            return [];
-        }
-
-        const retentionStart = new Date(now - REPO_EVENT_SNAPSHOT_RETENTION_MS).toISOString();
-        const newSince = cursor.baselineAt > retentionStart ? cursor.baselineAt : retentionStart;
-        const { events, snapshot } = diffRepoItems({ kind, repo, previous: cursor.items, page: page.items, newSince, nowMs: now });
-        this.deps.store.putCursor(repoId, key, { ...cursor, etag: page.etag, lastPolledAt: nowIso, items: snapshot });
-        return events.sort((a, b) => (a.occurredAt < b.occurredAt ? -1 : a.occurredAt > b.occurredAt ? 1 : 0));
+        if (page.status === 'rate-limited' || page.status === 'failed') return page;
+        const next = advanceRepoEventCursor({ kind, repo, cursor, page, now });
+        this.deps.store.putCursor(repoId, key, next.cursor);
+        return next.events;
     }
 
     private async deliver(repoId: string, schedule: ScheduleEntry, event: RepoEvent): Promise<void> {
-        const triggers = (schedule.events ?? []).filter(t => t.event === event.event && (!t.actions || t.actions.includes(event.action)));
-        if (triggers.length === 0) return;
-        const armedAt = this.armed.get(`${repoId}|${schedule.id}`)?.at ?? 0;
-        if (Date.parse(event.occurredAt) < armedAt) return;
+        const { store } = this.deps;
+        const verdict = this.watch.deliver(
+            repoId, schedule, event, store.hasReceipt(repoId, schedule.id, event.dedupeKey), this.now());
+        if (!verdict) return;
+        if (verdict.skip) return store.addSkip(repoId, schedule.id, verdict.skip);
 
-        const skip = (reason: RepoEventSkipReason): void => {
-            this.deps.store.addSkip(repoId, schedule.id, {
-                at: new Date(this.now()).toISOString(),
-                event: event.event,
-                action: event.action,
-                summary: summarizeRepoEvent(event),
-                url: event.url,
-                reason,
-            });
-        };
-
-        if (!triggers.some(t => matchesRepoEventTrigger(t, event))) return skip('filtered');
-        if (this.deps.store.hasReceipt(repoId, schedule.id, event.dedupeKey)) return skip('duplicate');
-        const guardKey = this.guardKey(repoId, schedule.id, event);
-        if (guardKey && this.isGuarded(guardKey)) return skip('loop-guard');
-
-        const { dedupeKey: _key, ...payload } = event;
+        const { guard } = verdict;
         const fire: ScheduleFire = {
             trigger: 'event',
-            text: JSON.stringify(payload, null, 2),
-            summary: summarizeRepoEvent(event),
+            ...verdict.fire,
             event,
-            onSettled: guardKey ? () => this.release(guardKey) : undefined,
+            onSettled: guard ? () => this.watch.release(guard, true, this.now()) : undefined,
         };
-        if (guardKey) this.hold(guardKey);
         try {
             await this.deps.fireEvent(repoId, schedule.id, fire);
         } catch (err) {
-            if (guardKey) this.release(guardKey, false);
+            if (guard) this.watch.release(guard, false, this.now());
             if (err instanceof ScheduleFireError) {
-                if (err.code === 'rate-limited') return skip('cap');
-                if (err.code === 'queue-full') return skip('queue-full');
-                return; // removed or paused meanwhile
+                const reason = err.code === 'rate-limited' ? 'cap' : err.code === 'queue-full' ? 'queue-full' : undefined;
+                // Otherwise the schedule was removed or paused meanwhile.
+                if (reason) store.addSkip(repoId, schedule.id, repoEventSkip(event, reason, this.now()));
+                return;
             }
             getServerLogger().warn({ err, repoId, scheduleId: schedule.id }, '[RepoEventPoller] Failed to fire schedule');
             return;
         }
-        this.deps.store.putReceipt(repoId, schedule.id, event.dedupeKey);
-    }
-
-    private guardKey(repoId: string, scheduleId: string, event: RepoEvent): string | undefined {
-        const item = repoEventItemKey(event);
-        return item ? `${repoId}|${scheduleId}|${item}` : undefined;
-    }
-
-    private isGuarded(key: string): boolean {
-        const state = this.guards.get(key);
-        if (!state) return false;
-        if (state.inFlight > 0 || state.until > this.now()) return true;
-        this.guards.delete(key);
-        return false;
-    }
-
-    private hold(key: string): void {
-        const state = this.guards.get(key) ?? { inFlight: 0, until: 0 };
-        state.inFlight++;
-        this.guards.set(key, state);
-    }
-
-    /** A fire finished (`cooldown`) or never started. */
-    private release(key: string, cooldown = true): void {
-        const state = this.guards.get(key);
-        if (!state) return;
-        state.inFlight = Math.max(0, state.inFlight - 1);
-        if (cooldown) state.until = this.now() + LOOP_GUARD_COOLDOWN_MS;
-        if (state.inFlight === 0 && state.until <= this.now()) this.guards.delete(key);
+        store.putReceipt(repoId, schedule.id, event.dedupeKey);
     }
 }

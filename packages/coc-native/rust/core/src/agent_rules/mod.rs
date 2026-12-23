@@ -24,6 +24,7 @@ use crate::schedules::js_trim;
 pub fn run(op: &str, args: &Js) -> Result<Js, String> {
     Ok(match op {
         "model.contextWindow" => models::context_window(&args.prop("model")),
+        "model.claudeContextWindow" => models::claude_context_window(&args.prop("model")),
         "model.effortTiers" => models::effort_tiers(&args.prop("provider")),
         "model.mergeEffortTiers" => {
             models::merge_effort_tiers(&args.prop("provider"), &args.prop("stored"))
