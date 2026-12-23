@@ -7,7 +7,7 @@
  */
 import * as http from 'http';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromBinary, fromJsonString, toBinary, toJsonString } from '@bufbuild/protobuf';
 import { SandboxService } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, createRepoGroup } from '@plusplusoneplusplus/coc-native';
@@ -186,7 +186,8 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         await same('listSandboxes', { origin: 'srv-a' }, false);
         await same('getSandbox', { id: 'remote' }, false);
         await same('getSandbox', { id: 'local', closeCheck: true }, false);
-        await same('getSandboxCapacity', {}, false);
+        // Free space and load can change between the two requests.
+        await vi.waitFor(() => same('getSandboxCapacity', {}, false), { timeout: 20_000, interval: 100 });
         await same('listSandboxThreads', { projectId: project }, false);
     });
 
