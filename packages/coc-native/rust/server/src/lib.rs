@@ -9,6 +9,7 @@
 //! a separate loopback port for store calls.
 
 pub mod accounts;
+pub mod azure_cli;
 pub mod batch;
 pub mod chat_database;
 mod chat_messages;

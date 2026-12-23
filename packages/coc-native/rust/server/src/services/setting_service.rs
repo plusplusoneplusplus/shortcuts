@@ -14,6 +14,8 @@ use std::time::Duration;
 use coc_api::v1::{CheckClaudeProxyRequest, CheckClaudeProxyResponse};
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
 
+use crate::accounts::{self, Providers};
+
 use super::{Code, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "SettingService";
@@ -24,7 +26,7 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     if let Some(store) = &context.stores.accounts {
-        crate::accounts::register(registry, &context.node, store);
+        accounts::register(registry, &context.node, store, Providers::default());
     }
     registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
         Ok(check_claude_proxy(&req.base_url).await?)

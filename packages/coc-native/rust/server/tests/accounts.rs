@@ -83,22 +83,57 @@ async fn the_list_is_answered_here_and_node_hears_of_changes() {
 }
 
 #[tokio::test]
-async fn node_answers_what_needs_a_provider_and_sees_damage_and_repair() {
+async fn node_sees_damage_and_repair() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("accounts.json");
     let front = start(&dir).await;
-    for request in [json!({ "verify": true }), json!({ "azureCli": true })] {
-        assert_eq!(front.rpc("SettingService/ListAccounts", request).await, "node");
+    // Node may have started a sign-in that is unknown here.
+    for method in ["GetAccountSignIn", "DeleteAccountSignIn"] {
+        assert_eq!(
+            front.rpc(&format!("SettingService/{method}"), json!({ "id": "x" })).await,
+            "node"
+        );
     }
-    assert_eq!(front.rpc("SettingService/DeleteAccount", json!({ "id": "me" })).await, "node");
 
     std::fs::write(&file, "{").unwrap();
     assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
     let update = json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" });
     assert_eq!(front.rpc("SettingService/UpdateAccount", update).await, "node");
+    let add = json!({ "githubToken": { "token": "ghp_x" } });
+    assert_eq!(front.rpc("SettingService/CreateAccount", add).await, "node");
+    for method in ["DeleteAccount", "CheckAccountAccess"] {
+        assert_eq!(
+            front.rpc(&format!("SettingService/{method}"), json!({ "id": "me" })).await,
+            "node"
+        );
+    }
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
     // The first read after the repair is Node's too, so it sees it.
     std::fs::remove_file(&file).unwrap();
     assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
     assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
+}
+
+/// `SettingService` can be answered here while Node owns the account list:
+/// every account method then stays Node's.
+#[tokio::test]
+async fn node_answers_the_account_methods_while_it_owns_the_store() {
+    let front = Front::start("SETTING_SERVICE").await;
+    for (method, request) in [
+        ("ListAccounts", json!({})),
+        ("CreateAccount", json!({ "githubToken": { "token": "ghp_x" } })),
+        ("CreateAccount", json!({ "githubSignIn": {} })),
+        ("CreateAccount", json!({ "githubCliImport": {} })),
+        ("CheckAccountAccess", json!({ "id": "me" })),
+        ("GetAccountSignIn", json!({ "id": "s" })),
+        ("DeleteAccountSignIn", json!({ "id": "s" })),
+        (
+            "UpdateAccount",
+            json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" }),
+        ),
+        ("DeleteAccount", json!({ "id": "me" })),
+    ] {
+        let answer = front.rpc(&format!("SettingService/{method}"), request).await;
+        assert_eq!(answer, "node", "{method}");
+    }
 }

@@ -48,6 +48,10 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 export interface FrontQueryHandlers {
     /** Which connected account the repo folder `root` uses, and where its tokens are kept. */
     'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** Where the GitHub tokens are kept. */
+    'github-token-store': () => Promise<object>;
+    /** `owner/name` of this server's repos on the GitHub host `host`. */
+    'github-repos': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** What only this process knows of chats (`rpc/chat-context.ts`). */

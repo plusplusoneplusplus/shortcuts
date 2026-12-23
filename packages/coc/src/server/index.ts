@@ -104,6 +104,7 @@ import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
+import { githubReposOn } from './rpc/account-settings';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -1103,6 +1104,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
+        'github-token-store': async () => githubTokenStoreOptions(dataDir),
+        'github-repos': async ({ host }) => typeof host === 'string' && host ? githubReposOn(store, host) : undefined,
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
         'chat-context': createChatContext({
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,

@@ -16,10 +16,11 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
-use serde_json::Value;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
 use tokio::net::TcpStream;
 
-use crate::credentials::AccountScope;
+use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
@@ -134,11 +135,30 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
     internal_call(node, &format!("query/{name}"), body).await
 }
 
+/// [`query`] with a typed answer.
+async fn ask<T: DeserializeOwned>(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+) -> Result<T, RpcError> {
+    let answer = query(node, name, body).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
+}
+
 /// Which connected account the repo in folder `root` uses, and where the GitHub
 /// tokens are. Never a token. Ask on every use: repos and projects are Node's.
 pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
-    let answer = query(node, "account-context", &serde_json::json!({ "root": root })).await?;
-    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
+    ask(node, "account-context", &json!({ "root": root })).await
+}
+
+/// Where the GitHub tokens are.
+pub async fn token_store(node: &Upstream) -> Result<TokenStoreScope, RpcError> {
+    ask(node, "github-token-store", &json!({})).await
+}
+
+/// `owner/name` of every repo on this server whose GitHub remote is on `host`.
+pub async fn server_repos(node: &Upstream, host: &str) -> Result<Vec<String>, RpcError> {
+    ask(node, "github-repos", &json!({ "host": host })).await
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

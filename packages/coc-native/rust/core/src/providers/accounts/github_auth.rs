@@ -49,7 +49,20 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// The real transport: `reqwest` (rustls) with the 15 s timeout the sign-in
 /// calls always had.
 pub fn reqwest_fetch() -> AccountsFetch {
-    let client = reqwest::Client::builder().timeout(TIMEOUT).build().ok();
+    fetch_with(reqwest::Client::builder().timeout(TIMEOUT))
+}
+
+/// [`reqwest_fetch`] that follows no redirect, so a token never goes to
+/// another host, and gives up after 10 s.
+pub fn direct_fetch() -> AccountsFetch {
+    let timeout = Duration::from_secs(10);
+    let direct = reqwest::redirect::Policy::none();
+    fetch_with(reqwest::Client::builder().timeout(timeout).redirect(direct))
+}
+
+fn fetch_with(client: reqwest::ClientBuilder) -> AccountsFetch {
+    // GitHub refuses requests that name no user agent.
+    let client = client.user_agent("coc").build().ok();
     Arc::new(move |request: FetchRequest| {
         let client = client.clone();
         Box::pin(async move {
