@@ -84,6 +84,7 @@ export interface PeerChannelNative {
     share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>;
     fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>;
     putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<{ next: number; done: boolean; known: boolean }>;
+    addressed(to: string): void;
     ack(peer: string, upToSeq: number): void;
     dead(limit: number): NativeDeadPeerEvent[];
     status(): NativePeerLink[];
@@ -364,6 +365,15 @@ export class PeerChannel {
                 }
             }
         }
+    }
+
+    /**
+     * Throws when a call names another server's identity in `to` (a different
+     * server now answers at the caller's address for it); nothing in such a
+     * call may be applied. An empty `to`, from a server before it, is accepted.
+     */
+    public addressed(to: string): void {
+        this.native.addressed(to);
     }
 
     /** `PeerService.Ack`. */

@@ -1087,6 +1087,11 @@ export declare class NativePeerChannel {
   receive(sender: string, event: NativePeerEvent): Promise<string | null>
   /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
   pending(peer: string, afterSeq: number, epoch: string, limit: number): Array<NativePeerEvent>
+  /**
+   * Refuses (with why) a call named for another identity; an empty `to`
+   * (an older sender) is accepted.
+   */
+  addressed(to: string): void
   ack(peer: string, upToSeq: number): void
   /** Events given up on, newest first. */
   dead(limit: number): Array<NativeDeadPeerEvent>

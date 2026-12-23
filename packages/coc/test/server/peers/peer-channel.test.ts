@@ -62,6 +62,24 @@ async function tunnel(target: string): Promise<{ url: string; cut(): Promise<voi
     return { url: `http://127.0.0.1:${port}`, cut, restore: listen, close: cut };
 }
 
+/** A TCP hop whose far end can be switched to another server (another server takes the address). */
+async function hop(): Promise<{ url: string; to(target: string): void }> {
+    const sockets = new Set<net.Socket>();
+    let targetPort = 0;
+    const server = net.createServer(client => {
+        const upstream = net.connect(targetPort, '127.0.0.1');
+        for (const s of [client, upstream]) { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => {}); }
+        client.pipe(upstream).pipe(client);
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    cleanups.push(() => new Promise<void>(resolve => { for (const s of sockets) {s.destroy();} server.close(() => resolve()); }));
+    const to = (target: string) => {
+        targetPort = Number(new URL(target).port);
+        for (const s of sockets) {s.destroy();}
+    };
+    return { url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, to };
+}
+
 function open(identity: string, dataDir: string | null): PeerChannel {
     const channel = new PeerChannel(identity, dataDir);
     cleanups.push(() => channel.close());
@@ -262,6 +280,55 @@ describe('PeerChannel between two servers', () => {
         expect(got.map(g => [g.at, g.meta, g.size]).sort()).toEqual([['home', { name: 'from-remote' }, big.length], ['remote', { name: 'from-home' }, big.length]]);
         for (const g of got) {expect(g.bytes.equals(big)).toBe(true);}
     }, 30_000);
+
+    it('refuses everything meant for another server when a different one answers at its address, and delivers once the right one is back', async () => {
+        const home = open('home-id', null);
+        const stranger = open('stranger-id', null);
+        const remote = open('remote-id', null);
+        const atStranger: unknown[] = [];
+        const atRemote: Array<PeerEventIn<{ n: number }>> = [];
+        stranger.on('ping', e => { atStranger.push(e); });
+        stranger.on('echo', e => { atStranger.push(e); return 'wrong server'; });
+        remote.on<{ n: number }>('ping', e => { atRemote.push(e); });
+        remote.on<{ text: string }>('echo', e => ({ echoed: e.payload.text }));
+        // The stranger took the remote's address; its own queued event for home stays where it is.
+        const swap = await hop();
+        const strangerServer = await serve(stranger);
+        cleanups.push(() => strangerServer.close());
+        swap.to(strangerServer.url);
+        stranger.send('home-id', 'ping', { n: 9 });
+        home.send('remote-id', 'ping', { n: 1 });
+        home.setPeers([{ identity: 'remote-id', url: swap.url }]);
+
+        await expect(home.request('remote-id', 'echo', { text: 'hi' }))
+            .rejects.toThrow(/this server is stranger-id, not remote-id .*nothing in the call was applied/);
+        await until('home tried to deliver', () => (home.status()[0]?.lastError ?? '').includes('not remote-id'));
+        expect(atStranger).toEqual([]);
+
+        // The right server is back at the address: the queued event arrives once.
+        const remoteServer = await serve(remote);
+        cleanups.push(() => remoteServer.close());
+        swap.to(remoteServer.url);
+        await until('delivered to the right server', () => atRemote.length === 1);
+        expect(atRemote.map(e => e.payload.n)).toEqual([1]);
+        await expect(home.request('remote-id', 'echo', { text: 'hi' })).resolves.toEqual({ echoed: 'hi' });
+        expect(atStranger).toEqual([]);
+    });
+
+    it('accepts a call that names no server, as one from an older CoC does', async () => {
+        const remote = open('remote-id', null);
+        const server = await serve(remote);
+        cleanups.push(() => server.close());
+        remote.on('count', () => ({ ran: true }));
+        const event = { id: 'old-1', type: 'count', payloadJson: '{}', createdAt: '', seq: '0', epoch: '' };
+        const res = await fetch(`${server.url}/rpc/coc.v1.PeerService/Deliver`, { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ from: 'home-id', events: [event] }) });
+        expect(await res.json()).toEqual({ results: [{ id: 'old-1', accepted: true, resultJson: '{"ran":true}' }] });
+        const named = await fetch(`${server.url}/rpc/coc.v1.PeerService/Deliver`, { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ from: 'home-id', to: 'someone-else', events: [{ ...event, id: 'old-2' }] }) });
+        expect(named.status).toBe(400);
+        expect(await named.json()).toMatchObject({ code: 'failed_precondition', message: expect.stringContaining('this server is remote-id, not someone-else') });
+    });
 
     it('answers a repeated delivery from its record without running the handler again', async () => {
         const remote = open('remote-id', null);
