@@ -60,6 +60,7 @@ import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { createLanguageServerOps } from '../language-servers';
+import { createFrontVoiceOps } from '../voice/front-voice';
 import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
@@ -170,7 +171,7 @@ import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
 import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { ChatLayout, LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
+import { ChatLayout, LOCAL_SANDBOX_SERVER_ID, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -747,7 +748,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const voiceOps = createVoiceOps({
+    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createVoiceOps)({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });

@@ -9,7 +9,8 @@
 //!
 //! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
 //! `application/json` or `application/proto`, uncompressed, with a
-//! `Content-Length` of at most [`MAX_BODY`], and their share of a `BatchReads`
+//! `Content-Length` of at most [`MAX_BODY`] (or what [`Registry::allow_body`]
+//! says for the method), and their share of a `BatchReads`
 //! call (`batch`). Anything else (streams, compressed bodies, odd content
 //! types) goes to Node, which answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
@@ -109,6 +110,7 @@ pub enum Code {
     Unauthenticated,
     PermissionDenied,
     NotFound,
+    AlreadyExists,
     FailedPrecondition,
     Aborted,
     ResourceExhausted,
@@ -125,6 +127,7 @@ impl Code {
             Code::Unauthenticated => "unauthenticated",
             Code::PermissionDenied => "permission_denied",
             Code::NotFound => "not_found",
+            Code::AlreadyExists => "already_exists",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
             Code::ResourceExhausted => "resource_exhausted",
@@ -141,7 +144,7 @@ impl Code {
             Code::Unauthenticated => StatusCode::UNAUTHORIZED,
             Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
-            Code::Aborted => StatusCode::CONFLICT,
+            Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
             Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
             Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
@@ -232,6 +235,8 @@ pub struct ServiceContext {
 #[derive(Clone, Default)]
 pub struct Registry {
     methods: HashMap<String, Handler>,
+    /// The body limit of the methods that take more than [`MAX_BODY`].
+    body_limits: HashMap<String, u64>,
     tally: Arc<Tally>,
 }
 
@@ -355,6 +360,11 @@ impl Registry {
         self.methods.insert(path.to_owned(), method);
     }
 
+    /// Read request bodies of `method` up to `limit` bytes here.
+    pub fn allow_body(&mut self, method: &str, limit: u64) {
+        self.body_limits.insert(method.to_owned(), limit);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.methods.is_empty()
     }
@@ -380,9 +390,11 @@ impl Registry {
         headers: &HeaderMap,
         peer: SocketAddr,
     ) -> Option<(Handler, Codec)> {
-        let handler = self.methods.get(uri.path().strip_prefix(RPC_PREFIX)?)?;
+        let name = uri.path().strip_prefix(RPC_PREFIX)?;
+        let handler = self.methods.get(name)?;
+        let limit = self.body_limits.get(name).copied().unwrap_or(MAX_BODY);
         let codec = Codec::of(headers.get(header::CONTENT_TYPE)?.to_str().ok()?)?;
-        if !Self::is_plain_call(method, uri, headers, peer)
+        if !Self::is_plain_call(method, uri, headers, peer, limit)
             || Compression::accepted(headers, &header::ACCEPT_ENCODING)? == Compression::Brotli
         {
             return None;
@@ -406,25 +418,26 @@ impl Registry {
     ) -> bool {
         !self.methods.is_empty()
             && uri.path().strip_prefix(RPC_PREFIX) == Some(batch::METHOD)
-            && Self::is_plain_call(method, uri, headers, peer)
+            && Self::is_plain_call(method, uri, headers, peer, MAX_BODY)
             && batch::is_plain(headers)
     }
 
     /// What every call answered here must be: a POST from a loopback peer and
-    /// page, with a small uncompressed body of a known length.
+    /// page, with an uncompressed body of a known length up to `limit`.
     fn is_plain_call(
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         peer: SocketAddr,
+        limit: u64,
     ) -> bool {
         if method != Method::POST || uri.query().is_some() || !is_loopback(peer.ip()) {
             return false;
         }
-        Self::has_plain_headers(headers).is_some()
+        Self::has_plain_headers(headers, limit).is_some()
     }
 
-    fn has_plain_headers(headers: &HeaderMap) -> Option<()> {
+    fn has_plain_headers(headers: &HeaderMap, limit: u64) -> Option<()> {
         let text = |name: header::HeaderName| -> Option<Option<&str>> {
             let mut values = headers.get_all(name).iter();
             match (values.next(), values.next()) {
@@ -435,7 +448,7 @@ impl Registry {
         };
         text(header::CONTENT_TYPE)??;
         let length: u64 = text(header::CONTENT_LENGTH)??.trim().parse().ok()?;
-        if length > MAX_BODY || headers.contains_key(header::TRANSFER_ENCODING) {
+        if length > limit || headers.contains_key(header::TRANSFER_ENCODING) {
             return None;
         }
         if PHONE_HEADERS.iter().any(|name| headers.contains_key(*name)) {
