@@ -38,6 +38,7 @@ import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
@@ -72,6 +73,8 @@ export interface FrontRegistrationDeps {
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
     machineName: () => string;
+    /** ServerService's parts that the `server-info` query shares. */
+    serverInfo: ServerInfoFrontDeps;
     /** SettingService's parts that saved settings are applied with. */
     settings: Omit<SettingsFrontDeps, 'store'>;
     /** The live config. */
@@ -131,6 +134,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
