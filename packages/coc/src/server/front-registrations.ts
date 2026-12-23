@@ -11,6 +11,7 @@ import { accountsFrontRegistration } from './accounts/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
+import { dreamsFrontRegistration } from './dreams/front-registration';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -37,6 +38,7 @@ import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
 import type { RemoteServerTopologyAction } from './servers/remote-servers';
+import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
@@ -98,6 +100,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatEventsFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
+        dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
@@ -113,6 +116,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         voiceFrontRegistration(deps),

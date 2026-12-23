@@ -11,6 +11,9 @@
  * commit), with the packages left external, `receiptSchema` and `followUpBody`
  * exported and `RemoteDelegationNotStartedError` keeping its `error`.
  *
+ * Only the job ledger's cases are kept in the golden: the journals, claims and
+ * receipts, and `jobs.remoteDelivery`, went with the polling protocol.
+ *
  * A case is `{ base, patch, answer }`: the named operation with the values at
  * `patch`'s paths replaced. `{ "$undefined": true }` removes a value,
  * `{ "$repeat": [text, n] }` is a long one, and an answer's `{ "$same": key }`
@@ -502,6 +505,9 @@ for (const change of [{}, { kind: 'launch' }, { kind: 'launch', targetProcessId:
 }
 
 fs.rmSync(dataDir, { recursive: true, force: true });
+const kept = base => base.startsWith('jobs.') && base !== 'jobs.remoteDelivery';
+for (const base of Object.keys(bases)) if (!kept(base)) delete bases[base];
+cases.splice(0, cases.length, ...cases.filter(({ base }) => kept(base)));
 fs.writeFileSync(path.join(__dirname, 'golden.json'), `{\n"bases": ${JSON.stringify(bases)},\n"cases": [\n${cases.map(row => JSON.stringify(row)).join(',\n')}\n]\n}\n`);
 const kinds = {};
 for (const { base, answer: { refused } } of cases) (kinds[base.split('.')[0]] ??= [0, 0])[refused ? 1 : 0]++;
