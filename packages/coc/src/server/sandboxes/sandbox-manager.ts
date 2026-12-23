@@ -40,8 +40,9 @@
  *
  * Every decision and the location's own file work (paths, quotas, disk
  * reservations, status, upkeep, spare state, setup outcomes, which ignored
- * files to copy, which worktrees belong to a sandbox) is coc-native's
- * (`rust/core/src/sandbox_manager.rs`). This file keeps the async
+ * files to copy) is coc-native's (`rust/core/src/sandbox_manager.rs`), and so
+ * is what a sandbox's worktrees hold and the snapshot that keeps it
+ * (`rust/core/src/sandboxes/worktrees.rs`). This file keeps the async
  * orchestration around the host's ports: the Git and setup runners, the
  * per-clone and per-sandbox locks, the preparation slots' waiters,
  * background work, tree deletions and renames (Node `fs`, whose error codes
@@ -53,18 +54,18 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
+import { addWorktree, NativeCallError, runSandboxOp, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    isPullRequestSettled, nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBaseRefCandidates, sandboxBuildWorktreeBranch,
-    sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCommonDirIsClone, sandboxCopyCandidates,
+    nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBuildWorktreeBranch,
+    sandboxCacheToDrop, sandboxCachedRepos, sandboxCheckoutBytes, sandboxClaimSpareFile, sandboxClonePath, sandboxCopyCandidates,
     sandboxCopyErrorMessage, sandboxDiskShortfall, sandboxFitsDisk, sandboxGitAuthEnv, sandboxHostLimits, sandboxIdle, sandboxIsInside,
     sandboxLifecycleRoute, sandboxListClones, sandboxMaxCopied, sandboxParkedExpired, sandboxParseRepoUrl, sandboxParseRequestId, sandboxPlanRequest, sandboxPrepareRoot,
     sandboxPrewarmPlan, sandboxReadSpare, sandboxRealPath, sandboxRecordTitle, sandboxReleaseAction, sandboxRepoKeyOf, sandboxReusableWarmSetup, sandboxSameRepoUrl,
     sandboxSetupOutcome, sandboxSpareCandidates, sandboxSpareRoot, sandboxStatusSummary, sandboxTrashEntries, sandboxWantsAuthHeader, sandboxWarmStatePath,
-    sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork, sandboxWorktrees, sandboxWriteSpare,
+    sandboxWriteSpare,
 } from '@plusplusoneplusplus/coc-native';
-import type { ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
+import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
 
@@ -220,7 +221,6 @@ const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
 /** Characters of setup output the default runner keeps while it runs (the record keeps 4000). */
 const SETUP_OUTPUT_CHARS = 4000;
 const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
-const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 /** Folder under the sandbox location where removed sandboxes wait to be deleted. */
 const TRASH_DIR = '.trash';
 const POST_MOVE_ERROR = 'The sandbox folder was moved and its branches kept, but cleanup failed: ';
@@ -560,7 +560,7 @@ export class SandboxManager {
         const location = path.dirname(record.rootPath);
         const parkMode = options.park === 'always' ? 'always' : options.park === true ? 'if-work' : 'never';
         const hasUnsavedWork = record.status === 'ready' && parkMode === 'if-work'
-            ? await this.hasUnsavedWork(record)
+            ? await runSandboxOp<boolean>('worktrees.hasUnsavedWork', { record }, this.worktreeHost)
             : false;
         const action = sandboxReleaseAction({
             status: record.status,
@@ -577,8 +577,8 @@ export class SandboxManager {
                 if (repo.readOnly) {continue;}
                 const clone = sandboxClonePath(location, repo.url);
                 if (park) {
-                    keptBranches.push(...await this.withCloneLock(clone, () => this.snapshotWorktrees(record, repo)));
-                    keptBranches.push(...(await this.worktreeWork(record, repo)).filter(sandboxWorktreeHoldsWork).flatMap(work => work.branch ? [work.branch] : []));
+                    keptBranches.push(...await this.withCloneLock(clone, () => this.inspect<string[]>('worktrees.snapshot', { record, repo })));
+                    keptBranches.push(...await this.inspect<string[]>('worktrees.heldBranches', { record, repo }));
                 } else {
                     const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
                     const repoAction = sandboxReleaseAction({
@@ -690,11 +690,7 @@ export class SandboxManager {
                 const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
                 await this.withCloneLock(clone, async () => {
                     if (fs.existsSync(path.join(repo.path, '.git'))) {
-                        const common = (await this.git(['rev-parse', '--git-common-dir'], repo.path)).trim();
-                        const head = (await this.git(repo.readOnly ? ['rev-parse', 'HEAD'] : ['symbolic-ref', '--short', 'HEAD'], repo.path)).trim();
-                        if (!sandboxCommonDirIsClone(repo.path, common, clone) || head !== ref) {
-                            throw new Error('An existing checkout does not match the sandbox repository and branch');
-                        }
+                        await runSandboxOp('worktrees.checkExisting', { path: repo.path, clone, ref, readOnly: repo.readOnly }, this.worktreeHost);
                     } else {
                         await this.git(['worktree', 'prune'], clone);
                         await this.git(args, clone, { timeout: WORKTREE_TIMEOUT });
@@ -830,100 +826,41 @@ export class SandboxManager {
         for (const entry of sandboxTrashEntries(location)) {this.deleteTrash(entry.id, entry.path);}
     }
 
-    async isDirty(repo: SandboxRepo): Promise<boolean> {
-        return (await this.git(['status', '--porcelain'], repo.path)).trim().length > 0;
-    }
-
-    /** Whether the worktree has commits on top of its base. */
-    async hasCommits(repo: SandboxRepo): Promise<boolean> {
-        if (!repo.baseSha) {return false;}
-        const count = (await this.git(['rev-list', '--count', `${repo.baseSha}..HEAD`], repo.path)).trim();
-        return Number(count) > 0;
-    }
-
     // ------------------------------------------------------------------
 
-    /** Uncommitted changes in any worktree, or commits no remote branch has (or, in the main checkout, no pull request). Unreadable worktrees count as work. */
-    private async hasUnsavedWork(record: SandboxInfo): Promise<boolean> {
-        for (const repo of record.repos) {
-            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
-            try {
-                if ((await this.worktreeWork(record, repo, { lookupMerged: false })).some(work => work.uncommitted || work.unpushedCommits > 0)) {return true;}
-                if (!repo.pullRequest && await this.hasCommits(repo)) {return true;}
-            } catch {
-                return true;
-            }
+    /** What the native rules about a sandbox's checkouts ask this manager. */
+    readonly worktreeHost: NativeHost = {
+        git: (args: string[], cwd: string) => this.git(args, cwd),
+        branchMerged: async (repo: SandboxRepo, branch: string) => {
+            const key = `${repo.url}#${branch}`;
+            if (this.mergedBranches.has(key)) {return true;}
+            const merged = await this.options.branchMerged?.(repo, branch) === true;
+            if (merged) {this.mergedBranches.add(key);}
+            return merged;
+        },
+    };
+
+    /** Read a repo's worktrees; a checkout Git cannot vouch for is refused, so closing never deletes it. */
+    private async inspect<T>(op: string, args: { record: SandboxInfo; repo: SandboxRepo; lookupMerged?: boolean }): Promise<T> {
+        try {
+            return await runSandboxOp<T>(op, args, this.worktreeHost);
+        } catch (error) {
+            throw error instanceof NativeCallError ? new SandboxError(409, error.message) : error;
         }
-        return false;
     }
 
     /** This repo's worktrees inside the sandbox, excluding other sandboxes sharing its clone. */
-    async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
-        return (await this.worktreeSet(record, repo)).entries.map(({ dir, branch }) => ({ dir, ...(branch !== undefined ? { branch } : {}) }));
-    }
-
-    /** {@link worktrees} with each folder's real path, and the real path of the repo's own checkout. */
-    private async worktreeSet(record: SandboxInfo, repo: SandboxRepo): Promise<{ entries: Array<{ dir: string; branch?: string; real: string }>; mine: string }> {
-        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
-        const porcelain = await this.git(['worktree', 'list', '--porcelain'], clone);
-        try {
-            return sandboxWorktrees(porcelain, record.rootPath, repo.path, repo.name);
-        } catch (error) {
-            throw new SandboxError(409, error instanceof Error ? error.message : String(error));
-        }
+    worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
+        return this.inspect('worktrees.list', { record, repo });
     }
 
     /**
      * Every worktree of a writable repo that sits inside the sandbox folder (the
      * main checkout and any a chat added with `git worktree add`), with the work
-     * each holds. The shared clone also lists other sandboxes' worktrees; those
-     * are left out. An unreadable worktree counts as holding uncommitted work.
+     * each holds. An unreadable worktree counts as holding uncommitted work.
      */
-    async worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
-        const { entries: listed, mine } = await this.worktreeSet(record, repo);
-        const clone = sandboxClonePath(path.dirname(record.rootPath), repo.url);
-        const mainRef = await this.defaultBranchRef(clone, repo);
-        const others = listed.map(entry => entry.real);
-        const result: SandboxWorktreeWork[] = [];
-        for (const entry of listed) {
-            const base = { repo: repo.name, path: entry.dir, main: entry.real === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
-            try {
-                const uncommitted = sandboxWorktreeHasUncommittedChanges(
-                    await this.git(['status', '--porcelain'], entry.dir),
-                    entry.real,
-                    others,
-                );
-                const unpushedCommits = Number((await this.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], entry.dir)).trim()) || 0;
-                let unmergedCommits = 0;
-                if (unpushedCommits === 0 && mainRef) {
-                    unmergedCommits = Number((await this.git(['rev-list', '--count', `${mainRef}..HEAD`], entry.dir)).trim()) || 0;
-                    if (unmergedCommits > 0 && entry.branch && !uncommitted && await this.branchHandled(repo, entry.branch, record, options.lookupMerged !== false)) {unmergedCommits = 0;}
-                }
-                result.push({ ...base, uncommitted, unpushedCommits, unmergedCommits });
-            } catch {
-                result.push({ ...base, uncommitted: true, unpushedCommits: 0, unmergedCommits: 0 });
-            }
-        }
-        return result;
-    }
-
-    /** The clone's default branch as a remote-tracking ref, or the repo's base commit. */
-    private async defaultBranchRef(clone: string, repo: SandboxRepo): Promise<string | undefined> {
-        const head = (await this.git(['symbolic-ref', '--short', '-q', 'HEAD'], clone).catch(() => '')).trim();
-        const ref = head ? `refs/remotes/origin/${head}` : undefined;
-        if (ref && (await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], clone).catch(() => '')).trim()) {return ref;}
-        return repo.baseSha;
-    }
-
-    /** Whether a branch's work is finished: its pull request settled (the sandbox's own branch), or merged (found by the host). */
-    private async branchHandled(repo: SandboxRepo, branch: string, record: SandboxInfo, lookup: boolean): Promise<boolean> {
-        if (branch === record.branch) {return repo.pullRequest ? isPullRequestSettled(repo.pullRequest) : false;}
-        if (!lookup || !this.options.branchMerged) {return false;}
-        const key = `${repo.url}#${branch}`;
-        if (this.mergedBranches.has(key)) {return true;}
-        const merged = await this.options.branchMerged(repo, branch).catch(() => false);
-        if (merged) {this.mergedBranches.add(key);}
-        return merged;
+    worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
+        return this.inspect('worktrees.work', { record, repo, ...options });
     }
 
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
@@ -984,27 +921,6 @@ export class SandboxManager {
     /** Resolves once every background folder delete has finished (tests, shutdown). */
     async settleDeletes(): Promise<void> {
         while (this.trashDeletes.size) {await Promise.all([...this.trashDeletes]);}
-    }
-
-    /**
-     * Commit everything in each worktree of the repo (untracked files too) on
-     * its own branch. A detached worktree that holds work gets a branch, so the
-     * commits stay reachable once the folder is gone.
-     */
-    private async snapshotWorktrees(record: SandboxInfo, repo: SandboxRepo): Promise<string[]> {
-        const created: string[] = [];
-        for (const work of await this.worktreeWork(record, repo, { lookupMerged: false })) {
-            if (work.uncommitted) {
-                await this.git(['add', '-A'], work.path);
-                await this.git(['-c', 'user.name=CoC', '-c', 'user.email=coc@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', SNAPSHOT_MESSAGE], work.path);
-            }
-            if (!work.branch && (work.uncommitted || work.unpushedCommits > 0)) {
-                const sha = (await this.git(['rev-parse', '--short', 'HEAD'], work.path)).trim();
-                await this.git(['branch', `${record.branch}-detached-${sha}`, 'HEAD'], work.path);
-                created.push(`${record.branch}-detached-${sha}`);
-            }
-        }
-        return created;
     }
 
     /** Runs `fn` alone among repo additions to one sandbox. */
@@ -1292,6 +1208,8 @@ export class SandboxManager {
             await this.withCloneLock(clone, async () => {
                 await removeTree(target);
                 await this.git(['worktree', 'prune'], clone).catch(() => undefined);
+                // The checkout may have made the branch already; a fresh worktree makes it again.
+                if (branch) {await this.git(['branch', '-D', branch], clone).catch(() => undefined);}
             }).catch(() => undefined);
             return false;
         }
@@ -1414,14 +1332,8 @@ export class SandboxManager {
     }
 
     /** Commit for `baseRef` (a remote branch, tag or commit), or the remote's default branch. */
-    private async resolveBase(clone: string, baseRef?: string): Promise<string> {
-        const head = baseRef ? undefined : (await this.git(['symbolic-ref', '--short', 'HEAD'], clone).catch(() => '')).trim();
-        const candidates = sandboxBaseRefCandidates(baseRef, head);
-        for (const candidate of candidates) {
-            const sha = (await this.git(['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], clone).catch(() => '')).trim();
-            if (sha) {return sha;}
-        }
-        throw new Error(baseRef ? `Base ref "${baseRef}" does not resolve to a commit` : 'The repository has no commits');
+    private resolveBase(clone: string, baseRef?: string): Promise<string> {
+        return runSandboxOp('worktrees.resolveBase', { clone, baseRef }, this.worktreeHost);
     }
 }
 

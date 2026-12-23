@@ -8,6 +8,9 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type NativeHost = Record<string, (...args: any[]) => unknown>;
 
+/** A refusal by the native code itself, not one of the host's operations. */
+export class NativeCallError extends Error {}
+
 /** Errors the host raised during one call, so the original can be rethrown. */
 class HostErrors {
     private readonly errors: unknown[] = [];
@@ -21,7 +24,7 @@ class HostErrors {
     settle<T>(text: string): T {
         const { ok, error } = JSON.parse(text) as { ok?: T; error?: { message: string; id?: number } };
         if (!error) return ok as T;
-        throw error.id === undefined ? new Error(error.message) : this.errors[error.id];
+        throw error.id === undefined ? new NativeCallError(error.message) : this.errors[error.id];
     }
 }
 
