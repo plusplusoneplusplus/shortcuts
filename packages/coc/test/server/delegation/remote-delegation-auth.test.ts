@@ -3,10 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-    ownsRemoteDelegationReceipt, parseRemoteDelegationClaim, RemoteDelegationRefusedError, remoteDelegationTokenDigest,
-    type RemoteDelegationClaim,
-} from '../../../src/server/delegation/remote-delegation-auth';
+import { ownsRemoteDelegationReceipt, remoteDelegationTokenDigest, type RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
+import { parseRemoteDelegationClaim, RemoteDelegationRefusedError } from '../../../src/server/delegation/remote-delegation-auth';
 import {
     REMOTE_DELEGATION_REQUESTS_FILE, RemoteDelegationRequestStore,
 } from '../../../src/server/delegation/remote-delegation-request-store';

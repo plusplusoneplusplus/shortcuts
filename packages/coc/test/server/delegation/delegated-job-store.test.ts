@@ -2,8 +2,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_RESULT_SUMMARY } from '@plusplusoneplusplus/coc-native';
 import {
-    DELEGATED_JOBS_COLLECTION, MAX_RESULT_SUMMARY, DelegatedJobStore,
+    DELEGATED_JOBS_COLLECTION, DelegatedJobStore,
     type DelegatedJobRegistration, type DelegatedJobResult,
 } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';

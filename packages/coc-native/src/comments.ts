@@ -16,6 +16,7 @@ import * as crypto from 'crypto';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { ResolveCommentItem } from './comment-resolution';
+import { assertNodeMayOpenStore } from './store-owner';
 
 /** The slice of the addon this capability needs. */
 export interface NativeCommentsAddon {
@@ -138,7 +139,10 @@ export interface PreparedPageCommentSend {
  * screenshots beside it in `<processId>/<commentId>.png`.
  */
 export class PageCommentStore<C extends { id: string; hasImage?: boolean } = { id: string; hasImage?: boolean }> {
-    constructor(private readonly dataDir: string) {}
+    /** Throws when the `comments` store is owned by coc-server (`COC_STORE_OWNER_COMMENTS=server`). */
+    constructor(private readonly dataDir: string) {
+        assertNodeMayOpenStore('comments');
+    }
 
     read(wsId: string, processId: string): C[] {
         const text = loadNativeComments().pageCommentsReadText(this.dataDir, wsId, processId);

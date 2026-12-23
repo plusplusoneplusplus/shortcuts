@@ -2577,6 +2577,9 @@ export declare function applyRepoPreferencesPatchJson(existingJson: string, rawP
 /** Move an item into the `archive` folder or back; its new path. */
 export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
+/** Throw unless this (Node) process may open store `id` itself. */
+export declare function assertNodeMayOpenStore(id: string): void
+
 /** A file that is neither text nor an image: the prompt names its path. */
 export interface AttachedBinaryFile {
   name: string
@@ -4176,6 +4179,13 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+/**
+ * Runs one step (`op` names it; see `delegation::run`). Answers `{ value }`,
+ * or `{ refused }` with the message or the issues to throw. Operations can
+ * hold a request's private secret, so an error never quotes one.
+ */
+export declare function delegationRun(opJson: string): string
+
 export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
 
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
@@ -5076,6 +5086,12 @@ export interface GitBranchStatus {
   trackingBranch?: string
 }
 
+/** Both sides read through a provider API (`null`: the side is absent). */
+export declare function gitBuildProviderFileContent(requestPath: string, baseSha: string, headSha: string, base?: Buffer | undefined | null, head?: Buffer | undefined | null): string
+
+/** Read the sides `gitResolveWorkingTreeContent` resolved: the content JSON. */
+export declare function gitBuildWorkingTreeContent(repoRoot: string, requestPath: string, absPath: string, sources: string): Promise<string>
+
 /**
  * Read a commit's diff against its parent.
  *
@@ -5346,6 +5362,12 @@ export interface GitHubRestResult {
  */
 export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
 
+/**
+ * One changed file's content between two refs; `source` is `commit`,
+ * `branch-range` or `pull-request` (whose missing objects answer `null`).
+ */
+export declare function gitLoadChangedFileContent(repoRoot: string, requestPath: string, filePath: string, baseRef: string, headRef: string, source: string): Promise<string>
+
 /** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
 export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
 
@@ -5568,6 +5590,12 @@ export interface GitRepositoryStatus {
   unborn: boolean
 }
 
+/** A branch range's `{filePath, headRef, baseRef}` (`baseRef` is the merge base). */
+export declare function gitResolveBranchRangeRefs(repoRoot: string, baseRef: string, requestPath: string): Promise<string>
+
+/** A commit's `{filePath, headRef, baseRef}` (first parent, `""` at a root). */
+export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string, requestPath: string): Promise<string>
+
 /**
  * The repository's git directory for `path` — `git rev-parse --git-dir`
  * without the child process, and already absolute.
@@ -5586,8 +5614,20 @@ export interface GitRepositoryStatus {
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
+/**
+ * Resolve a working-tree change's two sides: the serialized
+ * `WorkingTreeSources` (with its `fingerprint`), passed back to build.
+ */
+export declare function gitResolveWorkingTreeContent(repoRoot: string, absPath: string, baseAbsPath: string, stage: string): Promise<string>
+
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
+/**
+ * Whether a snapshot's new side (`null` when it is binary, too large or
+ * absent) equals the file's bytes on disk.
+ */
+export declare function gitSnapshotMatchesWorkingCopy(repoRoot: string, filePath: string, headContent?: string | undefined | null): Promise<string>
 
 /**
  * Read the full working-tree change list for a repository.
@@ -10757,6 +10797,18 @@ export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mo
  * every file written.
  */
 export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
+
+/** One store and the process that opens it (`node` or `server`). */
+export interface StoreOwnerEntry {
+  id: string
+  owner: string
+}
+
+/**
+ * Every store's owner, read once per process from `COC_STORE_OWNER_<ID>`.
+ * Throws on a value other than `node` or `server`.
+ */
+export declare function storeOwners(): Array<StoreOwnerEntry>
 
 export declare function stripAttachedFileBlocks(text: string): string
 

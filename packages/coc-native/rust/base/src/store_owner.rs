@@ -1,0 +1,222 @@
+//! Which process owns each store: the Node server (`node`, the default for
+//! every store) or the Rust front `coc-server` (`server`).
+//!
+//! A store has exactly one owner. The owner opens it; the other process must
+//! not, and reaches it through the internal channel instead (see
+//! `rust/server/src/internal.rs` and `src/internal-channel.ts`). Moving a store
+//! to `server` is a per-store switch, read once per process from the
+//! environment: `COC_STORE_OWNER_<ID>=server|node`, `<ID>` being the store id
+//! upper-cased (`COC_STORE_OWNER_NOTES_INDEX`). The front's Node child
+//! inherits its environment, so both processes read the same owners.
+//!
+//! Unset or empty means `node`; any other value than `node` or `server` is a
+//! configuration error, so a typo never silently picks an owner.
+
+use std::fmt;
+use std::sync::OnceLock;
+
+/// The process that opens a store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreOwner {
+    /// The Node server (`coc serve`) opens it in-process. The default.
+    Node,
+    /// The Rust front (`coc-server`) opens it; Node reaches it over the
+    /// internal channel.
+    Server,
+}
+
+impl StoreOwner {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StoreOwner::Node => "node",
+            StoreOwner::Server => "server",
+        }
+    }
+}
+
+impl fmt::Display for StoreOwner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The stores that have an owner switch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StoreId {
+    /// The in-memory Notes content index (`buildNotesIndex`).
+    NotesIndex,
+    /// Page comments under the data dir (`PageCommentStore`).
+    Comments,
+    /// The main SQLite database.
+    Sqlite,
+}
+
+impl StoreId {
+    pub const ALL: [StoreId; 3] = [StoreId::NotesIndex, StoreId::Comments, StoreId::Sqlite];
+
+    /// The id used in the environment, the TS API and channel paths.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StoreId::NotesIndex => "notes_index",
+            StoreId::Comments => "comments",
+            StoreId::Sqlite => "sqlite",
+        }
+    }
+
+    /// The environment variable that sets this store's owner.
+    pub fn env_var(self) -> String {
+        format!("COC_STORE_OWNER_{}", self.as_str().to_ascii_uppercase())
+    }
+
+    pub fn parse(id: &str) -> Option<StoreId> {
+        StoreId::ALL.into_iter().find(|store| store.as_str() == id)
+    }
+}
+
+impl fmt::Display for StoreId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// A bad `COC_STORE_OWNER_*` value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreOwnerConfigError {
+    pub variable: String,
+    pub value: String,
+}
+
+impl fmt::Display for StoreOwnerConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}={:?} is not a store owner (expected `node` or `server`)",
+            self.variable, self.value
+        )
+    }
+}
+
+impl std::error::Error for StoreOwnerConfigError {}
+
+/// Every store's owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreOwners {
+    owners: [(StoreId, StoreOwner); 3],
+}
+
+impl Default for StoreOwners {
+    /// Everything in Node.
+    fn default() -> Self {
+        Self { owners: StoreId::ALL.map(|id| (id, StoreOwner::Node)) }
+    }
+}
+
+impl StoreOwners {
+    /// Read `COC_STORE_OWNER_<ID>` for every store through `env`.
+    pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Result<Self, StoreOwnerConfigError> {
+        let mut owners = Self::default();
+        for (id, owner) in owners.owners.iter_mut() {
+            let variable = id.env_var();
+            let Some(raw) = env(&variable) else { continue };
+            *owner = match raw.trim().to_ascii_lowercase().as_str() {
+                "" | "node" => StoreOwner::Node,
+                "server" => StoreOwner::Server,
+                _ => return Err(StoreOwnerConfigError { variable, value: raw }),
+            };
+        }
+        Ok(owners)
+    }
+
+    pub fn owner(&self, id: StoreId) -> StoreOwner {
+        self.owners.iter().find(|(store, _)| *store == id).map_or(StoreOwner::Node, |(_, o)| *o)
+    }
+
+    /// `(id, owner)` for every store, in [`StoreId::ALL`] order.
+    pub fn iter(&self) -> impl Iterator<Item = (StoreId, StoreOwner)> + '_ {
+        self.owners.iter().copied()
+    }
+
+    /// Ok when the Node server may open `id` in-process; else the error to
+    /// show (the store belongs to `coc-server`).
+    pub fn check_node_may_open(&self, id: StoreId) -> Result<(), String> {
+        match self.owner(id) {
+            StoreOwner::Node => Ok(()),
+            StoreOwner::Server => Err(format!(
+                "store `{id}` is owned by coc-server ({}=server): the Node server must not open it \
+                 and has to reach it through the internal channel",
+                id.env_var()
+            )),
+        }
+    }
+}
+
+/// This process's owners, read from the environment on first use and fixed
+/// from then on.
+pub fn process_store_owners() -> Result<&'static StoreOwners, StoreOwnerConfigError> {
+    static OWNERS: OnceLock<Result<StoreOwners, StoreOwnerConfigError>> = OnceLock::new();
+    OWNERS
+        .get_or_init(|| StoreOwners::from_env(|key| std::env::var(key).ok()))
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn owners(vars: &[(&str, &str)]) -> Result<StoreOwners, StoreOwnerConfigError> {
+        StoreOwners::from_env(|key| {
+            vars.iter().find(|(k, _)| *k == key).map(|(_, v)| (*v).to_owned())
+        })
+    }
+
+    #[test]
+    fn everything_is_node_by_default() {
+        let o = owners(&[]).unwrap();
+        assert_eq!(o, StoreOwners::default());
+        for id in StoreId::ALL {
+            assert_eq!(o.owner(id), StoreOwner::Node);
+            assert!(o.check_node_may_open(id).is_ok());
+        }
+    }
+
+    #[test]
+    fn reads_each_store_from_its_own_variable() {
+        let o = owners(&[
+            ("COC_STORE_OWNER_NOTES_INDEX", "server"),
+            ("COC_STORE_OWNER_COMMENTS", " Server "),
+            ("COC_STORE_OWNER_SQLITE", "node"),
+        ])
+        .unwrap();
+        assert_eq!(o.owner(StoreId::NotesIndex), StoreOwner::Server);
+        assert_eq!(o.owner(StoreId::Comments), StoreOwner::Server);
+        assert_eq!(o.owner(StoreId::Sqlite), StoreOwner::Node);
+        let error = o.check_node_may_open(StoreId::Comments).unwrap_err();
+        assert!(error.contains("store `comments` is owned by coc-server"), "{error}");
+        assert!(error.contains("COC_STORE_OWNER_COMMENTS=server"), "{error}");
+        assert!(o.check_node_may_open(StoreId::Sqlite).is_ok());
+    }
+
+    #[test]
+    fn empty_is_node_and_unknown_values_are_errors() {
+        assert_eq!(
+            owners(&[("COC_STORE_OWNER_COMMENTS", "")]).unwrap().owner(StoreId::Comments),
+            StoreOwner::Node
+        );
+        let error = owners(&[("COC_STORE_OWNER_SQLITE", "sever")]).unwrap_err();
+        assert_eq!(error.variable, "COC_STORE_OWNER_SQLITE");
+        assert_eq!(error.value, "sever");
+        assert!(error.to_string().contains("expected `node` or `server`"));
+    }
+
+    #[test]
+    fn ids_round_trip() {
+        for id in StoreId::ALL {
+            assert_eq!(StoreId::parse(id.as_str()), Some(id));
+        }
+        assert_eq!(StoreId::parse("NOTES_INDEX"), None);
+        assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
+        let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(listed, ["notes_index", "comments", "sqlite"]);
+    }
+}
