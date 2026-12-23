@@ -519,6 +519,8 @@ export class RemoteProjectChats {
                 answer = { answer: 'silent', error: error instanceof Error ? error.message : String(error) };
             }
             this.answered(projectId, id, host, answer);
+            // An unanswered ask waits for the next pass, so a server that fails quickly is not asked in a loop.
+            if (answer.answer === 'silent') return undefined;
         } finally {
             this.asking.delete(id);
         }
