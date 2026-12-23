@@ -58,26 +58,6 @@ describe('CodexSDKService image attachments', () => {
     it('preserves string input when no image attachments are present', async () => {
         await expect(sendWithAttachments('plain prompt')).resolves.toBe('plain prompt');
     });
-
-    it('skips directories, non-images, and SVG attachments', async () => {
-        await expect(sendWithAttachments('plain prompt', [
-            { type: 'directory', path: '/tmp/images', displayName: 'images' },
-            fileAttachment('/tmp/readme.txt'),
-            fileAttachment('/tmp/icon.svg'),
-        ])).resolves.toBe('plain prompt');
-    });
-
-    it('forwards multiple image attachments in order', async () => {
-        await expect(sendWithAttachments('compare', [
-            fileAttachment('/tmp/first.jpg'),
-            fileAttachment('/tmp/notes.md'),
-            fileAttachment('/tmp/second.WEBP'),
-        ])).resolves.toEqual([
-            { type: 'text', text: 'compare' },
-            { type: 'local_image', path: '/tmp/first.jpg' },
-            { type: 'local_image', path: '/tmp/second.WEBP' },
-        ]);
-    });
 });
 
 

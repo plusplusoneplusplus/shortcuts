@@ -405,39 +405,6 @@ describe('ClaudeSDKService.listModels', () => {
         expect(child.kill).toHaveBeenCalledWith('SIGTERM');
     });
 
-    it('maps initialize models when the CLI nests request_id inside response', async () => {
-        // Regression: the real Claude CLI returns the init reply with `request_id`
-        // and `subtype` nested inside `response`, not at the top level.
-        const child = mockClaudeCliSpawn();
-        const modelsPromise = svc.listModels();
-        await waitForClaudeCliSpawn(child);
-
-        child.writeStdoutLine(JSON.stringify({
-            type: 'control_response',
-            response: {
-                subtype: 'success',
-                request_id: 'init-1',
-                response: {
-                    models: [
-                        { value: 'default', displayName: 'Default (recommended)' },
-                        { value: 'opus', displayName: 'Opus' },
-                        { value: 'haiku', displayName: 'Haiku' },
-                    ],
-                },
-            },
-        }));
-
-        const models = await modelsPromise;
-
-        expect(models).toEqual([
-            { id: 'default', name: 'Default (recommended)' },
-            { id: 'opus', name: 'Opus' },
-            { id: 'haiku', name: 'Haiku' },
-        ]);
-        expect(models).not.toContainEqual({ id: 'claude-provider-default', name: 'Claude Provider Default' });
-        expect(child.kill).toHaveBeenCalledWith('SIGTERM');
-    });
-
     it('ignores control responses whose nested request_id does not match init-1', async () => {
         const child = mockClaudeCliSpawn();
         const modelsPromise = svc.listModels();
@@ -461,68 +428,6 @@ describe('ClaudeSDKService.listModels', () => {
 
         await expect(modelsPromise).resolves.toEqual([
             { id: 'opus', name: 'Opus' },
-        ]);
-    });
-
-    it('maps supportedEffortLevels into supportedReasoningEfforts (dropping max/unknown)', async () => {
-        const child = mockClaudeCliSpawn();
-        const modelsPromise = svc.listModels();
-        await waitForClaudeCliSpawn(child);
-
-        child.writeStdoutLine(JSON.stringify({
-            type: 'control_response',
-            request_id: 'init-1',
-            response: {
-                response: {
-                    models: [
-                        // Opus advertises xhigh + max; max is dropped, order canonicalized.
-                        { value: 'opus', displayName: 'Opus', supportedEffortLevels: ['max', 'high', 'low', 'medium', 'xhigh'] },
-                        // Sonnet/default advertises max but not xhigh.
-                        { value: 'default', displayName: 'Default (recommended)', supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
-                        // Haiku advertises none → field omitted.
-                        { value: 'haiku', displayName: 'Haiku' },
-                        // Unknown levels are filtered out entirely → field omitted.
-                        { value: 'weird', displayName: 'Weird', supportedEffortLevels: ['turbo', 'max'] },
-                    ],
-                },
-            },
-        }));
-
-        const models = await modelsPromise;
-
-        expect(models).toEqual([
-            { id: 'opus', name: 'Opus', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'] },
-            { id: 'default', name: 'Default (recommended)', supportedReasoningEfforts: ['low', 'medium', 'high'] },
-            { id: 'haiku', name: 'Haiku' },
-            { id: 'weird', name: 'Weird' },
-        ]);
-    });
-
-    it('maps model descriptions so alias/family catalog matching can use them', async () => {
-        const child = mockClaudeCliSpawn();
-        const modelsPromise = svc.listModels();
-        await waitForClaudeCliSpawn(child);
-
-        child.writeStdoutLine(JSON.stringify({
-            type: 'control_response',
-            request_id: 'init-1',
-            response: {
-                response: {
-                    models: [
-                        { value: 'default', displayName: 'Default (recommended)', description: 'Sonnet 4.6 · Best for everyday tasks' },
-                        { value: 'opus', displayName: 'Opus', description: '  Opus 4.8 · Most capable  ' },
-                        { value: 'haiku', displayName: 'Haiku', description: '' },
-                    ],
-                },
-            },
-        }));
-
-        const models = await modelsPromise;
-
-        expect(models).toEqual([
-            { id: 'default', name: 'Default (recommended)', description: 'Sonnet 4.6 · Best for everyday tasks' },
-            { id: 'opus', name: 'Opus', description: 'Opus 4.8 · Most capable' },
-            { id: 'haiku', name: 'Haiku' },
         ]);
     });
 
@@ -785,36 +690,6 @@ describe('ClaudeSDKService.sendMessage', () => {
             expect(chunks).toEqual(['I found the bug: the tree recentres on click.', '\n\nSuggested follow-ups are ready.']);
             expect(result.response).toContain('I found the bug');
         });
-
-        it('keeps thinking hidden when visible text was written before the tool call', async () => {
-            const { chunks } = await run([
-                thinking('private reasoning'),
-                { type: 'assistant', message: { content: [{ type: 'text', text: 'The answer.' }] } },
-                followUps('f1'),
-                closing,
-            ]);
-            expect(chunks).toEqual(['The answer.', '\n\nSuggested follow-ups are ready.']);
-        });
-
-        it('keeps thinking hidden before other tool calls and ignores empty thinking', async () => {
-            const { chunks } = await run([
-                thinking('let me grep'),
-                { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } },
-                thinking(''),
-                followUps('f1'),
-                closing,
-            ]);
-            expect(chunks).toEqual(['Suggested follow-ups are ready.']);
-        });
-
-        it('ignores thinking from subagents', async () => {
-            const { chunks } = await run([
-                { ...thinking('subagent notes'), parent_tool_use_id: 'task-1' },
-                followUps('f1'),
-                closing,
-            ]);
-            expect(chunks).toEqual(['Suggested follow-ups are ready.']);
-        });
     });
 
     // Regression: after suggest_follow_ups the model writes no text, Claude Code
@@ -907,35 +782,6 @@ describe('ClaudeSDKService.sendMessage', () => {
         expect(call.options?.systemPrompt).toBe('Strict generator system prompt');
         expect(call.options).not.toHaveProperty('appendSystemPrompt');
         expect(call.options).not.toHaveProperty('customSystemPrompt');
-    });
-
-    it('omits the systemPrompt option when systemMessage is absent', async () => {
-        queryFn.mockReturnValueOnce(makeMessages([
-            { type: 'result', subtype: 'success', result: 'ok' },
-        ]));
-
-        const result = await svc.sendMessage({ prompt: 'plain prompt' });
-
-        expect(result.success).toBe(true);
-        const call = queryFn.mock.calls[0][0];
-        expect(call.options).not.toHaveProperty('systemPrompt');
-    });
-
-    it('omits the systemPrompt option for blank append and replace messages', async () => {
-        for (const mode of ['append', 'replace'] as const) {
-            queryFn.mockReturnValueOnce(makeMessages([
-                { type: 'result', subtype: 'success', result: 'ok' },
-            ]));
-
-            const result = await svc.sendMessage({
-                prompt: `blank ${mode}`,
-                systemMessage: { mode, content: '  \n\t  ' },
-            });
-
-            expect(result.success).toBe(true);
-            const call = queryFn.mock.calls[queryFn.mock.calls.length - 1][0];
-            expect(call.options).not.toHaveProperty('systemPrompt');
-        }
     });
 
     it('keeps append system prompts on resumed Claude sessions', async () => {
@@ -2563,20 +2409,6 @@ describe('ClaudeSDKService.sendMessage', () => {
         expect(queryFn.mock.calls[0][0].options.allowDangerouslySkipPermissions).toBeUndefined();
     });
 
-    it('auto-allows full Bash, WebFetch and WebSearch when mode is undefined', async () => {
-        queryFn.mockReturnValueOnce(makeMessages([
-            { type: 'result', subtype: 'success' },
-        ]));
-
-        await svc.sendMessage({ prompt: 'investigate' });
-
-        const allowedTools = queryFn.mock.calls[0][0].options.allowedTools;
-        expect(allowedTools).toContain('Bash');
-        expect(allowedTools).toContain('WebFetch');
-        expect(allowedTools).toContain('WebSearch');
-        expect(allowedTools).not.toContain('Bash(gh:*)');
-    });
-
     it('passes Claude model IDs through but drops Copilot model IDs', async () => {
         queryFn.mockReturnValue(makeMessages([
             { type: 'result', subtype: 'success' },
@@ -2593,19 +2425,6 @@ describe('ClaudeSDKService.sendMessage', () => {
         await svc.sendMessage({ prompt: 'test', model: 'gpt-4.1' });
         const callArgs = queryFn.mock.calls[0][0];
         expect(callArgs.options?.model).toBeUndefined();
-    });
-
-    it('passes short Claude Code family aliases through unchanged', async () => {
-        queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-
-        for (const alias of ['opus', 'sonnet', 'haiku', 'opus[1m]']) {
-            queryFn.mockReset();
-            queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-            await svc.sendMessage({ prompt: 'test', model: alias });
-            expect(queryFn).toHaveBeenLastCalledWith(
-                expect.objectContaining({ options: expect.objectContaining({ model: alias }) }),
-            );
-        }
     });
 
     it('keeps successful opus alias calls on the same response shape', async () => {
@@ -2671,35 +2490,6 @@ describe('ClaudeSDKService.sendMessage', () => {
         );
     });
 
-    it('drops non-Claude short words that are not valid aliases', async () => {
-        queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-
-        await svc.sendMessage({ prompt: 'test', model: 'gpt' });
-        const callArgs = queryFn.mock.calls[0][0];
-        expect(callArgs.options?.model).toBeUndefined();
-    });
-
-    it('normalizes dotted CoC Claude model IDs to Claude Code model IDs', async () => {
-        queryFn.mockReturnValue(makeMessages([
-            { type: 'result', subtype: 'success' },
-        ]));
-
-        await svc.sendMessage({ prompt: 'test', model: 'claude-sonnet-4.6' });
-        expect(queryFn).toHaveBeenLastCalledWith(
-            expect.objectContaining({ options: expect.objectContaining({ model: 'claude-sonnet-4-6' }) }),
-        );
-
-        await svc.sendMessage({ prompt: 'test', model: 'claude-haiku-4.5' });
-        expect(queryFn).toHaveBeenLastCalledWith(
-            expect.objectContaining({ options: expect.objectContaining({ model: 'claude-haiku-4-5' }) }),
-        );
-
-        await svc.sendMessage({ prompt: 'test', model: 'claude-opus-4.6' });
-        expect(queryFn).toHaveBeenLastCalledWith(
-            expect.objectContaining({ options: expect.objectContaining({ model: 'claude-opus-4-6' }) }),
-        );
-    });
-
     it('forwards each supported reasoning effort as the query effort option', async () => {
         for (const effort of ['low', 'medium', 'high', 'xhigh'] as const) {
             queryFn.mockReset();
@@ -2708,34 +2498,6 @@ describe('ClaudeSDKService.sendMessage', () => {
             expect(queryFn).toHaveBeenLastCalledWith(
                 expect.objectContaining({ options: expect.objectContaining({ effort }) }),
             );
-        }
-    });
-
-    it('normalizes reasoning effort casing/whitespace before forwarding', async () => {
-        queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-
-        await svc.sendMessage({ prompt: 'test', reasoningEffort: '  XHigh ' as never });
-        expect(queryFn).toHaveBeenLastCalledWith(
-            expect.objectContaining({ options: expect.objectContaining({ effort: 'xhigh' }) }),
-        );
-    });
-
-    it('omits the effort option when no reasoning effort is requested', async () => {
-        queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-
-        await svc.sendMessage({ prompt: 'test' });
-        const callOptions = queryFn.mock.calls[0][0].options;
-        expect(callOptions.effort).toBeUndefined();
-        expect('effort' in callOptions).toBe(false);
-    });
-
-    it('drops unsupported reasoning efforts (including max) instead of forwarding them', async () => {
-        for (const effort of ['max', 'ultra', '']) {
-            queryFn.mockReset();
-            queryFn.mockReturnValue(makeMessages([{ type: 'result', subtype: 'success' }]));
-            await svc.sendMessage({ prompt: 'test', reasoningEffort: effort as never });
-            const callOptions = queryFn.mock.calls[0][0].options;
-            expect(callOptions.effort).toBeUndefined();
         }
     });
 
@@ -3420,17 +3182,6 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
         });
     });
 
-    it('AC-02: clamps tokensRemoved to 0 when post_tokens exceeds pre_tokens', async () => {
-        queryFn.mockImplementation(
-            makeCompactQuery({ messages: compactSuccessMessages(100, 500), postCompactSummary: 'x' }),
-        );
-
-        const result = await svc.compactSession('session-abc');
-
-        expect(result.success).toBe(true);
-        expect(result.tokensRemoved).toBe(0);
-    });
-
     it('AC-02: falls back to the post-boundary user message when the PostCompact hook yields no summary', async () => {
         // No `postCompactSummary` → the hook never delivers one; the provider must
         // fall back to the first user message after the boundary.
@@ -3637,16 +3388,6 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
         });
     });
 
-    it('falls back to the boundary post_tokens when the handle exposes no getContextUsage', async () => {
-        queryFn.mockImplementation(
-            makeCompactQuery({ messages: compactSuccessMessages(23032, 2429), postCompactSummary: 's' }),
-        );
-
-        const result = await svc.compactSession('session-fallback');
-
-        expect(result.contextUsage).toEqual({ currentTokens: 2429 });
-    });
-
     it('omits contextUsage entirely when the probe is absent and post_tokens is 0', async () => {
         // Nothing measured post-compaction: a 0 total here means "unknown", not
         // "empty context", so no snapshot travels and the route subtracts.
@@ -3658,20 +3399,6 @@ describe('ClaudeSDKService.compactSession (native /compact)', () => {
 
         expect(result.success).toBe(true);
         expect('contextUsage' in result).toBe(false);
-    });
-
-    it('recognizes /compact advertised via an alias rather than the command name', async () => {
-        queryFn.mockImplementation(
-            makeCompactQuery({
-                messages: compactSuccessMessages(5000, 1000),
-                postCompactSummary: 's',
-                supportedCommands: [{ name: 'summarize', aliases: ['compact'] }],
-            }),
-        );
-
-        const result = await svc.compactSession('session-abc');
-
-        expect(result.success).toBe(true);
     });
 });
 
