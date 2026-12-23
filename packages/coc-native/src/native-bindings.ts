@@ -4490,6 +4490,12 @@ export declare function dreamsPrefilterCandidate(inputJson: string): string
 /** The run and scheduler limits. */
 export declare function dreamsResolveLimits(inputJson: string): string
 
+/**
+ * js-yaml's `dump(value, { lineWidth })` for a value given as JSON text;
+ * `lineWidth` -1 never folds.
+ */
+export declare function dumpYaml(json: string, lineWidth: number): string
+
 /** An earlier resume of the chat. */
 export interface EarlierRestartResume {
   attempt: number
@@ -6221,6 +6227,12 @@ export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags |
  * unreadable.
  */
 export declare function loadRepoScheduleOverrides(path: string): string
+
+/**
+ * js-yaml's `load(text)`: `undefined` for an empty text, and its error text
+ * (reason, line, column and snippet) when the text is not one document.
+ */
+export declare function loadYaml(text: string): unknown
 
 /** The local `list topics` reply. */
 export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbose: boolean, prefix: string, now: number): Array<NativeHelpSegment>
