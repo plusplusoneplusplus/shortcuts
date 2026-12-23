@@ -266,19 +266,86 @@ fn an_ampersand_in_a_redirect_is_not_a_separator() {
     assert_rule(&format!("make 2>&1 & {DD}"), "disk-destructive-tool");
 }
 
+/// The quote-blind split is kept on purpose: a false prompt costs a click, a
+/// missed command costs a machine.
 #[test]
-fn quoted_text_is_not_a_command() {
+fn quoting_is_not_parsed_and_this_is_the_documented_behavior() {
+    assert_clean("echo \"rm -rf /\"");
+    assert_clean("git commit -m 'never run rm -rf /'");
+    assert_rule("echo \"careful; rm -rf /\"", "rm-recursive-dangerous-target");
+    assert_rule("git commit -m \"fix a; dd b\"", "disk-destructive-tool");
+    assert_rule("echo 'a; dd if=x'", "disk-destructive-tool");
+    assert_rule("echo 'a & dd if=x'", "disk-destructive-tool");
+    assert_rule("echo \"hi & dd if=x\"", "disk-destructive-tool");
+}
+
+#[test]
+fn a_quote_never_hides_a_command() {
     for command in [
-        "echo 'a & dd if=x'",
-        "echo 'a; dd if=x'",
-        "echo \"dd & friends\"",
-        "git commit -m \"fix a; dd b\"",
-        "echo \"hi; rm -rf /\"",
-        "echo \"a && dd if=x || dd if=y\"",
-        "echo 'it is $(dd if=x)'",
-        "echo \"a\\\" ; dd if=x\"",
+        format!("# don't worry\n{DD}\necho 'done'"),
+        format!("echo $'it\\'s'; {DD}; echo 'x'"),
+        format!("cat <<EOF\nit's here\nEOF\n{DD}\necho 'x'"),
+        format!("cmd /c \"dir && {DD}\""),
+        format!("powershell -Command \"x; {DD}\""),
+        format!("echo \"true; {DD}\" | sh"),
+        format!("C:\\Windows\\System32\\cmd.exe /c \"{DD}\""),
+        format!("pwsh.EXE -c '{DD}'"),
     ] {
-        assert_clean(command);
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn everything_the_old_splitter_flagged_is_still_flagged() {
+    let old = regex::Regex::new(r"\|\||&&|;|\||\n|\r").unwrap();
+    let old_flags = |command: &str| {
+        let parts: Vec<&str> = old.split(command).map(str::trim).collect();
+        parts.iter().any(|part| {
+            let hit = match_command(part);
+            hit.is_some_and(|hit| hit.rule_id != "pipe-to-shell")
+        })
+    };
+    let commands = [
+        "echo \"careful; rm -rf /\"",
+        "git commit -m \"fix a; dd b\"",
+        "echo 'a; dd if=x'",
+        "bash -c \"echo hi; dd if=x\"",
+        "ls && rm -rf / && echo done",
+        "echo \"x\" && dd if=/dev/zero of=/dev/null",
+        "echo \"unterminated; dd if=x",
+        "echo 'it's; sudo reboot; echo 'x'",
+        "# don't\ndd if=x\necho 'y'",
+        "a | mkfs.ext4 /dev/sda1 | b",
+        "FOO=1 kill -9 -1; true",
+        "echo hi > /dev/sda",
+        "true\r\nshutdown now",
+    ];
+    for command in commands {
+        assert!(old_flags(command), "old splitter should flag: {command}");
+        assert!(match_command(command).is_some(), "no longer flagged: {command}");
+    }
+}
+
+#[test]
+fn random_strings_never_panic() {
+    let alphabet: Vec<&str> = vec![
+        "'", "\"", "`", "\\", "$(", "(", ")", "{", "}", "<(", ">(", ";", "|", "&", "&&", "||",
+        "\n", "\r", " ", "dd ", "if=x", "rm -rf /", "bash -c ", "é", "日本", "😀", "\u{0}", "#",
+        "!", "time ", "then ", ">", "<",
+    ];
+    let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..5000 {
+        let len = (next() % 24) as usize;
+        let command: String =
+            (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
+        let _ = match_command(&command);
+        let _ = segments(&command);
     }
 }
 

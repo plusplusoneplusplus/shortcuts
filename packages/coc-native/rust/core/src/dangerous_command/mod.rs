@@ -6,25 +6,26 @@
 //! small hardcoded set of shapes that are almost never what anyone meant. A
 //! command matching nothing runs exactly as it does today.
 //!
-//! One command is split into segments at every place the shell starts a new
-//! command: `;`, `&&`, `||`, `|`, a single `&`, newlines, parentheses,
-//! substitutions (`$(…)`, backticks, `<(…)`) and the keywords before a command
-//! (`then`, `do`, `!`, `time`). `ls && rm -rf /` is two commands and only the
-//! second one matters. Each rule then matches either a single segment or the
-//! whole command: pipe-to-shell (`curl … | sh`) is dangerous *because* of the
-//! pipe, so it is the one shape that has to see the text the splitter took
-//! apart.
+//! One command is split into segments, because `ls && rm -rf /` is two commands
+//! and only the second one matters. Each rule then matches either a single
+//! segment or the whole command: pipe-to-shell (`curl … | sh`) is dangerous
+//! *because* of the pipe, so it is the one shape that has to see the text the
+//! splitter took apart.
 //!
-//! ## Quotes
+//! ## Two splitters, one union
 //!
-//! The splitter is a careful scanner, not a shell parser. Text in single quotes
-//! never runs, and a separator inside double quotes is plain text, so
-//! `git commit -m "fix a; dd b"` does not match. `$(…)` and backticks inside
-//! double quotes do run, so they are scanned. A quoted string is also scanned as
-//! a command line when a shell word comes before it (`bash -c "dd …"`). An
-//! unterminated quote is treated as plain text, so the rest of the line is
-//! still checked. A false prompt costs a click; a missed `rm -rf /` costs a
-//! machine.
+//! The first splitter ignores quotes. It breaks at `;`, `|`, `&`, newlines and
+//! carriage returns (`&&` and `||` are two breaks). Because every command rule
+//! anchors at the start of a segment, `echo "rm -rf /"` does **not** match, but
+//! `echo "hi; rm -rf /"` does and prompts. That is the intended trade, and it
+//! is why an apostrophe in a comment or heredoc can never hide a command.
+//!
+//! The second is a careful scanner, not a shell parser. It adds the commands
+//! the first one cannot see: `$(…)`, backticks, `<(…)`, `>(…)`, subshells,
+//! groups, the keywords before a command (`then`, `do`, `!`, `time`) and quoted
+//! scripts after a shell (`bash -c "dd …"`). A command is flagged if a piece
+//! from either splitter matches, so the scanner can only add prompts. A false
+//! prompt costs a click; a missed `rm -rf /` costs a machine.
 
 use std::sync::OnceLock;
 
@@ -128,8 +129,22 @@ fn compiled() -> &'static Vec<(&'static Rule, Regex)> {
 }
 
 /// Words that run their quoted argument as a command line.
-const SHELL_WORDS: &[&str] =
-    &["sh", "bash", "zsh", "dash", "ksh", "ash", "eval", "su", "ssh", "xargs", "watch"];
+const SHELL_WORDS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ksh",
+    "ash",
+    "eval",
+    "su",
+    "ssh",
+    "xargs",
+    "watch",
+    "cmd",
+    "powershell",
+    "pwsh",
+];
 
 /// Words that may sit in front of a command without changing what runs.
 const LEADING_KEYWORDS: &[&str] =
@@ -137,18 +152,45 @@ const LEADING_KEYWORDS: &[&str] =
 
 /// Split a command into the pieces a shell would run separately.
 ///
-/// Breaks at `;`, `|`, `||`, `&&`, a single `&`, line breaks, parentheses,
-/// `$(`, `<(`, `>(` and backticks. Single quotes hide everything. Double quotes
-/// hide separators but not `$(…)` or backticks, which the shell still runs. A
-/// quoted string is read as a command line only when the words before it
-/// include a shell (`bash -c "…"`, `eval '…'`). An unterminated quote is plain
-/// text, so the rest of the line is still checked. `&` is not a separator
-/// inside `>&`, `<&` and `&>`. Keywords such as `then` and `!` are dropped from
-/// the front of a piece. Empty pieces are dropped.
+/// The pieces of the quote-blind splitter come first, then whatever the
+/// scanner finds on top: substitutions, parentheses, quoted shell scripts. A
+/// piece that starts with a keyword (`then`, `!`) also appears without it.
+/// `&` is not a separator inside `>&`, `<&` and `&>`. Empty and repeated pieces
+/// are dropped.
 pub fn segments(command: &str) -> Vec<&str> {
     let mut found = Vec::new();
+    split_blind(command, &mut found);
     scan(command, 0, false, &mut found);
-    found.into_iter().filter_map(strip_keywords).collect()
+    let mut out: Vec<&str> = Vec::new();
+    for piece in found {
+        let piece = piece.trim();
+        for candidate in [Some(piece), strip_keywords(piece)].into_iter().flatten() {
+            if !candidate.is_empty() && !out.contains(&candidate) {
+                out.push(candidate);
+            }
+        }
+    }
+    out
+}
+
+/// Break at `;`, `|`, `&`, `\n` and `\r`, with no regard for quotes.
+fn split_blind<'a>(text: &'a str, out: &mut Vec<&'a str>) {
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    for (i, &byte) in bytes.iter().enumerate() {
+        let separator = match byte {
+            b';' | b'|' | b'\n' | b'\r' => true,
+            b'&' => {
+                !(bytes.get(i + 1) == Some(&b'>') || (i > 0 && matches!(bytes[i - 1], b'>' | b'<')))
+            }
+            _ => false,
+        };
+        if separator {
+            out.push(&text[start..i]);
+            start = i + 1;
+        }
+    }
+    out.push(&text[start..]);
 }
 
 fn strip_keywords(mut piece: &str) -> Option<&str> {
@@ -172,7 +214,8 @@ fn strip_keywords(mut piece: &str) -> Option<&str> {
 
 fn is_shell_prefix(prefix: &str) -> bool {
     prefix.split_whitespace().any(|word| {
-        let name = word.rsplit('/').next().unwrap_or(word);
+        let name = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
         SHELL_WORDS.contains(&name)
     })
 }
