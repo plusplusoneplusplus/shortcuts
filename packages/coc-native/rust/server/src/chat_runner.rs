@@ -27,7 +27,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use coc_native_core::store::process_ops::get_process_json;
@@ -60,12 +60,15 @@ struct Inner {
     chats: ChatDatabase,
     agent_tools: AgentTools,
     prompt: TurnPrompt,
-    /// By the provider's name.
-    providers: Vec<(&'static str, Arc<dyn Provider>)>,
+    /// Once the Node server is there ([`ChatTurns::runner`]).
+    providers: OnceLock<Providers>,
     approvals: Approvals,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
 }
+
+/// The providers whose turns run here, by name.
+pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
 
 /// How a chat's turn is reached while its task runs.
 struct Running {
@@ -104,8 +107,12 @@ impl Inner {
         Held { turns: self, chat: chat.to_owned() }
     }
 
+    fn providers(&self) -> &[(&'static str, Arc<dyn Provider>)] {
+        self.providers.get().map_or(&[], Vec::as_slice)
+    }
+
     fn provider(&self, name: &str) -> Option<&Arc<dyn Provider>> {
-        self.providers.iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
+        self.providers().iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
     }
 
     async fn chat(&self, id: &str) -> Result<Value, String> {
@@ -145,29 +152,26 @@ fn field<'a>(body: &'a Value, name: &str) -> Result<&'a str, ChannelError> {
 }
 
 impl ChatTurns {
-    pub fn new(
-        chats: ChatDatabase,
-        agent_tools: AgentTools,
-        prompt: TurnPrompt,
-        providers: Vec<(&'static str, Arc<dyn Provider>)>,
-    ) -> Self {
+    pub fn new(chats: ChatDatabase, agent_tools: AgentTools, prompt: TurnPrompt) -> Self {
         Self(Arc::new(Inner {
             chats,
             agent_tools,
             prompt,
-            providers,
+            providers: OnceLock::new(),
             approvals: Approvals::default(),
             running: Mutex::default(),
         }))
     }
 
-    pub fn runner(&self, node: Upstream) -> Arc<dyn Runner> {
+    /// What runs the turns of `providers` for the queue.
+    pub fn runner(&self, node: Upstream, providers: Providers) -> Arc<dyn Runner> {
+        self.0.providers.get_or_init(|| providers);
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
     /// End what the providers keep running.
     pub async fn stop(&self) {
-        for (_, provider) in &self.0.providers {
+        for (_, provider) in self.0.providers() {
             provider.stop().await;
         }
     }
@@ -194,7 +198,7 @@ impl ChatTurns {
             let turns = turns.clone();
             async move {
                 let chat = field(&body, "processId")?;
-                for (_, provider) in &turns.0.providers {
+                for (_, provider) in turns.0.providers() {
                     provider.leave(chat).await;
                 }
                 turns.0.agent_tools.unregister(chat);
@@ -258,7 +262,7 @@ impl Runner for ChatRunner {
         // Before Node knows of the turn, so that a stop always finds it.
         let stop = cancel.child_token();
         let _held = self.turns.hold(&turn.process_id, stop.clone());
-        let providers: Vec<&str> = self.turns.providers.iter().map(|(name, _)| *name).collect();
+        let providers: Vec<&str> = self.turns.providers().iter().map(|(name, _)| *name).collect();
         let body = json!({ "queue": turn.queue, "task": turn.task_id, "providers": providers });
         let failed =
             |error| Outcome::Failed(format!("The Node server did not run the task: {error}"));
