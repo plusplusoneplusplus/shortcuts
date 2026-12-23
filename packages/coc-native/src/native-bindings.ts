@@ -1046,8 +1046,11 @@ export declare class NativePeerChannel {
    * failed with `error` (it is sent again later).
    */
   complete(token: number, result?: string | undefined | null, error?: string | undefined | null): void
-  /** Queue an event for `peer`; returns its id. */
-  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null): string
+  /**
+   * Queue an event for `peer`; returns its id. Sending again with the same
+   * `id` is the same event.
+   */
+  send(peer: string, eventType: string, payloadJson: string, coalesceKey?: string | undefined | null, id?: string | undefined | null): string
   /**
    * Send one event straight to a dialed peer and resolve with its
    * handler's result (`null` when it gave none).
@@ -1055,12 +1058,24 @@ export declare class NativePeerChannel {
   request(peer: string, eventType: string, payloadJson: string, timeoutMs: number): Promise<string | null>
   /** The peers this server can dial. */
   setPeers(peers: Array<NativePeer>): void
-  /** Events queued for `peer` after `afterSeq`, oldest first. */
-  pending(peer: string, afterSeq: number, limit: number): Array<NativePeerEvent>
+  /** This open database's epoch. */
+  get epoch(): string
+  /** Whether this server can dial `peer`. */
+  dials(peer: string): boolean
+  /**
+   * Whether the stream `peer` holds here carries this server's events (not
+   * while this server delivers them itself).
+   */
+  streamCarriesEvents(peer: string): boolean
+  /**
+   * Handle `sender`'s event (from Deliver or as the answer path of a
+   * request): run once, one at a time per sender; a repeat resolves with
+   * the first run's result. Rejects when it was not handled.
+   */
+  receive(sender: string, event: NativePeerEvent): Promise<string | null>
+  /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
+  pending(peer: string, afterSeq: number, epoch: string, limit: number): Array<NativePeerEvent>
   ack(peer: string, upToSeq: number): void
-  /** Whether `sender`'s event `id` was handled here, with its result. */
-  seen(sender: string, id: string): NativeSeenPeerEvent | null
-  markSeen(sender: string, id: string, result?: string | undefined | null): void
   /** Events given up on, newest first. */
   dead(limit: number): Array<NativeDeadPeerEvent>
   /** Give up on expired events now. */
@@ -7273,7 +7288,10 @@ export interface NativePeerEvent {
   payloadJson: string
   from: string
   createdAt: string
+  /** The sender's queue order; 0 for a request. */
   seq: number
+  /** The sending database's epoch; empty for a request. */
+  epoch: string
 }
 
 /** A received event for JS to handle; answer with `complete(token, ...)`. */
@@ -7289,6 +7307,8 @@ export interface NativePeerLink {
   url: string
   connected: boolean
   supported: boolean
+  /** This server delivers its events to the peer itself. */
+  delivering: boolean
   lastError?: string
 }
 
@@ -7920,10 +7940,6 @@ export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
   seenAt?: string
-}
-
-export interface NativeSeenPeerEvent {
-  result?: string
 }
 
 export interface NativeSettledWake {

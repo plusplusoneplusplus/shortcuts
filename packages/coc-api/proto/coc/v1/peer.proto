@@ -9,8 +9,12 @@ package coc.v1;
 // a Dev Tunnel, SSH or a URL) sends its events with Deliver. The peer that
 // cannot dial back keeps its events for the dialer in an outbox and streams
 // them on Stream, which the dialer holds open; the dialer confirms what it
-// handled with Ack. Events are delivered at least once and in send order per
-// peer; receivers drop repeats by (from, id).
+// handled with Ack. When both can dial, each delivers its own events and the
+// stream carries none. A request from the side that cannot dial goes out on
+// the stream and its answer comes back with Answer. Queued events are
+// delivered at least once and run once, in send order per peer: the receiver
+// runs an event only when its `seq` is above the last one it handled from
+// that sender's database (`epoch`), and answers a repeat from its record.
 service PeerService {
   // Deliver hands the receiver events from the caller. Each accepted event
   // was handled (or had been handled before: repeats are answered again with
@@ -22,6 +26,9 @@ service PeerService {
   rpc Stream(PeerServiceStreamRequest) returns (stream PeerServiceStreamResponse);
   // Ack drops the caller's streamed events up to and including `up_to_seq`.
   rpc Ack(PeerServiceAckRequest) returns (PeerServiceAckResponse);
+  // Answer carries the caller's answer to a request this server sent it on
+  // its Stream.
+  rpc Answer(PeerServiceAnswerRequest) returns (PeerServiceAnswerResponse);
 }
 
 // One event between two servers.
@@ -38,8 +45,11 @@ message PeerEvent {
   // When the sender queued it (RFC 3339).
   string created_at = 5;
   // The sender's outbox order for this receiver; Stream resumes and Ack
-  // confirms by it. Zero on Deliver.
+  // confirms by it. Zero for a request, which is not queued.
   int64 seq = 6;
+  // The sending database's id. A new one (the database was rebuilt) starts
+  // the receiver's count for this sender over.
+  string epoch = 7;
 }
 
 message PeerServiceDeliverRequest {
@@ -68,6 +78,13 @@ message PeerServiceStreamRequest {
   string peer = 1;
   // Resume after this sequence number (0 = from the oldest kept event).
   int64 after_seq = 2;
+  // The epoch `after_seq` counts in. Another epoch streams from the oldest
+  // kept event.
+  string epoch = 3;
+  // The caller handles requests sent on this stream and answers them with
+  // Answer. An older caller leaves it false, so the server refuses to send
+  // it requests instead of waiting for answers that never come.
+  bool accepts_requests = 4;
 }
 
 message PeerServiceStreamResponse {
@@ -75,6 +92,8 @@ message PeerServiceStreamResponse {
     PeerEvent event = 1;
     // Sent first, and every 15 seconds while no event is sent.
     bool heartbeat = 2;
+    // A request for the caller to handle and answer with Answer.
+    PeerEvent request = 3;
   }
 }
 
@@ -85,3 +104,12 @@ message PeerServiceAckRequest {
 }
 
 message PeerServiceAckResponse {}
+
+message PeerServiceAnswerRequest {
+  // The caller's server identity.
+  string from = 1;
+  // The outcome, under the request's id.
+  PeerEventResult result = 2;
+}
+
+message PeerServiceAnswerResponse {}
