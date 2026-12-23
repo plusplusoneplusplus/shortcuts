@@ -711,7 +711,7 @@ async fn keeps_project_files_and_their_pins() {
     let pinned = update("a.md", "pinned", json!({ "pinned": true }));
     let pinned = call(&registry, "UpdateFile", pinned).await.unwrap();
     assert_eq!(pinned["file"]["pinned"], true);
-    assert_eq!(events(&seen), [told.clone()]);
+    assert_eq!(events(&seen), std::slice::from_ref(&told));
     // A pin follows a move, and goes with the file.
     let moved = update("a.md", "path", json!({ "path": "docs/b.md" }));
     let moved = call(&registry, "UpdateFile", moved).await.unwrap();
@@ -719,7 +719,7 @@ async fn keeps_project_files_and_their_pins() {
         (&moved["file"]["path"], &moved["file"]["pinned"]),
         (&json!("docs/b.md"), &json!(true))
     );
-    assert_eq!(events(&seen), [told.clone()]);
+    assert_eq!(events(&seen), std::slice::from_ref(&told));
     let gone = json!({ "root": root, "path": "docs/b.md" });
     call(&registry, "DeleteFile", gone.clone()).await.unwrap();
     assert_eq!(events(&seen), [told]);
