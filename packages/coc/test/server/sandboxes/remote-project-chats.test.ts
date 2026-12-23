@@ -25,7 +25,6 @@ import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, upda
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { registerThreadStart, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
@@ -112,14 +111,9 @@ describe('remote project chats', () => {
         // The origin reads a finished thread's final reply over the host's ChatService
         // (answered here from the host's process records, see chatRpcOverRest below).
         registerChatReadTestRoutes(remoteRoutes, { store: hostStore });
-        const mcp = createMcpRequestHandler({
-            isEnabled: () => true,
-            getClient: () => ({}) as never,
-            startSandboxThread: request => host.create(request),
-        });
         // The origin reaches the host's sandboxes through its SandboxService RPCs.
         const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
-        remote = await listen(remoteRoutes, (req, res) => rpc(req, res) || mcp(req, res));
+        remote = await listen(remoteRoutes, rpc);
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -139,8 +133,10 @@ describe('remote project chats', () => {
             onLinksChanged: linksChanged,
             dataDir: localData,
             store: localStore,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
             directory: { startRemoteChat },
+            // `thread.start` handled by the host's sandbox manager, as its event channel does it.
+            peerThreads: { start: async (_identity, body) => host.create(body) },
             serverIdentity: 'local-identity',
             pluginSnapshot,
             fetchImpl: remoteFetch,
@@ -712,7 +708,7 @@ describe('remote project chats', () => {
         expect(start).toHaveBeenLastCalledWith(groupId, { ...request, serverId: 'local' });
     });
 
-    it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
+    it('starts the thread on a remote reached through a tunnel with one thread.start', async () => {
         remoteKind = 'devtunnel';
         const created = await chats.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
         expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
@@ -730,19 +726,16 @@ describe('remote project chats', () => {
     });
 
     describe('over the event channel', () => {
-        function overChannel(peerThreads: { start(identity: string, body: any): Promise<any> }, callMcpTool = vi.fn(async () => { throw new Error('no /mcp'); })) {
+        function overChannel(peerThreads?: { start(identity: string, body: any): Promise<any> }, serverIdentity: string | null = 'remote-identity') {
             remoteKind = 'devtunnel';
-            return {
-                callMcpTool,
-                chats: new RemoteProjectChats({
-                    dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
-                    remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: remote.url, effectiveUrl: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0 } as any] },
-                    callMcpTool, peerThreads,
-                }),
-            };
+            return new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: remote.url, effectiveUrl: remote.url, ...(serverIdentity ? { serverIdentity } : {}), addedAt: 0, updatedAt: 0 } as any] },
+                peerThreads,
+            });
         }
 
-        it('starts the thread with thread.start instead of the remote\'s /mcp', async () => {
+        it('starts the thread with thread.start over a real channel', async () => {
             const remoteChannel = new PeerChannel('remote-identity', null);
             const homeChannel = new PeerChannel('local-identity', null);
             registerThreadStart(remoteChannel, request => host.create(request));
@@ -751,11 +744,10 @@ describe('remote project chats', () => {
             await new Promise<void>(resolve => peerServer.listen(0, '127.0.0.1', resolve));
             try {
                 homeChannel.setPeers([{ identity: 'remote-identity', url: `http://127.0.0.1:${(peerServer.address() as { port: number }).port}` }]);
-                const { chats: viaChannel, callMcpTool } = overChannel({
+                const viaChannel = overChannel({
                     start: async (identity, body) => (await homeChannel.request<ThreadStartResult>(identity, THREAD_START, body))?.sandbox,
                 });
                 const created = await viaChannel.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
-                expect(callMcpTool).not.toHaveBeenCalled();
                 const sandbox = (await host.get(created.sandboxId))!;
                 expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
                 await settle(created.sandboxId);
@@ -767,17 +759,28 @@ describe('remote project chats', () => {
             }
         });
 
-        it('falls back to /mcp for a remote that does not take it', async () => {
-            const { chats: viaChannel, callMcpTool } = overChannel(
-                { start: async () => { throw new Error('the peer has no event channel (older CoC)'); } },
-                vi.fn(async (_url: string, _name: string, args: Record<string, unknown>) => {
-                    const { content, mode, provider, ...sandbox } = args as any;
-                    return { sandbox: await host.create({ ...sandbox, firstChat: { content, mode, provider } }) };
-                }),
-            );
-            const created = await viaChannel.start(groupId, { content: 'Go' });
-            expect(callMcpTool).toHaveBeenCalledWith(remote.url, 'send_message', expect.objectContaining({ content: 'Go', requestId: created.id }));
-            expect(await host.get(created.sandboxId)).toBeDefined();
+        it.each([
+            ['has no event channel', { start: async () => { throw new Error('the peer has no event channel (older CoC)'); } }],
+            ['takes the event but has no thread.start handler', { start: async () => undefined }],
+        ])('refuses to start a thread on a remote that %s, naming the server to update', async (_case, peerThreads) => {
+            await expect(overChannel(peerThreads).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Devbox runs an older CoC .*Update CoC on Devbox/) });
+            expect(await host.list()).toEqual([]);
+            expect(await overChannel().list(groupId)).toEqual([]);
+        });
+
+        it('refuses to start a thread when the remote has not identified itself or this server has no channel', async () => {
+            const start = vi.fn();
+            await expect(overChannel({ start }, null).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 409, message: expect.stringContaining('Devbox has not identified itself') });
+            await expect(overChannel(undefined).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 503, message: expect.stringContaining('event channel is off') });
+            expect(start).not.toHaveBeenCalled();
+        });
+
+        it('passes on why an unreachable remote did not take the thread', async () => {
+            await expect(overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 502, message: 'Devbox did not create a sandbox: server remote-identity cannot be reached from here' });
         });
     });
 
