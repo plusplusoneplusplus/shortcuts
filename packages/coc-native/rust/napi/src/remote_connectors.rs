@@ -11,6 +11,7 @@ use coc_native_core::remote_connectors::ssh::{
     SshAttempt, SshConnectionState, SshConnectorCore, SshConnectorCoreOptions, SshOutcome,
     SshServerRef, SshStep,
 };
+use coc_native_core::remote_connectors::ssh_output::{self, SshOutput};
 use coc_native_core::remote_connectors::ConnectorEffect;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -346,4 +347,60 @@ impl NativeConnectorHealthWait {
     pub fn cancelled_message(&self) -> String {
         self.wait.cancelled_message()
     }
+}
+
+/// Reads the `ssh -v` output of one tunnel child.
+#[napi]
+pub struct NativeSshOutput {
+    output: SshOutput,
+}
+
+#[napi]
+impl NativeSshOutput {
+    #[napi(constructor)]
+    pub fn new(local_port: f64) -> Self {
+        Self { output: SshOutput::new(local_port) }
+    }
+
+    /// Returns the finished lines that are not debug output.
+    #[napi]
+    pub fn push(&mut self, chunk: String) -> String {
+        self.output.push(&chunk)
+    }
+
+    /// The child ended: reads a last line without a newline.
+    #[napi]
+    pub fn end(&mut self) -> String {
+        self.output.end()
+    }
+
+    #[napi]
+    pub fn confirmed(&self) -> bool {
+        self.output.confirmed()
+    }
+
+    #[napi]
+    pub fn failed(&self) -> bool {
+        self.output.failed()
+    }
+
+    #[napi]
+    pub fn timeout_message(&self, label: String) -> Option<String> {
+        self.output.timeout_message(&label)
+    }
+}
+
+#[napi]
+pub fn is_ssh_forward_bind_error(text: String) -> bool {
+    ssh_output::is_forward_bind_error(&text)
+}
+
+#[napi]
+pub fn ssh_port_conflict(local_port: f64, has_expected: bool, answered: bool) -> String {
+    ssh_output::port_conflict(local_port, has_expected, answered)
+}
+
+#[napi]
+pub fn ssh_coc_not_answering(label: String) -> String {
+    ssh_output::coc_not_answering(&label)
 }
