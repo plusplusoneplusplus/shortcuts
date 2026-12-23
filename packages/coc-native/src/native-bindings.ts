@@ -394,6 +394,33 @@ export declare class NativeChangeScopes {
   take(topic: number): NativeChangeScope
 }
 
+/** The chats bound to commits, or to pull requests, one per key and scope. */
+export declare class NativeChatBindings {
+  constructor(database: NativeDatabaseHandle, boundTo: 'commit' | 'pullRequest')
+  list(scope: string): Array<NativeChatBinding>
+  listByTask(scope: string, taskId: string): Array<NativeChatBinding>
+  get(scope: string, key: string): NativeChatBinding | null
+  bind(scope: string, key: string, taskId: string, now: string): void
+  unbind(scope: string, key: string): boolean
+  rebind(scope: string, from: string, to: string): boolean
+  migrate(scope: string, legacy: Array<string>): void
+}
+
+/** The chat folders, pinned and filed groups and pin order of each workspace. */
+export declare class NativeChatLayout {
+  constructor(database: NativeDatabaseHandle)
+  folders(workspaceId: string): Array<ChatFolder>
+  createFolder(workspaceId: string, id: string, name: string, color: string | undefined | null, now: string): ChatFolder
+  updateFolder(workspaceId: string, id: string, name: string | undefined | null, color: string | undefined | null, sortIndex: number | undefined | null, now: string): ChatFolder
+  deleteFolder(workspaceId: string, id: string): UnfiledChats
+  groups(workspaceId: string): Array<ChatGroupState>
+  pinGroup(workspaceId: string, groupType: string, groupId: string, pinned: boolean, now: number): ChatGroupState
+  fileGroup(workspaceId: string, groupType: string, groupId: string, folderId: string | undefined | null, now: number): ChatGroupState
+  setPinOrder(workspaceId: string, items: Array<PinOrderItem>, now: number): PinOrderResult
+  fileChat(workspaceId: string, processId: string, folderId: string | undefined | null, now: string): void
+  folderOf(workspaceId: string, processId: string): string | null
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**
@@ -1304,6 +1331,22 @@ export declare class NativeQueueExecutorStateHandle {
   clearCancelled(): void
 }
 
+/** The queue persistence state of one shared `NativeDatabaseHandle`. */
+export declare class NativeQueuePersistenceHandle {
+  /** Creates `queue_repo_paths` when missing. */
+  constructor(database: NativeDatabaseHandle)
+  repoPathChanged(repoId: string, rootPath: string): void
+  handleChange(repoId: string, rootPath: string, eventJson: string, snapshot: NativeQueueChangeSnapshot): void
+  loadRepoPaths(): Array<NativeQueueRepoPath>
+  repoControlPlans(now: number): Array<NativeQueueRepoControlRestore>
+  queuedGroups(): Array<NativeQueueRestoreGroup>
+  runningGroups(): Array<NativeQueueRestoreGroup>
+  planRunningRestore(taskJson: string, repoId: string, policy: string, retained: boolean | undefined | null, now: number): NativeQueueRunningRestore
+  terminalWorkspaces(): Array<string>
+  /** Workspaces left out of `retained` keep all their terminal rows. */
+  cleanTerminalTasks(retained: Array<NativeQueueRetainedTasks>): number
+}
+
 /** The queue store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeQueueStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -1429,6 +1472,16 @@ export declare class NativeScheduleRunStoreHandle {
   loadAll(): Array<NativeScheduleRunGroup>
   /** Drop a repository's oldest finished runs past the limit. */
   trim(repoId: string): void
+}
+
+/** The side notes of one chat. Notes cross as JSON text. */
+export declare class NativeSideNotes {
+  constructor(dataDir: string, workspaceId: string, processId: string)
+  list(): Promise<string>
+  add(noteJson: string, id: string, now: string): Promise<string>
+  /** The note with the new turn, or `null` when it is gone or full. */
+  appendTurn(id: string, turnJson: string): Promise<string>
+  delete(id: string): Promise<boolean>
 }
 
 export declare class NativeSshConnectorCore {
@@ -1902,6 +1955,14 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** The pending `set_thread_resolved` requests. */
+export declare class NativeThreadResolveRequests {
+  constructor(database: NativeDatabaseHandle)
+  request(processId: string, at: string): void
+  cancel(processId: string): boolean
+  list(): Array<ThreadResolveRequest>
+}
+
 /** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
 export declare class NativeThreadRunReporter {
   constructor()
@@ -2112,6 +2173,14 @@ export declare class ProviderServiceHandle {
   capabilities(): string
   /** Run `method` with positional JSON `argsJson`; resolves an envelope. */
   call(method: string, argsJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
+}
+
+/** What follows one finished Ralph task. Call `next` until it returns `done`. */
+export declare class RalphRun {
+  /** The next step, in order. Rejects if the run ended without finishing. */
+  next(): Promise<RalphRunStep>
+  /** Answer the step returned last. */
+  answer(answer: RalphRunAnswer): void
 }
 
 /**
@@ -2542,6 +2611,39 @@ export interface AttachmentUpload {
   size?: number
   dataUrl?: string
 }
+
+/** Metadata after a cancelled queued compaction, or nothing when unchanged. */
+export declare function autoCompactCancelledMetadata(metadataJson: string, taskId: string, at: string): string | null
+
+/** Whether the provider compacts in the background itself. */
+export declare function autoCompactCompactsNatively(provider: string, codexBackgroundCompaction: boolean): boolean
+
+/** A finite, non-negative `currentTokens`. */
+export declare function autoCompactContextUsageTokens(currentTokensJson?: string | undefined | null): number | null
+
+/** Provider-native compaction options (JSON object). */
+export declare function autoCompactNativeOptions(provider: string, metadataJson: string | undefined | null, tokenLimitJson: string | undefined | null, codexBackgroundCompaction: boolean): string
+
+/** Validate an auto-compact settings body (JSON; `null` for `undefined`). */
+export declare function autoCompactParseSettings(bodyJson: string): NativeAutoCompactSettingsResult
+
+/** Plan the post-response auto-compact check. */
+export declare function autoCompactPlanCheck(input: NativeAutoCompactCheckInput): NativeAutoCompactCheckPlan
+
+/** The orchestrator default's metadata, or nothing to write. */
+export declare function autoCompactPlanOrchestrator(metadataJson: string | undefined | null, thresholdTokens: number, now: string): string | null
+
+/** Plan resuming a paused auto-compact. */
+export declare function autoCompactPlanResume(metadataJson?: string | undefined | null): NativeAutoCompactResume
+
+/** Plan saving validated settings. */
+export declare function autoCompactPlanSave(metadataJson: string | undefined | null, enabled: boolean, thresholdTokens: number, now: string): NativeAutoCompactWrite
+
+/** Plan settling an automatic compaction; nothing when it is not ours. */
+export declare function autoCompactPlanSettle(input: NativeAutoCompactSettleInput): NativeAutoCompactWrite | null
+
+/** The state after a settled automatic attempt (JSON). */
+export declare function autoCompactSettleState(stateJson: string, outcome: string, detailsJson: string, at: string): string
 
 export interface AutoProviderAvailability {
   enabled: boolean
@@ -3022,6 +3124,16 @@ export declare function chatEchoForms(teams: boolean, chunk: string): Array<stri
 /** `text` as echoes are compared: single spaces, trimmed. */
 export declare function chatEchoText(text: string): string
 
+/** A chat folder. */
+export interface ChatFolder {
+  id: string
+  name: string
+  color: string
+  sortIndex: number
+  createdAt: string
+  updatedAt: string
+}
+
 /** Split `git status` output into ordinary changes and conflicts. */
 export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
 
@@ -3033,6 +3145,33 @@ export declare function chatGitReply(repos: number, lines: Array<string>): strin
 
 /** One repo's status in a few words. */
 export declare function chatGitSummary(counts: NativeChatGitCounts): string
+
+/** A group of chats as the chat list shows it: pinned, filed, or both. */
+export interface ChatGroupState {
+  type: string
+  groupId: string
+  pinnedAt?: string
+  folderId?: string
+}
+
+/** An image to send on; `image` is its place in the chat's images. */
+export interface ChatImageAttachment {
+  name: string
+  mimeType: string
+  size: number
+  image: number
+}
+
+export declare function chatImageAttachments(idsJson: string, images: Array<string>): ChatImageChoice
+
+/** The chosen images of a chat, or why none of them can be sent. */
+export interface ChatImageChoice {
+  attachments?: Array<ChatImageAttachment>
+  error?: string
+}
+
+/** The line that names a turn's images in its prompt; empty without images. */
+export declare function chatImageIdsBlock(images: Array<string>): string
 
 /** The line of a job notice; `operation` is absent, `compact` or `auto`. */
 export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
@@ -3059,6 +3198,9 @@ export interface ChatTitleSource {
   promptPreview?: string | null
 }
 
+/** Runs one rule (`op` names it; see `chat_tools::run`). */
+export declare function chatToolRun(opJson: string): string
+
 /** What a `select topic` argument names: a 1-based position, or candidates. */
 export declare function chatTopicTarget(arg: string, workspaceIds: Array<string>): number | Array<NativeChatTopicRef>
 
@@ -3077,6 +3219,18 @@ export interface ChatUsageTotals {
   /** Most tokens first. */
   chats: Array<ChatUsage>
 }
+
+/** Refuses a name that is no provider's. */
+export declare function checkAgentProvider(provider: string): void
+
+/** The effort tiers to save; throws why they can't be. */
+export declare function checkEffortTiersJson(tiersJson: string): string
+
+/**
+ * Throws when a checked tier names a model or effort the provider doesn't
+ * offer. An empty catalog could not be read and refuses nothing.
+ */
+export declare function checkEffortTiersOffered(provider: string, tiersJson: string, catalog: Array<{ id: string }>): void
 
 export interface Checklist {
   title?: string
@@ -3362,6 +3516,15 @@ export interface ClaudeWriteSandbox {
   allowWrite: Array<string>
   denyWrite: Array<string>
 }
+
+/** The default efforts to save: those that name a model and an effort. */
+export declare function cleanModelEffortsJson(effortsJson: string): string
+
+/** Delete output files whose process is not in `process_ids`. */
+export declare function cleanupOrphanOutputs(dataDir: string, processIds: Array<string>): Promise<number>
+
+/** Drop `queue.json` entries whose process is not in `process_ids`. */
+export declare function cleanupStaleQueueEntries(dataDir: string, processIds: Array<string>): Promise<number>
 
 export declare function cleanWhisperOutput(stdout: string): string
 
@@ -3935,6 +4098,14 @@ export declare function createEmptyKustoState(seedJson?: string | undefined | nu
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
 
+export interface CreatePrErrorInfo {
+  isAuthRefusal: boolean
+  errorText: string
+  transientAutoMergeFailure: boolean
+  /** The `autoMerge` result for this failure after `attempts` tries, as JSON. */
+  autoMergeFailureJson: string
+}
+
 export declare function createTaskFile(repo: TaskRepoRequest, folder: string, name: string, docType?: string | undefined | null): Promise<TaskItemPath>
 
 export declare function createTaskFolder(repo: TaskRepoRequest, parent: string, name: string): Promise<TaskItemPath>
@@ -4254,6 +4425,16 @@ export declare function dreamsResolveLimits(inputJson: string): string
 /** Why an entry is skipped before its turns are read, or `null`. */
 export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
+/** An earlier resume of the chat. */
+export interface EarlierRestartResume {
+  attempt: number
+  fired: boolean
+  /** Its wakeup was still waiting and is now cancelled. */
+  wakeupCancelled: boolean
+  /** The saved wakeup's status otherwise. */
+  wakeupStatus?: string
+}
+
 /** `JSON.stringify` of the registry without the tools of features that are off. */
 export declare function effectiveLlmToolRegistryJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
 
@@ -4323,6 +4504,12 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/**
+ * `shouldInjectChatStyle`, on the slimmed context and turns
+ * (`chat_style::should_inject`).
+ */
+export declare function executorChatStyleShouldInject(selected: string, block: string | undefined | null, canResumeSession: boolean, contextJson: string, contextBlock: string | undefined | null, turnsJson: string, openings: Array<string>, compactionJson: string): boolean
+
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
 
@@ -4334,6 +4521,35 @@ export declare function executorPromptsCall(op: string, argsJson: string): strin
 
 /** The text constants, as a JSON object keyed by their old names. */
 export declare function executorPromptsConstants(): string
+
+/**
+ * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
+ * in by the wrapper: the diagnostic entries as JSON.
+ */
+export declare function executorSkillEffectivePaths(inputJson: string): Promise<string>
+
+/**
+ * The `OneDrive*` roots in a CloudStorage folder: `{ names }`, or
+ * `{ code, message }` with Node's error code and text when it cannot be
+ * listed.
+ */
+export declare function executorSkillOnedriveRoots(cloudStorageDir: string): Promise<string>
+
+/**
+ * The unified skill resolution: `{ dataDir, projectDirs, pluginDirs,
+ * globalDirs, disabledSkills }` in, `{ staged, shadowed }` out; rejects with
+ * the staging failure.
+ */
+export declare function executorSkillUnified(inputJson: string): Promise<string>
+
+/** A model's title answer, cleaned. */
+export declare function executorTitleClean(text: string): string
+
+/** `deriveScriptTitle(script)`. */
+export declare function executorTitleDeriveScriptTitle(script: string): string
+
+/** The prompt asking a model for a chat title. */
+export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -6003,6 +6219,12 @@ export interface MirroredSkill {
   error?: string
 }
 
+/** The text to show for a provider's failed answer. */
+export declare function modelQueryError(error?: string | undefined | null): string
+
+/** How long a one-off model query may take, in milliseconds. */
+export declare function modelQueryTimeout(requested?: number | undefined | null): number
+
 /** Usage filed under one model. */
 export interface ModelUsage {
   model: string
@@ -6051,6 +6273,76 @@ export declare function namedChatRemote(reference: string, servers: Array<Native
 /** A named task folder's path: empty for the repo's own, else a configured one. */
 export declare function namedTaskFolder(repo: TaskRepoRequest, root: string): Promise<string>
 
+/** What the post-response check knows. */
+export interface NativeAutoCompactCheckInput {
+  metadataJson?: string
+  provider: string
+  codexBackgroundCompaction: boolean
+  currentTokensJson?: string
+  turns: Array<NativeAutoCompactTurn>
+  /** The bridge can look tasks up. */
+  bridgeHasGetTask: boolean
+  /** The recorded automatic task's status on the bridge. */
+  bridgeTaskStatus?: string
+  bridgeHasCompactionTask: boolean
+  now: string
+}
+
+/**
+ * The check's plan: an optional `reconciled` metadata write, then `action`
+ * `skip` (`reason`, optional `write`), `failed` (`error`) or `claim`
+ * (`write` is the claim).
+ */
+export interface NativeAutoCompactCheckPlan {
+  reconciled?: string
+  action: string
+  reason?: string
+  error?: string
+  write?: string
+}
+
+/**
+ * A resume plan: `error` for an unsupported stored state, else the write
+ * (none when there is nothing to resume).
+ */
+export interface NativeAutoCompactResume {
+  error?: string
+  write?: NativeAutoCompactWrite
+}
+
+/** Validated settings, or the validation error. */
+export interface NativeAutoCompactSettingsResult {
+  error?: string
+  enabled?: boolean
+  thresholdTokens?: number
+}
+
+/** How an automatic compaction ended. */
+export interface NativeAutoCompactSettleInput {
+  metadataJson?: string
+  taskId?: string
+  unsupported: boolean
+  error?: string
+  tokensBefore?: number
+  currentTokensJson?: string
+  tokenLimitJson?: string
+  now: string
+}
+
+/** One conversation turn as the check reads it. */
+export interface NativeAutoCompactTurn {
+  role: string
+  displayOnly: boolean
+  streaming: boolean
+  turnIndex: number
+}
+
+/** A planned write: the next state and the metadata to store (JSON). */
+export interface NativeAutoCompactWrite {
+  state: string
+  metadata: string
+}
+
 export interface NativeAutocompleteOptions {
   workspaceId?: string
   processId?: string
@@ -6098,6 +6390,13 @@ export interface NativeChatAutoCompaction {
   tokensRemoved?: number
   outcome?: string
   paused: boolean
+}
+
+/** A chat bound to a commit or a pull request. */
+export interface NativeChatBinding {
+  key: string
+  taskId: string
+  createdAt: string
 }
 
 export interface NativeChatGitChanges {
@@ -6862,6 +7161,25 @@ export interface NativePtySpawnOptions {
   rows: number
 }
 
+/**
+ * One event type and the manager state it persists:
+ * `items | control | gate | repo | none`.
+ */
+export interface NativeQueueChangeKind {
+  eventType: string
+  kind: string
+}
+
+/** The queue manager's state a change event needs (see `queueChangeKinds`). */
+export interface NativeQueueChangeSnapshot {
+  hasManager: boolean
+  itemsJson?: string
+  control?: NativeQueueControlState
+  gateJson?: string
+  repoPaused?: boolean
+  pauseReasonJson?: string
+}
+
 export interface NativeQueueControlState {
   queuePaused: boolean
   queuePausedUntil?: number
@@ -6869,6 +7187,54 @@ export interface NativeQueueControlState {
   autopilotPausedUntil?: number
   taskDelayMinutes?: number
   autopilotTaskDelayMinutes?: number
+}
+
+/** One repo's stored pause state to put back on its queue manager. */
+export interface NativeQueueRepoControlRestore {
+  repoId: string
+  rootPath: string
+  apply: boolean
+  pauseRepo: boolean
+  pauseReasonJson?: string
+  queuePauseActive: boolean
+  queuePausedUntil?: number
+  autopilotPauseActive: boolean
+  autopilotPausedUntil?: number
+  taskDelayMinutes?: number
+  autopilotTaskDelayMinutes?: number
+  prGateJson?: string
+  /** The control state to store once an expired pause was dropped. */
+  expiredFix?: NativeQueueControlState
+}
+
+export interface NativeQueueRepoPath {
+  repoId: string
+  rootPath: string
+}
+
+/** Restored rows of one repo; `rootPath` absent means skipped. */
+export interface NativeQueueRestoreGroup {
+  repoId: string
+  rootPath?: string
+  count: number
+  itemsJson: string
+}
+
+/** The task ids a remote request still needs, per workspace. */
+export interface NativeQueueRetainedTasks {
+  workspaceId: string
+  taskIds: Array<string>
+}
+
+/**
+ * What restart does with one interrupted running task: `action` is
+ * `compaction-failed | need-retention | settled | requeue`.
+ */
+export interface NativeQueueRunningRestore {
+  action: string
+  chat?: boolean
+  processId?: string
+  historyCutoffTurnIndex?: number
 }
 
 /** A "Recently opened" entry to record. */
@@ -6989,6 +7355,32 @@ export interface NativeResolvedNotesRoot {
   rootId?: string
   error?: string
   statusCode?: number
+}
+
+/** A process's `endTime`: a `Date`'s time, or a stored string. */
+export interface NativeRestartEndTime {
+  ms?: number
+  text?: string
+}
+
+/** What classification reads off a stored process. */
+export interface NativeRestartProcess {
+  archived: boolean
+  workspaceId?: string
+  status: string
+  end?: NativeRestartEndTime
+  error?: string
+}
+
+/**
+ * One classification step: `skip` (with `reason`), `check-workspace`
+ * (with `workspaceId`) or `interrupted` (with the `error` to record, if any).
+ */
+export interface NativeRestartVerdict {
+  kind: string
+  reason?: string
+  workspaceId?: string
+  error?: string
 }
 
 /** A review progress write (`lastSelectedFile: null` clears it). */
@@ -7222,6 +7614,19 @@ export interface NativeSqliteReadStats {
   rows: Array<Record<string, number | string | Buffer | null>>
   vmSteps: number
   fullScanSteps: number
+}
+
+/** A running task's start and configured timeout. */
+export interface NativeStaleTaskInput {
+  startedAt?: number
+  timeoutMs?: number
+}
+
+/** `ok`, `past-timeout` (mark stale) or `stale` (force-fail with `error`). */
+export interface NativeStaleTaskVerdict {
+  kind: string
+  error?: string
+  elapsed?: string
 }
 
 export interface NativeStorageCounts {
@@ -8373,6 +8778,24 @@ export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: s
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
 
+/** A chat and its new pin time. */
+export interface PinnedChat {
+  id: string
+  pinnedAt: string
+}
+
+/** One item of a pin order: a chat id, or a group's type and id. */
+export interface PinOrderItem {
+  type?: string
+  id: string
+}
+
+/** The chats a pin order moved, and every pinned group. */
+export interface PinOrderResult {
+  chats: Array<PinnedChat>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
  * move to the end of the text they interrupted.
@@ -8480,6 +8903,12 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
+
+export interface PrErrorInfo {
+  /** The HTTP status, when the error carries a numeric one. */
+  status?: number
+  rateLimited: boolean
+}
 
 export interface PreviewDirectoryEntry {
   name: string
@@ -8614,6 +9043,32 @@ export declare function projectFilesWrite(root: string, relative: string, data: 
  */
 export declare function projectFolderSize(dir: string): Promise<FolderSize>
 
+/**
+ * `{ enabled, reasoningEfforts, effortTiers }` of a provider, from the config
+ * file's `models`.
+ */
+export declare function providerModelSettingsJson(modelsJson: string, provider: string): string
+
+/**
+ * `pausedByQuota` is absent when the queue runs, else whether this rule
+ * paused it.
+ */
+export declare function providerQuotaPause(quota: TightestProviderQuota | undefined | null, rule: ProviderQuotaPauseRule, pausedByQuota: boolean | undefined | null, now: number): ProviderQuotaPauseChange
+
+/** What the quota rule does to the queue now; neither field when nothing. */
+export interface ProviderQuotaPauseChange {
+  pauseUntil?: number
+  resume: boolean
+}
+
+/** When a low quota pauses the queue. */
+export interface ProviderQuotaPauseRule {
+  /** Pause at or below this fraction left. */
+  threshold: number
+  /** Don't pause when the plan allows use past the quota. */
+  respectOverage: boolean
+}
+
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
@@ -8703,6 +9158,23 @@ export interface PullRequestSortable {
 }
 
 export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
+/** Every queue change event type with the manager state it persists. */
+export declare function queueChangeKinds(): Array<NativeQueueChangeKind>
+
+/** One chat job of a queue snapshot. */
+export interface QueueChatJob {
+  processId: string
+  /** The workspace the job was queued for. */
+  owner?: string
+  /** Its payload is a Ralph task's. */
+  ralph: boolean
+  /** The payload's mode. */
+  mode?: string
+}
+
+/** The mode of each job, in order; `null` when it is unknown. */
+export declare function queueChatJobModes(database: NativeDatabaseHandle | undefined | null, jobs: Array<QueueChatJob>): Array<'ask' | 'autopilot' | 'ralph' | null>
 
 /**
  * One concurrency option: `present` says whether the options object had
@@ -8931,8 +9403,14 @@ export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
 /** `buildRalphIterationPrompt`. */
 export declare function ralphBuildIterationPrompt(inputJson: string): string
 
+/** `buildRalphIterationTask`, as JSON. */
+export declare function ralphBuildIterationTask(inputJson: string): string
+
 /** `buildRalphSubmitPrompt`. */
 export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSubmitTask`, as JSON. */
+export declare function ralphBuildSubmitTask(inputJson: string): string
 
 /** `buildRalphSynthesisPrompt`. */
 export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
@@ -8981,6 +9459,39 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `planRalphSubmit` for a session record, as JSON. */
+export declare function ralphPlanSubmit(recordJson: string): string
+
+/** The answer to a step that asks. */
+export interface RalphRunAnswer {
+  /** The answer, as JSON. */
+  value?: string
+  /** The call threw, with this message. */
+  error?: string
+}
+
+/** Start a run (see `ralph::run::run`) on a blocking worker. */
+export declare function ralphRunStart(jobJson: string, nowIso: string): Promise<RalphRun>
+
+/** Something a run tells or asks its caller. */
+export interface RalphRunStep {
+  /**
+   * Told: `debug`, `info` or `warn` (a log line), `changed` (the saved
+   * session record) and `done`. Asked, to be answered before the next
+   * step: `enqueue`, `complete`, `awaitingInput`, `markAwaitingInput`,
+   * `repair`, `headSha` and `jsonError`.
+   */
+  kind: string
+  /** The step's value, as JSON. */
+  value?: string
+  /**
+   * `done`: why the run failed, tagged as the session store tags it.
+   * Absent with `failed` set when publishing threw.
+   */
+  error?: string
+  failed: boolean
+}
 
 /** `getSessionDir` and the three file paths under it. */
 export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
@@ -9557,6 +10068,57 @@ export declare function resolveWorkspaceExecutionContextAsync(workingDirectory?:
 
 export declare function resolveWorkspaceFile(workspace: PreviewRequest, path: string): Promise<ResolvedWorkspaceFile>
 
+/** Classify one intent run against its process. */
+export declare function restartIntentClassifyRun(runJson: string, process?: NativeRestartProcess | undefined | null, requestedAt?: string | undefined | null, workspaceExists?: boolean | undefined | null): NativeRestartVerdict
+
+/** Remove the intent when it is still the one with `intent_id`. */
+export declare function restartIntentClear(dataDir: string, intentId: string): void
+
+/** The runs a shutdown would cut off, as a JSON array. */
+export declare function restartIntentCollectRuns(runningJson: string, historyJson: string, now: number, liveJson: string): string
+
+/** Whether a failed run ended because the shutdown stopped it. */
+export declare function restartIntentFailedByShutdown(end?: NativeRestartEndTime | undefined | null, error?: string | undefined | null, interruptedAt?: string | undefined | null, requestedAt?: string | undefined | null): boolean
+
+/** Whether `error` is a stale restart-interrupted error a completed turn drops. */
+export declare function restartIntentIsStaleError(error?: string | undefined | null): boolean
+
+/** Chats to resume, each once, in order. */
+export declare function restartIntentMergeCandidates(lists: Array<Array<string>>): Array<string>
+
+/** The unconsumed intent on disk, as JSON. */
+export declare function restartIntentRead(dataDir: string): string | null
+
+/** Collect the runs and write the intent. */
+export declare function restartIntentRecord(dataDir: string, runningJson: string, historyJson: string, liveJson: string, reason: string, now: number): string | null
+
+/** Save a startup sweep's chats into the intent. */
+export declare function restartIntentRecordStartup(dataDir: string, swept: Array<string>, now: number): string | null
+
+/** Write (merging) the intent; JSON of what was written. */
+export declare function restartIntentWrite(dataDir: string, reason: string, runsJson: string, now: number): string | null
+
+/**
+ * What a chat that changed does to its resume plan: `none`, `cancel` it and
+ * its wakeup, `clear` a plan whose wakeup fired, or `markFired`.
+ */
+export declare function restartResumeChange(status: string, fired: boolean, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear' | 'markFired'
+
+export declare function restartResumePlan(earlier?: EarlierRestartResume | undefined | null): RestartResumePlan
+
+/** Whether to resume a chat, and as which attempt. */
+export interface RestartResumePlan {
+  /** `skip`: the "continue" is already on its way, or someone stopped it. */
+  action: 'skip' | 'schedule' | 'giveUp'
+  attempt: number
+}
+
+/**
+ * Whether a chat was active recently enough to resume after a restart, by the
+ * latest of the times it names.
+ */
+export declare function restartResumeRecent(times: Array<number>, now: number): boolean
+
 export interface RestartResumeState {
   interruptedAt: string
   firesAt: string
@@ -9929,6 +10491,52 @@ export declare function serverFolderBrowse(dir: string, showHidden: boolean): Pr
 /** `raw` with `~` expanded, resolved; the home folder when blank. */
 export declare function serverFolderResolve(raw: string, home: string): string
 
+export declare function serverGitAdoMergeability(statusJson?: string | undefined | null): string
+
+export declare function serverGitAdoVote(voteJson?: string | undefined | null): string
+
+export declare function serverGitBranchBaseName(shortSha: string, subject: string): string
+
+export declare function serverGitBuildPatchTransferMetadata(bodyJson: string, workspaceJson: string, targetBranchJson: string, targetHeadJson: string | undefined | null, stashedJson: string): string
+
+export declare function serverGitCreatePrErrorInfo(probeJson: string, attempts: number): CreatePrErrorInfo
+
+export declare function serverGitDetectPullRequestProvider(remoteUrl: string): string
+
+export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
+
+export declare function serverGitFirstTickDelayMs(lastRunAt: string | undefined | null, intervalMinutes: number, now: number, staggerIndex?: number | undefined | null): number
+
+export declare function serverGitLatestGithubVotes(reviewersJson: string): string
+
+export declare function serverGitMapAdoPullRequests(prsJson: string, webRepoUrl: string): string
+
+export declare function serverGitMapGithubSearchNodes(nodesJson: string): string
+
+export declare function serverGitNotAuthorizedMessage(provider: string, detail: string): string
+
+export declare function serverGitParsePrQueryRequest(argsJson: string): string
+
+export declare function serverGitPrErrorInfo(probeJson: string): PrErrorInfo
+
+/**
+ * `toPrQueryError` (`context` `repository` or `request`) or, for context
+ * `search`, `toGitHubSearchError`: `{ code, message }` as JSON.
+ */
+export declare function serverGitPrQueryError(probeJson: string, provider: string, context: string): string
+
+export declare function serverGitReadAutoPullState(file: string): string | null
+
+export declare function serverGitRebaseReorderPrompt(repoRoot: string, commits: Array<string>, windows: boolean): string
+
+export declare function serverGitSummarizeChecks(statuses: Array<string>): string
+
+export declare function serverGitToGitOpCommitMetadata(payloadJson: string): string
+
+export declare function serverGitToPrAuthor(identityJson?: string | undefined | null): string
+
+export declare function serverGitWriteAutoPullState(file: string, stateJson: string): void
+
 /** This installation's identity, made the first time. */
 export declare function serverIdentity(dataDir: string): string
 
@@ -9953,6 +10561,9 @@ export declare function sharedHelperData(): string
 
 /** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
 export declare function shortHostName(host: string): string
+
+/** Name of a chat's side note file. */
+export declare function sideNoteFileName(processId: string): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
@@ -10006,6 +10617,9 @@ export interface SseFrame {
   data: string
   id?: string
 }
+
+/** Judge each running task at `now`. */
+export declare function staleTaskVerdicts(tasks: Array<NativeStaleTaskInput>, now: number, defaultTimeoutMs: number, gracePeriodMs: number): Array<NativeStaleTaskVerdict>
 
 /** Start the one-click install in the background. False when one runs already. */
 export declare function startWhisperInstall(dataDir: string, options?: WhisperInstallOptions | undefined | null): boolean
@@ -10560,6 +11174,12 @@ export declare function terminalRestartSeparator(atMs: number): string
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 
+/** A thread that asked to be resolved. */
+export interface ThreadResolveRequest {
+  processId: string
+  requestedAt: string
+}
+
 export interface ThreadResultBatch {
   title: string
   summary: string
@@ -10577,6 +11197,14 @@ thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:st
 branch?: string
 pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
 links: Array<string>
+}
+
+/** The enabled provider quota with the least left. */
+export interface TightestProviderQuota {
+  /** Fraction left, 0 to 1. */
+  remaining?: number
+  allowedWhenExhausted: boolean
+  resetsAt?: number
 }
 
 export declare function toForwardSlashes(p: string): string
@@ -10768,11 +11396,20 @@ export interface TurnPerformanceTotals {
   noTokenUsage: number
 }
 
+/** What a deleted folder held. */
+export interface UnfiledChats {
+  chats: Array<string>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Whether an update mask is accepted, given whether each path is updatable.
  * Proved in coc-api-core.
  */
 export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
+
+/** The config file's `models` with `update` applied to a provider's settings. */
+export declare function updateProviderModelSettingsJson(modelsJson: string, provider: string, updateJson: string): string
 
 /** One day's totals; `byModel` in first-seen order. */
 export interface UsageDayTotals {
@@ -10801,6 +11438,28 @@ export interface UsageRecordInput {
   /** `metadata.provider` when a string. */
   provider?: string
   usage: PartialTokenUsage
+}
+
+/**
+ * What a chat that changed (to any status but `failed`) does to its pending
+ * usage-limit retry: `none`, `cancel` the plan and its wakeup, or `clear` a
+ * plan whose wakeup already fired.
+ */
+export declare function usageRetryChange(status: string, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear'
+
+/**
+ * `null` when the provider's quota must be asked first: pass the reset it
+ * names, if any, with `quotaAsked`. `random` is in 0..1.
+ */
+export declare function usageRetryPlan(previousAttempt: number | undefined | null, errorReset: number | undefined | null, quotaAsked: boolean, quotaReset: number | undefined | null, now: number, random: number): UsageRetryPlan | null
+
+/** When a chat that hit its usage limit continues. */
+export interface UsageRetryPlan {
+  firesAt: number
+  /** The stated reset; absent when it is a guess. */
+  resetsAt?: number
+  source: 'error' | 'quota' | 'backoff'
+  attempt: number
 }
 
 /** Admin usage stats. */

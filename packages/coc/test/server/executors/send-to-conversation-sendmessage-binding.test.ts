@@ -18,7 +18,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
-import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import { chatImageId } from '../../helpers/chat-image-id';
 import * as fs from 'fs';
 import { turnFromProto, turnToProto } from '@plusplusoneplusplus/coc-api';
 

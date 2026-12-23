@@ -28,7 +28,7 @@ import {
     readAutoPullState,
     type AutoPullOutcome,
     type AutoPullRunState,
-} from './auto-pull-state';
+} from '@plusplusoneplusplus/coc-native';
 
 /** Minimal timer surface, injectable so tests need no real clock. */
 export interface AutoPullTimerApi {

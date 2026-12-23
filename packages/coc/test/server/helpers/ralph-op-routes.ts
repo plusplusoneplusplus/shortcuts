@@ -80,7 +80,8 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
 }
 
 export function registerRalphSubmitRoutes(routes: Route[], ctx: Parameters<typeof createRalphSubmitOps>[0]): void {
-    post(routes, 'submit-pr', (ws, id) => createRalphSubmitOps(ctx).submitPr(ws, id), false);
+    const ops = createRalphSubmitOps(ctx);
+    post(routes, 'submit-pr', (ws, id) => ops.submitPr(ws, id), false);
 }
 
 export function registerRalphMaxIterationsRoutes(routes: Route[], ctx: Parameters<typeof createRalphMaxIterationsOps>[0]): void {

@@ -16,16 +16,20 @@
 //! same for queue and task-group rows. Turning date strings into `Date`s and
 //! the change event bus stay in TypeScript.
 
+pub mod chat_bindings;
+pub mod chat_layout;
 pub mod conversation;
 pub mod cron;
 pub mod documents;
 pub mod domain;
+pub mod job_modes;
 pub mod note_chat;
 pub mod process;
 pub mod process_ops;
 pub mod prompt_history;
 pub mod queue;
 pub mod queue_domain;
+pub mod queue_persistence;
 mod raw_json;
 pub mod relay;
 pub mod schedule_run;
