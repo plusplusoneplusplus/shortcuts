@@ -134,6 +134,20 @@ impl HostFacts {
     }
 }
 
+/// `env`, or the inherited one, with `added` set; `None` still inherits.
+fn with_added(
+    env: Option<Vec<(String, String)>>,
+    added: Vec<(String, String)>,
+) -> Option<Vec<(String, String)>> {
+    if added.is_empty() {
+        return env;
+    }
+    let mut env = env.unwrap_or_else(inherited_env);
+    env.retain(|(key, _)| !added.iter().any(|(name, _)| name == key));
+    env.extend(added);
+    Some(env)
+}
+
 fn inherited_env() -> Vec<(String, String)> {
     std::env::vars_os()
         .map(|(key, value)| {
