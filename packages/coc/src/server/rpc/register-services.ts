@@ -39,7 +39,8 @@ import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
-import { createMyWorkOps } from '@plusplusoneplusplus/coc-native';
+import { watchFrontLogs } from '../logging/front-logs';
+import { createMyWorkOps, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
@@ -173,7 +174,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         voice: deps.voice,
         admin: deps.admin,
     }, {
-        ...createAdminMethods({ admin: deps.admin }),
+        ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
         ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });

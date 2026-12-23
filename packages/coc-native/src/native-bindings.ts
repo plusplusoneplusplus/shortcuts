@@ -2272,6 +2272,19 @@ export declare class NativeWhatsAppSelection {
   recordOutbound(messageId: string): void
 }
 
+export declare class NativeWorktrees {
+  constructor(database: NativeDatabaseHandle, dataDir: string)
+  /** A workspace's records, newest first. */
+  list(workspaceId: string): string
+  /** Makes a worktree of the repo at `repo_root` (see `Worktrees::create`). */
+  create(repoRoot: string, inputJson: string): Promise<string>
+  /**
+   * Removes a worktree's checkout and keeps its branch; `repo_root` is the
+   * workspace's folder, when it is known.
+   */
+  remove(workspaceId: string, id: string, repoRoot?: string | undefined | null): Promise<string>
+}
+
 /** An in-memory content index for one already-authorized Notes root. */
 export declare class NotesIndex {
   /**
@@ -5106,8 +5119,6 @@ export declare function forgeGitSubmoduleUpdateArgs(checkoutPath: string): Array
 
 /** `git worktree add` arguments: a new `branch`, or detached when absent. */
 export declare function forgeGitWorktreeAddArgs(target: string, base: string, branch?: string | undefined | null): Array<string>
-
-export declare function forgeGitWorktreeRemoveArgs(target: string, force: boolean): Array<string>
 
 export declare function forgeLatestNoteText(turns: Array<any>): string
 

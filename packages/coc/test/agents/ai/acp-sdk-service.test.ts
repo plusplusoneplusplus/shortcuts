@@ -431,3 +431,20 @@ describe('AcpSDKService unsupported operations and transform', () => {
         expect((await svc.isAvailable()).available).toBe(false);
     });
 });
+
+describe('AcpSDKService with coc-server as the turn owner', () => {
+    it('fails, never running the agent here, when coc-server is not there', async () => {
+        const mark = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'acp-owner-')), 'ran');
+        const svc = new AcpSDKService({
+            provider: 'mock-acp',
+            displayName: 'Mock ACP',
+            command: process.execPath,
+            args: ['-e', `require('fs').writeFileSync(${JSON.stringify(mark)}, '')`],
+        }, { turnOwner: 'server' });
+        services.push(svc);
+        const reason = 'ACP turn could not run in coc-server (COC_TURN_OWNER_ACP=server): coc-server internal channel is not configured (not running behind coc-server)';
+        await expect(svc.sendMessage({ prompt: 'hello' })).resolves.toMatchObject({ success: false, error: `Mock ACP error: ${reason}` });
+        await expect(svc.isAvailable()).resolves.toEqual({ available: false, error: `Mock ACP is not available: ${reason}` });
+        expect(fs.existsSync(mark)).toBe(false);
+    });
+});
