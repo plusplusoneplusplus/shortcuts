@@ -41,9 +41,6 @@ prost-types = "0.14"
 # The patterns of chat text, read as JavaScript reads them; coc-native-core's
 # version.
 regress = { version = "0.12", features = ["utf16"] }
-# The terminals' WebSockets; the SDKs' versions, already in the lockfile.
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"
@@ -62,8 +59,8 @@ tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "proc
 # auth-sdk's calls take its cancellation token.
 tokio-util = "0.7"
 
-# The dashboard's streams (`websocket.rs`): messaging-sdk's version, without its
-# client. `futures-util` reads and writes such a socket.
+# The dashboard's streams (`websocket.rs`) and the terminals: messaging-sdk's version,
+# without its client. `futures-util` reads and writes such a socket.
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 
