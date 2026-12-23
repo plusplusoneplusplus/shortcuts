@@ -1,5 +1,6 @@
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { ACCOUNT_NETWORKS, CHAT_NETWORKS, type AccountNetwork } from '../conversation-ids';
 import { ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingGroup, type MessagingService } from '../gen/coc/v1/messaging_pb';
 
 export type MockMessagingConnectionRpcs = Pick<ServiceImpl<typeof MessagingService>,
@@ -7,17 +8,21 @@ export type MockMessagingConnectionRpcs = Pick<ServiceImpl<typeof MessagingServi
     | 'getMessagingConnectionAttempt' | 'listMessagingGroups' | 'createMessagingGroup' | 'getChannelBinding'
     | 'listChannelBindingChats' | 'updateChannelBinding'>;
 
+const NO_ACCOUNT: JsonObject = { status: 'not-configured', workspaceName: null, displayName: null, error: null, question: null };
+
 /**
  * The Teams and WhatsApp connections in memory: both start off; saving
  * config merges fields into the status, reconnecting an enabled one marks it
  * connected. No connection history is kept (NotFound, like a server with
- * Teams observability off). Slack connects with any two tokens.
+ * Teams observability off). Slack connects with any two tokens, Telegram with
+ * any phone number and code.
  */
-export function createMockMessagingConnections(messages: { setSlackConnected(connected: boolean): void }): MockMessagingConnectionRpcs {
+export function createMockMessagingConnections(messages: { setConnected(network: AccountNetwork, connected: boolean): void }): MockMessagingConnectionRpcs {
     const status: Record<number, JsonObject> = {
         [MessagingProvider.TEAMS]: { enabled: false, status: 'disconnected', error: null, oauthAvailable: false, teamsOAuthAvailable: false },
         [MessagingProvider.WHATSAPP]: { enabled: false, status: 'disconnected', qr: null, error: null },
-        [MessagingProvider.SLACK]: { status: 'not-configured', workspaceName: null, displayName: null, error: null },
+        [MessagingProvider.SLACK]: { ...NO_ACCOUNT },
+        [MessagingProvider.TELEGRAM]: { ...NO_ACCOUNT },
     };
     const groups: MessagingGroup[] = [create(MessagingGroupSchema, { id: 'mock-group@g.us', name: 'CoC' })];
     let binding: ChannelBinding | undefined;
@@ -39,13 +44,21 @@ export function createMockMessagingConnections(messages: { setSlackConnected(con
             const s = of(req.provider);
             const config = req.config ?? {};
             if (Object.keys(config).length === 0 && !req.reconnect) {throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);}
-            if (req.provider === MessagingProvider.SLACK) {
-                const connected = Boolean(config.token && config.appToken);
-                if (!connected && config.enabled !== false) {throw new ConnectError('Provide a user token and an app-level token', Code.InvalidArgument);}
-                Object.assign(s, connected
-                    ? { status: 'ready', workspaceName: 'Acme', displayName: 'Mock User' }
-                    : { status: 'not-configured', workspaceName: null, displayName: null });
-                messages.setSlackConnected(connected);
+            const network = ACCOUNT_NETWORKS.find(n => CHAT_NETWORKS[n].provider === req.provider);
+            if (network) {
+                const isCode = (s.question as JsonObject | null)?.ask === 'code' && Boolean(config.code);
+                if (config.apiId && config.apiHash && config.phone && network === 'telegram') {
+                    s.question = { ask: 'code', sentTo: 'app' };
+                } else if (network === 'slack' ? config.token && config.appToken : isCode) {
+                    Object.assign(s, { status: 'ready', workspaceName: network === 'slack' ? 'Acme' : '', displayName: 'Mock User', question: null });
+                } else if (config.enabled === false) {
+                    Object.assign(s, NO_ACCOUNT);
+                } else if (config.cancel === true) {
+                    s.question = null;
+                } else {
+                    throw new ConnectError('Not a sign-in answer', Code.InvalidArgument);
+                }
+                messages.setConnected(network, s.status === 'ready');
                 return { status: { ...s } };
             }
             Object.assign(s, config);

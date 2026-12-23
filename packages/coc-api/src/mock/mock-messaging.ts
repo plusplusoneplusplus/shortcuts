@@ -7,24 +7,30 @@ import {
     type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
 import { TextRangeSchema } from '../gen/coc/v1/common_pb';
-import { channelConversationId, isSlackId, slackTeamId } from '../conversation-ids';
+import { ACCOUNT_NETWORKS, accountIdPrefix, channelConversationId, CHAT_NETWORKS, networkOf, type AccountNetwork, type ChatNetwork } from '../conversation-ids';
 import { snippetAround } from '../search';
 import { createMockMessagingConnections } from './mock-messaging-connections';
 
 const ME = 'user-me';
 const MINUTE = 60_000;
 const PAGE = 20;
-const SLACK_TEAM = slackTeamId('T0MOCK');
+const SLACK_TEAM = accountIdPrefix('slack', 'T0MOCK');
+const TELEGRAM_CHAT = `${accountIdPrefix('telegram', '1000')}/u7`;
 /** Replies shown under each channel post. */
 const LATEST_REPLIES = 3;
 
 type Event = WatchMessagesResponse['event'];
 
+/** The network a request names; Teams when it names none. */
+function networkFor(provider: MessagingProvider): ChatNetwork {
+    return ACCOUNT_NETWORKS.find(network => CHAT_NETWORKS[network].provider === provider) ?? 'teams';
+}
+
 /**
  * Teams chats for the mock server: a few chats with history, and a reply from
  * the other person a moment after each message sent to a one-on-one chat, so
  * a client can see live messages and notifications without Teams. A small
- * Slack workspace appears once `slackConnected` is set.
+ * Slack workspace and a Telegram chat appear once their account is `connected`.
  */
 export class MockMessaging {
     readonly conversations: Conversation[];
@@ -36,8 +42,8 @@ export class MockMessaging {
     private readonly unread = new Map<string, number>();
     private readonly listeners = new Set<(event: Event) => void>();
     private nextId = 1;
-    /** Whether a Slack account is connected; see the messaging connection RPCs. */
-    slackConnected = false;
+    /** The accounts that are connected; see the messaging connection RPCs. */
+    readonly connected = new Set<ChatNetwork>(['teams']);
 
     constructor(now: Date = new Date(), private readonly replyDelayMs = 60) {
         const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
@@ -52,6 +58,7 @@ export class MockMessaging {
             msg('19:standup@thread.v2', '3001', 600, 'user-alex', 'Alex Kim', 'Notes from today are posted.'),
             msg('48:notes', '4001', 1440, ME, 'Me', 'Remember to renew the cert.'),
             msg(`${SLACK_TEAM}/D0JO`, '1790000000.000100', 12, 'U0JO', 'Jo Park', 'Lunch at noon?'),
+            msg(TELEGRAM_CHAT, '11', 15, '7', 'Sam Lee', 'Train is late.'),
         ];
         const last = (id: string) => this.messages.filter(m => m.conversationId === id).at(-1);
         const conversation = (id: string, kind: ConversationKind, title: string, unread: boolean) => create(ConversationSchema, {
@@ -63,6 +70,7 @@ export class MockMessaging {
             conversation('19:standup@thread.v2', ConversationKind.MEETING, 'Daily standup', false),
             conversation('48:notes', ConversationKind.SELF, '', false),
             conversation(`${SLACK_TEAM}/D0JO`, ConversationKind.DIRECT, 'Jo Park', false),
+            conversation(TELEGRAM_CHAT, ConversationKind.DIRECT, 'Sam Lee', false),
         ];
         this.unread.set('19:alex@unq.gbl.spaces', 1);
         const channel = (teamId: string, id: string, name: string, extra: { archived?: boolean; restricted?: boolean } = {}) =>
@@ -116,14 +124,15 @@ export class MockMessaging {
 
     /** Whether an id belongs to the network a request names. */
     isOf(provider: MessagingProvider, id: string): boolean {
-        return provider === MessagingProvider.SLACK ? this.slackConnected && isSlackId(id) : !isSlackId(id);
+        const network = networkFor(provider);
+        return this.connected.has(network) && networkOf(id) === network;
     }
 
-    setSlackConnected(connected: boolean): void {
-        if (connected === this.slackConnected) {return;}
-        this.slackConnected = connected;
+    setConnected(network: AccountNetwork, connected: boolean): void {
+        if (connected === this.connected.has(network)) {return;}
+        if (connected) {this.connected.add(network);} else {this.connected.delete(network);}
         this.emit({ case: 'networkStatusChanged', value: create(NetworkStatusChangedSchema, {
-            provider: MessagingProvider.SLACK, state: connected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
+            provider: CHAT_NETWORKS[network].provider, state: connected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
         }) });
     }
 
@@ -234,17 +243,17 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
         (b.sentAt ? timestampDate(b.sentAt).getTime() : 0) - (a.sentAt ? timestampDate(a.sentAt).getTime() : 0);
     return {
         ...createMockMessagingConnections(state),
-        getMessagingStatus: ({ provider }) => provider === MessagingProvider.SLACK
-            ? {
-                state: state.slackConnected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
-                account: state.slackConnected ? { provider, userId: ME, displayName: 'Mock User', workspaceName: 'Acme' } : undefined,
+        getMessagingStatus({ provider }) {
+            const network = networkFor(provider);
+            const connected = state.connected.has(network);
+            return {
+                state: connected ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
+                account: connected ? {
+                    provider: CHAT_NETWORKS[network].provider, userId: ME, displayName: 'Mock User', workspaceName: network === 'slack' ? 'Acme' : '',
+                } : undefined,
                 notifyPolicy: state.policy,
-            }
-            : {
-                state: MessagingState.READY,
-                account: { provider: MessagingProvider.TEAMS, userId: ME, displayName: 'Mock User' },
-                notifyPolicy: state.policy,
-            },
+            };
+        },
         listConversations: (req) => {
             const sorted = state.conversations.filter(c => state.isOf(req.provider, c.id)).sort((a, b) =>
                 (b.lastActivityAt ? timestampDate(b.lastActivityAt).getTime() : 0) - (a.lastActivityAt ? timestampDate(a.lastActivityAt).getTime() : 0));
@@ -352,7 +361,7 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             return { notifyPolicy: paths.includes('notify_policy') ? state.policy : undefined };
         },
         listTeams: ({ provider }) => ({
-            state: provider === MessagingProvider.SLACK && !state.slackConnected ? MessagingState.NOT_CONFIGURED : MessagingState.READY,
+            state: state.connected.has(networkFor(provider)) ? MessagingState.READY : MessagingState.NOT_CONFIGURED,
             teams: state.teams.filter(team => state.isOf(provider, team.id)),
         }),
         listChannelPosts: (req) => {

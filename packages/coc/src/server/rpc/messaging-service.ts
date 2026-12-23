@@ -13,8 +13,8 @@ import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsState } from '../mes
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
-import { withSlack } from './messaging-slack';
-import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
+import { withAccount } from './messaging-accounts';
+import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -199,10 +199,10 @@ function parseStoreToken(token: string): { beforeMs: number; beforeId: string } 
  * `connections` are the Teams/WhatsApp connection ops
  * (rpc/messaging-connections.ts). `options.channels`
  * serves the Teams channel RPCs; without it they are unimplemented.
- * `options.slack` serves every request about Slack.
+ * `options.accounts` serve every request about their networks.
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps; slack?: SlackChatsRuntime } = {}): ServiceImpl<typeof MessagingService> {
+    options: { channels?: MessagingChannelsDeps; accounts?: AccountChatsRuntime[] } = {}): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => teamsMessage(deps, m);
     const conversation = (c: TeamsIc3Chat): Conversation => create(ConversationSchema, {
         id: c.chatId,
@@ -386,7 +386,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             return { notifyPolicy: paths.has('notify_policy') ? policyOf(deps.status.settings) : undefined };
         }),
     };
-    const impl = options.slack ? withSlack(teams, options.slack) : teams;
+    const impl = (options.accounts ?? []).reduce(withAccount, teams);
     router.service(MessagingService, impl);
     return impl;
 }

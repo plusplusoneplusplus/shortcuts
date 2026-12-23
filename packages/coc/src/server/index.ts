@@ -106,7 +106,8 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
+import { AccountChatsRuntime } from './messaging/account-chats-runtime';
+import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
@@ -185,7 +186,7 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
-    slackChats?: { dispose(): void };
+    accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -214,7 +215,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
-        deps.slackChats?.dispose();
+        deps.accountChats?.forEach(chats => chats.dispose());
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -1044,7 +1045,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
-    const slackChats = new SlackChatsRuntime({ dataDir, baseUrl: options.slackApiUrl });
+    const accountChats = [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)]
+        .map(network => new AccountChatsRuntime({ dataDir, network }));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1092,7 +1094,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         scheduleManager,
         teamsChats,
         teamsChannels,
-        slackChats,
+        accountChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
@@ -1364,7 +1366,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, slackChats,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats,
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,
