@@ -1,16 +1,17 @@
 //! `coc.v1.GitService` reads of a repo answered by this front: `Diff`,
-//! `ListCommits`, `Compare`, `Blame` and `ListBranches`; and `GetOperation`
-//! while this front owns the git operation jobs (`stores::GitOps`), and
-//! `GetCommit` while it owns the chat database, which has a commit's chat.
+//! `ListCommits`, `Compare`, `Blame`, `ListBranches` and `GetStatus`;
+//! `GetOperation` while this front owns the git operation jobs
+//! (`stores::GitOps`), and `GetCommit` while it owns the chat database, which
+//! has a commit's chat.
 //!
 //! Each composes the reads of `coc_native_core::server_git::git_reads`, which
 //! the Node server runs through the addon, and maps them like coc's
 //! `server/rpc/git-service.ts`. Nothing is cached here: Node changes the repos
 //! and could not tell this process what to forget.
 //!
-//! Left to Node: a repo's notes, patch export, `GetStatus` (auto-pull state),
-//! and `ListWorktrees`; `Run` is in [`git_run`]. So is a
-//! read that fails without a 400 or 404, which Node then runs and words.
+//! Left to Node: a repo's notes, patch export and `ListWorktrees`; `Run` is in
+//! [`git_run`]. So is a read that fails without a 400 or 404, which Node then
+//! runs and words.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use coc_api::v1::{
     diff_request::Source, BlameLine, BlameRequest, BlameResponse, Branch, ChangeStage, Commit,
     CompareBase, CompareRequest, CompareResponse, DiffRequest, DiffResponse, DiffSide, FileChange,
-    FileStatus, GetCommitRequest, GetCommitResponse, GetOperationRequest, GetOperationResponse, ListBranchesRequest,
+    FileStatus, GetCommitRequest, GetCommitResponse, GetOperationRequest, GetOperationResponse, GetStatusRequest, GetStatusResponse, ListBranchesRequest,
     ListBranchesResponse, ListCommitsRequest, ListCommitsResponse, Operation,
 };
 use coc_api_core::paging;
@@ -34,7 +35,7 @@ use coc_native_core::transcripts::json::Json;
 
 use super::{git_run, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
-use crate::rpc::repo_root;
+use crate::rpc::{repo_root, repo_status};
 use crate::stores::GitOps;
 
 pub const SERVICE: &str = "GitService";
@@ -58,6 +59,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.GitService/Compare", move |req| compare(node, req));
     registry.register_unary("coc.v1.GitService/Blame", move |req| blame(node, req));
     registry.register_unary("coc.v1.GitService/ListBranches", move |req| list_branches(node, req));
+    registry.register_unary("coc.v1.GitService/GetStatus", move |req| get_status(node, req));
 }
 
 // ── Running a read ──────────────────────────────────────────────────────────
@@ -168,7 +170,7 @@ pub(super) fn time(date: &str) -> Option<prost_types::Timestamp> {
     })
 }
 
-/// A file's row; none of these reads has a stage.
+/// A file's row. Only the working tree's have a stage.
 fn file_change(file: &Json) -> FileChange {
     let status = match text(file, "status") {
         "M" => FileStatus::Modified,
@@ -384,6 +386,78 @@ async fn get_commit(
         commit: Some(Commit { chat_id, ..commit(&found) }),
         files: items(&files, "files").iter().map(file_change).collect(),
     })
+}
+
+/// The branch and the changes are read here; the auto-pull schedule comes with
+/// the folder, from Node.
+async fn get_status(
+    node: SocketAddr,
+    req: GetStatusRequest,
+) -> Result<GetStatusResponse, Answer> {
+    // Without a branch or changes the answer is all Node's.
+    if req.notes || req.notes_mirror || (req.skip_branch && req.skip_changes) {
+        return Err(Answer::Decline);
+    }
+    let mut status = repo_status(node, &req.repo_id).await?;
+    let repo = Repo { id: req.repo_id, root: status.root_path.clone() };
+    let (branch, changes) = tokio::try_join!(
+        async {
+            if req.skip_branch {
+                return Ok(None);
+            }
+            repo.read("branchStatus", vec![]).await.map(Some)
+        },
+        async {
+            if req.skip_changes {
+                return Ok(None);
+            }
+            repo.read("changes", vec![("refresh", Json::Bool(req.refresh))]).await.map(Some)
+        },
+    )?;
+    if let Some(branch) = &branch {
+        if flag(branch, "isDetached") {
+            status.detached_sha = string(branch, "detachedHash");
+        } else {
+            status.branch = string(branch, "name");
+        }
+        status.upstream = string(branch, "trackingBranch");
+        status.ahead = count(branch, "ahead");
+        status.behind = count(branch, "behind");
+        status.dirty = flag(branch, "hasUncommittedChanges");
+    }
+    if let Some(changes) = &changes {
+        let row = |change| working_tree_change(&repo.root, change);
+        status.changes = items(changes, "changes").iter().map(row).collect();
+        status.untracked_truncated = flag(changes, "untrackedTruncated");
+        status.untracked_total = count(changes, "untrackedTotal");
+        // As of the same read as the changes.
+        let state = changes.get("repoState").unwrap_or(&Json::Null);
+        let operation = Some(text(state, "operation")).filter(|name| *name != "none");
+        status.operation = operation.unwrap_or_default().to_owned();
+        let conflicts = items(state, "conflictFiles").iter().filter_map(Json::as_str);
+        status.conflict_paths = conflicts.map(str::to_owned).collect();
+    }
+    Ok(status)
+}
+
+/// A row of the working tree. The read's paths are absolute; the answer's are
+/// relative to the repo.
+fn working_tree_change(root: &str, change: &Json) -> FileChange {
+    let stage = match text(change, "stage") {
+        "staged" => ChangeStage::Staged,
+        "unstaged" => ChangeStage::Unstaged,
+        "untracked" => ChangeStage::Untracked,
+        _ => ChangeStage::Unspecified,
+    };
+    let path = |key| Some(text(change, key)).filter(|path| !path.is_empty());
+    let relative = |key| path(key).map_or(String::new(), |path| repo_relative(root, path));
+    FileChange {
+        path: relative("filePath"),
+        old_path: relative("oldPath"),
+        stage: stage.into(),
+        binary: flag(change, "isBinary"),
+        ..file_change(change)
+    }
 }
 
 async fn list_commits(

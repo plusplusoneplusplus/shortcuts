@@ -15,8 +15,9 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { brotliDecompressSync, gunzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -211,7 +212,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             return repo!.id;
         };
         const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
-        const { diff, listCommits, getCommit, compare, blame, listBranches } = GitService.method;
+        const { diff, listCommits, getCommit, compare, blame, listBranches, getStatus } = GitService.method;
         // One chat is bound to a full sha, one to the short sha it was opened with.
         const short = binary.slice(0, 9);
         for (const [front, repoId] of [[node, nodeId], [rust, rustId]] as const) {
@@ -222,7 +223,14 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
         }
         const upstream = 'COMPARE_BASE_UPSTREAM';
-        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
+        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches | typeof getStatus, JsonObject]> = [
+            [getStatus, {}],
+            [getStatus, { refresh: true }],
+            [getStatus, { skipBranch: true }],
+            [getStatus, { skipChanges: true }],
+            [getStatus, { skipBranch: true, skipChanges: true }],
+            [getStatus, { notes: true }],
+            [getStatus, { notesMirror: true }],
             [compare, {}],
             [compare, { base: upstream }],
             [compare, { base: 'COMPARE_BASE_DEFAULT_BRANCH', refresh: true }],
@@ -295,6 +303,21 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                         .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
                 }
             }
+            // A broken repo, a detached commit, and more untracked files than are listed.
+            const status = async (name: string, request: JsonObject = {}) => {
+                const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, ...request }));
+                const answers = await Promise.all([send(node, nodeId), send(rust, rustId)]);
+                const [fromNode, fromRust] = answers.map(({ body, ...answer }) => ({ name, ...answer, text: Buffer.from(body, 'base64').toString() }));
+                expect(fromRust).toEqual(fromNode);
+                return fromRust.text;
+            };
+            execFileSync('git', ['checkout', '-q', '--detach'], { cwd: root });
+            expect(await status('detached')).toContain('"detachedSha"');
+            for (let i = 0; i < 505; i++) {fs.writeFileSync(path.join(root, `untracked ${i} é.txt`), '');}
+            expect(await status('many untracked')).toContain('"untrackedTruncated":true');
+            fs.renameSync(path.join(root, '.git'), path.join(dir, 'git-away'));
+            await status('not a repo');
+            await status('not a repo, refresh', { refresh: true });
             const unknown = [post(node.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}'), post(rust.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}')];
             expect(await unknown[1]).toEqual(await unknown[0]);
         } finally {
@@ -318,6 +341,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 operation = (await git.getOperation({ repoId, id: jobId })).operation;
             }
             expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
+            // The schedule is Node's, so the same Node answers both here.
+            await createCocClient(SettingService, transport).updateSettings({
+                scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
+            });
+            const [status, statusFromNode] = await Promise.all(['', '?node'].map(query => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }))));
+            expect(status).toEqual(statusFromNode);
+            expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
             for (const request of [{}, { kind: 'pull' }, { kind: 'push' }, { id: jobId }, { id: 'nope' }]) {
                 const input = GitService.method.getOperation.input;
@@ -357,6 +387,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const both = async (op: JsonObject) => {
             const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(op)));
             expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
+            const [nodeStatus, rustStatus] = await Promise.all(sides.map(side => side.run({}, 'GetStatus')));
+            expect({ after: op, ...rustStatus }).toEqual({ after: op, ...nodeStatus });
             return fromRust.text;
         };
         /** Like `both`, and each server's open pages hear that its repo changed. */
