@@ -21,6 +21,7 @@ use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
+use coc_server::terminals::Terminals;
 use coc_server::voice::Voice;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -163,6 +164,13 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The terminals, with Node's answer to `terminal-context`.
+    pub async fn with_terminals(terminals: Terminals, context: Value) -> Front {
+        let stores = Stores { terminals: Some(terminals), ..Stores::default() };
+        let answers = Answers::from([("terminal-context", context.into())]);
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+    }
+
     async fn start_with(
         env: &str,
         stores: Stores,
@@ -183,6 +191,9 @@ impl Front {
         };
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
+        }
+        if let Some(terminals) = &stores.terminals {
+            terminals.connect(&node);
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
@@ -210,6 +221,11 @@ impl Front {
     pub async fn rpc(&self, method: &str, body: Value) -> Value {
         let path = format!("/rpc/coc.v1.{method}");
         serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
+    }
+
+    /// The address of a WebSocket on the public port, or on Node's channel.
+    pub fn socket(&self, on_channel: bool, path: &str) -> String {
+        format!("ws://{}{path}", if on_channel { self.channel } else { self.public })
     }
 
     /// A `BatchReads` call with this body; the answer's envelopes as text.
