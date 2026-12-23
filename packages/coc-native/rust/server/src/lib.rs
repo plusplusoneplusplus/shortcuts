@@ -29,6 +29,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+pub mod command_line;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
