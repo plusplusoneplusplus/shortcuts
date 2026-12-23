@@ -14,6 +14,7 @@ pub mod accounts;
 pub mod acp_turns;
 pub mod azure_cli;
 pub mod batch;
+pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 mod chats;
@@ -339,6 +340,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;
+    }
+    if let Some(extensions) = &stores.canvas_extensions {
+        extensions.stop().await;
     }
     code
 }

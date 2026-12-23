@@ -13,7 +13,6 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use coc_base::store_owner::is_rust_switch;
 use tokio::sync::oneshot;
 
 use super::archive_install::install_archive;
@@ -92,8 +91,7 @@ fn run(
     std::fs::create_dir_all(bin_dir).map_err(|e| e.to_string())?;
     let mut command = child_process::command(&install.command, &install.args, Stdio::null());
     command.current_dir(root);
-    for (key, _) in std::env::vars_os().filter(|(key, _)| key.to_str().is_some_and(is_rust_switch))
-    {
+    for (key, _) in std::env::vars_os().filter(|(key, _)| child_process::is_switch(key)) {
         command.env_remove(key);
     }
     command.envs(install.env_add);
