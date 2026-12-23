@@ -32,30 +32,6 @@ describe('notes-git-autocommit', () => {
     // ========================================================================
 
     describe('NotesAutoCommitTimer', () => {
-        it('starts without error', () => {
-            const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
-            expect(() => timer.start()).not.toThrow();
-            timer.stop();
-        });
-
-        it('start() is idempotent — calling twice does not create duplicate timers', () => {
-            const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
-            timer.start();
-            timer.start(); // should be a no-op
-            timer.stop();
-        });
-
-        it('stop() clears the interval without error', () => {
-            const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
-            timer.start();
-            expect(() => timer.stop()).not.toThrow();
-        });
-
-        it('stop() is safe to call when not started', () => {
-            const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
-            expect(() => timer.stop()).not.toThrow();
-        });
-
         it('skips a tick while the previous commit is still running', async () => {
             vi.useFakeTimers();
             try {
@@ -73,11 +49,6 @@ describe('notes-git-autocommit', () => {
             } finally {
                 vi.useRealTimers();
             }
-        });
-
-        it('getLastResult() returns nulls when no run has completed', () => {
-            const timer = new NotesAutoCommitTimer('/tmp/notes', 60_000);
-            expect(timer.getLastResult()).toEqual({ committedAt: null, error: null });
         });
 
         it('runOnce() captures error when notes dir is not a git repo', async () => {

@@ -72,12 +72,15 @@ pub fn resolve(root: &str, relative: &str) -> Result<Target, OpError> {
             None => return invalid("Invalid path"),
         }
     };
+    // One spelling of the folder, so the walk up below stops at it on Windows
+    // even when it was given with forward slashes.
+    let root = coc_base::workspace::node_path_resolve(cfg!(windows), root);
     let absolute = if relative.is_empty() {
-        root.to_owned()
+        root.clone()
     } else {
-        join(root, &relative.split('/').collect::<Vec<_>>())
+        join(&root, &relative.split('/').collect::<Vec<_>>())
     };
-    let real_root = realpath_or_self(root);
+    let real_root = realpath_or_self(&root);
     let mut probe = absolute.clone();
     while !node_fs::exists(&probe) && probe != root && dirname(&probe) != probe {
         probe = dirname(&probe);

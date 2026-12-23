@@ -51,12 +51,29 @@ fn flags(v: &Json) -> RegistryFlags {
 fn tables_are_byte_identical() {
     let g = golden();
     assert_eq!(registry_json(), s(g.get("registryJson").unwrap()));
-    assert_eq!(parameter_schemas_json(), s(g.get("parameterSchemasJson").unwrap()));
     let names: Vec<String> = tool_names().to_vec();
     let mut unique = names.clone();
     unique.sort();
     unique.dedup();
     assert_eq!(unique.len(), names.len(), "tool names are unique");
+}
+
+/// The old table listed each tool's parameters by hand; the settings page
+/// shows the same summary of the live ones.
+#[test]
+fn live_schemas_summarize_as_the_old_mirror() {
+    let summaries = |schemas: &str| {
+        let Some(Json::Obj(schemas)) = Json::parse(schemas) else { panic!("schemas") };
+        let mut summaries: Vec<(String, Option<String>)> = schemas
+            .into_iter()
+            .map(|(name, schema)| (name, summarize_parameters_json(&schema.stringify())))
+            .collect();
+        summaries.sort();
+        summaries
+    };
+    let g = golden();
+    let recorded = summaries(s(g.get("parameterSchemasJson").unwrap()));
+    assert_eq!(summaries(&parameter_schemas_json()), recorded);
 }
 
 #[test]

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
-import { NativeTeamsError, TeamsIc3Session, type TeamsIc3Account, type TeamsIc3Cursor } from '@plusplusoneplusplus/coc-native';
+import { isTeamsCommandChat, NativeTeamsError, TeamsIc3Session, type TeamsIc3Account, type TeamsIc3Cursor } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { admitTeamsIc3OwnCommand } from './teams-ic3-own-command-admission';
 import type { createTeamsIc3OwnCommandLaunch } from './teams-ic3-own-command-launch';
@@ -18,10 +18,6 @@ import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { buildTeamsIc3CommandPrompt } from './teams-ic3-command-context';
 import { TrouterClient, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-native';
 import { Ic3ReactionClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
-
-function isCommandChat(chatId: string): boolean {
-    return chatId === '48:notes' || /^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId);
-}
 
 type FailureDetails = Required<Pick<TeamsIc3ConnectivityStatus, 'error' | 'errorAt' | 'errorStage'>>
     & Pick<TeamsIc3ConnectivityStatus, 'errorHttpStatus'>;
@@ -202,7 +198,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
         function wake(event: TrouterWake) {
             if (signal.aborted) return;
             if (event.cause === 'message') {
-                if (!event.conversationId || !isCommandChat(event.conversationId)) return;
+                if (!event.conversationId || !isTeamsCommandChat(event.conversationId)) return;
                 rememberChat(event.conversationId);
             } else reconcile = true;
             if (!polling) schedule(0, false);
@@ -249,7 +245,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                     stage = 'notifications';
                     const notificationOptions: ConstructorParameters<typeof TrouterClient>[0] = {
                         expectedAccount: { tenantId: owner.tenantId, objectId: owner.userId },
-                        target: () => signal.aborted ? null : isCommandChat,
+                        target: () => signal.aborted ? null : isTeamsCommandChat,
                         onWake: wake,
                         onError: error => {
                             if (!signal.aborted) getLogger().warn(LogCategory.AI, `[IC3 commands] Trouter failed (${error.code}); fallback scans remain active.`);

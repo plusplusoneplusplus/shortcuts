@@ -46,6 +46,8 @@ globalThis.read = read;
 Object.defineProperty(globalThis, 'host', { get: () => host });
 
 const STUBS = {
+    '../logging/server-logger': 'export const getServerLogger = () => ({ info() {}, warn() {} });',
+    '../decisions/decision-backend': 'export const DecisionBackendError = globalThis.DecisionBackendError ??= class extends Error {};',
     '../../agents': `
         export const defineTool = (name, config) => ({ name, ...config });
         export const mergeEffortTiersWithDefaults = provider => new Proxy({}, { get: (_, tier) => read('providers.tier', tier) });
@@ -57,6 +59,34 @@ const STUBS = {
         export const getProcessInfo = async (store, id) => store.getProcess(id);
         export const toQueueProcessId = id => 'queue_' + id;
         export const isQueueProcessId = () => false, toTaskId = id => id;`,
+    '../git/create-pull-request-service': `
+        export const createPullRequest = undefined;
+        export class CreatePullRequestError extends Error {}
+        globalThis.pullRequestFailure = ({ message, provider, step, ...more }) =>
+            Object.assign(new CreatePullRequestError(message), more, provider && { refusal: { provider, step } });`,
+    '../processes/record-pull-request-binding': `
+        export const bareTaskIdForProcess = id => id.startsWith('queue_') ? id.slice(6) : id;
+        export const recordPullRequestBinding = async (store, ws, chat, id, keep) => h('pullRequests.bind', ws, undefined, id, keep);
+        export const recordPullRequestBindingForOrigin = (store, origin, chat, id, keep) => h('pullRequests.bind', 'sandbox-1', origin, id, keep);`,
+    '../sandboxes/sandbox-service': `
+        export const isSandboxWorkspaceId = id => id.startsWith('sandbox-');
+        export const readSandboxRecordByWorkspace = () => ({ workspaceId: 'sandbox-1', get repos() { return h('sandboxes.record').repos; } });`,
+    '../sandboxes/sandbox-pr-repo': `
+        import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
+        export const selectSandboxPullRequestRepo = (record, name) => h('sandboxes.selectRepo', name);
+        export const sandboxRepoOriginId = (record, repo) => resolveCanonicalOriginId({ remoteUrl: repo.url, workspaceId: record.workspaceId });`,
+    '../sandboxes/sandbox-pr-record': `export const recordSandboxRepoPullRequest = (store, ws, repo, pr) => h('sandboxes.recordPullRequest', repo, pr);`,
+    '../triggers/pr-auto-repair': `
+        export const isProjectThreadWorkspace = id => /^(group|sandbox)-/.test(id);
+        export const autoArmPrRepair = async (deps, ws, chat, { originId, prId }) => {
+            const trigger = h('triggers.autoArm', originId, prId);
+            return { armed: !!trigger, trigger };
+        };`,
+    access: `
+        export const resolveProjectAccess = async (dir, store, project, request) => h('projects.resolveAccess', request);
+        export const isRegisteredAccess = async (store, approval) => h('projects.isRegistered', approval);
+        export const applyProjectAccess = async (membership, approval) => h('projects.applyAccess', approval);
+        export const projectAccessOf = ({ approval }) => approval?.kind === 'project-access' ? approval : undefined;`,
     '../comments/page-comments': `
         export const MAX_PAGE_COMMENT_LENGTH = 40;
         export const notifyPageCommentsChanged = () => {};
@@ -67,8 +97,38 @@ const STUBS = {
         export const MAX_PAD_KEY_LENGTH = 80, MAX_PAD_VALUE_LENGTH = 2000;
         export class ChatPadStore {}
         export const PadValidationError = globalThis.PadValidationError ??= class extends Error { name = 'PadValidationError'; };`,
-    '../streaming/sse-handler': 'export const emitPadUpdated = (store, id, { editor, changedRowIds, ...pad }) => h("pad.updated", pad, changedRowIds);',
+    '../streaming/sse-handler': `
+        export const emitPadUpdated = (store, id, { editor, changedRowIds, ...pad }) => h("pad.updated", pad, changedRowIds);
+        export const emitCanvasUpdated = (store, id, { editor, ...update }) => h("canvas.updated", update);`,
+    '../canvas/canvas-store': `
+        export { IMAGE_ARTIFACT_MIME_TYPES, MAX_ARTIFACT_FILE_BYTES } from '@plusplusoneplusplus/coc-native';
+        export { isArtifactCanvasType } from '../canvas/canvas-types';
+        export class CanvasStore {}`,
+    '../canvas/kusto-state': `export { createEmptyKustoState, serializeKustoState } from '@plusplusoneplusplus/coc-native';`,
+    '../canvas-extensions/generated-packages': `
+        export const listGeneratedPackages = () => h('extensions.packages');
+        export const readSource = file => {
+            const text = h('files.read', file, /\\.(html?|svg)$/i.test(file) ? 'utf8' : 'base64');
+            return { toString: () => text };
+        };`,
+    '../canvas-extensions/instance-records': `export const readCanvasExtensionInstance = canvas => h('extensions.instance', canvas);`,
+    '../tasks/tasks-handler-utils': 'export const resolveRepoGroupReadRoots = async () => [];',
+    '../kusto/kusto-service': `export const runKustoCanvas = async (store, ws, id, { overrides }) => h('kusto.runCanvas', id, overrides);`,
+    '../kusto/kusto-exec': `
+        export const executeKustoQuery = async params => h('kusto.query', params);
+        export const executeKustoCommand = async params => h('kusto.command', params);`,
+    '../providers/providers-config': `export const readProvidersConfig = async () => ({ providers: { tavily: { apiKey: h('tavily.apiKey') } } });`,
+    '../routes/api-shared': 'export const GIT_MAX_BUFFER = 1;',
+    git: `
+        export const NativeAddonLoadError = globalThis.NativeAddonLoadError ??= class extends Error {};
+        export const execGitAsync = async args => h('git.exec', args);`,
     '../workspaces/repo-group-workspace': `
+        export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
+        export const resolveRepoGroupMembers = async () => {
+            const { ids, live } = h('projects.members');
+            return Object.assign(ids.map(workspaceId => ({ workspaceId })), { live });
+        };
+        export const buildRepoGroupAccessPolicy = members => ({ liveMembers: members.live });
         export const isRepoGroupWorkspaceId = id => /^group-[a-z0-9][a-z0-9-]*$/.test(id);
         export const readRepoGroup = () => ({ threadMarks: new Proxy({}, { get: (_, id) => h('threads.mark', id) }) });
         export const updateRepoGroupThreads = async (dir, id, { mark }) => h('threads.setMark', mark);`,
@@ -121,16 +181,18 @@ async function load(file) {
         plugins: [{
             name: 'stubs',
             setup(b) {
-                b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id }) => ({ path: require.resolve(id), external: true }));
+                b.onResolve({ filter: /^@plusplusoneplusplus\/coc-native$/ }, ({ path: id, importer }) =>
+                    importer.endsWith('diff-line-mapper.ts') ? { path: 'git', namespace: 'stub' }
+                        : importer.endsWith('add-project-repo-tool.ts') ? { path: 'access', namespace: 'stub' } : { path: require.resolve(id), external: true });
                 b.onResolve({ filter: /.*/ }, ({ path: id }) => id in STUBS ? { path: id, namespace: 'stub' } : undefined);
-                b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id] }));
+                b.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: id }) => ({ contents: STUBS[id], resolveDir: root }));
             },
         }],
     });
     return createRequire(import.meta.url)(out);
 }
 
-const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList] =
+const [react, followUps, checklist, resolveComment, pageComment, pad, decisions, cron, serverList, serverUpdate, sandbox, addRepo, instructions, threads, ask, askValidation, askClose, askResume, askAnswers, searchChats, getChat, workspaceList, sending, messaging, projects, threadList, canvas, kusto, tavily, diffComment, diffLines, browser, systemOne, pullRequest, projectRepo] =
     await Promise.all([
         'react-tool', 'suggest-follow-ups-tool', 'checklist-tool', 'resolve-comment-tool', 'page-comment-tools', 'pad-tools', 'decision-tools',
         'cron-tools', 'list-remote-servers-tool', 'update-remote-server-tool', 'manage-sandbox-tool', 'add-sandbox-repo-tool',
@@ -138,6 +200,8 @@ const [react, followUps, checklist, resolveComment, pageComment, pad, decisions,
         'ask-user-tool', 'ask-user-answer-validation', 'ask-user-close', 'ask-user-resume', 'ask-user-answers',
         'search-conversations-tool', 'get-conversation-tool', 'list-workspaces-tool',
         'send-to-conversation-tool', 'send-message-tool', 'project-messages', 'project-threads-tool',
+        'canvas-tools', 'kusto-tools', 'tavily-web-search-tool', 'add-diff-comment-tool', 'diff-line-mapper',
+        'browser-tools', 'system-one-tool', 'create-pull-request-tool', 'add-project-repo-tool',
     ].map(name => load(`${name}.ts`)));
 
 const processId = 'chat-1';
@@ -258,6 +322,68 @@ Object.assign(ADAPTERS, {
     },
     'askUser.answeredQuestions': ({ questions, result }) => askAnswers.answeredQuestionsOf({ name: 'ask_user', args: { questions }, result }),
 });
+
+const browserStates = new browser.BrowserToolStateStore('');
+browserStates.saveScreenshot = (ws, id, image) => h('browser.saveScreenshot', image);
+ADAPTERS.browser = (args, { browserKey }) => run(browser.createBrowserTool({
+    workspaceId: 'ws', processId: browserKey, stateStore: browserStates,
+    runtime: {
+        getEnabled: () => h('browser.start') ?? true,
+        getHumanTakeoverRevision: () => 1,
+        execute: async (ws, id, command, tab, signal, turn, revision) => h('browser.execute', command, tab, revision === 1),
+    },
+}))(args);
+ADAPTERS['browser.forget'] = (args, { browserKey }) => { browserStates.states.delete(JSON.stringify(['ws', browserKey])); };
+ADAPTERS.system_one = (args, { workingDirectory, toolCallId }) => systemOne.createSystemOneTool({
+    workspaceId: 'ws', workingDirectory, getLedger: () => ({ list: async query => h('ledger.list', query) }),
+    service: {
+        evaluate: async ({ state, questions }) => {
+            const response = h('decisions.evaluate', state, questions);
+            if (response?.refused) throw Object.assign(new DecisionBackendError(response.refused.message), response.refused);
+            return response;
+        },
+    },
+}).tool.handler(args, { toolCallId });
+
+const canvasStore = {
+    getCanvas: (ws, id) => h('canvas.get', id),
+    createCanvas: ({ workspaceId, processId, editor, ...input }) => h('canvas.create', input),
+    updateCanvas: (ws, id, { editor, ...change }) => h('canvas.update', id, change),
+    readComments: (ws, id) => h('canvas.comments', id),
+    updateComments: (ws, id, change) => { const next = change(h('canvas.comments', id)); if (next) h('canvas.saveComments', id, next); },
+};
+const canvasDeps = { dataDir: '', workspaceId: 'ws', processId, processStore: { getWorkspaces: async () => [], getProcess: async () => undefined }, canvasStore };
+const canvasTools = canvas.createCanvasTools(canvasDeps);
+const kustoTools = kusto.createKustoTools(canvasDeps);
+const commit = { workspaceId: 'ws', commitHash: 'c1', parentHash: 'c0' };
+ADAPTERS.write_artifact = run(canvasTools.write);
+ADAPTERS.read_artifact = run(canvasTools.read);
+ADAPTERS.save_artifact_file = run(canvasTools.saveFile);
+ADAPTERS.reply_artifact_comment = run(canvasTools.replyComment);
+ADAPTERS.read_canvas = (args, context) => run(canvas.createCanvasTools({ ...canvasDeps, ...context }).readCanvas)(args);
+ADAPTERS.kusto_query = run(kustoTools.kustoQuery);
+ADAPTERS.execute_kusto_query = run(kustoTools.executeKustoQuery);
+ADAPTERS.execute_kusto_command = run(kustoTools.executeKustoCommand);
+ADAPTERS.tavily_web_search = (args, { timeoutMs }) => run(tavily.createTavilyWebSearchTool({
+    dataDir: '', timeoutMs,
+    fetchImpl: async (url, { body }) => {
+        const { ok, status, payload } = h('tavily.search', JSON.parse(body));
+        return { ok, status, json: async () => { if (payload === undefined) throw new Error('not JSON'); return payload; } };
+    },
+}).tool)(args);
+ADAPTERS.add_diff_comment = async args => {
+    const { tool, getAddedComments } = diffComment.createAddDiffCommentTool({
+        ...commit, workingDirectory: '',
+        manager: { addComment: async (ws, context, comment) => h('diffComments.add', context, comment), hashContext: () => '' },
+    });
+    const result = await tool.handler(args, {});
+    for (const comment of getAddedComments()) h('diffComments.added', comment);
+    return result;
+};
+ADAPTERS['diffs.file'] = ({ filePath }) => diffLines.getFileDiff('', commit.parentHash, commit.commitHash, filePath);
+ADAPTERS['diffs.parse'] = ({ diff }) => diffLines.parseUnifiedDiff(diff);
+ADAPTERS['diffs.locate'] = ({ diff, side, lineStart, lineEnd }) => diffLines.mapLinesToDiffIndices(diffLines.parseUnifiedDiff(diff), side, lineStart, lineEnd);
+ADAPTERS['diffs.text'] = ({ diff, diffLineStart, diffLineEnd }) => diffLines.extractTextFromDiffLines(diffLines.parseUnifiedDiff(diff), diffLineStart, diffLineEnd);
 
 const when = (able, operation) => able ? operation : undefined;
 Object.assign(ADAPTERS, {
@@ -395,16 +521,39 @@ const listDeps = ({ projectId, orchestratorProcessId, can = {} }) => {
         otherProject: async id => { const other = h('projects.other', id); return other && { ...other, readMarks }; },
     };
 };
+/** What `create_pull_request` leaves to its last step. */
+let afterwards;
 Object.assign(ADAPTERS, {
     send_to_conversation: sent(options => sending.createSendToConversationTool(options).tool),
     send_message: sent(options => messaging.createSendMessageTools(options).sendMessage),
     cancel_thread: sent(options => messaging.createSendMessageTools(options).cancelThread),
     'threads.isOwnTask': ({ processId, content }) => messaging.isOwnTaskCopy(sendOptions({}).store, processId, content),
     'chats.taskSpec': args => sending.buildChatTaskSpec(args),
-    'workspaces.resolve': async ({ workspaceId }, context) => {
+    create_pull_request: (args, { workspaceId, workingDirectory, processId }) => run(pullRequest.createCreatePullRequestTool({
+        workspaceId, workingDirectory, processId,
+        // With `updateProcess` the tool marks refusals, through the `decisions.*` operations of its own.
+        store: { getWorkspaces: async () => h('workspaces.list') ?? [] },
+        createPullRequest: async input => {
+            const created = h('pullRequests.create', input);
+            if (created?.refused) {
+                const { code, provider = 'github', step = 'push' } = created.refused;
+                if (code === 'not-authorized') afterwards = () => h('authRefusal.post', provider, step);
+                throw globalThis.pullRequestFailure(created.refused);
+            }
+            h('authRefusal.clear');
+            return created;
+        },
+        git: { remoteUrl: async root => h('git.remoteUrl', root) },
+        getCreateTrigger: () => when(args.autoFix && h('triggers.available'), async (ws, { event }) => h('triggers.create', event)),
+    }).tool)(args).then(result => { afterwards?.(); afterwards = undefined; return result; }),
+    'pullRequests.watchNote': ({ scope, autoMerge }) => pullRequest.autoFixWatchNote(scope, autoMerge),
+    add_project_repo: (args, context) => {
         const { store, runtime } = sendOptions(context);
-        const { cloneKey, ...target } = await sending.resolveCreateTarget({ store, directory: runtime.workspaceDirectory, requested: workspaceId?.trim(), callerWorkspaceId: context.workspaceId });
-        return target;
+        return run(projectRepo.createAddProjectRepoTool({
+            projectId: context.projectId, processId, dataDir: '', membership: {}, directory: runtime.workspaceDirectory,
+            store: { ...store, getProcess: async () => ({ pendingAskUser: h('questions.open') }) },
+            askUser: when(context.can?.ask, { computeTurnIndex: () => 0, emitQuestions: async ([{ approval }]) => h('projects.askAccess', approval) }),
+        }))(args);
     },
     list_projects: (args, context) => {
         const { workspaceDirectory: directory, projectMessages } = sendOptions(context).runtime;
@@ -806,7 +955,6 @@ const SEND_CASES = [
     ...[{ failed: { message: 'Refused.', dispatchState: 'rejected' } }, { failed: { message: 'x' } }, { processId: 'r1' }, { processId: 'r1', serverIdentity: 'there', turnIndex: 1, resultDelivery: { status: 'tracked', jobId: 'j' } }, { processId: 'r1', serverIdentity: 'there', resultDelivery: { status: 'unavailable', reason: 'Old server.' } }].map(answer => toProject('remote@home', { 'directory.postChat': answer })),
     ['list_projects', {}, orchestrators, inProject()], ['list_projects', {}, orchestrators, caller({}, ['projects'])], ['list_projects', {}, { 'directory.list': fail('offline') }, caller()], ['list_projects', {}, { 'directory.list': { entries: groups.slice(0, 1), servers: [] }, 'projects.orchestrator': fail('db') }, caller()],
     // Shared with other server code.
-    ...['ws', ' docs ', 'nope', 'remote:srv:w', undefined].map(workspaceId => ['workspaces.resolve', { workspaceId }, replies, {}]),
     ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal' }], ['chats.taskSpec', { workspaceId: 'ws', mode: 'ask', content: 'c', priority: 'normal', title: 'T', provider: 'codex', autoProviderRouting: true, model: 'm', reasoningEffort: 'low', effortTier: 'high', spawnedFromProcessId: 'p', autoCompact: { enabled: true }, messagingOrigin: { a: 1 } }],
     // The project's threads.
     ...[{}, { include_resolved: true }, { include_resolved: true, offset: 1, limit: 2 }, { include_resolved: true, limit: 0.5 }, { include_resolved: true, offset: 99, limit: 999 }, { project: PROJECT }, { project: 'group-q' }, { project: 5 }, { project: '' }].map(args => threadsOf(args)),
@@ -819,7 +967,186 @@ const SEND_CASES = [
 ];
 
 /** [tool, args, host answers, context] */
+const canvasDoc = (type, more = {}) => ({ id: 'a1', title: 'T', type, content: 'body', revision: 3, ...more });
+const saved = record => ({ 'canvas.get': record, 'canvas.create': record, 'canvas.update': { ok: true, canvas: record } });
+const refused = (reason, more) => ({ 'canvas.get': canvasDoc('markdown'), 'canvas.update': { ok: false, reason, ...more } });
+const writes = (args, answers = saved(canvasDoc('markdown'))) => ['write_artifact', args, answers];
+const CREATE = { title: ' T ', content: 'body' };
+const SCENE = JSON.stringify({ elements: [{ type: 'rectangle', id: 'r', x: 1, y: 2 }], appState: {} });
+const EDITS = [{ oldText: 'a', newText: 'b' }];
+const UPDATE = { artifactId: 'a1', edits: EDITS, expectedRevision: 2 };
+const note = (id, more = {}) => ({ id, comment: 'why?', selectedText: 'x = 1', status: 'open', ...more });
+const COMMENTS = [note('c1'), note('c2', { status: 'resolved' }), note('c3', { selectedText: '', replies: [{ id: 'r', text: 'hi' }] })];
+const reads = (record, comments) => ['read_artifact', { artifactId: 'a1' }, { 'canvas.get': record, 'canvas.comments': comments }];
+const reply = (more, answers = { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': COMMENTS }) =>
+    ['reply_artifact_comment', { artifactId: 'a1', commentId: 'c1', text: ' Done. ', ...more }, answers];
+const saves = (sourcePath, more = {}, record = canvasDoc('image', { mimeType: 'image/png' }), answers = {}) =>
+    ['save_artifact_file', { sourcePath, ...more }, { 'files.read': 'QUJD', ...saved(record), ...answers }];
+const ARTIFACT_CASES = [
+    ...[{}, { title: 'T' }, { title: '', content: 'x' }, { title: 5, content: 'x' }, { title: 'T', content: 5 }, { title: '  ', content: 'x' }, CREATE, { ...CREATE, purpose: 'plan' }, { ...CREATE, kind: 'image' },
+        { ...CREATE, kind: 'slides' }, { ...CREATE, kind: 'markdown', language: 'ts' }, { ...CREATE, kind: 'excalidraw' }, { ...CREATE, kind: 'excalidraw', content: '[]' }].map(args => writes(args)),
+    writes({ ...CREATE, kind: 'code', language: 'ts' }, saved(canvasDoc('code', { language: 'ts' }))), writes({ ...CREATE, kind: 'code' }, saved(canvasDoc('code'))),
+    writes({ ...CREATE, kind: 'svg' }, saved(canvasDoc('code', { language: 'svg' }))), writes({ ...CREATE, kind: 'html' }, saved(canvasDoc('html'))),
+    writes({ ...CREATE, kind: 'excalidraw', content: SCENE }, saved(canvasDoc('excalidraw'))),
+    writes(CREATE, { 'canvas.create': fail('disk full') }), writes(CREATE, { ...saved(canvasDoc('markdown')), 'canvas.updated': fail('socket closed') }),
+    ...[UPDATE, { artifactId: 'a1' }, { artifactId: 'a1', edits: [] }, { artifactId: 'a1', title: 'N' }, { artifactId: 'a1', content: '' }, { artifactId: 'a1', content: 'x', edits: EDITS }].map(args => writes(args)),
+    ...['image', 'excalidraw', 'html', 'code', 'kusto', 'copilot-extension'].flatMap(type => [UPDATE, { artifactId: 'a1', title: 'N' }, { artifactId: 'a1', content: SCENE }, { artifactId: 'a1', content: 'x' }].map(args => writes(args, saved(canvasDoc(type))))),
+    writes({ artifactId: 'a1', content: { elements: [] } }, saved(canvasDoc('excalidraw'))), writes({ artifactId: 'a1', content: { elements: 5 } }, saved(canvasDoc('excalidraw'))),
+    writes(UPDATE, {}), writes(UPDATE, refused('not-found')), writes(UPDATE, refused('revision-conflict', { currentRevision: 5 })), writes(UPDATE, refused('edit-mismatch', { error: 'edit 1 matched twice' })),
+    writes(UPDATE, { 'canvas.get': canvasDoc('markdown'), 'canvas.update': fail('locked') }), writes(UPDATE, { 'canvas.get': fail('corrupt') }),
+    ['read_artifact', {}], reads(undefined), reads(canvasDoc('markdown')), reads(canvasDoc('markdown'), COMMENTS), reads(canvasDoc('markdown'), [COMMENTS[1]]), reads(canvasDoc('code', { language: 'ts' })), reads(canvasDoc('code')),
+    reads(canvasDoc('code', { language: 'svg' })), reads(canvasDoc('html')), reads(canvasDoc('excalidraw')), reads(canvasDoc('kusto')),
+    ...['', 'QUJD', 'QUI=', 'QQ==', 'QUJDRA'].map(content => reads(canvasDoc('image', { content, mimeType: 'image/png' }))),
+    ...[{}, { commentId: 'c3' }, { commentId: 'c9' }, { resolve: true }, { commentId: 'c2', resolve: false }, { text: ' ' }, { text: undefined }, { commentId: '' }, { artifactId: undefined }, { text: long(4100) }].map(more => reply(more)),
+    reply({}, {}), reply({}, { 'canvas.get': canvasDoc('kusto') }), reply({}, { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': [] }), reply({}, { 'canvas.get': canvasDoc('markdown'), 'canvas.comments': COMMENTS, 'canvas.saveComments': fail('locked') }),
+    ...['/r/a.png', '/r/a.b.PNG', '/r/a.jpeg', '/r/a.gif', '/r/a.webp', '/r/a.txt', '/r/png', '/r/.png', '/r/a.', 'a.png', '', undefined, 5].map(file => saves(file)),
+    saves('/r/a.jpg', {}, canvasDoc('image', { mimeType: 'image/jpeg' })), saves('/r/p.html', {}, canvasDoc('html')), saves('/r/p.htm', { title: ' Page ' }, canvasDoc('html')), saves('/r/p.svg', { title: ' ' }, canvasDoc('code', { language: 'svg' })),
+    saves('/r/a.png', {}, undefined, { 'files.read': fail('outside the workspace') }), saves('/r/a.png', {}, undefined, { 'canvas.create': fail('disk full') }),
+    saves('/r/a.png', { artifactId: 'a1', expectedRevision: 2 }), saves('/r/a.png', { artifactId: 'a1', title: 'N' }), saves('/r/a.jpg', { artifactId: 'a1' }), saves('/r/a.html', { artifactId: 'a1' }),
+    saves('/r/a.png', { artifactId: 'a1' }, canvasDoc('markdown')), saves('/r/a.png', { artifactId: 'a1' }, canvasDoc('kusto')), saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.get': undefined }),
+    saves('/r/a.svg', { artifactId: 'a1' }, canvasDoc('code', { language: 'svg' })), saves('/r/a.svg', { artifactId: 'a1' }, canvasDoc('code', { language: 'ts' })),
+    ...[{ reason: 'not-found' }, { reason: 'revision-conflict', currentRevision: 5 }, { reason: 'edit-mismatch', error: 'no' }].map(why => saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.update': { ok: false, ...why } })),
+    saves('/r/a.png', { artifactId: 'a1' }, undefined, { 'canvas.update': fail('locked') }),
+    ['read_canvas', {}], ['read_canvas', { canvasId: 'a1' }], ...['kusto', 'markdown', 'code'].map(type => ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc(type) }]),
+    ...[[processId, [{ sourcePath: '/s', assetPaths: ['a'], status: 'ready', extension: { extensionKey: 'k' } }]], [processId, [{ extension: { extensionKey: 'other' } }]], ['other', []]].map(([owner, packages]) => ['read_canvas', { canvasId: 'a1' },
+        { 'canvas.get': canvasDoc('copilot-extension', { processId: owner }), 'extensions.instance': { instanceId: 'i', extensionKey: 'k', canvasId: 'main' }, 'extensions.packages': packages }]),
+    ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc('copilot-extension') }, { processId: undefined }],
+    ['read_canvas', { canvasId: 'a1' }, { 'canvas.get': canvasDoc('copilot-extension', { processId }), 'extensions.instance': fail('not an instance') }],
+];
+
+const KQL = { query: ' T | take 3 ', clusterUrl: 'https://c.example', database: 'DB' };
+const kustoCanvas = { id: 'k1', title: 'T', type: 'kusto', revision: 2 };
+const ran = (state, more = {}) => ({ 'canvas.create': kustoCanvas, 'canvas.get': kustoCanvas, 'kusto.runCanvas': { ok: true, canvas: kustoCanvas, state: { ...KQL, columns: [{ name: 'n', type: 'long' }], rows: [[1], [2]], truncated: false, ...state } }, ...more });
+const rowsOf = count => Array.from({ length: count }, (_, i) => [i]);
+const good = ran({ lastRun: { status: 'success', rowCount: 2 } });
+const missing = [{}, { query: ' ' }, { query: 5 }, { clusterUrl: '' }, { database: undefined }];
+const KUSTO_CASES = [
+    ...missing.flatMap(gone => { const args = 'query' in gone || Object.keys(gone).length ? { ...KQL, ...gone } : {};
+        return [['execute_kusto_query', args], ['kusto_query', args], ['execute_kusto_command', { ...args, command: args.query }]]; }),
+    ...[{ columns: [], rows: [[1]], rowCount: 1, truncated: false }, fail('bad query')].flatMap(answer => [
+        ['execute_kusto_query', KQL, { 'kusto.query': answer }], ['execute_kusto_command', { ...KQL, query: undefined, command: '.show tables' }, { 'kusto.command': answer }]]),
+    ['kusto_query', KQL, good], ['kusto_query', { ...KQL, title: ' My query ' }, good], ['kusto_query', { ...KQL, title: ' ' }, good], ['kusto_query', { ...KQL, canvasId: 'k1' }, good],
+    ...[{ type: 'bar', x: 'a', y: ['b', 5], series: 's', extra: 1 }, { type: 'pie', x: 5, y: 'b', series: null }, { type: 'donut' }, 'bar', null, {}].map(chartConfig => ['kusto_query', { ...KQL, chartConfig }, good]),
+    ['kusto_query', KQL, ran({ rows: rowsOf(60), truncated: true, lastRun: { status: 'success', rowCount: 12000 } })], ['kusto_query', KQL, ran({ rows: rowsOf(3) })],
+    ['kusto_query', KQL, ran({ lastRun: { status: 'error', error: 'no login' } })], ['kusto_query', KQL, ran({ lastRun: { status: 'error' } })],
+    ['kusto_query', { ...KQL, canvasId: 'k1' }], ['kusto_query', { ...KQL, canvasId: 'k1' }, { 'canvas.get': canvasDoc('markdown') }], ['kusto_query', KQL, { 'canvas.create': fail('disk full') }],
+    ...[{ reason: 'not-found' }, { reason: 'wrong-type' }, { reason: 'revision-conflict', error: 'Canvas changed.' }, { reason: 'persist-failed', error: 'aborted' }].map(why => ['kusto_query', { ...KQL, canvasId: 'k1' }, { ...good, 'kusto.runCanvas': { ok: false, ...why } }]),
+];
+
+const webHit = { title: 'A', url: 'https://a', content: 'snip', score: 0.5, published_date: '2026-01-01', raw_content: 'raw' };
+const tavilySearch = (args, response, answers = { 'tavily.apiKey': 'key' }) => ['tavily_web_search', args, { ...answers, 'tavily.search': response }, { timeoutMs: 1500 }];
+const hits = { ok: true, status: 200, payload: { answer: 'yes', results: [webHit, { title: 5, url: null, score: '1' }, null] } };
+const TAVILY_CASES = [
+    ...[{}, { query: ' ' }, { query: 5 }].map(args => tavilySearch(args, hits)), tavilySearch({ query: 'q' }, hits, {}), tavilySearch({ query: 'q' }, hits, { 'tavily.apiKey': '' }),
+    ...[{}, { searchDepth: 'advanced', topic: 'news', days: 3, includeAnswer: false, includeRawContent: true, includeDomains: ['a.com'], excludeDomains: ['b.com'] }, { days: 3 }, { topic: 'news', days: '3' }, { includeDomains: [], excludeDomains: [] },
+        ...[0, -4, 7.9, 99, '3', null].map(maxResults => ({ maxResults }))].map(more => tavilySearch({ query: ' q ', ...more }, hits)),
+    ...[null, {}, { answer: 5, results: 'x' }].map(payload => tavilySearch({ query: 'q' }, { ok: true, status: 200, payload })),
+    ...[{ error: 'bad key' }, { error: { code: 1 }, message: 'm' }, { detail: 'd', message: 'm' }, { message: 'm' }, {}, 'text', null, undefined].map(payload => tavilySearch({ query: 'q' }, { ok: false, status: 401, payload })),
+    ...[fail('ECONNRESET'), fail(''), { $throw: 'aborted', name: 'AbortError' }].map(answer => tavilySearch({ query: 'q' }, answer)),
+];
+
+const DIFF = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,4 +1,5 @@ fn', ' one', '-two', '+TWO', '+2.5', ' three', '', '@@ -20,3 +21,3 @@', ' twenty', '-old', '\\ No newline at end of file', '+new', ' end',
+    'diff --git a/b.ts b/b.ts', 'index 1..2', '--- a/b.ts', '+++ b/b.ts', '@@ -0,0 +1 @@', '+--- dashes', ''].join('\n');
+const review = (more, diff = DIFF, answers = {}) => ['add_diff_comment', { filePath: 'a.ts', lineStart: 2, side: 'added', comment: 'Why?', ...more }, { 'git.exec': diff, 'diffComments.add': { id: 'n1' }, ...answers }, commit];
+const byCommand = (diff, show) => ({ $by: { 'diff,c0..c1,--,a.ts': diff, 'show,--format=,c1,--,a.ts': show } });
+const DIFF_CASES = [
+    ...[DIFF, '', 'Binary files a/x and b/x differ', '@@ -5 +6 @@\r\n a\r\n', '@@@ -1 +1 @@@\n a', '@@ -1 +1 @@\n-a\n+b\nindex 1\n c'].map(diff => ['diffs.parse', { diff }]),
+    ...['added', 'removed', 'context', 'other'].flatMap(side => [[1], [2], [2, 3], [1, 30], [21, 22], [3, 2], [99], ['2'], []].map(([lineStart, lineEnd]) => ['diffs.locate', { diff: DIFF, side, lineStart, lineEnd }])),
+    ...[[0, 0], [0, 3], [2, 8], [50, 60]].map(([diffLineStart, diffLineEnd]) => ['diffs.text', { diff: DIFF, diffLineStart, diffLineEnd }]),
+    ...[DIFF, byCommand(fail('bad range'), DIFF), fail('not a repo'), { $throw: 'rebuild it', name: 'NativeAddonLoadError' }].flatMap(answer => [['diffs.file', { filePath: 'a.ts' }, { 'git.exec': answer }, commit], review({}, answer)]),
+    ...[{ lineEnd: 3 }, { side: 'removed', category: 'bug' }, { side: 'context', lineStart: 1 }, { selectedText: 'mine' }, { selectedText: '' }, { lineStart: 99 }].map(more => review(more)),
+    review({}, ''), review({}, DIFF, { 'diffComments.add': fail('disk full') }), review({}, DIFF, { 'diffComments.add': fail('') }),
+];
+
+const button = (ref, name = 'Save', more = {}) => ({ ref, role: 'button', name, depth: 0, ...more });
+const buttons = (count, name, more) => Array.from({ length: count }, (_, i) => button(`e${i + 1}`, name, more));
+const page = { tab: 't1', title: ' A\n title ', url: 'https://fixture.test/', elements: [button('e1'), button('e2', 'a "b"\tc', { checked: true, depth: 2 }), button('e3', '', { checked: false, depth: 12 })] };
+const mainFrame = { id: 'f1', origin: 'https://fixture.test', name: '', document: 'd1', status: 'ready', depth: 0 };
+const childFrame = { id: 'f2', parent: 'f1', origin: 'opaque', name: 'editor\nlabel', document: 'd2', status: 'ready', depth: 1 };
+const framed = { ...page, frame: 'f1', document: 'd1', frames: [mainFrame, childFrame], elements: [button('e1', 'Host', { frame: 'f1' }), button('e2', 'Child', { frame: 'f2', depth: 3 })] };
+/** The commands of one chat in order, each `[command, what the browser answers]`. */
+const browserChat = (browserKey, commands) => commands.map(([command, answer]) => ['browser', command, { 'browser.execute': answer, 'browser.saveScreenshot': '/data/a.png' }, { browserKey }]);
+const browserCases = [
+    ...browserChat('b1', [
+        ...[null, 5, [], {}, { action: 'fly' }, { action: 'click' }, { action: 'snapshot', ref: 5 }, { action: 'snapshot', extra: 1 }].map(command => [command, page]),
+        [{ action: 'request_human', text: 'Sign in' }, page],
+        [{ action: 'snapshot' }, page], [{ action: 'snapshot', all: true }, page], [{ action: 'click', ref: 'e1' }, page],
+        [{ action: 'click', ref: 'e1' }, { ...page, elements: [page.elements[1], button('e1', 'Saved'), button('e9')] }],
+        [{ action: 'press', key: 'Enter' }, { ...page, elements: [button('e1')], interactiveElements: page.elements }],
+        [{ action: 'click', ref: 'e1' }, { ...page, truncated: 'node-limit;\n inspected 5' }], [{ action: 'click', ref: 'e1' }, page],
+        [{ action: 'request_human', text: 'Sign in' }, { ...page, tab: 't2', handoffNote: 'Done.' }],
+        [{ action: 'request_human', text: 'Sign in' }, { tab: 't3' }], [{ action: 'request_human', text: 'Sign in' }, fail('nobody there')],
+        [{ action: 'scroll', direction: 'down' }, { ...page, tab: undefined }],
+        [{ action: 'tabs' }, { tabs: [{ id: 't1', title: 'One\n1', url: 'https://one.test/', engine: 'electron' }, { id: 't2', title: '', url: '', engine: 'cdp' }] }],
+        [{ action: 'tabs' }, { tabs: [] }], [{ action: 'tabs' }, {}],
+        [{ action: 'tabs' }, { tabs: Array.from({ length: 80 }, (_, i) => ({ id: `t${i}`, title: 'x'.repeat(90), url: 'u', engine: 'cdp' })) }],
+        [{ action: 'click', ref: 'e1' }, fail('stale ref, re-snapshot')], [{ action: 'click', ref: 'e1' }, fail('x'.repeat(5000))], [{ action: 'click', ref: 'e1' }, {}],
+        [{ action: 'click', ref: 'e1' }, { ...page, handoffNote: 'Paid.', lateBlock: `Blocked:\n${'x'.repeat(2000)}` }],
+        [{ action: 'wait', ms: 5 }, { tab: 't2', title: 'T' }], [{ action: 'wait', ms: 5 }, { ...framed, truncated: 'x' }], [{ action: 'wait', text: 'hi' }, {}],
+        ...['image/jpeg', 'image/png', 'image/gif', undefined].map(mimeType => [{ action: 'screenshot', view: true }, { ...page, image: { data: 'anBlZw==', mimeType } }]),
+        [{ action: 'screenshot' }, { ...page, lateBlock: 'Blocked', image: { data: 'anBlZw==', mimeType: 'image/png' } }], [{ action: 'screenshot' }, {}],
+    ]),
+    ['browser', { action: 'screenshot', view: true }, { 'browser.execute': { image: { data: 'AA==', mimeType: 'image/png' } }, 'browser.saveScreenshot': 'C:\\data\\a.png' }, { browserKey: 'b1' }],
+    ['browser', { action: 'screenshot' }, { 'browser.execute': { image: { data: 'AA==', mimeType: 'image/png' } }, 'browser.saveScreenshot': fail('disk full') }, { browserKey: 'b1' }],
+    ['browser', { action: 'tabs' }, { 'browser.start': fail('Browser control is disabled') }, { browserKey: 'b1' }],
+    ['browser.forget', {}, {}, { browserKey: 'b1' }],
+    ...browserChat('b1', [[{ action: 'click', ref: 'e1' }, page]]),
+    // Long pages.
+    ...browserChat('b2', [
+        ...[buttons(70, 'Name '.repeat(20)), [button('e1', 'x'.repeat(10000))], buttons(70, 'é😀 '.repeat(9), { depth: 3 }), []].flatMap(elements =>
+            [false, true].map(all => [{ action: 'snapshot', all }, { tab: 't1', elements }])),
+        [{ action: 'open', url: 'https://fixture.test/' }, { tab: 't2', title: 'x'.repeat(999), url: 'x'.repeat(999), elements: buttons(100) }],
+        [{ action: 'open', url: 'https://fixture.test/' }, { tab: 't3', title: 'x'.repeat(999), url: 'x'.repeat(999), elements: buttons(30, 'x'.repeat(400)) }],
+        [{ action: 'click', ref: 'e1' }, { tab: 't3', elements: [] }],
+        ...[{ text: '' , textTotal: 0 }, { text: 'page', textTotal: 4 }, { text: 'page', textTotal: 9000 }, { text: 'x'.repeat(8000), textTotal: 20000 }, { text: 'x'.repeat(8001), textTotal: 20000 }, { text: 'page' }, { text: 'page', textTotal: 1.5 }, { textTotal: 5 }]
+            .flatMap(answer => [{ action: 'read' }, { action: 'read', ref: 'e1', offset: 100 }].map(command => [command, answer])),
+        ...[['{"a":1}', false], ['x'.repeat(4000), true], ['x'.repeat(4000), false], ['x'.repeat(4001), false], ['1'], [undefined, false]].flatMap(([valueJson, valueTruncated]) =>
+            [{}, { frame: 'f2', document: 'd2' }, { frame: 'f2', document: 'd2', truncated: 'late' }].map(more => [{ action: 'eval', js: '1' }, { valueJson, valueTruncated, ...more }])),
+    ]),
+    // Frames.
+    ...browserChat('b3', [
+        ...[framed, { ...framed, elements: [] }, { ...framed, elements: undefined }, { ...framed, frames: [] }, { ...framed, truncated: 'frame-limit' },
+            { ...framed, frames: [childFrame, { ...mainFrame, status: 'blocked' }], elements: [] },
+            { ...framed, frames: [{ ...mainFrame, parent: 'f2' }, childFrame] },
+            { ...framed, elements: buttons(100, 'x'.repeat(300), { frame: 'f2' }), truncated: 'frame-limit; inspected 32 frames' },
+            { ...framed, elements: [...buttons(100, 'x'.repeat(300), { frame: 'f1' }), ...framed.elements] },
+        ].flatMap(answer => [false, true].map(all => [{ action: 'snapshot', all }, answer])),
+        [{ action: 'press', key: 'Enter' }, framed], [{ action: 'press', key: 'Enter' }, { ...framed, elements: [framed.elements[0]] }],
+        [{ action: 'press', key: 'Enter' }, { ...framed, document: 'd9' }], [{ action: 'press', key: 'Enter' }, { ...framed, document: 'd9', frames: [mainFrame, { ...childFrame, document: 'd8' }], truncated: 'late' }],
+        [{ action: 'press', key: 'Enter' }, { ...framed, elements: buttons(39, 'x'.repeat(200), { frame: 'f1' }), truncated: 'late' }],
+        ...[[mainFrame, childFrame], [], undefined, Array.from({ length: 32 }, (_, i) => ({ ...childFrame, id: `f-${i}`, name: 'x'.repeat(160), origin: 'x'.repeat(300), document: 'x'.repeat(240) }))]
+            .flatMap(frames => [undefined, 'frame-limit'].map(truncated => [{ action: 'frames', offset: 32 }, { ...framed, frames, truncated }])),
+        ...['short', `[frame f2 | origin opaque]\n${'x'.repeat(7900)}\n[/frame f2]`, `[frame f2]\nin\n[/frame f2]\n${'line\n'.repeat(1590)}`, 'long '.repeat(1600), `${'x'.repeat(7600)}\n[frame f2]\n${'x'.repeat(300)}`]
+            .flatMap(text => [[{ action: 'read', frame: 'f1' }, {}], [{ action: 'read', ref: 'e1', offset: 5 }, {}], [{ action: 'read' }, { truncated: 'node-limit' }]]
+                .map(([command, more]) => [command, { ...framed, text, textTotal: 20000, ...more }])),
+    ]),
+    // Leave nothing for the next run in the same process.
+    ...['b1', 'b2', 'b3'].map(browserKey => ['browser.forget', {}, {}, { browserKey }]),
+];
+
+const toolCall = (id, name, more) => ({ id, name, status: 'completed', result: `result of ${id}`, current: false, ...more });
+const ledger = [toolCall('c1', 'bash'), toolCall('c2', 'mcp__coc_llm_tools__Bash'), toolCall('c3', 'view', { status: 'failed', error: 'no file' }), toolCall('c4', 'grep', { status: 'failed' }),
+    toolCall('c5', 'bash', { result: undefined }), toolCall('c6', 'edit', { status: 'running' }), toolCall('c7', 'show', { result: 'data:image/png;base64,AA' }), toolCall('c8', 'raw', { result: 'a\0b' }),];
+// Cut inside a character at both ends.
+const big = toolCall('c9', 'big', { result: `HEAD${'x'.repeat(32763)}é${'x'.repeat(20000)}é${'x'.repeat(32763)}TAIL` });
+const judgment = { model: 'm', backend: 'copilot', answers: { q: { type: 'noul', value: 0.1 } }, usage: { inputTokens: 1 }, metadata: { durationMs: 5 } };
+const judge = (sources, answers) => ['system_one', { sources, questions: { q: { type: 'noul', instructions: 'Is it?' } } }, { 'ledger.list': ledger, 'decisions.evaluate': judgment, ...answers }, { workingDirectory: '/no/such/repo', toolCallId: 'self' }];
+const systemOneCases = [
+    ...[undefined, 'x', {}, [], Array(9).fill({ text: 'x' }), [5], [null], [{}], [{ url: 'x' }], [{ text: 'fact é' }], [{ text: 'x'.repeat(4097) }], [{ text: 'a' }, { tool: 'nope' }]].map(sources => judge(sources)),
+    ...['bash', 'BASH', 'mcp__a__b__bash', 'view', 'grep', 'edit', 'show', 'raw', ''].map(tool => judge([{ tool }])),
+    ...[1, 2, 3, 4, -2, -3, -4, 0, 1.5, '1', null].map(nth => judge([{ tool: 'bash', nth }])),
+    ...['current', 'any', 'last', null].map(turn => judge([{ tool: 'bash', turn, nth: 9 }])),
+    ...[1, 2, 5, 0, 6, 1.5, '1', null].map(last => judge([{ last }], { 'ledger.list': ledger.slice(0, 6) })), judge([{ last: 2 }]), judge([{ last: 1 }], { 'ledger.list': [] }),
+    ...[{ file: 'a.ts' }, { file: '../a.ts' }, { file: '/etc/a.ts' }, { file: 'a.ts', lines: 5 }, ...['5-2', '0', 'x', '', '1-', ' 2 - 3 '].map(lines => ({ file: 'a.ts', lines }))].map(source => judge([source])),
+    ...[1, 4].map(count => judge(Array(count).fill({ tool: 'big' }), { 'ledger.list': [big] })), judge([{ tool: 'bash' }, { last: 1 }, { text: 'x' }], { 'ledger.list': ledger.slice(0, 1) }), judge([{ tool: 'bash' }], { 'ledger.list': fail('store closed') }),
+    judge([{ text: 'x' }], { 'decisions.evaluate': fail('socket closed') }),
+    ...[undefined, { limit: 3 }].map(details => judge([{ text: 'x' }], { 'decisions.evaluate': { refused: { code: 'DECISION_BACKEND_UNAVAILABLE', message: 'Copilot is not configured.', details } } })),
+];
+
 const CASES = [
+    ...browserCases,
+    ...systemOneCases,
+    ...ARTIFACT_CASES, ...KUSTO_CASES, ...TAVILY_CASES, ...DIFF_CASES,
     ...CHAT_CASES,
     ...SEND_CASES,
     ...ASK_USER_CASES,
@@ -937,16 +1264,109 @@ const CASES = [
     ['set_thread_resolved', {}],
 ];
 
+const pr = { url: 'https://github.com/o/r/pull/7', id: 7, provider: 'github', branch: 'b', base: 'main', existing: false, autoMerge: { requested: false, enabled: false } };
+const repoWorkspace = { id: 'ws', rootPath: '/repos/r' };
+const mine = { originId: 'gh_o_r', prId: '7', taskId: 'chat-1' };
+const watching = (repairScope, more) => ({ id: 'trg_1', status: 'active', event: { monitor: 'ci-failure', repairScope }, ...more });
+const opened = { 'triggers.available': true, 'workspaces.list': [repoWorkspace], 'pullRequests.create': pr, 'pullRequests.bind': mine };
+const inRepo = { workspaceId: 'ws', processId: 'queue_chat-1' };
+const inGroup = { ...inRepo, workspaceId: 'group-a', workingDirectory: '/data/group-a' };
+const inSandbox = { ...inRepo, workspaceId: 'sandbox-1', workingDirectory: '/sandboxes/1' };
+const member = (workspaceId, more) => ({ workspaceId, rootPath: `/repos/${workspaceId}`, readOnly: false, ...more });
+const project = (ids, live = ids.map(id => member(id)), registered = ids.map(id => ({ id, rootPath: `/repos/${id}` }))) =>
+    ({ ...opened, 'workspaces.list': [{ id: 'group-a', virtual: true }, ...registered], 'projects.members': { ids, live } });
+const sandboxRepo = { name: 'r', url: 'https://github.com/o/r.git', path: '/sandboxes/1/r' };
+const sandboxed = more => ({ ...opened, 'sandboxes.selectRepo': { ok: true, repo: sandboxRepo, root: '/sandboxes/1/r' }, 'git.remoteUrl': ' git@github.com:o/r.git\n', ...more });
+CASES.push(
+    ...[
+        {}, { title: ' ' }, { title: 5 }, null,
+        { title: 'T', autoFix: 'yes' }, { title: 'T', autoFix: null }, { title: 'T', mergeMethod: 'fast' }, { title: 'T', mergeMethod: '' },
+        { title: 'T', repositoryWorkspaceId: ' ' }, { title: 'T', repositoryWorkspaceId: 5 }, { title: 'T', repository: '' }, { title: 'T', repository: 'r' },
+        { title: 'T', repositoryWorkspaceId: 'other' }, { title: 'T', repositoryWorkspaceId: 'ws' },
+        { title: ' T ', body: '', base: ' dev ', draft: true, autoMerge: false, mergeMethod: 'squash', commits: ['a', 'b'] },
+        { title: 'T', body: 5, base: ' ', draft: 'yes', autoMerge: 1, commits: [] }, { title: 'T', commits: ' ' }, { title: 'T', commits: 'A..B' },
+        { title: 'T', autoFix: false },
+    ].map(args => ['create_pull_request', args, opened, inRepo]),
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': [] }, inRepo],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': [] }, { ...inRepo, workingDirectory: '/work' }],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'workspaces.list': fail('store closed') }, inRepo],
+    ...[
+        { code: 'not-authorized', message: 'No.', provider: 'ado', step: 'pull-request' }, { code: 'not-authorized', message: 'No.' },
+        { code: 'conflict', message: 'Conflict.', commit: 'abc' }, { code: 'no-commits', message: 'Nothing to submit.' },
+    ].map(refused => ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': { refused } }, inRepo]),
+    ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': fail('spawn failed') }, inRepo],
+    // Auto-fix.
+    ...[watching('ci-and-conflicts'), watching('ci'), watching(undefined), watching('ci', { status: 'stopped' }), { id: 't', status: 'active', event: { monitor: 'pr-review' } }, fail('limit reached')]
+        .flatMap(trigger => [
+            ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.create': trigger }, inRepo],
+            ...(trigger.$throw ? [] : [['create_pull_request', { title: 'T' }, { ...project(['ws']), 'triggers.autoArm': trigger }, inGroup]]),
+        ]),
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.create': { ...pr, existing: true, autoMerge: { requested: true, enabled: true } }, 'triggers.create': watching('ci-and-conflicts') }, inRepo],
+    ['create_pull_request', { title: 'T' }, { ...opened, 'pullRequests.create': { ...pr, existing: true } }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.available': false }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'triggers.available': false, 'pullRequests.bind': undefined }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.bind': undefined }, inRepo],
+    ['create_pull_request', { title: 'T', autoFix: true }, { ...opened, 'pullRequests.bind': fail('disk full') }, inRepo],
+    ...[true, undefined].map(autoFix => ['create_pull_request', { title: 'T', autoFix }, { ...project(['ws']), 'pullRequests.bind': { ...mine, taskId: 'chat-2' } }, inGroup]),
+    ['create_pull_request', { title: 'T', autoFix: false }, project(['ws']), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws']), inGroup],
+    // The projects' members.
+    ['create_pull_request', { title: 'T' }, project(['ws', 'web']), inGroup],
+    ['create_pull_request', { title: 'T' }, project([]), inGroup],
+    ...['web', 'nope', 'group-a'].map(repositoryWorkspaceId => ['create_pull_request', { title: 'T', repositoryWorkspaceId }, project(['ws', 'web']), inGroup]),
+    ['create_pull_request', { title: 'T' }, project(['ws'], [member('ws', { readOnly: true })]), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], []), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], undefined, []), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], undefined, [{ id: 'ws', virtual: true }]), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['group-b']), inGroup],
+    ['create_pull_request', { title: 'T' }, project(['ws'], [member('ws', { rootPath: '' })]), inGroup],
+    ['create_pull_request', { title: 'T' }, { ...project(['ws']), 'projects.members': fail('group.json is unreadable') }, inGroup],
+    ['create_pull_request', { title: 'T' }, opened, inGroup],
+    // A sandbox's repos.
+    ...[{}, { draft: true, repository: ' r ' }, { repositoryWorkspaceId: 'sandbox-1' }, { autoFix: true }]
+        .map(args => ['create_pull_request', { title: 'T', ...args }, sandboxed({ 'triggers.autoArm': watching('ci-and-conflicts'), 'triggers.create': watching('ci-and-conflicts') }), inSandbox]),
+    ['create_pull_request', { title: 'T', repositoryWorkspaceId: 'ws' }, sandboxed({ 'sandboxes.record': { repos: [{ name: 'r' }, { name: 'docs', readOnly: true }, { name: 'web', readOnly: false }] } }), inSandbox],
+    ['create_pull_request', { title: 'T' }, sandboxed({ 'sandboxes.selectRepo': { ok: false, code: 'repository-selection-required', error: 'Name one.', repositories: ['r', 'web'] } }), inSandbox],
+    ...['', ' \n', fail('not a repo'), 'https://github.com/o/fork.git', 'https://github.com/O/R'].map(url => ['create_pull_request', { title: 'T' }, sandboxed({ 'git.remoteUrl': url }), inSandbox]),
+    ...['ci', 'ci-and-conflicts', undefined].flatMap(scope => [true, false].map(autoMerge => ['pullRequests.watchNote', { scope, autoMerge }])),
+);
+const approval = { kind: 'project-access', projectId: 'group-a', projectName: 'A', item: 'repo', name: 'o/r', location: 'https://github.com/o/r', readOnly: false };
+const knownRepos = { 'workspaces.registered': { $by: { ws: true } }, 'directory.list': { entries: [
+    { name: 'Docs', workspaceId: 'ws-docs', location: 'local' }, { name: 'web', workspaceId: 'w', serverId: 'srv', server: 'srv', location: 'remote' },
+] } };
+const access = { ...knownRepos, 'projects.resolveAccess': approval, 'questions.open': [], 'projects.askAccess': { batchId: '<id>', questionIds: ['<id>'] } };
+const inOrchestrator = { projectId: 'group-a', can: { ask: true } };
+CASES.push(
+    ...[
+        {}, null, { workspaceId: 5 }, { url: null }, { path: [] }, { branch: 1 }, { description: 1 }, { url: 'u', readOnly: 'yes' }, { url: 'u', path: 'p' },
+        { url: ' ', path: '' }, { url: ' https://github.com/o/r ', path: ' ', branch: ' dev ', readOnly: true, description: ' note ' }, { path: ' ~/x ' },
+        { workspaceId: ' ws ' }, { workspaceId: 'docs' }, { workspaceId: 'web@srv' }, { workspaceId: 'nope' }, { workspaceId: 'remote:srv:w' },
+    ].map(args => ['add_project_repo', args, access, inOrchestrator]),
+    ['add_project_repo', { url: 'u' }, access, { ...inOrchestrator, projectId: 'ws' }],
+    ['add_project_repo', { url: 'u' }, access, { ...inOrchestrator, can: {} }],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.isRegistered': true }, { ...inOrchestrator, can: {} }],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.isRegistered': true, 'projects.applyAccess': fail('already a member') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.resolveAccess': fail('not a git URL') }, inOrchestrator],
+    ['add_project_repo', { workspaceId: 'docs' }, { ...access, 'directory.list': fail('offline') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'projects.askAccess': fail('socket closed') }, inOrchestrator],
+    ['add_project_repo', { url: 'u' }, { ...access, 'questions.open': undefined }, inOrchestrator],
+    ...[{ approval }, { approval: { ...approval, location: 'elsewhere' } }, { approval: { ...approval, kind: 'other' } }, {}]
+        .map(question => ['add_project_repo', { url: 'u' }, { ...access, 'questions.open': [question] }, inOrchestrator]),
+);
+
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+/** Errors the old tools told apart by class. */
+const ERRORS = ['PadValidationError', 'NativeAddonLoadError'];
 const golden = [];
 for (const [tool, args, answers = {}, context] of CASES) {
     const calls = [];
     host = (op, given) => {
         calls.push({ op, args: plain(given) });
         host.used.add(op);
-        const answer = answers[op];
-        if (answer?.$throw) {
-            throw answer.name === 'PadValidationError' ? new globalThis.PadValidationError(answer.$throw) : new Error(answer.$throw);
+        const { [op]: known } = answers;
+        const answer = known?.$by ? known.$by[given.map(String).find(key => key in known.$by)] : known;
+        if (typeof answer?.$throw === 'string') {
+            throw ERRORS.includes(answer.name) ? new globalThis[answer.name](answer.$throw) : Object.assign(new Error(answer.$throw), answer.name && { name: answer.name });
         }
         return plain(answer);
     };
@@ -966,6 +1386,6 @@ const lines = cases => cases.map(entry => ` ${JSON.stringify(entry)}`).join(',\n
 const text = `${JSON.stringify({ now: NOW, processId, maxCommentLength: 40, reads: READS }).slice(0, -1)},"cases":[\n${lines(golden)}\n]}`
     .replace(/\b(dec_|cron_|wakeup_)[0-9a-f]{12,16}\b/g, '$1<id>')
     .replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<id>')
-    .replace(/x{1000,}/g, run => `<x*${run.length}>`);
+    .replace(/x{60,}/g, run => `<x*${run.length}>`);
 fs.writeFileSync(path.join(here, 'golden.json'), `${text}\n`);
 console.log(`${golden.length} cases`);

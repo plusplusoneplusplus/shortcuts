@@ -10,8 +10,7 @@ import { createAddDiffCommentTool } from '../../../src/server/llm-tools/add-diff
 // Mocks
 // ============================================================================
 
-vi.mock('../../../src/server/llm-tools/diff-line-mapper', () => ({
-    getFileDiff: vi.fn().mockResolvedValue(`diff --git a/src/index.ts b/src/index.ts
+const DIFF = `diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
 @@ -1,3 +1,4 @@
@@ -19,24 +18,12 @@ vi.mock('../../../src/server/llm-tools/diff-line-mapper', () => ({
 -import { bar } from './bar';
 +import { bar } from './bar-v2';
 +import { baz } from './baz';
- export function main() {}
-`),
-    parseUnifiedDiff: vi.fn().mockReturnValue([
-        { index: 0, type: 'hunk-header', content: '@@ -1,3 +1,4 @@' },
-        { index: 1, type: 'context', content: "import { foo } from './foo';", oldLine: 1, newLine: 1 },
-        { index: 2, type: 'removed', content: "import { bar } from './bar';", oldLine: 2 },
-        { index: 3, type: 'added', content: "import { bar } from './bar-v2';", newLine: 2 },
-        { index: 4, type: 'added', content: "import { baz } from './baz';", newLine: 3 },
-        { index: 5, type: 'context', content: 'export function main() {}', oldLine: 3, newLine: 4 },
-    ]),
-    mapLinesToDiffIndices: vi.fn().mockReturnValue({
-        diffLineStart: 3,
-        diffLineEnd: 4,
-        side: 'added',
-        newLineStart: 2,
-        newLineEnd: 3,
-    }),
-    extractTextFromDiffLines: vi.fn().mockReturnValue("import { bar } from './bar-v2';\nimport { baz } from './baz';"),
+ export function main() {}`;
+
+const { execGitAsync } = vi.hoisted(() => ({ execGitAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    execGitAsync,
 }));
 
 const invocationStub = {
@@ -81,6 +68,7 @@ function createMockDeps(overrides?: Partial<AddDiffCommentDeps>): AddDiffComment
 describe('createAddDiffCommentTool', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        execGitAsync.mockReset().mockResolvedValue(DIFF);
     });
 
     it('returns a valid Tool shape', () => {
@@ -269,7 +257,7 @@ describe('createAddDiffCommentTool', () => {
             invocationStub,
         );
         await tool.handler(
-            { filePath: 'src/b.ts', lineStart: 5, side: 'removed', comment: 'c2' },
+            { filePath: 'src/b.ts', lineStart: 2, side: 'removed', comment: 'c2' },
             invocationStub,
         );
 
@@ -292,8 +280,7 @@ describe('createAddDiffCommentTool', () => {
     });
 
     it('handler returns error for missing diff', async () => {
-        const { parseUnifiedDiff } = await import('../../../src/server/llm-tools/diff-line-mapper');
-        (parseUnifiedDiff as any).mockReturnValueOnce([]);
+        execGitAsync.mockResolvedValueOnce('');
 
         const deps = createMockDeps();
         const { tool } = createAddDiffCommentTool(deps);
@@ -309,12 +296,7 @@ describe('createAddDiffCommentTool', () => {
         });
     });
 
-    it('handler returns error when mapper throws', async () => {
-        const { mapLinesToDiffIndices } = await import('../../../src/server/llm-tools/diff-line-mapper');
-        (mapLinesToDiffIndices as any).mockImplementationOnce(() => {
-            throw new Error('Lines 999–999 (added) not found in any diff hunk');
-        });
-
+    it('handler returns error for lines outside the diff', async () => {
         const deps = createMockDeps();
         const { tool } = createAddDiffCommentTool(deps);
 
@@ -325,7 +307,7 @@ describe('createAddDiffCommentTool', () => {
 
         expect(result).toEqual({
             success: false,
-            error: expect.stringContaining('not found'),
+            error: 'Lines 999–999 (added) not found in any diff hunk',
         });
     });
 

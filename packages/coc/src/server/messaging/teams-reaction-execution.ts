@@ -1,3 +1,4 @@
+import { isTeamsCommandChat, isTeamsSourceMessageId } from '@plusplusoneplusplus/coc-native';
 import { toQueueProcessId, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { onTaskTerminal } from './chat-target';
@@ -79,9 +80,7 @@ export function createTeamsReactionExecution(options: {
             signal.throwIfAborted();
             const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             if (!guid.test(source.tenantId) || !guid.test(source.userId)
-                || (source.conversationId !== '48:notes'
-                    && !/^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(source.conversationId))
-                || !source.messageId || source.messageId.length > 4096 || /[\u0000-\u0020/\\?#]/.test(source.messageId)
+                || !isTeamsCommandChat(source.conversationId) || !isTeamsSourceMessageId(source.messageId)
                 || !/^teams-reaction-[a-zA-Z0-9_-]{1,128}$/.test(requestId)
                 || !messageContext.trim() || Buffer.byteLength(messageContext, 'utf8') > 512 * 1024) {
                 throw new Error('Invalid Teams reaction execution request.');

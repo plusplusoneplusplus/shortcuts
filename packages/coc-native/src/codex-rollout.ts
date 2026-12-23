@@ -10,6 +10,8 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
+export type NativeCodexCompactionWatch = Bindings.NativeCodexCompactionWatch;
+
 /** The slice of the addon this capability needs. */
 export interface NativeCodexRolloutAddon {
     locateCodexRollout: typeof Bindings.locateCodexRollout;
@@ -18,6 +20,7 @@ export interface NativeCodexRolloutAddon {
     readCodexRolloutModel: typeof Bindings.readCodexRolloutModel;
     scanCodexRolloutCompactions: typeof Bindings.scanCodexRolloutCompactions;
     codexRolloutSize: typeof Bindings.codexRolloutSize;
+    NativeCodexCompactionWatch: typeof Bindings.NativeCodexCompactionWatch;
 }
 
 function isCodexRolloutAddon(addon: unknown): addon is NativeCodexRolloutAddon {
@@ -27,7 +30,8 @@ function isCodexRolloutAddon(addon: unknown): addon is NativeCodexRolloutAddon {
         && typeof candidate.readCodexRolloutTailTokens === 'function'
         && typeof candidate.readCodexRolloutModel === 'function'
         && typeof candidate.scanCodexRolloutCompactions === 'function'
-        && typeof candidate.codexRolloutSize === 'function';
+        && typeof candidate.codexRolloutSize === 'function'
+        && typeof candidate.NativeCodexCompactionWatch === 'function';
 }
 
 let cached: NativeCodexRolloutAddon | undefined;
@@ -124,4 +128,9 @@ export async function scanCodexRolloutCompactions(rolloutPath: string, fromOffse
 /** A file's size in bytes, or `undefined` when it cannot be read. */
 export async function codexRolloutSize(rolloutPath: string): Promise<number | undefined> {
     return orUndefined(await loadNativeCodexRollout().codexRolloutSize(rolloutPath));
+}
+
+/** Follows one turn's auto-compactions (`rust/core/src/codex/compaction_watch.rs`). Calls must not overlap. */
+export function createNativeCodexCompactionWatch(): NativeCodexCompactionWatch {
+    return new (loadNativeCodexRollout().NativeCodexCompactionWatch)();
 }

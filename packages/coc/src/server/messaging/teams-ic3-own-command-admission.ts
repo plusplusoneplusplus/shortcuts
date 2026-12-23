@@ -1,5 +1,5 @@
-import { teamsCodeSpan, withoutMarkdownBlockquotes } from '@plusplusoneplusplus/coc-native';
-import type { TeamsIc3Account, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
+import { teamsCodeSpan, teamsOwnCommandPrompt, teamsOwnCommandRefusal } from '@plusplusoneplusplus/coc-native';
+import type { TeamsIc3Account, TeamsIc3Chat, TeamsIc3Message, TeamsOwnCommandRefusal } from '@plusplusoneplusplus/coc-native';
 import TurndownService from 'turndown';
 
 export interface TeamsIc3OwnCommandContext {
@@ -10,9 +10,7 @@ export interface TeamsIc3OwnCommandContext {
 
 export type TeamsIc3OwnCommandAdmission =
     | { readonly kind: 'command'; readonly prompt: string }
-    | { readonly kind: 'ignored'; readonly reason:
-        'invalid-evidence' | 'unsupported-chat' | 'foreign-sender'
-        | 'edited-or-deleted' | 'incomplete-body' | 'not-command' };
+    | { readonly kind: 'ignored'; readonly reason: TeamsOwnCommandRefusal | 'not-command' };
 
 const ignoredTags = new Set([
     'BLOCKQUOTE', 'QUOTE', 'SWIFT', 'ATTACHMENT', 'IMG', 'AT',
@@ -53,45 +51,14 @@ richText.addRule('literal-text', {
     },
 });
 
-function commandText(message: TeamsIc3Message): string {
-    const text = message.untrustedHtml === undefined
-        ? message.text : richText.turndown(message.untrustedHtml);
-    // Plain-text Teams replies can contain Markdown quotations too.
-    return withoutMarkdownBlockquotes(text);
-}
-
 /** Accept only an unedited own-user command outside quotes, code and attachments. */
 export function admitTeamsIc3OwnCommand(
-    context: TeamsIc3OwnCommandContext,
+    { account, chat }: TeamsIc3OwnCommandContext,
     message: TeamsIc3Message,
 ): TeamsIc3OwnCommandAdmission {
-    const ignore = (reason: Extract<TeamsIc3OwnCommandAdmission, { kind: 'ignored' }>['reason'])
-        : TeamsIc3OwnCommandAdmission => ({ kind: 'ignored', reason });
-    const { account, chat } = context;
-    const self = chat.chatId === '48:notes';
-    if (!chat.chatId || message.chatId !== chat.chatId || !message.messageId.trim()
-        || !account.tenantId.trim() || !account.userId.trim()) {
-        return ignore('invalid-evidence');
-    }
-    if (self ? chat.kind !== 'self' : !['oneOnOne', 'group', 'meeting'].includes(chat.kind)) {
-        return ignore('unsupported-chat');
-    }
-    if (message.authorKind !== 'user' || !message.authorId
-        || message.authorId.toLowerCase() !== account.userId.toLowerCase()) {
-        return ignore('foreign-sender');
-    }
-    const created = Date.parse(message.createdAt);
-    const modified = Date.parse(message.modifiedAt);
-    if (!Number.isFinite(created) || !Number.isFinite(modified)) return ignore('invalid-evidence');
-    if (message.deleted || modified !== created) return ignore('edited-or-deleted');
-    if (message.textTruncated || message.htmlTruncated
-        || Buffer.byteLength(message.text, 'utf8') > 16 * 1024
-        || (message.untrustedHtml !== undefined
-            && Buffer.byteLength(message.untrustedHtml, 'utf8') > 16 * 1024)) {
-        return ignore('incomplete-body');
-    }
-    const match = /^@coc\s+([\s\S]*\S)\s*$/i.exec(commandText(message));
-    if (!match) return ignore('not-command');
-    const prompt = match[1].trim();
-    return { kind: 'command', prompt };
+    const refusal = teamsOwnCommandRefusal(account, chat, message);
+    if (refusal) return { kind: 'ignored', reason: refusal };
+    const prompt = teamsOwnCommandPrompt(message.untrustedHtml === undefined
+        ? message.text : richText.turndown(message.untrustedHtml));
+    return prompt === undefined ? { kind: 'ignored', reason: 'not-command' } : { kind: 'command', prompt };
 }

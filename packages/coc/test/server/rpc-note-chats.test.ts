@@ -10,7 +10,7 @@ import { FileService, RootKind } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createNoteChatOps } from '../../src/server/notes/note-chat-binding-ops';
-import { NoteChatBindingStore } from '../../src/server/notes/note-chat-binding-store';
+import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { registerFileService } from '../../src/server/rpc/file-service';
 
 const WS = 'ws-notes';

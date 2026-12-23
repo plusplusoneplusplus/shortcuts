@@ -14,6 +14,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import {
+    getModelContextWindow,
     openFreehandJournal,
     parseFreehandJournalCompactionText,
     parseFreehandJournalText,
@@ -21,7 +22,6 @@ import {
     type FreehandJournalUsage,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProviderCompactionEvent, TokenUsage } from '../types';
-import { getModelContextWindow } from '../model-registry';
 import type { AcpUsageReader } from './acp-sdk-service';
 
 /** Freehand's data folder: `$FREEHAND_HOME`, or `~/.freehand`. */

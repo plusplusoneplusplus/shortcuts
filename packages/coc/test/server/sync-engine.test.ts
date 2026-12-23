@@ -11,19 +11,17 @@ import { execFileSync } from 'child_process';
 import {
     SyncEngine,
     SyncScheduler,
-    copyDirContents,
     nextSyncDelayMs,
-    backupTagStamp,
-    SYNC_IGNORE_NAMES,
     MAX_SYNC_BACKOFF_MINUTES,
 } from '../../src/server/sync/sync-engine';
-import type { SyncStatus, ReconcileResult } from '../../src/server/sync/sync-engine';
+import type { SyncStatus } from '../../src/server/sync/sync-engine';
 import {
     readSyncReconcileMarker as readReconcileMarker,
     readSyncResolutionMarker as readResolutionMarker,
     resolveSyncConflictSimple as resolveConflictSimple,
     resolveSyncConflictWithAI as resolveConflictWithAI,
 } from '@plusplusoneplusplus/coc-native';
+import type { NativeSyncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 
 interface GitEnvSnapshot {
@@ -371,118 +369,6 @@ describe('nextSyncDelayMs', () => {
     });
 });
 
-// ── copyDirContents (ignore set + changed-only copy) ─────────────────────────
-
-describe('copyDirContents', () => {
-    let tmpDir: string;
-    let src: string;
-    let dest: string;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-copydir-'));
-        src = path.join(tmpDir, 'src');
-        dest = path.join(tmpDir, 'dest');
-        fs.mkdirSync(src, { recursive: true });
-        fs.mkdirSync(dest, { recursive: true });
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('copies new files and reports the count written', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        fs.mkdirSync(path.join(src, 'sub'));
-        fs.writeFileSync(path.join(src, 'sub', 'b.md'), '# B');
-
-        const copied = await copyDirContents(src, dest);
-        expect(copied).toBe(2);
-        expect(fs.readFileSync(path.join(dest, 'a.md'), 'utf8')).toBe('# A');
-        expect(fs.readFileSync(path.join(dest, 'sub', 'b.md'), 'utf8')).toBe('# B');
-    });
-
-    it('skips unchanged files on a second pass (no rewrite)', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        // Second pass with identical content must not rewrite anything.
-        expect(await copyDirContents(src, dest)).toBe(0);
-    });
-
-    it('re-copies a file whose content changed', async () => {
-        fs.writeFileSync(path.join(src, 'a.md'), '# A');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        fs.writeFileSync(path.join(src, 'a.md'), '# A edited');
-        expect(await copyDirContents(src, dest)).toBe(1);
-        expect(fs.readFileSync(path.join(dest, 'a.md'), 'utf8')).toBe('# A edited');
-    });
-
-    it('mirror-deletes files removed from the source', async () => {
-        fs.writeFileSync(path.join(dest, 'stale.md'), 'gone');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-        await copyDirContents(src, dest);
-        expect(fs.existsSync(path.join(dest, 'stale.md'))).toBe(false);
-        expect(fs.existsSync(path.join(dest, 'keep.md'))).toBe(true);
-    });
-
-    it('keeps files missing from the source when mirrorDeletes is off', async () => {
-        fs.writeFileSync(path.join(dest, 'absent.md'), 'dest-only');
-        // A dir on BOTH sides, holding a file only dest has — the recursive call
-        // has to carry the flag down, or this one gets deleted.
-        fs.mkdirSync(path.join(src, 'sub'));
-        fs.mkdirSync(path.join(dest, 'sub'));
-        fs.writeFileSync(path.join(dest, 'sub', 'nested.md'), 'dest-only');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-
-        await copyDirContents(src, dest, { mirrorDeletes: false });
-
-        // Copying still happens; only the delete pass is off, at every depth.
-        expect(fs.existsSync(path.join(dest, 'absent.md'))).toBe(true);
-        expect(fs.existsSync(path.join(dest, 'sub', 'nested.md'))).toBe(true);
-        expect(fs.readFileSync(path.join(dest, 'keep.md'), 'utf8')).toBe('keep');
-    });
-
-    it('preserveNewerThanMs keeps a dest-only entry at/after the cutoff, deletes older ones', async () => {
-        fs.writeFileSync(path.join(dest, 'fresh.md'), 'written mid-tick');
-        fs.writeFileSync(path.join(dest, 'old.md'), 'predates the tick');
-        fs.writeFileSync(path.join(src, 'keep.md'), 'keep');
-        const cutoff = 5_000_000;
-        fs.utimesSync(path.join(dest, 'fresh.md'), cutoff / 1000, cutoff / 1000);
-        fs.utimesSync(path.join(dest, 'old.md'), (cutoff - 60_000) / 1000, (cutoff - 60_000) / 1000);
-
-        await copyDirContents(src, dest, { preserveNewerThanMs: cutoff });
-
-        // fresh.md's mtime is at the cutoff → not a deletion yet, kept for next tick.
-        expect(fs.existsSync(path.join(dest, 'fresh.md'))).toBe(true);
-        // old.md predates the tick → a real deletion, removed.
-        expect(fs.existsSync(path.join(dest, 'old.md'))).toBe(false);
-        expect(fs.existsSync(path.join(dest, 'keep.md'))).toBe(true);
-    });
-
-    it('preserves ignored names in the destination (never deletes .git/.lock)', async () => {
-        // .git and .lock exist only in dest (the sync repo), not the notes source.
-        fs.mkdirSync(path.join(dest, '.git'));
-        fs.writeFileSync(path.join(dest, '.git', 'HEAD'), 'ref: refs/heads/main');
-        fs.writeFileSync(path.join(dest, '.lock'), '123');
-        fs.writeFileSync(path.join(src, 'note.md'), 'note');
-
-        await copyDirContents(src, dest, { ignore: SYNC_IGNORE_NAMES });
-
-        expect(fs.existsSync(path.join(dest, '.git', 'HEAD'))).toBe(true);
-        expect(fs.existsSync(path.join(dest, '.lock'))).toBe(true);
-        expect(fs.readFileSync(path.join(dest, 'note.md'), 'utf8')).toBe('note');
-    });
-
-    it('does not copy ignored names from the source', async () => {
-        fs.mkdirSync(path.join(src, '.git'));
-        fs.writeFileSync(path.join(src, '.git', 'HEAD'), 'junk');
-        fs.writeFileSync(path.join(src, 'note.md'), 'note');
-
-        const copied = await copyDirContents(src, dest, { ignore: SYNC_IGNORE_NAMES });
-        expect(copied).toBe(1); // only note.md
-        expect(fs.existsSync(path.join(dest, '.git'))).toBe(false);
-    });
-});
-
 // ── SyncEngine backoff scheduling ────────────────────────────────────────────
 
 describe('SyncScheduler periodic backoff', () => {
@@ -784,17 +670,6 @@ describe('SyncEngine inbound deletion (two machines, real git)', () => {
     });
 });
 
-// ── backupTagStamp ───────────────────────────────────────────────────────────
-
-describe('backupTagStamp', () => {
-    it('produces a stamp git accepts in a ref name', () => {
-        const stamp = backupTagStamp(new Date('2026-07-16T15:30:00.123Z'));
-        expect(stamp).toBe('2026-07-16T15-30-00-123Z');
-        // Colons are what git rejects; the tag is built as sync-backup/<stamp>.
-        expect(stamp).not.toContain(':');
-    });
-});
-
 // ── SyncEngine reconcile (real git) ──────────────────────────────────────────
 
 /**
@@ -864,9 +739,11 @@ describe('SyncEngine reconcile (real git)', () => {
         return git(['show', `HEAD:${rel}`], remoteDir);
     }
 
-    async function runReconcile(): Promise<ReconcileResult> {
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
-        return (engine as any).transaction.reconcile();
+    /** A sync that has to merge first, and what the merge reported. */
+    async function runReconcile(): Promise<NativeSyncReconcileReport> {
+        const status = await engine.triggerSync(remoteUrl());
+        expect(status.lastError).toBeNull();
+        return status.reconcileReport!;
     }
 
     beforeEach(() => {
@@ -903,14 +780,14 @@ describe('SyncEngine reconcile (real git)', () => {
 
         // The demo's exact counts: 2 added from this device, 2 kept from remote,
         // 1 combined, 0 identical.
-        expect(result.plan.counts).toEqual({
+        expect(result.counts).toEqual({
             identical: 0,
             addedFromLocal: 2,
             keptFromRemote: 2,
             combined: 1,
             keptBothBinary: 0,
         });
-        expect(result.plan.combined).toEqual(['b.md']);
+        expect(result.combined).toEqual(['b.md']);
     });
 
     it('the combined note keeps both sides and carries no conflict markers', async () => {
@@ -988,13 +865,13 @@ describe('SyncEngine reconcile (real git)', () => {
     it('leaves no marker when the push fails, so the next tick retries', async () => {
         writeNote('a.md', '# A\n');
         const preMergeHead = seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
         // Let the merge succeed and reject only the push, so this pins the
         // marker-after-push ordering rather than an early bail-out.
         const hook = path.join(remoteDir, 'hooks', 'pre-receive');
         fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
-        await expect((engine as any).transaction.reconcile()).rejects.toThrow(/pre-receive|push|remote rejected/i);
+        const status = await engine.triggerSync(remoteUrl());
+        expect(status.lastError).toMatch(/pre-receive|push|remote rejected/i);
 
         // The merge itself completed — the local tree holds the merged note — so
         // this pins the push→marker ordering rather than an early bail-out.
@@ -1008,7 +885,6 @@ describe('SyncEngine reconcile (real git)', () => {
     it('gets the backup tag onto the remote before the branch push, and writes no marker if that push fails', async () => {
         writeNote('a.md', '# A\n');
         const preMergeHead = seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
         // Accept the tag, reject the branch: the exact window where a half-done
         // reconcile must still be undoable and must not retire itself.
         const hook = path.join(remoteDir, 'hooks', 'pre-receive');
@@ -1021,7 +897,7 @@ describe('SyncEngine reconcile (real git)', () => {
             '',
         ].join('\n'), { mode: 0o755 });
 
-        await expect((engine as any).transaction.reconcile()).rejects.toThrow();
+        expect((await engine.triggerSync(remoteUrl())).lastError).toMatch(/^git push .* failed: /);
 
         // The backup landed first, so the pre-merge state is still recoverable
         // from the remote even though the merge never completed.
@@ -1046,10 +922,10 @@ describe('SyncEngine reconcile (real git)', () => {
         git(['add', '-A'], syncRepoDir());
         git(['commit', '-m', 'unrelated local history'], syncRepoDir());
 
-        const result = await (engine as any).transaction.reconcile() as ReconcileResult;
+        const result = await runReconcile();
 
         expect(remoteFiles()).toEqual(['a.md', 'd.md', 'e.md']);
-        expect(result.plan.counts.keptFromRemote).toBe(2);
+        expect(result.counts.keptFromRemote).toBe(2);
     });
 
     it('keeps both versions of a conflicting binary, remote at the original path', async () => {
@@ -1067,7 +943,7 @@ describe('SyncEngine reconcile (real git)', () => {
             .toEqual(remotePng);
         expect(execFileSync('git', ['show', 'HEAD:img.local.png'], { cwd: remoteDir, encoding: 'buffer' }))
             .toEqual(localPng);
-        expect(result.plan.flagged).toEqual(['img.png']);
+        expect(result.flagged).toEqual([{ path: 'img.png', localVariantPath: 'img.local.png' }]);
         expect(git(['log', '-1', '--pretty=%B'], remoteDir)).toContain('img.local.png');
     });
 
@@ -1116,7 +992,7 @@ describe('SyncEngine reconcile (real git)', () => {
         // Idempotent: a reconcile that died before writing its marker re-runs
         // safely, because the union merge decides the same thing twice.
         fs.rmSync(path.join(syncRepoDir(), '.git', 'coc-reconciled.json'));
-        const second = await (engine as any).transaction.reconcile() as ReconcileResult;
+        const second = await runReconcile();
 
         expect(git(['rev-parse', 'HEAD'], remoteDir)).toBe(headAfterFirst);
         expect(second.backupTag).toBeNull();
@@ -1128,12 +1004,12 @@ describe('SyncEngine reconcile (real git)', () => {
     it('keeps the sync lock out of the merged commit', async () => {
         writeNote('a.md', '# A\n');
         seedRemote({ 'd.md': '# D\n' });
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
-        // performSync holds this lock for the whole phase, so it sits in the
-        // working tree while the merged tree is staged.
+        // Older versions kept their lock in the working tree, so a mirror may
+        // still hold one while the merged tree is staged.
+        execFileSync('git', ['clone', remoteUrl(), syncRepoDir()], { stdio: 'ignore' });
         fs.writeFileSync(path.join(syncRepoDir(), '.lock'), String(process.pid));
 
-        await (engine as any).transaction.reconcile();
+        await runReconcile();
 
         expect(remoteFiles()).toEqual(['a.md', 'd.md']);
     });
@@ -1361,11 +1237,12 @@ describe('SyncEngine reconcile (real git)', () => {
     it('stops reporting reconcile in progress when the merge fails', async () => {
         writeNote('a.md', '# A\n');
         seedRemote({ 'd.md': '# D\n' });
-        vi.spyOn((engine as any).transaction, 'reconcile').mockRejectedValue(new Error('merge exploded'));
+        fs.writeFileSync(path.join(remoteDir, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
         const status = await engine.triggerSync(remoteUrl());
 
-        expect(status.lastError).toBe('merge exploded');
+        expect(reconcileReasons()).toHaveLength(1);
+        expect(status.lastError).toMatch(/^git push /);
         expect(status.reconcileInProgress).toBe(false);
         expect(status.reconcileReport).toBeNull();
     });
@@ -1511,7 +1388,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
         await engine.triggerSync(remoteUrl());
         breakMirrorRef();
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
 
         // The two commands the broken mirror failed: every ref resolves, and a
         // fetch completes its connectivity check.
@@ -1569,11 +1446,11 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
     // called it damage (`rev-parse --verify HEAD` would) rebuilds the mirror on
     // every single tick.
     it('does not rebuild a healthy mirror, including one with an unborn HEAD', async () => {
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
         expect(cloneCount()).toBe(1);
         expect(() => git(['rev-parse', '--verify', 'HEAD'], syncRepoDir())).toThrow();
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
         writeNote('a.md', '# A\n');
         await engine.triggerSync(remoteUrl());
         await engine.triggerSync(remoteUrl());
@@ -1622,7 +1499,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
     it('fails the tick instead of inventing a history when the remote is unreachable', async () => {
         const missingRemote = path.join(tmpDir, 'not-there.git').replace(/\\/g, '/');
 
-        await expect((engine as any).transaction.ensureSyncRepo(missingRemote)).rejects.toThrow();
+        expect((await engine.triggerSync(missingRemote)).lastError).toMatch(/^git clone .* failed: /);
 
         // The old fallback turned any clone failure into `git init`, leaving a
         // repo whose history the remote had never seen and could never merge.
@@ -1644,7 +1521,7 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
         fs.mkdirSync(syncRepoDir(), { recursive: true });
         fs.writeFileSync(path.join(syncRepoDir(), 'leftover.md'), '# stray\n');
 
-        await (engine as any).transaction.ensureSyncRepo(remoteUrl());
+        await engine.triggerSync(remoteUrl());
 
         expect(git(['rev-parse', 'HEAD'], syncRepoDir())).toBe(remoteHead);
         expect(fs.existsSync(path.join(syncRepoDir(), 'remote-note.md'))).toBe(true);
@@ -1873,9 +1750,14 @@ describe('SyncEngine steady-state resolution (real git)', () => {
     });
 
     it('records the lossy keptRemoteFallback when resolution errors, keeping the remote copy', async () => {
-        // Force the resolver to throw so the `--theirs` fallback fires — the one
-        // path that drops this device's edit.
-        vi.spyOn((engine as any).resolver, 'resolveFileConflict').mockRejectedValue(new Error('boom'));
+        // Put a folder where the resolved note goes, so writing it fails and the
+        // `--theirs` fallback fires: the one path that drops this device's edit.
+        const invoker: AIInvoker = vi.fn().mockImplementation(async () => {
+            fs.rmSync(path.join(syncRepoDir(), 'a.md'));
+            fs.mkdirSync(path.join(syncRepoDir(), 'a.md'));
+            return { success: true, response: '# never written\n' };
+        });
+        engine = new SyncEngine({ dataDir: tmpDir, workspaceId: 'my_work', logger, aiInvoker: invoker });
 
         const status = await driveConflict('a.md', '# A local\n', '# A remote\n');
 

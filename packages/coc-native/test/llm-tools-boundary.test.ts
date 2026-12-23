@@ -33,7 +33,7 @@ function goldenHost({ host }: GoldenCase) {
             if (!golden.reads.includes(op)) calls.push({ op, args });
             const recorded = host[op] as { $by?: Record<string, unknown> } | undefined;
             const answer = (recorded?.$by ? recorded.$by[args.find(arg => (arg as string) in recorded.$by!) as string] : recorded) as { $throw?: string; name?: string } | undefined;
-            if (answer?.$throw) throw Object.assign(new Error(answer.$throw), answer.name ? { name: answer.name } : {});
+            if (typeof answer?.$throw === 'string') throw Object.assign(new Error(answer.$throw), answer.name ? { name: answer.name } : {});
             return answer;
         },
     });
@@ -73,6 +73,6 @@ describe('native LLM tools', () => {
     it('names an unknown tool or host operation', async () => {
         expect(() => llmToolDefinition('nope')).toThrow('no native definition for LLM tool nope');
         await expect(runLlmTool('nope', {})).rejects.toThrow('unknown LLM tool: nope');
-        await expect(runLlmTool('pad_set', {})).rejects.toThrow('LLM tool host has no operation pad.set');
+        await expect(runLlmTool('pad_set', {})).rejects.toThrow('native call host has no operation pad.set');
     });
 });

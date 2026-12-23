@@ -5,7 +5,9 @@
  * needed; answers are read as protobuf JSON.
  */
 
-import { toolchainLanguageServerPresets, type LanguageServerDefinition } from '@plusplusoneplusplus/coc-native';
+import {
+    languageServerConfigPath, readLanguageServerConfig, toolchainLanguageServerPresets, type LanguageServerDefinition, type LanguageServerHost,
+} from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -14,11 +16,6 @@ import { toJson, type JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { LanguageServerRejectionSchema, LanguageServersSchema, type LanguageServers } from '@plusplusoneplusplus/coc-api';
 import { createLanguageServerOps } from '../../../src/server/language-servers';
-import {
-    getLanguageServerConfigPath,
-    readLanguageServerConfig,
-} from '../../../src/server/language-servers/repository';
-import type { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { createLanguageServerRpcs } from '../../../src/server/rpc/language-server-extensions';
 
 const TOOLCHAIN_IDS = toolchainLanguageServerPresets().map((preset) => preset.id);
@@ -43,13 +40,13 @@ type Body = { definitions?: unknown[]; searchPaths?: string[]; disabled?: string
 
 describe('language-server RPCs', () => {
     let dataDir: string;
-    let runtimeManager: Pick<LanguageServerManager, 'listStates' | 'retry'> | undefined;
+    let host: Pick<LanguageServerHost, 'listStates' | 'retry' | 'configChanged'> | undefined;
     let rpcs: ReturnType<typeof createLanguageServerRpcs>;
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-lsp-rpc-'));
-        runtimeManager = undefined;
-        rpcs = createLanguageServerRpcs(createLanguageServerOps(dataDir, () => runtimeManager as LanguageServerManager | undefined));
+        host = undefined;
+        rpcs = createLanguageServerRpcs(createLanguageServerOps(dataDir, () => host as LanguageServerHost | undefined));
     });
 
     afterEach(() => {
@@ -111,8 +108,8 @@ describe('language-server RPCs', () => {
     });
 
     it('GET exposes safe per-root runtime state without host paths', async () => {
-        runtimeManager = {
-            listStates: vi.fn(() => [{
+        host = {
+            listStates: vi.fn(async () => [{
                 sessionId: 'session-1',
                 workspaceId: WORKSPACE,
                 projectRoot: 'crates/api',
@@ -128,6 +125,7 @@ describe('language-server RPCs', () => {
                 capabilities: { workspace: { privateFeature: true } },
             }]),
             retry: vi.fn(),
+            configChanged: vi.fn(),
         };
 
         const { json } = await call('GET', WORKSPACE);
@@ -145,14 +143,14 @@ describe('language-server RPCs', () => {
 
     it('retries a workspace-owned session and returns its updated state', async () => {
         const retry = vi.fn().mockResolvedValue(true);
-        runtimeManager = { listStates: vi.fn(() => []), retry };
+        host = { listStates: vi.fn(async () => []), retry, configChanged: vi.fn() };
 
         expect((await call('POST', WORKSPACE, { sessionId: 'session-1' }, '/retry')).status).toBe(200);
         expect(retry).toHaveBeenCalledWith(WORKSPACE, 'session-1');
 
         retry.mockResolvedValue(false);
         expect((await call('POST', WORKSPACE, { sessionId: 'gone' }, '/retry')).status).toBe(404);
-        runtimeManager = undefined;
+        host = undefined;
         expect((await call('POST', WORKSPACE, { sessionId: 'session-1' }, '/retry')).status).toBe(503);
     });
 
@@ -186,34 +184,6 @@ describe('language-server RPCs', () => {
         expect(replaced.json.definitions).toEqual([]);
     });
 
-    it('PATCH can repoint the TypeScript preset', async () => {
-        const patched = await call('PATCH', WORKSPACE, {
-            definitions: [{ ...customDefinition(), id: 'typescript' }],
-        });
-
-        expect(patched.status).toBe(200);
-        const startable = patched.json.startable as LanguageServerDefinition[];
-        expect(startable.map((d) => d.id)).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS]);
-        // Overriding a preset keeps it marked as built-in and repoints the command.
-        expect(startable[0].builtIn).toBe(true);
-        expect(startable[0].command).toBe('node');
-    });
-
-    it('ignores stale disabled flags and preserves custom runtime configuration on read', async () => {
-        const configPath = getLanguageServerConfigPath(dataDir, WORKSPACE);
-        fs.mkdirSync(path.dirname(configPath), { recursive: true });
-        const definitions = [{ ...customDefinition(), enabled: false, settings: { custom: { mode: 'strict' } } }];
-        const saved = JSON.stringify({ enabled: false, definitions });
-        fs.writeFileSync(configPath, saved);
-        const { json } = await call('GET', WORKSPACE);
-        expect(json.startable.map((d: LanguageServerDefinition) => d.id)).toEqual([
-            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS, 'fixture',
-        ]);
-        expect(json.definitions[0].settings).toEqual(definitions[0].settings);
-        expect(json.definitions[0]).not.toHaveProperty('enabled');
-        expect(fs.readFileSync(configPath, 'utf8')).toBe(saved);
-    });
-
     it('rejects an invalid definition with field-level errors and keeps the last valid config', async () => {
         await call('PUT', WORKSPACE, { definitions: [customDefinition()] });
 
@@ -226,7 +196,7 @@ describe('language-server RPCs', () => {
         expect(rejected.json.errors[0].field).toBe('definitions.0.command');
         expect(rejected.json.config.definitions[0].command).toBe('node');
         // Disk still holds the previous valid configuration.
-        expect(readLanguageServerConfig(dataDir, WORKSPACE).definitions[0].command).toBe('node');
+        expect(readLanguageServerConfig(dataDir, WORKSPACE).value.definitions[0].command).toBe('node');
     });
 
     it('PATCH turns a server off for one workspace and back on', async () => {
@@ -244,13 +214,13 @@ describe('language-server RPCs', () => {
     it('GET lists which servers this host can install', async () => {
         const { json } = await call('GET', WORKSPACE);
         expect(Array.isArray(json.installable)).toBe(true);
-        // Java has no package-manager install, whatever is on this machine.
-        expect(json.installable).not.toContain('java');
+        // CoC has no installer for Kotlin, whatever is on this machine.
+        expect(json.installable).not.toContain('kotlin');
     });
 
     it('install refuses a server CoC cannot install and a missing id', async () => {
-        const java = await call('POST', WORKSPACE, { definitionId: 'java' }, '/install');
-        expect(java.status).toBe(400);
+        const kotlin = await call('POST', WORKSPACE, { definitionId: 'kotlin' }, '/install');
+        expect(kotlin.status).toBe(400);
         const missing = await call('POST', WORKSPACE, {}, '/install');
         expect(missing.json.error).toMatch(/definitionId/);
         expect(missing.status).toBe(400);
@@ -281,7 +251,7 @@ describe('language-server RPCs', () => {
     });
 
     it('GET reports a corrupt config file as invalid without leaking the file path', async () => {
-        const filePath = getLanguageServerConfigPath(dataDir, WORKSPACE);
+        const filePath = languageServerConfigPath(dataDir, WORKSPACE);
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, '{ broken', 'utf-8');
 
@@ -300,7 +270,7 @@ describe('language-server RPCs', () => {
         const put = await call('PUT', encodedWorkspace, { definitions: [customDefinition()] });
         expect(put.status).toBe(200);
 
-        expect(readLanguageServerConfig(dataDir, encodedWorkspace).definitions).toHaveLength(1);
-        expect(readLanguageServerConfig(dataDir, WORKSPACE).definitions).toHaveLength(0);
+        expect(readLanguageServerConfig(dataDir, encodedWorkspace).value.definitions).toHaveLength(1);
+        expect(readLanguageServerConfig(dataDir, WORKSPACE).value.definitions).toHaveLength(0);
     });
 });

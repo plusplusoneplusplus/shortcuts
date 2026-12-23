@@ -1,68 +1,74 @@
 /**
- * The sync kernel keeps a broken addon loud.
+ * The sync engine keeps a broken addon loud.
  *
- * The native git kernel turns a failed command into a routine sync outcome,
- * and a missing or stale native binary must never read as one. `isUsable()`
- * is the one that matters most: answering `false` makes the transaction
- * delete the mirror and re-clone it, so a swallowed load error would throw
- * away the user's mirror on every tick and blame the remote.
+ * A missing or stale native binary must never read as an ordinary sync
+ * outcome: it is reported as the sync's error, and the user's mirror, which an
+ * unusable answer would have deleted and cloned again, is left alone.
  *
  * The stub spreads the real module rather than replacing it, and rejects with a
- * real `NativeAddonLoadError`, as `runSyncGit` does when the addon is missing.
+ * real `NativeAddonLoadError`, as `runNotesSync` does when the addon is missing.
  */
 
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, runSyncGit: vi.fn() };
+    return { ...actual, runNotesSync: vi.fn() };
 });
 
-import { runSyncGit } from '@plusplusoneplusplus/coc-native';
-import { SyncGitRepository } from '../../src/server/sync/sync-git';
+import { runNotesSync } from '@plusplusoneplusplus/coc-native';
+import { SyncEngine } from '../../src/server/sync/sync-engine';
 
 const REBUILD = 'npm run build:native -w packages/coc-native';
-const mockRunSyncGit = runSyncGit as unknown as ReturnType<typeof vi.fn>;
-const silentLogger = { info: () => {}, warn: () => {}, error: () => {} };
+const mockRun = vi.mocked(runNotesSync);
 
-function kernel(): SyncGitRepository {
-    return new SyncGitRepository('/mirror', silentLogger);
-}
+describe('the sync engine without a usable addon', () => {
+    let dataDir: string;
+    let engine: SyncEngine;
+    const errors: string[] = [];
 
-describe('the sync kernel without a usable addon', () => {
     beforeEach(() => {
-        mockRunSyncGit.mockReset();
-        mockRunSyncGit.mockRejectedValue(
-            new NativeAddonLoadError(
-                `coc-native.node is missing the git capability — rebuild it with \`${REBUILD}\`.`,
-            ),
-        );
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-sync-addon-'));
+        errors.length = 0;
+        mockRun.mockReset();
+        engine = new SyncEngine({
+            dataDir,
+            workspaceId: 'my_work',
+            logger: { info: () => {}, warn: () => {}, error: m => errors.push(m) },
+        });
     });
 
-    it('isUsable rejects rather than condemning the mirror', async () => {
-        await expect(kernel().isUsable()).rejects.toThrow(REBUILD);
+    afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+
+    it('reports how to rebuild it and leaves the mirror alone', async () => {
+        const note = path.join(dataDir, 'sync', 'my-work', 'a.md');
+        fs.mkdirSync(path.dirname(note), { recursive: true });
+        fs.writeFileSync(note, '# A\n');
+        mockRun.mockRejectedValue(new NativeAddonLoadError(`stale addon — rebuild it with \`${REBUILD}\`.`));
+
+        const status = await engine.triggerSync('git@example.test:notes.git');
+
+        expect(status.lastError).toContain(REBUILD);
+        expect(status.lastSyncTime).toBeNull();
+        expect(errors).toEqual([expect.stringContaining(REBUILD)]);
+        expect(fs.existsSync(note)).toBe(true);
     });
 
-    it('hasRemoteCommits and hasRemoteChanges reject rather than reporting an idle tick', async () => {
-        await expect(kernel().hasRemoteCommits()).rejects.toThrow(REBUILD);
-        await expect(kernel().hasRemoteChanges()).rejects.toThrow(REBUILD);
-    });
+    it('is ready for the next sync after one that stopped halfway', async () => {
+        mockRun.mockImplementationOnce(async (_options, handlers) => {
+            handlers.status({ inProgress: true, reconcileInProgress: true });
+            throw new Error('the sync stopped unexpectedly');
+        });
+        expect(await engine.triggerSync('r')).toMatchObject({
+            inProgress: false, reconcileInProgress: false, lastError: 'the sync stopped unexpectedly',
+        });
 
-    it('stageAll rejects rather than claiming there is something to commit', async () => {
-        await expect(kernel().stageAll(new Set())).rejects.toThrow(REBUILD);
-    });
-
-    it('pull rejects rather than reporting an unreachable remote', async () => {
-        await expect(kernel().pull()).rejects.toThrow(REBUILD);
-    });
-
-    it('defaultBranch rejects rather than falling back to the current branch', async () => {
-        await expect(kernel().defaultBranch()).rejects.toThrow(REBUILD);
-    });
-
-    it('ensureRemote rejects rather than trying to add a remote that exists', async () => {
-        await expect(kernel().ensureRemote('git@example.test:notes.git')).rejects.toThrow(REBUILD);
-        expect(mockRunSyncGit).toHaveBeenCalledTimes(1);
+        mockRun.mockImplementationOnce(async (_options, handlers) => handlers.status({ lastError: null }));
+        expect((await engine.triggerSync('r')).lastError).toBeNull();
+        expect(mockRun).toHaveBeenCalledTimes(2);
     });
 });

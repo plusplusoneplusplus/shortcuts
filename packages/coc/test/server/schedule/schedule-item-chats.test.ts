@@ -9,7 +9,7 @@ import { repoEventItemKey } from '@plusplusoneplusplus/coc-shared/coc';
 import { ScheduleExecutor } from '../../../src/server/schedule/schedule-executor';
 import { ScheduleRunHistory } from '../../../src/server/schedule/schedule-run-history';
 import { createScheduleItemChats, type ScheduleItemChats } from '../../../src/server/schedule/schedule-item-chats';
-import { RepoEventStore } from '../../../src/server/schedule/repo-events/repo-event-store';
+import { RepoEventStore } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleFire } from '../../../src/server/schedule/schedule-fire';
 import type { ScheduleEntry } from '../../../src/server/schedule/schedule-manager-types';
 import { createTestDatabase } from '../../helpers/test-database';

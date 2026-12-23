@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel, type PeerEventIn } from '../../../src/server/peers/peer-channel';
-import { dialablePeers } from '../../../src/server/peers/peer-links';
+import { dialablePeers } from '@plusplusoneplusplus/coc-native';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
