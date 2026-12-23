@@ -38,11 +38,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools::AgentTools;
 use crate::chat_database::ChatDatabase;
-use crate::chat_turns::{
-    Ask, Event, Links, McpTokens, Prepared, Prompt, Provider, Reply, Settings, Steer,
-};
+use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
+use crate::copilot_request::configured_servers;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::teams_mcp_tokens::TeamsMcpTokens;
 use crate::turn_end::TurnEnd;
 use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
@@ -113,6 +113,15 @@ impl Inner {
 
     fn provider(&self, name: &str) -> Option<&Arc<dyn Provider>> {
         self.providers().iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
+    }
+
+    /// Signs the turn in to the MCP servers whose account CoC keeps.
+    fn mcp_tokens(&self, settings: &Settings) -> TeamsMcpTokens {
+        let servers = settings.mcp_servers.clone().unwrap_or_else(|| {
+            let home = coc_base::paths::home_dir().unwrap_or_default();
+            configured_servers(&settings.working_directory, &home)
+        });
+        TeamsMcpTokens::new(&self.chats.data_dir().unwrap_or_default(), &servers)
     }
 
     async fn chat(&self, id: &str) -> Result<Value, String> {
@@ -384,7 +393,7 @@ impl ChatRunner {
                 approver: tools.approver.clone(),
                 events,
             },
-            mcp_tokens: Arc::new(NoTokens),
+            mcp_tokens: Arc::new(self.turns.mcp_tokens(&turn.settings)),
         };
         let mut run = std::pin::pin!(provider.run(turn, links));
         let reply = loop {
@@ -442,16 +451,6 @@ impl ChatRunner {
             Outcome::Cancelled => json!({ "outcome": "cancelled", "response": response }),
             Outcome::Failed(message) => json!({ "outcome": "failed", "message": message }),
         }
-    }
-}
-
-/// Signing in to the MCP servers whose account CoC keeps does not work here yet.
-struct NoTokens;
-
-#[async_trait]
-impl McpTokens for NoTokens {
-    async fn answer(&self, _request: &Value) -> Result<Value, String> {
-        Err("coc-server cannot sign in to Microsoft Teams for a chat yet.".into())
     }
 }
 
