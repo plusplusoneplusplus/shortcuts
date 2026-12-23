@@ -1,0 +1,38 @@
+name: win-parity-debug
+on:
+  push:
+    branches: ['claude/win-parity-debug-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-build
+          run-id: 51258848224
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: 51258848224
+          github-token: ${{ github.token }}
+      - working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        shell: bash
+        run: |
+          bin=$(ls ../coc-native/coc-server.*.exe)
+          COC_SERVER_BIN=$(cygpath -wa "$bin")
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts

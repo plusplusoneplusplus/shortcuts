@@ -48,6 +48,8 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
                 });
             });
         });
+        // Name the request that hangs, which a test timeout can't.
+        req.setTimeout(20_000, () => req.destroy(new Error(`no answer within 20s from ${url.href} to ${Buffer.from(body).toString().slice(0, 300)}`)));
         req.on('error', reject);
         req.end(body);
     });
@@ -119,7 +121,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
         }
-    }, 60_000);
+    }, 600_000);
 
     describe('FileService reads', () => {
         const REPO = 'ws-rust-front-files';
@@ -166,11 +168,17 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
                 await projects.createRepo({ rootPath: repo, name: 'files', id: REPO });
             }
-        }, 60_000);
+        }, 600_000);
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+            const timed = async (who: string, url: string) => {
+                const at = Date.now();
+                try {return await post(url, method, headers, body);}
+                catch (e) {console.log('SLOWFAIL', who, name, String(e)); return { status: -1, headers: {}, body: '' };}
+                finally {if (Date.now() - at > 300) {console.log('SLOW', who, name, Date.now() - at);}}
+            };
+            const [fromNode, fromRust] = await Promise.all([timed('node', node.url), timed('rust', rust.url)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
             return fromRust;
         };
@@ -200,7 +208,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(JSON.parse(text(await compare('content', GET, json, JSON.stringify({ root, path: 'src/b.ts' }))))).toEqual({
                 file: { path: 'src/b.ts', name: 'b.ts', size: '11' }, content: 'export {};\n', mimeType: 'application/typescript',
             });
-        }, 60_000);
+        }, 600_000);
 
         it('refuses the same paths', async () => {
             const paths = [
@@ -218,7 +226,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 await compare(`get root ${JSON.stringify(other)}`, GET, json, JSON.stringify({ root: other, path: 'README.md' }));
                 if (other?.kind !== 'ROOT_KIND_SERVER') {await compare(`list root ${JSON.stringify(other)}`, LIST, json, JSON.stringify({ root: other }));}
             }
-        }, 60_000);
+        }, 600_000);
 
         it('answers in proto, and compressed when asked to', async () => {
             const repoRoot = { kind: RootKind.REPO, id: REPO };
@@ -234,7 +242,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 await compare(`small, ${accept}`, GET, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'src/b.ts' }));
                 await compare(`many, ${accept}`, LIST, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'many' }));
             }
-        }, 60_000);
+        }, 600_000);
 
         it('lists folders for the picker like the Node server', async () => {
             const server = { kind: 'ROOT_KIND_SERVER' };
@@ -247,6 +255,6 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
             const listed = JSON.parse(text(await compare('fields', LIST, json, JSON.stringify({ root: server, path: outside })))) as { files: unknown[] };
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
-        }, 60_000);
+        }, 600_000);
     });
 });

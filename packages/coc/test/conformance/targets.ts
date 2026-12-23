@@ -211,7 +211,8 @@ async function startRustFrontOnce(host: string, env: Record<string, string>): Pr
         child.stdout!.on('data', (chunk: Buffer) => { output += chunk.toString(); });
         void exited.then(code => {
             clearTimeout(timer);
-            fs.rmSync(dataDir, { recursive: true, force: true });
+            // close() removes the folder itself, once the Node child is gone too.
+            if (!closing) {fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });}
             reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
         });
     });
