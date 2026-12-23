@@ -277,6 +277,12 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             return { pullRequest };
         },
 
+        async listCommitPullRequests(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            const result = await act(a => a.forCommit(repoId, required(req.sha, 'sha'))) as { pullRequests: PullRequestJson[] };
+            return { pullRequests: result.pullRequests.map(p => toPullRequest(p, false, repoId)) };
+        },
+
         async listPullRequestCommits(req) {
             const result = await act(a => a.commits(required(req.repoId, 'repo_id'), pr(req.number))) as { commits: CommitJson[] };
             return {

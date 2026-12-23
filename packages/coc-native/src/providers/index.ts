@@ -231,7 +231,7 @@ function cancelFor(addon: NativeProvidersAddon, signal: AbortSignal | undefined)
 const OPTIONAL_METHODS = [
     'getDiff', 'getCommits', 'getChecks', 'getFileBytes', 'setAutoMerge', 'submitReview', 'createReviewThread',
     'replyToThread', 'setThreadResolved', 'setThreadStatus', 'setReviewerRequired', 'getCheckLog',
-    'mergePullRequest', 'getViewer',
+    'mergePullRequest', 'getViewer', 'listPullRequestsForCommit',
 ] as const;
 const REQUIRED_METHODS = [
     'listPullRequests', 'getPullRequest', 'createPullRequest', 'updatePullRequest', 'getThreads', 'createThread',
