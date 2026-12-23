@@ -50,6 +50,7 @@ pub mod stores;
 pub mod streams;
 mod task_queues;
 pub mod teams_chats;
+pub mod teams_mcp_tokens;
 pub mod terminals;
 pub mod tool_scripts;
 pub mod turn_guard;

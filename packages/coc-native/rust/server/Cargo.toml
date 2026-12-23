@@ -67,6 +67,7 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["h
 # Gzip for answers connect-node would compress; coc-native-core's zlib.
 zlib-rs = "0.6"
 # Ids of new comments and replies; coc-native-core's version.
+sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 
 # Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
