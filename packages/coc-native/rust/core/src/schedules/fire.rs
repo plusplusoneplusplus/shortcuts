@@ -64,8 +64,10 @@ pub fn create_api_token(now_ms: f64) -> Result<Js, String> {
 fn hex_bytes(text: &str) -> Vec<u8> {
     let digit = |unit: u8| (unit as char).to_digit(16);
     text.as_bytes()
-        .chunks_exact(2)
-        .map_while(|pair| Some((digit(pair[0])? * 16 + digit(pair[1])?) as u8))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map_while(|&[high, low]| Some((digit(high)? * 16 + digit(low)?) as u8))
         .collect()
 }
 
