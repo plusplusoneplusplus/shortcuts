@@ -17,6 +17,7 @@
 // One block per capability module, sorted by path, so parallel changes
 // rarely touch the same lines. Prefer `export *`; list names only to
 // rename or to resolve a clash.
+export * from './account-rules';
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
@@ -56,8 +57,10 @@ export * from './copilot-turn';
 export * from './cron';
 export * from './dangerous-command';
 export * from './decisions';
+export * from './delegation';
 export * from './devtunnel';
 export * from './dreams';
+export * from './executor-policies';
 export * from './executor-prompts';
 export * from './file-category';
 export * from './forge-ai';
@@ -126,6 +129,7 @@ export * from './provider-rules';
 export * from './providers';
 export * from './pty';
 export * from './pull-requests';
+export * from './queue-ops';
 export * from './queue-persistence';
 export * from './queue-state';
 export * from './queue-store';
@@ -150,6 +154,7 @@ export * from './sandbox-quota';
 export * from './sandbox-repo-url';
 export * from './sandboxes';
 export * from './schedule-requests';
+export * from './schedule-rules';
 export * from './schedule-store';
 export * from './schedules';
 export * from './sdks';

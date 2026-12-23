@@ -329,7 +329,8 @@ export interface SandboxChatArtifact {
 export interface SandboxCloseCheck {
     running: Array<{ processId: string; title?: string; status: string }>;
     waiting: Array<{ processId: string; title?: string; questions: number }>;
-    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number }>;
+    /** `unreadable`: Git cannot read the checkout, so what it holds is unknown (`uncommitted` is then set too). */
+    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number; unreadable?: boolean }>;
 }
 
 /** Body of `POST /api/sandboxes/:id/park`. */

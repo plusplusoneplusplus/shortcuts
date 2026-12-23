@@ -13,6 +13,7 @@
 // where the N-API proc macro's exported entry points look unused to rustc.
 #![cfg_attr(test, allow(dead_code))]
 
+mod accounts;
 mod acp;
 mod acp_freehand;
 mod ado;
@@ -47,8 +48,10 @@ mod copilot_turn;
 mod cron;
 mod dangerous_command;
 mod decisions;
+mod delegation;
 mod devtunnel;
 mod dreams;
+mod executor_policies;
 mod executor_prompts;
 mod file_category;
 mod forge_ai;
@@ -94,6 +97,7 @@ mod provider_rules;
 mod providers;
 mod pty;
 mod pull_requests;
+mod queue_ops;
 mod queue_persistence;
 mod queue_scheduler;
 mod queue_state;
@@ -117,6 +121,7 @@ mod sandbox_quota;
 mod sandbox_repo_url;
 mod sandboxes;
 mod schedule_requests;
+mod schedule_rules;
 mod schedule_store;
 mod schedules;
 mod server_browser;

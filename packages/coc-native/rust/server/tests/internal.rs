@@ -96,6 +96,21 @@ async fn refuses_requests_without_the_secret() {
 }
 
 #[tokio::test]
+async fn a_refusal_reads_the_body_so_the_answer_arrives() {
+    // Closing with unread request bytes resets the connection (always on
+    // macOS), which loses the 401. A body near the drain limit makes that
+    // likely everywhere, so repeat it.
+    let addr = channel(Registry::default()).await;
+    let body = vec![b' '; 60 * 1024];
+    for _ in 0..20 {
+        let answer = call(addr, "POST", "/__coc_internal/v1/ping", &[], &body).await;
+        assert_eq!(answer.status, 401);
+        let answer = call(addr, "GET", "/__coc_internal/v1/ping", &[SECRET], &body).await;
+        assert_eq!(answer.status, 405);
+    }
+}
+
+#[tokio::test]
 async fn routes_and_frames_errors() {
     let addr = channel(Registry::default()).await;
     let cases = [

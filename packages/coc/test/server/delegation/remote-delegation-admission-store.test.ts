@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     RemoteDelegationAdmissionStore, REMOTE_DELEGATION_ADMISSIONS_FILE,
 } from '../../../src/server/delegation/remote-delegation-admission-store';
-import { remoteDelegationTokenDigest, type RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
+import { remoteDelegationTokenDigest, type RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';

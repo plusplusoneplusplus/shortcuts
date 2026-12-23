@@ -147,11 +147,15 @@ pub(super) fn blockers(check: &Js) -> Js {
         Js::obj([chat(c), vec![("questions", c.prop("pendingQuestions"))]].concat())
     });
     let repos = map("repos", &|r| {
-        Js::obj(vec![
+        let mut row = vec![
             ("name", r.prop("name")),
             ("uncommitted", r.prop("uncommitted")),
             ("unpushedCommits", r.prop("unpushedCommits")),
-        ])
+        ];
+        if r.prop("unreadable").truthy() {
+            row.push(("unreadable", Js::Bool(true)));
+        }
+        Js::obj(row)
     });
     if running.is_empty() && waiting.is_empty() && repos.is_empty() {
         return Js::Undef;

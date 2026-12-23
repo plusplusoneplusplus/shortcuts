@@ -1,20 +1,12 @@
-import { z } from 'zod';
-import { RemoteDelegationRefusedError, remoteDelegationClaimSchema } from './remote-delegation-auth';
+import { parseRemoteClaim, parseRemoteDelegationBody, type RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
+import { RemoteDelegationRefusedError } from './remote-delegation-auth';
 import { captureRemoteDelegationIntent, RemoteDelegationAdmissionService } from './remote-delegation-admission';
 import {
     RemoteDelegationReceiptOwnerError, type RemoteDelegationAdmissionStore, type RemoteDelegationAdmission,
 } from './remote-delegation-admission-store';
 import { emitDeliveryEvents, RemoteFollowUpRejectedError, type ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { remoteChatLaunchBody, remoteRalphLaunchBody } from './remote-delegation-launch';
 import type { RemoteDelegationDispatch, RemoteDelegationFindChild } from './remote-delegation-admission';
-
-const followUpBody = z.object({
-    content: z.string().min(1).refine(value => !!value.trim()),
-    mode: z.enum(['ask', 'autopilot', 'plan']).optional(),
-    model: z.string().min(1).max(512).optional(),
-    reasoningEffort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
-}).strict();
 
 /** Wire receipt omits the destination's private execution ID and storage metadata. */
 function publicReceipt(row: RemoteDelegationAdmission) {
@@ -71,10 +63,10 @@ export function createRemoteDelegationOps(options: {
         if (Buffer.byteLength(json, 'utf8') > limit) throw new Error('too large');
         return JSON.parse(json) as unknown;
     };
-    const followUp = async (claim: z.infer<typeof remoteDelegationClaimSchema>, intent: unknown) => gateway.admit(claim, intent, async ({ binding, intent, executionId }) => {
+    const followUp = async (claim: RemoteDelegationClaim, intent: unknown) => gateway.admit(claim, intent, async ({ binding, intent, executionId }) => {
         try {
             const result = await options.delivery.deliverRemoteFollowUpOnce(
-                binding.destination.workspaceId, binding.targetProcessId!, executionId, followUpBody.parse(intent.body));
+                binding.destination.workspaceId, binding.targetProcessId!, executionId, parseRemoteDelegationBody('follow-up', intent.body));
             // Events cannot roll back durable admission or cause another send.
             try { emitDeliveryEvents(options.store, binding.targetProcessId!, result.events); } catch { /* persisted receipt wins */ }
             return { state: 'accepted', child: { processId: binding.targetProcessId! } };
@@ -90,21 +82,18 @@ export function createRemoteDelegationOps(options: {
             : undefined),
 
         async admit(claimJson, intentJson) {
-            let claim: z.infer<typeof remoteDelegationClaimSchema>;
+            let claim: RemoteDelegationClaim;
             let intent: unknown;
             let kind: 'launch' | 'ralph' | 'follow-up';
             try {
                 if (Buffer.byteLength(claimJson, 'utf8') + Buffer.byteLength(intentJson, 'utf8') > MAX_ADMISSION_BYTES) throw new Error('too large');
-                claim = remoteDelegationClaimSchema.parse(parseJson(claimJson, MAX_ADMISSION_BYTES));
+                claim = parseRemoteClaim(parseJson(claimJson, MAX_ADMISSION_BYTES));
                 intent = parseJson(intentJson, MAX_ADMISSION_BYTES);
                 const captured = captureRemoteDelegationIntent(intent).intent;
                 kind = captured.kind;
                 if (claim.kind !== kind) throw new Error();
-                if (kind === 'follow-up') followUpBody.parse(captured.body);
-                else {
-                    if (!options.launch) throw new Error();
-                    (kind === 'launch' ? remoteChatLaunchBody : remoteRalphLaunchBody).parse(captured.body);
-                }
+                if (kind !== 'follow-up' && !options.launch) throw new Error();
+                parseRemoteDelegationBody(kind, captured.body);
             } catch {
                 throw new RemoteDelegationRequestError(400, kind! === 'follow-up' ? 'Invalid remote follow-up admission.' : 'Invalid remote launch admission.');
             }
@@ -121,9 +110,9 @@ export function createRemoteDelegationOps(options: {
         },
 
         async receipt(claimJson) {
-            let claim: z.infer<typeof remoteDelegationClaimSchema>;
+            let claim: RemoteDelegationClaim;
             try {
-                claim = remoteDelegationClaimSchema.parse(parseJson(claimJson, MAX_RECEIPT_CLAIM_BYTES));
+                claim = parseRemoteClaim(parseJson(claimJson, MAX_RECEIPT_CLAIM_BYTES));
                 if (claim.kind !== 'follow-up' && !options.launch) throw new Error();
             } catch { throw new RemoteDelegationRequestError(400, 'Invalid remote admission receipt request.'); }
             let receipt: RemoteDelegationAdmission | undefined;

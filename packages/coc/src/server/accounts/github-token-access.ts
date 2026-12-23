@@ -5,57 +5,11 @@
  * valid choice, so problems come back as warnings.
  */
 
-import { githubApiBase, type AccountsFetch } from '@plusplusoneplusplus/coc-native';
-
-export type GitHubTokenKind = 'classic' | 'fine-grained' | 'oauth' | 'app' | 'unknown';
-export type RepoPushState = 'can-push' | 'read-only' | 'unknown';
-
-export interface GitHubTokenAccess {
-    tokenKind: GitHubTokenKind;
-    /** Classic and OAuth tokens: the scopes GitHub reports. */
-    scopes: string[];
-    /** Fine-grained tokens: GitHub checks access per repository, not by scopes. */
-    perRepository: boolean;
-    warnings: string[];
-    repos: Array<{ repo: string; push: RepoPushState }>;
-}
+import { describeGitHubToken, githubApiBase, type AccountsFetch, type GitHubTokenAccess, type RepoPushState } from '@plusplusoneplusplus/coc-native';
 
 const MAX_REPOS = 20;
 const TIMEOUT_MS = 10_000;
 const CONCURRENCY = 4;
-const WANTED_SCOPES = ['repo', 'workflow'] as const;
-
-export function githubTokenKind(token: string): GitHubTokenKind {
-    if (token.startsWith('github_pat_')) return 'fine-grained';
-    if (token.startsWith('ghp_')) return 'classic';
-    if (token.startsWith('gho_')) return 'oauth';
-    if (token.startsWith('ghu_') || token.startsWith('ghs_')) return 'app';
-    return 'unknown';
-}
-
-/** `owner/name` of a GitHub remote on `host`, or undefined. */
-export function githubRepoOfRemote(remoteUrl: string, host: string): string | undefined {
-    const url = remoteUrl.trim();
-    let remoteHost: string;
-    let path: string;
-    const scp = url.match(/^[^@/]+@([^:/]+):(.+)$/);
-    if (scp && !url.includes('://')) {
-        remoteHost = scp[1];
-        path = scp[2];
-    } else {
-        try {
-            const parsed = new URL(url);
-            remoteHost = parsed.hostname;
-            path = parsed.pathname;
-        } catch {
-            return undefined;
-        }
-    }
-    if (remoteHost.toLowerCase() !== host.toLowerCase()) return undefined;
-    const [owner, name] = path.split('/').filter(Boolean);
-    const repo = name?.replace(/\.git$/, '');
-    return owner && repo ? `${owner}/${repo}` : undefined;
-}
 
 /**
  * The check git makes before a push: the receive-pack advertisement. It
@@ -126,23 +80,7 @@ export async function inspectGitHubToken(options: {
     fetch: AccountsFetch;
 }): Promise<GitHubTokenAccess> {
     const { token, host, fetch: fetchImpl } = options;
-    const tokenKind = githubTokenKind(token);
-    const perRepository = tokenKind === 'fine-grained';
-    const warnings: string[] = [];
-
-    if (!perRepository && tokenKind !== 'app') {
-        const kind = tokenKind === 'classic' ? 'classic token' : 'token';
-        for (const scope of WANTED_SCOPES) {
-            if (!options.scopes.includes(scope)) warnings.push(`This ${kind} has no \`${scope}\` scope.`);
-        }
-    }
-
     const checked = [...new Set(options.repos)].slice(0, MAX_REPOS);
     const repos = await mapLimited(checked, CONCURRENCY, async repo => ({ repo, push: await pushStateOf(fetchImpl, token, host, repo) }));
-    for (const { repo, push } of repos) {
-        if (push === 'read-only') warnings.push(`This token cannot push to ${repo}.`);
-        else if (push === 'unknown') warnings.push(`GitHub did not say whether this token can push to ${repo}.`);
-    }
-
-    return { tokenKind, scopes: perRepository ? [] : options.scopes, perRepository, warnings, repos };
+    return describeGitHubToken(token, options.scopes, repos);
 }
