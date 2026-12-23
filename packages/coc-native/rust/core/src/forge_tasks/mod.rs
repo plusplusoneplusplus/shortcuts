@@ -1,9 +1,9 @@
 //! Forge's `src/tasks` behind the Tasks panel and plan generation: task file
 //! names, the task tree scan (`scan`), the feature folder reads for
 //! from-feature prompts (`feature`) and the AI prompts for plan generation.
-//! YAML stays with the caller: the scan hands back each task's frontmatter
-//! text and the feature reads hand back `related.yaml` as text. Prompt paths
-//! arrive already converted to forward slashes by the caller.
+//! The scan hands back each task's frontmatter text; its YAML stays with the
+//! caller. Prompt paths arrive already converted to forward slashes by the
+//! caller.
 
 mod feature;
 mod scan;

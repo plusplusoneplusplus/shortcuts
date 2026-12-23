@@ -241,7 +241,7 @@ fn feature_reads_match_the_typescript() {
         let recorded = &scenario["result"];
         if let Some(error) = recorded.get("error") {
             if error["name"] == "TypeError" {
-                // Thrown by the caller's YAML handling, after the reads.
+                // It threw on a commit's hash, which nothing reads any more.
                 assert!(result.is_ok(), "{name}");
                 continue;
             }
@@ -254,20 +254,15 @@ fn feature_reads_match_the_typescript() {
         let value = &recorded["value"];
         assert_eq!(files.plan_content.as_deref(), value["planContent"].as_str(), "{name}");
         assert_eq!(files.spec_content.as_deref(), value["specContent"].as_str(), "{name}");
-        let related_entry =
-            scenario["entries"].as_array().unwrap().iter().find(|e| e["path"] == "related.yaml");
-        match related_entry {
-            None => {
-                assert!(files.related_yaml.is_none() && files.related_error.is_none(), "{name}")
+        assert_eq!(files.description.as_deref(), value["description"].as_str(), "{name}");
+        assert_eq!(serde_json::json!(files.related_files), value["relatedFiles"], "{name}");
+        let error = files.related_error.as_deref();
+        match name {
+            "related yaml invalid" => assert!(error.is_some(), "{name}"),
+            "related yaml is a directory" => {
+                assert_eq!(error, Some("EISDIR: illegal operation on a directory, read"))
             }
-            Some(e) if e["type"] == "dir" => {
-                assert_eq!(
-                    files.related_error.as_deref(),
-                    Some("EISDIR: illegal operation on a directory, read"),
-                    "{name}"
-                );
-            }
-            Some(e) => assert_eq!(files.related_yaml.as_deref(), e["content"].as_str(), "{name}"),
+            _ => assert_eq!(error, None, "{name}"),
         }
     }
 }
