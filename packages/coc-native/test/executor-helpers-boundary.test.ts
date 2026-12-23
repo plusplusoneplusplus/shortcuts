@@ -56,8 +56,24 @@ function toTs(value: any): any {
     return value;
 }
 
+/** Per string, like the Rust replay: the root (plain or JSON-escaped inside file text) and Windows separators. */
+function scrubString(text: string): string {
+    return text
+        .split(JSON.stringify(root).slice(1, -1)).join('<root>')
+        .split(root).join('<root>')
+        .replace(/\\\\/g, '/')
+        .replace(/\\/g, '/');
+}
+
+function scrubValue(value: any): any {
+    if (typeof value === 'string') return scrubString(value);
+    if (Array.isArray(value)) return value.map(scrubValue);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrubString(k), scrubValue(v)]));
+    return value;
+}
+
 function scrub(value: any): any {
-    const text = JSON.stringify(value ?? null).split(JSON.stringify(root).slice(1, -1)).join('<root>').replace(/\\\\/g, '/');
+    const text = JSON.stringify(scrubValue(value ?? null));
     return JSON.parse(text.replace(/(skills-effective\/|")[0-9a-f]{16}(-claude-plugin)?/g, '$1<hash>$2'));
 }
 
