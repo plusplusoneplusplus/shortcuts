@@ -1,18 +1,14 @@
 import { promises as fs } from 'fs';
-import { generatedOwnerRoot, removeManagedPath, assertManagedPath } from './generated-packages';
+import {
+    assertManagedPath, generatedOwnerRoot, listSessionWorkspaceOwners, removeManagedPath, sessionWorkspacePath,
+    type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasMcpServerList, type CanvasToolMetadataResult,
+    type DiscoveredCanvasExtension, type ExtensionCanvasDeclaration, type RpcCanvas, type RpcOpenCanvas,
+} from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CanvasDeclaration } from '@github/copilot-sdk';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import type { DiscoveredCanvasExtension } from './discovery';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
-import {
-    CanvasExtensionHost, type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasExtensionHostOptions,
-} from './extension-host';
-import type { RpcCanvas, RpcOpenCanvas } from './session-rpc';
-import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
-import type { CanvasMcpServerList } from './mcp-server-list';
-import type { CanvasToolMetadataResult } from './tool-metadata';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from './extension-host';
 import { getCanvasTools, executeCanvasTool } from './tools';
 
 export interface CanvasExtensionOwner {
@@ -55,7 +51,7 @@ interface Entry {
 /** One lazy canvas runtime per conversation and extension, independent of providers. */
 export class CanvasExtensionHostRegistry {
     private readonly entries = new Map<string, Entry>();
-    private readonly declarationCache = new Map<string, { contentHash: string; declarations: CanvasDeclaration[] }>();
+    private readonly declarationCache = new Map<string, { contentHash: string; declarations: ExtensionCanvasDeclaration[] }>();
     private readonly publications = new Set<{ owner: CanvasExtensionOwner; controller: AbortController; done: Promise<void> }>();
     private readonly removingWorkspaces = new Set<string>();
     private readonly cleanup = new Set<Promise<void>>();

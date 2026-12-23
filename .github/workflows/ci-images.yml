@@ -1,0 +1,50 @@
+# Copies the container images that ci.yml's Linux native jobs run in to this
+# repository's GitHub Container Registry.
+#
+# Those jobs pulled node:24-bookworm from public.ecr.aws on every run.
+# Anonymous ECR Public pulls have a data limit per source address, and
+# GitHub's shared runner addresses use it up: pulls then fail with "Data
+# limit exceeded" before the job starts (Dec 22, several pull requests).
+# Docker Hub's anonymous pull limit has the same problem. Pulls from
+# ghcr.io inside Actions are not limited, so the image is copied there once
+# a week and whenever this file changes.
+name: CI images
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/ci-images.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Log in to ghcr.io
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Copy node:24-bookworm
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=public.ecr.aws/docker/library/node:24-bookworm
+          dst=ghcr.io/${GITHUB_REPOSITORY,,}/ci-node:24-bookworm
+          # One pull a week stays far under any anonymous limit; retry in
+          # case a shared address has used it up, then fall back to Docker Hub.
+          for i in 1 2 3; do
+            docker pull "$src" && break
+            if [ "$i" = 3 ]; then src=docker.io/library/node:24-bookworm; docker pull "$src"; break; fi
+            sleep $((i * 60))
+          done
+          docker tag "$src" "$dst"
+          docker push "$dst"

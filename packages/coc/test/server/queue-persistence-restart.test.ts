@@ -32,7 +32,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { GLOBAL_WORKSPACE_ID } from '../../src/server/workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 

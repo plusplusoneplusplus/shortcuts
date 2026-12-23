@@ -16,7 +16,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import type { CanvasMutationService } from '../canvas/canvas-mutation-service';
 import { isArtifactCanvasType, isValidCanvasId, type CanvasDescriptor, type CanvasRecord } from '../canvas/canvas-store';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { CanvasExtensionOpError, type CanvasExtensionOps, type OpenedCanvasExtension } from '../canvas-extensions/canvas-extension-ops';
 

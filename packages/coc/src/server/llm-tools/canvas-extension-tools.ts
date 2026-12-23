@@ -1,3 +1,4 @@
+import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
 import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 import { resolveOwnerCanvasExtensions, listGeneratedPackages } from '../canvas-extensions/generated-packages';
 import { publishGeneratedCanvas, deleteGeneratedCanvas, type PublishGeneratedCanvasArgs } from '../canvas-extensions/generated-publication';
@@ -56,18 +57,7 @@ export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool
 
     return [
         defineTool<PublishGeneratedCanvasArgs>('extension_canvas', {
-            description: 'Publish a conversation-owned extension.mjs package and open its declared canvas in the desktop panel. '
-                + 'This copies staged code and runs Node with filesystem/network access under canvasExtensions.enabled. '
-                + 'Use an absolute authorized sourcePath; assets are explicit static/data files. No dependency installation. '
-                + 'Create requires declaredCanvasId. Update requires saved canvasId and expectedRevision, replaces all assets, '
-                + 'preserves application state and omitted input, and refreshes open siblings. Source persists across close/restart. '
-                + 'Limits: entry 512 KiB, 20 assets, 8 MiB each, package 32 MiB, startup 60 seconds.',
-            parameters: { type: 'object', additionalProperties: false, properties: {
-                sourcePath: { type: 'string' }, canvasId: { type: 'string' }, expectedRevision: { type: 'integer' },
-                declaredCanvasId: { type: 'string' }, input: { type: 'object' },
-                assets: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false,
-                    properties: { path: { type: 'string' }, sourcePath: { type: 'string' } }, required: ['path', 'sourcePath'] } },
-            }, required: ['sourcePath'] },
+            ...llmToolDefinition('extension_canvas'),
             handler: toolResult(async (args, signal) => {
                 try { return await publishGeneratedCanvas(deps, args, signal); }
                 catch (error) {
@@ -83,8 +73,7 @@ export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool
             }),
         }),
         defineTool('list_canvas_capabilities', {
-            description: 'List installed extensions and generated packages in this conversation, with declared canvases and actions.',
-            parameters: { type: 'object', properties: {}, required: [] },
+            ...llmToolDefinition('list_canvas_capabilities'),
             handler: guarded(async () => {
                 const canvases = [];
                 const failed = new Set(listGeneratedPackages(deps.dataDir, deps).filter(item => item.status !== 'committed').map(item => item.extension.extensionKey));
@@ -98,19 +87,7 @@ export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool
             }),
         }),
         defineTool<ManageArgs>('manage_canvas', {
-            description: 'Open, close or reload an installed or generated canvas instance. Permanently delete generated packages. action "open" needs a qualified canvasId '
-                + '(from list_canvas_capabilities) and takes optional input; supply instanceId to reopen a saved instance. '
-                + 'Each canvas has one instance per chat: open reuses the saved instance (result reused: true, with its instanceId); '
-                + 'input, when given, replaces its saved input and is sent to the extension, otherwise the saved input is kept. '
-                + 'action "delete" needs instanceId and permanently removes a generated package, all its instances and application state; installed extensions reject delete. '
-                + 'action "close" needs instanceId; the saved record remains available to reopen. '
-                + 'action "reload" needs an open instanceId and rejects canvasId/input. It restarts this extension in this chat '
-                + 'even when only local imports changed, reopens all its open instances with saved input, and refreshes their visible views. '
-                + 'Unsaved page input and runtime memory may be lost; session files are kept. Running actions finish first; no action is replayed.',
-            parameters: { type: 'object', properties: {
-                action: { type: 'string', enum: ['open', 'close', 'reload', 'delete'] },
-                canvasId: { type: 'string' }, input: { type: 'object' }, instanceId: { type: 'string' },
-            }, required: ['action'] },
+            ...llmToolDefinition('manage_canvas'),
             handler: toolResult(async (args, signal) => args?.action === 'open'
                 ? openCanvasExtension(deps, args as OpenCanvasExtensionArgs)
                 : runCanvasExtensionOperation(deps, async () => {
@@ -133,10 +110,7 @@ export function createCanvasExtensionTools(deps: CanvasExtensionToolsDeps): Tool
                 })),
         }),
         defineTool<InvokeArgs>('invoke_canvas_action', {
-            description: 'Invoke a declared action on an open canvas instance.',
-            parameters: { type: 'object', properties: {
-                instanceId: { type: 'string' }, actionName: { type: 'string' }, input: { type: 'object' },
-            }, required: ['instanceId', 'actionName'] },
+            ...llmToolDefinition('invoke_canvas_action'),
             handler: toolResult((args, signal) => runCanvasExtensionOperation(deps, async () => {
                 signal?.throwIfAborted();
                 requiredString(args?.actionName, 'actionName');

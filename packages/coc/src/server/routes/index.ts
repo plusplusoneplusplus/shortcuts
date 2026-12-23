@@ -6,7 +6,7 @@
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
-import { getOrCreateServerIdentity } from '../servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
@@ -77,12 +77,13 @@ import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import type { FileServiceDeps } from '../rpc/file-service';
-import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
+import { createProjectFileOps, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
-import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
+import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-native';
+import { readRepoPreferences, writeRepoPreferences } from '../preferences-handler';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
@@ -119,7 +120,7 @@ import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
-import { prepareRalphGrilling } from '../ralph/grilling-state';
+import { prepareRalphGrilling } from '../ralph/grilling-ops';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import type { GitServiceDeps } from '../rpc/git-service';
@@ -185,8 +186,7 @@ import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
-import type { ConnectorEcho } from '../messaging/connector-echo';
-import { MessagingJobNotices } from '../messaging/job-notices';
+import { MessagingJobNotices, type ConnectorEcho } from '../messaging/job-notices';
 import { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
@@ -1676,7 +1676,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatAutomations,
             comments: commentOps,
             notesMirror,
-            notesRoots: createNotesRootOps(store, dataDir),
+            notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, writeRepoPreferences }),
             projectActivity: createProjectActivityOps({
                 store,
                 dataDir,

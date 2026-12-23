@@ -19,7 +19,7 @@
 
 import { resolveRelaySender } from '../processes/relay-sender';
 import * as path from 'path';
-import { reconcileRalphGoal } from '../ralph/grilling-state';
+import { reconcileRalphGoal } from '../ralph/grilling-ops';
 import type {
     AIProcess,
     ConversationTurn,
@@ -104,7 +104,8 @@ import type { LifecycleRuntime } from './executor-runtime-contracts';
 import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import { connectorMessagingOrigin, isMessagingJobOrigin } from '../messaging/job-notices';
+import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import { connectorMessagingOrigin } from '../messaging/job-notices';
 import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 
 // ============================================================================

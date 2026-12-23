@@ -13,9 +13,9 @@ import {
     noteCommentResolveItem,
     taskCommentResolveItem,
     type ResolveCommentItem,
-} from '../../../src/server/comments/comment-resolution';
+} from '@plusplusoneplusplus/coc-native';
 import type { TaskComment } from '../../../src/server/tasks/comments/task-comments-manager';
-import type { NoteComment } from '../../../src/server/notes/notes-comments-types';
+import type { NoteComment } from '../../../src/server/notes/notes-comments-handler';
 
 const taskComment = (overrides: Partial<TaskComment> = {}): TaskComment => ({
     id: 't1', filePath: 'docs/readme.md',

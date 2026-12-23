@@ -1,9 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { browserApprovalSite } from '@plusplusoneplusplus/coc-native';
+import { browserApprovalSite, browserInputCall } from '@plusplusoneplusplus/coc-native';
 import { BrowserAnnotationTab, BrowserControlQueue, createCdpBrowserControl, showBrowserPins, type BrowserAnnotationTabSink, type BrowserAnnotationView, type BrowserCdpEventListener, type BrowserCdpTransport, type BrowserCommandView } from '../../browser-control';
 import type { BrowserAnnotationImage, BrowserAnnotationRect, BrowserPinsCommand, BrowserPinsReport, BrowserStreamInput, BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChromiumProcess } from './chromium-process';
-import { browserInputCall } from './tab-input';
 import { TabScreencast } from './tab-screencast';
 
 /** The page size until somebody watches the page in a panel of another size. */

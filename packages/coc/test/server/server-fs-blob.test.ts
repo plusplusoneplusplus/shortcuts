@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ServerFsError, readTrustedServerFile, type ServerFsOptions } from '../../src/server/workspaces/server-fs';
+import { ServerFsError } from '@plusplusoneplusplus/coc-native';
+import { readTrustedServerFile, type ServerFsOptions } from '../../src/server/workspaces/server-fs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

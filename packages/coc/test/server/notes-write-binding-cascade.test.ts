@@ -20,7 +20,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
-import { NoteChatBindingStore } from '../../src/server/notes/note-chat-binding-store';
+import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 function request(

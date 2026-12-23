@@ -4,28 +4,26 @@
  * Root authorization stays in the Notes route layer. This service receives an
  * already-resolved root and owns a native index per scope plus a subscription
  * to the shared watch service. Index state is never shared by physical path alone.
+ *
+ * Which scopes exist, which are refused, and what each watch event refreshes
+ * are decided in Rust (coc-native `notes_files::search_scopes`).
  */
 
-import * as path from 'path';
-import type {
-    NativeNotesIndex,
-    NativeNotesIndexAddon,
-    NativeNotesSearchResponse,
+import {
+    createNoteSearchScopes,
+    type NativeNotesIndex,
+    type NativeNotesIndexAddon,
+    type NativeNotesSearchResponse,
+    type NoteSearchRefresh,
+    type NoteSearchScope,
+    type NoteSearchScopes,
 } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
-import { getNativeWatchService, type NativeWatchServiceLike, type WatchBatch } from '../shared/native-watch-service';
-import { DEFAULT_ROOT_ID } from './notes-root-resolver';
+import { getNativeWatchService, type NativeWatchServiceLike } from '../shared/native-watch-service';
 
 const DEFAULT_DEBOUNCE_MS = 300;
-const MAX_INCREMENTAL_PATHS = 1_024;
 
-export interface NotesSearchScope {
-    workspaceId: string;
-    rootId: string;
-    absolutePath: string;
-    isDefault: boolean;
-    isTaskDerived?: boolean;
-}
+export type NotesSearchScope = NoteSearchScope;
 
 interface NotesSearchLogger {
     error(bindings: Record<string, unknown>, message: string): void;
@@ -39,49 +37,16 @@ export interface NotesSearchServiceOptions {
     logger?: NotesSearchLogger;
 }
 
+/** The index and subscription of one open scope. */
 interface IndexEntry {
+    readonly id: number;
     readonly workspaceId: string;
     readonly rootId: string;
     readonly absolutePath: string;
     readonly isDefault: boolean;
-    readonly isTaskDerived: boolean;
     index?: NativeNotesIndex;
     buildPromise?: Promise<NativeNotesIndex>;
-    refreshPromise?: Promise<void>;
     subscriptionId?: number;
-    pendingPaths: Set<string>;
-    recoveryRequested: boolean;
-    changeVersion: number;
-    disposed: boolean;
-}
-
-function comparisonPath(filePath: string): string {
-    const normalized = path.normalize(path.resolve(filePath));
-    return process.platform === 'win32' ? normalized.toLocaleLowerCase('en-US') : normalized;
-}
-
-function isSameOrWithin(candidate: string, root: string): boolean {
-    const relative = path.relative(comparisonPath(root), comparisonPath(candidate));
-    return relative === ''
-        || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
-}
-
-function normalizeWatcherFilename(raw: string): string | undefined {
-    if (!raw || raw.includes('\0')) return undefined;
-
-    const slashPath = raw.replace(/\\/g, '/');
-    if (path.posix.isAbsolute(slashPath) || path.win32.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
-        return undefined;
-    }
-
-    const segments = slashPath.split('/');
-    if (segments.includes('..')) return undefined;
-    const normalized = segments.filter(segment => segment !== '' && segment !== '.').join(path.sep);
-    return normalized || undefined;
-}
-
-function pathsEqual(left: string, right: string): boolean {
-    return comparisonPath(left) === comparisonPath(right);
 }
 
 /**
@@ -92,10 +57,9 @@ export class NotesSearchService {
     private readonly debounceMs: number;
     private readonly watchService: NativeWatchServiceLike;
     private readonly logger: NotesSearchLogger;
-    private readonly entries = new Map<string, Map<string, IndexEntry>>();
-    private readonly evictedWorkspaces = new Set<string>();
-    private readonly evictedRoots = new Map<string, Set<string>>();
-    private disposed = false;
+    private readonly scopes: NoteSearchScopes = createNoteSearchScopes();
+    /** By scope id. */
+    private readonly entries = new Map<number, IndexEntry>();
 
     constructor(options: NotesSearchServiceOptions) {
         this.nativeAddon = options.nativeAddon;
@@ -106,17 +70,7 @@ export class NotesSearchService {
 
     /** Search one already-authorized root, lazily sharing its initial build. */
     async search(scope: NotesSearchScope, query: string): Promise<NativeNotesSearchResponse> {
-        if (this.disposed) {
-            throw new Error('Notes search service is disposed');
-        }
-        if (this.evictedWorkspaces.has(scope.workspaceId)) {
-            throw new Error(`Notes search workspace '${scope.workspaceId}' is unavailable`);
-        }
-        if (this.evictedRoots.get(scope.workspaceId)?.has(scope.rootId)) {
-            throw new Error(`Notes search root '${scope.rootId}' is unavailable`);
-        }
-        const entry = this.getOrCreateEntry(scope);
-        const index = await this.getOrBuildIndex(entry);
+        const index = await this.getOrBuildIndex(this.getOrCreateEntry(scope));
         // A request that began before eviction/disposal may finish against the
         // native handle it already captured.
         return index.search(query);
@@ -124,34 +78,17 @@ export class NotesSearchService {
 
     /** Drop one root without affecting any other root in the workspace. */
     evictRoot(workspaceId: string, rootId: string): void {
-        let evicted = this.evictedRoots.get(workspaceId);
-        if (!evicted) {
-            evicted = new Set();
-            this.evictedRoots.set(workspaceId, evicted);
-        }
-        evicted.add(rootId);
-        const workspaceEntries = this.entries.get(workspaceId);
-        const entry = workspaceEntries?.get(rootId);
-        if (!entry) return;
-        this.disposeEntry(entry);
-        workspaceEntries!.delete(rootId);
-        if (workspaceEntries!.size === 0) this.entries.delete(workspaceId);
+        this.release(this.scopes.evictRoot(workspaceId, rootId));
     }
 
     /** Drop every index and watcher owned by one workspace. */
     evictWorkspace(workspaceId: string): void {
-        this.evictedWorkspaces.add(workspaceId);
-        const workspaceEntries = this.entries.get(workspaceId);
-        if (!workspaceEntries) return;
-        for (const entry of workspaceEntries.values()) this.disposeEntry(entry);
-        this.entries.delete(workspaceId);
+        this.release(this.scopes.evictWorkspace(workspaceId));
     }
 
     /** Allow a newly registered workspace id to create scopes again. */
     activateWorkspace(workspaceId: string): void {
-        if (this.disposed) return;
-        this.evictedWorkspaces.delete(workspaceId);
-        this.evictedRoots.delete(workspaceId);
+        this.scopes.activateWorkspace(workspaceId);
     }
 
     /**
@@ -160,17 +97,7 @@ export class NotesSearchService {
      * roots together.
      */
     reconcileWorkspaceRoots(workspaceId: string, activeRootIds: Iterable<string>): void {
-        const active = new Set(activeRootIds);
-        const evicted = this.evictedRoots.get(workspaceId);
-        if (evicted) {
-            for (const rootId of active) evicted.delete(rootId);
-            if (evicted.size === 0) this.evictedRoots.delete(workspaceId);
-        }
-        const workspaceEntries = this.entries.get(workspaceId);
-        if (!workspaceEntries) return;
-        for (const rootId of [...workspaceEntries.keys()]) {
-            if (!active.has(rootId)) this.evictRoot(workspaceId, rootId);
-        }
+        this.release(this.scopes.reconcileRoots(workspaceId, [...activeRootIds], false));
     }
 
     /**
@@ -178,85 +105,49 @@ export class NotesSearchService {
      * separate lifecycles and are deliberately preserved.
      */
     reconcileConfiguredRoots(workspaceId: string, configuredRootIds: Iterable<string>): void {
-        const configured = new Set(configuredRootIds);
-        const evicted = this.evictedRoots.get(workspaceId);
-        if (evicted) {
-            for (const rootId of configured) evicted.delete(rootId);
-            if (evicted.size === 0) this.evictedRoots.delete(workspaceId);
-        }
-        const workspaceEntries = this.entries.get(workspaceId);
-        if (!workspaceEntries) return;
-        for (const rootId of [...workspaceEntries.keys()]) {
-            const isConfigured = rootId !== DEFAULT_ROOT_ID
-                && workspaceEntries.get(rootId)?.isTaskDerived !== true;
-            if (isConfigured && !configured.has(rootId)) {
-                this.evictRoot(workspaceId, rootId);
-            }
-        }
+        this.release(this.scopes.reconcileRoots(workspaceId, [...configuredRootIds], true));
     }
 
     /** Stop every watcher and reject future work. In-flight native work may finish. */
     dispose(): void {
-        if (this.disposed) return;
-        this.disposed = true;
-        for (const workspaceEntries of this.entries.values()) {
-            for (const entry of workspaceEntries.values()) this.disposeEntry(entry);
-        }
-        this.entries.clear();
-        this.evictedWorkspaces.clear();
-        this.evictedRoots.clear();
+        this.release(this.scopes.dispose());
     }
 
     /** Read-only lifecycle diagnostic used by focused service tests. */
     hasScope(workspaceId: string, rootId: string): boolean {
-        return this.entries.get(workspaceId)?.has(rootId) ?? false;
+        return this.scopes.has(workspaceId, rootId);
     }
 
     private getOrCreateEntry(scope: NotesSearchScope): IndexEntry {
-        const absolutePath = path.resolve(scope.absolutePath);
-        let workspaceEntries = this.entries.get(scope.workspaceId);
-        if (!workspaceEntries) {
-            workspaceEntries = new Map();
-            this.entries.set(scope.workspaceId, workspaceEntries);
-        }
-
-        const existing = workspaceEntries.get(scope.rootId);
-        if (
-            existing
-            && pathsEqual(existing.absolutePath, absolutePath)
-            && existing.isDefault === scope.isDefault
-            && existing.isTaskDerived === (scope.isTaskDerived === true)
-        ) {
-            return existing;
-        }
-        if (existing) {
-            this.disposeEntry(existing);
-            workspaceEntries.delete(scope.rootId);
-        }
+        const { scope: id, created, absolutePath, closed } = this.scopes.open(scope);
+        if (closed !== undefined) this.release([closed]);
+        if (!created) return this.entries.get(id)!;
 
         const entry: IndexEntry = {
+            id,
             workspaceId: scope.workspaceId,
             rootId: scope.rootId,
             absolutePath,
             isDefault: scope.isDefault,
-            isTaskDerived: scope.isTaskDerived === true,
-            pendingPaths: new Set(),
-            recoveryRequested: false,
-            changeVersion: 0,
-            disposed: false,
         };
-        // Subscription failures must remain visible, and must not cache an
-        // unwatched entry that a later search would silently reuse.
-        entry.subscriptionId = this.watchService.subscribe({
-            workspaceId: entry.workspaceId,
-            root: entry.absolutePath,
-            recursive: true,
-            ignoreDirs: [],
-            extensions: [],
-            respectGitignore: false,
-            debounceMs: this.debounceMs,
-        }, batch => this.handleWatchBatch(entry, batch));
-        workspaceEntries.set(scope.rootId, entry);
+        this.entries.set(id, entry);
+        try {
+            entry.subscriptionId = this.watchService.subscribe({
+                workspaceId: entry.workspaceId,
+                root: absolutePath,
+                recursive: true,
+                ignoreDirs: [],
+                extensions: [],
+                respectGitignore: false,
+                debounceMs: this.debounceMs,
+            }, batch => this.refresh(entry, this.scopes.changed(id, batch.paths, batch.rescan)));
+        } catch (error) {
+            // Subscription failures must remain visible, and must not leave an
+            // unwatched scope that a later search would silently reuse.
+            this.scopes.close(id);
+            this.entries.delete(id);
+            throw error;
+        }
         return entry;
     }
 
@@ -267,7 +158,7 @@ export class NotesSearchService {
         const buildPromise = this.nativeAddon.buildNotesIndex(entry.absolutePath, {
             skipSymlinks: !entry.isDefault,
         }).then(index => {
-            if (!entry.disposed) entry.index = index;
+            if (this.scopes.isOpen(entry.id)) entry.index = index;
             return index;
         }).finally(() => {
             if (entry.buildPromise === buildPromise) entry.buildPromise = undefined;
@@ -276,58 +167,19 @@ export class NotesSearchService {
         return buildPromise;
     }
 
-    private handleWatchBatch(entry: IndexEntry, batch: WatchBatch): void {
-        if (entry.disposed) return;
-        if (!batch.rescan && batch.paths.length === 0) return;
-        entry.changeVersion++;
-        if (batch.rescan) entry.recoveryRequested = true;
-        if (!entry.recoveryRequested) {
-            for (const filename of batch.paths) {
-                const normalized = normalizeWatcherFilename(filename);
-                if (!normalized
-                    || !isSameOrWithin(path.resolve(entry.absolutePath, normalized), entry.absolutePath)
-                    || !normalized.endsWith('.md')) {
-                    // Untyped paths may identify renamed/deleted directories.
-                    entry.recoveryRequested = true;
-                    break;
-                }
-                entry.pendingPaths.add(normalized.split(path.sep).join('/'));
-                if (entry.pendingPaths.size > MAX_INCREMENTAL_PATHS) {
-                    entry.recoveryRequested = true;
-                    break;
-                }
-            }
-        }
-        if (entry.recoveryRequested) entry.pendingPaths.clear();
-        this.startDrain(entry);
-    }
-
-    private startDrain(entry: IndexEntry): void {
-        if (entry.disposed || entry.refreshPromise) return;
-        const fullRefresh = entry.recoveryRequested;
-        const changedPaths = fullRefresh ? [] : [...entry.pendingPaths];
-        if (!fullRefresh && changedPaths.length === 0) return;
-
-        const versionAtStart = entry.changeVersion;
-        entry.recoveryRequested = false;
-        entry.pendingPaths.clear();
-        let failed = false;
-
-        const refreshPromise = (async () => {
+    /** Run a scope's refreshes one after another until none is due. */
+    private async refresh(entry: IndexEntry, next: NoteSearchRefresh | null): Promise<void> {
+        while (next) {
+            let failed = false;
             try {
                 const index = await this.getOrBuildIndex(entry);
-                if (entry.disposed) return;
-                if (fullRefresh) {
-                    await index.refresh();
-                } else {
-                    await index.refreshChanged(changedPaths);
-                }
+                if (!this.scopes.isOpen(entry.id)) return;
+                await (next.files ? index.refreshChanged(next.files) : index.refresh());
             } catch (error) {
-                if (entry.disposed) return;
+                if (!this.scopes.isOpen(entry.id)) return;
+                // The native handle retains its prior complete snapshot; the
+                // next event refreshes the whole index.
                 failed = true;
-                // The native handle retains its prior complete snapshot. Retry
-                // with a full rebuild when another event arrives.
-                entry.recoveryRequested = true;
                 this.logger.error({
                     err: error,
                     workspaceId: entry.workspaceId,
@@ -335,26 +187,17 @@ export class NotesSearchService {
                     notesRoot: entry.absolutePath,
                 }, 'Notes search index refresh failed');
             }
-        })().finally(() => {
-            if (entry.refreshPromise === refreshPromise) entry.refreshPromise = undefined;
-            if (entry.disposed) return;
-
-            const changedDuringRefresh = entry.changeVersion > versionAtStart;
-            const hasPendingWork = entry.recoveryRequested || entry.pendingPaths.size > 0;
-            if (hasPendingWork && (!failed || changedDuringRefresh)) {
-                this.startDrain(entry);
-            }
-        });
-        entry.refreshPromise = refreshPromise;
+            next = this.scopes.refreshed(entry.id, failed);
+        }
     }
 
-    private disposeEntry(entry: IndexEntry): void {
-        if (entry.disposed) return;
-        entry.disposed = true;
-        entry.pendingPaths.clear();
-        entry.recoveryRequested = false;
-        if (entry.subscriptionId !== undefined) this.watchService.unsubscribe(entry.subscriptionId);
-        entry.subscriptionId = undefined;
-        entry.index = undefined;
+    /** Stop the watchers of closed scopes and let go of their indexes. */
+    private release(closed: number[]): void {
+        for (const id of closed) {
+            const entry = this.entries.get(id);
+            this.entries.delete(id);
+            if (entry?.subscriptionId !== undefined) this.watchService.unsubscribe(entry.subscriptionId);
+            if (entry) entry.index = undefined;
+        }
     }
 }

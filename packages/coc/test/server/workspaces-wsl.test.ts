@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from 'http';
-import * as fs from 'fs';
 import * as os from 'os';
+import { hasGitDirectory } from '@plusplusoneplusplus/coc-native';
 import { projectRpcListener } from './helpers/project-rpc-server';
 import { workspaceRequest } from '../helpers/workspace-rpc-request';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -10,12 +10,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        resolvePathForHostFilesystem: vi.fn((basePath: string, segments: string[] = []) => {
-            if (basePath === '/home/tester/repo' && segments.length === 1 && segments[0] === '.git') {
-                return String.raw `\\wsl$\Ubuntu\home\tester\repo\.git`;
-            }
-            return actual.resolvePathForHostFilesystem(basePath, [...segments]);
-        })
+        hasGitDirectory: vi.fn(actual.hasGitDirectory),
     };
 });
 
@@ -27,14 +22,6 @@ vi.mock('../../src/server/endev/endev-detector', async (importOriginal) => {
     return {
         ...actual,
         isNativeWslEnvironment: vi.fn(() => false),
-    };
-});
-
-vi.mock('fs', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('fs')>();
-    return {
-        ...actual,
-        existsSync: vi.fn(actual.existsSync),
     };
 });
 
@@ -63,13 +50,13 @@ describe('GET /api/workspaces — WSL repo detection', () => {
         vi.clearAllMocks();
     });
 
-    it.runIf(process.platform === 'win32')('marks Linux-style WSL roots as git repos via host path translation', async () => {
+    // The translation to the distro's share is native; `server_fs.rs` tests it.
+    it('marks Linux-style WSL roots as git repos via host path translation', async () => {
         (store.getWorkspaces as ReturnType<typeof vi.fn>).mockResolvedValue([
             { id: 'ws-wsl', name: 'repo', rootPath: '/home/tester/repo' },
         ]);
 
-        const expectedGitDir = String.raw`\\wsl$\Ubuntu\home\tester\repo\.git`;
-        vi.mocked(fs.existsSync).mockImplementation((target: fs.PathLike) => String(target) === expectedGitDir);
+        vi.mocked(hasGitDirectory).mockImplementation(root => root === '/home/tester/repo');
 
         const res = await request(`${baseUrl}/api/workspaces`);
 
@@ -77,7 +64,7 @@ describe('GET /api/workspaces — WSL repo detection', () => {
         expect(res.json().workspaces).toEqual([
             expect.objectContaining({ id: 'ws-wsl', isGitRepo: true }),
         ]);
-        expect(fs.existsSync).toHaveBeenCalledWith(expectedGitDir);
+        expect(hasGitDirectory).toHaveBeenCalledWith('/home/tester/repo');
     });
 });
 

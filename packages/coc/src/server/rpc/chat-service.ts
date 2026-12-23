@@ -6,7 +6,7 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
-import { projectAccessOf, type ProjectAccessApproval } from '../workspaces/project-access';
+import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
@@ -33,7 +33,7 @@ import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settin
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessHead, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
-import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX } from '../sandboxes/sandbox-service';
 import { serverMachineName } from '../sandboxes/machine-name';
 import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';

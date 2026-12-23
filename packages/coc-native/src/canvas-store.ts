@@ -32,13 +32,12 @@ export interface NativeCanvasStoreAddon {
     parseKustoState: typeof Bindings.parseKustoState;
     createEmptyKustoState: typeof Bindings.createEmptyKustoState;
     readCanvasVersionMeta: typeof Bindings.readCanvasVersionMeta;
-    writeCanvasFileAtomic: typeof Bindings.writeCanvasFileAtomic;
 }
 
 const EXPORTS = [
     'NativeCanvasStore', 'isValidCanvasId', 'normalizeCanvasLanguage', 'generateCanvasId', 'hasEncodedPathEscape',
     'isSafeCanvasFilePath', 'normaliseExcalidrawScene', 'parseKustoState', 'createEmptyKustoState',
-    'readCanvasVersionMeta', 'writeCanvasFileAtomic',
+    'readCanvasVersionMeta',
 ] as const;
 
 let cached: NativeCanvasStoreAddon | undefined;
@@ -94,8 +93,6 @@ export const MAX_ARTIFACT_FILE_BYTES = 10 * 1024 * 1024;
 /** Version snapshots kept per record, and per image record. */
 export const MAX_CANVAS_VERSIONS = 50;
 export const MAX_IMAGE_VERSIONS = 10;
-export const MAX_COMMENT_ANCHOR_LENGTH = 500;
-export const MAX_COMMENT_BODY_LENGTH = 4000;
 
 export interface CanvasStoreDescriptor {
     id: string;
@@ -151,6 +148,19 @@ export type CanvasStoreUpdateResult<R> =
     | { ok: false; reason: 'revision-conflict'; currentRevision: number }
     | { ok: false; reason: 'edit-mismatch'; error: string };
 
+export type CanvasSaveInput = Omit<CanvasStoreUpdateInput, 'editor'>;
+
+export type CanvasSaveOutcome<R> =
+    | { kind: 'ok'; canvas: R }
+    | { kind: 'not-found' }
+    | { kind: 'revision-conflict'; currentRevision: number; canvas: R | null }
+    | { kind: 'invalid'; error: string };
+
+export type AddCanvasCommentResult<C> =
+    | { ok: true; comment: C }
+    | { ok: false; reason: 'not-found' }
+    | { ok: false; reason: 'invalid'; error: string };
+
 /** One file the store skipped as unreadable (never content or a path). */
 export interface CanvasCorruptionReport {
     workspaceId: string;
@@ -202,8 +212,13 @@ export class CanvasRecordStore<
     }
 
     private call<T>(fn: () => T): T {
+        return this.callNative(fn);
+    }
+
+    /** Run `fn` on the native store: its errors rebuilt, its corruption reports flushed. For coc-native's own modules. */
+    callNative<T>(fn: (native: Bindings.NativeCanvasStore) => T): T {
         try {
-            return fn();
+            return fn(this.native);
         } catch (error) {
             rethrow(error);
         } finally {
@@ -268,6 +283,11 @@ export class CanvasRecordStore<
         return this.call(() => JSON.parse(this.native.updateCanvas(workspaceId, canvasId, JSON.stringify(input), new Date().toISOString())));
     }
 
+    /** A revision-checked user save. Extension canvases are read-only and an image can only be renamed. */
+    saveCanvas(workspaceId: string, canvasId: string, input: CanvasSaveInput): CanvasSaveOutcome<D & { content: string }> {
+        return this.call(() => JSON.parse(this.native.saveCanvas(workspaceId, canvasId, JSON.stringify(input), new Date().toISOString())));
+    }
+
     /** Version snapshot metadata (no content), newest first. */
     listVersions(workspaceId: string, canvasId: string): CanvasStoreVersionMeta<E>[] {
         return this.call(() => JSON.parse(this.native.listVersions(workspaceId, canvasId)));
@@ -298,6 +318,16 @@ export class CanvasRecordStore<
             const next = change(JSON.parse(text));
             return next ? JSON.stringify(next) : null;
         }));
+    }
+
+    /** Add an open comment from `{ selectedText?, comment }`; an empty `selectedText` is about the whole record. */
+    addComment(workspaceId: string, canvasId: string, body: { selectedText?: unknown; comment?: unknown }): AddCanvasCommentResult<C> {
+        const { selectedText, comment } = body;
+        const result = this.call(() => this.native.addComment(
+            workspaceId, canvasId, JSON.stringify({ selectedText, comment }), new Date().toISOString(),
+        ));
+        if (result.comment) return { ok: true, comment: JSON.parse(result.comment) };
+        return result.notFound ? { ok: false, reason: 'not-found' } : { ok: false, reason: 'invalid', error: result.error! };
     }
 
     /** True while this store is inside a record's critical section (tests). */
@@ -340,15 +370,6 @@ export function isSafeCanvasFilePath(relativePath: unknown): relativePath is str
 export function readVersionMeta(file: string): CanvasStoreVersionMeta {
     try {
         return JSON.parse(loadNativeCanvasStore().readCanvasVersionMeta(file));
-    } catch (error) {
-        rethrow(error);
-    }
-}
-
-/** Write one file through a temp file and a rename. */
-export function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void {
-    try {
-        loadNativeCanvasStore().writeCanvasFileAtomic(filePath, data);
     } catch (error) {
         rethrow(error);
     }

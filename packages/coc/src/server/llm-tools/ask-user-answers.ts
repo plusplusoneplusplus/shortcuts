@@ -13,14 +13,12 @@
  * A set dismissed as a whole is not noted: its card goes away as before.
  */
 
-import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '../workspaces/project-access';
+import { callNativeToolSync } from './native-tool';
+import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { getProcessInfo, type ConversationTurn, type PendingAskUserAnswerEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 
 /** Metadata key the notes are kept under. */
 export const ASK_USER_ANSWERS_KEY = 'askUserAnswers';
-
-/** Most notes kept per chat; the oldest go first. */
-const MAX_NOTES = 200;
 
 /** One answered question of a posted card. */
 export interface AskUserAnswerNote {
@@ -47,22 +45,13 @@ export function askUserAnswersOf(process: ProcessLike | undefined): AskUserAnswe
 
 /** Notes for an answer record from the card. None when every question was skipped (a dismiss). */
 export function notesFromAnswerRecord(batchId: string, answers: readonly PendingAskUserAnswerEntry[]): AskUserAnswerNote[] {
-    if (answers.every(entry => entry.skipped)) return [];
-    return answers.map(entry => ({
-        questionId: entry.questionId,
-        batchId,
-        answer: entry.skipped || entry.deferred ? null : entry.answer,
-        ...(entry.skipped ? { skipped: true } : {}),
-        ...(entry.deferred ? { deferred: true } : {}),
-    }));
+    return callNativeToolSync('askUser.notes', { batchId, answers });
 }
 
 /** The process metadata with `notes` added (replacing earlier notes for the same questions). */
 export function metadataWithAskUserAnswers(process: ProcessLike | undefined, notes: readonly AskUserAnswerNote[]): Record<string, unknown> {
     const meta = process?.metadata && typeof process.metadata === 'object' ? process.metadata as Record<string, unknown> : {};
-    const ids = new Set(notes.map(note => note.questionId));
-    const kept = askUserAnswersOf(process).filter(note => !ids.has(note.questionId));
-    return { ...meta, [ASK_USER_ANSWERS_KEY]: [...kept, ...notes].slice(-MAX_NOTES) };
+    return { ...meta, [ASK_USER_ANSWERS_KEY]: callNativeToolSync('askUser.addNotes', { existing: askUserAnswersOf(process), notes }) };
 }
 
 /** Save `notes` on the process, read fresh so concurrent metadata writes are kept. */
@@ -86,36 +75,16 @@ function parse(value: unknown): Record<string, unknown> | undefined {
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
 }
 
-/** The questions a posted call asked, by id, or undefined for any other call. */
-function postedQuestionIds(call: Pick<ToolCall, 'name' | 'result'>): string[] | undefined {
-    if (!isAskUser(call.name) && !isProjectAccess(call.name)) return undefined;
-    const result = parse(call.result);
-    if (result?.status !== 'posted' || !Array.isArray(result.questionIds)) return undefined;
-    return result.questionIds.filter((id): id is string => typeof id === 'string');
-}
-
-/** A posted call's result with its answers, when any are noted. */
-function answeredCall<T extends Pick<ToolCall, 'name' | 'result'>>(call: T, notes: ReadonlyMap<string, AskUserAnswerNote>): T {
-    const ids = postedQuestionIds(call);
-    if (!ids?.some(id => notes.has(id))) return call;
-    const result = parse(call.result)!;
-    const answers = ids.flatMap(id => {
-        const note = notes.get(id);
-        return note ? [{
-            questionId: id,
-            ...(note.answer !== null ? { answer: note.answer } : {}),
-            ...(note.skipped ? { skipped: true } : {}),
-            ...(note.deferred ? { deferred: true, reason: 'needs-context' } : {}),
-            ...(note.inChat ? { inChat: true } : {}),
-        }] : [];
-    });
-    return { ...call, result: JSON.stringify({ ...result, status: 'answered', answers }) };
+/** A posted call with its answers in the result, when any are noted. */
+function answeredCall<T extends Pick<ToolCall, 'name' | 'result'>>(call: T, notes: readonly AskUserAnswerNote[]): T {
+    if (!isAskUser(call.name) && !isProjectAccess(call.name)) return call;
+    const result = callNativeToolSync<string | undefined>('askUser.answeredResult', { result: call.result, notes });
+    return result === undefined ? call : { ...call, result };
 }
 
 /** The turn with its answered `ask_user` calls showing their answers. The same turn when none are. */
-export function withAskUserAnswers(turn: ConversationTurn, answers: readonly AskUserAnswerNote[]): ConversationTurn {
-    if (answers.length === 0 || turn.role !== 'assistant') return turn;
-    const notes = new Map(answers.map(note => [note.questionId, note]));
+export function withAskUserAnswers(turn: ConversationTurn, notes: readonly AskUserAnswerNote[]): ConversationTurn {
+    if (notes.length === 0 || turn.role !== 'assistant') return turn;
     let changed = false;
     const timeline = turn.timeline?.map(item => {
         if (!item.toolCall) return item;
@@ -150,49 +119,10 @@ export interface AnsweredQuestion {
  */
 export function answeredQuestionsOf(call: Pick<ToolCall, 'name' | 'args' | 'result'>): AnsweredQuestion[] {
     if (!isAskUser(call.name) && !isProjectAccess(call.name)) return [];
-    const result = parse(call.result);
-    if (result?.status !== 'answered' || !Array.isArray(result.questionIds) || !Array.isArray(result.answers)) return [];
-    const args = parse(call.args);
-    const projectAccess = isProjectAccess(call.name) ? projectAccessOf(result) : undefined;
-    const asked = projectAccess
-        ? [{ question: projectAccessQuestion(projectAccess), type: 'select', options: PROJECT_ACCESS_OPTIONS }]
-        : Array.isArray(args?.questions) ? args.questions : [];
-    const answers = new Map(result.answers.flatMap(a => {
-        const answer = parse(a);
-        return answer && typeof answer.questionId === 'string' ? [[answer.questionId, answer] as const] : [];
-    }));
-    return result.questionIds.flatMap((id, index) => {
-        const q = parse(asked[index]);
-        const answer = typeof id === 'string' ? answers.get(id) : undefined;
-        if (!q || typeof q.question !== 'string' || !answer) return [];
-        const type = typeof q.type === 'string' ? q.type : 'text';
-        const choices = Array.isArray(q.options)
-            ? q.options.flatMap(o => {
-                const option = parse(o);
-                const value = typeof option?.value === 'string' ? option.value : undefined;
-                return value ? [{ value, label: typeof option?.label === 'string' && option.label ? option.label : value }] : [];
-            })
-            : [];
-        const yesNo = type === 'yes-no' || type === 'confirm';
-        const labelOf = (value: unknown): string => {
-            if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-            const text = String(value);
-            if (yesNo) return /^(true|yes)$/i.test(text) ? 'Yes' : /^(false|no)$/i.test(text) ? 'No' : text;
-            return choices.find(c => c.value === text)?.label ?? text;
-        };
-        const shown = answer.skipped ? 'Skipped'
-            : answer.deferred ? 'Needs more context'
-                : Array.isArray(answer.answer) ? answer.answer.map(labelOf).join(', ')
-                    : answer.answer !== undefined ? labelOf(answer.answer) : '';
-        if (!shown) return [];
-        return [{
-            questionId: id as string,
-            question: q.question,
-            type,
-            options: yesNo ? ['Yes', 'No'] : choices.map(c => c.label),
-            multiple: type === 'multi-select',
-            answer: shown,
-            ...(projectAccess ? { projectAccess } : {}),
-        }];
-    });
+    const access = isProjectAccess(call.name) ? projectAccessOf(parse(call.result) ?? {}) : undefined;
+    const questions = access
+        ? [{ question: projectAccessQuestion(access), type: 'select', options: PROJECT_ACCESS_OPTIONS }]
+        : parse(call.args)?.questions;
+    const answered = callNativeToolSync<AnsweredQuestion[]>('askUser.answeredQuestions', { questions, result: call.result });
+    return access ? answered.map(question => ({ ...question, projectAccess: access })) : answered;
 }

@@ -1,8 +1,7 @@
 import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { TeamsIc3Account, TeamsIc3SessionOptions } from '@plusplusoneplusplus/coc-native';
-import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from './teams-answer-format';
-import { escapeTeamsHtml, formatTeamsOutbound } from './teams-outbound-format';
+import { teamsOwnCommandReplyParts, type TeamsReplyTarget } from '@plusplusoneplusplus/coc-native';
 import { checkTeamsOutboundCompliance, TeamsOutboundComplianceFailed, TeamsOutboundComplianceRejected, type TeamsOutboundCompliance } from './teams-outbound-compliance';
 
 export interface TeamsIc3CommandSource {
@@ -14,7 +13,7 @@ export interface TeamsIc3CommandSource {
 }
 
 export interface TeamsIc3OwnCommandSource extends TeamsIc3CommandSource {
-    replyTo: { kind: 'quote' | 'thread'; messageId: string; text: string; rootMessageId?: string };
+    replyTo: TeamsReplyTarget;
 }
 
 /** Reuse connector protocols; replies never create a chat or change the source account. */
@@ -22,21 +21,8 @@ export async function sendTeamsIc3OwnCommandReply(
     source: TeamsIc3OwnCommandSource, requestId: string, answer: string, signal: AbortSignal,
 ): Promise<void> {
     signal.throwIfAborted();
-    const replyTo = source.replyTo;
-    if (!replyTo || !/^\d{1,20}$/.test(replyTo.messageId)
-        || !['quote', 'thread'].includes(replyTo.kind)
-        || (replyTo.rootMessageId !== undefined && !/^\d{1,20}$/.test(replyTo.rootMessageId))
-        || typeof replyTo.text !== 'string' || !replyTo.text.trim()) {
-        throw new TypeError('Teams mention replies require the original message ID and text');
-    }
-    const preview = Array.from(replyTo.text).slice(0, 200).join('');
-    const quote = replyTo.kind === 'quote'
-        ? `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="${replyTo.messageId}">`
-            + `<p>${escapeTeamsHtml(preview)}${preview.length < replyTo.text.length ? '...' : ''}</p></blockquote>`
-        : '';
-    const parts = formatTeamsAnswerChunks(answer, requestId.slice(-12), undefined, undefined, 'compact',
-        TEAMS_ANSWER_MAX_BYTES - Buffer.byteLength(quote))
-        .map(part => quote + formatTeamsOutbound(part, 'html'));
+    const { replyTo } = source;
+    const parts = teamsOwnCommandReplyParts(replyTo, requestId, answer);
     await sendTeamsIc3SourceReply(source, parts, signal,
         replyTo.kind === 'thread' ? replyTo.rootMessageId ?? replyTo.messageId : undefined);
 }

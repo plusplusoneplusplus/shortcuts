@@ -15,20 +15,10 @@
 // clock stands at the last `now` an op gave.
 'use strict';
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { createStore, drive } = require('./drive.cjs');
+const { record } = require('./record.cjs');
 
 const api = require(path.resolve(process.argv[2]));
-
-let clock = '2026-03-04T05:06:07.089Z';
-const RealDate = Date;
-global.Date = class extends RealDate {
-    constructor(...args) {
-        if (args.length === 0) super(clock);
-        else super(...args);
-    }
-};
 
 const G = 'group-app';
 const group = (extra = {}, name = 'App', members = ['a', 'b']) => JSON.stringify({ name, members, ...extra }, null, 2) + '\n';
@@ -306,54 +296,6 @@ const scenarios = [
     },
 ];
 
-function snapshot(root) {
-    const out = {};
-    const walk = rel => {
-        for (const name of fs.readdirSync(path.join(root, rel)).sort()) {
-            const next = rel ? `${rel}/${name}` : name;
-            const stat = fs.lstatSync(path.join(root, next));
-            if (stat.isDirectory()) walk(next);
-            else if (stat.isFile()) out[next] = fs.readFileSync(path.join(root, next), 'utf-8');
-        }
-    };
-    walk('');
-    return out;
-}
-
-async function record(scenario) {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-groups-')));
-    const fill = value => JSON.parse(JSON.stringify(value).replaceAll('<DATA>', root));
-    const mask = value => JSON.parse(JSON.stringify(value).replaceAll(root, '<DATA>'));
-    for (const [name, text] of Object.entries(scenario.files)) {
-        const target = path.join(root, name);
-        fs.mkdirSync(name.endsWith('/') ? target : path.dirname(target), { recursive: true });
-        if (!name.endsWith('/')) fs.writeFileSync(target, text);
-    }
-    for (const [name, target] of Object.entries(scenario.links ?? {})) fs.symlinkSync(path.join(root, target), path.join(root, name));
-    const workspaces = scenario.workspaces ?? REPOS;
-    const store = createStore(fill(workspaces));
-    const ops = [];
-    let before = snapshot(root);
-    for (const op of scenario.ops) {
-        if (op.now) clock = op.now;
-        const step = { op, now: clock };
-        try {
-            const result = await drive(api, root, store, fill(op));
-            if (result !== undefined) step.result = mask(result);
-        } catch (error) {
-            const { statusCode, code, details } = error;
-            step.error = mask({ name: error.name, message: error.message, statusCode, code, details });
-        }
-        const after = snapshot(root);
-        const changed = Object.fromEntries(Object.entries(after).filter(([k, v]) => before[k] !== v));
-        if (Object.keys(changed).length > 0) step.changed = changed;
-        before = after;
-        ops.push(step);
-    }
-    fs.rmSync(root, { recursive: true, force: true });
-    return { name: scenario.name, files: scenario.files, links: scenario.links, workspaces, ops };
-}
-
 const table = {
     isRepoGroupWorkspaceId: ['group-a', 'group-', 'group--a', 'group-A', 'group-a_b', 'x', 'group-a\n', 'group-0-'],
     isEnvironmentId: ['env_012345', 'env_01234', 'env_ABCDEF', `env_${'a'.repeat(64)}`, `env_${'a'.repeat(65)}`, 'env_', ''],
@@ -376,7 +318,7 @@ const overlaps = [
 
 (async () => {
     const recorded = [];
-    for (const scenario of scenarios) recorded.push(await record(scenario));
+    for (const scenario of scenarios) recorded.push(await record(api, { workspaces: REPOS, ...scenario }));
     const values = Object.entries(table).flatMap(([fn, inputs]) => inputs.map(input => ({ fn, args: [input], result: api[fn](input) ?? null })));
     values.push(...overlaps.map(args => ({ fn: 'repoGroupRootsOverlap', args, result: api.repoGroupRootsOverlap(...args) })));
     fs.writeFileSync(path.join(__dirname, 'golden.json'), JSON.stringify({ scenarios: recorded, values }, null, 1) + '\n');

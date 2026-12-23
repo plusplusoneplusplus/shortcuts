@@ -1,29 +1,32 @@
 //! N-API bindings for the notes sync engine's native kernels.
 //!
 //! The planners and text helpers are synchronous: pure CPU over inputs
-//! TypeScript already holds. Marker files, tree reads, the merge write-back
-//! and git run on a blocking worker. Failures reject with the core's text
+//! TypeScript already holds. Marker files, tree reads, the merge write-back,
+//! git and whole syncs ([`SyncRun`]) run on a blocking worker. Failures reject with the core's text
 //! (Node-style `fs` messages, `git <args> failed: <stderr>`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
 
-use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
-use coc_native_core::git::commit::file_bytes_at_commit;
+use coc_native_core::dreams::now_millis;
 use coc_native_core::notes_sync::conflict;
 use coc_native_core::notes_sync::git::{
-    run_request, SyncGitRequest, SyncGitResponse, SyncGitRunner, COMMAND_TIMEOUT_MS,
-    TEXT_MAX_BUFFER,
+    run_request, MirrorRunner, SyncGitRequest, SyncGitResponse,
 };
 use coc_native_core::notes_sync::reconcile::{
     self, FlaggedBinary, MergeWrite, ReconcileMarker, ReconcileSummary, ResolutionReport,
     ResolutionStrategy, ResolvedFile,
 };
+use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
 use coc_native_core::notes_sync::{
     self as core, MergeEntry, MergeOutcome, MergePlan, MirrorOp, MirrorOptions, NameFolding,
     TreeEntry,
 };
+use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Buffer, Error, Result, Status};
+use napi::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use napi::tokio::sync::Mutex;
 use napi_derive::napi;
 
 use crate::forge_git_repo::with_repo;
@@ -637,27 +640,6 @@ fn sync_git_request(op: SyncGitOp) -> Result<SyncGitRequest> {
     })
 }
 
-/// `execGitAsync`'s route for the mirror, with the sync budget per command.
-struct MirrorRunner<'a> {
-    repo: &'a RepoGit<'a>,
-    dir: PathBuf,
-    options: ExecOptions,
-}
-
-impl SyncGitRunner for MirrorRunner<'_> {
-    fn run(&mut self, args: &[String]) -> std::result::Result<String, String> {
-        self.repo.exec(args, &self.options).map_err(|e| e.to_string())
-    }
-
-    fn file_bytes(
-        &mut self,
-        rev: &str,
-        path: &str,
-    ) -> std::result::Result<Option<Vec<u8>>, String> {
-        file_bytes_at_commit(&self.dir, rev, path).map_err(|e| e.to_string())
-    }
-}
-
 fn answer(response: SyncGitResponse) -> SyncGitAnswer {
     let mut out =
         SyncGitAnswer { flag: None, text: None, remote_change: None, files: None, tree: None };
@@ -682,15 +664,149 @@ fn answer(response: SyncGitResponse) -> SyncGitAnswer {
 #[napi]
 pub async fn sync_git_run(dir: String, op: SyncGitOp) -> Result<SyncGitAnswer> {
     let request = sync_git_request(op)?;
-    let path = PathBuf::from(&dir);
     with_repo(dir, move |repo| {
-        let options = ExecOptions {
-            timeout_ms: COMMAND_TIMEOUT_MS,
-            max_buffer: Some(TEXT_MAX_BUFFER),
-            ..ExecOptions::exec()
-        };
-        let mut runner = MirrorRunner { repo, dir: path, options };
-        run_request(&mut runner, &request).map(answer).map_err(failure)
+        run_request(&mut MirrorRunner::new(repo), &request).map(answer).map_err(failure)
     })
     .await
+}
+
+// ── A whole sync ────────────────────────────────────────────────────────────
+
+/// What one sync works on.
+#[napi(object)]
+pub struct SyncRunOptions {
+    pub sync_repo_dir: String,
+    pub local_dir: String,
+    pub lock_path: String,
+    pub git_remote: String,
+    /// This device's name, for the commit message.
+    pub hostname: String,
+    /// Whether the previous sync's push failed.
+    pub push_pending: bool,
+    /// Whether `resolve` steps can be answered.
+    pub has_ai: bool,
+}
+
+/// Something the sync tells or asks its caller.
+#[napi(object)]
+#[derive(Default)]
+pub struct SyncRunStep {
+    /// `log`, `status`, `resolve` (answer it before asking for the next
+    /// step) or `done`.
+    pub kind: String,
+    /// `log`: `info`, `warn` or `error`.
+    pub level: Option<String>,
+    /// `log`: the line.
+    pub message: Option<String>,
+    /// `status`: the `SyncStatus` fields that changed, as JSON.
+    pub status: Option<String>,
+    /// `resolve`: what to send to the AI resolver.
+    pub prompt: Option<String>,
+}
+
+/// The AI resolver's answer to a `resolve` step.
+#[napi(object)]
+pub struct SyncRunAnswer {
+    pub success: bool,
+    pub response: Option<String>,
+    pub error: Option<String>,
+    /// The call itself failed, with this error (`String(err)`).
+    pub thrown: Option<String>,
+}
+
+type AiReply = std::result::Result<AiAnswer, String>;
+
+/// The sync's side of the channel, on its blocking worker.
+struct ChannelHost {
+    steps: UnboundedSender<SyncRunStep>,
+    answers: Option<Receiver<AiReply>>,
+}
+
+impl SyncHost for ChannelHost {
+    fn log(&mut self, level: LogLevel, message: String) {
+        let _ = self.steps.send(SyncRunStep {
+            kind: "log".into(),
+            level: Some(level.as_str().to_owned()),
+            message: Some(message),
+            ..Default::default()
+        });
+    }
+
+    fn status(&mut self, changes: Vec<(&'static str, Json)>) {
+        let changes = changes.into_iter().map(|(key, value)| (key.to_owned(), value)).collect();
+        let _ = self.steps.send(SyncRunStep {
+            kind: "status".into(),
+            status: Some(Json::Obj(changes).stringify()),
+            ..Default::default()
+        });
+    }
+
+    fn ask_ai(&mut self, prompt: String) -> Option<AiReply> {
+        let answers = self.answers.as_ref()?;
+        let gone = || Err("Error: the AI resolver went away".to_owned());
+        let step =
+            SyncRunStep { kind: "resolve".into(), prompt: Some(prompt), ..Default::default() };
+        if self.steps.send(step).is_err() {
+            return Some(gone());
+        }
+        Some(answers.recv().unwrap_or_else(|_| gone()))
+    }
+
+    fn now_ms(&mut self) -> i64 {
+        now_millis()
+    }
+}
+
+/// One running sync. Call `next` until it returns a `done` step.
+#[napi]
+pub struct SyncRun {
+    steps: Mutex<UnboundedReceiver<SyncRunStep>>,
+    answers: Sender<AiReply>,
+}
+
+/// Start a sync on a blocking worker.
+#[napi]
+pub async fn sync_run_start(options: SyncRunOptions) -> SyncRun {
+    let (steps, step_receiver) = unbounded_channel();
+    let (answers, answer_receiver) = channel();
+    let mut host =
+        ChannelHost { steps: steps.clone(), answers: options.has_ai.then_some(answer_receiver) };
+    let job = SyncJob {
+        sync_repo_dir: options.sync_repo_dir.clone().into(),
+        local_dir: options.local_dir.into(),
+        lock_path: options.lock_path.into(),
+        git_remote: options.git_remote,
+        hostname: options.hostname,
+        push_pending: options.push_pending,
+    };
+    napi::tokio::spawn(with_repo(options.sync_repo_dir, move |repo| {
+        run_sync(&mut MirrorRunner::new(repo), &mut host, &job);
+        let _ = steps.send(SyncRunStep { kind: "done".into(), ..Default::default() });
+        Ok(())
+    }));
+    SyncRun { steps: Mutex::new(step_receiver), answers }
+}
+
+#[napi]
+impl SyncRun {
+    /// The next step, in order. Rejects if the sync ended without finishing.
+    #[napi]
+    pub async fn next(&self) -> Result<SyncRunStep> {
+        let step = self.steps.lock().await.recv().await;
+        step.ok_or_else(|| failure("the sync stopped unexpectedly"))
+    }
+
+    /// Answer the `resolve` step returned last.
+    #[napi]
+    pub fn answer(&self, answer: SyncRunAnswer) {
+        let reply = match answer.thrown {
+            Some(error) => Err(error),
+            None => Ok(AiAnswer {
+                success: answer.success,
+                response: answer.response,
+                error: answer.error,
+            }),
+        };
+        let _ = self.answers.send(reply);
+    }
 }

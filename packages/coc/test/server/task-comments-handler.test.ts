@@ -8,13 +8,15 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHash } from 'crypto';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
+import { createTaskCommentKind, TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
+import { createCommentOps, type CommentOps } from '../../src/server/comments/comment-ops';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { sharedTestDatabase } from '../helpers/test-database';
@@ -110,35 +112,18 @@ function makeCommentData(overrides: Partial<TaskComment> = {}): Omit<TaskComment
 describe('TaskCommentsManager', () => {
     let tmpDir: string;
     let manager: TaskCommentsManager;
+    let ops: CommentOps;
+    const query = new URLSearchParams();
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comments-unit-'));
-        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir));
+        const db = sharedTestDatabase(tmpDir);
+        manager = new TaskCommentsManager(db);
+        ops = createCommentOps([createTaskCommentKind(tmpDir, {} as any, { getDatabase: () => db } as any)]);
     });
 
     afterEach(() => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    // -- File Path Hashing --
-
-    describe('File Path Hashing', () => {
-        it('generates consistent hashes for same path', () => {
-            const hash1 = manager.hashFilePath('feature/task1.md');
-            const hash2 = manager.hashFilePath('feature/task1.md');
-            expect(hash1).toBe(hash2);
-        });
-
-        it('generates different hashes for different paths', () => {
-            const hash1 = manager.hashFilePath('feature/task1.md');
-            const hash2 = manager.hashFilePath('feature/task2.md');
-            expect(hash1).not.toBe(hash2);
-        });
-
-        it('produces hex string output', () => {
-            const hash = manager.hashFilePath('test.md');
-            expect(hash).toMatch(/^[0-9a-f]{64}$/);
-        });
     });
 
     // -- Comment CRUD Operations --
@@ -206,29 +191,26 @@ describe('TaskCommentsManager', () => {
         it('deletes a comment by ID', async () => {
             const c1 = await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'Keep' }));
             const c2 = await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'Delete' }));
-            const deleted = await manager.deleteComment('ws1', 'task.md', c2.id);
-            expect(deleted).toBe(true);
+            await ops.delete('ws1', 'file', 'task.md', query, c2.id);
             const remaining = await manager.getComments('ws1', 'task.md');
             expect(remaining).toHaveLength(1);
             expect(remaining[0].id).toBe(c1.id);
         });
 
         it('returns false when deleting non-existent comment', async () => {
-            const deleted = await manager.deleteComment('ws1', 'task.md', 'nonexistent-id');
-            expect(deleted).toBe(false);
+            await expect(ops.delete('ws1', 'file', 'task.md', query, 'nonexistent-id')).rejects.toThrow('Comment not found');
         });
 
         it('gets single comment by ID', async () => {
             const created = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const found = await manager.getComment('ws1', 'task.md', created.id);
+            const found = (await ops.get('ws1', 'file', 'task.md', query, created.id)) as any;
             expect(found).not.toBeNull();
             expect(found!.id).toBe(created.id);
             expect(found!.comment).toBe(created.comment);
         });
 
         it('returns null for non-existent comment', async () => {
-            const found = await manager.getComment('ws1', 'task.md', 'nonexistent');
-            expect(found).toBeNull();
+            await expect(ops.get('ws1', 'file', 'task.md', query, 'nonexistent')).rejects.toThrow('Comment not found');
         });
 
         it('stores comment without status (caller must provide or default)', async () => {
@@ -247,7 +229,7 @@ describe('TaskCommentsManager', () => {
         it('deletes all comments for a task file', async () => {
             await manager.addComment('ws1', 'task.md', makeCommentData());
             await manager.addComment('ws1', 'task.md', makeCommentData());
-            await manager.deleteAllComments('ws1', 'task.md');
+            await manager.writeComments('ws1', 'task.md', []);
             const comments = await manager.getComments('ws1', 'task.md');
             expect(comments).toEqual([]);
         });
@@ -287,27 +269,22 @@ describe('TaskCommentsManager', () => {
     // -- Error Handling --
 
     describe('Error Handling', () => {
-        it('handles corrupted JSON gracefully', async () => {
-            const hash = manager.hashFilePath('task.md');
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            fs.writeFileSync(path.join(wsDir, `${hash}.json`), '{{invalid json', 'utf8');
-            const comments = await manager.getComments('ws1', 'task.md');
-            expect(comments).toEqual([]);
+        const store = (json: string) => sharedTestDatabase(tmpDir)
+            .prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES ('tasks-comments', 'ws1', ?, ?, 1)")
+            .run(createHash('sha256').update('task.md').digest('hex'), json);
+
+        it('names a record that is not JSON', async () => {
+            store('{{invalid json');
+            await expect(manager.getComments('ws1', 'task.md')).rejects.toThrow(/is not valid JSON/);
         });
 
         it('handles missing comments field in storage', async () => {
-            const hash = manager.hashFilePath('task.md');
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            fs.writeFileSync(path.join(wsDir, `${hash}.json`), JSON.stringify({ settings: {} }), 'utf8');
-            const comments = await manager.getComments('ws1', 'task.md');
-            expect(comments).toEqual([]);
+            store(JSON.stringify({ settings: {} }));
+            expect(await manager.getComments('ws1', 'task.md')).toEqual([]);
         });
 
-        it('deleteAllComments is safe for non-existent file', async () => {
-            // Should not throw
-            await manager.deleteAllComments('ws1', 'nonexistent.md');
+        it('writing no comments is safe for a file without any', async () => {
+            await manager.writeComments('ws1', 'nonexistent.md', []);
         });
     });
 
@@ -344,7 +321,7 @@ describe('TaskCommentsManager', () => {
     describe('Reply Operations', () => {
         it('adds a reply to a comment', async () => {
             const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const reply = await manager.addReply('ws1', 'task.md', comment.id, {
+            const { reply } = await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
                 author: 'Bob',
                 text: 'Good point!',
             });
@@ -357,36 +334,35 @@ describe('TaskCommentsManager', () => {
 
         it('stores reply on the comment', async () => {
             const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            await manager.addReply('ws1', 'task.md', comment.id, {
+            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
                 author: 'Bob',
                 text: 'Reply 1',
             });
-            const updated = await manager.getComment('ws1', 'task.md', comment.id);
+            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
             expect(updated!.replies).toHaveLength(1);
             expect(updated!.replies![0].text).toBe('Reply 1');
         });
 
         it('adds multiple replies in order', async () => {
             const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            await manager.addReply('ws1', 'task.md', comment.id, { author: 'A', text: 'First' });
-            await manager.addReply('ws1', 'task.md', comment.id, { author: 'B', text: 'Second' });
-            const updated = await manager.getComment('ws1', 'task.md', comment.id);
+            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, { author: 'A', text: 'First' });
+            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, { author: 'B', text: 'Second' });
+            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
             expect(updated!.replies).toHaveLength(2);
             expect(updated!.replies![0].text).toBe('First');
             expect(updated!.replies![1].text).toBe('Second');
         });
 
         it('returns null for non-existent comment', async () => {
-            const result = await manager.addReply('ws1', 'task.md', 'nonexistent', {
+            await expect(ops.addReply('ws1', 'file', 'task.md', query, 'nonexistent', {
                 author: 'A',
                 text: 'Test',
-            });
-            expect(result).toBeNull();
+            })).rejects.toThrow('Comment not found');
         });
 
         it('marks AI replies', async () => {
             const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const reply = await manager.addReply('ws1', 'task.md', comment.id, {
+            const { reply } = await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
                 author: 'AI',
                 text: 'AI response',
                 isAI: true,
@@ -398,11 +374,11 @@ describe('TaskCommentsManager', () => {
             const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
             const originalUpdatedAt = comment.updatedAt;
             await new Promise(r => setTimeout(r, 10));
-            await manager.addReply('ws1', 'task.md', comment.id, {
+            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
                 author: 'Bob',
                 text: 'Reply',
             });
-            const updated = await manager.getComment('ws1', 'task.md', comment.id);
+            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
             expect(updated!.updatedAt).not.toBe(originalUpdatedAt);
         });
     });
@@ -454,7 +430,7 @@ describe('TaskCommentsManager', () => {
             const legacyPath = '.vscode/tasks/feature/task.md';
             const created = await manager.addComment('ws1', legacyPath, makeCommentData({ comment: 'Findme' }));
 
-            const found = await manager.getComment('ws1', 'feature/task.md', created.id);
+            const found = (await ops.get('ws1', 'file', 'feature/task.md', query, created.id)) as any;
             expect(found).not.toBeNull();
             expect(found!.comment).toBe('Findme');
         });
@@ -466,8 +442,7 @@ describe('TaskCommentsManager', () => {
 
             const comments = await manager.getComments('ws1', 'feature/task.md');
             const toDelete = comments.find(c => c.comment === 'Remove')!;
-            const deleted = await manager.deleteComment('ws1', 'feature/task.md', toDelete.id);
-            expect(deleted).toBe(true);
+            await ops.delete('ws1', 'file', 'feature/task.md', query, toDelete.id);
 
             // Remaining comment should be accessible via new path
             const remaining = await manager.getComments('ws1', 'feature/task.md');

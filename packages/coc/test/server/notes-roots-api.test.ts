@@ -25,7 +25,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences, readRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
-import { MAX_ADDITIONAL_NOTES_ROOTS } from '../../src/server/notes/notes-root-resolver';
+import { MAX_ADDITIONAL_NOTES_ROOTS } from '@plusplusoneplusplus/coc-native';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 

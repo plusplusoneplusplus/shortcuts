@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{iso, now_ms, trimmed, Host, ToolError, ToolResult};
+use super::{failure, iso, now_ms, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
 use crate::ralph::json::Js;
 use crate::schedules::js_trim;
@@ -68,10 +68,6 @@ pub(super) async fn resolve_comment(args: &Js, host: &impl Host) -> ToolResult {
     let id = args.prop("commentId");
     host.call("comments.resolved", vec![id.clone(), args.prop("summary")]).await?;
     Ok(Js::obj(vec![("resolved", Js::Bool(true)), ("commentId", id)]))
-}
-
-fn failure(message: impl Into<String>) -> Js {
-    Js::obj(vec![("success", Js::Bool(false)), ("error", Js::str(message))])
 }
 
 /// Host: `pageComments.list()`, `pageComments.save(comments)` (which also

@@ -1,7 +1,6 @@
-import { loadNativeGit, type NativeGitPatchStore, type NativeGitRemotePatchSource } from '@plusplusoneplusplus/coc-native';
+import { loadNativeGit, prPatchSource, type NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
 import { loadSuppliedPatch, openRemotePatchStore } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
-import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import type { ProvidersFileConfig } from '../providers/providers-config';
 import type { RepoInfo } from './types';
 
@@ -19,26 +18,7 @@ export async function loadPullRequestPatch(
     let store: NativeGitPatchStore | undefined;
     // A remote-only selection still supports hunks without inventing a checkout root.
     if (repo.localPath) {
-        const remote = repo.remoteUrl ?? '';
-        const github = ProviderFactory.parseGitHubRemote(remote);
-        const ado = github ? null : ProviderFactory.parseAdoRemote(remote);
-        let source: NativeGitRemotePatchSource;
-        if (github) {
-            source = {
-                provider: 'github', host: 'github.com',
-                repository: `github:${github.owner}/${github.repo}`, sourceId: String(prId),
-            };
-        } else if (ado) {
-            const org = new URL(config.providers.ado?.orgUrl ?? ado.orgUrl);
-            source = {
-                provider: 'ado', host: org.host,
-                repository: `ado:${org.pathname.replace(/\/+$/, '')}/${ado.project}/${ado.repo}`,
-                sourceId: String(prId),
-            };
-        } else {
-            throw new Error('Cannot resolve pull request patch provider identity');
-        }
-
+        const source = prPatchSource(repo.remoteUrl ?? '', prId, config.providers.ado?.orgUrl);
         const execution = resolveWorkspaceExecutionContext(repo.localPath);
         store = openRemotePatchStore(workspaceId, execution, source);
     }

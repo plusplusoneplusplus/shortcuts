@@ -14,7 +14,7 @@ import { SettingScopeKind, type SettingScope } from '@plusplusoneplusplus/coc-ap
 import { INSTRUCTION_DIR, validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getAccountsService, type AccountsService } from '../accounts/accounts-service';
-import { DEFAULT_BROWSER_APPROVED_SITES, readBrowserApprovedSites, writeBrowserApprovedSites } from '../llm-tools/browser-navigation-approval';
+import { readBrowserApprovedSites, writeBrowserApprovedSites } from '../llm-tools/browser-navigation-approval';
 import { readProvidersConfig, writeProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 
 export interface SettingKeyDeps {
@@ -93,7 +93,7 @@ export function createSettingKeys(deps: SettingKeyDeps) {
             read: async () => readBrowserApprovedSites(deps.dataDir),
             write: async (_s, _key, value) => {
                 if (value !== undefined && !Array.isArray(value)) {throw invalid('browser.approvedSites must be a list of strings');}
-                writeBrowserApprovedSites(deps.dataDir, value === undefined ? [...DEFAULT_BROWSER_APPROVED_SITES] : value.map(approvedSite));
+                writeBrowserApprovedSites(deps.dataDir, value?.map(approvedSite));
             },
         },
         'accounts.rules': {

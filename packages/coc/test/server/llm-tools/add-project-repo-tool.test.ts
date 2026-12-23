@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { applyProjectAccess, type ProjectAccessApproval } from '../../../src/server/workspaces/project-access';
+import { applyProjectAccess, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 import { createAddProjectRepoTool } from '../../../src/server/llm-tools/add-project-repo-tool';
 import { registerRepoGroupRoutes, type RepoGroupMembership } from '../../../src/server/workspaces/repo-group-handler';

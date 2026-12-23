@@ -10,11 +10,7 @@
 //! Host: `decisions.load()` → the chat's cards (null when there is no such
 //! chat), `decisions.save(cards)`. `ctx.processId` names the chat.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
-use parking_lot::Mutex;
-
+use super::keyed_locks::KeyedLocks;
 use super::{error_result, iso, now_ms, random_id, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{is_integer, utf16_prefix};
 use crate::ralph::json::Js;
@@ -25,9 +21,8 @@ const MAX_CONSEQUENCE: usize = 300;
 const MAX_REASON: usize = 300;
 const MAX_ID: usize = 64;
 
-/// One lock per chat with a change under way: serializes the
-/// read-modify-write of its cards within this server.
-static LOCKS: Mutex<Option<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = Mutex::new(None);
+/// Serializes the read-modify-write of one chat's cards within this server.
+static LOCKS: KeyedLocks = KeyedLocks::new();
 
 /// Load the chat's cards, let `change` edit them, and save them. Nothing is
 /// saved when `change` fails.
@@ -37,19 +32,7 @@ async fn update<T>(
     change: impl FnOnce(&mut Vec<Js>) -> Result<T, ToolError>,
 ) -> Result<T, ToolError> {
     let chat = ctx.prop("processId").js_string();
-    let lock = LOCKS.lock().get_or_insert_default().entry(chat.clone()).or_default().clone();
-    let result = {
-        let _held = lock.lock().await;
-        update_unlocked(&chat, host, change).await
-    };
-    drop(lock);
-    let mut locks = LOCKS.lock();
-    if let Some(locks) = locks.as_mut() {
-        if locks.get(&chat).is_some_and(|lock| Arc::strong_count(lock) == 1) {
-            locks.remove(&chat);
-        }
-    }
-    result
+    LOCKS.hold(&chat, update_unlocked(&chat, host, change)).await
 }
 
 async fn update_unlocked<T>(

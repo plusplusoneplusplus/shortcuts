@@ -8,7 +8,7 @@ import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensio
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
+import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 // The repository's own .github/extensions/coc-chat-viewer, run through the real host and owner runtime.
 const repoRoot = path.resolve(__dirname, '../../../../..');

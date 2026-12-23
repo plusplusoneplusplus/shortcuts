@@ -571,7 +571,7 @@ pub fn disk_free_bytes(dir: &str) -> io::Result<Option<f64>> {
 }
 
 #[cfg(unix)]
-fn free_space(path: &Path) -> io::Result<f64> {
+pub(crate) fn free_space(path: &Path) -> io::Result<f64> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let c = CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other)?;
@@ -585,7 +585,7 @@ fn free_space(path: &Path) -> io::Result<f64> {
 }
 
 #[cfg(windows)]
-fn free_space(path: &Path) -> io::Result<f64> {
+pub(crate) fn free_space(path: &Path) -> io::Result<f64> {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "kernel32")]
     extern "system" {

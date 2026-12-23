@@ -50,11 +50,4 @@ describe('version metadata', () => {
 
         expect(readVersionMeta(file)).toMatchObject({ revision: 1, title: 'Big', editor: 'ai' });
     });
-
-    it('falls back to a full parse for a snapshot in another layout', () => {
-        const file = path.join(dataDir, 'compact.json');
-        fs.writeFileSync(file, JSON.stringify({ content: 'body', revision: 3, title: 'Compact', editor: 'ai', updatedAt: '2026-01-01T00:00:00.000Z' }));
-
-        expect(readVersionMeta(file)).toMatchObject({ revision: 3, title: 'Compact', updatedAt: '2026-01-01T00:00:00.000Z' });
-    });
 });

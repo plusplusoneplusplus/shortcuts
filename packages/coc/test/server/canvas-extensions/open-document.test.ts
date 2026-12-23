@@ -10,7 +10,7 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '../../../src/server/canvas-extensions/instance-records';
+import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
 import { createCanvasExtensionOps } from '../../../src/server/canvas-extensions/canvas-extension-ops';
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
 import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';

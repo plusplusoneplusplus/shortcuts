@@ -15,7 +15,7 @@ import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
-import { resolveTaskRoot } from './task-root-resolver';
+import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS } from './tasks-handler-utils';
 import { getRepoDataPath } from '../paths';
 import { sandboxCheckoutRoots } from '../sandboxes/sandbox-repo-ids';

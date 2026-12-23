@@ -9,8 +9,8 @@ import { getRalphTaskKind } from '../ralph/task-kind';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import { isRalphFinalCheckRepairTurn } from '../tasks/task-types';
 import { getRalphContext } from '@plusplusoneplusplus/coc-native';
-import { RalphGrillingStore, reconcileRalphGoal } from '../ralph/grilling-state';
-import { resolveRalphExecutionOwner } from '../ralph/ralph-execution-owner';
+import { RalphGrillingStore, resolveRalphExecutionOwner } from '@plusplusoneplusplus/coc-native';
+import { reconcileRalphGoal } from '../ralph/grilling-ops';
 import { DelegatedJobStore, grillingResultJob, type DelegatedJob } from './delegated-job-store';
 
 function responseText(result: unknown): string | undefined {

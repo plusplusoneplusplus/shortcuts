@@ -8,12 +8,31 @@
  * in a {@link CommentKindHandler} that reads and writes a target's comment
  * list, creates a comment from a request body, prompts Ask AI and starts
  * Resolve with AI. Everything else (validation, CRUD, replies, the Ask AI
- * round trip, change events) lives here once, as operations on that list.
+ * round trip, change events) lives here once, as operations on that list;
+ * the list edits themselves run in coc-native (`mutateComments`).
  */
 
 import * as crypto from 'crypto';
+import { isValidWorkspaceId, mutateComments, type CommentMutation } from '@plusplusoneplusplus/coc-native';
 import { invokeOneShotAI } from '../core/one-shot-ai';
-import { isValidWorkspaceId, type BaseComment, type BaseReply } from '../tasks/comments/base-comments-manager';
+
+/** What every comment has. */
+export interface BaseComment {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+    replies?: BaseReply[];
+}
+
+/** What every reply has. */
+export interface BaseReply {
+    id: string;
+    author: string;
+    text: string;
+    createdAt: string;
+    updatedAt?: string;
+    isAI?: boolean;
+}
 
 /** What changed, for a kind's change notification. */
 export type CommentChange<C> =
@@ -79,8 +98,6 @@ export interface CommentKindHandler<C extends BaseComment> {
 }
 
 const DEFAULT_QUESTION = 'Please explain this section and suggest improvements.';
-/** Fields an update may not change. */
-const IMMUTABLE_FIELDS = ['id', 'createdAt', 'replies'];
 
 function isError<T>(result: CommentResult<T>): result is { error: string; status?: number } {
     return !!result && typeof result === 'object' && 'error' in result && typeof (result as any).error === 'string';
@@ -118,34 +135,37 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
         if (next) await handler.write(target, next);
     }
 
-    /** Change one comment; returns the change's result and the updated comment. 404 when missing. */
-    async function mutate<T>(
+    /**
+     * Apply one edit to one comment (coc-native `mutateComments`); returns
+     * the updated comment and any new reply. `onReply` is the kind's hook for
+     * a new reply. Throws the edit's 400/404.
+     */
+    async function mutate(
         handler: CommentKindHandler<any>,
         target: CommentTarget,
         commentId: string,
-        change: (comments: BaseComment[], index: number) => T | string,
-    ): Promise<{ result: T; comment: BaseComment }> {
-        let out: { result: T; comment: BaseComment } | string = 'Comment not found';
+        mutation: CommentMutation,
+        onReply?: (comment: BaseComment, reply: BaseReply) => BaseComment,
+    ): Promise<{ comment: BaseComment; reply?: BaseReply }> {
+        type Out = { comment: BaseComment; reply?: BaseReply } | { error: string; status?: number };
+        let out = { error: 'Comment not found', status: 404 } as Out;
         await apply(handler, target, current => {
-            const comments = [...current];
-            const index = comments.findIndex(c => c.id === commentId);
-            if (index === -1) return null;
-            const result = change(comments, index);
-            if (typeof result === 'string') {
+            const result = mutateComments(current, commentId, mutation);
+            if (isError(result)) {
                 out = result;
                 return null;
             }
-            out = { result, comment: comments[index] };
+            const comments = result.comments;
+            const index = result.index!;
+            const reply = result.reply as BaseReply | undefined;
+            if (onReply && reply) comments[index] = onReply(comments[index], reply);
+            out = { comment: comments[index], reply };
             return comments;
         });
-        if (typeof out === 'string') fail(404, out);
-        return out as unknown as { result: T; comment: BaseComment };
+        const done = out as Out;
+        if (isError(done)) return fail(done.status ?? 400, done.error);
+        return done;
     }
-
-    const requireText = (text: unknown): string => {
-        if (!text || typeof text !== 'string' || !text.trim()) fail(400, 'Missing required field: text');
-        return text as string;
-    };
 
     return {
         resolveTarget,
@@ -201,65 +221,35 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
             const parsed = handler.parseUpdate?.(body ?? {});
             if (parsed && isError(parsed)) return fail(parsed.status ?? 400, parsed.error);
-            const updates = Object.fromEntries(Object.entries(parsed ?? body ?? {}).filter(([k]) => !IMMUTABLE_FIELDS.includes(k)));
-            const out = await mutate(handler, target, commentId, (comments, i) => {
-                comments[i] = { ...comments[i], ...updates, updatedAt: new Date().toISOString() };
-                return true;
-            });
+            const out = await mutate(handler, target, commentId, { op: 'update', updates: parsed ?? body ?? {} });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
             return out.comment;
         },
 
         async delete(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string): Promise<void> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            let found = false;
-            await apply(handler, target, comments => {
-                const remaining = comments.filter(c => c.id !== commentId);
-                found = remaining.length < comments.length;
-                return found ? remaining : null;
-            });
-            if (!found) fail(404, 'Comment not found');
+            await mutate(handler, target, commentId, { op: 'delete' });
             handler.onChange?.(target, { action: 'deleted', commentId });
         },
 
         async addReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: any): Promise<{ reply: BaseReply; comment: BaseComment }> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            const text = requireText(body?.text);
-            const out = await mutate(handler, target, commentId, (comments, i) => {
-                const now = new Date().toISOString();
-                const reply: BaseReply = { id: crypto.randomUUID(), author: body.author || 'Anonymous', text, createdAt: now, ...(body.isAI ? { isAI: true } : {}) };
-                const replied = { ...comments[i], replies: [...(comments[i].replies ?? []), reply], updatedAt: now };
-                comments[i] = handler.onReply?.(replied, reply) ?? replied;
-                return reply;
-            });
+            const out = await mutate(handler, target, commentId, { op: 'addReply', replyId: crypto.randomUUID(), body: body ?? {} },
+                handler.onReply && ((comment, reply) => handler.onReply!(comment, reply) ?? comment));
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
-            return { reply: out.result, comment: out.comment };
+            return { reply: out.reply!, comment: out.comment };
         },
 
         async updateReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, replyId: string, textIn: unknown): Promise<{ reply: BaseReply; comment: BaseComment }> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            const text = requireText(textIn);
-            const out = await mutate(handler, target, commentId, (comments, i) => {
-                const replies = comments[i].replies ?? [];
-                const r = replies.findIndex(x => x.id === replyId);
-                if (r === -1) return 'Reply not found';
-                const now = new Date().toISOString();
-                const reply = { ...replies[r], text, updatedAt: now };
-                comments[i] = { ...comments[i], replies: replies.map((x, j) => j === r ? reply : x), updatedAt: now };
-                return reply;
-            });
+            const out = await mutate(handler, target, commentId, { op: 'updateReply', replyId, text: textIn });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
-            return { reply: out.result, comment: out.comment };
+            return { reply: out.reply!, comment: out.comment };
         },
 
         async deleteReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, replyId: string): Promise<void> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            const out = await mutate(handler, target, commentId, (comments, i) => {
-                const replies = comments[i].replies ?? [];
-                if (!replies.some(x => x.id === replyId)) return 'Reply not found';
-                comments[i] = { ...comments[i], replies: replies.filter(x => x.id !== replyId), updatedAt: new Date().toISOString() };
-                return true;
-            });
+            const out = await mutate(handler, target, commentId, { op: 'deleteReply', replyId });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
         },
 
@@ -270,14 +260,9 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
             const aiResult = await invokeOneShotAI(handler.askAIPrompt(comment, { ...body, question: body?.question || DEFAULT_QUESTION }));
             if (!aiResult.success) fail(aiResult.unavailable ? 503 : 502, aiResult.error);
             const aiResponse = (aiResult as { response: string }).response;
-            const out = await mutate(handler, target, commentId, (comments, i) => {
-                const now = new Date().toISOString();
-                const reply: BaseReply = { id: crypto.randomUUID(), author: 'AI', text: aiResponse, createdAt: now, isAI: true };
-                comments[i] = { ...comments[i], aiResponse, replies: [...(comments[i].replies ?? []), reply], updatedAt: now } as BaseComment;
-                return reply;
-            });
+            const out = await mutate(handler, target, commentId, { op: 'aiReply', replyId: crypto.randomUUID(), text: aiResponse });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
-            return { aiResponse, reply: out.result, comment: out.comment };
+            return { aiResponse, reply: out.reply!, comment: out.comment };
         },
     };
 }

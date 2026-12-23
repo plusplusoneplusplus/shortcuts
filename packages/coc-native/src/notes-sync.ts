@@ -10,11 +10,14 @@
  * - Git: every command the mirror runs and how its answer is read
  *   ({@link runSyncGit}).
  *
- * The last three are pinned by
- * `rust/core/tests/fixtures/sync_reconcile/golden.json`. The engine
- * (`packages/coc/src/server/sync/`) keeps the tick's ordering, the lock, the
- * AI calls, logging and the mirror copy's I/O. There is no JavaScript
- * fallback.
+ * - A whole sync in order: the lock, the copies, the merges and the push
+ *   ({@link runNotesSync}).
+ *
+ * Reconcile, conflicts and git are pinned by
+ * `rust/core/tests/fixtures/sync_reconcile/golden.json`, whole syncs by
+ * `sync_run/golden.json`. The engine (`packages/coc/src/server/sync/`) keeps
+ * the timer, the status object, the logger and the AI call. There is no
+ * JavaScript fallback.
  *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/notes_sync.rs`.
@@ -78,6 +81,7 @@ const FUNCTIONS = [
     'syncConflictPrompt',
     'syncFinishAiResolution',
     'syncGitRun',
+    'syncRunStart',
 ] as const;
 
 /** The exact addon slice the notes sync capability requires. */
@@ -432,4 +436,64 @@ export type NativeSyncGitAnswer = Bindings.SyncGitAnswer;
  */
 export function runSyncGit(dir: string, op: NativeSyncGitOp): Promise<NativeSyncGitAnswer> {
     return loadNativeNotesSync().syncGitRun(dir, op);
+}
+
+// ── A whole sync ────────────────────────────────────────────────────────────
+
+export type NativeNotesSyncOptions = Omit<Bindings.SyncRunOptions, 'hasAi'>;
+
+/** The `SyncStatus` fields a sync changes. */
+export interface NativeNotesSyncStatus {
+    inProgress: boolean;
+    lastSyncTime: string | null;
+    lastError: string | null;
+    reconcileInProgress: boolean;
+    reconcileReport: NativeSyncReconcileReport | null;
+    pushPending: boolean;
+    lastPushError: string | null;
+    lastResolution: NativeSyncResolutionReport | null;
+}
+
+export interface NativeNotesSyncHandlers {
+    log(level: 'info' | 'warn' | 'error', message: string): void;
+    /** Called with the fields that changed, as they change. */
+    status(changes: Partial<NativeNotesSyncStatus>): void;
+    /** Resolves conflicts with AI; without it both sides are kept. */
+    resolve?: (prompt: string) => Promise<NativeSyncAiResult>;
+}
+
+/**
+ * Sync a notes folder with its Git remote once. A sync that fails ends with
+ * `lastError` set, and one whose mirror is locked by another process is
+ * skipped with a warning; the promise rejects only when the native side is
+ * missing or stops unexpectedly.
+ */
+export async function runNotesSync(options: NativeNotesSyncOptions, handlers: NativeNotesSyncHandlers): Promise<void> {
+    const { resolve } = handlers;
+    const run = await loadNativeNotesSync().syncRunStart({ ...options, hasAi: !!resolve });
+    for (;;) {
+        const step = await run.next();
+        if (step.kind === 'done') return;
+        if (step.kind === 'log') {
+            handlers.log(step.level as 'info' | 'warn' | 'error', step.message ?? '');
+        } else if (step.kind === 'status') {
+            handlers.status(JSON.parse(step.status ?? '{}') as Partial<NativeNotesSyncStatus>);
+        } else if (step.kind === 'resolve') {
+            run.answer(await askResolver(resolve, step.prompt ?? ''));
+        }
+    }
+}
+
+async function askResolver(resolve: NativeNotesSyncHandlers['resolve'], prompt: string): Promise<Bindings.SyncRunAnswer> {
+    try {
+        if (!resolve) throw new Error('no AI resolver');
+        const result = await resolve(prompt);
+        return {
+            success: !!result.success,
+            response: typeof result.response === 'string' ? result.response : undefined,
+            error: typeof result.error === 'string' ? result.error : undefined,
+        };
+    } catch (err) {
+        return { success: false, thrown: String(err) };
+    }
 }

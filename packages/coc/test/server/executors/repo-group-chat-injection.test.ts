@@ -27,8 +27,7 @@ import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
-import { REPO_GROUP_CONTEXT_TAG } from '../../../src/server/workspaces/repo-group-chat-context';
-import { projectFilesContextSection } from '../../../src/server/workspaces/project-files';
+import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
@@ -55,7 +54,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
 }));
 
 const mockResolveTaskRoot = vi.fn().mockReturnValue({ absolutePath: '/tasks-root' });
-vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     resolveTaskRoot: (...args: any[]) => mockResolveTaskRoot(...args),
 }));
 
@@ -106,12 +106,12 @@ describe('repo-group chat context injection (AC-03)', () => {
 
     function expectedBlock(): string {
         return (
-            `<${REPO_GROUP_CONTEXT_TAG}>\n` +
+            `<repo_group_context>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
             `${projectFilesContextSection(path.join(tmpDir, 'repos', groupId, 'files'), [])}\n` +
-            `</${REPO_GROUP_CONTEXT_TAG}>`
+            `</repo_group_context>`
         );
     }
 
@@ -207,7 +207,7 @@ describe('repo-group chat context injection (AC-03)', () => {
             await executor.execute(makeChatTask('ws-v2-aaa'), 'Hello');
 
             const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            expect(call.prompt).not.toContain(REPO_GROUP_CONTEXT_TAG);
+            expect(call.prompt).not.toContain('repo_group_context');
             expect(call.additionalDirectories).toBeUndefined();
         });
 
@@ -428,7 +428,7 @@ describe('repo-group chat context injection (AC-03)', () => {
             expect(call.additionalDirectories).toEqual([repoC]);
             expect(call.readOnlyDirectories).toEqual([repoB]);
             expect(call.systemMessage.content).toContain('<conversation_handoff');
-            expect(call.systemMessage.content).not.toContain(REPO_GROUP_CONTEXT_TAG);
+            expect(call.systemMessage.content).not.toContain('repo_group_context');
             expect(store.processes.get('proc-group-provider-switch')?.activeProviderSession).toMatchObject({
                 provider: 'claude',
                 sessionId: 'claude-session-1',

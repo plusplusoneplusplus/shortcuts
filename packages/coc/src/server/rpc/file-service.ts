@@ -15,8 +15,8 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
-import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
-import { projectFileMimeType, type ProjectFileEntry } from '../workspaces/project-files';
+import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
+import { projectFileMimeType, type ProjectFileEntry } from '@plusplusoneplusplus/coc-native';
 import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
 import { ProjectSearchNotFoundError, type ProjectSearchOps } from '../workspaces/project-search-ops';
 import { RepoGroupContentSearchAbortedError } from '../workspaces/repo-group-content-search';
@@ -24,13 +24,14 @@ import { createTaskFiles } from './task-files';
 import type { ArtifactFiles } from './artifact-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
-import type { TreeNode } from '../notes/notes-tree';
-import { NotesRootError, type NotesRootEntry, type NotesRootOps } from '../notes/notes-roots-ops';
-import { DEFAULT_ROOT_ID } from '../notes/notes-root-resolver';
+import {
+    DEFAULT_ROOT_ID, type NativeNotesTreeNode, normalizeRelativeNotePath, NotesRootError, type NotesRootEntry, type NotesRootOps,
+} from '@plusplusoneplusplus/coc-native';
 import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
-import { ServerFsError, browseServerFolder, readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
+import { ServerFsError, browseServerFolder } from '@plusplusoneplusplus/coc-native';
 import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
-import { normalizeRelativeNotePath, type NoteChatOps } from '../notes/note-chat-binding-ops';
+import type { NoteChatOps } from '../notes/note-chat-binding-ops';
 
 export interface FileServiceDeps {
     /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
@@ -349,10 +350,10 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         const page = (path: string, mtime?: number, size?: number) => file({
             path, name: nameOf(path), revision: mtime === undefined ? '' : String(mtime), updatedAt: timestamp(mtime), size: BigInt(size ?? 0),
         });
-        const toFile = (n: TreeNode, system: string[]) => file({
+        const toFile = (n: NativeNotesTreeNode, system: string[]) => file({
             path: n.path, name: n.name, isDir: n.type !== 'page', updatedAt: timestamp(n.lastModifiedAt), system: n.type !== 'page' && system.includes(n.path),
         });
-        const flatten = (nodes: TreeNode[], system: string[]): File[] =>
+        const flatten = (nodes: NativeNotesTreeNode[], system: string[]): File[] =>
             nodes.flatMap(n => [toFile(n, system), ...(n.type !== 'page' ? flatten(n.children ?? [], system) : [])]);
         const write = async (path: string, content: string, binary: boolean, baseRevision: string) => {
             if (binary) {throw new ConnectError('notes are written as text', Code.InvalidArgument);}
@@ -366,7 +367,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 const tree = await notesCall(() => notes.tree(id, root));
                 let nodes = tree.tree;
                 if (path) {
-                    const find = (list: TreeNode[]): TreeNode | undefined => {
+                    const find = (list: NativeNotesTreeNode[]): NativeNotesTreeNode | undefined => {
                         for (const n of list) {
                             if (n.path === path) {return n;}
                             const inner = n.type !== 'page' ? find(n.children ?? []) : undefined;

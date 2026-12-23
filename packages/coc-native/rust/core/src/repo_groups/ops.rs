@@ -3,16 +3,18 @@
 //! on one data directory, since some also change its workspace registry.
 
 use super::access::{admit, build_policy, snapshot, Admission};
+use super::context::{self, PinChange};
 use super::file::{
     compact, group_root, members_of, prune_descriptions, prune_read_only, read, string_list, write,
 };
+use super::project_access::{self, Machine};
 use super::values::{
-    date_parse, dedupe, is_appearance_key, is_environment_id, non_empty, normalize_name,
-    parse_model_choice, parse_notifications, parse_run_on, parse_sandbox_setup_entry, slugify,
-    strings, DESCRIPTION_MAX, GROUP_ID_PREFIX, INSTRUCTIONS_MAX, PINNED_FILES_MAX,
-    PINNED_THREADS_MAX,
+    date_parse, dedupe, is_appearance_key, is_environment_id, is_group_id, non_empty,
+    normalize_name, parse_model_choice, parse_notifications, parse_run_on,
+    parse_sandbox_setup_entry, slugify, strings, DESCRIPTION_MAX, GROUP_ID_PREFIX,
+    INSTRUCTIONS_MAX, PINNED_FILES_MAX, PINNED_THREADS_MAX,
 };
-use super::{order, GroupError, Registry};
+use super::{chat_context, extensions, order, remote_refs, GroupError, Registry};
 use crate::devtunnel::js::utf16_len;
 use crate::forge_skills::node_fs;
 use crate::forge_utils::js_trim;
@@ -28,6 +30,10 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
     let id = group_id.as_str();
     let registry = || Registry::from_js(&op.prop("workspaces"));
     let name = op.prop("op").js_string();
+    let text = |key: &str| match op.get(key) {
+        Some(Js::Str(value)) => value.clone(),
+        _ => String::new(),
+    };
     match name.as_str() {
         "read" => Ok(read(data_dir, id, op.prop("strict").truthy()).unwrap_or(Js::Undef)),
         "write" => write(data_dir, id, &op.prop("file")).map(|()| Js::Undef),
@@ -40,6 +46,55 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
         "policy" => build_policy(&op.prop("members")),
         "readOrder" => Ok(strings(order::read(data_dir))),
         "writeOrder" => order::write(data_dir, string_list(&op.prop("ids"))).map(|()| Js::Undef),
+        "chatOwners" => Ok(chat_owners(data_dir, &registry())),
+        "readExtensions" => Ok(extensions::read_saved(data_dir, &text("workspaceId"))),
+        "mergeProjectServers" => {
+            Ok(extensions::merge_servers(&op.prop("servers"), &op.prop("project")))
+        }
+        "remoteRepoHandles" => Ok(remote_refs::handles_js(&text("prompt"))),
+        "remoteRepoRefs" => {
+            let block = remote_refs::block(&text("prompt"), &op.prop("entries"));
+            Ok(Js::opt_str(block.as_deref()))
+        }
+        "chatContext" => {
+            let failures = op.prop("cloneFailures");
+            chat_context::project(data_dir, &registry(), id, &text("hostname"), &failures)
+        }
+        "memberChatContext" => {
+            chat_context::member_repo(data_dir, &registry(), &text("workspaceId"))
+        }
+        "sandboxChatContext" => Ok(chat_context::sandbox(data_dir, &op.prop("sandbox"))),
+        "parseContextUrl" => context::parse_url(&text("url")).map(|repo| repo.to_js()),
+        "contextItems" => {
+            context::list(data_dir, &registry(), id, &text("hostname"), &op.prop("clones"))
+        }
+        "setContextPins" => {
+            let change = match (op.get("pins"), op.prop("pinned").truthy()) {
+                (Some(pins), _) => PinChange::Replace(string_list(pins)),
+                (None, true) => PinChange::Pin(text("path")),
+                (None, false) => PinChange::Unpin(text("path")),
+            };
+            context::set_pins(data_dir, &registry(), id, &text("itemId"), change)
+        }
+        "addContextRepos" => {
+            context::add(data_dir, &registry(), id, &text("hostname"), &op.prop("inputs"))
+        }
+        "updateContextItem" => {
+            context::update(data_dir, &registry(), id, &text("itemId"), &op.prop("input"))
+        }
+        "removeContextItem" => context::remove(data_dir, &registry(), id, &text("itemId")),
+        "clonePlan" => context::clone_plan(data_dir, &registry(), id, &text("url")),
+        "linkClone" => context::link_clone(data_dir, id, &text("key"), &text("workspaceId")),
+        "cleanFailedClone" => context::clean_failed_clone(data_dir, &text("dest")),
+        "resolveAccess" => {
+            let machine = Machine { hostname: text("hostname"), home: text("home") };
+            let request = op.prop("request");
+            project_access::resolve_access(data_dir, &registry(), &machine, id, &request)
+        }
+        "isRegisteredAccess" => {
+            Ok(Js::Bool(project_access::is_registered(&registry(), &op.prop("approval"))))
+        }
+        "accessQuestion" => Ok(Js::Str(project_access::question(&op.prop("approval")))),
         _ => {
             let Some(current) = read(data_dir, id, false) else { return Ok(Js::Undef) };
             let group = Group { data_dir, id, current, now: now_iso };
@@ -55,6 +110,31 @@ pub fn run(data_dir: &str, op: &Js, now_iso: &str) -> Outcome {
             }
         }
     }
+}
+
+/// `[repo, project]` for each registered repo whose chats a project owns: the
+/// repo is in exactly one project, and that project keeps its members' chats
+/// (no `memberChatsInRepos`).
+fn chat_owners(data_dir: &str, registry: &Registry) -> Js {
+    let mut projects_of: Vec<(String, Vec<(&str, bool)>)> = Vec::new();
+    for ws in &registry.0 {
+        let Some(file) = read(data_dir, &ws.id, false) else { continue };
+        let keeps_chats = !file.prop("memberChatsInRepos").truthy();
+        for member in dedupe(members_of(&file)) {
+            if is_group_id(&member) || registry.get(&member).is_none() {
+                continue;
+            }
+            match projects_of.iter_mut().find(|(repo, _)| *repo == member) {
+                Some((_, projects)) => projects.push((&ws.id, keeps_chats)),
+                None => projects_of.push((member, vec![(&ws.id, keeps_chats)])),
+            }
+        }
+    }
+    let owned = projects_of.into_iter().filter_map(|(repo, projects)| match projects[..] {
+        [(project, true)] => Some(strings([repo, project.to_owned()])),
+        _ => None,
+    });
+    Js::Arr(owned.collect())
 }
 
 fn exclusive(op: &Js) -> bool {
@@ -188,7 +268,12 @@ fn create(data_dir: &str, registry: &Registry, input: &Js, exclusive: bool) -> O
 /// The members against the registry. One whose workspace was removed, or
 /// whose folder is missing, is marked stale. `strict` refuses an unreadable
 /// membership file instead of answering no members.
-fn resolve_members(data_dir: &str, registry: &Registry, id: &str, strict: bool) -> Outcome {
+pub(super) fn resolve_members(
+    data_dir: &str,
+    registry: &Registry,
+    id: &str,
+    strict: bool,
+) -> Outcome {
     let Some(file) = read(data_dir, id, strict) else {
         return if strict {
             Err(GroupError::Plain("Project membership is unavailable.".into()))

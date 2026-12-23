@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { CanvasExtensionHostRegistry, type CanvasExtensionRegistryOptions } from '../../../src/server/canvas-extensions/host-registry';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
-import { listSessionWorkspaceOwners, sessionWorkspacePath } from '../../../src/server/canvas-extensions/session-workspace';
+import { listSessionWorkspaceOwners, sessionWorkspacePath } from '@plusplusoneplusplus/coc-native';
 
 const owner = { workspaceId: 'workspace-1', processId: 'conversation-1' };
 const extension = { extensionKey: 'member:counter', ownerWorkspaceId: 'member', name: 'counter',
