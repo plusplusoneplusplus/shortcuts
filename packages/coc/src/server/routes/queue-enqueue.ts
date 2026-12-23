@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '../../agents';
-import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { QueueOpError } from '../queue/queue-ops';
@@ -29,6 +29,8 @@ import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shar
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { unavailableCopilotModel } from '../processes/unavailable-model';
+import { queuedTaskToProcess } from '../processes/chat-read-ops';
+import { processOperationAdmission } from '../processes/process-operation-admission';
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
@@ -47,7 +49,47 @@ export interface QueueEnqueueOps {
 /** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
 export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
-    const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
+    const enqueue = async (input: CreateTaskInput): Promise<string> => {
+        const taskId = await enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
+        if (store && input.type === 'chat' && isChatPayload(input.payload) && !input.payload.processId) {
+            const processId = toQueueProcessId(taskId);
+            try {
+                // Publish the conversation before answering; prepare its first turn only when it runs.
+                await processOperationAdmission.runExclusive(processId, async () => {
+                    if (await getProcessInfo(store, processId)) return;
+                    const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
+                    if (!task || !isChatPayload(task.payload)) throw new Error('The new chat task is unavailable');
+                    const payload = task.payload;
+                    const process = queuedTaskToProcess(task);
+                    const prompt = payload.prompt ?? '';
+                    const model = task.config.model ?? payload.model;
+                    const note = payload.context?.noteChat;
+                    await store.addProcess({
+                        ...process,
+                        title: undefined,
+                        customTitle: payload.customTitle,
+                        promptPreview: prompt.slice(0, 200),
+                        fullPrompt: prompt,
+                        parentProcessId: payload.context?.spawnedFromProcessId,
+                        metadata: {
+                            ...process.metadata,
+                            type: task.type,
+                            initialTurnPending: true,
+                            priority: task.priority,
+                            workspaceId: payload.workspaceId || task.repoId,
+                            provider: payload.provider ?? ctx.getDefaultProvider?.() ?? 'copilot',
+                            model,
+                            ...(note ? { notePath: note.notePath, noteTitle: note.noteTitle, noteChatScope: note.scope } : {}),
+                        },
+                    });
+                });
+            } catch (error) {
+                bridge.findManagerForTask(taskId)?.cancelTask(taskId);
+                throw error;
+            }
+        }
+        return taskId;
+    };
 
     /**
      * Note-chat binding store. Lazily resolved because we only need it when an
