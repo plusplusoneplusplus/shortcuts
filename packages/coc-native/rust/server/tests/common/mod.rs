@@ -267,6 +267,9 @@ impl Front {
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
         }
+        if let Some(timers) = &stores.chat_timers {
+            tokio::spawn(timers.clone().start(node.clone()));
+        }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
         let (listening, _) = watch::channel(None);

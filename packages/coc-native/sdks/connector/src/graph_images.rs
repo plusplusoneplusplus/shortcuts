@@ -4,6 +4,7 @@
 
 use crate::graph_request::enc;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
@@ -44,7 +45,7 @@ fn entity_char(body: &str) -> Option<Option<char>> {
 }
 
 /// `&amp; &quot; &apos; &nbsp; &lt; &gt;` and numeric references.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_decode_html_entities(value: String) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value.as_str();
@@ -236,7 +237,7 @@ fn hosted_url(message_path: &str, id: &str) -> String {
 /// One entry per image, in order: the Graph URL to fetch, or `None` for an
 /// image that cannot be fetched (it fails when downloaded). Duplicates of a
 /// fetchable image are dropped. `attachments_json` is absent for `undefined`.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_channel_image_urls(
     html: String,
     team_id: String,

@@ -145,7 +145,7 @@ fn body(req: &SendMessageRequest) -> Read<Js> {
     Ok(body)
 }
 
-fn no_chat(id: &str) -> Answer {
+pub(super) fn no_chat(id: &str) -> Answer {
     refuse(Code::NotFound, format!("chat {id} not found"))
 }
 

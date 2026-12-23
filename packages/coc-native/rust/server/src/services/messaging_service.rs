@@ -1,7 +1,7 @@
-//! `coc.v1.MessagingService`: the Teams chats of the Messages view, over
-//! [`TeamsChats`]. The Node implementation is coc's
-//! `server/rpc/messaging-service.ts`. Other networks, channels, the
-//! connections and the channel link stay in Node.
+//! `coc.v1.MessagingService`: the Teams chats and channels of the Messages
+//! view, over [`TeamsChats`]. The Node implementation is coc's
+//! `server/rpc/messaging-service.ts`. Other networks, the connections and the
+//! channel link stay in Node.
 //!
 //! The same methods are on the internal channel (`teams_chats/call`) for the
 //! requests that Node gets itself: from phones, in `BatchReads`, or too large
@@ -16,9 +16,10 @@ use coc_api::v1::{
     ConversationRead, DeleteChatMessageRequest, DeleteChatMessageResponse, EditChatMessageRequest,
     EditChatMessageResponse, GetChatImageRequest, GetChatImageResponse, GetMessagingStatusRequest,
     GetMessagingStatusResponse, GroupAlerts, ListChatMessagesRequest, ListChatMessagesResponse,
-    ListConversationsRequest, ListConversationsResponse, MessageDeleted, MessageSearchHit,
+    ListChannelPostsRequest, ListConversationsRequest, ListConversationsResponse,
+    ListPostRepliesRequest, ListTeamsRequest, MessageDeleted, MessageSearchHit,
     MessagingAccount, MessagingNotification, MessagingProvider, NotifyPolicy, Reconcile,
-    SearchMessagesRequest, SearchMessagesResponse, SendChatMessageRequest, SendChatMessageResponse,
+    SearchMessagesRequest, SearchMessagesResponse, SendChannelMessageRequest, SendChatMessageRequest, SendChatMessageResponse,
     SendTypingRequest, SendTypingResponse, SetReactionRequest, SetReactionResponse, TextRange,
     Typing, UpdateConversationRequest, UpdateConversationResponse,
 };
@@ -40,6 +41,7 @@ use teams::{
     Author, Chat, ChatId, ChatKind, Mention, MessageBody, MessageDetail, MessageId, UserId,
 };
 
+use super::messaging_channels::{list_posts, list_replies, list_teams, send_to_channel};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::json;
@@ -63,7 +65,7 @@ const MAX_IMAGES: usize = 10;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_DOWNLOAD: usize = 16 * 1024 * 1024;
 
-type Answered<T> = Result<T, ConnectError>;
+pub type Answered<T> = Result<T, ConnectError>;
 
 /// `$each!(Method, handler)` for every method here.
 macro_rules! methods {
@@ -79,6 +81,10 @@ macro_rules! methods {
         $each!("SendTyping", typing);
         $each!("SearchMessages", search);
         $each!("UpdateConversation", update);
+        $each!("ListTeams", list_teams);
+        $each!("ListChannelPosts", list_posts);
+        $each!("ListPostReplies", list_replies);
+        $each!("SendChannelMessage", send_to_channel);
     };
 }
 
@@ -100,6 +106,7 @@ trait About {
     fn provider(&self) -> i32 {
         MessagingProvider::Unspecified as i32
     }
+    /// A team's id for a request about a channel.
     fn conversation_id(&self) -> &str {
         ""
     }
@@ -120,6 +127,23 @@ macro_rules! about_a_conversation {
 about_a_conversation! {
     ListChatMessagesRequest SendChatMessageRequest GetChatImageRequest EditChatMessageRequest
     DeleteChatMessageRequest SetReactionRequest SendTypingRequest
+}
+
+macro_rules! about_a_team {
+    ($($request:ident)*) => {
+        $(impl About for $request {
+            fn conversation_id(&self) -> &str {
+                &self.team_id
+            }
+        })*
+    };
+}
+about_a_team! { ListChannelPostsRequest ListPostRepliesRequest SendChannelMessageRequest }
+
+impl About for ListTeamsRequest {
+    fn provider(&self) -> i32 {
+        self.provider
+    }
 }
 
 impl About for GetMessagingStatusRequest {
@@ -219,11 +243,11 @@ where
     })
 }
 
-fn invalid(message: impl Into<String>) -> ConnectError {
+pub fn invalid(message: impl Into<String>) -> ConnectError {
     ConnectError::new(Code::InvalidArgument, message)
 }
 
-fn required<'a>(value: &'a str, name: &str) -> Answered<&'a str> {
+pub fn required<'a>(value: &'a str, name: &str) -> Answered<&'a str> {
     if value.is_empty() {
         return Err(invalid(format!("{name} is required")));
     }
@@ -243,7 +267,7 @@ fn millis(ms: i64) -> Timestamp {
     Timestamp { seconds: ms.div_euclid(1000), nanos: (ms.rem_euclid(1000) * 1_000_000) as i32 }
 }
 
-fn time(at: DateTime<Utc>) -> Timestamp {
+pub fn time(at: DateTime<Utc>) -> Timestamp {
     millis(at.timestamp_millis())
 }
 

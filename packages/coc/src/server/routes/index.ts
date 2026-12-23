@@ -138,9 +138,9 @@ import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, S
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-types';
-import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
+import type { CronTimers, CronEventEmit } from '../cron/cron-executor';
 import type { WakeupStore } from '../cron/wakeup-types';
-import type { WakeupExecutor } from '../cron/wakeup-executor';
+import type { WakeupTimers } from '../cron/wakeup-executor';
 import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
@@ -228,10 +228,10 @@ export interface RegisterRoutesOptions {
     remoteServerSshConnector?: SshConnector;
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
-    cronExecutor?: CronExecutor;
+    cronExecutor?: CronTimers;
     /** Durable one-shot wakeups, listed and cancelled as chat automations. */
     wakeupStore?: WakeupStore;
-    wakeupExecutor?: WakeupExecutor;
+    wakeupExecutor?: WakeupTimers;
     /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */

@@ -31,8 +31,8 @@
 //! Left to Node, decided from the request and the switches before any work:
 //! - `GetSandbox` with `close_check`, `GetSandboxCapacity` and the writes above
 //!   while Node owns the sandboxes: they need its engine.
-//! - `CreateSandbox` with a first chat (which starts a turn), or with a plugin
-//!   snapshot that is not JSON.
+//! - `CreateSandbox` with a first chat while Node owns the chat queues
+//!   (`COC_STORE_OWNER_QUEUE`), or with a plugin snapshot that is not JSON.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
 //! failure here (the database, a damaged record, the query to Node) is an
@@ -44,6 +44,7 @@
 
 use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use coc_api::v1::{
     ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest,
@@ -65,10 +66,14 @@ use coc_native_core::store::process_ops::get_all_processes_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::chat_queue::ChatQueue;
+use super::chat_reads::ChatReads;
+use super::chat_send::Sends;
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
+use crate::internal;
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
@@ -118,10 +123,18 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             reads.get(request).await
         }
     });
+    let queue = context.stores.queue.clone().map(|queues| {
+        let reads = ChatReads::new(reads.chats.clone(), reads.node.clone());
+        Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
+    });
     let writes = reads.clone();
     registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {
-        writes.clone().create(request)
+        writes.clone().create(request, queue.clone())
     });
+    // The first message's files travel in them: what the internal channel takes.
+    for method in [CREATE_SANDBOX, CREATE_THREAD] {
+        registry.allow_body(method, internal::MAX_BODY as u64);
+    }
     let writes = reads.clone();
     registry.register_unary(UPDATE_SANDBOX, move |request: UpdateSandboxRequest| {
         writes.clone().update(request)

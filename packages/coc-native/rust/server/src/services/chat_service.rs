@@ -3,12 +3,13 @@
 //! `chat_records`, search in `chat_search`, attachments, recent prompts and
 //! groups in `chat_lookups`, slash commands in `chat_commands`, changes of a
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
-//! `chat_queue` answers the queue's calls, deletes a chat and stops one that
-//! waits, `chat_create` makes new ones and `chat_send` sends a message to one.
+//! `chat_queue` answers the queue's calls, `chat_delete` deletes a chat,
+//! `chat_create` makes new ones, `chat_send` sends a message to one and
+//! `chat_acts` stops, compacts and answers one.
 //! While this front starts the agents' tools too (`agent_catalog`),
 //! `prompt_completion` suggests how a prompt goes on.
 //! The Copilot CLI's sessions are in `cli_sessions`.
-//! Stopping a turn, live updates and every other method are Node's, and so is
+//! Forking a chat, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
@@ -58,6 +59,9 @@ pub const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 pub const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
 pub const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
+pub const ANSWER_QUESTION: &str = "coc.v1.ChatService/AnswerQuestion";
+pub const COMPACT_CHAT: &str = "coc.v1.ChatService/CompactChat";
+pub const RETRY_NOW: &str = "coc.v1.ChatService/RetryNow";
 pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
 pub const GET_QUEUE: &str = "coc.v1.ChatService/GetQueue";
 pub const UPDATE_QUEUE: &str = "coc.v1.ChatService/UpdateQueue";
@@ -105,6 +109,15 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         for method in [CREATE_CHAT, SEND_MESSAGE] {
             registry.allow_body(method, internal::MAX_BODY as u64);
         }
+        let answers = Arc::clone(&queue);
+        let compactions = Arc::clone(&queue);
+        let retries = Arc::clone(&queue);
+        registry.register_unary(ANSWER_QUESTION, move |request| {
+            Arc::clone(&answers).answer_question(request)
+        });
+        registry
+            .register_unary(COMPACT_CHAT, move |request| Arc::clone(&compactions).compact(request));
+        registry.register_unary(RETRY_NOW, move |request| Arc::clone(&retries).retry_now(request));
         registry.register_unary(STOP_CHAT, move |request| Arc::clone(&stops).stop(request));
         registry.register_unary(DELETE_CHAT, move |request| Arc::clone(&deletes).delete(request));
         registry.register_unary(GET_QUEUE, move |request| Arc::clone(&queue).get(request));
