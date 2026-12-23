@@ -1356,6 +1356,36 @@ export declare class NativeStatementHandle {
   iterate(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
 }
 
+/**
+ * Task file comments, or diff comments, over one shared
+ * `NativeDatabaseHandle`. Synchronous on the writer connection, so calls
+ * join an enclosing transaction. The key is the task path or the diff key.
+ */
+export declare class NativeStoredCommentsHandle {
+  constructor(database: NativeDatabaseHandle, diff: boolean)
+  /** Every comment on a target. */
+  read(workspaceId: string, key: string): string
+  /** Replace every comment on a target. */
+  write(workspaceId: string, key: string, commentsJson: string): void
+  /** Add a comment; a diff comment goes to the diff its `context` names. */
+  add(workspaceId: string, key: string, fieldsJson: string, id: string, now: string): string
+  /**
+   * Create a comment from a request body: `{ comment, key }` or
+   * `{ error, status? }`.
+   */
+  create(workspaceId: string, key: string | undefined | null, bodyJson: string, id: string, now: string): string
+  /** Merge fields into a comment; `null` when it is gone. */
+  update(workspaceId: string, key: string, id: string, updatesJson: string, now: string): string | null
+  /** Every comment in the workspace, narrowed to a diff range. */
+  listAll(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null): string
+  /** Comments per task path or diff key; only diffs take the filters. */
+  counts(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null, statuses?: Array<string> | undefined | null): string
+  /** Comments per commit hash (the diff's `newRef`). */
+  totals(workspaceId: string, hashes: Array<string>, statuses?: Array<string> | undefined | null): string
+  /** What "Resolve with AI" sends: `{ run, total }` or `{ error, status? }`. */
+  prepareResolve(workspaceId: string, key: string | undefined | null, absolutePath: string | undefined | null, bodyJson: string): string
+}
+
 /** The task-group store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTaskGroupStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -3405,6 +3435,12 @@ export declare function collectFailingCiRuns(detailsUrls: Array<string | undefin
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
 /**
+ * The prompt of an Ask AI request about a comment on a document or, when
+ * `diff`, on a diff.
+ */
+export declare function commentAskAiPromptJson(diff: boolean, commentJson: string, bodyJson: string): string
+
+/**
  * The queue input of a resolve chat; attached files resolve with
  * `path.win32` when `win32`, else `path.posix`, against `cwd` for a
  * relative root.
@@ -3906,6 +3942,9 @@ export interface DiffCommentContext {
   newRef: string
   commitHash?: string
 }
+
+/** The target key of a diff's comments. */
+export declare function diffCommentKey(repositoryId: string, oldRef: string, newRef: string, filePath: string): string
 
 export interface DiffCommentReply {
   id: string
@@ -5262,8 +5301,14 @@ export declare function isUserComment(comment: MarkdownComment): boolean
 /** `isValidCanvasId` for a string. */
 export declare function isValidCanvasId(id: string): boolean
 
+/** `/^[0-9a-f]{64}$/`: the target key of a diff's comments. */
+export declare function isValidDiffCommentKey(key: string): boolean
+
 /** `/^[A-Za-z0-9_-]{1,200}$/`: a chat's process id. */
 export declare function isValidPageCommentProcessId(id: string): boolean
+
+/** Whether a workspace id is letters, digits, `-` and `_` only. */
+export declare function isValidWorkspaceId(id: string): boolean
 
 export declare function isWav(bytes: Buffer): boolean
 
@@ -8680,6 +8725,9 @@ export declare function relayQuestionOptionLines(question: NativeRelayQuestion):
 export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
+
+/** The comments moved to where their text is now; `null` when none moved. */
+export declare function relocateTaskCommentsJson(content: string, commentsJson: string): string | null
 
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>

@@ -13,8 +13,8 @@
  * with AI chat of its own.
  */
 
+import { buildCommentAskAIPrompt } from '@plusplusoneplusplus/coc-native';
 import { CommentRequestError, type CommentKindHandler } from '../comments/comment-ops';
-import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
 import { CanvasStore } from './canvas-store';
 import { isValidCanvasId, type CanvasComment } from './canvas-types';
 
@@ -44,11 +44,7 @@ export function createArtifactCommentKind(dataDir: string, store: CanvasStore = 
             return added.reason === 'invalid' ? { error: added.error } : { error: 'Artifact not found', status: 404 };
         },
 
-        askAIPrompt(comment, body) {
-            const command = body.commandId ? DEFAULT_AI_COMMANDS.find(c => c.id === body.commandId) : undefined;
-            if (command) return buildEnrichedPrompt(command, comment, body.customQuestion, body.documentContext);
-            return buildAIPrompt(comment, body.customQuestion || body.question);
-        },
+        askAIPrompt: (comment, body) => buildCommentAskAIPrompt('document', comment, body),
 
         async resolve() {
             return { error: 'Artifact comments are sent to their chat from the artifact panel' };

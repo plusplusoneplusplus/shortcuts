@@ -9,13 +9,11 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    buildDocumentResolvePrompt, enqueueCommentResolution, newNoteComment, noteCommentResolveItem, NoteRequestError,
+    buildCommentAskAIPrompt, buildDocumentResolvePrompt, enqueueCommentResolution, newNoteComment, noteCommentResolveItem, NoteRequestError,
     readNoteComments, type TextAnchor, writeNoteComments,
 } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
-import type { BaseComment, BaseReply } from '../tasks/comments/base-comments-manager';
-import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
+import { CommentRequestError, type BaseComment, type BaseReply, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
 import { noteRootRequest } from './notes-root-request';
 
 /** A comment on a note, in the shared comment shape. */
@@ -77,11 +75,7 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
             return { comment, key: notePath };
         },
 
-        askAIPrompt(comment, body) {
-            const command = body.commandId ? DEFAULT_AI_COMMANDS.find(c => c.id === body.commandId) : undefined;
-            if (command) return buildEnrichedPrompt(command, comment, body.customQuestion, body.documentContext);
-            return buildAIPrompt(comment, body.customQuestion || body.question);
-        },
+        askAIPrompt: (comment, body) => buildCommentAskAIPrompt('document', comment, body),
 
         /** One comment (`commentId`) or every open comment on the note. */
         async resolve(wsId, notePath, query, body) {

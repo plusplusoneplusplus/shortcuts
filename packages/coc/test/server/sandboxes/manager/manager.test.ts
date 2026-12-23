@@ -496,6 +496,86 @@ describe('SandboxManager', () => {
         expect(manager.get(sandbox.id)?.error).toBeUndefined();
     });
 
+    it('keeps the commits of a detached worktree on a branch of their own when parking', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        const extra = path.join(sandbox.rootPath, 'extra');
+        git(repo.path, 'worktree', 'add', '-q', '--detach', extra, 'HEAD');
+        fs.writeFileSync(path.join(extra, 'loose.txt'), 'only here');
+
+        const parked = await manager.release(sandbox.id, { park: 'always' });
+        const [branch] = parked.keptBranches!;
+        expect(parked.keptBranches).toHaveLength(1);
+        expect(branch).toMatch(new RegExp(`^${sandbox.branch}-detached-`));
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(git(clonePath(manager.sandboxesDir, repo.url), 'show', `${branch}:loose.txt`)).toBe('only here');
+    });
+
+    it('keeps the folder and the ready record when the snapshot cannot be committed', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        fs.writeFileSync(path.join(repo.path, 'unsaved.txt'), 'work');
+        const run = manager.git;
+        vi.spyOn(manager, 'git').mockImplementation(async (args, cwd, opts) => {
+            if (args.includes('commit')) {throw new Error('index.lock exists');}
+            return run(args, cwd, opts);
+        });
+
+        for (const options of [{ park: 'always' as const }, { park: true, force: true }]) {
+            await expect(manager.release(sandbox.id, options)).rejects.toThrow('index.lock exists');
+        }
+        expect(manager.get(sandbox.id)).toEqual(sandbox);
+        expect(fs.readFileSync(path.join(repo.path, 'unsaved.txt'), 'utf8')).toBe('work');
+        expect(removedHook).toEqual([]);
+    });
+
+    it('does not remove or sweep a checkout Git cannot read', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        const run = manager.git;
+        const broken = vi.spyOn(manager, 'git').mockImplementation(async (args, cwd, opts) => {
+            if (cwd === repo.path) {throw new Error('bad object');}
+            return run(args, cwd, opts);
+        });
+
+        await expect(manager.release(sandbox.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('uncommitted changes') });
+        now = '2026-12-20T00:00:00.000Z';
+        expect(await manager.sweepIdle(7)).toEqual([]);
+        broken.mockRestore();
+        expect(manager.get(sandbox.id)?.status).toBe('ready');
+        expect(fs.readFileSync(path.join(repo.path, 'README.md'), 'utf8')).toBe('hello');
+    });
+
+    it('removes a parked sandbox and its branch only after its 30 days, and leaves others alone', async () => {
+        const old = await ready('Old');
+        const recent = await ready('Recent');
+        const clone = clonePath(manager.sandboxesDir, URL_APP);
+        await manager.release(old.id, { park: 'always' });
+        now = '2026-12-20T00:00:00.000Z';
+        await manager.release(recent.id, { park: 'always' });
+        expect(await manager.sweepIdle(7)).toEqual([]);
+
+        now = '2027-01-02T00:00:00.000Z';
+        expect(await manager.sweepIdle(7)).toEqual([old.id]);
+        expect(manager.get(old.id)?.status).toBe('removed');
+        expect(git(clone, 'branch', '--list', old.branch).trim()).toBe('');
+        expect(manager.get(recent.id)?.status).toBe('parked');
+        expect(git(clone, 'branch', '--list', recent.branch).trim()).toBe(recent.branch);
+        await expect(manager.restore(recent.id)).resolves.toMatchObject({ status: 'ready' });
+    });
+
+    it.skipIf(process.platform === 'win32')('never deletes through a link out of the sandbox', async () => {
+        const sandbox = await ready();
+        const outside = path.join(tmp, 'outside');
+        fs.mkdirSync(outside);
+        fs.writeFileSync(path.join(outside, 'mine.txt'), 'keep');
+        fs.symlinkSync(outside, path.join(sandbox.repos[0].path, 'link'));
+        await manager.release(sandbox.id, { force: true });
+        await manager.settleDeletes();
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(fs.readFileSync(path.join(outside, 'mine.txt'), 'utf8')).toBe('keep');
+    });
+
     it('fails sandboxes a previous run left preparing', async () => {
         const stale: SandboxInfo = { id: 'sbold', title: 'old', status: 'preparing', workspaceId: 'sandbox-sbold', rootPath: path.join(manager.sandboxesDir, 'sbold'), branch: 'coc/old-1', repos: [], createdAt: now, updatedAt: now };
         records.set(stale.id, stale);
