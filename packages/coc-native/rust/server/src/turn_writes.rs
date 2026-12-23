@@ -152,6 +152,8 @@ struct State {
     followers: Vec<mpsc::UnboundedSender<Line>>,
     chunks_since_flush: u32,
     last_flush: Option<Instant>,
+    /// The reply's row is in the database.
+    row_stored: bool,
 }
 
 impl State {
@@ -232,6 +234,11 @@ impl LiveTurn {
 
     pub fn finalized(&self) -> bool {
         self.lock().finalized
+    }
+
+    /// The reply so far, as coc's `getLiveStreamingTurn`.
+    pub fn live(&self) -> Js {
+        self.lock().live()
     }
 
     fn close(&self) {
@@ -362,10 +369,59 @@ impl LiveTurn {
         (state.live(), rx)
     }
 
+    /// The reply so far for a reader that reads the stored turns after it
+    /// (`null` once the final turn is stored, or before any output): a write
+    /// in progress ends first, and the reply's row is stored before it.
+    pub async fn stored_live(&self, database: Database) -> Result<Js, String> {
+        let _write = self.writes.lock().await;
+        self.store_row(database).await?;
+        Ok(self.lock().live())
+    }
+
+    /// [`LiveTurn::follow`] once the reply's row is stored and a write in
+    /// progress ended.
+    pub async fn stored_follow(
+        &self,
+        database: Database,
+    ) -> Result<(Js, mpsc::UnboundedReceiver<Line>), String> {
+        let _write = self.writes.lock().await;
+        self.store_row(database).await?;
+        Ok(self.follow())
+    }
+
+    /// [`LiveTurn::follow`] right after the reply's row is stored as it stands
+    /// (as Node's `chat-activity`, which flushes the turn before it reads,
+    /// even one with no output yet).
+    pub async fn flushed_follow(
+        &self,
+        database: Database,
+    ) -> Result<(Js, mpsc::UnboundedReceiver<Line>), String> {
+        let _write = self.writes.lock().await;
+        self.write_row(database, true).await?;
+        Ok(self.follow())
+    }
+
+    /// Stores the reply's row unless it is stored, or there is none to store.
+    async fn store_row(&self, database: Database) -> Result<(), String> {
+        let due = {
+            let state = self.lock();
+            !state.row_stored && state.live() != Js::Null
+        };
+        if due {
+            self.write_row(database, true).await?;
+        }
+        Ok(())
+    }
+
     /// Store the reply's row as it stands, as coc's `flushConversationTurn`;
     /// nothing once the final turn is stored.
     pub async fn flush(&self, database: Database, streaming: bool) -> Result<(), String> {
         let _write = self.writes.lock().await;
+        self.write_row(database, streaming).await
+    }
+
+    /// [`LiveTurn::flush`], its caller holding `writes`.
+    async fn write_row(&self, database: Database, streaming: bool) -> Result<(), String> {
         let (content, timeline) = {
             let state = self.lock();
             if state.finalized {
@@ -382,7 +438,10 @@ impl LiveTurn {
         })
         .await;
         match stored {
-            Ok(Ok(())) => Ok(()),
+            Ok(Ok(())) => {
+                self.lock().row_stored = true;
+                Ok(())
+            }
             Ok(Err(error)) => Err(write_failed("store the streaming reply", error)),
             Err(error) => Err(write_failed("store the streaming reply", error)),
         }

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{get_turns_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
@@ -290,4 +291,33 @@ async fn the_ops_refuse_a_chat_whose_turn_is_not_written_here() {
     setup.call(AREA, "release", json!({ "processId": "c" })).await.unwrap();
     assert!(next(&mut follow).await.unwrap()["finalized"] == true);
     assert!(next(&mut follow).await.is_none(), "release ends the stream");
+}
+
+#[tokio::test]
+async fn a_reader_gets_the_reply_once_its_row_is_stored_and_none_once_its_final_turn_is() {
+    let setup = setup(true).await;
+    let database = setup.chats.get().unwrap();
+    let turn = setup.chats.live_turns().begin("c");
+    assert_eq!(turn.stored_live(database.clone()).await.unwrap(), Js::Null);
+    assert_eq!(setup.turns().len(), 1, "nothing to store before any output");
+    // Text that came without a flush: the reader stores the row first.
+    turn.chunk("Hel");
+    turn.chunk("lo");
+    let live = turn.stored_live(database.clone()).await.unwrap();
+    assert_eq!(live.prop("content"), Js::str("Hello"));
+    let turns = setup.turns();
+    assert_eq!((turns.len(), turns[1]["streaming"].clone()), (2, json!(true)));
+    let (live, _lines) = turn.stored_follow(database.clone()).await.unwrap();
+    assert_eq!(live.prop("content"), Js::str("Hello"));
+    let made = r#"{"role":"assistant","content":"Hello","timestamp":"2026-01-01T00:00:02.000Z"}"#;
+    let finish = setup.call(
+        AREA,
+        "finish",
+        json!({ "processId": "c", "turnJson": made, "filterStreaming": true }),
+    );
+    let (finished, live) = tokio::join!(finish, turn.stored_live(database));
+    finished.unwrap();
+    assert_eq!(live.unwrap(), Js::Null, "the final turn is stored");
+    let turns = setup.turns();
+    assert_eq!((turns.len(), turns[1]["streaming"].clone()), (2, Value::Null));
 }

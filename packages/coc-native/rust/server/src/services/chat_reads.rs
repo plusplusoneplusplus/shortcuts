@@ -5,6 +5,11 @@
 //! of every workspace are in `chat_records`.
 //!
 //! Left to Node: a chat still in the queue, job previews, a queued task's own data and the project feed.
+//!
+//! The streaming reply put over the stored turns (`live`) is Node's, except
+//! for a turn this process writes (`crate::turn_writes`): that one is taken
+//! from its live turn once its row is stored, and is gone once its final
+//! turn and status are.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -223,9 +228,20 @@ impl ChatReads {
         // Before the turns: a reply that is saved meanwhile is then whole.
         let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
         let id = entry.id.to_owned();
+        // A reply this process writes (`crate::turn_writes`) is its own, not Node's.
+        let written = match self.chats.live_turns().get(&id) {
+            Some(turn) => {
+                let live = turn.stored_live(store.database.clone()).await;
+                Some(live.map_err(|error| failed("storing the reply", error))?)
+            }
+            None => None,
+        };
         blocking(move || {
             let part = context.parts(1)?.pop().ok_or(Answer::Decline)?;
-            let live = context.live.as_deref().and_then(Js::parse);
+            let live = match written {
+                Some(live) => Some(live).filter(|live| *live != Js::Null),
+                None => context.live.as_deref().and_then(Js::parse),
+            };
             let history = History::read(&store.database, &id, "", PAGE_SIZE, None)?;
             let Some(mut history) = history else { return Ok(None) };
             history.with_live(live.as_ref());
