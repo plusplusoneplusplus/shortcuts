@@ -9,7 +9,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use coc_api::v1::{
     GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
-    ListReposResponse, Server,
+    ListReposResponse, Repo, Server,
 };
 use coc_api::Message;
 use http_body_util::{BodyExt, Full};
@@ -185,8 +185,19 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
 /// Node's file reads refuse those. Asked on every call and never kept: a repo
 /// can move or go away at any time, and the list is Node's.
 pub async fn registered_repo_root(addr: SocketAddr, id: &str) -> Result<Option<String>, RpcError> {
-    let request = ListReposRequest { ids: vec![id.to_owned()], ..Default::default() };
-    let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
-    let repo = response.repos.into_iter().find(|repo| repo.id == id);
+    let repo = registered_repo(addr, id, false).await?;
     Ok(repo.map(|repo| repo.root_path).filter(|root| !root.is_empty()))
+}
+
+/// Workspace `id` as `ProjectService.ListRepos` names it, or `None` when the
+/// Node server's workspace list does not have it (as [`registered_repo_root`]).
+/// With `all`, the row also says whether it is `virtual` and in WSL.
+pub async fn registered_repo(
+    addr: SocketAddr,
+    id: &str,
+    all: bool,
+) -> Result<Option<Repo>, RpcError> {
+    let request = ListReposRequest { ids: vec![id.to_owned()], all, ..Default::default() };
+    let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
+    Ok(response.repos.into_iter().find(|repo| repo.id == id))
 }

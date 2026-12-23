@@ -139,6 +139,7 @@ describe('events and queries from the front', () => {
             'page-comments-changed': event => { events.push(event); },
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
             'accounts-changed': event => { events.push(event); },
+            'repo-files-changed': async event => { await Promise.resolve(); events.push(event); },
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
@@ -172,6 +173,9 @@ describe('events and queries from the front', () => {
             expect(events.at(-1)).toEqual({ workspaceId: 'w', scheduleId: 's' });
             expect(await send('accounts-changed', own, { method: 'POST', body: '{}' })).toEqual([200, '1', { result: null }]);
             expect(events.at(-1)).toEqual({});
+            expect(await send('repo-files-changed', own, { method: 'POST', body: '{}' })).toEqual(refused(400, 'invalid_argument'));
+            expect(await send('repo-files-changed', own, { method: 'POST', body: '{"repoId":"r"}' })).toEqual([200, '1', { result: null }]);
+            expect(events.at(-1)).toEqual({ repoId: 'r' });
 
             const ask = (headers: Record<string, string>, body: string, name = 'schedule-context') => send(`query/${name}`, headers, { method: 'POST', body });
             expect(await ask({}, '{"repoId":"r"}')).toEqual(refused(401, 'unauthenticated'));

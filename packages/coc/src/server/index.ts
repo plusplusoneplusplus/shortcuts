@@ -1107,6 +1107,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
+        'repo-files-changed': ({ repoId }) => repoTreeService.refreshFileIndexes(repoId),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),

@@ -102,10 +102,13 @@ impl Codec {
 pub enum Code {
     InvalidArgument,
     NotFound,
+    AlreadyExists,
     FailedPrecondition,
     Aborted,
     Unavailable,
     Internal,
+    /// What connect-node answers for an error a handler threw unwrapped.
+    Unknown,
 }
 
 impl Code {
@@ -113,10 +116,12 @@ impl Code {
         match self {
             Code::InvalidArgument => "invalid_argument",
             Code::NotFound => "not_found",
+            Code::AlreadyExists => "already_exists",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
+            Code::Unknown => "unknown",
         }
     }
 
@@ -124,9 +129,9 @@ impl Code {
         match self {
             Code::InvalidArgument | Code::FailedPrecondition => StatusCode::BAD_REQUEST,
             Code::NotFound => StatusCode::NOT_FOUND,
-            Code::Aborted => StatusCode::CONFLICT,
+            Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }
@@ -162,6 +167,13 @@ pub enum Answer {
 pub fn failed(what: &str, error: impl std::fmt::Display) -> Answer {
     eprintln!("[coc-server] {what} failed: {error}");
     ConnectError::new(Code::Internal, format!("{what} failed: {error}")).into()
+}
+
+/// [`failed`] where Node lets the error escape its handler unwrapped, so
+/// connect-node answers it as `unknown`.
+pub fn failed_unknown(what: &str, error: impl std::fmt::Display) -> Answer {
+    eprintln!("[coc-server] {what} failed: {error}");
+    ConnectError::new(Code::Unknown, format!("{what} failed: {error}")).into()
 }
 
 /// A query to the Node server over the internal channel that failed:

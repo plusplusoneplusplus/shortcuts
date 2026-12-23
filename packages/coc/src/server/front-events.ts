@@ -37,6 +37,8 @@ const EVENTS = {
     'accounts-changed': [],
     /** The front saved a repo's preferences. */
     'repo-preferences-changed': ['workspaceId'],
+    /** The front wrote, replaced or deleted files of a repo: walk its file indexes again. */
+    'repo-files-changed': ['repoId'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
