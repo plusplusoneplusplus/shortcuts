@@ -52,6 +52,7 @@ async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, See
                     let result = match name.as_str() {
                         "language-servers" => language_servers(&data_dir, &body),
                         "canvas-extension-folders" => canvas_folders(&data_dir, &body),
+                        "skill-context" => skill_context(&data_dir, &body),
                         _ => context,
                     };
                     record.lock().unwrap().push((name, body));
@@ -82,6 +83,20 @@ fn language_servers(data_dir: &str, body: &Value) -> Value {
         "dataDir": data_dir, "facts": { "nodePath": "node", "homeDir": data_dir },
         "sessions": if body["repoId"] == "off" { Value::Null } else { json!([session]) },
         "retried": body["retry"] == "s1",
+    })
+}
+
+fn skill_context(data_dir: &str, body: &Value) -> Value {
+    let repo = json!({
+        "id": "r", "rootPath": format!("{data_dir}/r"), "disabledSkills": [], "configured": [],
+        "extraFolders": [], "enDevVisible": false, "members": [], "projectSkillsOff": [],
+        "workspaces": [],
+    });
+    json!({
+        "dataDir": data_dir, "cwd": data_dir, "home": data_dir,
+        "bundledDir": format!("{data_dir}/bundled"), "configFile": format!("{data_dir}/config.yaml"),
+        "pluginsEnabled": true, "globalExtraFolders": [], "autoDetectDefaultFolders": false,
+        "repo": if body["repoId"] == "r" { repo } else { Value::Null },
     })
 }
 
@@ -182,9 +197,6 @@ async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
     assert_eq!(ids, ["plugin:global@coc", "plugin:new@m", "marketplace:m"]);
     for (method, body) in [
         ("ListExtensions", json!({ "projectId": "sandbox-1" })),
-        ("ListExtensions", json!({ "kinds": ["EXTENSION_KIND_PLUGIN", "EXTENSION_KIND_SKILL"] })),
-        ("InstallExtension", json!({ "kind": "EXTENSION_KIND_SKILL", "source": "o/r" })),
-        ("DeleteExtension", json!({ "id": "skill:x" })),
         (
             "UpdateExtension",
             json!({
@@ -192,7 +204,6 @@ async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
                 "updateMask": "projectSetting", "projectId": "sandbox-1",
             }),
         ),
-        ("GetExtension", json!({ "id": "skill:x" })),
     ] {
         let answer = call(&registry, method, body.clone()).await;
         assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
@@ -329,4 +340,79 @@ async fn lists_the_canvas_extensions_of_nodes_folders() {
     assert_eq!(call(&registry, "ListExtensions", list("off")).await.unwrap(), json!({}));
     let (code, _) = refusal(&registry, "ListExtensions", list("")).await;
     assert_eq!(code, Code::InvalidArgument);
+}
+
+#[tokio::test]
+async fn installs_deletes_and_turns_off_skills_and_tells_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |file: &str, text: &str| {
+        let file = dir.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write("bundled/cron/SKILL.md", "---\nname: cron\ndescription: B\n---\nBody");
+    write("config.yaml", "parallel: 3\n");
+    let (registry, seen) = front(dir.path(), true, true).await;
+    let told = |seen: &Seen| {
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        calls.iter().filter(|(name, _)| name == "skills-changed").count()
+    };
+
+    let install = json!({ "kind": "EXTENSION_KIND_SKILL", "source": "bundled" });
+    let answer = call(&registry, "InstallExtension", install).await.unwrap();
+    assert_eq!(
+        answer["results"],
+        json!([{ "name": "cron", "action": "INSTALL_ACTION_INSTALLED" }])
+    );
+    assert_eq!(told(&seen), 1);
+    let list = json!({ "kinds": ["EXTENSION_KIND_SKILL"], "repoId": "r" });
+    let answer = call(&registry, "ListExtensions", list).await.unwrap();
+    assert_eq!(answer["extensions"][0]["id"], "skill:cron");
+    assert_eq!(told(&seen), 0);
+
+    let off = json!({
+        "extension": { "id": "skill:cron", "globalSetting": "EXTENSION_SETTING_OFF" },
+        "updateMask": "globalSetting",
+    });
+    let answer = call(&registry, "UpdateExtension", off).await.unwrap();
+    assert_eq!(answer["extension"]["globalSetting"], "EXTENSION_SETTING_OFF");
+    let saved = std::fs::read_to_string(dir.path().join("preferences.json")).unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved, json!({ "globalDisabledSkills": ["cron"] }));
+
+    let folder = json!({ "kind": "EXTENSION_KIND_SKILL_FOLDER", "source": "/x" });
+    call(&registry, "InstallExtension", folder).await.unwrap();
+    let detect = json!({
+        "extension": { "autoDetect": "EXTENSION_SETTING_ON" }, "updateMask": "autoDetect",
+    });
+    call(&registry, "UpdateExtension", detect).await.unwrap();
+    assert_eq!(told(&seen), 2);
+    let saved = std::fs::read_to_string(dir.path().join("config.yaml")).unwrap();
+    let skills = "skills:\n  globalExtraFolders:\n    - /x\n  autoDetectDefaultFolders: true\n";
+    assert_eq!(saved, format!("parallel: 3\n{skills}"));
+
+    call(&registry, "DeleteExtension", json!({ "id": "skill:cron" })).await.unwrap();
+    assert!(!dir.path().join("skills/cron").exists());
+    assert_eq!(told(&seen), 1);
+    let (code, _) =
+        refusal(&registry, "GetExtension", json!({ "id": "skill:cron", "repoId": "x" })).await;
+    assert_eq!(code, Code::NotFound);
+}
+
+/// The chat database and the settings files are Node's to write.
+#[tokio::test]
+async fn leaves_skill_settings_to_node_while_it_owns_their_stores() {
+    let dir = tempfile::tempdir().unwrap();
+    let (registry, _) = front(dir.path(), true, false).await;
+    let off = |path: &str, repo: &str| json!({ "extension": { "id": "skill:b" }, "updateMask": path, "repoId": repo });
+    for (method, body) in [
+        ("UpdateExtension", off("globalSetting", "")),
+        ("UpdateExtension", off("repoSetting", "r")),
+        ("InstallExtension", json!({ "kind": "EXTENSION_KIND_SKILL_FOLDER", "source": "/x" })),
+        ("DeleteExtension", json!({ "id": "skill-folder:/x", "repoId": "r" })),
+    ] {
+        let answer = call(&registry, method, body.clone()).await;
+        assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
+    }
+    assert!(!dir.path().join("preferences.json").exists());
 }

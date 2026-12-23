@@ -153,6 +153,20 @@ export interface ExecutorPromptConstants {
     ORCHESTRATOR_EXCLUDED_LLM_TOOLS: readonly string[];
     /** The guidance a project orchestrator turn carries. */
     ORCHESTRATOR_GUIDANCE: string;
+    /** The prompts Admin > System Prompts lists. */
+    BUILT_IN_PROMPTS: readonly BuiltInPrompt[];
+}
+
+/** A built-in prompt text, listed read-only in Admin > System Prompts. */
+export interface BuiltInPrompt {
+    id: string;
+    title: string;
+    /** Where it is used, for grouping. */
+    group: string;
+    /** The source file that defines it, for display. */
+    source: string;
+    description: string;
+    text: string;
 }
 
 let constants: ExecutorPromptConstants | undefined;

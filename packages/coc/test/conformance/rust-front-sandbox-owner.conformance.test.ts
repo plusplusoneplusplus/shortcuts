@@ -12,8 +12,8 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { createCocClient, createCocTransport, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -140,6 +140,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const setRepos = async (repos: string[]) => plain(toJson(SandboxSchema, (await client.updateSandbox({ sandbox: { id: two.id, repos }, updateMask: { paths: ['repos'] } })).sandbox!));
         const two = (await client.createSandbox({ title: 'Two', repos: [{ url: URL_APP }], available: [{ url: URL_LIB, readOnly: true }], origin: { server: 'srv' } })).sandbox!;
         told.set(two.id, 'TWO');
+        told.set(getOrCreateServerIdentity(front.dataDir), 'SERVER');
         await settled(two.id);
         seen.sameRepos = await setRepos(['app']);
         seen.addedRepo = await setRepos(['app', 'lib']);
@@ -168,7 +169,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
         db.prepare('INSERT INTO workspaces (id, name, root_path, remote_url) VALUES (?, ?, ?, ?)').run('ws-app', 'App', folder, URL_APP);
         fs.mkdirSync(path.join(front.dataDir, 'repos', 'group-p'), { recursive: true });
-        fs.writeFileSync(path.join(front.dataDir, 'repos', 'group-p', 'group.json'), JSON.stringify({ name: 'P', members: ['ws-app'] }));
+        fs.writeFileSync(path.join(front.dataDir, 'repos', 'group-p', 'group.json'), JSON.stringify({ name: 'P', members: ['ws-app'], pinnedThreads: { 'sandbox:rc1': '2026-01-02T03:04:05.000Z', 'sandbox:rc1:failed-1': '2026-01-02T03:04:06.000Z' } }));
         const addLink = (id: string, link: object) => db.prepare('INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)')
             .run('remote-project-chats', 'group-p', id, JSON.stringify({ id, projectId: 'group-p', title: 'T', state: 'started', createdAt: '2026-01-02T03:04:05.000Z', ...link }), 0);
         addLink('rc1', { serverId: 'local', sandboxId: two.id });
@@ -196,6 +197,17 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.conflict = await apply('rc1', 'group-p', SandboxApplyMode.SQUASH);
         seen.folderAfter = [fs.readFileSync(path.join(folder, 'README.md'), 'utf8'), git(folder, 'status', '--porcelain').trim()];
 
+        // The project's threads: one here, one on a server that is not registered, one whose sandbox is gone.
+        const threads = async (projectId = 'group-p') => (await client.listSandboxThreads({ projectId })).threads.map(thread => plain(toJson(SandboxThreadSchema, thread)));
+        const link = (id: string) => plain(JSON.parse((db.prepare("SELECT json FROM documents WHERE collection = 'remote-project-chats' AND id = ?").get(id) as { json: string }).json));
+        const setLink = (id: string, key: string, value: string) => db.prepare(`UPDATE documents SET json = json_set(json, '$.${key}', ?) WHERE collection = 'remote-project-chats' AND id = ?`).run(value, id);
+        seen.otherOrigin = await threads();
+        db.prepare("UPDATE documents SET json = json_set(json, '$.origin', json(?)) WHERE collection = 'sandboxes' AND id = ?")
+            .run(JSON.stringify({ server: getOrCreateServerIdentity(front.dataDir), project: 'group-p' }), two.id);
+        await client.createSandboxPullRequests({ id: made.id });
+        seen.threads = await threads();
+        seen.noThreads = [await threads('group-none'), await refusal(client.listSandboxThreads({}))];
+
         // Chats are resolved when their sandbox closes, and deleted with a purge.
         const chats = () => (db.prepare('SELECT id, metadata FROM processes WHERE workspace_id = ? ORDER BY id').all(two.workspaceId) as { id: string; metadata: string }[])
             .map(({ id, metadata }) => [id, (JSON.parse(metadata ?? '{}') as { threadResolution?: { resolved: boolean }; note?: string })]).map(([id, meta]) => plain([id, meta]));
@@ -203,6 +215,9 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         for (const [id, status] of [['done-1', 'completed'], ['failed-1', 'failed']]) {
             insert.run(id, two.workspaceId, 'chat', 'Do it', 'Do it', status, '2026-01-02T03:04:05.000Z', '2026-01-02T03:05:05.000Z', JSON.stringify({ workspaceId: two.workspaceId, note: 'kept' }));
         }
+        setLink('rc1', 'processId', 'done-1');
+        seen.threadChats = await threads();
+        seen.link = link('rc1');
         seen.parkedTwo = plain(toJson(SandboxSchema, (await setState(two.id, SandboxState.PARKED, { stopChats: true })).sandbox!));
         seen.resolved = chats();
         seen.parkedAgain = plain(toJson(SandboxSchema, (await setState(two.id, SandboxState.PARKED)).sandbox!));
@@ -210,6 +225,22 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.kept = chats().length;
         seen.purged = plain(toJson(SandboxSchema, (await client.deleteSandbox({ id: two.id, purge: true })).sandbox!));
         seen.leftChats = chats();
+        seen.removedThreads = await threads();
+        seen.removedLink = link('rc1');
+
+        // Removing a thread deletes the chats of its deleted sandbox, once no other thread uses it.
+        const chatOf = (id: string, workspaceId: string) => insert.run(id, workspaceId, 'chat', 'Do it', 'Do it', 'completed', '2026-01-02T03:04:05.000Z', '2026-01-02T03:05:05.000Z', JSON.stringify({ workspaceId }));
+        const chatCount = (id: string) => (db.prepare('SELECT count(*) AS n FROM processes WHERE id = ?').get(id) as { n: number }).n;
+        chatOf('live-1', made.workspaceId);
+        chatOf('gone-1', two.workspaceId);
+        addLink('rc4', { serverId: 'local', sandboxId: made.id });
+        addLink('rc5', { serverId: 'local', sandboxId: two.id });
+        const forget = async (id: string, projectId = 'group-p') => [id, await refusal(client.deleteSandboxThread({ projectId, id })), chatCount('live-1'), chatCount('gone-1')];
+        seen.forgotten = [
+            await forget('rc1', ''), await forget('a-b'), await forget('rcnone'), await forget('rc2'), await forget('rc3'),
+            await forget('rc4'), await forget('rc1'), await forget('rc5'), await forget('rc5'),
+        ];
+        seen.leftThreads = await threads();
         db.close();
 
         for (const id of [made.id, failed.id]) {await client.deleteSandbox({ id, force: true });}
@@ -253,6 +284,11 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(node.merged).toMatchObject([[true, { outcome: 'SANDBOX_APPLY_OUTCOME_APPLIED' }]]);
         expect(node.conflict).toMatchObject([[false, { outcome: 'SANDBOX_APPLY_OUTCOME_CONFLICT' }]]);
         expect(node.folderAfter).toEqual(['mine\n', '']);
+        expect(node.threadChats).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'rc1', chatStatus: 'completed', online: true })]));
+        expect((node.forgotten as unknown[][]).slice(3).map(([, answer, live, gone]) => [answer, live, gone])).toEqual([
+            ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 0], [[Code.NotFound, 'Remote chat not found'], 1, 0],
+        ]);
+        expect(node.leftThreads).toEqual([]);
         // The same with coc-server answering the calls it can.
         expect(answered).toEqual(node);
     }, 120_000);

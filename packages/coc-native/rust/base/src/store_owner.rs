@@ -80,6 +80,11 @@ pub enum StoreId {
     Terminals,
     /// The running language servers and the editors attached to them.
     LanguageServers,
+    /// The running canvas extensions.
+    CanvasExtensions,
+    /// The skills a chat's agent gets, and `skills-effective/`, where they are
+    /// put together for it.
+    ChatSkills,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
@@ -98,7 +103,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 16] = [
+    pub const ALL: [StoreId; 18] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -109,6 +114,8 @@ impl StoreId {
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::LanguageServers,
+        StoreId::CanvasExtensions,
+        StoreId::ChatSkills,
         StoreId::RemoteServers,
         StoreId::Logs,
         StoreId::Sqlite,
@@ -130,6 +137,8 @@ impl StoreId {
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
+            StoreId::CanvasExtensions => "canvas_extensions",
+            StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
@@ -316,6 +325,8 @@ mod tests {
                 "sandboxes",
                 "terminals",
                 "language_servers",
+                "canvas_extensions",
+                "chat_skills",
                 "remote_servers",
                 "logs",
                 "sqlite",

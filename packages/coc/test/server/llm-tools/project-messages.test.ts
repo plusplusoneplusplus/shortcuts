@@ -12,7 +12,7 @@ import { createSendMessageTools } from '../../../src/server/llm-tools/send-messa
 import { createListProjectsTool, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
 import { createProjectThreadsTool } from '../../../src/server/llm-tools/project-threads-tool';
 import { projectReplyPrompt } from '../../../src/server/delegation/delegated-job-reviews';
-import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { RemoteChatAdmissionError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
 const ME = 'group-alpha';
@@ -114,29 +114,29 @@ describe('send_message project', () => {
         expect(cap.abandon).toHaveBeenCalledWith(ME, cap.register.mock.calls[0][0].id, 'chat is archived');
     });
 
-    it('asks a remote project chat to return its reply to the sending chat', async () => {
-        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', turnIndex: -1,
-            resultDelivery: { status: 'tracked', jobId: 'remote:abc', remote: { serverIdentity: 'vm-id', requestId: 'abc' } } });
-        const cap = capability();
+    it('hands a message for a remote project to the channel and tracks its reply', async () => {
+        const sendRemote = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', jobId: 'project-message-1' });
+        const postRemoteChat = vi.fn();
+        const cap = { ...capability(), sendRemote };
         const { sendMessage, deliver } = makeTools({ cap, dir: directory({ postRemoteChat }) });
         const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation) as any;
-        const sent = postRemoteChat.mock.calls[0][0];
-        expect(sent).toMatchObject({ serverId: 'vm', workspaceId: 'group-gamma', processId: 'queue_gamma-orch', deliveryMode: 'enqueue',
-            resultOrigin: { parent: { workspaceId: ME, processId: expect.any(String) }, title: 'Gamma', purpose: 'project-message' } });
-        expect(sent.content).toContain('ping');
-        expect(sent.content).toContain('sent back automatically');
-        expect(sent.resultOrigin.requestId).toMatch(/^[0-9a-f-]{36}$/);
+        expect(sendRemote).toHaveBeenCalledWith({
+            serverId: 'vm', projectId: 'group-gamma', title: 'Gamma', parent: { workspaceId: ME, processId: ORCH },
+            content: 'Message from project "Alpha". Your final reply to it is sent back automatically.\n\nping',
+        });
         expect(cap.register).not.toHaveBeenCalled();
+        expect(postRemoteChat).not.toHaveBeenCalled();
         expect(deliver).not.toHaveBeenCalled();
-        expect(result).toMatchObject({ project: 'Gamma', thread: 'queue_gamma-orch', resultDelivery: { status: 'tracked', jobId: 'remote:abc' } });
+        expect(result).toMatchObject({ project: 'Gamma', thread: 'queue_gamma-orch', resultDelivery: { status: 'tracked', jobId: 'project-message-1' } });
     });
 
-    it('reports a remote project that cannot return replies as delivered untracked', async () => {
-        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', turnIndex: -1, delivery: 'queued',
-            resultDelivery: { status: 'unavailable', code: 'unsupported', reason: 'Destination does not support sender-polling remote result return; upgrade the destination server.' } });
-        const { sendMessage } = makeTools({ dir: directory({ postRemoteChat }) });
-        const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation) as any;
-        expect(result).toMatchObject({ resultDelivery: { status: 'unavailable', reason: expect.stringContaining('upgrade the destination') } });
+    it('shows why the other server could not take the message, and sends it no other way', async () => {
+        const sendRemote = vi.fn().mockRejectedValue(new RemoteChatAdmissionError('"vm" runs an older CoC. Nothing was sent.', 'not-started'));
+        const postRemoteChat = vi.fn();
+        const { sendMessage } = makeTools({ cap: { ...capability(), sendRemote }, dir: directory({ postRemoteChat }) });
+        const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation);
+        expect(result).toEqual({ error: '"vm" runs an older CoC. Nothing was sent.', dispatchState: 'not-started' });
+        expect(postRemoteChat).not.toHaveBeenCalled();
     });
 
     it('refuses its own project, a project without a chat, unknown projects and extra fields', async () => {

@@ -839,7 +839,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 if (currentControl) process.metadata.botControl = currentControl;
             }
             try {
-                await this.store.addProcess(process);
+                // A retry, or a run a restart cut off, goes on in its own chat.
+                const earlier = await getProcessInfo(this.store, processId);
+                if (earlier?.metadata?.queueTaskId === task.id) {
+                    await this.store.updateProcess(processId, { status: 'running', error: undefined, endTime: undefined });
+                } else {
+                    await this.store.addProcess(process);
+                }
             } catch (err) {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to register process ${processId} in store: ${err instanceof Error ? err.message : String(err)}`);
                 if (botControl || currentControl) throw err;

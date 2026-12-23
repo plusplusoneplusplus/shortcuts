@@ -26,12 +26,12 @@ use serde_json::{json, Value};
 use std::sync::LazyLock;
 
 use crate::chat_messages::values::{
-    date_if_set, int32, is_true, items, number, object, rounded, slice, string, text,
-    text_or_empty, timestamp, Millis, Read,
+    date_if_set, int32, is_true, items, number, object, rounded, slice, string, text, text_of,
+    text_or_empty, timestamp, unreadable, Millis, Read,
 };
 use crate::chat_messages::{image_attachment, open_question, units, visible};
 use crate::json::json_struct;
-use crate::services::{failed, Answer};
+use crate::services::failed;
 
 pub use detail::Whole;
 
@@ -112,7 +112,7 @@ impl<'a> Entry<'a> {
         Ok(Self {
             record,
             whole,
-            id: string(record, "id").ok_or(Answer::Decline)?,
+            id: text_of(record, "id")?,
             workspace,
             status: text(record, "status"),
             started: date_if_set(record, "startTime")?,
@@ -171,6 +171,15 @@ impl<'a> Entry<'a> {
         }
     }
 
+    /// The repo the chat is in; empty in a project and in no workspace.
+    pub fn repo_id(&self) -> &'a str {
+        match self.workspace {
+            GLOBAL_WORKSPACE => "",
+            id if is_group_id(id) => "",
+            id => id,
+        }
+    }
+
     /// The chat as a list shows it.
     pub fn row(&self, workspace: &Workspace, runs_commands: bool) -> Read<Chat> {
         let record = self.record;
@@ -194,7 +203,6 @@ impl<'a> Entry<'a> {
             }
             _ => display_title(record),
         };
-        let elsewhere = !in_project && self.workspace != GLOBAL_WORKSPACE;
         let compaction = object(record, "metadata").and_then(|data| object(data, "compaction"));
         let compaction = compaction.or_else(|| object(record, "compaction"));
         Ok(Chat {
@@ -204,11 +212,11 @@ impl<'a> Entry<'a> {
             title: if title.is_empty() { "Untitled chat".to_owned() } else { title },
             project_id: if in_project { self.workspace.to_owned() } else { String::new() },
             parent_chat_id: parent.to_owned(),
-            repo_id: if elsewhere { self.workspace.to_owned() } else { String::new() },
+            repo_id: self.repo_id().to_owned(),
             pinned: self.pinned(),
             unread: self.unread(workspace.seen.get(self.id).map(String::as_str)),
-            preview: slice(&visible(text(record, "lastMessagePreview")), PREVIEW_LENGTH)?
-                .to_owned(),
+            preview: slice(&visible(text(record, "lastMessagePreview")), PREVIEW_LENGTH)
+                .into_owned(),
             created_at: self.started.map(timestamp),
             updated_at: self.active.map(timestamp),
             archived: self.archived(),
@@ -304,14 +312,14 @@ impl Listed {
         group: Option<&Js>,
         running: &HashSet<String>,
     ) -> Read<Option<Vec<String>>> {
-        let Js::Arr(heads) = heads else { return Err(Answer::Decline) };
+        let Js::Arr(heads) = heads else { return Err(unreadable("heads")) };
         let mut ids = Vec::with_capacity(heads.len());
         for head in heads {
-            let Js::Arr(head) = head else { return Err(Answer::Decline) };
+            let Js::Arr(head) = head else { return Err(unreadable("head")) };
             let [Js::Str(id), _, status, archived, pinned, started, _, last_event, _, marks] =
                 head.as_slice()
             else {
-                return Err(Answer::Decline);
+                return Err(unreadable("head"));
             };
             let time = |value: &Js| match value {
                 Js::Str(text) if !text.is_empty() => Some(date_parse(text)),
@@ -374,7 +382,7 @@ fn model(meta: &Js, turns: &[Js]) -> Option<ModelChoice> {
 fn queued(message: &Js) -> Read<QueuedMessage> {
     let mut attachments = Vec::new();
     for (index, image) in items(message, "images")?.iter().enumerate() {
-        let Js::Str(url) = image else { return Err(Answer::Decline) };
+        let Js::Str(url) = image else { continue };
         attachments.extend(
             image_attachment(url, index)?.map(|image| Attachment { data: Vec::new(), ..image }),
         );
@@ -384,14 +392,14 @@ fn queued(message: &Js) -> Read<QueuedMessage> {
             attachments.push(Attachment {
                 name: text_or_empty(file, "name")?.to_owned(),
                 mime_type: text_or_empty(file, "mimeType")?.to_owned(),
-                size_bytes: rounded(number(file, "size").ok_or(Answer::Decline)?).max(0),
+                size_bytes: rounded(number(file, "size").ok_or_else(|| unreadable("size"))?).max(0),
                 ..Default::default()
             });
         }
     }
     Ok(QueuedMessage {
         id: text_or_empty(message, "id")?.to_owned(),
-        text: visible(string(message, "content").ok_or(Answer::Decline)?),
+        text: visible(text_of(message, "content")?),
         created_at: date_if_set(message, "createdAt")?.map(timestamp),
         mode: mode(message.get("mode")) as i32,
         attachments,
@@ -417,7 +425,7 @@ fn usage_limit(record: &Js, meta: &Js) -> Read<Option<UsageLimit>> {
         resets_at: date_if_set(state, "resetsAt")?.map(timestamp),
         retry_at: date_if_set(state, "firesAt")?.map(timestamp),
         message: if error.is_empty() { "Usage limit reached" } else { error }.to_owned(),
-        attempt: int32(number(state, "attempt").unwrap_or(0.0))?,
+        attempt: int32("attempt", number(state, "attempt").unwrap_or(0.0))?,
     }))
 }
 
@@ -514,9 +522,9 @@ fn checklist(turns: &[Js]) -> Read<Option<Checklist>> {
             Some("done") => ChecklistItemStatus::Done,
             Some("in_progress") => ChecklistItemStatus::InProgress,
             Some("pending") => ChecklistItemStatus::Pending,
-            _ => return Err(Answer::Decline),
+            _ => return Err(failed("reading the checklist", "a step has an unknown status")),
         };
-        let text = step["text"].as_str().ok_or(Answer::Decline)?.to_owned();
+        let text = step["text"].as_str().unwrap_or_default().to_owned();
         Ok(ChecklistItem { text, status: status as i32 })
     };
     Ok(Some(Checklist {

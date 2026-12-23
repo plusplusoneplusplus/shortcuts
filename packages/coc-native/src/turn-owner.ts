@@ -6,7 +6,9 @@
  * its environment, so both read the same owners. A Codex turn owned by
  * `server` runs through {@link RemoteCodexClient} (`codex-remote-client.ts`),
  * an ACP one through {@link RemoteAcpTurn} (`acp-remote-turn.ts`),
- * never in this process.
+ * never in this process. A Claude turn owned by `server` runs through
+ * {@link RemoteClaudeQuery} (`claude-remote-query.ts`) and a Copilot CLI
+ * through {@link RemoteCopilotCliConnection} (`copilot-remote-cli.ts`).
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -14,9 +16,9 @@ import type * as Bindings from './native-bindings';
 import type { StoreOwner } from './store-owner';
 
 /** The providers whose turns have an owner switch. */
-export type TurnProvider = 'acp' | 'codex';
+export type TurnProvider = 'acp' | 'claude' | 'codex' | 'copilot';
 
-export const TURN_PROVIDERS: readonly TurnProvider[] = ['acp', 'codex'];
+export const TURN_PROVIDERS: readonly TurnProvider[] = ['acp', 'claude', 'codex', 'copilot'];
 
 interface NativeTurnOwnerAddon {
     turnOwners: typeof Bindings.turnOwners;

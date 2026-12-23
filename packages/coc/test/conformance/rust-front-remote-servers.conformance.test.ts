@@ -6,7 +6,7 @@
  */
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RemoteServerKind, RemoteServerStatus, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -37,7 +37,8 @@ describe.skipIf(why !== undefined)(`Rust front remote servers${why ? ` [skipped:
         const address = `http://127.0.0.1:${(remote.address() as AddressInfo).port}`;
         const { server } = await api.createRemoteServer({ kind: RemoteServerKind.URL, label: 'Box', address });
         expect(server).toMatchObject({ address, status: RemoteServerStatus.ONLINE, serverIdentity: 'box-1' });
-        await same('listRemoteServers', {});
+        // The new server is checked again in the background, which can fall between the two answers.
+        await vi.waitFor(() => same('listRemoteServers', {}));
         await same('createRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'Box', address: 'nope' });
         await same('runRemoteServer', { id: server!.id, action: 'REMOTE_SERVER_ACTION_RECONNECT' });
         await same('getRemoteServer', { id: 'gone' });
