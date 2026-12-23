@@ -769,9 +769,9 @@ export class RemoteProjectChats {
 
     /**
      * Hand each watched thread's newly finished run back to the chat that
-     * started it, once. Pulls each host's sandbox listing (the host never calls
-     * back), so it survives restarts and works the same for local and remote
-     * sandboxes. Safe to call concurrently.
+     * started it, once: the ones told with {@link runEnded}, and what each
+     * host's sandbox listing shows besides (questions, failures, pull requests,
+     * a last run that was never told). Safe to call concurrently.
      */
     report(): Promise<void> {
         if (this.reporting) {

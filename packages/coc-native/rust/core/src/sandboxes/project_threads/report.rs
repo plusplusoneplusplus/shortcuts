@@ -1,7 +1,8 @@
 //! Handing a thread's finished runs, questions and pull request changes back
-//! to the chat that started it, once each. The server's listings are pulled,
-//! so this survives restarts and works the same for local and remote
-//! sandboxes.
+//! to the chat that started it, once each. Its server tells each completed run
+//! ([`super::runs`]); questions, failures, pull requests and a run that was
+//! never told are read from the server's listings, which are pulled, so this
+//! survives restarts and works the same for local and remote sandboxes.
 //!
 //! One pass over a thread is [`step`], which answers `{ link, put?, changed?,
 //! heard?, next }`: the link to go on with, the one to store (`changed` asks

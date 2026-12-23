@@ -13,15 +13,16 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { PeerChannel } from '../../../src/server/peers/peer-channel';
+import { registerThreadRuns, startThreadRuns } from '../../../src/server/peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
-import { RemoteProjectChats, type ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
+import { RemoteProjectChats, RUN_EVENT_WAIT_MS, type ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { SandboxService } from '../../../src/server/sandboxes/sandbox-service';
 import { createRouter } from '../../../src/server/shared/router';
 import type { Route } from '../../../src/server/types';
@@ -38,7 +39,8 @@ describe('a thread on another server', () => {
     let tmp: string;
     let bare: string;
     let homeStore: MockProcessStore;
-    let hostStore: MockProcessStore;
+    let hostStore: SqliteProcessStore;
+    let lastHome: RemoteProjectChats;
     let homeChannel: PeerChannel;
     let hostChannel: PeerChannel;
     let host: SandboxService;
@@ -68,7 +70,7 @@ describe('a thread on another server', () => {
         queue = new TaskQueueManager();
         queuedCount = 0;
         beforeAnswer = afterQueuing = async () => {};
-        hostStore = createMockProcessStore();
+        hostStore = new SqliteProcessStore({ dbPath: path.join(tmp, 'host.db') });
         host = openHost();
         const routes: Route[] = [];
         registerChatReadTestRoutes(routes, { store: hostStore });
@@ -89,6 +91,7 @@ describe('a thread on another server', () => {
 
         homeStore = createMockProcessStore();
         homeChannel = new PeerChannel('home-id', null);
+        registerThreadRuns({ channel: homeChannel, runEnded: (project, run, from) => lastHome.runEnded(project, run, from) });
         homeChannel.setPeers([{ identity: 'host-id', url: hop.url }]);
         const rootPath = path.join(tmp, 'clone');
         fs.mkdirSync(rootPath);
@@ -101,6 +104,7 @@ describe('a thread on another server', () => {
         hostChannel.close();
         await hop.cut();
         await new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); });
+        hostStore.close();
         fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
@@ -125,7 +129,7 @@ describe('a thread on another server', () => {
 
     function openHome(start = (body: CreateSandboxRequest): Promise<SandboxInfo | undefined> =>
         homeChannel.request<ThreadStartResult>('host-id', THREAD_START, body, 5_000).then(startedSandbox)): RemoteProjectChats {
-        return new RemoteProjectChats({
+        return lastHome = new RemoteProjectChats({
             dataDir: path.join(tmp, 'home'), store: homeStore, directory: { startRemoteChat: vi.fn() }, serverIdentity: 'home-id',
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: hop.url, effectiveUrl: hop.url, serverIdentity: 'host-id', addedAt: 0, updatedAt: 0 } as never] },
             peerThreads: { start: (_identity, body) => start(body) },
@@ -213,11 +217,9 @@ describe('a thread on another server', () => {
         let home = openHome();
         await home.start(groupId, go);
         const thread = await startedOnce(home);
-        await hostStore.addProcess({
-            id: thread.processId!, type: 'chat', status: 'completed', promptPreview: 'Fix', fullPrompt: 'Fix',
-            startTime: new Date(now), endTime: new Date(now + MINUTE), result: 'Fixed it', metadata: { type: 'chat', workspaceId: thread.workspaceId },
-            conversationTurns: [{ role: 'user', content: 'Fix', timestamp: new Date(now), turnIndex: 0, timeline: [] }, { role: 'assistant', content: 'Fixed it', timestamp: new Date(now), turnIndex: 1, timeline: [] }],
-        } as never);
+        await followRuns();
+        await startRun(thread);
+        await endRun(thread, 'Fixed it');
         await hop.cut();
         await home.report();
         expect(reported).toEqual([]);
@@ -229,6 +231,105 @@ describe('a thread on another server', () => {
         await openHome().report();
         expect(reported).toEqual([expect.objectContaining({ outcome: 'completed', summary: 'Fixed it' })]);
     }, 30_000);
+
+    const results = () => reported.map(({ outcome, summary, reason }) => [outcome, summary || reason]);
+    /** Report until `count` results came back, then make sure no more do, also after both servers restart. */
+    async function reportedOnce(count: number) {
+        await vi.waitFor(async () => { await lastHome.report(); expect(reported).toHaveLength(count); }, { timeout: 20_000, interval: 50 });
+        await followRuns();
+        openHome();
+        now += RUN_EVENT_WAIT_MS;
+        await lastHome.report();
+        // Events arrive in order, so after this one the host has nothing left to tell.
+        const allTold = new Promise<void>(resolve => homeChannel.on('all-told', () => resolve()));
+        hostChannel.send('home-id', 'all-told', {});
+        await allTold;
+        await lastHome.report();
+        expect(reported).toHaveLength(count);
+    }
+
+    it('hands back both results when two runs finish while the servers are apart', async () => {
+        const thread = await startedOnce(await startedHome());
+        await followRuns();
+        await startRun(thread);
+        await hop.cut();
+        await endRun(thread, 'Fixed the bug');
+        await startRun(thread);
+        await endRun(thread, 'Added a test');
+        await lastHome.report();
+        expect(reported).toEqual([]);
+        await hop.restore();
+        await reportedOnce(2);
+        expect(results()).toEqual([['completed', 'Fixed the bug'], ['completed', 'Added a test']]);
+    }, 60_000);
+
+    it('hands back a run whose host stopped after storing it and before telling it', async () => {
+        const thread = await startedOnce(await startedHome());
+        await startRun(thread);
+        await endRun(thread, 'Fixed the bug');
+        // The host starts again: its queue waits until the runs from before are told.
+        await followRuns();
+        await startRun(thread);
+        await endRun(thread, 'Added a test');
+        await reportedOnce(2);
+        expect(results()).toEqual([['completed', 'Fixed the bug'], ['completed', 'Added a test']]);
+    }, 60_000);
+
+    it('hands back a failed run once another starts, but not one its host retries', async () => {
+        const thread = await startedOnce(await startedHome());
+        await followRuns();
+        await hop.cut();
+        await startRun(thread);
+        await failRun(thread, 'Out of disk space');
+        await startRun(thread);
+        await failRun(thread, 'Usage limit reached');
+        await hostStore.updateProcess(thread.processId!, {
+            metadata: { type: 'chat', workspaceId: thread.workspaceId, usageLimitRetry: { provider: 'claude', failedAt: new Date(now).toISOString(), firesAt: new Date(now + MINUTE).toISOString(), resetsAt: new Date(now + MINUTE).toISOString(), resetSource: 'error', attempt: 1, wakeupId: 'w1' } },
+        });
+        await startRun(thread);
+        await endRun(thread, 'Fixed the bug');
+        await hop.restore();
+        await reportedOnce(2);
+        expect(results()).toEqual([['failed', 'Out of disk space'], ['completed', 'Fixed the bug']]);
+    }, 60_000);
+
+    it('reads the last run from the listing when its host never tells it', async () => {
+        const thread = await startedOnce(await startedHome());
+        await startRun(thread);
+        await endRun(thread, 'Fixed the bug');
+        await lastHome.report();
+        expect(reported).toEqual([]);
+        now += RUN_EVENT_WAIT_MS;
+        await reportedOnce(1);
+    }, 60_000);
+
+    async function startedHome() {
+        const home = openHome();
+        await home.start(groupId, go);
+        return home;
+    }
+
+    /** The host starts telling the runs of its sandbox chats, as at every start. */
+    async function followRuns() {
+        hostStore.onProcessChange = undefined;
+        await startThreadRuns({ store: hostStore, channel: hostChannel, local: () => { throw new Error('not a local sandbox'); } });
+    }
+
+    async function startRun({ processId, workspaceId }: { processId?: string; workspaceId: string }) {
+        now += MINUTE;
+        const running = { status: 'running' as const, endTime: undefined };
+        if (await hostStore.getProcess(processId!)) await hostStore.updateProcess(processId!, running);
+        else await hostStore.addProcess({ id: processId!, type: 'chat', promptPreview: 'Fix', fullPrompt: 'Fix', startTime: new Date(now), metadata: { type: 'chat', workspaceId }, ...running } as never);
+        await hostStore.appendConversationTurn(processId!, turnIndex => ({ role: 'user', content: 'Go on', timestamp: new Date(now), turnIndex, timeline: [] }));
+    }
+
+    async function endRun({ processId }: { processId?: string }, content: string, updates: object = { status: 'completed' }) {
+        now += MINUTE;
+        await hostStore.appendConversationTurn(processId!, turnIndex => ({ role: 'assistant', content, timestamp: new Date(now), turnIndex, timeline: [] }),
+            { additionalUpdates: { endTime: new Date(now), ...updates } });
+    }
+
+    const failRun = (thread: { processId?: string }, error: string) => endRun(thread, '', { status: 'failed', error });
 });
 
 /** A TCP hop to `port` that can be cut and restored while both servers keep running. */
