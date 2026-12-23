@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     autoPullStatus, BranchService, buildCommitMessagePrompt, checkCommitHash, checkSafePull, cleanCommitMessage, cloneDirectoryName,
-    parseGitHubOrigin, patchBranchRefusal, patchFailure, patchRefusal, patchRepoStateRefusal, planAutoPull, readGitHashes, RuleError, runSafePull,
+    gitStatusFromChar,     parseGitHubOrigin, patchBranchRefusal, patchFailure, patchRefusal, patchRepoStateRefusal, planAutoPull, readGitHashes, RuleError, runSafePull,
 } from '../src';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -47,6 +47,10 @@ describe('git rules', () => {
         for (const { op, value } of cases) {
             expect(answer(op), JSON.stringify(op).slice(0, 300)).toEqual(value);
         }
+    });
+
+    it('names the status behind a letter', () => {
+        expect(['M', '?', 'X'].map(gitStatusFromChar)).toEqual(['modified', 'untracked', 'X']);
     });
 
     it('checks a patch request before its target is known', () => {

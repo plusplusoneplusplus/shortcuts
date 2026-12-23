@@ -12,6 +12,7 @@
 use super::history::HistoryAdd;
 use super::TaskQueueState;
 use crate::queue_scheduler::{DelayScope, QueueEntry};
+use crate::storage_snapshot::json::number_to_string;
 
 /// `getStats()`, before the pause reason is parsed: counts, pauses, delays.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,6 +41,20 @@ const RUNNING: &str = "running";
 const QUEUED: &str = "queued";
 
 impl TaskQueueState {
+    /// Whether `enqueue` may admit another task: not while draining, nor
+    /// when a positive `max_queue_size` is reached by the queued tasks
+    /// (markers aside). `Err` is the message the manager throws. Pinned by
+    /// `tests/fixtures/queue_edits/golden.json`.
+    pub fn check_admission(&self, max_queue_size: f64) -> Result<(), String> {
+        if self.is_draining() {
+            return Err("Queue is draining — no new tasks accepted".to_owned());
+        }
+        if max_queue_size > 0.0 && self.order.task_count() as f64 >= max_queue_size {
+            return Err(format!("Queue is full (max size: {})", number_to_string(max_queue_size)));
+        }
+        Ok(())
+    }
+
     /// Whether nothing is queued (markers aside) or running.
     pub fn is_idle(&self) -> bool {
         self.order.task_count() == 0 && self.order.running().is_empty()
@@ -251,5 +266,23 @@ mod tests {
         assert!(state.rollback_admission(Some(key), Some("r"), "g", false));
         assert!(state.gates().get("r").is_none());
         assert_eq!(state.order().len(), 0);
+    }
+
+    #[test]
+    fn admission_stops_while_draining_or_at_the_cap() {
+        let mut state = TaskQueueState::new();
+        assert_eq!(state.check_admission(1.0), Ok(()));
+        state.order_mut().push(QueueEntry { marker: true, ..task("m") }, None);
+        assert_eq!(state.check_admission(1.0), Ok(()));
+        state.order_mut().push(task("a"), Some(QUEUED.to_owned()));
+        assert_eq!(state.check_admission(1.5), Ok(()));
+        assert_eq!(state.check_admission(1.0), Err("Queue is full (max size: 1)".to_owned()));
+        assert_eq!(state.check_admission(0.0), Ok(()));
+        assert_eq!(state.check_admission(f64::NAN), Ok(()));
+        state.enter_drain_mode();
+        assert_eq!(
+            state.check_admission(0.0),
+            Err("Queue is draining — no new tasks accepted".to_owned())
+        );
     }
 }

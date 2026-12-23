@@ -16,6 +16,7 @@ import { ThemeProvider } from './layout/ThemeProvider';
 import { TopBar } from './layout/TopBar';
 import { GlobalStatusDock } from './layout/GlobalStatusDock';
 import { SecurityBanner } from './layout/SecurityBanner';
+import { SandboxDiskWarningBanner } from './layout/SandboxDiskWarningBanner';
 import { ServerUpdateBanner } from './layout/server-update/ServerUpdateBanner';
 import { useServerUpdateNotice } from './layout/server-update/useServerUpdateNotice';
 import { BottomNav } from './layout/BottomNav';
@@ -375,6 +376,7 @@ function AppInner() {
                         onDismiss={serverUpdate.dismiss}
                     />
                     <SecurityBanner />
+                    <SandboxDiskWarningBanner />
                     {projectsShell ? (
                         <div className="flex-1 overflow-hidden min-h-0">
                             <ProjectsShell onAdminOpen={handleAdminOpen} />

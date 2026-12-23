@@ -998,6 +998,20 @@ jobs:
         env:
           COC_CONFORMANCE_TARGET: rust-front
         run: npx vitest run test/conformance
+      # Windows paths (drives, UNC, backslashes, junctions) are where the Rust
+      # and Node answers could differ, so compare them there too, with the
+      # coc-server the coc-native job built.
+      - name: Compare the Rust and Node answers on Windows
+        if: runner.os == 'Windows'
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        shell: bash
+        run: |
+          bin=$(ls ../coc-native/coc-server.*.exe)  # fails the step, where a missing binary would only skip the tests
+          COC_SERVER_BIN=$(cygpath -wa "$bin")
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}

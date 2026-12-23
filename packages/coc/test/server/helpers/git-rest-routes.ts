@@ -15,7 +15,7 @@ import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
 import { registerGitService, type GitServiceDeps } from '../../../src/server/rpc/git-service';
 import { createCommitChatOps } from '../../../src/server/git/commit-chat-ops';
-import { gitReadOps } from '../../../src/server/git/git-read-ops';
+import { gitRead } from '../../../src/server/git/git-read-ops';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 
@@ -88,11 +88,11 @@ const WIRE: Wire[] = [
     },
     {
         // GetStatus folds this read into a larger answer; the old branch-status
-        // scenarios drive the shared read (git-read-ops branchStatus) directly.
+        // scenarios drive the shared read (git-read-ops) directly.
         method: 'GET', pattern: re('/git/branch-status'),
         run: async ({ store }, m) => {
             const ws = (await store.getWorkspaces()).find(w => w.id === id(m));
-            return ws ? ok(await gitReadOps().branchStatus(ws)) : [404, { error: 'Workspace not found' }];
+            return ws ? ok(await gitRead(ws, 'branchStatus', {})) : [404, { error: 'Workspace not found' }];
         },
     },
     { method: 'GET', pattern: re('/git/ops/latest'), run: async ({ git }, m, _b, q) => ok(await git.getLatestOperation(id(m), { op: q.get('op') ?? undefined })) },

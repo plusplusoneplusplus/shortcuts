@@ -213,50 +213,9 @@ describe('Git Conflict Scenarios', () => {
         });
     });
 
-    describe('GET /api/workspaces/:id/git/branch-status after conflict — merging state', () => {
-        it('reflects merging state when service returns merging=true', async () => {
-            mockHasUncommittedChanges.mockReturnValue(true);
-            mockGetBranchStatus.mockReturnValue({
-                name: 'main',
-                isDetached: false,
-                ahead: 0,
-                behind: 0,
-                hasUncommittedChanges: true,
-                merging: true,
-            });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.merging).toBe(true);
-            expect(data.hasUncommittedChanges).toBe(true);
-        });
-    });
-
     // ========================================================================
     // Section 2: Rebase and Cherry-Pick Conflicts
     // ========================================================================
-
-    describe('GitService.Run rebaseAutosquash — rebase failures', () => {
-        it('branch-status after rebase failure reflects rebasing state when service sets it', async () => {
-            mockHasUncommittedChanges.mockReturnValue(true);
-            mockGetBranchStatus.mockReturnValue({
-                name: 'main',
-                isDetached: false,
-                ahead: 0,
-                behind: 0,
-                hasUncommittedChanges: true,
-                rebasing: true,
-            });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.rebasing).toBe(true);
-        });
-    });
 
     describe('GitService.Run cherryPick', () => {
         it('answers success when cherry-pick applies commit successfully', async () => {

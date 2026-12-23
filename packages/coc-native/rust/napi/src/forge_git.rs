@@ -103,6 +103,14 @@ pub fn forge_git_clear_safe_directory_cache() {
     safe_directory::clear_cache();
 }
 
+/// The epoch seconds relative dates are rendered against.
+pub(crate) fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or(0)
+}
+
 /// Run one `BranchService` method for `repoRoot` (`op` is the method name,
 /// `inputJson` its arguments by name) and resolve with
 /// `{"result": ..., "logs": [{message, error?}]}` as JSON text. Host
@@ -121,10 +129,7 @@ pub async fn forge_git_branch_service(
     let route = Route::from_context(context, system_root.as_deref());
     let network_env: Vec<(String, String)> =
         network_env.map(|e| e.into_iter().collect()).unwrap_or_default();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or(0);
+    let now = unix_now();
     napi::tokio::task::spawn_blocking(move || {
         let service =
             BranchService::new(repo_root, route, &ProcessSpawner, safe_directory, network_env, now);

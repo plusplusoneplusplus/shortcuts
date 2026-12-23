@@ -1574,6 +1574,18 @@ export declare class NativeSshConnectorCore {
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
+/** Reads the `ssh -v` output of one tunnel child. */
+export declare class NativeSshOutput {
+  constructor(localPort: number)
+  /** Returns the finished lines that are not debug output. */
+  push(chunk: string): string
+  /** The child ended: reads a last line without a newline. */
+  end(): string
+  confirmed(): boolean
+  failed(): boolean
+  timeoutMessage(label: string): string | null
+}
+
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
@@ -1777,6 +1789,35 @@ export declare class NativeTaskQueueStateHandle {
    * was in range.
    */
   moveQueued(from: number, to: number): boolean
+  /**
+   * The first queued task with `id` swaps with the item before it. Its
+   * key, when it moved.
+   */
+  moveQueuedUp(id: string): number | null
+  /**
+   * The first queued task with `id` swaps with the item after it. Its
+   * key, when it moved.
+   */
+  moveQueuedDown(id: string): number | null
+  /** The first queued task with `id` goes to the head. */
+  moveQueuedToTop(id: string): QueueOrderTopMove | null
+  /**
+   * The first queued task with `id` goes to `target`, clamped to the
+   * queue (`NaN` is the head, a fraction truncates).
+   */
+  moveQueuedToPosition(id: string, target: number): QueueOrderMove | null
+  /**
+   * Insert an item at `index`, clamped to the queue as `Math.max(0,
+   * Math.min(index, length))` and truncated (`NaN` is the head); its key.
+   */
+  insertQueuedClamped(index: number, item: QueueSchedulerEntry, status?: string | undefined | null): number
+  /** The 1-based place of the first queued item with `id`, or -1. */
+  queuedPosition(id: string): number
+  /**
+   * Why `enqueue` may not admit a task (draining, or `max_queue_size`
+   * queued tasks when it is positive), as the message it throws.
+   */
+  checkAdmission(maxQueueSize: number): string | null
   /**
    * Replace the fields and status of the item with `key`, which keeps its
    * place. Whether it was queued.
@@ -4942,6 +4983,12 @@ export declare function forgeQueueEnsureProcessId(id: string): string
 
 export declare function forgeQueueFailurePlan(retryOnFailure: boolean, retryCount?: number | undefined | null, retryAttempts?: number | undefined | null, retryDelayMs?: number | undefined | null): QueueExecutorFailurePlan
 
+/**
+ * `hours` is `undefined` for an indefinite freeze; the wrapper passes any
+ * other value that is not a number as `NaN`.
+ */
+export declare function forgeQueueFreezeUntil(hours: number | undefined | null, now: number): QueueFreezeUntil
+
 export declare function forgeQueueIsProcessId(id: string): boolean
 
 export declare function forgeQueueIsValidPauseHours(value: number): boolean
@@ -4952,6 +4999,12 @@ export declare function forgeQueueMarkerPauseUntil(durationHours: number | undef
 
 /** Sums per-repository counts in order, as `getStats().totals`. */
 export declare function forgeQueueRegistryTotals(stats: Array<QueueRegistryTotals>): QueueRegistryTotals
+
+/**
+ * The `RangeError` message for a cooldown setting, if it is invalid;
+ * `minutes` is `null` for off, `NaN` for any value that is not a number.
+ */
+export declare function forgeQueueTaskDelayError(minutes?: number | undefined | null): string | null
 
 export declare function forgeQueueTaskTimeout(timeoutMs?: number | undefined | null): number | null
 
@@ -5226,9 +5279,6 @@ export interface GitBranchStatus {
 
 /** Both sides read through a provider API (`null`: the side is absent). */
 export declare function gitBuildProviderFileContent(requestPath: string, baseSha: string, headSha: string, base?: Buffer | undefined | null, head?: Buffer | undefined | null): string
-
-/** Read the sides `gitResolveWorkingTreeContent` resolved: the content JSON. */
-export declare function gitBuildWorkingTreeContent(repoRoot: string, requestPath: string, absPath: string, sources: string): Promise<string>
 
 /**
  * Read a commit's diff against its parent.
@@ -5506,15 +5556,6 @@ export declare function gitListBranches(repoRoot: string, options: GitBranchList
  */
 export declare function gitLoadChangedFileContent(repoRoot: string, requestPath: string, filePath: string, baseRef: string, headRef: string, source: string): Promise<string>
 
-/** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
-export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
-
-/** `loadFileHistory`: `{"value": FileHistoryPage}` or `{"badRequest"}`. */
-export declare function gitLoadFileHistory(repoRoot: string, requestPath: string, limit: number, skip: number): Promise<string>
-
-/** `loadRenamedCommitFilePatch`: `{"value": "<diff>"}` or `{"badRequest"}`. */
-export declare function gitLoadRenamedCommitFilePatch(repoRoot: string, hash: string, oldPath: string, filePath: string): Promise<string>
-
 /**
  * Read every local branch's short name, in git's `refname` order.
  *
@@ -5728,12 +5769,6 @@ export interface GitRepositoryStatus {
   unborn: boolean
 }
 
-/** A branch range's `{filePath, headRef, baseRef}` (`baseRef` is the merge base). */
-export declare function gitResolveBranchRangeRefs(repoRoot: string, baseRef: string, requestPath: string): Promise<string>
-
-/** A commit's `{filePath, headRef, baseRef}` (first parent, `""` at a root). */
-export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string, requestPath: string): Promise<string>
-
 /**
  * The repository's git directory for `path` — `git rev-parse --git-dir`
  * without the child process, and already absolute.
@@ -5752,23 +5787,11 @@ export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string,
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
-/**
- * Resolve a working-tree change's two sides: the serialized
- * `WorkingTreeSources` (with its `fingerprint`), passed back to build.
- */
-export declare function gitResolveWorkingTreeContent(repoRoot: string, absPath: string, baseAbsPath: string, stage: string): Promise<string>
-
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
 
 /** Runs one rule (`op` names it; see `server_git::git_rules::run`). */
 export declare function gitRuleRun(opJson: string): string
-
-/**
- * Whether a snapshot's new side (`null` when it is binary, too large or
- * absent) equals the file's bytes on disk.
- */
-export declare function gitSnapshotMatchesWorkingCopy(repoRoot: string, filePath: string, headContent?: string | undefined | null): Promise<string>
 
 /**
  * Read the full working-tree change list for a repository.
@@ -5971,6 +5994,8 @@ export declare function isScriptableLlmTool(toolName: string): boolean
 
 /** Whether `folder` is `root` or inside it. */
 export declare function isSessionFolderWithin(folder: string, root: string): boolean
+
+export declare function isSshForwardBindError(text: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -9351,6 +9376,12 @@ export interface QueueExecutorSlotCounts {
 
 export declare function queueExtractImplementPlanPrSubmitResult(response: string): ImplementPlanPrSubmitExtract
 
+/** A timed freeze's deadline, or the `RangeError` message for its hours. */
+export interface QueueFreezeUntil {
+  until?: number
+  error?: string
+}
+
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
@@ -9479,6 +9510,12 @@ export interface QueueOrderItem {
   entry: QueueSchedulerEntry
 }
 
+/** A queued task an edit by id found: its key and whether it moved. */
+export interface QueueOrderMove {
+  key: number
+  moved: boolean
+}
+
 /** A queued item: its key and its index in the queue. */
 export interface QueueOrderSlot {
   key: number
@@ -9491,6 +9528,15 @@ export interface QueueOrderSweep {
   resumeAutopilot: boolean
   /** Keys of queued tasks whose timed freeze ended, in queue order. */
   unfreeze: Array<number>
+}
+
+/**
+ * A queued task moved to the top: its key and, when it moved, the key of
+ * the item that headed the queue.
+ */
+export interface QueueOrderTopMove {
+  key: number
+  headKey?: number
 }
 
 /** Why a repository was paused: the caller's JSON. */
@@ -10745,6 +10791,9 @@ export declare function serverGitDetectPullRequestProvider(remoteUrl: string): s
 
 export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
 
+/** Forgets what was read of one workspace, or of all of them. */
+export declare function serverGitForgetReads(workspaceId?: string | undefined | null): void
+
 export declare function serverGitLatestGithubVotes(reviewersJson: string): string
 
 export declare function serverGitMapAdoPullRequests(prsJson: string, webRepoUrl: string): string
@@ -10762,6 +10811,13 @@ export declare function serverGitPrErrorInfo(probeJson: string): PrErrorInfo
  * `search`, `toGitHubSearchError`: `{ code, message }` as JSON.
  */
 export declare function serverGitPrQueryError(probeJson: string, provider: string, context: string): string
+
+/**
+ * Runs one read (`op` is its name in `src/git-reads.ts`) and resolves with
+ * `{ value }`, `{ error: { status, message, code } }`, `{ failed }` or, when
+ * cancelled, neither; always with `logs: [{ message, error? }]`.
+ */
+export declare function serverGitRead(repoRoot: string, workspaceId: string, op: string, inputJson: string, cancellation?: ForgeGitCancellation | undefined | null): Promise<string>
 
 export declare function serverGitReadAutoPullState(file: string): string | null
 
@@ -10868,6 +10924,10 @@ export interface SseFrame {
   data: string
   id?: string
 }
+
+export declare function sshCocNotAnswering(label: string): string
+
+export declare function sshPortConflict(localPort: number, hasExpected: boolean, answered: boolean): string
 
 /** Judge each running task at `now`. */
 export declare function staleTaskVerdicts(tasks: Array<NativeStaleTaskInput>, now: number, defaultTimeoutMs: number, gracePeriodMs: number): Array<NativeStaleTaskVerdict>

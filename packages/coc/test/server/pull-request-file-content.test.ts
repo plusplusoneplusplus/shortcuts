@@ -11,7 +11,6 @@ import {
     PullRequestFileContentError,
     type PullRequestFileReader,
 } from '../../src/server/git/pull-request-file-content';
-import { MAX_WORKING_TREE_CONTENT_BYTES } from '@plusplusoneplusplus/coc-native';
 
 const BASE_SHA = '1111111111111111111111111111111111111111';
 const HEAD_SHA = '2222222222222222222222222222222222222222';
@@ -219,7 +218,7 @@ describe('pull request file content', () => {
 
     it('returns empty content for provider files over the 10MB guard', async () => {
         const repo = tempRepo();
-        const bytes = Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65);
+        const bytes = Buffer.alloc(10 * 1024 * 1024 + 1, 65);
         const readFile = vi.fn<PullRequestFileReader>(async () => bytes);
 
         const result = await loadPullRequestFileContent(request(repo, { readFile }));

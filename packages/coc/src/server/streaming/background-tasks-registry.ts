@@ -155,7 +155,8 @@ export class BackgroundCommandsTracker {
                 }));
                 // Keep the rejection for Stop to report, without an unhandled rejection.
                 void tree.then(snapshot => {
-                    if (!snapshot.tree.members.length || [...snapshot.identities.values()].some(identity => !identity)) {
+                    // A child that exited meanwhile has no identity, and nothing left to stop.
+                    if (!snapshot.tree.members.length || [...snapshot.identities].some(([pid, identity]) => !identity && this.isAlive(pid))) {
                         this.markUnstoppable(processId, tracked);
                     }
                 }, () => this.markUnstoppable(processId, tracked));

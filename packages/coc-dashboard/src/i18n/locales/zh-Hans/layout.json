@@ -252,5 +252,11 @@
     "theRemoteServer": "远程服务器",
     "countTotal": "（共 {{count}} 个）",
     "chatsWillKeepRunning_other": "{{parts}}的对话将继续运行",
-    "remoteLower": "远程"
+    "remoteLower": "远程",
+    "sandboxDiskLowFree": "{{host}} 磁盘空间不足：剩余 {{free}}。",
+    "sandboxDiskLargeSandbox": "{{host}} 上有大型沙盒：超过 {{threshold}}。",
+    "sandboxDiskMeasuredAgo": "测量时间：{{age}}",
+    "sandboxDiskLowFreeUnknown": "{{host}} 磁盘空间不足；当前可用空间未知。",
+    "sandboxDiskLargestSandboxes": "占用最大的沙盒：",
+    "sandboxDiskSizesNotMeasured": "尚未测量沙盒大小。"
 }

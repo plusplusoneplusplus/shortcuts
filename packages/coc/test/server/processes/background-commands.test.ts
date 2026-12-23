@@ -59,6 +59,25 @@ describe('BackgroundCommandsTracker', () => {
         expect(tracker.get('a')[0].description).toContain('cannot be stopped here');
     });
 
+    it('still stops a command whose child exited while it was identified', async () => {
+        const readIdentity = vi.fn(async (pid: number) => pid === 4242 ? 'command' : undefined);
+        const terminateTree = vi.fn(async () => ({ signalled: [4242], survivors: [] }));
+        const alive = new Set([4242]);
+        const root = { pid: 4242, ppid: 1, name: 'node' };
+        const tracker = new BackgroundCommandsTracker({
+            isAlive: pid => alive.has(pid),
+            captureTree: async rootPid => ({ rootPid, members: [root, { pid: 4243, ppid: 4242, name: 'ps' }] }),
+            readIdentity,
+            terminateTree: async tree => { alive.clear(); return terminateTree(tree); },
+        });
+        tracker.set('a', [{ id: 's1', pid: 4242, description: 'dev server' }]);
+        await vi.waitFor(() => expect(readIdentity).toHaveBeenCalledTimes(2));
+        await new Promise(resolve => setImmediate(resolve));
+        expect(tracker.get('a')[0].description).toBe('dev server');
+        await tracker.stop('a');
+        expect(terminateTree).toHaveBeenCalledWith({ rootPid: 4242, members: [root] });
+    });
+
     it('surfaces termination failures and keeps commands that are still alive', async () => {
         const tracker = new BackgroundCommandsTracker({
             isAlive: () => true,

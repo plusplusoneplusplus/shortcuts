@@ -8,9 +8,9 @@
  * everything else lives here so a fix to job or broadcast semantics lands once.
  */
 
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { GitOpJob, GitOpMetadata, GitOpStatus, GitOpType, GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import { conflict } from '../errors';
-import { gitCache } from './git-cache';
 
 /** Minimal websocket surface the runner needs — keeps tests free of a real WS server. */
 export interface GitChangeBroadcaster {
@@ -25,7 +25,7 @@ export interface GitMutableCache {
 export interface GitOperationRunnerDeps {
     gitOpsStore: GitOpsStore;
     getWsServer?: () => GitChangeBroadcaster | undefined;
-    /** Defaults to the module-level `gitCache`. Injectable for tests. */
+    /** Defaults to `forgetGitReads`. Injectable for tests. */
     cache?: GitMutableCache;
     /** Job-ID entropy. Injectable so tests can assert deterministic IDs. */
     generateJobSuffix?: () => string;
@@ -69,7 +69,7 @@ export class GitOperationRunner {
     }
 
     invalidateCache(workspaceId: string): void {
-        (this.deps.cache ?? gitCache).invalidateMutable(workspaceId);
+        (this.deps.cache?.invalidateMutable ?? forgetGitReads)(workspaceId);
     }
 
     broadcast(workspaceId: string, reason: string): void {
