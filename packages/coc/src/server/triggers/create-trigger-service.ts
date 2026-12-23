@@ -12,12 +12,12 @@ import {
     validateCreateTriggerBody,
 } from '@plusplusoneplusplus/coc-native';
 import type { TriggerStore } from './trigger-store';
-import type { TriggerManager, TriggerEventEmit } from './trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from './trigger-manager';
 import type { Trigger } from './trigger-types';
 
 export interface CreateTriggerContext {
     store: TriggerStore;
-    manager: TriggerManager;
+    manager: TriggerWatches;
     /** Optional WebSocket emitter for broadcasting trigger state changes. */
     emit?: TriggerEventEmit;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
