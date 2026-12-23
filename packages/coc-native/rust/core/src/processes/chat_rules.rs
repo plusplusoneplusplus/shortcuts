@@ -346,7 +346,7 @@ fn known_provider(value: &Js) -> Option<&str> {
 
 /// The session that continues the chat: the recorded one, or one made from the
 /// provider and session id older chats hold.
-fn active_session(op: &Js) -> Js {
+pub(crate) fn active_session(op: &Js) -> Js {
     let stored = op.prop("stored");
     if known_provider(&stored.prop("provider")).is_some() {
         return stored;

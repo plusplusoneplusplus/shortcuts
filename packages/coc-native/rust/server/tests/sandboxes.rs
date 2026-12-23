@@ -251,9 +251,8 @@ async fn leaves_what_it_does_not_build_to_node() {
     let (front, _data, _db) = open().await;
     for (method, body) in [
         (CREATE, json!({ "firstChat": { "content": "Hi" } })),
-        (CREATE, json!({ "environmentId": "env" })),
-        (CREATE, json!({ "projectExtensions": {} })),
-        (CREATE, json!({ "pluginSnapshotJson": "{}" })),
+        // Its error has the words of Node's engine.
+        (CREATE, json!({ "pluginSnapshotJson": "{" })),
         ("SandboxService/CreateSandboxThread", json!({ "projectId": "p" })),
         ("SandboxService/RestartSandboxThread", json!({ "projectId": "p", "id": "rc1" })),
     ] {
@@ -566,6 +565,31 @@ async fn at_the_limit_finished_sandboxes_are_closed_once_then_the_holders_named(
     assert!(message.contains("- \"Mine\" (sb1): idle"), "{message}");
     let released = ("sandbox-release-finished".to_owned(), "{}".to_owned());
     assert_eq!(asked(&front), [released]);
+}
+
+#[tokio::test]
+async fn a_wrong_environment_or_plugin_snapshot_makes_no_sandbox() {
+    let (front, data, _db) = writing_front(true).await;
+    let repos = json!([{ "url": "https://github.com/o/app" }]);
+    for (body, message) in [
+        (
+            json!({ "repos": repos, "environmentId": " env " }),
+            "Environment 'env' does not exist on this server",
+        ),
+        (
+            json!({ "repos": repos, "pluginSnapshotJson": "{}" }),
+            "Invalid plugin snapshot: Sandbox plugin snapshot is invalid: snapshot.globalEnabled must be a boolean",
+        ),
+    ] {
+        let refused = front.rpc(CREATE, body).await;
+        assert_eq!(refused, json!({ "code": "invalid_argument", "message": message }));
+    }
+    // An environments file that can't be read is an error, not a missing environment.
+    std::fs::write(data.path().join("environments.json"), "{").unwrap();
+    let failed = front.rpc(CREATE, json!({ "repos": repos, "environmentId": "env" })).await;
+    assert_eq!(failed["code"], "internal", "{failed}");
+    assert!(asked(&front).is_empty());
+    assert!(!data.path().join("sandboxes").exists());
 }
 
 #[tokio::test]

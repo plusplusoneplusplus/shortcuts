@@ -28,6 +28,7 @@ import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { dropStalePrRepairs, triggerWakeOf } from '../processes/stale-pr-repair';
 import type { PendingAskUserAnswerEntry, PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
+import type { OpenTurnTools, TurnToolsRequest } from '../executors/chat-base-executor';
 import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { createChatSkills } from '../executors/chat-skills';
@@ -149,6 +150,8 @@ export interface QueueExecutorBridgeOptions extends CLITaskExecutorOptions {
 }
 export interface QueueExecutorBridge {
     runOwnerScript?: import('../executors/owner-script-runner').OwnerScriptRunner;
+    /** The tools of a turn that `coc-server` runs. */
+    openTurnTools?(request: TurnToolsRequest): Promise<OpenTurnTools>;
     /** Recover the head of an idle conversation's durable buffer through its queue. */
     recoverPendingMessages?(workspaceId: string, processId: string): Promise<void>;
     executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: string, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void>;
@@ -323,6 +326,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     readonly runOwnerScript: import('../executors/owner-script-runner').OwnerScriptRunner =
         request => this.executors.runOwnerScript(request);
+
+    openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        return this.executors.openTurnTools(request);
+    }
 
     setQueueManager(qm: TaskQueueManager): void {
         this.queueManager = qm;

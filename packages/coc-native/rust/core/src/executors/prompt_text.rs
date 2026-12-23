@@ -135,6 +135,28 @@ fn unique_skills(selected: Option<&Json>) -> Vec<String> {
     out
 }
 
+/// The Ralph grilling directive, which goes before the user's message on every
+/// grilling turn and never into the system message: where the skill is, and
+/// the goal block the server parses. `goal_folders` is the notes/Plans folder
+/// and the folders in it, for where the goal file goes; without it the
+/// directive names no file.
+pub fn ralph_grill_directive(goal_folders: Option<&Json>) -> String {
+    let base = "Load and follow the `ultra-ralph` skill, `grill` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.\n\nMachine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with `## Goal`.";
+    let Some(place) = goal_folders else { return base.to_owned() };
+    let root = as_str(get(Some(place), "tasksRoot")).unwrap_or_default().replace('\\', "/");
+    let folders = get(Some(place), "existingFolders").and_then(Json::as_array);
+    let folders: Vec<&str> = folders
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_str)
+        .filter(|folder| *folder != "archive" && !folder.starts_with("archive/"))
+        .collect();
+    let folders = if folders.is_empty() { "(none yet)".to_owned() } else { folders.join(", ") };
+    format!(
+        "{base}\n\nGoal file: persist the final goal spec as a file at `{root}/<chosen-folder>/<descriptive-name>.goal.md` so it appears in the Notes tab and can be opened and edited manually. Pick the most relevant existing folder or create a new kebab-case one (≤3 words). Existing folders: {folders}. Do not write the goal file into the repository working tree."
+    )
+}
+
 /// `resolveSelectedSkillReferences(selectedSkills, skillDirectories,
 /// disabledSkills)`: `[{ name, skillFilePath }]`, the first directory
 /// holding `<name>/SKILL.md` winning.

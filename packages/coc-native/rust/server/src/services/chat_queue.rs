@@ -10,7 +10,8 @@
 //!
 //! Left to Node: failing the running tasks, which ends their turns, and a
 //! queued chat's provider. `chat_delete` has the calls that take a chat out,
-//! `chat_create` the one that puts a new one in.
+//! `chat_create` the one that puts a new one in, `chat_send` the one that sends
+//! a message to one.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -36,6 +37,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::chat_reads::{blocking, ChatReads};
+use super::chat_send::Sends;
 use super::queue_rows::{
     bot_control, finished, queue_item, queue_task, BotClaim, Row, QUEUE_PREFIX,
 };
@@ -90,6 +92,7 @@ struct Changed {
 pub struct ChatQueue {
     pub reads: Arc<ChatReads>,
     pub queues: TaskQueues,
+    pub sends: Sends,
 }
 
 pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {
@@ -97,7 +100,7 @@ pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {
 }
 
 /// A failed check: its status is the one the old REST route sent.
-fn refused(error: OpError) -> Answer {
+pub(super) fn refused(error: OpError) -> Answer {
     let code = match error.status {
         400 => Code::InvalidArgument,
         404 => Code::NotFound,

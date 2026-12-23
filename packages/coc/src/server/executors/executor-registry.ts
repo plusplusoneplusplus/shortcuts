@@ -21,7 +21,7 @@ import { ProcessLifecycleRunner } from './process-lifecycle-runner';
 import { WrappedTaskExecutor } from './wrapped-task-executor';
 import type { SkillExecuteFn } from './wrapped-task-executor';
 import type { ITaskExecutor } from './executor-types';
-import type { ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeExecutorOptions, OpenTurnTools, TurnToolsRequest } from './chat-base-executor';
 import type { DreamRuntime, ExecutorRuntimeCapabilities, LifecycleRuntime } from './executor-runtime-contracts';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { OwnerScriptRunner } from './owner-script-runner';
@@ -143,6 +143,10 @@ export class ExecutorRegistry {
     }
 
     readonly runOwnerScript: OwnerScriptRunner = request => this.chatExecutor.runOwnerScript(request);
+
+    openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        return this.chatExecutor.openTurnTools(request);
+    }
 
     rebindWorkingDirectory(workingDirectory: string): void {
         this.defaultWorkingDirectory = workingDirectory;

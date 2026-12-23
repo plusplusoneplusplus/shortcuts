@@ -1,7 +1,9 @@
-//! Codex and Copilot turns coc-server writes itself (`turn_writes.rs`;
-//! `codex_turns.rs` and `copilot_turns.rs` with `writesTurn`): the reply's row, its live events, the final turn, and
-//! the refusals when it cannot write. Runs against the core's fake
-//! `codex app-server` and fake Copilot CLI (skipped when `node` is missing).
+//! Codex, Claude and Copilot turns coc-server writes itself (`turn_writes.rs`;
+//! `codex_turns.rs`, `claude_run.rs` and `copilot_turns.rs` with
+//! `writesTurn`): the reply's row, its live events, the final turn, and the
+//! refusals when it cannot write. Runs against the core's fake `codex
+//! app-server` and Copilot CLI, and coc's fake Claude CLI (skipped when `node`
+//! is missing).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -11,6 +13,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{get_turns_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
+use coc_server::claude_turns::ClaudeTurns;
 use coc_server::codex_turns::CodexTurns;
 use coc_server::copilot_turns::CopilotTurns;
 use coc_server::internal::Registry;
@@ -46,6 +49,7 @@ async fn setup(open: bool) -> Setup {
     TurnWrites::new(chats.clone()).register(&mut registry);
     CodexTurns::writing_to(Some(chats.clone())).register(&mut registry);
     CopilotTurns::writing_to(Some(chats.clone())).register(&mut registry);
+    ClaudeTurns::writing_to(Some(chats.clone())).register(&mut registry);
     if open {
         registry.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
         let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -384,6 +388,80 @@ async fn an_approval_needs_its_tool_and_outcome() {
         .call(AREA, "approval", json!({ "processId": "x", "toolName": "t", "outcome": "allow" }))
         .await
         .unwrap_err();
+    assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+}
+
+fn claude_body(node: &str, prompt: &str) -> Value {
+    let cli = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../coc/test/fixtures/claude-remote/fake-claude.cjs");
+    json!({
+        "run": "r", "launch": { "command": node, "args": [cli.to_string_lossy()] },
+        "initialize": "{}", "bidirectional": true, "content": json!(prompt).to_string(),
+        "sessionId": "s-new", "contextUsageTimeoutMs": 5000,
+        "processId": "c", "writesTurn": true,
+    })
+}
+
+#[tokio::test]
+async fn a_written_claude_turn_stores_its_reply_and_publishes_its_events() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let lines =
+        setup.stream("claude_turns", "run", claude_body(&node, "use a tool")).await.unwrap();
+    let run = whole(lines).await;
+    assert_eq!(run.last().unwrap()["result"]["success"], true, "{run:?}");
+    let mut events = Vec::new();
+    while let Ok(line) = follow.try_recv() {
+        events.push(event(&line));
+    }
+    let kinds: Vec<&str> = events.iter().filter_map(|e| e["type"].as_str()).collect();
+    assert_eq!(kinds, ["tool-start", "tool-complete", "chunk", "chunk"]);
+    assert_eq!(events[2]["content"], "listed");
+    assert_eq!(events[3]["content"], "", "a finished reply ends with an empty chunk");
+    let turns = setup.turns();
+    assert_eq!((turns.len(), turns[1]["streaming"].clone()), (2, json!(true)));
+}
+
+#[tokio::test]
+async fn a_stopped_written_claude_turn_fails_its_open_tool_call() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let lines = setup.stream("claude_turns", "run", claude_body(&node, "hold")).await.unwrap();
+    assert_eq!(event(&next(&mut follow).await.unwrap())["type"], "tool-start");
+    setup.call("claude_turns", "stop", json!({ "run": "r" })).await.unwrap();
+    let run = whole(lines).await;
+    assert_eq!(run.last().unwrap()["killed"], true);
+    let failed = event(&next(&mut follow).await.unwrap());
+    assert_eq!(
+        (&failed["type"], &failed["error"]),
+        (&json!("tool-failed"), &json!("Stopped by user"))
+    );
+    assert!(follow.try_recv().is_err(), "a stopped turn gets no closing chunk");
+}
+
+#[tokio::test]
+async fn a_claude_turn_that_cannot_be_written_fails_naming_the_switch() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let closed = setup(false).await;
+    let error =
+        closed.stream("claude_turns", "run", claude_body(&node, "hello")).await.unwrap_err();
+    assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+    // The reply can't be stored once the turn runs: the turn fails, and the
+    // CLI's own success does not hide it.
+    let setup = setup(true).await;
+    let database = setup.chats.get().unwrap();
+    database.exec("DROP TABLE conversation_turns").unwrap();
+    let lines = setup.stream("claude_turns", "run", claude_body(&node, "hello")).await.unwrap();
+    let run = whole(lines).await;
+    let done = run.last().unwrap();
+    assert_eq!((&done["result"]["success"], &done["thrown"]), (&json!(false), &json!(true)));
+    let error = done["result"]["error"].as_str().unwrap();
     assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
 }
 

@@ -29,15 +29,17 @@ export const serverBridgeEndpoint = (): string | null => endpoint;
 /** Number of registrations. */
 export const serverBridgeCount = (): number => registrations;
 
+/** Answer `coc-server`'s calls about `turn` until its runtime is disposed. Returns the tools as `coc-server` takes them. */
+export function serveTurn(turn: string, runtime: CocToolRuntime): object[] {
+    turns.set(turn, runtime);
+    runtime.onDispose(() => turns.delete(turn));
+    return runtime.listTools().map(tool => ({ ...tool, context: servedTool(runtime, tool.name)?.context() }));
+}
+
 function offer(id: string, runtime: CocToolRuntime): { id: string; turn: string; tools: object[] } {
     const turn = crypto.randomUUID();
-    turns.set(turn, runtime);
-    runtime.onDispose(() => {
-        turns.delete(turn);
-        tell('end', { id, turn });
-    });
-    const tools = runtime.listTools().map(tool => ({ ...tool, context: servedTool(runtime, tool.name)?.context() }));
-    return { id, turn, tools };
+    runtime.onDispose(() => tell('end', { id, turn }));
+    return { id, turn, tools: serveTurn(turn, runtime) };
 }
 
 /** A call whose answer nobody waits for. */

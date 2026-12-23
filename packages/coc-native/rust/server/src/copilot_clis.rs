@@ -451,7 +451,10 @@ impl CliLease {
 /// are refused.
 async fn connect(options: CopilotSpawnOptions) -> Result<Arc<Conn>, String> {
     let (lines, mut unrouted) = mpsc::unbounded_channel::<Vec<Value>>();
-    let conn = Arc::new(Conn::spawn(options, lines).await?);
+    let conn = Conn::start(options, move |batch| {
+        let _ = lines.send(batch);
+    })
+    .await?;
     let answering = Arc::downgrade(&conn);
     tokio::spawn(async move {
         while let Some(batch) = unrouted.recv().await {

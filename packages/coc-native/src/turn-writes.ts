@@ -1,7 +1,7 @@
 /**
  * Chat turns `coc-server` writes itself (`rust/server/src/turn_writes.rs`):
- * a turn that runs there (`COC_TURN_OWNER_CODEX=server`) in the chat database
- * it owns (`COC_STORE_OWNER_SQLITE=server`). From {@link TurnWrites.begin}
+ * a Claude or Codex turn that runs there (`COC_TURN_OWNER_<PROVIDER>=server`)
+ * in the chat database it owns (`COC_STORE_OWNER_SQLITE=server`). From {@link TurnWrites.begin}
  * until the turn's events end, this Node server writes nothing of that turn:
  *
  * - the reply's row and its live text and tool events are coc-server's,

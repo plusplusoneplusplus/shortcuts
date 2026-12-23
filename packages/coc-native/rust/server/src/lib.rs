@@ -13,6 +13,7 @@
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_catalog;
 pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
@@ -27,6 +28,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
 pub mod copilot_request;
@@ -55,7 +57,9 @@ pub mod teams_chats;
 pub mod terminals;
 pub mod tool_scripts;
 pub mod turn_guard;
+pub mod turn_prompt;
 pub mod turn_settings;
+pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
 pub mod voice;
@@ -143,7 +147,7 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
-        claude_turns::ClaudeTurns::default().register(&mut registry);
+        claude_turns::ClaudeTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Claude turns here ({}=server)",
             TurnProvider::Claude.env_var()
@@ -315,6 +319,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
+                        }
+                        if let Some(turns) = &stores.turn_prompt {
+                            turns.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());

@@ -8,6 +8,7 @@
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
@@ -15,6 +16,7 @@ import { type CommentFrontDeps, commentsFrontRegistration } from './comments/fro
 import type { QueueExecutorBridge } from './core/api-handler';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
+import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -23,6 +25,7 @@ import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -36,7 +39,9 @@ import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
+import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
@@ -47,7 +52,7 @@ import { diffCommentsFrontRegistration } from './tasks/comments/front-registrati
 import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
-import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -61,14 +66,20 @@ export interface FrontRegistrationDeps {
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** ExtensionService's agent providers; undefined without a live config. */
+    agentProviders: ProviderExtensionDeps | undefined;
     /** Where comments go to the AI. */
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** The repos of this server and of the ones it is connected to. */
+    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
     machineName: () => string;
+    /** ServerService's parts that the `server-info` query shares. */
+    serverInfo: ServerInfoFrontDeps;
     /** SettingService's parts that saved settings are applied with. */
     settings: Omit<SettingsFrontDeps, 'store'>;
     /** The live config. */
@@ -81,6 +92,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** What sending a message shares with ChatService. */
+    chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
     /** The Teams chats when `coc-server` owns them. */
@@ -93,7 +106,7 @@ export interface FrontRegistrationDeps {
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** What a chat turn that `coc-server` runs needs of this process. */
-    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'>;
+    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -103,6 +116,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountsFrontRegistration(deps),
+        agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
@@ -110,6 +124,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatActivityFrontRegistration({ store }),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
+        chatMessagesFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
         dreamsFrontRegistration(deps),
@@ -128,10 +143,12 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
+        turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

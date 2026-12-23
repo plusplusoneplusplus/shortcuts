@@ -1,39 +1,26 @@
 /**
- * A chat turn must be stored and streamed the same whoever writes it: the
- * Node server (default), or coc-server when it runs the turn
- * (`COC_TURN_OWNER_<PROVIDER>=server`) and owns the chat database
- * (COC_STORE_OWNER_SQLITE=server). A provider's scripted turns run through an
- * executor's own turn code (`BaseExecutor`: chunk and tool handlers, flushes,
- * the final turn, the stop path) twice: Node writes them to one database;
- * coc-server writes them to the database it opened, while the Node store there
- * only routes. The stored turns and the events every Node reader gets must
- * match. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Chat turns written by coc-server against the same turns written by Node,
+ * for the providers' `rust-front-<provider>-turn-writes` tests. The scripted
+ * turns run through an executor's own turn code (`BaseExecutor`: chunk and
+ * tool handlers, flushes, the final turn, the stop path) twice: Node writes
+ * them to one database; coc-server (its turns and the chat database switched
+ * on) writes them to the database it opened, while the Node store there only
+ * routes. The stored turns and the events every Node reader gets must match.
  */
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureInternalChannel, internalChannel, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { mergeConsecutiveContentItems, SqliteProcessStore, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../../src/agents/sdk-service-interface';
 import type { SendMessageOptions } from '../../src/agents/types';
 import { BaseExecutor } from '../../src/server/executors/base-executor';
-import { builtCocServer, rustFrontUnavailable } from './targets';
+import { builtCocServer } from './targets';
 
-const why = rustFrontUnavailable();
 const CHILD = path.resolve(__dirname, '../fixtures/codex-remote/front-child.cjs');
 
-/** One scripted turn; `stop` stops it 200 ms after its session started. */
-export type WrittenTurn = [name: string, options: Partial<SendMessageOptions>, stop: boolean];
-
-export interface WrittenTurns {
-    /** Names the test and the switch (`COC_TURN_OWNER_<PROVIDER>`). */
-    provider: string;
-    /** The provider on its fake program, which logs to `log`. */
-    service(owner: 'node' | 'server', log: string): ISDKService;
-    turns: WrittenTurn[];
-}
+export type Side = 'node' | 'server';
 
 /** A follow-up executor's turn, reduced to its writes and events. */
 class Turns extends BaseExecutor {
@@ -72,12 +59,12 @@ class Turns extends BaseExecutor {
 }
 
 const TIMES = /"(timestamp|startTime|endTime|capturedAt)":"[^"]+"/g;
-const normal = (value: unknown) => JSON.parse(JSON.stringify(value)
+export const normal = (value: unknown) => JSON.parse(JSON.stringify(value)
     .replace(/:todo:[0-9a-f-]{36}/g, ':todo:<id>')
     .replace(/[0-9a-f-]{36}:todos:(\d+):\d+/g, '<id>:todos:$1:<t>')
     .replace(TIMES, '"$1":"<t>"')) as unknown;
 
-async function until(what: string, ok: () => boolean): Promise<void> {
+export async function until(what: string, ok: () => boolean): Promise<void> {
     const deadline = Date.now() + 20_000;
     while (!ok()) {
         if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -85,92 +72,83 @@ async function until(what: string, ok: () => boolean): Promise<void> {
     }
 }
 
-/** Compare `turns` as Node and as coc-server write them. */
-export function compareWrittenTurns({ provider, service, turns: cases }: WrittenTurns): void {
-    describe.skipIf(why !== undefined)(`${provider} turns written by coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
-        let front: ChildProcess | undefined;
-        let dir: string;
-        const sides: Record<'node' | 'server', { store: SqliteProcessStore; svc: ISDKService; turns: Turns }> = {} as never;
+/** Both sides of the comparison; `service` makes a side's provider service. */
+export class WrittenTurns<Service extends ISDKService> {
+    private front: ChildProcess | undefined;
+    private dir = '';
+    readonly sides: Record<Side, { store: SqliteProcessStore; svc: Service; turns: Turns }> = {} as never;
 
-        beforeAll(async () => {
-            dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `${provider.toLowerCase()}-turn-writes-`)));
-            const info = path.join(dir, 'front.json');
-            front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-                env: { ...process.env, [`COC_TURN_OWNER_${provider.toUpperCase()}`]: 'server', COC_STORE_OWNER_SQLITE: 'server', FRONT_INFO_FILE: info },
-                stdio: ['ignore', 'ignore', 'pipe'],
-            });
-            let stderr = '';
-            front.stderr?.on('data', chunk => { stderr += String(chunk); });
-            const deadline = Date.now() + 60_000;
-            while (!fs.existsSync(info)) {
-                if (Date.now() > deadline || front.exitCode !== null) throw new Error(`coc-server did not start: ${stderr}`);
-                await new Promise(resolve => setTimeout(resolve, 50));
-            }
-            configureInternalChannel(JSON.parse(fs.readFileSync(info, 'utf8')));
-            for (const side of ['node', 'server'] as const) {
-                const data = path.join(dir, side);
-                fs.mkdirSync(data);
-                // coc-server opens and upgrades its database first, as the Node server has it do.
-                if (side === 'server') await internalChannel().call('sqlite', 'open', { dataDir: data });
-                const store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });
-                if (side === 'server') store.writeTurnsWith(turnWrites());
-                sides[side] = { store, svc: service(side, path.join(dir, `${side}.log`)), turns: new Turns(store, data) };
-            }
-        }, 120_000);
-
-        afterAll(async () => {
-            for (const side of Object.values(sides)) { side.svc.dispose(); side.store.close(); }
-            configureInternalChannel(undefined);
-            if (front && front.exitCode === null) {
-                const exited = new Promise(resolve => front!.once('exit', resolve));
-                front.kill('SIGTERM');
-                await exited;
-            }
-            fs.rmSync(dir, { recursive: true, force: true });
+    async start(provider: 'CLAUDE' | 'CODEX' | 'COPILOT', service: (side: Side, dir: string) => Service): Promise<void> {
+        const dir = this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'turn-writes-')));
+        const info = path.join(dir, 'front.json');
+        const front = this.front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
+            env: { ...process.env, [`COC_TURN_OWNER_${provider}`]: 'server', COC_STORE_OWNER_SQLITE: 'server', FRONT_INFO_FILE: info },
+            stdio: ['ignore', 'ignore', 'pipe'],
         });
-
-        /** One turn on one side: the stored turns, the process, and every event the bus carried. */
-        async function record(side: 'node' | 'server', id: string, options: Partial<SendMessageOptions>, stop: boolean) {
-            const { store, svc, turns } = sides[side];
-            await store.addProcess({
-                id, type: 'chat', status: 'running', promptPreview: 'Hi', startTime: new Date(0),
-                metadata: { type: 'chat', workspaceId: 'ws' },
-                conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(0), turnIndex: 0, timeline: [] }],
-            });
-            const events: unknown[] = [];
-            store.onProcessOutput(id, event => events.push(event));
-            await turns.run(svc, id, options, stop, side === 'server');
-            await until('the turn to complete', () => events.some(event => (event as { type: string }).type === 'complete'));
-            await until('the chat to be let go', () => !turnWrites().owns(id));
-            const process = await store.getProcess(id);
-            return normal({ events, turns: process?.conversationTurns, status: process?.status, result: process?.result, error: process?.error });
+        let stderr = '';
+        front.stderr?.on('data', chunk => { stderr += String(chunk); });
+        const deadline = Date.now() + 60_000;
+        while (!fs.existsSync(info)) {
+            if (Date.now() > deadline || front.exitCode !== null) throw new Error(`coc-server did not start: ${stderr}`);
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
+        configureInternalChannel(JSON.parse(fs.readFileSync(info, 'utf8')));
+        for (const side of ['node', 'server'] as const) {
+            const data = path.join(dir, side);
+            fs.mkdirSync(data);
+            // coc-server opens and upgrades its database first, as the Node server has it do.
+            if (side === 'server') await internalChannel().call('sqlite', 'open', { dataDir: data });
+            const store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });
+            if (side === 'server') store.writeTurnsWith(turnWrites());
+            this.sides[side] = { store, svc: service(side, dir), turns: new Turns(store, data) };
+        }
+    }
 
-        cases.forEach(([name, options, stop], index) => {
-            it(`${name} is stored and streamed the same`, async () => {
-                const id = `chat-${index}`;
-                const here = await record('node', id, options, stop);
-                const there = await record('server', id, options, stop);
-                expect(there).toEqual(here);
-                expect((here as { events: unknown[] }).events.length).toBeGreaterThan(0);
-            }, 60_000);
+    async stop(): Promise<void> {
+        for (const side of Object.values(this.sides)) { side.svc.dispose(); side.store.close(); }
+        configureInternalChannel(undefined);
+        const front = this.front;
+        if (front && front.exitCode === null) {
+            const exited = new Promise(resolve => front.once('exit', resolve));
+            front.kill('SIGTERM');
+            await exited;
+        }
+        if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
+    }
+
+    /** A running chat with its user turn. */
+    async chat(side: Side, id: string): Promise<void> {
+        await this.sides[side].store.addProcess({
+            id, type: 'chat', status: 'running', promptPreview: 'Hi', startTime: new Date(0),
+            metadata: { type: 'chat', workspaceId: 'ws' },
+            conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(0), turnIndex: 0, timeline: [] }],
         });
+    }
 
-        it('a reader mid-turn gets the stored row and the reply so far from coc-server', async () => {
-            const { store, svc, turns } = sides.server;
-            await store.addProcess({
-                id: 'live', type: 'chat', status: 'running', promptPreview: 'Hi', startTime: new Date(0),
-                metadata: { type: 'chat', workspaceId: 'ws' },
-                conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(0), turnIndex: 0, timeline: [] }],
-            });
-            let flushed: unknown;
-            const running = turns.run(svc, 'live', { prompt: 'please wait' }, true, true);
-            await until('the turn to be written there', () => turnWrites().owns('live'));
-            await store.requestFlush('live');
-            flushed = normal((await store.getProcess('live'))?.conversationTurns?.at(-1));
-            await running;
-            expect(flushed).toEqual({ role: 'assistant', content: '', streaming: true, timestamp: '<t>', turnIndex: 1, timeline: [] });
-            expect(store.getLiveStreamingTurn('live')).toBeUndefined();
-        }, 60_000);
-    });
+    /** One turn on one side: the stored turns, the process, and every event the bus carried. */
+    async record(side: Side, id: string, options: Partial<SendMessageOptions>, stop: boolean) {
+        const { store, svc, turns } = this.sides[side];
+        await this.chat(side, id);
+        const events: unknown[] = [];
+        store.onProcessOutput(id, event => events.push(event));
+        await turns.run(svc, id, options, stop, side === 'server');
+        await until('the turn to complete', () => events.some(event => (event as { type: string }).type === 'complete'));
+        await until('the chat to be let go', () => !turnWrites().owns(id));
+        const process = await store.getProcess(id);
+        return normal({ events, turns: process?.conversationTurns, status: process?.status, result: process?.result, error: process?.error }) as {
+            events: Array<{ type: string }>; turns: Array<Record<string, unknown>>; status: string; result?: string; error?: string;
+        };
+    }
+
+    /** What a reader mid-turn gets from coc-server: the stored row, flushed on request. */
+    async readMidTurn(id: string, prompt: string): Promise<unknown> {
+        const { store, svc, turns } = this.sides.server;
+        await this.chat('server', id);
+        const running = turns.run(svc, id, { prompt }, true, true);
+        await until('the turn to be written there', () => turnWrites().owns(id));
+        await store.requestFlush(id);
+        const flushed = normal((await store.getProcess(id))?.conversationTurns?.at(-1));
+        await running;
+        return flushed;
+    }
 }

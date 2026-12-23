@@ -40,6 +40,11 @@ export interface ClaudeRunRequest {
     contextUsageTimeoutMs: number;
     /** Go on with, and leave open, the session kept under `key` (at most `max` in all). */
     live?: { key: string; fingerprint: string; resume?: string; max: number };
+    /**
+     * The chat whose reply coc-server writes itself (`turn-writes.ts`): its
+     * live turn stores the reply's row and publishes its events.
+     */
+    writesTurnOf?: string;
 }
 
 /** A question the turn asks; the handler's result (or error) answers it. */
@@ -105,7 +110,7 @@ export class RemoteClaudeRun {
     /** How the turn ended. Rejects when coc-server could not run it, or a handler threw. */
     readonly done: Promise<ClaudeRunDone>;
 
-    constructor(request: ClaudeRunRequest, handlers: ClaudeRunHandlers, channel: () => InternalChannelClient = internalChannel) {
+    constructor({ writesTurnOf, ...request }: ClaudeRunRequest, handlers: ClaudeRunHandlers, channel: () => InternalChannelClient = internalChannel) {
         this.#handlers = handlers;
         this.#started = new Promise(resolve => { this.#onStarted = resolve; });
         this.#channel = channel();
@@ -114,6 +119,7 @@ export class RemoteClaudeRun {
             run: this.#id,
             initialize: JSON.stringify(request.initialize),
             content: JSON.stringify(request.content),
+            ...(writesTurnOf ? { processId: writesTurnOf, writesTurn: true } : {}),
         }, line => this.#line(line as Record<string, unknown>), this.#stream.signal)
             .catch((error: unknown) => { this.#failure ??= claudeChannelError(error); })
             .then(() => {

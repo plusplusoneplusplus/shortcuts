@@ -17,7 +17,8 @@
 //!
 //! - `run` (streamed) `{run, launch, initialize, bidirectional, content,
 //!   sessionId, permissions, inventory, usage, textOnly, idleTimeoutMs, drainCapMs,
-//!   contextUsageTimeoutMs, live?: {key, fingerprint, resume, max}}`.
+//!   contextUsageTimeoutMs, live?: {key, fingerprint, resume, max}, writesTurn?,
+//!   processId?}`.
 //!   `launch`, `initialize` and `bidirectional` are as in
 //!   [`crate::claude_turns`]'s `open`; `content` is the user message's;
 //!   `permissions` asks Node about `can_use_tool`, `inventory` hands it the
@@ -25,6 +26,12 @@
 //!   usage during the turn. With `live` the turn goes on with the idle session
 //!   kept under `key` when its `fingerprint` and session (`resume`) match, and
 //!   leaves its own open under `key`, at most `max` in all.
+//!   With `writesTurn` and the chat's `processId` (this switch and
+//!   `COC_STORE_OWNER_SQLITE=server` both on), the reply is also written here
+//!   ([`crate::turn_writes`]): every `chunk` and `tool` goes into the chat's
+//!   live turn before its line, a finished reply ends with an empty chunk, and
+//!   a stopped one fails its open tool calls. A reply that cannot be stored
+//!   fails the turn.
 //!
 //!   Lines: `started`; `account {info}`; `usage {usage}`; the turn's actions as
 //!   the addon's `ClaudeTurnOutput` (`chunk`, `sessionId`, `tool`,
@@ -62,10 +69,12 @@ use coc_native_core::claude::ClaudeSpawnOptions;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::chat_database::ChatDatabase;
 use crate::claude_turns::{
     forward, initialize, invalid, launch, lock, text_field, Query, AREA, LINE_QUEUE,
 };
 use crate::internal::{ChannelError, Registry};
+use crate::turn_writes::Reply;
 use turn::{Command, Done};
 
 /// A turn's fields (see the module docs).
@@ -83,6 +92,8 @@ pub(crate) struct Request {
     drain_cap: Duration,
     context_usage_timeout: Duration,
     live: Option<LiveRequest>,
+    /// The chat's reply, when it is written here.
+    reply: Option<Reply>,
 }
 
 struct LiveRequest {
@@ -98,7 +109,7 @@ fn json_text(body: &Value, key: &str) -> Result<Value, ChannelError> {
 }
 
 impl Request {
-    fn parse(body: &Value) -> Result<Self, ChannelError> {
+    fn parse(body: &Value, chats: Option<&ChatDatabase>) -> Result<Self, ChannelError> {
         let flag = |key: &str| body[key].as_bool().unwrap_or(false);
         let ms = |key: &str| body[key].as_f64().filter(|ms| *ms > 0.0).unwrap_or(0.0);
         let live = match &body["live"] {
@@ -124,6 +135,7 @@ impl Request {
             drain_cap: Duration::from_millis(ms("drainCapMs") as u64),
             context_usage_timeout: Duration::from_millis(ms("contextUsageTimeoutMs") as u64),
             live,
+            reply: Reply::asked(body, chats)?,
         })
     }
 }
@@ -236,9 +248,16 @@ struct LiveSessions {
 pub struct Runs {
     runs: Arc<Mutex<HashMap<String, Handle>>>,
     live: Arc<Mutex<LiveSessions>>,
+    /// The chat database, when this process owns it: `writesTurn` runs are
+    /// written there.
+    chats: Option<ChatDatabase>,
 }
 
 impl Runs {
+    pub(crate) fn writing_to(chats: Option<ChatDatabase>) -> Self {
+        Self { chats, ..Self::default() }
+    }
+
     pub(crate) fn register(&self, registry: &mut Registry) {
         let runs = self.clone();
         registry.register_stream(AREA, "run", move |body| {
@@ -308,7 +327,7 @@ impl Runs {
 
     fn run(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let id = text_field(body, "run")?.to_owned();
-        let request = Request::parse(body)?;
+        let request = Request::parse(body, self.chats.as_ref())?;
         let (lines, run_lines) = mpsc::unbounded_channel();
         let (commands, inbox) = mpsc::unbounded_channel();
         let handle = Handle {
