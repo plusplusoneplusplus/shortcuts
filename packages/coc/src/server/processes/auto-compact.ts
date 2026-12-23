@@ -43,6 +43,7 @@ import { compactProcess, type CompactionQueueBridge } from './compact-process';
 import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';
 import { readActiveProviderSession } from './active-provider-session';
+import * as fs from 'fs';
 import * as path from 'path';
 import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
 import { modelMetadataStore } from '../../agents/model-metadata-store';
@@ -120,10 +121,64 @@ export async function ensureOrchestratorAutoCompact(
  * has reported one: Claude Code's window for the model, else the Copilot
  * catalog's (or the static registry's). Codex compaction needs none.
  */
+/** `<dataDir>/claude-context-windows.json`: model id (or `default`) to the window Claude last reported. */
+const CLAUDE_WINDOWS_FILE = 'claude-context-windows.json';
+const claudeWindowsCache = new Map<string, Record<string, number>>();
+
+function claudeWindowKey(modelId: string | undefined): string {
+    return modelId || 'default';
+}
+
+function readClaudeWindows(dataDir: string): Record<string, number> {
+    const cached = claudeWindowsCache.get(dataDir);
+    if (cached) return cached;
+    let windows: Record<string, number> = {};
+    try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(path.join(dataDir, CLAUDE_WINDOWS_FILE), 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            windows = Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
+                .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0));
+        }
+    } catch {
+        // Missing or unreadable: fall back to the model-id rule.
+    }
+    claudeWindowsCache.set(dataDir, windows);
+    return windows;
+}
+
+/**
+ * Remember the window Claude reported for a model. Claude Code runs some
+ * models at a larger window than their id says, and a live session is reused
+ * only while its environment is unchanged, so a chat's first turn must use
+ * the window its follow-ups will see.
+ */
+export function rememberClaudeContextWindow(dataDir: string | undefined, modelId: string | undefined, window: unknown): void {
+    if (!dataDir || typeof window !== 'number' || !Number.isFinite(window) || window <= 0) return;
+    const windows = readClaudeWindows(dataDir);
+    const key = claudeWindowKey(modelId);
+    if (windows[key] === window) return;
+    windows[key] = window;
+    try {
+        const file = path.join(dataDir, CLAUDE_WINDOWS_FILE);
+        const temp = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(temp, JSON.stringify(windows, null, 2));
+        fs.renameSync(temp, file);
+    } catch (error) {
+        getLogger().warn(LogCategory.AI, `Could not save Claude context windows: ${error instanceof Error ? error.message : error}`);
+    }
+}
+
+/** Forget the remembered windows (tests). */
+export function resetClaudeContextWindowCache(): void {
+    claudeWindowsCache.clear();
+}
+
 export function turnContextWindow(
-    provider: string, modelId: string | undefined, modelMetadata?: ModelInfo,
+    provider: string, modelId: string | undefined, modelMetadata?: ModelInfo, dataDir?: string,
 ): number | undefined {
-    if (provider === 'claude') return getClaudeContextWindow(modelId);
+    if (provider === 'claude') {
+        return (dataDir ? readClaudeWindows(dataDir)[claudeWindowKey(modelId)] : undefined) ?? getClaudeContextWindow(modelId);
+    }
     if (provider !== 'copilot') return undefined;
     return modelMetadata?.capabilities?.limits?.max_context_window_tokens
         ?? (modelId ? modelMetadataStore.getContextWindow(modelId) : undefined);
@@ -158,8 +213,9 @@ export async function resolveTurnNativeCompaction(input: TurnNativeCompactionInp
     const proc = input.orchestrator
         ? await ensureOrchestratorAutoCompact(input.store, input.processId, readOrchestratorAutoCompactTokens(input.dataDir)) ?? input.process
         : input.process;
+    if (input.provider === 'claude') rememberClaudeContextWindow(input.dataDir, input.modelId, proc?.tokenLimit);
     return nativeCompactionOptions(input.provider, proc, readNativeCompactionSettings(input.dataDir),
-        turnContextWindow(input.provider, input.modelId, input.modelMetadata));
+        turnContextWindow(input.provider, input.modelId, input.modelMetadata, input.dataDir));
 }
 
 /** The turn's environment: the chat's variables, then native compaction's. */

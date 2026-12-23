@@ -1300,7 +1300,12 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 browserActivation: 'resumedFrom' in payload ? false : undefined,
                 onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
             });
-            tools.push(...browser.tools);
+            // The browser-only context also builds the chat's own project tools
+            // (decision cards, thread tools, PR queries); add only the ones the
+            // bundle lacks, or a duplicate list would differ from the
+            // follow-up's and restart a live Claude session.
+            const present = new Set(tools.map(tool => tool.name));
+            tools.push(...browser.tools.filter(tool => !present.has(tool.name)));
             if (browser.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
         }
 
