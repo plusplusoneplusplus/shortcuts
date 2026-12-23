@@ -112,18 +112,33 @@ const LINE_QUEUE: usize = 1024;
 /// How long `models` may run, as Node's `execFile` timeout.
 pub const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A running turn: its client, its handle there, where `approve` says an
-/// approval was answered (activity for the turn's idle window), and whether
-/// Node stopped it.
-struct Running {
+/// A running turn: its client, its handle there, where an answered approval
+/// is told (activity for the turn's idle window), and whether it was stopped.
+#[derive(Clone)]
+pub(crate) struct TurnHandle {
     client: Arc<CodexClient>,
     turn: TurnId,
     answered: mpsc::UnboundedSender<()>,
     stopped: Arc<AtomicBool>,
 }
 
+impl TurnHandle {
+    /// Stop the turn (`turn/interrupt`); it ends `Request aborted`, and a
+    /// written reply fails its open tool calls.
+    pub(crate) fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.client.cancel(self.turn);
+    }
+
+    /// Answer an [`Out::Approval`].
+    pub(crate) fn answer(&self, approval: u64, allow: bool) {
+        self.client.answer_approval(self.turn, approval, allow);
+        let _ = self.answered.send(());
+    }
+}
+
 /// The running turns, by Node's run id.
-type Runs = Arc<Mutex<HashMap<String, Running>>>;
+type Runs = Arc<Mutex<HashMap<String, TurnHandle>>>;
 
 /// The Codex clients and running turns this process holds for Node.
 #[derive(Clone, Default)]
@@ -191,6 +206,149 @@ fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
 }
 
+/// What a running turn produces, in order: the lines of `run`. `Done` or
+/// `Error` comes last, once.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Out {
+    /// An app-server event came; this many tools run.
+    Event {
+        active_tools: usize,
+    },
+    SessionId(String),
+    Inventory,
+    /// Reply text (already in the written reply, if there is one).
+    Chunk(String),
+    /// A tool event as JSON text (already in the written reply).
+    Tool(String),
+    /// Codex asks to run a command: `{"approvalId","command","cwd"}` as JSON
+    /// text. Answer with [`TurnHandle::answer`].
+    Approval(String),
+    /// Nothing happened for a while.
+    Ping,
+    Done {
+        response: String,
+        token_usage: Option<String>,
+        tool_calls: String,
+    },
+    /// The turn failed; `timeout` names the timer that ran out, if one did.
+    Error {
+        message: String,
+        timeout: Option<&'static str>,
+    },
+}
+
+impl Out {
+    fn error(message: impl Into<String>) -> Self {
+        Self::Error { message: message.into(), timeout: None }
+    }
+
+    /// The line of `run`.
+    fn line(self) -> Value {
+        match self {
+            Self::Event { active_tools } => json!({ "kind": "event", "activeTools": active_tools }),
+            Self::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
+            Self::Inventory => json!({ "kind": "inventory" }),
+            Self::Chunk(text) => json!({ "kind": "chunk", "text": text }),
+            Self::Tool(text) => json!({ "kind": "tool", "text": text }),
+            Self::Approval(request) => json!({ "kind": "approval", "request": request }),
+            Self::Ping => json!({ "kind": "ping" }),
+            Self::Done { response, token_usage, tool_calls } => json!({
+                "kind": "done", "response": response, "tokenUsage": token_usage,
+                "toolCalls": tool_calls,
+            }),
+            Self::Error { message, timeout: None } => {
+                json!({ "kind": "error", "message": message })
+            }
+            Self::Error { message, timeout: Some(kind) } => {
+                json!({ "kind": "error", "message": message, "timeout": kind })
+            }
+        }
+    }
+}
+
+/// A turn to run on a client.
+pub(crate) struct TurnStart {
+    /// How the client starts its process, if it has none.
+    pub spawn: CodexAppServerSpawnOptions,
+    /// `None` starts a thread.
+    pub thread_id: Option<String>,
+    pub options: ThreadOptions,
+    /// The SDK-style input as JSON text.
+    pub input: String,
+    /// The model's known context window, for the usage's meter.
+    pub context_window: Option<f64>,
+    pub timers: TurnTimersConfig,
+    /// The folder whose repository the file diffs are read from.
+    pub diff_directory: Option<String>,
+    /// Where the reply is written, if it is.
+    pub reply: Option<Reply>,
+}
+
+/// Start `start` on `client`: its handle, and its outputs, which end after
+/// [`Out::Done`] or [`Out::Error`]. The turn is stopped when `outputs` is
+/// dropped. A written reply settles before `outputs` ends.
+pub(crate) async fn start_turn(
+    client: &Arc<CodexClient>,
+    start: TurnStart,
+) -> Result<(TurnHandle, mpsc::Receiver<Out>), String> {
+    let TurnStart {
+        spawn,
+        thread_id,
+        options,
+        input,
+        context_window,
+        timers,
+        diff_directory,
+        reply,
+    } = start;
+    // The files dirty before the turn, as Node's `fileDiffs.start()`.
+    let mut diffs = FileDiffTracker::new(diff_directory.clone());
+    if diff_directory.is_some() {
+        diffs = tokio::task::spawn_blocking(move || {
+            diffs.start();
+            diffs
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+    }
+    let (batches_tx, batches) = mpsc::unbounded_channel();
+    let sink = Box::new(move |batch: Vec<TurnOutput>| {
+        let _ = batches_tx.send(batch);
+    });
+    let turn = client.run_turn(spawn, thread_id, options, input, sink);
+    let (answered_tx, answered) = mpsc::unbounded_channel();
+    let handle = TurnHandle {
+        client: Arc::clone(client),
+        turn,
+        answered: answered_tx,
+        stopped: Arc::new(AtomicBool::new(false)),
+    };
+    let (out, outputs) = mpsc::channel(LINE_QUEUE);
+    let stopped = Arc::clone(&handle.stopped);
+    let client = Arc::clone(client);
+    tokio::spawn(async move {
+        let mut run = Run {
+            client,
+            turn,
+            out,
+            exec: ExecTurn::new(context_window),
+            diffs,
+            timers: Timers::start(timers),
+            pending_approvals: 0,
+            answered,
+            reply,
+        };
+        run.drive(batches).await;
+        if let Some(reply) = &run.reply {
+            // coc's `settleStoppedTools`: a stopped turn leaves no call running.
+            if stopped.load(Ordering::SeqCst) {
+                reply.settle_stopped();
+            }
+        }
+    });
+    Ok((handle, outputs))
+}
+
 impl CodexTurns {
     /// Turns that can be written to `chats` (`writesTurn`).
     pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
@@ -208,9 +366,8 @@ impl CodexTurns {
         registry.register(AREA, "cancel", move |body| {
             let turns = turns.clone();
             async move {
-                if let Some((client, turn, stopped)) = turns.running(text_field(&body, "run")?) {
-                    stopped.store(true, Ordering::SeqCst);
-                    client.cancel(turn);
+                if let Some(running) = turns.running(text_field(&body, "run")?) {
+                    running.stop();
                 }
                 Ok(Value::Null)
             }
@@ -223,10 +380,8 @@ impl CodexTurns {
                     .as_u64()
                     .ok_or_else(|| invalid("`approvalId` must be a number"))?;
                 let allow = body["allow"].as_bool().unwrap_or(false);
-                let run = text_field(&body, "run")?;
-                if let Some((client, turn, _)) = turns.running(run) {
-                    client.answer_approval(turn, approval, allow);
-                    turns.answered(run);
+                if let Some(running) = turns.running(text_field(&body, "run")?) {
+                    running.answer(approval, allow);
                 }
                 Ok(Value::Null)
             }
@@ -321,18 +476,8 @@ impl CodexTurns {
         ))
     }
 
-    fn running(&self, run: &str) -> Option<(Arc<CodexClient>, TurnId, Arc<AtomicBool>)> {
-        let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
-        runs.get(run).map(|running| {
-            (Arc::clone(&running.client), running.turn, Arc::clone(&running.stopped))
-        })
-    }
-
-    fn answered(&self, run: &str) {
-        let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(running) = runs.get(run) {
-            let _ = running.answered.send(());
-        }
+    fn running(&self, run: &str) -> Option<TurnHandle> {
+        self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(run).cloned()
     }
 
     async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
@@ -370,65 +515,51 @@ impl CodexTurns {
         }
         let reply = Reply::asked(&body, self.chats.as_ref())?;
         let client = self.client(&body)?;
-
-        // The files dirty before the turn, as Node's `fileDiffs.start()`.
-        let mut diffs = FileDiffTracker::new(diff_directory.clone());
-        if diff_directory.is_some() {
-            diffs = tokio::task::spawn_blocking(move || {
-                diffs.start();
-                diffs
-            })
-            .await
-            .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
-        }
-
         if let Some(config) = thread_config {
             client.set_thread_config(config);
         }
         if let Some(roots) = skill_roots {
             client.set_skill_roots(roots);
         }
-        let (batches_tx, batches) = mpsc::unbounded_channel();
-        let sink = Box::new(move |batch: Vec<TurnOutput>| {
-            let _ = batches_tx.send(batch);
-        });
-        let turn = client.run_turn(spawn, thread_id, options, input, sink);
-        let stopped = Arc::new(AtomicBool::new(false));
-        let (answered_tx, answered) = mpsc::unbounded_channel();
-        self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            run_id.clone(),
-            Running {
-                client: Arc::clone(&client),
-                turn,
-                answered: answered_tx,
-                stopped: Arc::clone(&stopped),
-            },
-        );
-
-        let (out, lines) = mpsc::channel(LINE_QUEUE);
+        let start = TurnStart {
+            spawn,
+            thread_id,
+            options,
+            input,
+            context_window,
+            timers,
+            diff_directory,
+            reply,
+        };
+        let (running, mut outputs) = start_turn(&client, start)
+            .await
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
         let runs = Arc::clone(&self.runs);
+        runs.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.clone(), running.clone());
+
+        let (lines, answer) = mpsc::channel(LINE_QUEUE);
         tokio::spawn(async move {
-            let mut run = Run {
-                client,
-                turn,
-                out,
-                exec: ExecTurn::new(context_window),
-                diffs,
-                timers: Timers::start(timers),
-                pending_approvals: 0,
-                answered,
-                reply,
-            };
-            run.drive(batches).await;
-            if let Some(reply) = &run.reply {
-                // coc's `settleStoppedTools`: a stopped turn leaves no call running.
-                if stopped.load(Ordering::SeqCst) {
-                    reply.settle_stopped();
+            // Once Node is gone the turn is interrupted, and runs to its end
+            // unread.
+            let mut gone = false;
+            loop {
+                tokio::select! {
+                    out = outputs.recv() => {
+                        let Some(out) = out else { break };
+                        if !gone && lines.send(out.line()).await.is_err() {
+                            gone = true;
+                            running.client.cancel(running.turn);
+                        }
+                    }
+                    () = lines.closed(), if !gone => {
+                        gone = true;
+                        running.client.cancel(running.turn);
+                    }
                 }
             }
             runs.lock().unwrap_or_else(|e| e.into_inner()).remove(&run_id);
         });
-        Ok(lines)
+        Ok(answer)
     }
 }
 
@@ -443,7 +574,7 @@ async fn sleep_until(at: Option<tokio::time::Instant>) {
 struct Run {
     client: Arc<CodexClient>,
     turn: TurnId,
-    out: mpsc::Sender<Value>,
+    out: mpsc::Sender<Out>,
     exec: ExecTurn,
     diffs: FileDiffTracker,
     reply: Option<Reply>,
@@ -598,8 +729,7 @@ impl Run {
                     let blocked = self.exec.active_tool_count() > 0 || self.pending_approvals > 0;
                     if let Some((kind, message)) = self.timers.fired(blocked) {
                         self.client.cancel(self.turn);
-                        let line = json!({ "kind": "error", "message": message, "timeout": kind });
-                        let _ = self.send(line).await;
+                        let _ = self.send(Out::Error { message, timeout: Some(kind) }).await;
                         return;
                     }
                 }
@@ -609,7 +739,7 @@ impl Run {
                 }
                 batch = batches.recv() => {
                     let Some(batch) = batch else {
-                        let _ = self.send(json!({ "kind": "error", "message": CLOSED })).await;
+                        let _ = self.send(Out::error(CLOSED)).await;
                         return;
                     };
                     for output in batch {
@@ -623,7 +753,7 @@ impl Run {
                             Err(Stop::Failed(message)) => {
                                 // Node's loop threw here, which cancelled the turn.
                                 self.client.cancel(self.turn);
-                                let _ = self.send(json!({ "kind": "error", "message": message })).await;
+                                let _ = self.send(Out::error(message)).await;
                                 return;
                             }
                         }
@@ -634,7 +764,7 @@ impl Run {
                     return;
                 }
                 _ = heartbeat.tick() => {
-                    if self.send(json!({ "kind": "ping" })).await.is_err() {
+                    if self.send(Out::Ping).await.is_err() {
                         self.client.cancel(self.turn);
                         return;
                     }
@@ -651,7 +781,7 @@ impl Run {
         }
     }
 
-    async fn send(&self, line: Value) -> Result<(), Stop> {
+    async fn send(&self, line: Out) -> Result<(), Stop> {
         self.out.send(line).await.map_err(|_| Stop::Gone)
     }
 
@@ -664,13 +794,13 @@ impl Run {
                 let event = Json::parse(&text).unwrap_or(Json::Null);
                 let actions = self.exec.push(&event, now_ms());
                 let active = self.exec.active_tool_count();
-                self.send(json!({ "kind": "event", "activeTools": active })).await?;
+                self.send(Out::Event { active_tools: active }).await?;
                 self.apply(actions).await?;
                 Ok(true)
             }
             TurnOutput::Approval(request) => {
                 self.pending_approvals += 1;
-                self.send(json!({ "kind": "approval", "request": request })).await?;
+                self.send(Out::Approval(request)).await?;
                 Ok(true)
             }
             TurnOutput::Done => {
@@ -678,17 +808,16 @@ impl Run {
                 self.apply(actions).await?;
                 // Node's Codex service ends a reply with an empty chunk.
                 self.write_chunk("").await?;
-                self.send(json!({
-                    "kind": "done",
-                    "response": self.exec.response(),
-                    "tokenUsage": self.exec.token_usage(),
-                    "toolCalls": self.exec.tool_calls(),
-                }))
+                self.send(Out::Done {
+                    response: self.exec.response(),
+                    token_usage: self.exec.token_usage(),
+                    tool_calls: self.exec.tool_calls(),
+                })
                 .await?;
                 Ok(false)
             }
             TurnOutput::Error(message) => {
-                self.send(json!({ "kind": "error", "message": message })).await?;
+                self.send(Out::error(message)).await?;
                 Ok(false)
             }
         }
@@ -699,17 +828,17 @@ impl Run {
         let mut queue: VecDeque<ExecAction> = actions.into();
         while let Some(action) = queue.pop_front() {
             let line = match action {
-                ExecAction::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
-                ExecAction::Inventory => json!({ "kind": "inventory" }),
+                ExecAction::SessionId(id) => Out::SessionId(id),
+                ExecAction::Inventory => Out::Inventory,
                 ExecAction::Chunk(text) => {
                     self.write_chunk(&text).await?;
-                    json!({ "kind": "chunk", "text": text })
+                    Out::Chunk(text)
                 }
                 ExecAction::Tool(text) => {
                     if let Some(reply) = &self.reply {
                         reply.tool(&text).await.map_err(Stop::Failed)?;
                     }
-                    json!({ "kind": "tool", "text": text })
+                    Out::Tool(text)
                 }
                 ExecAction::Fail(message) => return Err(Stop::Failed(message)),
                 ExecAction::Enrich(changes) => {
