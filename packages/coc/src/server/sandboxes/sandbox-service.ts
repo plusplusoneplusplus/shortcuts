@@ -25,8 +25,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { computeReplyPreview, NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
     SandboxManager,

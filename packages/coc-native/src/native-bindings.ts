@@ -836,10 +836,6 @@ export declare class NativeDatabaseHandle {
   getConversationTurnsJson(processId: string): Promise<string>
   getAllProcesses(filter?: NativeProcessReadFilter | undefined | null): Promise<Array<NativeProcessWithTurns>>
   getAllProcessesJson(filter?: NativeProcessReadFilter | undefined | null): Promise<string>
-  getProcessSummariesJson(filter?: NativeProcessReadFilter | undefined | null): Promise<string>
-  getProcessSummaries(filter?: NativeProcessReadFilter | undefined | null): Promise<NativeProcessSummaryPage>
-  listRecentProcesses(filter?: NativeRecentProcessFilter | undefined | null): Promise<Array<Record<string, number | string | Buffer | null>>>
-  listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
@@ -930,6 +926,13 @@ export declare class NativeDreamStoreHandle {
    * replays); `null` returns to the wall clock.
    */
   setClockForTesting(nowMs?: number | undefined | null, suffixes?: Array<string> | undefined | null): void
+  /**
+   * One dream run (see `core::dreams::run::run`) on a worker thread, as an
+   * envelope of the queue task's result, or `{ thrown }` with the number of
+   * the error `ask` answered. `ask` gets `{ kind, value }` JSON text and
+   * answers `{ ok }` or `{ thrown, message, processId? }`.
+   */
+  run(jobJson: string, ask: (request: string) => Promise<string>): Promise<string>
   /**
    * The JSON of one operation's arguments, answered as an envelope.
    * `op` is the TypeScript method name; `args` its arguments as a JSON
@@ -1141,7 +1144,6 @@ export declare class NativeProcessStoreHandle {
   setProcessPinned(id: string, pinnedAt?: string | undefined | null): number
   setPinOrder(workspaceId: string, entries: Array<NativePinOrderEntry>): Array<string>
   setProcessesArchived(ids: Array<string>, archived: boolean): number
-  getPinnedProcessRows(workspaceId: string): Array<Record<string, number | string | Buffer | null>>
   setTurnDeleted(processId: string, turnIndex: number, deletedAt?: string | undefined | null): number
   hardDeleteTurn(processId: string, turnIndex: number): number
   setTurnPinned(processId: string, turnIndex: number, pinnedAt?: string | undefined | null): number
@@ -1162,8 +1164,6 @@ export declare class NativeProcessStoreHandle {
   insertTurns(turns: Array<Record<string, number | string | Buffer | null>>): void
   /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
   touchProcess(processId: string, lastEventAt: string, preview?: string | undefined | null): number
-  /** Assign `last_event_at` and `last_message_preview`, `null` included. */
-  setLastActivity(processId: string, lastEventAt?: string | undefined | null, preview?: string | undefined | null): number
   /** Hard-delete turns from `fromTurnIndex` on; returns them in order. */
   truncateTurns(processId: string, fromTurnIndex: number): Array<Record<string, number | string | Buffer | null>>
   registerWorkspace(workspace: Record<string, number | string | Buffer | null>): void
@@ -1207,10 +1207,27 @@ export declare class NativeProcessStoreHandle {
   getProcessHistoryJsonAsync(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): Promise<string | null>
   getTurnsJson(processId: string): string
   getPinnedTurnsJson(processId: string): string
-  /** Hard-delete the turns at or after `fromTurnIndex`; the removed turns.  */
-  truncateTurnsJson(processId: string, fromTurnIndex: number): string
   /** A process's turns on a read connection.  */
   getConversationTurnsJsonAsync(processId: string): Promise<string>
+  /**
+   * Rewind: hard-delete the turns at or after `fromTurnIndex` and restamp
+   * the process from the rest. `{ removed, allTurns }`, or null when missing.
+   */
+  truncateConversationJson(processId: string, fromTurnIndex: number): string | null
+  /** Buffer a message (JSON); the process's pending messages, or null when missing. */
+  appendPendingMessageJson(processId: string, messageJson: string): string | null
+  /** Drop a buffered message; the process's pending messages, or null when missing. */
+  removePendingMessageJson(processId: string, messageId: string): string | null
+  /**
+   * `{ entries, total }`, reply previews included. `lastOutput` holds the
+   * ISO time each streaming chat last produced output.
+   */
+  getProcessSummariesJson(filter: NativeProcessReadFilter | undefined | null, lastOutput: Record<string, string>): Promise<string>
+  listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
+  getPinnedProcessesJson(workspaceId: string): string
+  /** A workspace's chat heads as JSON rows; every status when `statuses` is empty. */
+  processHeadsJson(workspaceId: string, statuses: Array<string>): string
+  nextTurnIndex(processId: string): number
   /** `getAllProcesses` on a read connection, as an `AIProcess[]` JSON.  */
   getAllProcessesJsonAsync(filter: NativeProcessReadFilter | undefined | null, withoutToolCalls: boolean): Promise<string>
   /** Insert `JSON.stringify(process)` (without turns) and `JSON.stringify(turns)`.  */
@@ -4460,44 +4477,17 @@ export interface DiscoveredCanvasExtensionEntry {
 /** The existing task folders of a workspace with their opaque ids. */
 export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>
 
-/**
- * The critic's answer applied to the normalized candidates, as an
- * envelope of `{ accepted, rejected }`.
- */
-export declare function dreamsApplyCriticResponse(candidatesJson: string, raw: string): string
-
-/** `buildDreamAnalysisPrompt` over its options' JSON. */
-export declare function dreamsBuildAnalysisPrompt(optionsJson: string): string
-
-/** One entry's eligible conversation or skip reason, as an envelope. */
-export declare function dreamsBuildConversation(workspaceId: string, entryJson: string, turnsJson: string, coveredJson: string): string
-
-/** `buildDreamCriticPrompt` over its options' JSON. */
-export declare function dreamsBuildCriticPrompt(optionsJson: string): string
-
 /** `buildDreamDedupFingerprint`. */
 export declare function dreamsBuildDedupFingerprint(category: string, observedPattern: string, recommendation: string): string
 
 /** The idle check's decision from what the caller read. */
 export declare function dreamsCheckIdleReadiness(inputJson: string): string
 
-/** `normalizeDreamAnalysisCandidates`, as an envelope. */
-export declare function dreamsNormalizeAnalysisCandidates(raw: string, optionsJson: string): string
-
-/** `parseDreamCriticResponse`, as an envelope. */
-export declare function dreamsParseCriticResponse(raw: string): string
-
-/** The selection plan, as an envelope. */
-export declare function dreamsPlanSelection(optionsJson: string): string
-
 /** `prefilterDreamCandidate` as JSON: `{ accepted, candidate | reasons }`. */
 export declare function dreamsPrefilterCandidate(inputJson: string): string
 
 /** The run and scheduler limits. */
 export declare function dreamsResolveLimits(inputJson: string): string
-
-/** Why an entry is skipped before its turns are read, or `null`. */
-export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
 /** An earlier resume of the chat. */
 export interface EarlierRestartResume {
@@ -4770,9 +4760,6 @@ export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: 
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
 
-/** JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines). */
-export declare function forgeExtractJson(response: string): string | null
-
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
 
@@ -4885,12 +4872,7 @@ export declare function forgeLatestNoteText(turns: Array<any>): string
 
 export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
 
-/** Requested fields of an AI reply, in request order; missing fields are `null`. */
-export declare function forgeParseAiResponse(response: string, fields: Array<string>): Array<ParsedField>
-
 export declare function forgePasteThreshold(): number
-
-export declare function forgeQueueBuildFollowPrompt(promptContent?: string | undefined | null, promptFilePath?: string | undefined | null, planFilePath?: string | undefined | null, additionalContext?: string | undefined | null): string
 
 export declare function forgeQueueEnsureProcessId(id: string): string
 
@@ -5008,13 +4990,6 @@ export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTask
  * spec exists but does not read: the Node error code, a newline, the message.
  */
 export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
-
-export declare function forgeTemplateHasVariables(templateText: string): boolean
-
-/** Replace `{{name}}` placeholders with already-rendered `values`. */
-export declare function forgeTemplateSubstitute(templateText: string, values: Record<string, string>, strict: boolean, preserveMissing: boolean, preserveSpecial: boolean): TemplateResult
-
-export declare function forgeTemplateVariables(templateText: string, excludeSpecial: boolean): Array<string>
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
@@ -7230,11 +7205,6 @@ export interface NativeProcessSchemaInfo {
   minSupportedVersion: number
 }
 
-export interface NativeProcessSummaryPage {
-  rows: Array<Record<string, number | string | Buffer | null>>
-  total: number
-}
-
 export interface NativeProcessWithTurns {
   process: Record<string, number | string | Buffer | null>
   turns?: Array<Record<string, number | string | Buffer | null>>
@@ -8811,12 +8781,6 @@ export declare function parseDevTunnelHostConnections(output: string): number | 
 export declare function parseDevTunnelHttpPorts(output: string): Array<number>
 
 export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | null
-
-export interface ParsedField {
-  name: string
-  /** JSON text of the value, so key order and number text survive the boundary. */
-  json: string
-}
 
 /** The edits in the model's reply; none when it is not the JSON asked for. */
 export declare function parseDictationEdits(reply: string): Array<VoiceDictationEdit>
@@ -11375,12 +11339,6 @@ export declare function teamsReactionReportInstructions(requestId: string): stri
 export declare function teamsRequestOutcome(state: NativeTeamsRequestState): string
 
 export declare function teamsStoreConversationId(chatId: string): string
-
-export interface TemplateResult {
-  text?: string
-  /** Set instead of `text` when strict mode hit a variable without a value. */
-  missingVariable?: string
-}
 
 /** `<dataDir>/repos/<workspaceId>/terminals`. */
 export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string

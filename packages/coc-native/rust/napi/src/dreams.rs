@@ -1,15 +1,18 @@
 //! N-API bindings for coc's dreams (`core::dreams`): the `dreams` documents
-//! collection with its card and run transitions, the candidate prefilter, the
-//! analyzer and critic prompts and answers, the conversation selection and
-//! the idle check. Values cross as JSON text so stored key order survives;
+//! collection with its card and run transitions, a whole dream run, the
+//! candidate prefilter and the idle check. Values cross as JSON text so stored key order survives;
 //! store and parse failures come back as `{ "error", "reasons"? }` envelopes
 //! that `src/dreams.ts` throws as the old errors. `src/dreams.ts` wraps them.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use coc_native_core::dreams::run::{self, DreamAsk, DreamHost, HostError, RunError};
 use coc_native_core::dreams::store::{DreamClock, DreamError, DreamStore, FixedClock, SystemClock};
-use coc_native_core::dreams::{analysis, candidate, idle, selection};
+use coc_native_core::dreams::{candidate, idle};
 use coc_native_core::transcripts::json::Json;
+use napi::bindgen_prelude::{Env, Function, Promise, PromiseRaw};
+use napi::threadsafe_function::ThreadsafeFunction;
+use napi::tokio::runtime::Handle;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -40,15 +43,63 @@ fn envelope(result: std::result::Result<Json, DreamError>) -> Result<String> {
     })
 }
 
-fn message_envelope(result: std::result::Result<Json, String>) -> Result<String> {
-    envelope(result.map_err(DreamError::Message))
+/// Time and id suffixes pinned for tests; the wall clock when unset.
+type TestClock = Arc<Mutex<Option<FixedClock>>>;
+
+fn with_clock<T>(clock: &TestClock, operation: impl FnOnce(&mut dyn DreamClock) -> T) -> T {
+    let mut pinned = clock.lock().unwrap_or_else(|e| e.into_inner());
+    match pinned.as_mut() {
+        Some(clock) => operation(clock),
+        None => operation(&mut SystemClock),
+    }
+}
+
+type HostCall = ThreadsafeFunction<String, Promise<String>, String, Status, false>;
+
+/// Asks the caller of a run, from the run's worker thread.
+struct Host {
+    runtime: Handle,
+    ask: HostCall,
+    clock: TestClock,
+}
+
+impl DreamHost for Host {
+    fn ask(&mut self, ask: DreamAsk) -> std::result::Result<Json, HostError> {
+        let (kind, value) = match ask {
+            DreamAsk::Changed(run) => ("changed", run.clone()),
+            DreamAsk::Chats(query) => ("chats", query),
+            DreamAsk::Turns(id) => ("turns", Json::Str(id.to_owned())),
+            DreamAsk::Step(request) => ("step", request.clone()),
+        };
+        let request = object(vec![("kind", Json::Str(kind.to_owned())), ("value", value)]);
+        let answer = async { self.ask.call_async(request.stringify()).await?.await };
+        let answer = self.runtime.block_on(answer).map_err(|e| HostError {
+            id: None,
+            message: e.reason.to_string(),
+            process_id: None,
+        })?;
+        let answer = Json::parse(&answer).unwrap_or(Json::Null);
+        let text = |key: &str| answer.get(key).and_then(Json::as_str).map(str::to_owned);
+        match answer.get("thrown") {
+            Some(Json::Num(id)) => Err(HostError {
+                id: Some(*id as u32),
+                message: text("message").unwrap_or_default(),
+                process_id: text("processId"),
+            }),
+            _ => Ok(answer.get("ok").cloned().unwrap_or(Json::Null)),
+        }
+    }
+
+    fn store<T>(&mut self, operation: impl FnOnce(&mut dyn DreamClock) -> T) -> T {
+        with_clock(&self.clock, operation)
+    }
 }
 
 /// The dream lists over one shared `NativeDatabaseHandle`.
 #[napi]
 pub struct NativeDreamStoreHandle {
     store: DreamStore,
-    test_clock: Mutex<Option<FixedClock>>,
+    test_clock: TestClock,
 }
 
 #[napi]
@@ -60,7 +111,7 @@ impl NativeDreamStoreHandle {
             DreamError::Sqlite(error) => to_napi_error(error),
             other => Error::new(Status::GenericFailure, other.to_string()),
         })?;
-        Ok(Self { store, test_clock: Mutex::new(None) })
+        Ok(Self { store, test_clock: TestClock::default() })
     }
 
     /// Pins `Date.now()` and the id suffixes of the next operations (golden
@@ -74,12 +125,36 @@ impl NativeDreamStoreHandle {
         });
     }
 
-    fn with_clock<T>(&self, operation: impl FnOnce(&mut dyn DreamClock) -> T) -> T {
-        let mut pinned = self.test_clock.lock().unwrap_or_else(|e| e.into_inner());
-        match pinned.as_mut() {
-            Some(clock) => operation(clock),
-            None => operation(&mut SystemClock),
-        }
+    /// One dream run (see `core::dreams::run::run`) on a worker thread, as an
+    /// envelope of the queue task's result, or `{ thrown }` with the number of
+    /// the error `ask` answered. `ask` gets `{ kind, value }` JSON text and
+    /// answers `{ ok }` or `{ thrown, message, processId? }`.
+    #[napi(
+        ts_args_type = "jobJson: string, ask: (request: string) => Promise<string>",
+        ts_return_type = "Promise<string>"
+    )]
+    pub fn run<'env>(
+        &self,
+        env: &'env Env,
+        job_json: String,
+        ask: Function<'_, String, Promise<String>>,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let job = parse(&job_json)?;
+        let ask = ask.build_threadsafe_function().callee_handled::<false>().build()?;
+        let (store, clock) = (self.store.clone(), self.test_clock.clone());
+        env.spawn_future(async move {
+            let mut host = Host { runtime: Handle::current(), ask, clock };
+            napi::tokio::task::spawn_blocking(move || match run::run(&mut host, &store, &job) {
+                Ok(result) => envelope(Ok(result)),
+                Err(RunError::Dream(error)) => envelope(Err(error)),
+                Err(RunError::Host(HostError { id: Some(id), .. })) => {
+                    Ok(object(vec![("thrown", Json::Num(id.into()))]).stringify())
+                }
+                Err(RunError::Host(error)) => envelope(Err(DreamError::Message(error.message))),
+            })
+            .await
+            .map_err(|e| Error::from_reason(e.to_string()))?
+        })
     }
 
     /// The JSON of one operation's arguments, answered as an envelope.
@@ -95,37 +170,39 @@ impl NativeDreamStoreHandle {
         let opt = |value: Option<Json>| value.unwrap_or(Json::Null);
         let list = |items: Vec<Json>| Json::Arr(items);
         let store = &self.store;
-        let result = self.with_clock(|clock| -> std::result::Result<Json, DreamError> {
-            Ok(match op.as_str() {
-                "createRun" => store.create_run(arg(0), clock)?,
-                "listRuns" => list(store.list_runs(s(0))?),
-                "getRun" => opt(store.get_run(s(0), s(1))?),
-                "completeRun" => store.complete_run(s(0), s(1), arg(2), clock)?,
-                "failRun" => store.fail_run(s(0), s(1), arg(2), clock)?,
-                "listCoveredSourceRanges" => list(store.list_covered_source_ranges(s(0))?),
-                "createCandidate" => store.create_candidate(arg(0), clock)?,
-                "listCards" => {
-                    let options = arg(1);
-                    let include_hidden =
-                        matches!(options.get("includeHidden"), Some(Json::Bool(true)));
-                    list(store.list_cards(s(0), include_hidden, options.get("statuses"))?)
-                }
-                "getCard" => opt(store.get_card(s(0), s(1))?),
-                "findCardsByFingerprint" => list(
-                    store.find_cards_by_fingerprint(s(0), args.get(1).unwrap_or(&Json::Null))?,
-                ),
-                "promoteCandidate" => store.promote_candidate(s(0), s(1), arg(2), clock)?,
-                "approveCard" => store.approve_card(s(0), s(1), clock)?,
-                "dismissCard" => store.dismiss_card(s(0), s(1), arg(2), clock)?,
-                "convertCard" => store.convert_card(s(0), s(1), arg(2), clock)?,
-                "markSuperseded" => store.mark_superseded(s(0), s(1), arg(2), clock)?,
-                other => {
-                    return Err(DreamError::Message(format!(
-                        "Unknown dream store operation: {other}"
-                    )))
-                }
-            })
-        });
+        let result =
+            with_clock(&self.test_clock, |clock| -> std::result::Result<Json, DreamError> {
+                Ok(match op.as_str() {
+                    "createRun" => store.create_run(arg(0), clock)?,
+                    "listRuns" => list(store.list_runs(s(0))?),
+                    "getRun" => opt(store.get_run(s(0), s(1))?),
+                    "completeRun" => store.complete_run(s(0), s(1), arg(2), clock)?,
+                    "failRun" => store.fail_run(s(0), s(1), arg(2), clock)?,
+                    "listCoveredSourceRanges" => list(store.list_covered_source_ranges(s(0))?),
+                    "createCandidate" => store.create_candidate(arg(0), clock)?,
+                    "listCards" => {
+                        let options = arg(1);
+                        let include_hidden =
+                            matches!(options.get("includeHidden"), Some(Json::Bool(true)));
+                        list(store.list_cards(s(0), include_hidden, options.get("statuses"))?)
+                    }
+                    "getCard" => opt(store.get_card(s(0), s(1))?),
+                    "findCardsByFingerprint" => list(
+                        store
+                            .find_cards_by_fingerprint(s(0), args.get(1).unwrap_or(&Json::Null))?,
+                    ),
+                    "promoteCandidate" => store.promote_candidate(s(0), s(1), arg(2), clock)?,
+                    "approveCard" => store.approve_card(s(0), s(1), clock)?,
+                    "dismissCard" => store.dismiss_card(s(0), s(1), arg(2), clock)?,
+                    "convertCard" => store.convert_card(s(0), s(1), arg(2), clock)?,
+                    "markSuperseded" => store.mark_superseded(s(0), s(1), arg(2), clock)?,
+                    other => {
+                        return Err(DreamError::Message(format!(
+                            "Unknown dream store operation: {other}"
+                        )))
+                    }
+                })
+            });
         envelope(result)
     }
 }
@@ -152,69 +229,6 @@ pub fn dreams_build_dedup_fingerprint(
     recommendation: String,
 ) -> String {
     candidate::build_dedup_fingerprint(&category, &observed_pattern, &recommendation)
-}
-
-/// `buildDreamAnalysisPrompt` over its options' JSON.
-#[napi]
-pub fn dreams_build_analysis_prompt(options_json: String) -> Result<String> {
-    Ok(analysis::build_analysis_prompt(&parse(&options_json)?))
-}
-
-/// `buildDreamCriticPrompt` over its options' JSON.
-#[napi]
-pub fn dreams_build_critic_prompt(options_json: String) -> Result<String> {
-    Ok(analysis::build_critic_prompt(&parse(&options_json)?))
-}
-
-/// `normalizeDreamAnalysisCandidates`, as an envelope.
-#[napi]
-pub fn dreams_normalize_analysis_candidates(raw: String, options_json: String) -> Result<String> {
-    message_envelope(analysis::normalize_analysis_candidates(&raw, &parse(&options_json)?))
-}
-
-/// `parseDreamCriticResponse`, as an envelope.
-#[napi]
-pub fn dreams_parse_critic_response(raw: String) -> Result<String> {
-    message_envelope(analysis::parse_critic_response(&raw).map(Json::Arr))
-}
-
-/// The critic's answer applied to the normalized candidates, as an
-/// envelope of `{ accepted, rejected }`.
-#[napi]
-pub fn dreams_apply_critic_response(candidates_json: String, raw: String) -> Result<String> {
-    let candidates = parse(&candidates_json)?;
-    message_envelope(analysis::apply_critic_response(candidates.as_array().unwrap_or(&[]), &raw))
-}
-
-/// The selection plan, as an envelope.
-#[napi]
-pub fn dreams_plan_selection(options_json: String) -> Result<String> {
-    message_envelope(selection::plan_selection(&parse(&options_json)?))
-}
-
-/// Why an entry is skipped before its turns are read, or `null`.
-#[napi]
-pub fn dreams_screen_entry(workspace_id: String, entry_json: String) -> Result<Option<String>> {
-    Ok(selection::screen_entry(&workspace_id, &parse(&entry_json)?).map(str::to_owned))
-}
-
-/// One entry's eligible conversation or skip reason, as an envelope.
-#[napi]
-pub fn dreams_build_conversation(
-    workspace_id: String,
-    entry_json: String,
-    turns_json: String,
-    covered_json: String,
-) -> Result<String> {
-    let entry = parse(&entry_json)?;
-    let turns = parse(&turns_json)?;
-    let covered = parse(&covered_json)?;
-    message_envelope(selection::build_conversation(
-        &workspace_id,
-        &entry,
-        turns.as_array().unwrap_or(&[]),
-        covered.as_array().unwrap_or(&[]),
-    ))
 }
 
 /// The idle check's decision from what the caller read.

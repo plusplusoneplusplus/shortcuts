@@ -9,9 +9,11 @@ use std::borrow::Cow;
 use super::conversation;
 use super::domain::{self, ProcessShape};
 use super::process;
+use super::raw_json::{array, decode_string, parse_array};
 use super::sql::{positional, text, text_column};
 use super::tool_output::Object;
 use super::workspace;
+use crate::forge_utils::preview::compute_message_preview;
 use crate::shared_chat::{build_prompt_preview, INJECTED_PROMPT_BLOCK_TAGS};
 use crate::sqlite::process_reads::{self, ProcessFilter};
 use crate::sqlite::{Database, Error, Result, Row, Value};
@@ -27,6 +29,9 @@ const PROCESS_INFO_SQL: &str =
     title, custom_title, last_message_preview, token_limit, current_tokens, \
     cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at \
     FROM processes WHERE id = ?";
+
+/// Longest `last_message_preview`, in UTF-16 units.
+const MESSAGE_PREVIEW_LENGTH: usize = 120;
 
 fn record_json(record: Option<process::ProcessRecord>) -> Option<String> {
     record.map(|record| {
@@ -100,16 +105,76 @@ pub fn get_pinned_turns_json(database: &Database, process_id: &str) -> Result<St
     Ok(domain::turns_json(&process::get_pinned_turn_rows(database, process_id)?, false))
 }
 
-/// Hard-delete the turns at or after `from_turn_index`; the removed turns.
-pub fn truncate_turns_json(
+/// Rewind a conversation: hard-delete the turns at or after `from_turn_index`
+/// and restamp the process's last activity and message preview from the turns
+/// that stay (they keep their indexes). `{ removed, allTurns }`, or `None`
+/// for a missing process.
+pub fn truncate_conversation_json(
     database: &Database,
     process_id: &str,
     from_turn_index: i64,
-) -> Result<String> {
-    Ok(domain::turns_json(
-        &conversation::truncate_turns(database, process_id, from_turn_index)?,
-        false,
-    ))
+) -> Result<Option<String>> {
+    database.transaction(|| {
+        if process::get_process_row(database, process_id)?.is_none() {
+            return Ok(None);
+        }
+        let removed = conversation::truncate_turns(database, process_id, from_turn_index)?;
+        let kept = process::get_turn_rows(database, process_id)?;
+        let last_event_at = kept.last().and_then(|turn| text_column(turn, "timestamp"));
+        let preview = kept
+            .iter()
+            .rev()
+            .find(|turn| text_column(turn, "role") == Some("user"))
+            .and_then(|turn| message_preview(text_column(turn, "content").unwrap_or_default()));
+        conversation::set_last_activity(database, process_id, last_event_at, preview.as_deref())?;
+        Ok(Some(format!(
+            "{{\"removed\":{},\"allTurns\":{}}}",
+            domain::turns_json(&removed, false),
+            domain::turns_json(&kept, false)
+        )))
+    })
+}
+
+/// A chat row's preview of a user message.
+fn message_preview(content: &str) -> Option<String> {
+    let content: Vec<u16> = content.encode_utf16().collect();
+    compute_message_preview(&content, MESSAGE_PREVIEW_LENGTH)
+        .map(|preview| String::from_utf16_lossy(&preview))
+}
+
+/// A change to a process's buffered messages.
+pub enum PendingMessageEdit<'a> {
+    /// The message as JSON.
+    Append(&'a str),
+    /// The message's id.
+    Remove(&'a str),
+}
+
+/// Edit a process's `pendingMessages` in one transaction; the messages left,
+/// or `None` for a missing process.
+pub fn edit_pending_messages(
+    database: &Database,
+    process_id: &str,
+    edit: PendingMessageEdit<'_>,
+) -> Result<Option<String>> {
+    database.transaction(|| {
+        let Some(row) = process::get_process_row(database, process_id)? else { return Ok(None) };
+        let metadata = metadata_object(&row);
+        let mut messages =
+            metadata.get("__pendingMessages").and_then(parse_array).unwrap_or_default();
+        match edit {
+            PendingMessageEdit::Append(message) => messages.push(message),
+            PendingMessageEdit::Remove(id) => messages.retain(|message| {
+                let stored =
+                    Object::parse(message).and_then(|m| m.get("id").and_then(decode_string));
+                stored.as_deref() != Some(id)
+            }),
+        }
+        let messages = array(messages.into_iter().map(str::to_owned));
+        let updates = format!("{{\"pendingMessages\":{messages}}}");
+        update_process_json(database, process_id, &updates, &["pendingMessages".to_owned()])?;
+        Ok(Some(messages))
+    })
 }
 
 /// A process's turns on a read connection.

@@ -9,68 +9,14 @@
       "ai": [
         "dist/ai/index.d.ts"
       ],
-      "utils": [
-        "dist/utils/index.d.ts"
-      ],
-      "tasks": [
-        "dist/tasks/index.d.ts"
-      ],
-      "editor/rendering": [
-        "dist/editor/rendering/index.d.ts"
-      ],
-      "editor/parsing": [
-        "dist/editor/parsing/index.d.ts"
-      ],
-      "editor/anchor": [
-        "dist/editor/anchor.d.ts"
-      ],
-      "editor/anchor-types": [
-        "dist/editor/anchor-types.d.ts"
-      ],
-      "editor/types": [
-        "dist/editor/types.d.ts"
-      ],
-      "workflow": [
-        "dist/workflow/index.d.ts"
-      ],
-      "git": [
-        "dist/git/index.d.ts"
-      ],
-      "git/normalize-url": [
-        "dist/git/normalize-url.d.ts"
-      ],
-      "git/repo-identity": [
-        "dist/git/repo-identity.d.ts"
-      ],
-      "git/origin-id": [
-        "dist/git/origin-id.d.ts"
-      ],
-      "git/pull-request-detection": [
-        "dist/git/pull-request-detection.d.ts"
-      ],
-      "memory": [
-        "dist/memory/index.d.ts"
-      ],
       "sse": [
         "dist/sse/index.d.ts"
-      ],
-      "history-paging": [
-        "dist/history-paging.d.ts"
       ]
     }
   },
   "exports": {
     ".": "./dist/index.js",
     "./ai": "./dist/ai/index.js",
-    "./history-paging": "./dist/history-paging.js",
-    "./utils": "./dist/utils/index.js",
-    "./tasks": "./dist/tasks/index.js",
-    "./editor/rendering": "./dist/editor/rendering/index.js",
-    "./editor/parsing": "./dist/editor/parsing/index.js",
-    "./editor/anchor": "./dist/editor/anchor.js",
-    "./editor/anchor-types": "./dist/editor/anchor-types.js",
-    "./editor/types": "./dist/editor/types.js",
-    "./memory": "./dist/memory/index.js",
     "./sse": "./dist/sse/index.js"
   },
   "files": [

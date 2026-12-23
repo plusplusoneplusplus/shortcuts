@@ -1,15 +1,9 @@
-use coc_native_core::forge_utils::{
-    ai_response::*, final_reply::*, paste::*, preview::*, template::*, version::*,
-};
+use coc_native_core::forge_utils::{final_reply::*, paste::*, preview::*, template::*, version::*};
 use serde_json::json;
 use std::collections::HashMap;
 
 fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
-}
-
-fn fields(names: &[&str]) -> Vec<String> {
-    names.iter().map(|s| s.to_string()).collect()
 }
 
 #[test]
@@ -25,44 +19,6 @@ fn versions_follow_number_semantics() {
 }
 
 #[test]
-fn extract_json_prefers_fences_then_the_first_structure() {
-    assert_eq!(extract_json("x ```json\n{\"a\":1}\n``` y").as_deref(), Some("{\"a\":1}"));
-    assert_eq!(extract_json("see [1,2] then {\"a\":[3]}").as_deref(), Some("[3]"));
-    assert_eq!(extract_json("text {\"a\":1} tail {\"b\":2}").as_deref(), Some("{\"b\":2}"));
-    assert_eq!(
-        extract_json("name: Ada\nage = 3").as_deref(),
-        Some("{\"name\":\"Ada\",\"age\":\"3\"}")
-    );
-    assert_eq!(extract_json("nothing here"), None);
-}
-
-#[test]
-fn parse_ai_response_coerces_and_repairs() {
-    let got =
-        parse_ai_response("{'Ok': 'yes', n: '4', s: 'x',}", &fields(&["ok", "n", "s", "gone"]))
-            .unwrap();
-    let got: Vec<(&str, &str)> = got.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-    assert_eq!(got, [("ok", "true"), ("n", "4"), ("s", "\"x\""), ("gone", "null")]);
-    let rebuilt = parse_ai_response(
-        r#"[{"field":"a","value":1},{"key":"b","value":{"z":1,"y":2}}]"#,
-        &fields(&["a", "b"]),
-    )
-    .unwrap();
-    assert_eq!(rebuilt[1].1, r#"{"z":1,"y":2}"#);
-    assert_eq!(
-        parse_ai_response("[1,2]", &fields(&["a"])).unwrap_err(),
-        "AI returned array instead of object"
-    );
-    let text = parse_ai_response("The status is done and count: 7", &fields(&["status", "count"]))
-        .unwrap();
-    assert_eq!(text, [("status".into(), "\"done\"".into()), ("count".into(), "7".into())]);
-    assert_eq!(
-        parse_ai_response("hello", &fields(&["x"])).unwrap_err(),
-        "No JSON found in AI response"
-    );
-}
-
-#[test]
 fn templates_preserve_special_and_report_missing() {
     let values = HashMap::from([("name".to_string(), "World".to_string())]);
     let loose = Options { strict: false, missing: Missing::Empty, preserve_special: true };
@@ -74,9 +30,6 @@ fn templates_preserve_special_and_report_missing() {
     assert_eq!(substitute("{{x}}", &values, keep).unwrap(), "{{x}}");
     let strict = Options { strict: true, ..loose };
     assert_eq!(substitute("{{x}}", &values, strict), Err(MissingVariable("x".into())));
-    assert_eq!(extract_variables("{{a}} {{ITEMS}} {{a}}", true), ["a"]);
-    assert_eq!(extract_variables("{{a}} {{ITEMS}}", false), ["a", "ITEMS"]);
-    assert!(has_variables("{{a}}") && !has_variables("{a}"));
 }
 
 #[test]

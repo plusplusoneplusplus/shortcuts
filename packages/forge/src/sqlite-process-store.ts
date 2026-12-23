@@ -3,7 +3,7 @@
  * and the mapping between rows and AIProcess / ConversationTurn /
  * WorkspaceInfo (metadata envelope, flags, tool calls, fork, reset, prompt
  * history) run in Rust (`NativeProcessStore`); this class keeps the change
- * events, flush handlers, reply-preview cache and WAL watch. Most methods are
+ * events, flush handlers and WAL watch. Most methods are
  * synchronous at the SQLite level, wrapped in async to satisfy the
  * ProcessStore interface's Promise return types.
  *
@@ -39,9 +39,8 @@ import {
     AIProcessStatus,
     ConversationTurn,
     TimelineItem,
-    ProcessCompactionState,
 } from './ai/process-types';
-import type { BotControlMetadata, PendingMessage } from './ai/process-interfaces';
+import type { PendingMessage } from './ai/process-interfaces';
 import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './sqlite-schema';
 
 /** How often the store checks that the WAL is being checkpointed. */
@@ -49,8 +48,7 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 /** compactStoredToolOutput truncates the WAL after this many batches. */
 const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
-import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
-import { finalReplyText, latestNoteText, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
+import { computeMessagePreview, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();
 
@@ -58,36 +56,9 @@ const logger = getLogger();
 // Options
 // ============================================================================
 
-/** Uses the (process_id, turn_index) index: no turn rows are read. */
-const NEXT_TURN_INDEX_SQL = `SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx, COUNT(*) AS turn_count
-    FROM conversation_turns WHERE process_id = ?`;
-
 export interface SqliteProcessStoreOptions {
     /** Absolute path to the .db file (e.g. ~/.coc/coc.db) */
     dbPath: string;
-}
-
-// ============================================================================
-// Row types (snake_case, matching SQLite columns)
-// ============================================================================
-
-/** The process columns the chat-list reads (summaries, pinned, recent) map to index entries. */
-interface ProcessRow {
-    id: string;
-    workspace_id: string;
-    type: string | null;
-    prompt_preview: string | null;
-    status: string;
-    start_time: string;
-    end_time: string | null;
-    error: string | null;
-    parent_process_id: string | null;
-    title: string | null;
-    custom_title: string | null;
-    last_message_preview: string | null;
-    archived: number;
-    pinned_at: string | null;
-    last_event_at: string | null;
 }
 
 /** Counts from {@link SqliteProcessStore.compactStoredToolOutput}. Bytes are UTF-16 code units of the rewritten columns. */
@@ -102,19 +73,6 @@ export interface ToolOutputCompactionResult {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-function jsonParse<T>(value: string | null): T | undefined {
-    if (value === null || value === undefined) return undefined;
-    try {
-        return JSON.parse(value) as T;
-    } catch {
-        return undefined;
-    }
-}
-
-function intToBool(value: number): boolean | undefined {
-    return value ? true : undefined;
-}
 
 function isoToDate(iso: string | null): Date | undefined {
     if (!iso) return undefined;
@@ -137,23 +95,7 @@ function validateProcessHistoryOptions(options: ProcessHistoryOptions = {}): { l
 // SqliteProcessStore
 // ============================================================================
 
-/** The native filter for a {@link ProcessFilter}, matching on start time. */
-/**
- * listProcessHeads' read. Every column and both flags come from
- * idx_processes_ws_heads, so no processes row (and none of its overflow
- * pages) is read; the flag expressions must match the index's text for
- * SQLite to use them.
- */
-export function processHeadsSql(statusCount: number): string {
-    // One JSON string for the whole list: converting thousands of rows to JS
-    // objects column by column cost ~10x the read itself.
-    return `SELECT json_group_array(json_array(id, type, status, archived, pinned_at, start_time, end_time, last_event_at,
-                (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),
-                (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0
-                    OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))) AS heads
-            FROM processes WHERE workspace_id = ?${statusCount ? ` AND status IN (${Array(statusCount).fill('?').join(', ')})` : ''}`;
-}
-
+/** The native filter for a {@link ProcessFilter}. */
 function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFilter | undefined {
     if (!filter) return undefined;
     return {
@@ -168,20 +110,6 @@ function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFi
     };
 }
 
-/** A chat in one of these is done with its latest run, so its row shows that run's final answer. */
-const FINISHED_PREVIEW_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
-/** Latest turns read for a row preview: the reply (or a running chat's current and previous request), plus room for display-only rows. */
-const FINAL_PREVIEW_TURNS = 8;
-/**
- * Finished-chat previews kept between summary reads (a finished run does not change).
- * Must exceed the finished chats one list can hold: the cache evicts oldest first, so a
- * longer list evicts every entry before it is read again and re-reads each chat's history
- * on every listing (blocking the event loop while live chat lists re-list on each change).
- */
-const FINAL_PREVIEW_CACHE_MAX = 50_000;
-/** Preview reads in flight at once for one chat list (the native read pool is small). */
-const PREVIEW_READ_CONCURRENCY = 4;
-
 export class SqliteProcessStore implements ProcessStore {
     private readonly db: NativeDatabase;
     private readonly dbPath: string;
@@ -191,9 +119,6 @@ export class SqliteProcessStore implements ProcessStore {
 
     /** Process row queries, in Rust over {@link db}. */
     private readonly native: NativeProcessStore;
-
-    /** Finished chats' final-answer previews, by id, until the chat moves on (see {@link finishedReplyPreview}). */
-    private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
 
     onProcessChange?: ProcessChangeCallback;
 
@@ -311,8 +236,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getNextTurnIndex(id: string): Promise<number> {
-        const row = this.db.prepare(NEXT_TURN_INDEX_SQL).get<{ next_idx: number; turn_count: number }>(id);
-        return Math.max(row?.next_idx ?? 0, row?.turn_count ?? 0);
+        return this.native.nextTurnIndex(id);
     }
 
     private readProcessInfo(id: string): AIProcess | undefined {
@@ -332,8 +256,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     processHeadsJson(filter: { workspaceId: string; status?: AIProcessStatus[] }): string {
-        const statuses = filter.status ?? [];
-        return this.db.prepare(processHeadsSql(statuses.length)).get<{ heads: string }>(filter.workspaceId, ...statuses)!.heads;
+        return this.native.processHeadsJson(filter.workspaceId, filter.status ?? []);
     }
 
     async listProcessHeads(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]> {
@@ -426,160 +349,8 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessSummaries(filter?: ProcessFilter): Promise<{ entries: ProcessIndexEntry[]; total: number }> {
-        const { rows, total } = await this.db.getProcessSummaries({
-            workspaceId: filter?.workspaceId,
-            parentProcessId: filter?.parentProcessId,
-            statuses: filter?.status === undefined ? undefined :
-                Array.isArray(filter.status) ? filter.status : [filter.status],
-            processType: filter?.type,
-            ids: filter?.ids,
-            since: filter?.since?.toISOString(),
-            until: filter?.until?.toISOString(),
-            limit: filter?.limit,
-            offset: filter?.offset,
-            archived: filter?.archived,
-        });
-
-        type SummaryRow = ProcessRow & {
-            pending_ask_user_count?: number | null;
-            open_decision_count?: number | null;
-            compaction_json?: string | null;
-            bot_control_json?: string | null;
-            thread_resolution_json?: string | null;
-            last_reply_preview?: string | null;
-            live_status?: string | null;
-            usage_limit_retry_json?: string | null;
-            folder_id?: string | null;
-        };
-
-        const entries: ProcessIndexEntry[] = [];
-        // Previews not cached yet are read after the loop, on the native read pool.
-        const misses: Array<{ entry: ProcessIndexEntry; id: string; stamp: string; opening: string; read: (turns: ConversationTurn[]) => string | undefined }> = [];
-        for (const raw of rows) {
-            const row = raw as unknown as SummaryRow;
-            const startMs = new Date(row.start_time).getTime();
-            const endMs = row.end_time ? new Date(row.end_time).getTime() : undefined;
-            const askUserCount = typeof row.pending_ask_user_count === 'number' ? row.pending_ask_user_count : 0;
-            const entry: ProcessIndexEntry = {
-                id: row.id,
-                workspaceId: row.workspace_id,
-                status: row.status,
-                type: row.type || 'clarification',
-                startTime: new Date(row.start_time).toISOString(),
-                endTime: row.end_time ? new Date(row.end_time).toISOString() : undefined,
-                promptPreview: row.prompt_preview ?? '',
-                error: row.error ?? undefined,
-                parentProcessId: row.parent_process_id ?? undefined,
-                title: row.title ?? undefined,
-                customTitle: row.custom_title ?? undefined,
-                lastMessagePreview: row.last_message_preview ?? undefined,
-                duration: endMs !== undefined ? endMs - startMs : undefined,
-                lastEventAt: row.last_event_at ? new Date(row.last_event_at).toISOString() : undefined,
-                activityAt: new Date(row.last_event_at ?? row.start_time).toISOString(),
-                pinnedAt: row.pinned_at ?? undefined,
-                archived: intToBool(row.archived) || undefined,
-                pendingAskUserCount: askUserCount > 0 ? askUserCount : undefined,
-                ...(typeof row.open_decision_count === 'number' && row.open_decision_count > 0 ? { openDecisionCount: row.open_decision_count } : {}),
-                compaction: jsonParse<ProcessCompactionState>(row.compaction_json ?? null),
-                botControl: jsonParse<BotControlMetadata>(row.bot_control_json ?? null),
-            };
-            const resolution = jsonParse<{ resolved?: unknown; at?: unknown }>(row.thread_resolution_json ?? null);
-            if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
-                entry.resolution = { resolved: resolution.resolved, at: resolution.at };
-            }
-            // last_event_at does not move while a turn streams, so a running chat adds the size of its newest assistant turn.
-            const stamp = `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}` +
-                (row.status === 'running' && row.last_reply_preview ? `|${this.streamingTurnSize(row.id)}` : '');
-            const read = FINISHED_PREVIEW_STATUSES.has(row.status) && row.last_reply_preview ? finalReplyText
-                : row.status === 'running' && row.last_reply_preview ? latestNoteText
-                    : undefined;
-            if (read) {
-                const cached = this.finalPreviews.get(row.id);
-                if (cached?.stamp === stamp) {
-                    if (cached.preview) entry.lastReplyPreview = cached.preview;
-                } else {
-                    // Hold the key's place so entries keep their field order once the preview lands.
-                    entry.lastReplyPreview = undefined;
-                    // A running chat's newest turn may be mid-stream, so its opening is no fallback.
-                    misses.push({ entry, id: row.id, stamp, opening: read === latestNoteText ? '' : row.last_reply_preview ?? '', read });
-                }
-            } else {
-                const lastReplyPreview = computeReplyPreview(row.last_reply_preview);
-                if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
-            }
-            const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
-            if (liveStatus) entry.liveStatus = liveStatus;
-            if (row.status === 'running') {
-                const outputAt = this.bus.getLastOutputAt(row.id);
-                if (outputAt !== undefined) entry.lastOutputAt = new Date(outputAt).toISOString();
-            }
-            const usageLimitRetry = jsonParse<{ firesAt?: unknown; resetsAt?: unknown }>(row.usage_limit_retry_json ?? null);
-            if (usageLimitRetry && typeof usageLimitRetry.firesAt === 'string') {
-                entry.usageLimitRetry = { firesAt: usageLimitRetry.firesAt, ...(typeof usageLimitRetry.resetsAt === 'string' ? { resetsAt: usageLimitRetry.resetsAt } : {}) };
-            }
-            if (row.folder_id != null) entry.folderId = row.folder_id;
-            entries.push(entry);
-        }
-        await this.fillReplyPreviews(misses);
-
-        return { entries, total };
-    }
-
-    /**
-     * Reads the previews {@link getProcessSummaries} had no cached copy of, a
-     * few at a time on the native read pool, so a cold chat list (every chat
-     * after a restart) no longer reads hundreds of chats' last turns on the
-     * main thread.
-     */
-    private async fillReplyPreviews(misses: Array<{ entry: ProcessIndexEntry; id: string; stamp: string; opening: string; read: (turns: ConversationTurn[]) => string | undefined }>): Promise<void> {
-        let next = 0;
-        const worker = async () => {
-            while (next < misses.length) {
-                const miss = misses[next++];
-                const preview = await this.finishedReplyPreview(miss.id, miss.stamp, miss.opening, miss.read);
-                if (preview) miss.entry.lastReplyPreview = preview;
-                else delete miss.entry.lastReplyPreview;
-            }
-        };
-        await Promise.all(Array.from({ length: Math.min(PREVIEW_READ_CONCURRENCY, misses.length) }, worker));
-    }
-
-    /** Byte sizes of a chat's newest assistant turn (content, timeline): changes whenever a streamed note lands, with no JSON parse. */
-    private streamingTurnSize(id: string): string {
-        try {
-            const r = this.db.prepare(
-                `SELECT length(CAST(content AS BLOB)) AS c, length(CAST(timeline AS BLOB)) AS t FROM conversation_turns
-                 WHERE process_id = ? AND role = 'assistant' ORDER BY turn_index DESC LIMIT 1`,
-            ).get<{ c: number | null; t: number | null }>(id);
-            return `${r?.c ?? 0}/${r?.t ?? 0}`;
-        } catch {
-            return 'x';
-        }
-    }
-
-    /**
-     * A finished chat's row preview: its latest run's final answer (the text
-     * after the last tool call), not the start of that run's text, which is
-     * mostly progress notes. Reads only the chat's last few turns, once per
-     * change of `stamp`. Falls back to `opening` when those turns hold no
-     * response to read.
-     */
-    private async finishedReplyPreview(id: string, stamp: string, opening: string, read: (turns: ConversationTurn[]) => string | undefined): Promise<string | undefined> {
-        const cached = this.finalPreviews.get(id);
-        if (cached?.stamp === stamp) return cached.preview;
-        let preview: string | undefined;
-        try {
-            const history = await this.native.getDomainHistory(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
-            const turns = (history?.turns ?? []) as ConversationTurn[];
-            const text = read(turns);
-            preview = text === undefined ? computeReplyPreview(opening) : computeReplyPreview(text);
-        } catch {
-            preview = computeReplyPreview(opening);
-        }
-        this.finalPreviews.delete(id);
-        this.finalPreviews.set(id, { stamp, preview });
-        if (this.finalPreviews.size > FINAL_PREVIEW_CACHE_MAX) this.finalPreviews.delete(this.finalPreviews.keys().next().value!);
-        return preview;
+        const page = await this.native.getProcessSummaries({ ...nativeProcessFilter(filter), ids: filter?.ids, limit: filter?.limit, offset: filter?.offset }, this.bus.lastOutputTimes());
+        return page as { entries: ProcessIndexEntry[]; total: number };
     }
 
     async getProcessIds(filter?: ProcessFilter): Promise<string[]> {
@@ -657,41 +428,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     getPinnedProcesses(workspaceId: string): ProcessIndexEntry[] {
-        const rows = this.native.getPinnedProcessRows(workspaceId) as unknown as (ProcessRow & {
-            compaction_json?: string | null;
-            bot_control_json?: string | null;
-            mode_json?: unknown;
-            work_item_id_json?: unknown;
-            session_category_json?: unknown;
-        })[];
-
-        return rows.map(row => {
-            const startMs = new Date(row.start_time).getTime();
-            const endMs = row.end_time ? new Date(row.end_time).getTime() : undefined;
-            return {
-                id: row.id,
-                workspaceId: row.workspace_id,
-                status: row.status,
-                type: row.type || 'clarification',
-                startTime: new Date(row.start_time).toISOString(),
-                endTime: row.end_time ? new Date(row.end_time).toISOString() : undefined,
-                promptPreview: row.prompt_preview ?? '',
-                error: row.error ?? undefined,
-                parentProcessId: row.parent_process_id ?? undefined,
-                title: row.title ?? undefined,
-                customTitle: row.custom_title ?? undefined,
-                lastMessagePreview: row.last_message_preview ?? undefined,
-                duration: endMs !== undefined ? endMs - startMs : undefined,
-                lastEventAt: row.last_event_at ? new Date(row.last_event_at).toISOString() : undefined,
-                pinnedAt: row.pinned_at ?? undefined,
-                archived: intToBool(row.archived) || undefined,
-                ...(typeof row.mode_json === 'string' ? { mode: row.mode_json } : {}),
-                ...(typeof row.work_item_id_json === 'string' ? { workItemId: row.work_item_id_json } : {}),
-                ...(typeof row.session_category_json === 'string' ? { sessionCategory: row.session_category_json } : {}),
-                compaction: jsonParse<ProcessCompactionState>(row.compaction_json ?? null),
-                botControl: jsonParse<BotControlMetadata>(row.bot_control_json ?? null),
-            };
-        });
+        return this.native.getPinnedProcesses(workspaceId) as ProcessIndexEntry[];
     }
 
     // ========================================================================
@@ -905,38 +642,16 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async appendPendingMessage(processId: string, message: PendingMessage): Promise<PendingMessage[] | undefined> {
-        return this.updatePendingMessages(processId, messages => [...messages, message]);
+        return this.pendingMessagesChanged(processId, this.native.appendPendingMessage(processId, message));
     }
 
     async removePendingMessage(processId: string, messageId: string): Promise<PendingMessage[] | undefined> {
-        return this.updatePendingMessages(processId, messages => messages.filter(message => message.id !== messageId));
+        return this.pendingMessagesChanged(processId, this.native.removePendingMessage(processId, messageId));
     }
 
-    private async updatePendingMessages(
-        processId: string,
-        update: (messages: PendingMessage[]) => PendingMessage[],
-    ): Promise<PendingMessage[] | undefined> {
-        let result: PendingMessage[] | undefined;
-
-        const appendTxn = this.db.transaction(() => {
-            const currentProcess = this.native.getDomainProcessHead(processId, false) as AIProcess | undefined;
-            if (!currentProcess) return;
-
-            const pendingMessages = update(currentProcess.pendingMessages ?? []);
-
-            // Read-update-persist shares one transaction with every pending-message mutation.
-            this.native.updateDomainProcess(processId, { pendingMessages });
-
-            result = pendingMessages;
-        });
-
-        appendTxn();
-
-        if (result) {
-            this.emitProcessUpdated(processId);
-        }
-
-        return result;
+    private pendingMessagesChanged(processId: string, messages: object[] | undefined): PendingMessage[] | undefined {
+        if (messages) this.emitProcessUpdated(processId);
+        return messages as PendingMessage[] | undefined;
     }
 
     async updateTurnContent(
@@ -988,35 +703,9 @@ export class SqliteProcessStore implements ProcessStore {
         processId: string,
         fromTurnIndex: number,
     ): Promise<{ removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined> {
-        let result: { removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined;
-
-        const txn = this.db.transaction(() => {
-            if (!this.native.getProcessRow(processId)) return;
-
-            // Snapshot and hard-delete the turns being dropped (turn_index >=
-            // fromTurnIndex), in order, so the caller can repopulate the composer
-            // from the removed user message — destructive in-place truncation,
-            // mirroring the SDK history events that a rewind permanently drops.
-            const removed = this.native.truncateDomainTurns(processId, fromTurnIndex) as ConversationTurn[];
-
-            // Recompute conversation-derived process metadata from the survivors.
-            // Remaining turns keep their original turn_index (no renumbering).
-            const allTurns = this.native.getDomainTurns(processId) as ConversationTurn[];
-            const lastTurn = allTurns[allTurns.length - 1];
-            const lastUserTurn = [...allTurns].reverse().find(t => t.role === 'user');
-            const lastEventAt = lastTurn ? lastTurn.timestamp.toISOString() : null;
-            const lastMessagePreview = lastUserTurn ? (computeMessagePreview(lastUserTurn.content) ?? null) : null;
-            this.native.setLastActivity(processId, lastEventAt, lastMessagePreview);
-
-            result = { removed, allTurns };
-        });
-
-        txn();
-
-        if (result) {
-            this.emitProcessUpdated(processId);
-        }
-        return result;
+        const result = this.native.truncateConversation(processId, fromTurnIndex);
+        if (result) this.emitProcessUpdated(processId);
+        return result as { removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined;
     }
 
     /** Clear the canonical transcript and native-session binding in one transaction. */
@@ -1359,7 +1048,7 @@ export class SqliteProcessStore implements ProcessStore {
         excludeProcessId?: string;
         includeArchived?: boolean;
     }): Promise<ProcessIndexEntry[]> {
-        const rows = await this.db.listRecentProcesses({
+        return await this.native.listRecentProcesses({
             workspaceId: options.workspaceId || undefined,
             excludeProcessId: options.excludeProcessId || undefined,
             since: options.since?.toISOString(),
@@ -1367,36 +1056,7 @@ export class SqliteProcessStore implements ProcessStore {
             limit: options.limit,
             offset: options.offset,
             includeArchived: options.includeArchived,
-        });
-
-        const entries: ProcessIndexEntry[] = [];
-        for (const raw of rows) {
-            const row = raw as unknown as ProcessRow & { compaction_json?: string | null };
-            const startMs = new Date(row.start_time).getTime();
-            const endMs = row.end_time ? new Date(row.end_time).getTime() : undefined;
-            entries.push({
-                id: row.id,
-                workspaceId: row.workspace_id,
-                status: row.status,
-                type: row.type || 'clarification',
-                startTime: new Date(row.start_time).toISOString(),
-                endTime: row.end_time ? new Date(row.end_time).toISOString() : undefined,
-                promptPreview: row.prompt_preview ?? '',
-                error: row.error ?? undefined,
-                parentProcessId: row.parent_process_id ?? undefined,
-                title: row.title ?? undefined,
-                customTitle: row.custom_title ?? undefined,
-                lastMessagePreview: row.last_message_preview ?? undefined,
-                duration: endMs !== undefined ? endMs - startMs : undefined,
-                lastEventAt: row.last_event_at ? new Date(row.last_event_at).toISOString() : undefined,
-                activityAt: new Date(row.last_event_at ?? row.start_time).toISOString(),
-                pinnedAt: row.pinned_at ?? undefined,
-                archived: intToBool(row.archived) || undefined,
-                compaction: jsonParse<ProcessCompactionState>(row.compaction_json ?? null),
-            });
-        }
-
-        return entries;
+        }) as ProcessIndexEntry[];
     }
 
     // ========================================================================

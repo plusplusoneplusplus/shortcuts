@@ -5,6 +5,8 @@ export type ProcessEventBus = Pick<ProcessStore,
     'onProcessOutput' | 'emitProcessOutput' | 'emitProcessComplete' | 'emitProcessEvent'> & {
     /** When a running process last produced output; now while a tool call is open. Undefined if none seen. */
     getLastOutputAt(id: string): number | undefined;
+    /** {@link getLastOutputAt} of every process still producing output, as ISO times by id. */
+    lastOutputTimes(): Record<string, string>;
 };
 
 /** A bus belongs to one store; completing a process releases its emitter. */
@@ -26,6 +28,11 @@ export function createProcessEventBus(): ProcessEventBus {
             emitters.set(id, emitter);
         }
         return emitter;
+    }
+    function getLastOutputAt(id: string): number | undefined {
+        const entry = activity.get(id);
+        if (!entry) return undefined;
+        return entry.openTools.size > 0 ? Date.now() : entry.at;
     }
 
     return {
@@ -51,10 +58,9 @@ export function createProcessEventBus(): ProcessEventBus {
             note(id, event);
             getOrCreateEmitter(id).emit('output', event);
         },
-        getLastOutputAt(id) {
-            const entry = activity.get(id);
-            if (!entry) return undefined;
-            return entry.openTools.size > 0 ? Date.now() : entry.at;
+        getLastOutputAt,
+        lastOutputTimes() {
+            return Object.fromEntries([...activity.keys()].map(id => [id, new Date(getLastOutputAt(id)!).toISOString()]));
         },
     };
 }
