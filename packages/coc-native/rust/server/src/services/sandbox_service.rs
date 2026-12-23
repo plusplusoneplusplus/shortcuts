@@ -15,6 +15,8 @@
 //!   process also owns the sandboxes (`COC_STORE_OWNER_SANDBOXES=server`).
 //! - `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox`, on the same
 //!   condition (`sandbox_writes`).
+//! - `CreateSandboxPullRequests` and `ApplySandboxThread`, on the same
+//!   condition (`sandbox_results`).
 //! - `ListSandboxThreads` without a project id (`a project id is required`),
 //!   which Node checks before anything else.
 //!
@@ -31,7 +33,8 @@
 //!   or the extensions and plugins of the asking project.
 //! - `ListSandboxThreads` with a project: remote servers' threads come over
 //!   Node's peer connections, with live fields of the local ones.
-//! - `CreateSandboxPullRequests` and the thread writes.
+//! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn, and
+//!   `DeleteSandboxThread`: the threads' links have one writer, Node.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
 //! failure here (the database, a damaged record, the query to Node) is an
@@ -45,6 +48,7 @@ use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap};
 
 use coc_api::v1::{
+    ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest,
     CreateSandboxRequest, DeleteSandboxRequest, GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest,
     ListSandboxThreadsResponse, ListSandboxesRequest, ListSandboxesResponse, Sandbox,
     SandboxPullRequest, UpdateSandboxRequest,
@@ -78,6 +82,8 @@ pub const GET_SANDBOX: &str = "coc.v1.SandboxService/GetSandbox";
 pub const CREATE_SANDBOX: &str = "coc.v1.SandboxService/CreateSandbox";
 pub const UPDATE_SANDBOX: &str = "coc.v1.SandboxService/UpdateSandbox";
 pub const DELETE_SANDBOX: &str = "coc.v1.SandboxService/DeleteSandbox";
+pub const CREATE_PULL_REQUESTS: &str = "coc.v1.SandboxService/CreateSandboxPullRequests";
+pub const APPLY_THREAD: &str = "coc.v1.SandboxService/ApplySandboxThread";
 pub const GET_CAPACITY: &str = "coc.v1.SandboxService/GetSandboxCapacity";
 pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
 
@@ -121,6 +127,17 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let writes = reads.clone();
     registry.register_unary(DELETE_SANDBOX, move |request: DeleteSandboxRequest| {
         writes.clone().delete(request)
+    });
+    let writes = reads.clone();
+    registry.register_unary(
+        CREATE_PULL_REQUESTS,
+        move |request: CreateSandboxPullRequestsRequest| {
+            writes.clone().create_pull_requests(request)
+        },
+    );
+    let writes = reads.clone();
+    registry.register_unary(APPLY_THREAD, move |request: ApplySandboxThreadRequest| {
+        writes.clone().apply_thread(request)
     });
     registry.register_unary(GET_CAPACITY, move |_: GetSandboxCapacityRequest| {
         let reads = reads.clone();

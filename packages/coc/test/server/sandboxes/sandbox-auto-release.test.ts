@@ -69,6 +69,8 @@ describe('sandbox auto-release', () => {
     let mergedBranches: Set<string>;
     let scheduled: Set<string>;
     let terminals: Set<string>;
+    /** Every sandbox record the service saved, in order (what its origin server is signalled about). */
+    let saved: Array<{ id: string; status: string; repos: Array<{ pullRequest?: { state?: string } }> }>;
     let location: string | undefined;
 
     beforeEach(() => {
@@ -81,6 +83,7 @@ describe('sandbox auto-release', () => {
         mergedBranches = new Set();
         scheduled = new Set();
         terminals = new Set();
+        saved = [];
         location = undefined;
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
@@ -90,6 +93,7 @@ describe('sandbox auto-release', () => {
             branchMerged: async (_url, branch) => mergedBranches.has(branch),
             hasScheduledWork: ids => ids.some(id => scheduled.has(id)),
             hasOpenTerminal: workspaceId => terminals.has(workspaceId),
+            onRecordSaved: record => saved.push(record),
         });
     });
 
@@ -142,6 +146,23 @@ describe('sandbox auto-release', () => {
             terminals.delete(sandbox.workspaceId);
             expect(await service.releaseFinished()).toEqual([sandbox.id]);
         });
+    });
+
+    it('tells its owner of every record save: a PR state read and the close it leads to', async () => {
+        const sandbox = await make([URL_APP]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
+        await chat('c1', sandbox.workspaceId);
+        saved.length = 0;
+        // A chat's PR tool records the PR outside the service: told too.
+        expect(recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 })).toBe(true);
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.repos[0].pullRequest).toMatchObject({ url: PR_APP });
+        saved.length = 0;
+        states[PR_APP] = 'merged';
+        await service.refreshPullRequestStates();
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.repos[0].pullRequest?.state).toBe('merged');
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.status).toBe('parked');
     });
 
     it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
