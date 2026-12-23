@@ -30,6 +30,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::peer_links::PeerLinks;
 use crate::pr_watches::PrWatches;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
@@ -72,6 +73,8 @@ pub struct Stores {
     pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    /// The event channel to other CoC servers (`peer_links`).
+    pub peer_channel: Option<PeerLinks>,
     pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
@@ -146,6 +149,7 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
                 .map(|chats| AgentTools::new(chats, mcp_client.clone().unwrap_or_default())),
             mcp_client,
@@ -216,6 +220,9 @@ impl Stores {
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(links) = &self.peer_channel {
+            links.register(&mut registry);
         }
         if let Some(tools) = &self.agent_tools {
             tools.register_channel(&mut registry);

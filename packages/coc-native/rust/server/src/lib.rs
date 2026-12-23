@@ -33,6 +33,7 @@ pub mod cli;
 pub mod clocks;
 pub mod codex_turns;
 pub mod command_line;
+mod compaction;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
@@ -42,6 +43,7 @@ pub mod copilot_turns;
 pub mod credentials;
 mod data_transfer;
 pub mod file_store;
+pub mod incoming_images;
 pub mod internal;
 pub mod json;
 pub mod language_servers;
@@ -52,12 +54,15 @@ pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
+pub mod peer_links;
 pub mod pr_watches;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
 mod pull_request_opener;
+pub mod question_relay;
 pub mod remote_servers;
+pub mod repo_events;
 pub mod rpc;
 pub mod sandboxes;
 pub mod schedule_runs;
@@ -455,6 +460,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
                         }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
+                        }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
                         }
@@ -528,6 +536,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;

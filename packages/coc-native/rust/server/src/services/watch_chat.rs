@@ -19,7 +19,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coc_api::v1::{ChatActivity, WatchChatRequest};
-use coc_native_core::processes::chat_rules;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::shared_chat::PAGE_TURNS;
 use coc_native_core::store::process_ops::get_process_head_json;
@@ -34,6 +33,7 @@ use crate::chat_messages::values::{is_true, items, number, object, text, Read};
 use crate::json::json_struct;
 use crate::chats::Entry;
 use crate::rpc::{self, Lines, RpcError};
+use crate::turn_end;
 use crate::turn_writes::Line;
 use tokio::sync::mpsc;
 
@@ -358,15 +358,9 @@ fn activities(event: &Js, chat: &str, provider: &str) -> Vec<ChatActivity> {
     }
 }
 
-/// The session that continues the chat, as coc's `readActiveProviderSession`.
 fn active_session(process: &Js) -> Read<Js> {
-    let op = Js::obj(vec![
-        ("op", Js::str("activeSession")),
-        ("stored", process.prop("activeProviderSession")),
-        ("provider", process.prop("metadata").prop("provider")),
-        ("sessionId", process.prop("sdkSessionId")),
-    ]);
-    chat_rules::run(&op).map_err(|error| failed("reading the chat's session", error))
+    turn_end::active_session(process)
+        .map_err(|error| failed("reading the chat's session", error))
 }
 
 /// The provider whose process the chat keeps warm.

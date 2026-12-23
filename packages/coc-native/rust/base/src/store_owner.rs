@@ -136,10 +136,13 @@ pub enum StoreId {
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 31] = [
+    pub const ALL: [StoreId; 32] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -171,6 +174,7 @@ impl StoreId {
         StoreId::PrWatches,
         StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::PeerChannel,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -207,6 +211,7 @@ impl StoreId {
             StoreId::PrWatches => "pr_watches",
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::PeerChannel => "peer_channel",
         }
     }
 
@@ -407,7 +412,8 @@ mod tests {
                 "chat_timers",
                 "pr_watches",
                 "schedule_runs",
-                "projects"
+                "projects",
+                "peer_channel"
             ]
         );
     }
