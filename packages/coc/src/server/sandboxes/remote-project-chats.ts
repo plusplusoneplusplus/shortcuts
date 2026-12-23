@@ -92,8 +92,6 @@ interface PendingStart {
     imageIds?: string[];
 }
 
-type HeldRun = NonNullable<StoredLink['reportPendingRuns']>[number];
-
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
     pending?: PendingStart;
@@ -103,11 +101,13 @@ interface StoredLink extends RemoteProjectChat {
     firstChatOnHost?: boolean;
     /** The last run handed back to the parent chat (or given up on); the same run is never reported twice. */
     reportKey?: string;
-    /** End time of the thread's latest run seen while its reported question set was open. */
+    /** End time of the run that asked the last reported question set; empty while it runs. */
     reportedAskEnd?: string;
-    /** Failed delivery attempts for the run or PR event being reported. */
+    /** The last question set the parent chat was told about; it may still be open after later runs. */
+    reportedAskKey?: string;
+    /** Failed delivery attempts for the PR event being reported. */
     reportRetry?: { key: string; attempts: number };
-    /** Runs accepted for held delivery, retained until the parent has them. */
+    /** Runs the parent chat still has to hear, oldest first: stored before they are offered, kept until it has them. */
     reportPendingRuns?: Array<{ report: ThreadRunReport; attempts: number }>;
     /** Held runs delivered while recovering an incorrectly stopped link. */
     reportRecoveredKeys?: string[];
@@ -239,7 +239,8 @@ interface ReportStep {
     next: { do: 'done' | 'running' | 'askLost' }
         | { do: 'deliver'; run: ReportedRun; then: 'done' | 'running' }
         | { do: 'event'; terminalOnly: boolean; then: 'done' | 'running' | 'resolved' }
-        | { do: 'read'; key: string };
+        | { do: 'read'; key: string }
+        | { do: 'askGone' };
 }
 
 type ReportedRun = Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry' | 'initial' | 'askBatchId'>;
@@ -292,6 +293,8 @@ interface SandboxHost {
     startChat(taskSpec: Record<string, unknown>): Promise<string>;
     /** A chat's latest finished reply and error, for result reports. */
     readResult(workspaceId: string, chat: SandboxChat): Promise<{ reply: string; error?: string } | undefined>;
+    /** A deleted sandbox's chat, which its host keeps until the thread is forgotten; null when it is gone too. */
+    lastChat(workspaceId: string, processId: string): Promise<SandboxChat | null>;
     /** True when the host answers that the chat does not exist (not a failed or slow read). */
     chatMissing?(workspaceId: string, processId: string): Promise<boolean>;
     /** Durable identity of the server the sandboxes live on, when known. */
@@ -319,6 +322,12 @@ export async function projectCopySource(store: ProcessStore, dataDir: string, pr
     return rule('copySource', { url, group, workspaces: await repoWorkspaces(store) });
 }
 
+/** One read of a host's sandboxes, by id, numbered by when it began. */
+interface Listing {
+    read: number;
+    sandboxes: Map<string, SandboxInfo>;
+}
+
 export class RemoteProjectChats {
     private readonly links: DocumentCollection<StoredLink>;
     private readonly fetchImpl: typeof fetch;
@@ -327,12 +336,16 @@ export class RemoteProjectChats {
     private reporting?: Promise<void>;
     private lastReportAt = 0;
     private reportAgain = false;
-    /** Per host and origin: the read in flight and the last good listing (see liveSandboxes). */
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
     /** When each remembered PR's state was last read (by URL), and the reads in flight. */
     private readonly knownPrReads = new Map<string, { at: number; read?: Promise<void> }>();
-    private readonly listings = new Map<string, { read?: Promise<Map<string, SandboxInfo> | undefined>; last?: Map<string, SandboxInfo> }>();
+    /** Per host and origin: the read in flight and the last good listing (see liveSandboxes). */
+    private readonly listings = new Map<string, { read?: Promise<Listing | undefined>; last?: Listing }>();
+    /** Counts listing reads and link changes, so an answer can be told from a newer one. */
+    private events = 0;
+    /** Per link, the oldest listing that may still be used for it: later than its last change here and than any listing already used. */
+    private readonly floors = new Map<string, number>();
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
@@ -355,6 +368,8 @@ export class RemoteProjectChats {
     /** Store a link and tell dashboards the project's threads changed. */
     private putLink(projectId: string, id: string, link: StoredLink): void {
         this.links.put(projectId, id, link);
+        // A listing read before now does not know this change.
+        this.floors.set(id, ++this.events);
         this.linksChanged(projectId);
     }
 
@@ -468,25 +483,27 @@ export class RemoteProjectChats {
             // Still listing a reachable host for the first time: its rows keep their last known state
             // and stay online; dashboards are signalled when the listing lands.
             const pending = listing === PENDING;
-            const live = pending ? undefined : listing;
+            const live = pending ? undefined : listing?.sandboxes;
+            const read = pending ? undefined : listing?.read;
             const lost = await Promise.all(serverLinks.map(link => {
                 const sandbox = live?.get(link.sandboxId);
                 return !!sandbox && !!host && this.isChatLost(link, sandbox, host);
             }));
-            return { serverLinks, host, live, pending, lost };
+            return { serverLinks, host, live, read, pending, lost };
         }));
-        for (const { serverLinks, host, live, pending, lost } of listed) {
+        for (const { serverLinks, host, live, read, pending, lost } of listed) {
             // Re-read: a link may have moved on or been forgotten while its host answered.
             const threads = serverLinks.map((before, i) => {
                 const current = this.links.get(projectId, before.id);
-                return { link: current ?? before, stored: !!current, sandbox: live?.get(before.sandboxId), lost: lost[i] };
+                return { link: current ?? before, stored: !!current, sandbox: live?.get(before.sandboxId), lost: lost[i], floor: this.floors.get(before.id) ?? 0 };
             });
-            const rows = rule<Array<{ row: RemoteProjectChat; put?: StoredLink; changed?: boolean; unread: PullRequestItem[] }>>('rows', {
-                threads, live: !!live, pending, host: host && { label: host.label, baseUrl: host.baseUrl },
+            const rows = rule<Array<{ row: RemoteProjectChat; put?: StoredLink; changed?: boolean; used?: boolean; unread: PullRequestItem[] }>>('rows', {
+                threads, live: !!live, read, pending, host: host && { label: host.label, baseUrl: host.baseUrl },
             }, this.now());
-            rows.forEach(({ row, put, changed, unread }, i) => {
+            rows.forEach(({ row, put, changed, used, unread }, i) => {
                 const { link, sandbox } = threads[i];
-                const chat = sandbox?.chats?.find(c => c.processId === link.processId);
+                if (used) this.floors.set(link.id, read!);
+                const chat = used ? sandbox?.chats?.find(c => c.processId === link.processId) : undefined;
                 if (chat) this.noteRemoteChat(link, chat);
                 if (put) this.links.put(projectId, link.id, put);
                 if (changed) this.linksChanged(projectId);
@@ -506,7 +523,7 @@ export class RemoteProjectChats {
      * signals `projectId`'s dashboards when its listing lands, instead of
      * holding the thread list for up to {@link REQUEST_TIMEOUT_MS}.
      */
-    private liveSandboxes(serverId: string, host: SandboxHost, origin: string, projectId: string): Promise<Map<string, SandboxInfo> | undefined | typeof PENDING> {
+    private liveSandboxes(serverId: string, host: SandboxHost, origin: string, projectId: string): Promise<Listing | undefined | typeof PENDING> {
         const key = `${serverId}\u0000${origin}`;
         let entry = this.listings.get(key);
         if (!entry) {
@@ -514,9 +531,10 @@ export class RemoteProjectChats {
             this.listings.set(key, entry);
         }
         const current = entry;
+        const number = current.read ? 0 : ++this.events;
         current.read ??= host.list(origin)
             .then(sandboxes => {
-                const live = new Map(sandboxes.map(sb => [sb.id, sb] as const));
+                const live = { read: number, sandboxes: new Map(sandboxes.map(sb => [sb.id, sb] as const)) };
                 current.last = live;
                 return live;
             }, () => {
@@ -528,7 +546,7 @@ export class RemoteProjectChats {
         const last = current.last;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let late = false;
-        const stale = new Promise<Map<string, SandboxInfo> | typeof PENDING>(resolve => {
+        const stale = new Promise<Listing | typeof PENDING>(resolve => {
             timer = setTimeout(() => {
                 late = true;
                 resolve(last ?? PENDING);
@@ -628,6 +646,7 @@ export class RemoteProjectChats {
         const link = this.links.get(projectId, id);
         if (!link) return false;
         this.links.delete(projectId, id);
+        this.floors.delete(id);
         this.linksChanged(projectId);
         await this.purgeOrphan(link).catch(() => undefined);
         return true;
@@ -727,23 +746,16 @@ export class RemoteProjectChats {
         if (!this.options.reportRun) return;
         this.lastReportAt = this.now().getTime();
         // One listing per host and project per pass, shared by its threads.
-        const listings = new Map<string, Promise<Map<string, SandboxInfo> | undefined>>();
+        const listings = new Map<string, Promise<Listing | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
         const running = new Set<string>();
         for (const projectId of this.links.listWorkspaceIds()) {
-            const toReport = (links: StoredLink[]) =>
-                rule<Array<{ link: StoredLink; held: HeldRun[]; active: boolean }>>('toReport', { links });
-            for (let { link, held, active } of toReport(this.links.list(projectId))) {
-                if (held.length) {
-                    for (const run of held) await this.deliverStoppedRun(link, run.report);
-                    link = this.links.get(projectId, link.id) ?? link;
-                    active = toReport([link])[0]?.active ?? false;
-                }
-                if (!active) continue;
+            for (const { link, active } of rule<Array<{ link: StoredLink; active: boolean }>>('toReport', { links: this.links.list(projectId) })) {
                 try {
-                    if (await this.reportLink(link, listings) === 'running' && link.parentProcessId) {
+                    if (active && await this.reportLink(link, listings) === 'running' && link.parentProcessId) {
                         running.add(threadParentKey(link.projectId, link.parentProcessId));
                     }
+                    await this.offerRuns(projectId, link.id);
                 } catch (error) {
                     console.error(`[remote-project-chats] Could not report thread ${link.id}:`, error);
                 }
@@ -756,37 +768,50 @@ export class RemoteProjectChats {
         }
     }
 
-    /** Reports the link's finished run; `'running'` when its thread is still starting, running or unreadable. */
-    private async reportLink(link: StoredLink, listings: Map<string, Promise<Map<string, SandboxInfo> | undefined>>): Promise<'running' | void> {
+    /** Finds the link's finished run for {@link offerRuns}; `'running'` when its thread is still starting, running or unreadable. */
+    private async reportLink(link: StoredLink, listings: Map<string, Promise<Listing | undefined>>): Promise<'running' | void> {
         const host = this.host(link.serverId);
         const { projectId, id } = link;
-        let live: Map<string, SandboxInfo> | undefined;
+        let live: Listing | undefined;
         if (link.state === 'started' && link.processId && host?.reachable) {
             const listingKey = `${link.serverId}\u0000${projectId}`;
             let listing = listings.get(listingKey);
             if (!listing) {
+                const read = ++this.events;
                 listing = host.list(`${this.options.serverIdentity}:${projectId}`)
-                    .then(sandboxes => new Map(sandboxes.map(sb => [sb.id, sb])), () => undefined);
+                    .then(sandboxes => ({ read, sandboxes: new Map(sandboxes.map(sb => [sb.id, sb])) }), () => undefined);
                 listings.set(listingKey, listing);
             }
             live = await listing;
+            if (live && !rule<boolean>('listingCurrent', { read: live.read, floor: this.floors.get(id) ?? 0 })) live = undefined;
+            if (live) this.floors.set(id, live.read);
         }
-        const sandbox = live?.get(link.sandboxId);
-        const step = (from: StoredLink, lost?: boolean): ReportStep => {
+        let sandbox = live?.sandboxes.get(link.sandboxId);
+        const step = (from: StoredLink, answers: { lost?: boolean; last?: SandboxChat | null } = {}): ReportStep => {
             const answer = rule<ReportStep>('reportStep', {
-                link: from, current: this.links.get(projectId, id), listed: !!live, sandbox, lost,
+                link: from, current: this.links.get(projectId, id), listed: !!live, sandbox, ...answers,
                 host: host && { label: host.label, reachable: host.reachable, serverIdentity: host.serverIdentity },
             }, this.now());
             this.store(answer);
             return answer;
         };
         let { link: at, heard, next } = step(link);
-        if (next.do === 'askLost') ({ link: at, heard, next } = step(at, await this.isChatLost(at, sandbox!, host!)));
+        if (next.do === 'askLost') ({ link: at, heard, next } = step(at, { lost: await this.isChatLost(at, sandbox!, host!) }));
+        if (next.do === 'askGone') {
+            let last: SandboxChat | null;
+            try {
+                last = await host!.lastChat(at.workspaceId, at.processId!);
+            } catch {
+                return 'running'; // Not answered: ask again next pass.
+            }
+            ({ link: at, heard, next } = step(at, { last }));
+            if (last && next.do === 'read') sandbox = { ...DELETED_SANDBOX, repos: [], id: at.sandboxId, workspaceId: at.workspaceId, branch: at.branch ?? '', chats: [last] };
+        }
         const chat = heard ? sandbox!.chats!.find(c => c.processId === at.processId)! : undefined;
         if (chat) this.noteRemoteChat(at, chat);
         switch (next.do) {
             case 'deliver':
-                await this.deliverRun(at, next.run, sandbox);
+                this.runFound(at, next.run, sandbox);
                 return next.then === 'running' ? 'running' : undefined;
             case 'event': {
                 const pending = await this.reportPullRequestEvent(at, sandbox!, host!.serverIdentity, next.terminalOnly);
@@ -805,7 +830,8 @@ export class RemoteProjectChats {
                     link: current, key: next.key, result, sandbox, serverIdentity: host!.serverIdentity,
                 }, this.now());
                 this.store({ link: current, put });
-                return run && this.deliverRun(at, run, sandbox);
+                if (run) this.runFound(at, run, sandbox);
+                return;
             }
             default:
                 return next.do === 'running' ? 'running' : undefined;
@@ -827,23 +853,32 @@ export class RemoteProjectChats {
         }
     }
 
-    private async deliverRun(link: StoredLink, run: ReportedRun, sandbox?: SandboxInfo): Promise<void> {
-        const report = rule<ThreadRunReport | undefined>('runReport', { link, run, sandbox, label: this.host(link.serverId)?.label });
-        if (!report) return;
-        const outcome = await this.offer(report);
-        // Re-read: the link may have been removed or advanced while delivering.
-        const current = this.links.get(link.projectId, link.id);
-        if (current) this.store({ link, put: rule('runDelivered', { link: current, report, sandbox, outcome }, this.now()) });
+    /** Add a run to the thread's ledger, on disk before the parent chat is offered it. */
+    private runFound({ projectId, id, serverId }: StoredLink, run: ReportedRun, sandbox?: SandboxInfo): void {
+        const link = this.links.get(projectId, id);
+        if (link) this.store({ link, put: rule('found', { link, run, sandbox, label: this.host(serverId)?.label }) });
     }
 
-    /** Re-offer a held run after its thread stopped, including after a server restart. */
-    private async deliverStoppedRun(link: StoredLink, report: ThreadRunReport): Promise<void> {
-        const outcome = await this.offer(report);
-        const current = this.links.get(link.projectId, link.id);
-        if (!current) return;
-        const { put, error } = rule<{ put?: StoredLink; error?: string }>('heldRunDelivered', { link: current, key: report.key, outcome });
-        this.store({ link, put });
-        if (error) console.error(`[remote-project-chats] ${error}`);
+    /**
+     * Offer the runs in the thread's ledger to its parent chat, oldest first,
+     * until one has to wait. A run leaves the ledger only once the chat has it
+     * or it is given up on, so a restart or a stopped thread loses none.
+     */
+    private async offerRuns(projectId: string, id: string): Promise<void> {
+        for (;;) {
+            const link = this.links.get(projectId, id);
+            const report = link && rule<ThreadRunReport | undefined>('nextReport', { link });
+            if (!report) return;
+            const outcome = await this.offer(report);
+            // Re-read: the link may have been removed or advanced while delivering.
+            const current = this.links.get(projectId, id);
+            if (!current) return;
+            const { put, settled, error } = rule<{ put?: StoredLink; settled?: boolean; error?: string }>(
+                'offered', { link: current, key: report.key, outcome }, this.now());
+            this.store({ link: current, put });
+            if (error) console.error(`[remote-project-chats] ${error}`);
+            if (!settled) return;
+        }
     }
 
     /**
@@ -851,11 +886,11 @@ export class RemoteProjectChats {
      * since it last heard. True while the event waits to post.
      */
     private async reportPullRequestEvent(link: StoredLink, sandbox: SandboxInfo, serverIdentity: string | undefined, terminalOnly: boolean): Promise<boolean> {
-        const { put, report, pullRequests } = rule<{ put?: StoredLink; report?: ThreadRunReport; pullRequests?: PullRequestItem[] }>('pullRequestEvent', {
+        const { put, report, pullRequests, pending } = rule<{ put?: StoredLink; report?: ThreadRunReport; pullRequests?: PullRequestItem[]; pending?: boolean }>('pullRequestEvent', {
             link, current: this.links.get(link.projectId, link.id), sandbox, terminalOnly, serverIdentity, label: this.host(link.serverId)?.label,
         });
         this.store({ link, put });
-        if (!report) return false;
+        if (!report) return !!pending;
         const outcome = await this.offer(report);
         const delivered = rule<{ put?: StoredLink; pending?: boolean; error?: string }>('pullRequestEventDelivered', {
             link: this.links.get(link.projectId, link.id), key: report.key, pullRequests, outcome,
@@ -1045,6 +1080,16 @@ export class RemoteProjectChats {
                     return error instanceof ConnectError && error.code === Code.NotFound;
                 }
             },
+            lastChat: async (workspaceId, processId) => {
+                const chats = createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl }));
+                try {
+                    const { chat } = await chats.getChat({ id: processId, view: ChatView.RECORD, workspaceId }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+                    return chat ? listedChat(processFromChat(chat) as unknown as AIProcess) : null;
+                } catch (error) {
+                    if (error instanceof ConnectError && error.code === Code.NotFound) return null;
+                    throw error;
+                }
+            },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel or SSH take the thread over the event channel.
             ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body) } : {}),
@@ -1088,6 +1133,10 @@ export class RemoteProjectChats {
                 if (!proc || proc.metadata?.workspaceId !== workspaceId) return undefined;
                 return finishedRun(proc, chat, threadRunSummary(proc));
             },
+            lastChat: async (workspaceId, processId) => {
+                const proc = await this.options.store.getProcess(processId, workspaceId);
+                return proc && proc.metadata?.workspaceId === workspaceId ? listedChat(proc) : null;
+            },
             serverIdentity: this.options.serverIdentity,
         };
     }
@@ -1114,6 +1163,15 @@ export class RemoteProjectChats {
 /** A remote's refusal keeps its own message, like the REST error body did. */
 function rpcError(error: unknown): never {
     throw error instanceof ConnectError ? new Error(error.rawMessage) : error;
+}
+
+/** What a report reads of a sandbox its host has deleted, besides its ids and chat. */
+const DELETED_SANDBOX = { title: '', status: 'removed', rootPath: '', createdAt: '', updatedAt: '' } as const;
+
+/** A stored chat as a sandbox listing would name its last run. */
+function listedChat({ id, status, endTime, lastEventAt }: AIProcess): SandboxChat {
+    const iso = (at: Date | string | undefined) => at === undefined ? undefined : new Date(at).toISOString();
+    return { processId: id, status, ...(endTime ? { endTime: iso(endTime) } : {}), ...(lastEventAt ? { activityAt: iso(lastEventAt) } : {}) } as SandboxChat;
 }
 
 /** The finished run's reply and error; undefined when `process` is not the run `chat` lists, or it has neither. */

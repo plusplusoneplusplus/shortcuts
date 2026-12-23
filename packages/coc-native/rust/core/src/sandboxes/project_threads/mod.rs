@@ -33,6 +33,9 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "advance" => advance::next(args, ctx),
         "finish" => advance::finish(&args.prop("link"), args.prop("update").spread_entries(), ctx),
         "rows" => listing::rows(args, ctx),
+        "listingCurrent" => {
+            Ok(Js::Bool(listing::listing_current(&args.prop("read"), &args.prop("floor"))))
+        }
         "lostCheck" => Ok(listing::lost_check(args, ctx)),
         "pullRequestRead" => Ok(listing::pull_request_read(args)),
         "reopen" => report::reopen(args, ctx),
@@ -42,9 +45,9 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "reportStep" => report::step(args, ctx),
         "resolved" => Ok(report::resolved(args, ctx)),
         "resultRead" => report::result_read(args, ctx),
-        "runReport" => Ok(report::run_report(args)),
-        "runDelivered" => report::run_delivered(args, ctx),
-        "heldRunDelivered" => Ok(report::held_run_delivered(args)),
+        "found" => Ok(report::found(args)),
+        "nextReport" => Ok(report::next_report(args)),
+        "offered" => report::offered(args, ctx),
         "pullRequestEvent" => Ok(report::pull_request_event(args)),
         "pullRequestEventDelivered" => Ok(report::pull_request_event_delivered(args)),
         "stopWatching" => {
