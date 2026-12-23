@@ -91,16 +91,17 @@ function turn(sessionId, prompt) {
         reply(sessionId, 'listed: a b');
         return;
     }
-    if (prompt === 'ask permission') {
+    if (prompt === 'ask permission' || prompt.startsWith('ask permission: ')) {
+        const command = prompt.slice('ask permission: '.length) || 'touch x';
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
-        event(sessionId, 'tool.execution_start', { toolCallId: 't-2', toolName: 'bash', arguments: { command: 'touch x' } });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-2', toolName: 'bash', arguments: { command } });
         session.permission = result => {
             event(sessionId, 'tool.execution_complete', { toolCallId: 't-2', success: result.kind === 'approve-once', result: { content: result.kind } });
             reply(sessionId, `permission: ${result.kind}`);
         };
         event(sessionId, 'permission.requested', {
             requestId: 'perm-1',
-            permissionRequest: { kind: 'shell', toolCallId: 't-2', fullCommandText: 'touch x', intention: 'make a file' },
+            permissionRequest: { kind: 'shell', toolCallId: 't-2', fullCommandText: command, intention: 'make a file' },
         });
         return;
     }
