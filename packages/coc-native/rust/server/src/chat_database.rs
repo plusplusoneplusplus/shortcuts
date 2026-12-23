@@ -16,6 +16,7 @@ use coc_native_core::store::schema;
 use serde_json::Value;
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::turn_writes::LiveTurns;
 
 const FILE: &str = "processes.db";
 const WATCH: Duration = Duration::from_secs(5 * 60);
@@ -24,12 +25,19 @@ const WATCH: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Default)]
 pub struct ChatDatabase {
     open: Arc<Mutex<Option<(PathBuf, Database)>>>,
+    /// The turns this process writes to it as they stream (`turn_writes`).
+    live: LiveTurns,
 }
 
 impl ChatDatabase {
     /// `None` until the Node server called `open`.
     pub fn get(&self) -> Option<Database> {
         self.lock().as_ref().map(|(_, database)| database.clone())
+    }
+
+    /// The chats whose turns this process writes now.
+    pub fn live_turns(&self) -> &LiveTurns {
+        &self.live
     }
 
     /// The data directory the open database is in.
@@ -126,7 +134,7 @@ fn watch(open: Weak<Mutex<Option<(PathBuf, Database)>>>) {
         loop {
             std::thread::sleep(WATCH);
             let Some(open) = open.upgrade() else { return };
-            let database = ChatDatabase { open }.get();
+            let database = ChatDatabase { open, live: LiveTurns::default() }.get();
             let left = database.and_then(|database| behind(&database, "PASSIVE"));
             match (&left, stuck) {
                 (Some(left), false) => eprintln!("[coc-server] chat database: {left}"),
