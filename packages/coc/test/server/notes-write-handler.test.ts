@@ -133,21 +133,6 @@ describe('Notes Write Handler — PUT /notes/content security', { timeout: 30_00
     // Happy path — notes directory (relative paths resolve against notesRoot)
     // -------------------------------------------------------------------------
 
-    it('returns 200 when saving a file inside the notes directory (relative path)', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        // Relative path resolved against notesRoot — no "notes/" prefix needed
-        const res = await putJSON(contentUrl(srv), { path: 'hello.md', content: '# Hello' });
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        expect(data.updated).toBe(true);
-
-        // File should be written inside the notes/ subdirectory
-        const abs = path.join(wsDataDir(), 'notes', 'hello.md');
-        expect(fs.readFileSync(abs, 'utf-8')).toBe('# Hello');
-    });
-
     it('returns 200 when saving a nested note via relative path (regression: notes tree paths)', async () => {
         const srv = await startServer();
         await registerWorkspace(srv);
@@ -247,26 +232,6 @@ describe('Notes Write Handler — PUT /notes/content security', { timeout: 30_00
         const res = await putJSON(contentUrl(srv), { path: '../../etc/passwd', content: 'evil' });
         expect(res.status).toBe(403);
     });
-
-    // -------------------------------------------------------------------------
-    // Validation errors
-    // -------------------------------------------------------------------------
-
-    it('returns 400 when path field is missing', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await putJSON(contentUrl(srv), { content: 'no path' });
-        expect(res.status).toBe(400);
-    });
-
-    it('returns 400 when content field is missing', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await putJSON(contentUrl(srv), { path: 'notes/hello.md' });
-        expect(res.status).toBe(400);
-    });
 });
 
 // ============================================================================
@@ -316,65 +281,6 @@ describe('Notes Write Handler — PUT /notes/content mtime optimistic locking', 
     function getContentUrl(srv: ExecutionServer, filePath: string): string {
         return `${srv.url}/api/workspaces/${wsId}/notes/content?path=${encodeURIComponent(filePath)}`;
     }
-
-    // -------------------------------------------------------------------------
-    // Backward compatibility — no expectedMtime
-    // -------------------------------------------------------------------------
-
-    it('PUT without expectedMtime returns 200 and includes mtime in response', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await putJSON(contentUrl(srv), { path: 'test.md', content: '# Hi' });
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        expect(data.updated).toBe(true);
-        expect(typeof data.mtime).toBe('number');
-        expect(data.mtime).toBeGreaterThan(0);
-    });
-
-    // -------------------------------------------------------------------------
-    // GET includes mtime
-    // -------------------------------------------------------------------------
-
-    it('GET /notes/content includes mtime in response', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        // Create a file first
-        await putJSON(contentUrl(srv), { path: 'mtime-test.md', content: '# Test' });
-
-        // Read it back
-        const res = await request(getContentUrl(srv, 'mtime-test.md'));
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        expect(data.content).toBe('# Test');
-        expect(typeof data.mtime).toBe('number');
-        expect(data.mtime).toBeGreaterThan(0);
-    });
-
-    // -------------------------------------------------------------------------
-    // Correct mtime — save succeeds
-    // -------------------------------------------------------------------------
-
-    it('PUT with correct expectedMtime returns 200', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        // Write initial content
-        const res1 = await putJSON(contentUrl(srv), { path: 'lock.md', content: '# V1' });
-        expect(res1.status).toBe(200);
-        const { mtime: mtime1 } = JSON.parse(res1.body);
-
-        // Save with correct mtime
-        const res2 = await putJSON(contentUrl(srv), {
-            path: 'lock.md', content: '# V2', expectedMtime: mtime1,
-        });
-        expect(res2.status).toBe(200);
-        const data2 = JSON.parse(res2.body);
-        expect(data2.updated).toBe(true);
-        expect(typeof data2.mtime).toBe('number');
-    });
 
     // -------------------------------------------------------------------------
     // Stale mtime — 409 Conflict

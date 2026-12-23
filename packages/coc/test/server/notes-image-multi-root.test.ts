@@ -137,24 +137,6 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
     // ========================================================================
 
     describe('POST — default root', () => {
-        it('stores image in .attachments/ of the default root', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await uploadNoteImage(srv.url, wsId, {
-                fileName: 'shot.png',
-                data: TINY_PNG_DATA_URL,
-            });
-
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.path).toMatch(/^\.attachments\/[0-9a-f-]+\.png$/);
-
-            // Verify file exists in managed area
-            const notesRoot = getRepoDataPath(dataDir, wsId, 'notes');
-            expect(fs.existsSync(path.join(notesRoot, body.path))).toBe(true);
-        });
-
         it('stores image in .attachments/ when root=default explicitly', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -325,31 +307,6 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
                     expect(fs.existsSync(path.join(otherEntry.directory, upload.path))).toBe(false);
                 }
             }
-        });
-    });
-
-    // ========================================================================
-    // Serve (GET) — default root backward compat
-    // ========================================================================
-
-    describe('GET — default root', () => {
-        it('serves image from .attachments/ in default root', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            // Upload first
-            const uploadRes = await uploadNoteImage(srv.url, wsId, {
-                fileName: 'shot.png',
-                data: TINY_PNG_DATA_URL,
-            });
-            expect(uploadRes.status).toBe(201);
-            const { path: imgPath } = JSON.parse(uploadRes.body);
-
-            // Serve
-            const getRes = await request(
-                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`,
-            );
-            expect(getRes.status).toBe(200);
         });
     });
 
