@@ -415,6 +415,7 @@ dependencies = [
  "libc",
  "prost-reflect",
  "prost-types",
+ "regress",
  "reqwest",
  "serde",
  "serde_json",

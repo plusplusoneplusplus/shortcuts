@@ -20,6 +20,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 pub struct Stores {
     pub comments: Option<FileStore>,
     pub schedules: Option<FileStore>,
+    pub accounts: Option<FileStore>,
     pub git_ops: Option<Arc<GitOps>>,
     pub chats: Option<ChatDatabase>,
     /// The settings files need no opening: each call names its file.
@@ -32,6 +33,7 @@ impl Stores {
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
+            accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
             settings: owned(StoreId::Settings),
@@ -41,7 +43,7 @@ impl Stores {
     /// The operations Node calls on these stores.
     pub fn channel(&self) -> Registry {
         let mut registry = Registry::default();
-        for files in [&self.comments, &self.schedules].into_iter().flatten() {
+        for files in [&self.comments, &self.schedules, &self.accounts].into_iter().flatten() {
             files.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {

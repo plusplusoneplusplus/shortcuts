@@ -52,6 +52,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
+import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { createSingleFlightScan, hasSandboxFolder, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
 
 export { SandboxError } from './sandbox-manager';
@@ -122,6 +123,8 @@ export interface SandboxServiceOptions {
      * the chat means to come back to its folder.
      */
     hasScheduledWork?: (processIds: string[]) => boolean | Promise<boolean>;
+    /** Whether the sandbox has an open terminal session. */
+    hasOpenTerminal?: (workspaceId: string) => boolean;
     now?: () => string;
     /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
     cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
@@ -178,6 +181,12 @@ export class SandboxService {
         const store = options.store;
         this.activity = {
             isBusy: async sandbox => (await store.getAllProcesses({ workspaceId: sandbox.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] })).length > 0,
+            isAutoBusy: async sandbox => {
+                const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] });
+                const commands = new Set(backgroundCommandsTracker.processIds());
+                return options.hasOpenTerminal?.(sandbox.workspaceId) === true
+                    || processes.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id));
+            },
             lastActivity: async sandbox =>
                 runSandboxOpSync<number | null>('chats.lastActivity', { chats: await this.chatFacts(sandbox.workspaceId) }) ?? Number.POSITIVE_INFINITY,
             isResolved: async sandbox => runSandboxOpSync('chats.allResolved', { chats: await this.chatFacts(sandbox.workspaceId) }),
@@ -557,12 +566,12 @@ export class SandboxService {
         return this.manager.settleDeletes();
     }
 
-    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean; automatic?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
         if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always', automatic: options.automatic });
         const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
@@ -609,12 +618,17 @@ export class SandboxService {
     private async stopChats(record: SandboxInfo): Promise<void> {
         const cancel = this.options.cancelChat;
         if (!cancel) {return;}
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const commands = new Set(backgroundCommandsTracker.processIds());
         for (const proc of processes) {
-            await cancel(proc.id, record.workspaceId).catch(() => undefined);
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id)) {
+                await cancel(proc.id, record.workspaceId);
+            }
         }
         // Cancelling hands the turn a stop signal; give it a moment to finish.
-        for (let attempt = 0; attempt < STOP_CHATS_POLLS && await this.activity.isBusy(record); attempt++) {
+        for (let attempt = 0; attempt < STOP_CHATS_POLLS; attempt++) {
+            const running = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+            if (running.length === 0) {break;}
             await new Promise(resolve => setTimeout(resolve, STOP_CHATS_POLL_MS));
         }
     }
@@ -781,15 +795,15 @@ export class SandboxService {
             try {
                 const finished = await this.isFinished(record);
                 if (!finished) {continue;}
-                getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closing finished sandbox');
                 if (finished === 'done') {
-                    await this.park(record.id);
+                    await this.park(record.id, { automatic: true });
                 } else {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
-                    await this.manager.release(record.id, { park: 'always' });
+                    await this.manager.release(record.id, { park: 'always', automatic: true });
                     await this.refreshUnpushed(record.id);
                 }
+                getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closed finished sandbox');
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next time.

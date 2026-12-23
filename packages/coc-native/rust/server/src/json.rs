@@ -2,22 +2,25 @@
 //! connect-es (protobuf-es) reads and writes it.
 //!
 //! [`encode`] writes fields in proto number order under their JSON names and
-//! leaves out what is unset or, without presence, at its default. The entries
-//! of a `map` field and of a `Struct` come out sorted by key: Rust keeps no
-//! insertion order, so their order can differ from Node's.
+//! leaves out what is unset or, without presence, at its default. A `Struct`
+//! keeps the order of its fields. The entries of a `map` field come out sorted
+//! by key: Rust keeps no insertion order, so theirs can differ from Node's.
 //!
 //! [`decode`] is strict: it reads only the spelling clients write and answers
 //! `None` for everything else, also for some bodies connect-es would take, so
-//! Node decides those and words their errors.
+//! Node decides those and words their errors. The fields of a `Struct` it read
+//! are in no order.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
+use coc_api::json::{Kind as JsonKind, ListValue, Struct, Value as JsonValue};
 use coc_api::{Message, Name};
 use coc_native_core::transcripts::json::{write_js_number, write_js_string};
 use prost_reflect::{
     Cardinality, DescriptorPool, DynamicMessage, FieldDescriptor, Kind, MapKey, MessageDescriptor,
-    ReflectMessage, Value,
+    Value,
 };
 use serde_json::Value as Json;
 
@@ -206,104 +209,206 @@ pub fn encode<M: Message + Name>(message: &M) -> String {
 
 /// [`encode`] by message name, from wire bytes; `None` for undecodable ones.
 pub fn encode_named(full_name: &str, bytes: &[u8]) -> Option<String> {
-    let message = DynamicMessage::decode(descriptor(full_name), bytes).ok()?;
     let mut out = String::with_capacity(bytes.len() * 2);
-    write_message(&mut out, &message);
+    write_message(&mut out, &descriptor(full_name), bytes)?;
     Some(out)
 }
 
-/// `{`, then each entry's name, `:` and whatever `write` adds, then `}`.
-fn write_object<T>(
-    out: &mut String,
-    entries: impl Iterator<Item = (String, T)>,
-    write: impl Fn(&mut String, &T),
-) {
-    out.push('{');
-    for (index, (name, value)) in entries.enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        write_js_string(out, &name);
-        out.push(':');
-        write(out, &value);
-    }
-    out.push('}');
+/// A field's value on the wire.
+#[derive(Clone, Copy)]
+enum Wire<'a> {
+    Number(u64),
+    Bytes(&'a [u8]),
 }
 
-fn write_list(out: &mut String, items: &[Value], write: impl Fn(&mut String, &Value)) {
-    out.push('[');
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        write(out, item);
-    }
-    out.push(']');
-}
+/// The fields of a message on the wire, in the order they came.
+struct Fields<'a>(&'a [u8]);
 
-fn write_message(out: &mut String, message: &DynamicMessage) {
-    let desc = message.descriptor();
-    if desc.full_name().starts_with("google.protobuf.") {
-        return write_well_known(out, message);
-    }
-    let mut fields: Vec<FieldDescriptor> =
-        desc.fields().filter(|field| message.has_field(field)).collect();
-    fields.sort_by_key(FieldDescriptor::number);
-    let entries = fields.into_iter().map(|field| (field.json_name().to_owned(), field));
-    write_object(out, entries, |out, field| {
-        write_field(out, field, &message.get_field(field));
-    });
-}
-
-fn write_field(out: &mut String, field: &FieldDescriptor, value: &Value) {
-    let kind = field.kind();
-    match value {
-        Value::List(items) => write_list(out, items, |out, item| write_value(out, &kind, item)),
-        Value::Map(entries) => {
-            let kind = match &kind {
-                Kind::Message(entry) => entry.map_entry_value_field().kind(),
-                _ => unreachable!("a map field's kind is its entry message"),
-            };
-            let mut sorted: Vec<(String, &Value)> =
-                entries.iter().map(|(key, value)| (map_key(key), value)).collect();
-            sorted.sort_by(|a, b| a.0.cmp(&b.0));
-            write_object(out, sorted.into_iter(), |out, value| write_value(out, &kind, value));
-        }
-        value => write_value(out, &kind, value),
-    }
-}
-
-fn map_key(key: &MapKey) -> String {
-    match key {
-        MapKey::Bool(key) => key.to_string(),
-        MapKey::I32(key) => key.to_string(),
-        MapKey::I64(key) => key.to_string(),
-        MapKey::U32(key) => key.to_string(),
-        MapKey::U64(key) => key.to_string(),
-        MapKey::String(key) => key.clone(),
-    }
-}
-
-fn write_value(out: &mut String, kind: &Kind, value: &Value) {
-    match value {
-        Value::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-        Value::I32(value) => out.push_str(&value.to_string()),
-        Value::U32(value) => out.push_str(&value.to_string()),
-        Value::I64(value) => write_js_string(out, &value.to_string()),
-        Value::U64(value) => write_js_string(out, &value.to_string()),
-        Value::F32(value) => write_number(out, f64::from(*value)),
-        Value::F64(value) => write_number(out, *value),
-        Value::String(value) => write_js_string(out, value),
-        Value::Bytes(value) => write_js_string(out, &BASE64_STANDARD.encode(value)),
-        Value::EnumNumber(number) => {
-            match kind.as_enum().and_then(|desc| desc.get_value(*number)) {
-                Some(value) => write_js_string(out, value.name()),
-                None => out.push_str(&number.to_string()),
+impl<'a> Fields<'a> {
+    fn varint(&mut self) -> Option<u64> {
+        let mut value = 0;
+        for shift in (0..64).step_by(7) {
+            let (&byte, rest) = self.0.split_first()?;
+            self.0 = rest;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte < 0x80 {
+                return Some(value);
             }
         }
-        Value::Message(message) => write_message(out, message),
-        Value::List(_) | Value::Map(_) => unreachable!("a list or map holds single values"),
+        None
     }
+
+    fn take(&mut self, length: usize) -> Option<&'a [u8]> {
+        let (taken, rest) = self.0.split_at_checked(length)?;
+        self.0 = rest;
+        Some(taken)
+    }
+
+    /// A value of a wire type.
+    fn value(&mut self, wire_type: u64) -> Option<Wire<'a>> {
+        Some(match wire_type {
+            0 => Wire::Number(self.varint()?),
+            1 => Wire::Number(u64::from_le_bytes(self.take(8)?.try_into().ok()?)),
+            2 => {
+                let length = usize::try_from(self.varint()?).ok()?;
+                Wire::Bytes(self.take(length)?)
+            }
+            5 => Wire::Number(u32::from_le_bytes(self.take(4)?.try_into().ok()?).into()),
+            _ => return None,
+        })
+    }
+
+    fn all(mut self) -> Option<Vec<(u32, Wire<'a>)>> {
+        let mut fields = Vec::new();
+        while !self.0.is_empty() {
+            let tag = self.varint()?;
+            fields.push((u32::try_from(tag >> 3).ok()?, self.value(tag & 7)?));
+        }
+        Some(fields)
+    }
+}
+
+/// A `,` before every item but the first.
+fn separate(out: &mut String, first: &mut bool) {
+    if !std::mem::take(first) {
+        out.push(',');
+    }
+}
+
+fn write_key(out: &mut String, first: &mut bool, key: &str) {
+    separate(out, first);
+    write_js_string(out, key);
+    out.push(':');
+}
+
+fn write_message(out: &mut String, desc: &MessageDescriptor, bytes: &[u8]) -> Option<()> {
+    if desc.full_name().starts_with("google.protobuf.") {
+        return write_well_known(out, desc.name(), bytes);
+    }
+    let mut values = Fields(bytes).all()?;
+    // Stable: a repeated field keeps its order.
+    values.sort_by_key(|(number, _)| *number);
+    let mut first = true;
+    out.push('{');
+    for values in values.chunk_by(|a, b| a.0 == b.0) {
+        let Some(field) = desc.get_field(values[0].0) else { continue };
+        let last = values[values.len() - 1].1;
+        let kind = field.kind();
+        if field.is_map() {
+            write_key(out, &mut first, field.json_name());
+            write_map(out, &kind, values)?;
+        } else if field.cardinality() == Cardinality::Repeated {
+            write_key(out, &mut first, field.json_name());
+            write_list(out, &kind, values)?;
+        } else if field.supports_presence() || !is_default(last) {
+            write_key(out, &mut first, field.json_name());
+            write_value(out, &kind, last)?;
+        }
+    }
+    out.push('}');
+    Some(())
+}
+
+fn is_default(value: Wire<'_>) -> bool {
+    match value {
+        Wire::Number(number) => number == 0,
+        Wire::Bytes(bytes) => bytes.is_empty(),
+    }
+}
+
+/// A map's entries, sorted by key: Rust's maps keep no order.
+fn write_map(out: &mut String, kind: &Kind, entries: &[(u32, Wire<'_>)]) -> Option<()> {
+    let Kind::Message(entry) = kind else { return None };
+    let kind = entry.map_entry_value_field().kind();
+    let mut sorted = BTreeMap::new();
+    for (_, bytes) in entries {
+        let Wire::Bytes(bytes) = bytes else { return None };
+        let (mut key, mut value) = ("", None);
+        for (number, part) in Fields(bytes).all()? {
+            match (number, part) {
+                (1, Wire::Bytes(bytes)) => key = std::str::from_utf8(bytes).ok()?,
+                (2, part) => value = Some(part),
+                // `coc.v1` has only string keys.
+                _ => return None,
+            }
+        }
+        // An entry leaves out its value when it is the default.
+        let value = value.unwrap_or(match kind {
+            Kind::String | Kind::Bytes | Kind::Message(_) => Wire::Bytes(&[]),
+            _ => Wire::Number(0),
+        });
+        sorted.insert(key, value);
+    }
+    let mut first = true;
+    out.push('{');
+    for (key, value) in sorted {
+        write_key(out, &mut first, key);
+        write_value(out, &kind, value)?;
+    }
+    out.push('}');
+    Some(())
+}
+
+fn write_list(out: &mut String, kind: &Kind, values: &[(u32, Wire<'_>)]) -> Option<()> {
+    let wire_type = match kind {
+        Kind::String | Kind::Bytes | Kind::Message(_) => 2,
+        Kind::Double | Kind::Fixed64 | Kind::Sfixed64 => 1,
+        Kind::Float | Kind::Fixed32 | Kind::Sfixed32 => 5,
+        _ => 0,
+    };
+    let mut first = true;
+    out.push('[');
+    for (_, value) in values {
+        match value {
+            // Numbers come packed in one field.
+            Wire::Bytes(bytes) if wire_type != 2 => {
+                let mut packed = Fields(bytes);
+                while !packed.0.is_empty() {
+                    separate(out, &mut first);
+                    write_value(out, kind, packed.value(wire_type)?)?;
+                }
+            }
+            value => {
+                separate(out, &mut first);
+                write_value(out, kind, *value)?;
+            }
+        }
+    }
+    out.push(']');
+    Some(())
+}
+
+fn write_value(out: &mut String, kind: &Kind, value: Wire<'_>) -> Option<()> {
+    let number = match (kind, value) {
+        (Kind::String, Wire::Bytes(bytes)) => {
+            write_js_string(out, std::str::from_utf8(bytes).ok()?);
+            return Some(());
+        }
+        (Kind::Bytes, Wire::Bytes(bytes)) => {
+            write_js_string(out, &BASE64_STANDARD.encode(bytes));
+            return Some(());
+        }
+        (Kind::Message(desc), Wire::Bytes(bytes)) => return write_message(out, desc, bytes),
+        (_, Wire::Bytes(_)) => return None,
+        (_, Wire::Number(number)) => number,
+    };
+    // A negative int32 is sign-extended to 64 bits, so the low half is it.
+    match kind {
+        Kind::Bool => out.push_str(if number != 0 { "true" } else { "false" }),
+        Kind::Int32 | Kind::Sfixed32 => out.push_str(&(number as i32).to_string()),
+        Kind::Uint32 | Kind::Fixed32 => out.push_str(&(number as u32).to_string()),
+        Kind::Int64 | Kind::Sfixed64 => write_js_string(out, &(number as i64).to_string()),
+        Kind::Uint64 | Kind::Fixed64 => write_js_string(out, &number.to_string()),
+        Kind::Float => write_number(out, f64::from(f32::from_bits(number as u32))),
+        Kind::Double => write_number(out, f64::from_bits(number)),
+        Kind::Enum(desc) => match desc.get_value(number as i32) {
+            Some(value) => write_js_string(out, value.name()),
+            None => out.push_str(&(number as i32).to_string()),
+        },
+        // `coc.v1` uses no zigzag integers.
+        _ => return None,
+    }
+    Some(())
 }
 
 fn write_number(out: &mut String, value: f64) {
@@ -315,28 +420,22 @@ fn write_number(out: &mut String, value: f64) {
     }
 }
 
-fn write_well_known(out: &mut String, message: &DynamicMessage) {
-    match message.descriptor().name() {
+fn write_well_known(out: &mut String, name: &str, bytes: &[u8]) -> Option<()> {
+    match name {
         "Timestamp" => {
-            let time: prost_types::Timestamp = message.transcode_to().unwrap_or_default();
-            write_js_string(out, &time.to_string());
+            write_js_string(out, &prost_types::Timestamp::decode(bytes).ok()?.to_string());
         }
         "FieldMask" => {
-            let mask: prost_types::FieldMask = message.transcode_to().unwrap_or_default();
+            let mask = prost_types::FieldMask::decode(bytes).ok()?;
             let paths: Vec<String> = mask.paths.iter().map(|path| camel_case(path)).collect();
             write_js_string(out, &paths.join(","));
         }
-        "Struct" => write_struct(out, &message.transcode_to().unwrap_or_default()),
-        "Value" => write_json(out, &message.transcode_to().unwrap_or_default()),
-        "ListValue" => {
-            let list: prost_types::ListValue = message.transcode_to().unwrap_or_default();
-            write_json(
-                out,
-                &prost_types::Value { kind: Some(prost_types::value::Kind::ListValue(list)) },
-            );
-        }
+        "Struct" => write_struct(out, &Struct::decode(bytes).ok()?),
+        "Value" => write_json(out, &JsonValue::decode(bytes).ok()?),
+        "ListValue" => write_json_list(out, &ListValue::decode(bytes).ok()?),
         name => unreachable!("coc.v1 uses no google.protobuf.{name}"),
     }
+    Some(())
 }
 
 fn camel_case(path: &str) -> String {
@@ -355,28 +454,36 @@ fn camel_case(path: &str) -> String {
     out
 }
 
-fn write_struct(out: &mut String, value: &prost_types::Struct) {
-    let entries = value.fields.iter().map(|(key, value)| (key.clone(), value));
-    write_object(out, entries, |out, value| write_json(out, value));
+fn write_struct(out: &mut String, value: &Struct) {
+    let mut first = true;
+    out.push('{');
+    for entry in &value.fields {
+        write_key(out, &mut first, &entry.key);
+        match &entry.value {
+            Some(value) => write_json(out, value),
+            None => out.push_str("null"),
+        }
+    }
+    out.push('}');
 }
 
-fn write_json(out: &mut String, value: &prost_types::Value) {
-    use prost_types::value::Kind;
+fn write_json_list(out: &mut String, list: &ListValue) {
+    let mut first = true;
+    out.push('[');
+    for item in &list.values {
+        separate(out, &mut first);
+        write_json(out, item);
+    }
+    out.push(']');
+}
+
+fn write_json(out: &mut String, value: &JsonValue) {
     match &value.kind {
-        None | Some(Kind::NullValue(_)) => out.push_str("null"),
-        Some(Kind::BoolValue(value)) => out.push_str(if *value { "true" } else { "false" }),
-        Some(Kind::NumberValue(value)) => write_number(out, *value),
-        Some(Kind::StringValue(value)) => write_js_string(out, value),
-        Some(Kind::StructValue(value)) => write_struct(out, value),
-        Some(Kind::ListValue(list)) => {
-            out.push('[');
-            for (index, item) in list.values.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                write_json(out, item);
-            }
-            out.push(']');
-        }
+        None | Some(JsonKind::Null(_)) => out.push_str("null"),
+        Some(JsonKind::Bool(value)) => out.push_str(if *value { "true" } else { "false" }),
+        Some(JsonKind::Number(value)) => write_number(out, *value),
+        Some(JsonKind::Text(value)) => write_js_string(out, value),
+        Some(JsonKind::Struct(value)) => write_struct(out, value),
+        Some(JsonKind::List(list)) => write_json_list(out, list),
     }
 }

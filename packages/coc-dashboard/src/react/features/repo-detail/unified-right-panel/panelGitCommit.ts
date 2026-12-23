@@ -35,6 +35,8 @@ export interface PanelGitCommitTarget {
     workspaceId: string;
     /** Concrete clone owner of the git data (remote clone key or local id). */
     sourceSelectionId: string;
+    /** Chat whose panel selection should follow this open. */
+    chatId?: string;
 }
 
 /**
@@ -60,7 +62,7 @@ function panelGitOwner(target: PanelGitCommitTarget): { workspaceId: string; rou
 }
 
 function openPanelGitView(target: PanelGitCommitTarget, view?: PersistedGitView): void {
-    const owner = { ...panelGitOwner(target), chatId: null };
+    const owner = { ...panelGitOwner(target), chatId: target.chatId ?? null };
     const gitMemberId = owner.workspaceId === target.workspaceId ? undefined : target.workspaceId;
     openPanelWorkspaceResource('git', owner, { gitMemberId, view });
 }
@@ -116,6 +118,7 @@ export function chatCommitPanelTarget(
             routeWorkspaceId: host.routingRef ?? host.workspaceId,
             workspaceId: chatWorkspaceId,
             sourceSelectionId: routingRefForPanelOwner(host.routingRef, chatWorkspaceId) ?? chatWorkspaceId,
+            ...(host.chatId ? { chatId: host.chatId } : {}),
         };
     }
     if (chatWorkspaceId !== host.workspaceId) return null;
@@ -123,6 +126,7 @@ export function chatCommitPanelTarget(
         routeWorkspaceId: host.workspaceId,
         workspaceId: host.workspaceId,
         sourceSelectionId: host.routingRef ?? host.workspaceId,
+        ...(host.chatId ? { chatId: host.chatId } : {}),
     };
 }
 
