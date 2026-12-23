@@ -14,8 +14,8 @@
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
 //! and carry `X-Coc-Front: <secret>`, the per-launch secret the child also
 //! gets in `COC_FRONT_SECRET` (else 401); the secret is compared in constant
-//! time and never logged. The handler registry starts empty: stores register
-//! here as they move to `coc-server`.
+//! time and never logged. A store registers its operations here when it is
+//! owned by `coc-server` (`comments_store`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -42,8 +42,9 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PATH_PREFIX: &str = "/__coc_internal/v1/";
 /// The response header that names the framing version.
 pub const VERSION_HEADER: &str = "x-coc-internal-version";
-/// Largest request body a handler gets.
-pub const MAX_BODY: usize = 8 * 1024 * 1024;
+/// Largest request body a handler gets, and the largest answer the client
+/// reads. A page comment carries a screenshot of up to 20 MiB, in base64.
+pub const MAX_BODY: usize = 64 * 1024 * 1024;
 /// How long a request body may take to arrive.
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 /// How much of a refused request's body is read and dropped before the answer.

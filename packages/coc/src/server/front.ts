@@ -18,7 +18,7 @@
  * The front also serves an internal channel for store calls on its own
  * loopback port (`COC_FRONT_INTERNAL_PORT`), authenticated with the same
  * secret; {@link takeFrontConfig} points coc-native's `internalChannel()` at
- * it. No store is owned by the front yet, so nothing calls it.
+ * it, for the stores `coc-server` owns (`COC_STORE_OWNER_<ID>=server`).
  *
  * {@link takeFrontConfig} reads the variables and removes the secret and the
  * internal port from the environment, so the agents, terminals and tools this
@@ -89,6 +89,15 @@ export function clientAddress(req: http.IncomingMessage): string | undefined {
     // entries are whatever the client claimed.
     const last = list?.split(',').pop()?.trim();
     return last || peer;
+}
+
+/**
+ * Whether the front made `req` itself: it carries the front's secret and names
+ * no client, which every request the front proxies does.
+ */
+export function sentByFront(req: http.IncomingMessage): boolean {
+    return secret !== undefined && isLoopbackAddress(req.socket?.remoteAddress)
+        && fromFront(req.headers[FRONT_HEADER], secret) && req.headers['x-forwarded-for'] === undefined;
 }
 
 function fromFront(presented: string | string[] | undefined, expected: Buffer): boolean {

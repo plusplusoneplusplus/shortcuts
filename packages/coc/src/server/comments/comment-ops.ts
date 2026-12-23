@@ -63,14 +63,16 @@ export interface CommentKindHandler<C extends BaseComment> {
     isValidKey(key: string): boolean;
     /** Every comment on a target, as stored. */
     read(target: CommentTarget): Promise<C[]>;
-    /** Replace every comment on a target. */
-    write(target: CommentTarget, comments: C[]): Promise<void>;
+    /** Replace every comment on a target. Required without `update` or `mutate`. */
+    write?(target: CommentTarget, comments: C[]): Promise<void>;
     /**
      * Read, change and write a target's comments as one step, for stores that
      * can lock (`change` returns null for "no change"). Without it the routes
      * use `read` then `write`.
      */
     update?(target: CommentTarget, change: (comments: C[]) => C[] | null): Promise<void>;
+    /** Apply one edit to one comment, for stores that run the edit themselves; used in place of `update` and `write`. */
+    mutate?(target: CommentTarget, commentId: string, mutation: CommentMutation): Promise<CommentResult<{ comment?: C; reply?: Record<string, unknown> }>>;
     /** Comments for GET on one target. Defaults to `read`. */
     list?(target: CommentTarget): Promise<C[]>;
     /** Every comment in the workspace, filtered by the query. Omit when unsupported. */
@@ -81,8 +83,6 @@ export interface CommentKindHandler<C extends BaseComment> {
     parseUpdate?(body: Record<string, unknown>): CommentResult<Record<string, unknown>>;
     /** One comment for GET, with anything too large for the list. Defaults to the comment as read. */
     detail?(target: CommentTarget, comment: C): Promise<C>;
-    /** The comment after a new reply, e.g. to change its status. */
-    onReply?(comment: C, reply: BaseReply): C;
     /** Create a comment from a request body; returns the new comment and its target key. `key` is the query key, if any. */
     create(wsId: string, key: string | undefined, query: URLSearchParams, body: any): Promise<CommentResult<{ comment: C; key: string }>>;
     /** Prompt for an Ask AI request (Clarify, Go Deeper, custom question). */
@@ -132,35 +132,30 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
     async function apply(handler: CommentKindHandler<any>, target: CommentTarget, change: (comments: BaseComment[]) => BaseComment[] | null): Promise<void> {
         if (handler.update) return handler.update(target, change);
         const next = change(await handler.read(target));
-        if (next) await handler.write(target, next);
+        if (next) await handler.write!(target, next);
     }
 
     /**
      * Apply one edit to one comment (coc-native `mutateComments`); returns
-     * the updated comment and any new reply. `onReply` is the kind's hook for
-     * a new reply. Throws the edit's 400/404.
+     * the updated comment and any new reply. Throws the edit's 400/404.
      */
     async function mutate(
         handler: CommentKindHandler<any>,
         target: CommentTarget,
         commentId: string,
         mutation: CommentMutation,
-        onReply?: (comment: BaseComment, reply: BaseReply) => BaseComment,
     ): Promise<{ comment: BaseComment; reply?: BaseReply }> {
         type Out = { comment: BaseComment; reply?: BaseReply } | { error: string; status?: number };
         let out = { error: 'Comment not found', status: 404 } as Out;
-        await apply(handler, target, current => {
+        if (handler.mutate) out = await handler.mutate(target, commentId, mutation) as Out;
+        else await apply(handler, target, current => {
             const result = mutateComments(current, commentId, mutation);
             if (isError(result)) {
                 out = result;
                 return null;
             }
-            const comments = result.comments;
-            const index = result.index!;
-            const reply = result.reply as BaseReply | undefined;
-            if (onReply && reply) comments[index] = onReply(comments[index], reply);
-            out = { comment: comments[index], reply };
-            return comments;
+            out = { comment: result.comment!, reply: result.reply as BaseReply | undefined };
+            return result.comments;
         });
         const done = out as Out;
         if (isError(done)) return fail(done.status ?? 400, done.error);
@@ -234,8 +229,7 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
 
         async addReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: any): Promise<{ reply: BaseReply; comment: BaseComment }> {
             const { handler, target } = resolveTarget(wsId, kind, key, query, true);
-            const out = await mutate(handler, target, commentId, { op: 'addReply', replyId: crypto.randomUUID(), body: body ?? {} },
-                handler.onReply && ((comment, reply) => handler.onReply!(comment, reply) ?? comment));
+            const out = await mutate(handler, target, commentId, { op: 'addReply', replyId: crypto.randomUUID(), body: body ?? {} });
             handler.onChange?.(target, { action: 'updated', comment: out.comment });
             return { reply: out.reply!, comment: out.comment };
         },

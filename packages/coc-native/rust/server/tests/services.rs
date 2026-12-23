@@ -10,6 +10,7 @@ use bytes::Bytes;
 use coc_api::v1::CheckClaudeProxyRequest;
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::comments_store::CommentsStore;
 use coc_server::proxy::{self, Readiness, Upstream};
 use coc_server::services::{self, Registry};
 use http_body_util::{BodyExt, Full};
@@ -58,6 +59,10 @@ async fn fake_node() -> (SocketAddr, Seen) {
 }
 
 async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
+    front_with(owners, CommentsStore::default()).await
+}
+
+async fn front_with(owners: &[(&str, &str)], comments: CommentsStore) -> (SocketAddr, Seen) {
     let owners = ServiceOwners::from_vars(
         services::SERVED,
         owners.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
@@ -70,7 +75,8 @@ async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
     // Keep the sender alive with the proxy.
     std::mem::forget(_tx);
     let upstream = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-    tokio::spawn(proxy::serve_with(listener, upstream, ready, Registry::for_owners(&owners, node)));
+    let registry = Registry::for_owners(&owners, &upstream, &comments);
+    tokio::spawn(proxy::serve_with(listener, upstream, ready, registry));
     (addr, seen)
 }
 

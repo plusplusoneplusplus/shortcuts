@@ -10,6 +10,7 @@
 
 pub mod child;
 pub mod cli;
+pub mod comments_store;
 pub mod internal;
 pub mod json;
 pub mod proxy;
@@ -18,17 +19,42 @@ pub mod services;
 
 use std::net::SocketAddr;
 
+use coc_base::service_owner::{env_var, ServiceOwners};
+use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::child::{FrontEnv, NodeCommand};
 use crate::proxy::{Readiness, Upstream};
 
+/// Whether this front owns the comments store. Its RPC handlers write the
+/// store, so they need it to.
+fn comments_owner(services: &ServiceOwners) -> Result<bool, String> {
+    let stores = process_store_owners().map_err(|error| error.to_string())?;
+    let here = stores.owner(StoreId::Comments) == StoreOwner::Server;
+    let service = services::comment_service::SERVICE;
+    if !here && services.owner(service) == StoreOwner::Server {
+        return Err(format!(
+            "{}=server needs {}=server: a service moves after the stores it writes",
+            env_var(service),
+            StoreId::Comments.env_var()
+        ));
+    }
+    Ok(here)
+}
+
 /// Run the front until the Node child exits; answers this process's exit code.
 pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     // Read once, before anything listens: a bad switch stops the start.
-    let owners = match coc_base::service_owner::ServiceOwners::from_env(services::SERVED) {
+    let owners = match ServiceOwners::from_env(services::SERVED) {
         Ok(owners) => owners,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return 2;
+        }
+    };
+    let comments_here = match comments_owner(&owners) {
+        Ok(here) => here,
         Err(error) => {
             eprintln!("[coc-server] {error}");
             return 2;
@@ -65,18 +91,24 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
-    let local = services::Registry::for_owners(&owners, upstream);
-    // The internal channel. Nothing is owned by this front yet, so a channel
-    // that cannot listen only leaves the child without one (its calls fail
-    // with `Unavailable`).
+    let node_server = Upstream {
+        addr: upstream,
+        secret: hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value"),
+    };
+    let comments = comments_store::CommentsStore::default();
+    let local = services::Registry::for_owners(&owners, &node_server, &comments);
+    let mut stores = internal::Registry::default();
+    if comments_here {
+        comments.register(&mut stores);
+    }
+    // The internal channel. While Node owns every store, a channel that cannot
+    // listen only leaves the child without one (its calls fail with
+    // `Unavailable`).
+    let needed = !stores.is_empty();
     let internal = match internal::bind_loopback().await {
         Ok(listener) => match listener.local_addr() {
             Ok(addr) => {
-                let channel = internal::serve(
-                    listener,
-                    internal::Secret::new(&secret),
-                    internal::Registry::default(),
-                );
+                let channel = internal::serve(listener, internal::Secret::new(&secret), stores);
                 Some((addr.port(), tokio::spawn(channel)))
             }
             Err(error) => {
@@ -89,6 +121,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             None
         }
     };
+    if needed && internal.is_none() {
+        return 1;
+    }
     let command = NodeCommand {
         node: options.node,
         entry,
@@ -123,17 +158,10 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
 
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
-    let secret =
-        hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
     if !local.is_empty() {
         eprintln!("[coc-server] answering here: {}", local.methods().join(", "));
     }
-    let proxy = tokio::spawn(proxy::serve_with(
-        listener,
-        Upstream { addr: upstream, secret },
-        ready_rx,
-        local,
-    ));
+    let proxy = tokio::spawn(proxy::serve_with(listener, node_server, ready_rx, local));
     let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
     tokio::pin!(health);
     let mut health_done = false;

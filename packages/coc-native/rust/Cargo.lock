@@ -364,7 +364,9 @@ dependencies = [
  "prost-types",
  "reqwest",
  "serde_json",
+ "tempfile",
  "tokio",
+ "uuid",
  "zlib-rs",
 ]
 

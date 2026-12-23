@@ -1,7 +1,7 @@
 /** `reply_page_comment`: the agent answers a comment the user pinned to a web page in CoC's browser. */
-import type { Tool } from '../../agents';
-import { MAX_PAGE_COMMENT_LENGTH, notifyPageCommentsChanged, PageCommentStore } from '../comments/page-comments';
-import { nativeTool } from './native-tool';
+import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
+import { defineTool, type Tool } from '../../agents/types';
+import { notifyPageCommentsChanged, PageCommentStore } from '../comments/page-comments';
 
 export interface PageCommentToolDeps {
     dataDir: string;
@@ -12,15 +12,13 @@ export interface PageCommentToolDeps {
 
 export function createReplyPageCommentTool({ dataDir, workspaceId, processId }: PageCommentToolDeps): Tool<any> {
     const store = new PageCommentStore(dataDir);
-    return nativeTool<any>('reply_page_comment', {
-        sync: true,
-        context: () => ({ maxLength: MAX_PAGE_COMMENT_LENGTH }),
-        host: {
-            'pageComments.list': () => store.read(workspaceId, processId),
-            'pageComments.save': (comments: ReturnType<PageCommentStore['read']>) => {
-                store.update(workspaceId, processId, () => comments);
-                notifyPageCommentsChanged(dataDir, workspaceId, processId);
-            },
+    return defineTool<any>('reply_page_comment', {
+        ...llmToolDefinition('reply_page_comment'),
+        // The store's owner runs the tool, so its read and write are one step.
+        handler: async args => {
+            const result = await store.agentReply(workspaceId, processId, args);
+            if (result.success) notifyPageCommentsChanged(dataDir, workspaceId, processId);
+            return result;
         },
     });
 }

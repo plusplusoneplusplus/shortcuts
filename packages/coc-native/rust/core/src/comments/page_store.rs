@@ -1,18 +1,22 @@
 //! The page comment store: `repos/<workspace>/page-comments/<processId>.json`
 //! per chat, screenshots beside it in `<processId>/<commentId>.png`. Writes go
-//! through a temp file and a rename; a comment's screenshot goes with it.
+//! through a temp file and a rename; a comment's screenshot goes with it. Each
+//! read-change-write runs under one lock, since `coc-server` serves the store
+//! from many threads.
 
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use base64::Engine;
 
+use super::ops::{mutate, Mutated, Mutation, MutationError};
 use super::page::{self, format_message, image_name, new_page_comment, parse_create, PNG_PREFIX};
 use super::{is_str, s, JsJson};
 use crate::forge_skills::node_fs::node_error;
 use crate::forge_skills::node_path::{dirname, join};
-use crate::storage_snapshot::json::ObjectBuilder;
+use crate::storage_snapshot::json::{utf16, ObjectBuilder};
 
 pub const PAGE_COMMENTS_DIR: &str = "page-comments";
 
@@ -106,6 +110,13 @@ impl PageCommentStore {
         PageCommentStore { data_dir: data_dir.to_owned() }
     }
 
+    /// Run a read-change-write on its own; every writer goes through this.
+    pub(super) fn locked<T>(&self, change: impl FnOnce() -> T) -> T {
+        static WRITES: Mutex<()> = Mutex::new(());
+        let _guard = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
+        change()
+    }
+
     fn dir(&self, ws_id: &str) -> String {
         join(&[&self.data_dir, "repos", ws_id, PAGE_COMMENTS_DIR])
     }
@@ -183,8 +194,10 @@ impl PageCommentStore {
         if !page::is_valid_process_id(process_id) {
             return Ok(());
         }
-        remove(&self.file(ws_id, process_id), false)?;
-        remove(&dirname(&self.image_file(ws_id, process_id, "x")), true)
+        self.locked(|| {
+            remove(&self.file(ws_id, process_id), false)?;
+            remove(&dirname(&self.image_file(ws_id, process_id, "x")), true)
+        })
     }
 
     /// Create a comment from a request body: checked, its screenshot written,
@@ -204,17 +217,53 @@ impl PageCommentStore {
             Ok(draft) => draft,
             Err(message) => return Ok(Err(refuse(400, message))),
         };
-        if let Some(png) = &draft.png {
-            self.write_image(ws_id, process_id, id, png)?;
-        }
-        let existing = self.read(ws_id, process_id)?;
-        let Some(created) = new_page_comment(&existing, &draft, id, now) else {
-            return Ok(Err(refuse(409, "This chat has too many page comments; delete some first")));
-        };
-        let mut next = existing.clone();
-        next.push(created.clone());
-        self.write(ws_id, process_id, &existing, &next)?;
-        Ok(Ok(created))
+        self.locked(|| {
+            if let Some(png) = &draft.png {
+                self.write_image(ws_id, process_id, id, png)?;
+            }
+            let existing = self.read(ws_id, process_id)?;
+            let Some(created) = new_page_comment(&existing, &draft, id, now) else {
+                return Ok(Err(refuse(
+                    409,
+                    "This chat has too many page comments; delete some first",
+                )));
+            };
+            let mut next = existing.clone();
+            next.push(created.clone());
+            self.write(ws_id, process_id, &existing, &next)?;
+            Ok(Ok(created))
+        })
+    }
+
+    /// Apply one edit to one comment. A user reply reopens a comment that was
+    /// sent or marked fixed.
+    pub fn mutate(
+        &self,
+        ws_id: &str,
+        process_id: &str,
+        comment_id: &str,
+        mutation: &Mutation,
+        now: &str,
+    ) -> StoreResult<Result<Mutated, MutationError>> {
+        self.locked(|| {
+            let current = self.read(ws_id, process_id)?;
+            let mut done = match mutate(&current, comment_id, mutation, now) {
+                Ok(done) => done,
+                Err(refused) => return Ok(Err(refused)),
+            };
+            if let (Mutation::AddReply { .. }, Some(index), Some(comment), Some(reply)) =
+                (mutation, done.index, &mut done.comment, &done.reply)
+            {
+                let status = comment.get("status");
+                let by_user = !reply.get("isAI").is_some_and(JsJson::truthy);
+                if by_user && (is_str(status, "fixed") || is_str(status, "sent")) {
+                    comment.assign(&utf16("status"), s("open"));
+                    done.comments[index] = comment.clone();
+                }
+            }
+            self.write(ws_id, process_id, &current, &done.comments)?;
+            Ok(Ok(done))
+        })
     }
 
     /// The open comments to send (those in `ids` when given), the message and
@@ -254,34 +303,33 @@ impl PageCommentStore {
         sent: &[(String, JsJson)],
         now: &str,
     ) -> StoreResult<()> {
-        let current = self.read(ws_id, process_id)?;
-        let next: Vec<JsJson> = current
-            .iter()
-            .map(|c| {
-                let was_sent = sent.iter().any(|(id, updated)| {
-                    is_str(c.get("id"), id)
-                        && c.get("updatedAt").unwrap_or(&JsJson::Null) == updated
-                });
-                if is_str(c.get("status"), "open") && was_sent {
-                    let mut out = c.clone();
-                    out.assign(&crate::storage_snapshot::json::utf16("status"), s("sent"));
-                    out.assign(&crate::storage_snapshot::json::utf16("updatedAt"), s(now));
-                    out
-                } else {
-                    c.clone()
-                }
-            })
-            .collect();
-        self.write(ws_id, process_id, &current, &next)
+        self.locked(|| {
+            let current = self.read(ws_id, process_id)?;
+            let next: Vec<JsJson> = current
+                .iter()
+                .map(|c| {
+                    let was_sent = sent.iter().any(|(id, updated)| {
+                        is_str(c.get("id"), id)
+                            && c.get("updatedAt").unwrap_or(&JsJson::Null) == updated
+                    });
+                    if is_str(c.get("status"), "open") && was_sent {
+                        let mut out = c.clone();
+                        out.assign(&utf16("status"), s("sent"));
+                        out.assign(&utf16("updatedAt"), s(now));
+                        out
+                    } else {
+                        c.clone()
+                    }
+                })
+                .collect();
+            self.write(ws_id, process_id, &current, &next)
+        })
     }
 }
 
 /// An attachment as the chat send takes it.
 pub fn attachment_json(name: &str, data_url: &str) -> JsJson {
-    let size = page::node_base64_decode(&crate::storage_snapshot::json::utf16(
-        &data_url[PNG_PREFIX.len()..],
-    ))
-    .len();
+    let size = page::node_base64_decode(&utf16(&data_url[PNG_PREFIX.len()..])).len();
     ObjectBuilder::new()
         .set("name", Some(s(name)))
         .set("mimeType", Some(s("image/png")))
