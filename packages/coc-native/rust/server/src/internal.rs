@@ -50,6 +50,10 @@ pub const VERSION_HEADER: &str = "x-coc-internal-version";
 pub const MAX_BODY: usize = 8 * 1024 * 1024;
 /// How long a request body may take to arrive.
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How much of a refused request's body is read and dropped before the answer.
+const DRAIN_LIMIT: usize = 64 * 1024;
+/// How long a refused request's body may take to arrive.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The error codes of the framing, each with its HTTP status. The TypeScript
 /// client (`src/internal-channel.ts`) maps them back; `Unavailable` is the
@@ -226,7 +230,22 @@ async fn handle(
     req: Request<Incoming>,
     peer: SocketAddr,
 ) -> Response<Full<Bytes>> {
-    match answer(shared, req, peer).await {
+    let (parts, body) = req.into_parts();
+    let outcome = match check(shared, &parts, peer) {
+        Ok(target) => match read_json(body).await {
+            Ok(body) => match target {
+                Target::Ping => Ok(ping(body)),
+                Target::Listening => listening(shared, &body),
+                Target::Store(handler) => handler(body).await,
+            },
+            Err(error) => Err(error),
+        },
+        Err(error) => {
+            drain(&parts, body).await;
+            Err(error)
+        }
+    };
+    match outcome {
         Ok(result) => reply(StatusCode::OK, &json!({ "result": result })),
         Err(error) => reply(
             error.code.status(),
@@ -235,15 +254,24 @@ async fn handle(
     }
 }
 
-async fn answer(
+/// What an accepted request calls.
+enum Target {
+    Ping,
+    Listening,
+    Store(Handler),
+}
+
+/// Every check that needs only the request head: the peer, the secret, the
+/// route, the method and the declared length.
+fn check(
     shared: &Shared,
-    req: Request<Incoming>,
+    parts: &hyper::http::request::Parts,
     peer: SocketAddr,
-) -> Result<Value, ChannelError> {
+) -> Result<Target, ChannelError> {
     if !is_loopback_peer(&peer) {
         return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
     }
-    let mut presented = req.headers().get_all(FRONT_HEADER).iter();
+    let mut presented = parts.headers.get_all(FRONT_HEADER).iter();
     let authenticated = match (presented.next(), presented.next()) {
         (Some(value), None) => shared.secret.matches(value.as_bytes()),
         _ => false,
@@ -251,15 +279,16 @@ async fn answer(
     if !authenticated {
         return Err(ChannelError::new(ErrorCode::Unauthenticated, "missing or wrong front secret"));
     }
-    let route = Route::parse(req.uri().path())
+    let route = Route::parse(parts.uri.path())
         .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, "unknown internal path"))?;
-    if req.method() != Method::POST {
+    if parts.method != Method::POST {
         return Err(ChannelError::new(ErrorCode::MethodNotAllowed, "internal calls are POST"));
     }
-    let handler = match &route {
-        Route::Ping | Route::Listening => None,
+    let target = match &route {
+        Route::Ping => Target::Ping,
+        Route::Listening => Target::Listening,
         Route::Store { store, op } => {
-            Some(shared.registry.get(store, op).cloned().ok_or_else(|| {
+            Target::Store(shared.registry.get(store, op).cloned().ok_or_else(|| {
                 ChannelError::new(
                     ErrorCode::NotFound,
                     format!("no operation `{op}` on store `{store}`"),
@@ -267,20 +296,28 @@ async fn answer(
             })?)
         }
     };
-    let declared = req
-        .headers()
-        .get(header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok());
-    if declared.is_some_and(|length| length > MAX_BODY as u64) {
+    if declared_length(&parts.headers).is_some_and(|length| length > MAX_BODY as u64) {
         return Err(ChannelError::new(ErrorCode::TooLarge, format!("body over {MAX_BODY} bytes")));
     }
-    let body = read_json(req.into_body()).await?;
-    match handler {
-        Some(handler) => handler(body).await,
-        None if route == Route::Listening => listening(shared, &body),
-        None => Ok(ping(body)),
+    Ok(target)
+}
+
+fn declared_length(headers: &hyper::HeaderMap) -> Option<u64> {
+    headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+}
+
+/// Read and drop a refused request's body before answering. Closing a socket
+/// with unread bytes in it resets the connection on macOS, and the client
+/// then loses the answer. A body declared larger than [`DRAIN_LIMIT`] is left
+/// unread: the connection closes either way.
+async fn drain(parts: &hyper::http::request::Parts, body: Incoming) {
+    if declared_length(&parts.headers).is_some_and(|length| length > DRAIN_LIMIT as u64) {
+        return;
     }
+    let _ = tokio::time::timeout(DRAIN_TIMEOUT, Limited::new(body, DRAIN_LIMIT).collect()).await;
 }
 
 /// `listening`: where the child's HTTP server is.

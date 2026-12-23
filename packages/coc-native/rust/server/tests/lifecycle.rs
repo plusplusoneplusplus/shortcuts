@@ -35,7 +35,12 @@ struct Front {
 
 impl Front {
     fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
+        Self::start_with_env(node, extra, flags, &[])
+    }
+
+    fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         let mut child = Command::new(BIN)
+            .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
             .arg("--entry")
@@ -110,6 +115,83 @@ fn get_from(ip: IpAddr, port: u16, path: &str) -> (u16, String) {
     let status = response[9..12].parse().unwrap();
     let body = response.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default();
     (status, body)
+}
+
+/// A JSON POST with `Connection: close`; answers (status, body).
+fn post_json(ip: IpAddr, port: u16, path: &str, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect((ip, port)).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response[9..12].parse().unwrap();
+    let body = response.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default();
+    (status, body)
+}
+
+const CHECK_CLAUDE_PROXY: &str = "/rpc/coc.v1.SettingService/CheckClaudeProxy";
+
+/// `COC_SERVICE_OWNER_SETTING_SERVICE=server`: the front answers
+/// CheckClaudeProxy for loopback clients (the fake child would 404) and
+/// proxies everything else, including that method from other addresses.
+#[test]
+fn a_server_owned_service_is_answered_by_the_front() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start_with_env(
+        &node,
+        &[],
+        &["--host", "0.0.0.0", "--port", "0"],
+        &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")],
+    );
+    let port = front.port();
+    assert_eq!(
+        front.line("[coc-server] answering here: "),
+        "coc.v1.SettingService/CheckClaudeProxy"
+    );
+    front.line("[coc-server] ready");
+    let loopback = IpAddr::from([127, 0, 0, 1]);
+    let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/GetSettings", "{}").0, 404);
+    assert_eq!(get(port, "/argv").0, 200);
+    if let Some(ip) = non_loopback_ip() {
+        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
+    }
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// Without the switch the same call reaches the child.
+#[test]
+fn services_are_node_s_by_default() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &[], &[]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, CHECK_CLAUDE_PROXY, "{}").0, 404);
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// A bad service owner stops the start before anything listens.
+#[test]
+fn a_bad_service_owner_stops_the_start() {
+    let Some(node) = node() else { return };
+    for (value, message) in [
+        (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
+        (("COC_SERVICE_OWNER_SERVER_SERVICE", "server"), "has no handler for that service"),
+    ] {
+        let mut front = Front::start_with_env(&node, &[], &[], &[value]);
+        assert!(front.line("[coc-server] ").contains(message), "{value:?}");
+        assert_eq!(front.wait().code(), Some(2), "{value:?}");
+    }
 }
 
 #[test]

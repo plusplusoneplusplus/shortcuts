@@ -13,7 +13,7 @@
 import { getGitNetworkEnvProvider, setGitNetworkEnvProvider, type GitNetworkEnvProvider } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import type { AccountContext } from '@plusplusoneplusplus/coc-native';
-import { parseAccountRemote, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
+import { gitExtraHeaderKey, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts-service';
@@ -42,10 +42,8 @@ export async function gitAuthHeader(dataDir: string, context: AccountContext, de
 
 /** `GIT_CONFIG_*` environment sending `header` to the https host of `remoteUrl`; `undefined` for other URLs. */
 export function gitHeaderEnv(remoteUrl: string, header: string | undefined): Record<string, string> | undefined {
-    if (!header || !/^https:\/\//i.test(remoteUrl.trim())) return undefined;
-    const host = parseAccountRemote(remoteUrl)?.host;
-    if (!host) return undefined;
-    return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.https://${host}/.extraheader`, GIT_CONFIG_VALUE_0: header };
+    const key = header && gitExtraHeaderKey(remoteUrl);
+    return key ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: header } : undefined;
 }
 
 function samePath(a: string, b: string): boolean {

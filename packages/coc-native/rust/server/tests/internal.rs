@@ -49,9 +49,8 @@ async fn call_declaring(
         head.push_str(&format!("X-Coc-Front: {secret}\r\n"));
     }
     head.push_str("\r\n");
-    // In one write: the channel refuses some requests from their head alone,
-    // and a body sent after its answer resets the connection (seen on macOS).
-    stream.write_all(&[head.as_bytes(), body].concat()).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body).await.unwrap();
     let mut raw = Vec::new();
     tokio::time::timeout(STEP, stream.read_to_end(&mut raw)).await.unwrap().unwrap();
     let text = String::from_utf8(raw).unwrap();
@@ -116,6 +115,21 @@ async fn refuses_requests_without_the_secret() {
     // Before routing: an unknown path without the secret is 401 too.
     let answer = call(addr, "GET", "/anything", &[], b"").await;
     assert_eq!(answer.status, 401);
+}
+
+#[tokio::test]
+async fn a_refusal_reads_the_body_so_the_answer_arrives() {
+    // Closing with unread request bytes resets the connection (always on
+    // macOS), which loses the 401. A body near the drain limit makes that
+    // likely everywhere, so repeat it.
+    let addr = channel(Registry::default()).await;
+    let body = vec![b' '; 60 * 1024];
+    for _ in 0..20 {
+        let answer = call(addr, "POST", "/__coc_internal/v1/ping", &[], &body).await;
+        assert_eq!(answer.status, 401);
+        let answer = call(addr, "GET", "/__coc_internal/v1/ping", &[SECRET], &body).await;
+        assert_eq!(answer.status, 405);
+    }
 }
 
 #[tokio::test]

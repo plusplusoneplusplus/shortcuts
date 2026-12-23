@@ -13,6 +13,18 @@ struct Reply {
 }
 
 async fn send(endpoint: &str, method: &str, path: &str, token: Option<&str>, body: &str) -> Reply {
+    send_watching(endpoint, method, path, token, body, |_| {}).await
+}
+
+/// [`send`], showing `on_bytes` everything received so far as it grows.
+async fn send_watching(
+    endpoint: &str,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: &str,
+    mut on_bytes: impl FnMut(&[u8]),
+) -> Reply {
     let addr = endpoint.trim_start_matches("http://");
     let mut stream = TcpStream::connect(addr).await.unwrap();
     let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
@@ -22,7 +34,9 @@ async fn send(endpoint: &str, method: &str, path: &str, token: Option<&str>, bod
     );
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).await.unwrap();
+    while stream.read_buf(&mut raw).await.unwrap() > 0 {
+        on_bytes(&raw);
+    }
     let text = String::from_utf8(raw).unwrap();
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
@@ -201,21 +215,20 @@ async fn mcp_tool_calls_stream_keep_alives_until_a_blocking_tool_answers() {
             })
         }))
         .unwrap();
-    let endpoint = reg.endpoint.clone();
-    let token = reg.token.clone();
-    let pending = tokio::spawn(async move {
-        send(
-            &endpoint,
-            "POST",
-            "/mcp",
-            Some(&token),
-            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_user"}}"#,
-        )
-        .await
-    });
-    tokio::time::sleep(Duration::from_millis(120)).await;
-    answer.notify_one();
-    let reply = pending.await.unwrap();
+    // The tool answers only after two keep-alives arrived, however slow the machine is.
+    let reply = send_watching(
+        &reg.endpoint,
+        "POST",
+        "/mcp",
+        Some(&reg.token),
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_user"}}"#,
+        |raw| {
+            if String::from_utf8_lossy(raw).matches(": keep-alive\n\n").count() >= 2 {
+                answer.notify_one();
+            }
+        },
+    )
+    .await;
     assert_eq!(reply.status, 200);
     assert!(reply.head.to_ascii_lowercase().contains("content-type: text/event-stream"));
     assert!(reply.body.matches(": keep-alive\n\n").count() >= 2, "{}", reply.body);

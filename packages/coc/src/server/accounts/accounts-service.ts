@@ -14,11 +14,20 @@ import { promisify } from 'util';
 import {
     accountId,
     fetchGitHubUser,
+    findAzureCliAccount,
+    findGitHubAccount,
     listAzureCliAccounts,
-    normalizeRulePattern,
+    listConnectedAccounts,
+    normalizeAccountRules,
     parseAccountRemote,
     parseAzDeviceCodeMessage,
+    removeConnectedAccount,
     resolveAccount,
+    saveConnectedAccount,
+    setAccountBinding,
+    setAccountNeedsSignIn,
+    setDefaultAccount,
+    signedInAzureCliAccount,
     ADO_HOST,
     AuthError,
     DEFAULT_GITHUB_SCOPES,
@@ -32,11 +41,12 @@ import {
     type AzureCliAccount,
     type ConnectedAccount,
     type GitHubDeviceSignInOptions,
+    type GitHubTokenAccess,
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-native';
 import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
-import { inspectGitHubToken, type GitHubTokenAccess } from './github-token-access';
+import { inspectGitHubToken } from './github-token-access';
 import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
 import { readProvidersConfig } from '../providers/providers-config';
 
@@ -162,7 +172,7 @@ export class AccountsService {
     async list(): Promise<{ accounts: PublicAccount[]; rules: AccountsFile['rules']; bindings: AccountsFile['bindings']; githubSignIn: boolean }> {
         const file = await this.store.read();
         return {
-            accounts: file.accounts.map(a => ({ ...a, isDefault: file.defaults[a.host]?.toLowerCase() === a.login.toLowerCase() })),
+            accounts: listConnectedAccounts(file),
             rules: file.rules,
             bindings: file.bindings,
             githubSignIn: !!this.clientId(),
@@ -171,57 +181,30 @@ export class AccountsService {
 
     /** Add or refresh an account; the first account on a host becomes its default. */
     private save(account: ConnectedAccount): Promise<ConnectedAccount> {
-        return this.store.update(file => {
-            const existing = file.accounts.findIndex(a => a.id === account.id);
-            const saved = existing >= 0 ? { ...file.accounts[existing], ...account, addedAt: file.accounts[existing].addedAt, needsSignIn: undefined } : account;
-            if (existing >= 0) file.accounts[existing] = saved; else file.accounts.push(saved);
-            if (!file.defaults[saved.host]) file.defaults[saved.host] = saved.login;
-            return saved;
-        });
+        return this.store.update(file => saveConnectedAccount(file, account));
     }
 
     async remove(id: string): Promise<boolean> {
         // The token first: if it can't be deleted, the account stays listed.
         if ((await this.store.read()).accounts.some(a => a.id === id && a.provider === 'github')) await this.store.tokens.delete(id);
-        return this.store.update(file => {
-            const account = file.accounts.find(a => a.id === id);
-            if (!account) return false;
-            file.accounts = file.accounts.filter(a => a.id !== id);
-            if (file.defaults[account.host]?.toLowerCase() === account.login.toLowerCase()) {
-                const next = file.accounts.find(a => a.host === account.host);
-                if (next) file.defaults[account.host] = next.login; else delete file.defaults[account.host];
-            }
-            return true;
-        });
+        return this.store.update(file => removeConnectedAccount(file, id));
     }
 
     async setDefault(id: string): Promise<boolean> {
-        return this.store.update(file => {
-            const account = file.accounts.find(a => a.id === id);
-            if (!account) return false;
-            file.defaults[account.host] = account.login;
-            return true;
-        });
+        return this.store.update(file => setDefaultAccount(file, id));
     }
 
     /** Replace the rule list. Returns the bad patterns instead when any is invalid. */
     async setRules(rules: Array<{ pattern: string; login: string }>): Promise<{ invalid: string[] }> {
-        const normalized = rules.map(r => ({ pattern: normalizeRulePattern(r.pattern), login: r.login.trim(), raw: r.pattern }));
-        const invalid = normalized.filter(r => !r.pattern || !r.login).map(r => r.raw);
-        if (invalid.length) return { invalid };
-        await this.store.update(file => {
-            file.rules = normalized.map(r => ({ pattern: r.pattern!, login: r.login }));
-        });
+        const normalized = normalizeAccountRules(rules);
+        if (normalized.invalid) return normalized;
+        await this.store.update(file => ({ file: { ...file, rules: normalized.rules }, result: null }));
         return { invalid: [] };
     }
 
     /** Set (login) or clear (null) the account a repo or project uses on a host. */
     async setBinding(scope: 'repo' | 'project', key: string, host: string, login: string | null): Promise<void> {
-        const h = host.trim().toLowerCase();
-        await this.store.update(file => {
-            file.bindings = file.bindings.filter(b => !(b.scope === scope && b.key === key && b.host === h));
-            if (login) file.bindings.push({ scope, key, host: h, login: login.trim() });
-        });
+        await this.store.update(file => setAccountBinding(file, { scope, key, host, login }));
     }
 
     /**
@@ -343,8 +326,7 @@ export class AccountsService {
 
     /** Connect an account the Azure CLI already holds. */
     async addAzureCliAccount(upn: string, tenant: string): Promise<ConnectedAccount> {
-        const match = (await this.listAzureCliAccounts())
-            .find(a => a.upn.toLowerCase() === upn.toLowerCase() && a.tenant.toLowerCase() === tenant.toLowerCase());
+        const match = findAzureCliAccount(await this.listAzureCliAccounts(), upn, tenant);
         if (!match) throw new Error(`The Azure CLI has no account ${upn} in tenant ${tenant}. Run az login first.`);
         return this.save({
             id: accountId({ provider: 'ado', host: ADO_HOST, login: match.upn, tenant: match.tenant }),
@@ -372,9 +354,7 @@ export class AccountsService {
         this.sessions.set(session.id, session);
         const before = this.listAzureCliAccounts().catch(() => []);
         run.done.then(async () => {
-            const known = new Set((await before).map(a => `${a.upn}|${a.tenant}`.toLowerCase()));
-            const after = await this.listAzureCliAccounts();
-            const added = after.find(a => !known.has(`${a.upn}|${a.tenant}`.toLowerCase())) ?? after.find(a => a.isActive);
+            const added = signedInAzureCliAccount(await before, await this.listAzureCliAccounts());
             session.status = added
                 ? { state: 'done', account: await this.addAzureCliAccount(added.upn, added.tenant) }
                 : { state: 'failed', error: 'az login finished but listed no account.' };
@@ -444,8 +424,7 @@ export class AccountsService {
     async githubCredential(host: string, context: AccountContext, login?: string): Promise<GitHubCredential | undefined> {
         host = host.toLowerCase();
         if (login) {
-            const account = (await this.store.read()).accounts
-                .find(a => a.provider === 'github' && a.host === host && a.login.toLowerCase() === login.toLowerCase());
+            const account = findGitHubAccount(await this.store.read(), host, login);
             if (!account) throw new AccountNotSignedInError(host, login, 'not connected');
             const token = await this.store.secret(account.id);
             if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing or has ended');
@@ -468,10 +447,7 @@ export class AccountsService {
                     needsSignIn = error instanceof GitHubAuthError && error.status === 401;
                 }
             }
-            await this.store.update(file => {
-                const a = file.accounts.find(x => x.id === account.id);
-                if (a) a.needsSignIn = needsSignIn || undefined;
-            });
+            await this.store.update(file => setAccountNeedsSignIn(file, account.id, needsSignIn));
         }
     }
 }
