@@ -92,6 +92,7 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .servers-view .servers-filters {
+        flex-shrink: 1;
         flex-wrap: wrap;
     }
 }

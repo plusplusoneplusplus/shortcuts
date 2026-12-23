@@ -1,9 +1,10 @@
 /**
- * Tests for CLIConfigSchema Zod validation and validateConfigWithSchema().
+ * Tests for what a config file may hold (validateConfigFile).
  */
 
 import { describe, it, expect } from 'vitest';
-import { CLIConfigSchema, validateConfigWithSchema } from '../../src/config/schema';
+import { validateConfigFile as validateConfigWithSchema } from '@plusplusoneplusplus/coc-native';
+import { CLIConfigSchema } from '../helpers/config-rules';
 
 describe('CLIConfigSchema', () => {
     // ========================================================================

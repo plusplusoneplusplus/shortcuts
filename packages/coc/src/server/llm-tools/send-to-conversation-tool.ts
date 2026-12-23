@@ -154,7 +154,6 @@ export interface SendToConversationRuntimeOptions {
     /** Typed events to other CoC servers: a hosted sandbox thread's messages to its project's server. */
     peers?: Pick<import('../peers/peer-channel').PeerChannel, 'send'>;
     getOrchestratorThreadAutoCompactTokens?: () => number;
-    getRemoteResultsEnabled?: () => boolean;
     /** Installation identity supplied by server composition, never a transport alias. */
     serverIdentity?: string;
     /** Read-only discovery is late-bound because WebSocket infrastructure starts after routes. */
@@ -363,7 +362,6 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
             sessionId: invocation?.sessionId,
             toolCallId: invocation?.toolCallId,
             serverIdentity: runtime?.serverIdentity,
-            remoteResults: runtime?.getRemoteResultsEnabled?.(),
             projectThread: projectThread && { projectId: projectThread.projectId, toOrigin: !!projectThread.toOrigin },
             can: {
                 post: !!sendMessage,
@@ -373,6 +371,7 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
                 trackJobs: !!runtime?.trackMessagingJob,
                 validateProvider: !!runtime?.validateProvider,
                 projects: !!runtime?.projectMessages,
+                remoteProjects: !!runtime?.projectMessages?.sendRemote,
                 threads: !!threads,
                 remoteThread: !!threads?.remoteThread,
                 reporting: !!threads?.reportingThread,
@@ -417,6 +416,7 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
             'projects.orchestrator': id => runtime!.projectMessages!.orchestrator(id),
             'projects.register': job => runtime!.projectMessages!.register(job),
             'projects.abandon': (workspace, job, reason) => runtime!.projectMessages!.abandon(workspace, job, reason),
+            'projects.sendRemote': message => orFailed(() => runtime!.projectMessages!.sendRemote!(message)),
             'projects.threadModel': id => runtime!.projectThreadModel!(id),
             'projects.runOn': id => runtime!.projectRunOn!(id),
             'providers.autoRouting': () => runtime?.isAutoProviderRoutingAvailable?.(),

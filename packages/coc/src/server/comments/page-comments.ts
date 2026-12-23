@@ -19,6 +19,7 @@ import {
     PAGE_COMMENTS_DIR,
     PageCommentStore as NativePageCommentStore,
     parsePageCommentUpdate,
+    type PreparedPageCommentSend,
 } from '@plusplusoneplusplus/coc-native';
 import { APIError } from '../errors';
 import { CommentRequestError, type CommentKindHandler } from './comment-ops';
@@ -40,10 +41,29 @@ export function notifyPageCommentsChanged(dataDir: string, wsId: string, process
     changeListeners.get(path.resolve(dataDir))?.(wsId, processId);
 }
 
+/** The chat's normal follow-up path. */
+type SendMessage = (processId: string, body: Record<string, unknown>, wsId: string) => Promise<unknown>;
+
 export interface PageCommentKindDeps {
     dataDir: string;
-    /** The chat's normal follow-up path. */
-    sendMessage(processId: string, body: Record<string, unknown>, wsId: string): Promise<unknown>;
+    sendMessage: SendMessage;
+}
+
+/** Send prepared comments to their chat as one message; answers why the chat refused it. */
+export async function sendPageComments(
+    sendMessage: SendMessage, wsId: string, processId: string, { content, attachments }: Pick<PreparedPageCommentSend, 'content' | 'attachments'>,
+): Promise<{ error: string; status: number } | undefined> {
+    try {
+        await sendMessage(processId, {
+            content,
+            deliveryMode: 'enqueue',
+            ...(attachments.length ? { attachments, images: attachments.map(a => a.dataUrl) } : {}),
+        }, wsId);
+        return undefined;
+    } catch (error) {
+        if (error instanceof APIError) return { error: error.message, status: error.statusCode };
+        throw error;
+    }
 }
 
 export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindDeps): CommentKindHandler<PageComment> {
@@ -87,19 +107,12 @@ export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindD
             try {
                 const prepared = await store.prepareSend(wsId, key, body.commentIds);
                 if ('error' in prepared) return prepared;
-                const { attachments } = prepared;
-                await sendMessage(key, {
-                    content: prepared.content,
-                    deliveryMode: 'enqueue',
-                    ...(attachments.length ? { attachments, images: attachments.map(a => a.dataUrl) } : {}),
-                }, wsId);
+                const refused = await sendPageComments(sendMessage, wsId, key, prepared);
+                if (refused) return refused;
                 // One edited or answered while it was being sent stays open.
                 await store.markSent(wsId, key, prepared.sent);
                 notifyPageCommentsChanged(dataDir, wsId, key);
                 return { taskId: key, totalCount: prepared.count };
-            } catch (error) {
-                if (error instanceof APIError) return { error: error.message, status: error.statusCode };
-                throw error;
             } finally {
                 sending.delete(chat);
             }

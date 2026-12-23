@@ -103,7 +103,9 @@ impl Context {
             .map_err(|error| failed("reading Node's chat list", error))?;
         let answer = ListChatsResponse::decode(bytes.as_slice())
             .map_err(|error| failed("reading Node's chat list", error))?;
-        Some(answer.chats).filter(|chats| chats.len() == asked).ok_or(Answer::Decline)
+        Some(answer.chats)
+            .filter(|chats| chats.len() == asked)
+            .ok_or_else(|| failed("reading Node's chat list", "it has another number of chats"))
     }
 }
 
@@ -224,7 +226,7 @@ impl ChatReads {
         let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
         let id = entry.id.to_owned();
         blocking(move || {
-            let part = context.parts(1)?.pop().ok_or(Answer::Decline)?;
+            let part = context.parts(1)?.remove(0);
             let live = context.live.as_deref().and_then(Js::parse);
             let history = History::read(&store.database, &id, "", PAGE_SIZE, None)?;
             let Some(mut history) = history else { return Ok(None) };
@@ -282,7 +284,9 @@ impl ChatReads {
         if req.all_projects {
             let known = get_workspaces_json(&store.database)
                 .map_err(|error| failed("reading the workspaces", error))?;
-            let Some(Js::Arr(known)) = Js::parse(&known) else { return Err(Answer::Decline) };
+            let Some(Js::Arr(known)) = Js::parse(&known) else {
+                return Err(failed("reading the workspaces", "not a JSON array"));
+            };
             ids.extend(known.iter().filter_map(|workspace| match workspace.get("id") {
                 Some(Js::Str(id)) if is_group_id(id) => Some(id.clone()),
                 _ => None,
@@ -344,7 +348,7 @@ impl ChatReads {
             let page = Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
             match page.prop("entries") {
                 Js::Arr(entries) => Ok(entries),
-                _ => Err(Answer::Decline),
+                _ => Err(failed("reading the chat list", "it has no entries")),
             }
         };
         if req.include_done && !req.pinned_only {

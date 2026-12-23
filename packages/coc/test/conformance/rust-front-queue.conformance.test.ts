@@ -150,4 +150,40 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Rust front task que
         expect(said().filter(line => whole.some(name => line.endsWith(name)))).toEqual(whole.flatMap(name => [`start ${name}`, `end ${name}`]));
         for (const name of cutOff) {expect(said().filter(line => line === `start ${name}`).length).toBeLessThan(2);}
     }, 240_000);
+
+    it('runs a cut-off task again as the same task when told to, also when killed while it is put back', async () => {
+        await front.close();
+        fs.rmSync(log, { force: true });
+        front = await startRustFront('127.0.0.1', ENV, false, undefined, ['queue:', '  restartPolicy: requeue']);
+        await client(ProjectService).createRepo({ id: REPO, rootPath: root, name: 'queue' });
+        await pause(true);
+        await queueScript('again', 3_000);
+        await queueScript('after', 10);
+        const tasks = () => {
+            const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
+            try {
+                return (db.prepare("SELECT id, payload FROM queue_tasks WHERE repo_id = ? AND status IN ('queued', 'running')").all(REPO) as { id: string; payload: string }[])
+                    .map(({ id, payload }) => `${/ (again|after) /.exec(payload)![1]} ${id}`).sort();
+            } finally {
+                db.close();
+            }
+        };
+        const both = tasks();
+        expect(both).toHaveLength(2);
+        await pause(false);
+        await until(() => expect(said()).toEqual(['start again']));
+        for (const delay of [0, 30, 120]) {
+            await front.kill();
+            expect(tasks()).toEqual(both);
+            front = await startRustFront('127.0.0.1', ENV, false, front.dataDir);
+            await new Promise(resolve => setTimeout(resolve, delay));
+        }
+        await until(() => expect(stored()).toEqual({ completed: 2 }));
+        expect(said().slice(-3)).toEqual(['end again', 'start after', 'end after']);
+        // The chat of the cut-off run is the one that ends well.
+        const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
+        const chats = db.prepare("SELECT status FROM processes WHERE id LIKE 'queue_%'").all() as { status: string }[];
+        db.close();
+        expect(chats.map(({ status }) => status)).toEqual(['completed', 'completed']);
+    }, 240_000);
 });

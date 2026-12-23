@@ -218,6 +218,25 @@ export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistr
             /** The disk warnings of GetSandboxCapacity, given the free space coc-server measured. */
             'sandbox-disk-warnings': async ({ freeBytes }) =>
                 deps.host?.diskWarnings(typeof freeBytes === 'number' ? freeBytes : undefined),
+            /** Stop the chats of a sandbox coc-server is about to close. */
+            'sandbox-stop-chats': async ({ id }) => {
+                if (typeof id !== 'string' || !deps.host) {return undefined;}
+                await deps.host.stopChats(id);
+                return {};
+            },
+            /** Delete the chats of a sandbox coc-server deleted. */
+            'sandbox-purge-chats': async ({ id }) => {
+                if (typeof id !== 'string' || !deps.host) {return undefined;}
+                await deps.host.purgeChats(id);
+                return {};
+            },
+            /** Close the sandboxes whose work is done, when coc-server found no free slot for a new one. */
+            'sandbox-release-finished': async () => deps.host ? { released: await deps.host.releaseFinished() } : undefined,
+            /** The ignored files a local sandbox copies in with a repo it adds. */
+            'sandbox-copy-source': async ({ id, repo }) => {
+                if (typeof id !== 'string' || typeof repo !== 'string' || !deps.host) {return undefined;}
+                return { copy: await deps.host.copySourceFor(id, repo) };
+            },
             /** One operation the sandbox engine in coc-server needs of this server (`openSandboxManager`). */
             'sandbox-host': async ({ request }) => {
                 const engineHost = deps.host?.engineHost;

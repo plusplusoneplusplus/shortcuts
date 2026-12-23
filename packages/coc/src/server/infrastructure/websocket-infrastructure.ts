@@ -13,7 +13,6 @@ import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/f
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../schedule/schedule-manager';
-import type { LanguageServerWebSocketServer } from '../language-servers/ws-bridge';
 import { projectQueueTaskBotControl } from '../processes/bot-control-read-model';
 import { getServerLogger } from '../logging/server-logger';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
@@ -39,7 +38,7 @@ export function createWebSocketInfrastructure(
     registry: RepoQueueRegistry,
     scheduleManager: ScheduleManager,
     terminalWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    languageServerWsServer?: LanguageServerWebSocketServer,
+    languageServerWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     botManagedConversationsEnabled: () => boolean = () => false,
     onProcessModeChanged?: (process: AIProcess) => void,
     onProcessRemoved?: (process: AIProcess) => void,

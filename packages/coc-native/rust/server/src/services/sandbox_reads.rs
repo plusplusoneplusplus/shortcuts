@@ -39,10 +39,10 @@ const DISK_QUERY: &str = "sandbox-disk-warnings";
 
 #[derive(Clone)]
 pub struct Reads {
-    chats: ChatDatabase,
-    node: Upstream,
+    pub chats: ChatDatabase,
+    pub node: Upstream,
     /// `None` while Node owns the sandboxes.
-    sandboxes: Option<Sandboxes>,
+    pub sandboxes: Option<Sandboxes>,
     previews: Arc<Previews>,
 }
 
@@ -54,7 +54,7 @@ struct Previews {
 }
 
 /// A refusal of the engine as Node answers it (`CODE` in `rpc/sandbox-service.ts`).
-fn refused(refusal: Refusal) -> Answer {
+pub fn refused(refusal: Refusal) -> Answer {
     let code = match refusal.status {
         Some(400) => Code::InvalidArgument,
         Some(403) => Code::PermissionDenied,
@@ -67,7 +67,7 @@ fn refused(refusal: Refusal) -> Answer {
     ConnectError::new(code, refusal.message).into()
 }
 
-fn unreadable(error: impl std::fmt::Display) -> Answer {
+pub fn unreadable(error: impl std::fmt::Display) -> Answer {
     failed("reading the sandboxes", error)
 }
 
@@ -76,7 +76,7 @@ impl Reads {
         Self { chats, node, sandboxes, previews: Arc::default() }
     }
 
-    fn store(&self) -> Result<Store, Answer> {
+    pub fn store(&self) -> Result<Store, Answer> {
         let (Some(database), Some(data_dir)) = (self.chats.get(), self.chats.data_dir()) else {
             return Err(Answer::Decline);
         };
@@ -92,12 +92,10 @@ impl Reads {
         let context = Context::ask(&self.node, &BTreeSet::new()).await?;
         let database = store.database.clone();
         let (record, sandbox) = blocking(move || {
-            let documents = Documents::new(store.database.clone(), COLLECTION);
-            let documents = documents.map_err(|error| error.to_string())?;
-            let record = documents.get(RECORDS_KEY, &request.id).map_err(|e| e.to_string())?;
-            let Some(record) = record else { return Ok((Js::Undef, None)) };
-            let record = Js::parse(&record)
-                .ok_or_else(|| format!("the record of {} is not JSON", request.id))?;
+            let record = store.record(&request.id)?;
+            if record == Js::Undef {
+                return Ok((record, None));
+            }
             if record.prop("status") == Js::str("removed") {
                 return Ok((record, None));
             }
@@ -171,7 +169,7 @@ impl Reads {
         capacity_message(&status, &Js::from_value(warnings)).map_err(unreadable)
     }
 
-    fn engine(&self) -> Result<(crate::sandboxes::SandboxEngine, EngineHost), Answer> {
+    pub fn engine(&self) -> Result<(crate::sandboxes::SandboxEngine, EngineHost), Answer> {
         let opened = self.sandboxes.as_ref().and_then(Sandboxes::opened);
         opened.ok_or_else(|| {
             ConnectError::new(Code::Unavailable, "The sandboxes are still being opened").into()
@@ -188,9 +186,9 @@ fn hosting(enabled: bool) -> Result<(), Answer> {
 }
 
 /// What the rules ask (`rulesHost` in Node): the chats here, the rest as the engine.
-struct Rules {
-    engine: EngineHost,
-    database: Database,
+pub struct Rules {
+    pub engine: EngineHost,
+    pub database: Database,
 }
 
 impl Host for Rules {
@@ -207,26 +205,35 @@ impl Host for Rules {
 }
 
 /// The open database and the artifacts of its data directory.
-struct Store {
-    database: Database,
+pub struct Store {
+    pub database: Database,
     canvases: CanvasStore,
     previews: Arc<Previews>,
 }
 
 /// One of the rules that asks nothing.
-fn rule(op: &str, name: &str, value: Js) -> Result<Js, String> {
+pub fn rule(op: &str, args: Js) -> Result<Js, String> {
     // As the addon gets it: JSON text, so an undefined value is no key.
-    let args = Js::obj(vec![(name, value)]);
     let args = args.stringify().and_then(|text| Js::parse(&text)).unwrap_or(Js::Null);
     let done = run_ready(op, &args, &Js::obj(vec![]), &NoHost);
     done.ok_or_else(|| format!("{op} had to wait"))?.map_err(|error| error.message)
 }
 
 impl Store {
+    /// The sandbox's record; `Undef` when there is none.
+    pub fn record(&self, id: &str) -> Result<Js, String> {
+        let documents = Documents::new(self.database.clone(), COLLECTION);
+        let record = documents.and_then(|documents| documents.get(RECORDS_KEY, id));
+        let Some(record) = record.map_err(|error| error.to_string())? else {
+            return Ok(Js::Undef);
+        };
+        Js::parse(&record).ok_or_else(|| format!("the record of {id} is not JSON"))
+    }
+
     /// The record with its first chat and its chats, newest reply and
     /// artifacts included (`withChats`). A closed sandbox's chats keep their
     /// history, so they are listed too.
-    fn with_chats(
+    pub fn with_chats(
         &self,
         record: &Js,
         last_output: &HashMap<String, String>,
@@ -240,7 +247,7 @@ impl Store {
             return Ok(record);
         }
         let workspace = record.prop("workspaceId");
-        let rows = rule("chats.rows", "chats", chat_facts(&self.database, &workspace)?)?;
+        let rows = rule("chats.rows", Js::obj(vec![("chats", chat_facts(&self.database, &workspace)?)]))?;
         // As in Node, a record without a workspace is read as having every chat.
         let workspace = match &workspace {
             Js::Str(id) => Some(id.as_str()),
@@ -255,7 +262,7 @@ impl Store {
         Ok(record)
     }
 
-    fn first_chat(&self, id: &str) -> Result<Option<Js>, String> {
+    pub fn first_chat(&self, id: &str) -> Result<Option<Js>, String> {
         let chats = Documents::new(self.database.clone(), FIRST_CHATS);
         let chat = chats.and_then(|chats| chats.get(RECORDS_KEY, id));
         let Some(chat) = chat.map_err(|error| error.to_string())? else { return Ok(None) };
@@ -306,7 +313,7 @@ impl Store {
             }
         }
         if rows.iter().any(|row| row.prop("status") == Js::str("running")) {
-            return rule("chats.progress", "rows", Js::Arr(rows));
+            return rule("chats.progress", Js::obj(vec![("rows", Js::Arr(rows))]));
         }
         Ok(Js::Arr(rows))
     }

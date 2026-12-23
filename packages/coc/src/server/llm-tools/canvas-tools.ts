@@ -73,7 +73,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
             ...canvasHost(store, deps),
             'canvas.comments': (id: string) => store.readComments(workspaceId, id),
             'canvas.saveComments': (id: string, comments: NonNullable<ReturnType<CanvasStore['readComments']>>) => {
-                store.updateComments(workspaceId, id, () => comments);
+                // coc-server can change comments between the tool's read and this.
+                const saved = new Map(comments.map(comment => [comment.id, comment]));
+                store.updateComments(workspaceId, id, current => current.map(comment => saved.get(comment.id) ?? comment));
             },
             'files.read': async (file: string, encoding: 'base64' | 'utf8') =>
                 readSource(file, await readRoots(), MAX_ARTIFACT_FILE_BYTES).toString(encoding),

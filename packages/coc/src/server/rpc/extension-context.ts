@@ -14,7 +14,7 @@ import { githubTokenStoreOptions } from '../accounts/github-tokens';
 import { featureFlags } from '../feature-flags';
 import type { FrontRegistration } from '../front-events';
 import { canSearchConversations, llmToolFlags } from '../llm-tools/llm-tools-config-ops';
-import { createSkillOps } from '../skills/skill-ops';
+import { readSkillFolderConfig } from '../skills/skill-ops';
 
 export function extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }: {
     dataDir: string;
@@ -23,7 +23,6 @@ export function extensionContextFrontRegistration({ dataDir, store, config, cron
     /** Whether crons were on when the server started. */
     cronEnabled: boolean;
 }): FrontRegistration {
-    const skills = createSkillOps({ store, dataDir });
     const query = async ({ repoId }: Record<string, unknown>): Promise<object | undefined> => {
         if (typeof repoId !== 'string') {return undefined;}
         const live = config();
@@ -34,7 +33,7 @@ export function extensionContextFrontRegistration({ dataDir, store, config, cron
             home: os.homedir(),
             repoFound: repoId !== '' && (await store.getWorkspaces()).some(w => w.id === repoId),
             pluginsEnabled: live.plugins?.enabled === true,
-            autoDetect: skills.autoDetect,
+            autoDetect: readSkillFolderConfig().autoDetectDefaultFolders,
             toolFlags: llmToolFlags(featureFlags(live), cronEnabled),
             conversationRetrievalAvailable: canSearchConversations(store),
         };

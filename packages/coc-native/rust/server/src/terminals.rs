@@ -8,7 +8,7 @@
 //! exited with [`Terminals::stop`], so they can be restarted.
 //!
 //! `/ws/terminal` is answered here for the pages the registry would answer
-//! (`Registry::terminal_socket`). Every other socket (a phone's, another
+//! (`Registry::socket`). Every other socket (a phone's, another
 //! server's) first passes Node's checks, and Node then hands it on over the
 //! internal channel's `terminal` route. Whether terminals are on and where a
 //! repo is come from Node each time (`terminal-context`).
@@ -25,40 +25,31 @@ use coc_api::v1::{
     DeleteTerminalRequest, DeleteTerminalResponse, ListTerminalsRequest, ListTerminalsResponse,
     RestartTerminalRequest, RestartTerminalResponse, Terminal,
 };
-use coc_base::store_owner::StoreId;
+use coc_base::store_owner::{is_rust_switch, StoreId};
 use coc_base::workspace::{build_wsl_command_args, wsl_executable_path, ExecutionContext, Host};
 use coc_native_core::pty::{PtyEvent, PtyProcess, PtySpawnOptions};
 use coc_native_core::terminal_sessions::{
     InputCheck, RestartRefusal, TerminalRegistry, TerminalSession, DEFAULT_COLS, DEFAULT_ROWS,
 };
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::header::{self, HeaderName, HeaderValue};
-use hyper::upgrade::Upgraded;
-use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use prost_types::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
-use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
-use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role};
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::WebSocketStream;
 
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::websocket::{self, Socket, SocketHandler, HEARTBEAT};
 
 /// The path of a terminal's live connection.
-pub const SOCKET_PATH: &str = "/ws/terminal";
+const SOCKET_PATH: &str = "/ws/terminal";
 /// Node's `terminal-context` query.
 const CONTEXT_QUERY: &str = "terminal-context";
 /// How long output has to settle before the scrollback is saved.
 const SAVE_AFTER: Duration = Duration::from_secs(5);
-/// A connection that answered no ping for this long is dropped.
-const HEARTBEAT: Duration = Duration::from_secs(60);
 /// The parent's own terminal state, meaningless inside a new PTY.
 const INHERITED_VARS: [&str; 8] =
     ["TMUX", "TMUX_PANE", "STY", "WINDOW", "WINDOWID", "TERMCAP", "COLUMNS", "LINES"];
@@ -432,48 +423,17 @@ impl Terminals {
         }
     }
 
-    /// Answers a WebSocket handshake; the connection then runs by itself. The
-    /// caller has checked who asks.
-    pub fn accept(&self, mut req: Request<Incoming>) -> Response<Full<Bytes>> {
-        const KEY: HeaderName = header::SEC_WEBSOCKET_KEY;
-        let websocket = |name, value: &str| {
-            let given = req.headers().get(name).and_then(|given| given.to_str().ok());
-            given.is_some_and(|given| given.eq_ignore_ascii_case(value))
-        };
-        let mut res = Response::new(Full::default());
-        let key = req.headers().get(KEY).filter(|_| {
-            websocket(header::UPGRADE, "websocket")
-                && websocket(header::SEC_WEBSOCKET_VERSION, "13")
-        });
-        let Some(accept) = key.map(|key| derive_accept_key(key.as_bytes())) else {
-            *res.status_mut() = StatusCode::BAD_REQUEST;
-            return res;
-        };
-        let url = reqwest::Url::parse(&format!("http://coc{}", req.uri()));
-        let repo = url.ok().and_then(|url| {
-            let named = |(name, _): &(_, _)| *name == "workspaceId";
-            url.query_pairs().find(named).map(|(_, repo)| repo.into_owned())
-        });
-        let upgrade = hyper::upgrade::on(&mut req);
+    /// Answers WebSocket handshakes. The caller has checked who asks.
+    fn sockets(&self) -> SocketHandler {
         let terminals = self.clone();
-        tokio::spawn(async move {
-            if let Ok(upgraded) = upgrade.await {
-                let io = TokioIo::new(upgraded);
-                let socket = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
-                terminals.serve(socket, repo.unwrap_or_default()).await;
-            }
-        });
-        *res.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
-        let headers = res.headers_mut();
-        headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
-        headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
-        if let Ok(accept) = accept.parse() {
-            headers.insert(header::SEC_WEBSOCKET_ACCEPT, accept);
-        }
-        res
+        Arc::new(move |req| {
+            let repo = websocket::query(req.uri(), "workspaceId").unwrap_or_default();
+            let terminals = terminals.clone();
+            websocket::open(req, move |socket| terminals.serve(socket, repo))
+        })
     }
 
-    async fn serve(self, mut socket: WebSocketStream<TokioIo<Upgraded>>, repo: String) {
+    async fn serve(self, mut socket: Socket, repo: String) {
         let checked = if repo.is_empty() {
             Err((4001, "Missing workspaceId parameter", "Missing workspaceId"))
         } else {
@@ -625,7 +585,7 @@ impl Terminals {
             restarted.map(|(session, notice)| json!({ "session": session, "notice": notice }))
         });
         serve!("has-any", |terminals, repo, _id| terminals.has_any(repo).await.map(Value::Bool));
-        registry.accept_terminals(self.clone());
+        registry.accept_sockets("terminal", self.sockets());
     }
 }
 
@@ -708,18 +668,13 @@ fn shell_for(cwd: &str) -> Result<(String, Vec<String>), String> {
 /// This process's environment without the Rust switches, which a CoC started
 /// in the terminal must not inherit (coc's `server/owner-switches.ts`).
 fn shell_env(cwd: &str) -> Vec<(String, String)> {
-    let switch = |name: &str| {
-        let name = name.to_ascii_uppercase();
-        ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_"].iter().any(|prefix| name.starts_with(prefix))
-            || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
-    };
     let own = |name: &str| {
         cfg!(windows) || !(INHERITED_VARS.contains(&name) || name == "PWD" || name == "TERM")
     };
     let text = |text: std::ffi::OsString| text.to_string_lossy().into_owned();
     let mut env: Vec<_> = std::env::vars_os()
         .map(|(name, value)| (text(name), text(value)))
-        .filter(|(name, _)| !switch(name) && own(name))
+        .filter(|(name, _)| !is_rust_switch(name) && own(name))
         .collect();
     if !cfg!(windows) {
         env.push(("PWD".into(), cwd.into()));
@@ -765,5 +720,5 @@ pub fn register(registry: &mut Registry, terminals: &Terminals) {
             }
         },
     );
-    registry.accept_terminals(terminals.clone());
+    registry.accept_sockets(SOCKET_PATH, terminals.sockets());
 }

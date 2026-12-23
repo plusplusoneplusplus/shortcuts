@@ -152,14 +152,14 @@ fn a_server_owned_service_is_answered_by_the_front() {
     let port = front.port();
     assert_eq!(
         front.line("[coc-server] answering here: "),
-        "coc.v1.SettingService/CheckClaudeProxy"
+        "coc.v1.SettingService/CheckClaudeProxy, coc.v1.SettingService/GetSettings"
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
     assert_eq!(status, 400, "{body}");
     assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
-    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/GetSettings", "{}").0, 404);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/UpdateSettings", "{}").0, 404);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
         assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");

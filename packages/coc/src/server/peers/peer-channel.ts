@@ -127,6 +127,7 @@ export class PeerChannel {
     private readonly handlers = new Map<string, PeerHandler>();
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
+    private readonly givenUpListeners = new Map<string, (event: NativeDeadPeerEvent) => Promise<void> | void>();
     private readonly unknownTypes = new Set<string>();
     /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
     private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
@@ -143,6 +144,7 @@ export class PeerChannel {
         const onGivenUp = (events: NativeDeadPeerEvent[]) => {
             for (const e of events) {
                 getServerLogger().child({ component: 'peer-channel' }).warn({ peer: e.peer, id: e.id, type: e.type, reason: e.reason }, 'Gave up delivering an event');
+                void this.tellGivenUp(e);
             }
         };
         this.native = native
@@ -154,6 +156,21 @@ export class PeerChannel {
     public on<T>(type: string, handler: PeerHandler<T>): void {
         if (this.handlers.has(type)) {throw new Error(`A handler for peer event "${type}" is already registered`);}
         this.handlers.set(type, handler as PeerHandler);
+    }
+
+    /** Called for each event of `type` this server gave up delivering, after 24 hours; one listener per type. */
+    public onGivenUp(type: string, listener: (event: NativeDeadPeerEvent) => Promise<void> | void): void {
+        if (this.givenUpListeners.has(type)) {throw new Error(`A listener for given-up "${type}" events is already registered`);}
+        this.givenUpListeners.set(type, listener);
+    }
+
+    /** A failing listener must not hide the other events of its batch. */
+    private async tellGivenUp(event: NativeDeadPeerEvent): Promise<void> {
+        try {
+            await this.givenUpListeners.get(event.type)?.(event);
+        } catch (error) {
+            getServerLogger().child({ component: 'peer-channel' }).error({ err: error, id: event.id, type: event.type }, 'Could not handle an undelivered event');
+        }
     }
 
     /**
