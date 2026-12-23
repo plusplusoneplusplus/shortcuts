@@ -46,7 +46,7 @@ pub fn header_key(remote: &str) -> Option<String> {
 }
 
 /// Git's credential protocol: `key=value` lines.
-pub(super) fn credential_request(input: &str) -> Js {
+pub fn credential_request(input: &str) -> Js {
     let mut fields = Js::obj(vec![]);
     let lines: Vec<&str> = input.split('\n').collect();
     for (index, line) in lines.iter().enumerate() {
@@ -61,7 +61,7 @@ pub(super) fn credential_request(input: &str) -> Js {
 }
 
 /// The remote a request asks a credential for; none unless it is https.
-pub(super) fn credential_remote(request: &Js) -> Option<String> {
+pub fn credential_remote(request: &Js) -> Option<String> {
     let host = request.prop("host");
     if text(&request.prop("protocol")) != "https" || text(&host).is_empty() {
         return None;
@@ -86,13 +86,18 @@ fn count(value: &str) -> f64 {
 /// host), numbered after the ones `count` says the environment already has.
 pub(super) fn helper_env(op: &Js) -> Js {
     let helper = op.prop("helper");
-    let command = format!(
-        "!{}{} {} git-credential --data-dir {}",
-        if helper.prop("electron").truthy() { "ELECTRON_RUN_AS_NODE=1 " } else { "" },
-        quote(text(&helper.prop("node"))),
-        quote(text(&helper.prop("cli"))),
-        quote(text(&helper.prop("dataDir"))),
-    );
+    let coc = match text(&helper.prop("cocServer")) {
+        "" => format!(
+            "{}{} {}",
+            if helper.prop("electron").truthy() { "ELECTRON_RUN_AS_NODE=1 " } else { "" },
+            quote(text(&helper.prop("node"))),
+            quote(text(&helper.prop("cli"))),
+        ),
+        // coc-server's own command line.
+        binary => format!("{} coc --", quote(binary)),
+    };
+    let command =
+        format!("!{coc} git-credential --data-dir {}", quote(text(&helper.prop("dataDir"))));
     let hosts = op.prop("hosts");
     let mut names: Vec<&str> = items(&hosts).iter().map(text).collect();
     names.sort_by_cached_key(|host| host.encode_utf16().collect::<Vec<_>>());
