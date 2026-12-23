@@ -123,6 +123,7 @@ export * from './provider-rules';
 export * from './providers';
 export * from './pty';
 export * from './pull-requests';
+export * from './queue-ops';
 export * from './queue-persistence';
 export * from './queue-state';
 export * from './queue-store';
