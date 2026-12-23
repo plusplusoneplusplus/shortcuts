@@ -1,5 +1,8 @@
-//! Freehand token usage and compactions, read from Freehand's own session
-//! journal (layer 5 step 8 slice 7d).
+//! What CoC asks Freehand outside ACP: its model list, and token usage and
+//! compactions, read from Freehand's own session journal.
+//!
+//! Models come from `freehand models`, one `slug` or `slug  (Display name)`
+//! per line ([`list_models`]).
 //!
 //! Freehand sends no ACP `usage_update`, but it appends one `model_call`
 //! record per model request to `<home>/sessions/<sessionId>/log/journal.jsonl`
@@ -18,8 +21,49 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use super::AcpSpawnOptions;
+use crate::child_process::run_stdout;
 use crate::transcripts::json::Json;
+use crate::transcripts::turns::{is_js_space, js_trim};
+
+/// How long `freehand models` may take.
+pub const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// One line of `freehand models`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FreehandModel {
+    pub id: String,
+    /// The display name, else the id.
+    pub name: String,
+}
+
+/// Runs `<command> <args>` (`freehand models`) and reads its output; fails
+/// with why it could not be asked.
+pub fn list_models(launch: &AcpSpawnOptions) -> Result<Vec<FreehandModel>, String> {
+    let AcpSpawnOptions { command, args, cwd, env } = launch;
+    run_stdout(command, args, cwd.as_deref(), env.as_deref(), MODELS_TIMEOUT)
+        .map(|stdout| parse_models(&stdout))
+}
+
+/// The models in `freehand models` output; other lines are skipped.
+pub fn parse_models(stdout: &str) -> Vec<FreehandModel> {
+    stdout
+        .split('\n')
+        .filter_map(|line| {
+            let line = js_trim(line);
+            let (id, rest) = line.split_at(line.find(is_js_space).unwrap_or(line.len()));
+            let name = match js_trim(rest) {
+                "" => id,
+                rest => {
+                    rest.strip_prefix('(')?.strip_suffix(')').filter(|name| !name.is_empty())?
+                }
+            };
+            (!id.is_empty()).then(|| FreehandModel { id: id.to_owned(), name: name.to_owned() })
+        })
+        .collect()
+}
 
 /// The journal of `session_id` under `home`, or `None` for an id that cannot
 /// be a session folder name (`[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`).

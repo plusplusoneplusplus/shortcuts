@@ -16,6 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
+import { createFreehandSpec } from '../../src/agents/acp/freehand-provider';
 import { AcpSDKService, type AcpAgentSpec } from '../../src/agents/acp/acp-sdk-service';
 import { approveAllPermissions, type SendMessageOptions } from '../../src/agents/types';
 import { builtCocServer, rustFrontUnavailable } from './targets';
@@ -56,6 +57,7 @@ async function record(svc: AcpSDKService, options: Partial<SendMessageOptions>, 
         onToolEvent: event => { calls.push(['tool', event]); },
         onToolInventory: inventory => { calls.push(['inventory', inventory]); },
         onTokenUsage: usage => { calls.push(['usage', usage]); },
+        ...(options.onCompaction ? { onCompaction: event => { calls.push(['compaction', event]); } } : {}),
     } as SendMessageOptions);
     const text = JSON.stringify({ calls, result })
         .replace(/mock-\d+-[0-9a-z]+/g, 'mock-<id>')
@@ -221,11 +223,48 @@ describe.skipIf(why !== undefined)(`ACP turns in coc-server${why ? ` [skipped: $
         }
     }, 30_000);
 
+    it('Freehand\'s usage and compactions look the same', async () => {
+        const home = path.join(dir, 'freehand-home');
+        const before = process.env.FREEHAND_HOME;
+        process.env.FREEHAND_HOME = home;
+        try {
+            const { trackUsage } = createFreehandSpec('freehand');
+            const [here, there] = await both({ prompt: 'SLOW500', model: 'claude-opus-4.6', onCompaction: () => {} }, { trackUsage },
+                (_svc, id) => {
+                    const log = path.join(home, 'sessions', id, 'log');
+                    fs.mkdirSync(log, { recursive: true });
+                    setTimeout(() => fs.writeFileSync(path.join(log, 'journal.jsonl'), [
+                        { kind: 'model_call', input_tokens: 1000, cached_tokens: 400, output_tokens: 50, cost_usd: 0.002 },
+                        { kind: 'compaction', reason: 'threshold', tokens_before: 900, estimated_tokens_after: 90 },
+                    ].map(record => `${JSON.stringify(record)}\n`).join('')), 200);
+                });
+            expect(there).toEqual(here);
+            expect(there.result).toMatchObject({ success: true, tokenUsage: { inputTokens: 1000, outputTokens: 50, currentTokens: 1050 } });
+            expect(there.calls).toContainEqual(['compaction', expect.objectContaining({ trigger: 'threshold' })]);
+        } finally {
+            if (before === undefined) delete process.env.FREEHAND_HOME;
+            else process.env.FREEHAND_HOME = before;
+        }
+    }, 30_000);
+
+    it.skipIf(process.platform === 'win32')('Freehand\'s models look the same, and coc-server asks for them', async () => {
+        const freehand = path.join(dir, 'freehand');
+        fs.writeFileSync(freehand, `#!/bin/sh\necho $PPID >> "${dir}/listings"\necho mock-1\necho "mock-2  (Mock Two)"\n`, { mode: 0o755 });
+        const list = (owner: Owner, command: string) => service(owner, createFreehandSpec(command)).listModels();
+        const models = [{ id: 'mock-1', name: 'mock-1' }, { id: 'mock-2', name: 'Mock Two' }];
+        expect(await list('node', freehand)).toEqual(models);
+        expect(await list('server', freehand)).toEqual(models);
+        expect(fs.readFileSync(path.join(dir, 'listings'), 'utf8')).toBe(`${process.pid}\n${front!.pid}\n`);
+        for (const owner of ['node', 'server'] as const) expect(await list(owner, path.join(dir, 'missing'))).toEqual([]);
+    }, 30_000);
+
     it('a turn fails, naming the switch, when coc-server goes away', async () => {
         const [, svc] = make();
         const turn = record(svc, { prompt: 'HANG' }, () => { setTimeout(() => front!.kill('SIGKILL'), 300); });
         const { result } = await turn;
         expect(result.success).toBe(false);
         expect(result.error).toContain('Mock ACP error: ACP turn could not run in coc-server (COC_TURN_OWNER_ACP=server)');
+        await expect(service('server', createFreehandSpec('freehand')).listModels())
+            .rejects.toThrow('Freehand models could not run in coc-server (COC_TURN_OWNER_ACP=server)');
     }, 30_000);
 });

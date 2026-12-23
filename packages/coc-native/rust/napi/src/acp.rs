@@ -25,7 +25,7 @@ pub struct AcpAgentLaunch {
     pub env: Option<HashMap<String, String>>,
 }
 
-fn spawn_options(launch: AcpAgentLaunch) -> AcpSpawnOptions {
+pub(crate) fn spawn_options(launch: AcpAgentLaunch) -> AcpSpawnOptions {
     AcpSpawnOptions {
         command: launch.command,
         args: launch.args,

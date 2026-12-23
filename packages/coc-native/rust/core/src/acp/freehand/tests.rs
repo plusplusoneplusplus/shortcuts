@@ -109,3 +109,27 @@ fn reads_only_what_was_appended() {
     std::fs::write(&journal, format!("{CALL}\n{CALL}\n")).unwrap();
     assert_eq!(read_since(&journal, start).unwrap(), format!("{CALL}\n"));
 }
+
+#[test]
+fn reads_models_with_and_without_a_display_name() {
+    let model = |id: &str, name: &str| FreehandModel { id: id.into(), name: name.into() };
+    assert_eq!(
+        parse_models("gpt-6-astra  (GPT-6 Astra)\nclaude-opus-5-5\n\n"),
+        [model("gpt-6-astra", "GPT-6 Astra"), model("claude-opus-5-5", "claude-opus-5-5")]
+    );
+    assert_eq!(
+        parse_models("m1\r\nnot a model line here\r\nm2  (Two (2))\r\nm3 ()\nm4 (x\nm(5)\n"),
+        [model("m1", "m1"), model("m2", "Two (2)"), model("m(5)", "m(5)")]
+    );
+}
+
+#[test]
+fn a_freehand_that_cannot_run_says_why() {
+    let launch = AcpSpawnOptions {
+        command: "coc-no-such-freehand".into(),
+        args: vec!["models".into()],
+        cwd: None,
+        env: None,
+    };
+    assert_eq!(list_models(&launch).unwrap_err(), "spawn coc-no-such-freehand ENOENT");
+}

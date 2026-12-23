@@ -63,6 +63,7 @@ import {
     type AcpToolBridge,
     type AcpTurnHandle,
     type AcpTurnOutput,
+    type StoreOwner,
 } from '@plusplusoneplusplus/coc-native';
 
 /** ACP protocol version this client speaks. */
@@ -86,8 +87,11 @@ export interface AcpAgentSpec {
     args: string[] | ((launch: AcpLaunchOptions) => string[]);
     /** Extra environment variables for the agent process. */
     env?: Record<string, string>;
-    /** Model discovery. Defaults to an empty list (the agent's own default). */
-    listModels?: () => Promise<IModelInfo[]>;
+    /**
+     * Model discovery, by the `owner` of the agent's turns. Defaults to an empty
+     * list (the agent's own default).
+     */
+    listModels?: (owner: StoreOwner) => Promise<IModelInfo[]>;
     /** Shown when the agent cannot be started, e.g. how to install it. */
     installHint?: string;
     /** Handshake timeout for the availability probe. @default 15000 */
@@ -96,9 +100,9 @@ export interface AcpAgentSpec {
      * Usage the agent records outside ACP, e.g. in its own session files.
      * Called once per turn, just before the prompt; the reader returns the usage
      * of the turn so far, or `undefined` when none is known. Overrides the
-     * matching fields of ACP `usage_update`s.
+     * matching fields of ACP `usage_update`s. The `owner` of the agent's turns reads it.
      */
-    trackUsage?: (sessionId: string, launch: AcpLaunchOptions) => Promise<AcpUsageReader | undefined>;
+    trackUsage?: (sessionId: string, launch: AcpLaunchOptions, owner: StoreOwner) => Promise<AcpUsageReader | undefined>;
 }
 
 /** Reads one turn's usage from wherever the agent records it. */
@@ -115,7 +119,7 @@ export interface AcpServiceOptions {
     /** Gap between mid-turn usage reads. Defaults to the shared mid-turn interval. */
     usagePollIntervalMs?: number;
     /** Who runs the agent. Defaults to `COC_TURN_OWNER_ACP`, read once per process. */
-    turnOwner?: 'node' | 'server';
+    turnOwner?: StoreOwner;
 }
 
 const DEFAULT_PROBE_TIMEOUT_MS = 15_000;
@@ -173,7 +177,7 @@ export class AcpSDKService implements ISDKService {
 
     public async listModels(): Promise<IModelInfo[]> {
         if (this.disposed) {throw new Error(`${this.spec.displayName} provider has been disposed`);}
-        return this.spec.listModels ? this.spec.listModels() : [];
+        return this.spec.listModels ? this.spec.listModels(this.owner()) : [];
     }
 
     // ── Message dispatch ─────────────────────────────────────────────────────
@@ -355,7 +359,7 @@ export class AcpSDKService implements ISDKService {
     private async startUsageTracking(sessionId: string, launch: AcpLaunchOptions): Promise<AcpUsageReader | undefined> {
         if (!this.spec.trackUsage) {return undefined;}
         try {
-            return await this.spec.trackUsage(sessionId, launch);
+            return await this.spec.trackUsage(sessionId, launch, this.owner());
         } catch (err) {
             getSDKLogger().debug({ provider: this.spec.provider, error: errorText(err) }, 'ACP usage tracking unavailable');
             return undefined;
@@ -433,9 +437,14 @@ export class AcpSDKService implements ISDKService {
 
     // ── Internals ────────────────────────────────────────────────────────────
 
+    /** The process that runs the agent. */
+    private owner(): StoreOwner {
+        return this.serviceOptions.turnOwner ?? turnOwner('acp');
+    }
+
     /** Whether coc-server runs the agent; then it never runs here. */
     private inServer(): boolean {
-        return (this.serviceOptions.turnOwner ?? turnOwner('acp')) === 'server';
+        return this.owner() === 'server';
     }
 
     /** The agent's whole environment. */

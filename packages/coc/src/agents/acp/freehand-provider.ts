@@ -3,12 +3,12 @@
  *
  * `freehand acp` serves ACP v1 on stdio. Model and reasoning effort are global
  * CLI flags, so they go before the subcommand: `freehand --model M --effort E acp`.
- * Models come from `freehand models` (one `slug` or `slug  (name)` per line).
- * Freehand sends no ACP usage, so token usage is read from its session journal
- * (see freehand-usage.ts).
+ * Models come from `freehand models`. Freehand sends no ACP usage, so token
+ * usage is read from its session journal (see freehand-usage.ts). Rust does
+ * both, in coc-native or, with `COC_TURN_OWNER_ACP=server`, in coc-server.
  */
 
-import { execFile } from 'child_process';
+import { AcpChannelError, listFreehandModels, listRemoteFreehandModels, type StoreOwner } from '@plusplusoneplusplus/coc-native';
 import type { IModelInfo } from '../sdk-service-interface';
 import { FREEHAND_PROVIDER } from '../sdk-service-registry';
 import { getSDKLogger } from '../logger';
@@ -22,36 +22,20 @@ export const FREEHAND_INSTALL_HINT =
     'Install Freehand (macOS, Linux or WSL) with `uv tool install freehand-ai` or `pip install freehand-ai`, ' +
     'run `freehand login`, then restart CoC.';
 
-const MODELS_TIMEOUT_MS = 20_000;
-
-/** Parse `freehand models` output: `slug` or `slug  (Display name)` per line. */
-export function parseFreehandModels(stdout: string): IModelInfo[] {
-    const models: IModelInfo[] = [];
-    for (const raw of stdout.split(/\r?\n/)) {
-        const line = raw.trim();
-        if (!line) continue;
-        const match = /^(\S+)(?:\s+\((.+)\))?$/.exec(line);
-        if (!match) continue;
-        models.push({ id: match[1], name: match[2] ?? match[1] });
-    }
-    return models;
-}
-
 function freehandCommand(): string {
     return process.env[FREEHAND_PATH_ENV] || 'freehand';
 }
 
-function listFreehandModels(command: string): Promise<IModelInfo[]> {
-    return new Promise(resolve => {
-        execFile(command, ['models'], { timeout: MODELS_TIMEOUT_MS, windowsHide: true }, (err, stdout) => {
-            if (err) {
-                getSDKLogger().warn({ provider: FREEHAND_PROVIDER, error: err.message }, 'freehand models failed; returning no models');
-                resolve([]);
-                return;
-            }
-            resolve(parseFreehandModels(stdout));
-        });
-    });
+async function freehandModels(command: string, owner: StoreOwner): Promise<IModelInfo[]> {
+    const launch = { command, args: ['models'] };
+    try {
+        return await (owner === 'server' ? listRemoteFreehandModels : listFreehandModels)(launch);
+    } catch (err) {
+        if (err instanceof AcpChannelError) {throw err;}
+        getSDKLogger().warn({ provider: FREEHAND_PROVIDER, error: err instanceof Error ? err.message : String(err) },
+            'freehand models failed; returning no models');
+        return [];
+    }
 }
 
 /** The ACP agent spec for Freehand. */
@@ -65,8 +49,8 @@ export function createFreehandSpec(command: string = freehandCommand()): AcpAgen
             ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
             'acp',
         ],
-        listModels: () => listFreehandModels(command),
-        trackUsage: (sessionId, { model }) => createFreehandUsageReader(sessionId, { model }),
+        listModels: owner => freehandModels(command, owner),
+        trackUsage: (sessionId, { model }, owner) => createFreehandUsageReader(sessionId, { model, owner }),
         installHint: FREEHAND_INSTALL_HINT,
     };
 }

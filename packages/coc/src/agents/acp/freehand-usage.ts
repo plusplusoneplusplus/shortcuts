@@ -1,7 +1,8 @@
 /**
  * Freehand token usage and compactions, read from Freehand's own session
  * journal (`$FREEHAND_HOME/sessions/<sessionId>/log/journal.jsonl`) by
- * coc-native (`acp/freehand.rs`): Freehand sends no ACP `usage_update`, but
+ * coc-native (`acp/freehand.rs`), or by coc-server when it runs the turns
+ * (`COC_TURN_OWNER_ACP=server`): Freehand sends no ACP `usage_update`, but
  * journals one `model_call` record per model request plus its compactions.
  *
  * The reader remembers the journal's size when the turn starts and reads the
@@ -18,8 +19,10 @@ import {
     freehandTokenUsage,
     getModelContextWindow,
     openFreehandJournal,
+    openRemoteFreehandJournal,
     parseFreehandJournalCompactionText,
     parseFreehandJournalText,
+    type StoreOwner,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProviderCompactionEvent, TokenUsage } from '../types';
 import type { AcpUsageReader } from './acp-sdk-service';
@@ -49,9 +52,10 @@ export function parseFreehandJournalCompactions(text: string): ProviderCompactio
  */
 export async function createFreehandUsageReader(
     sessionId: string,
-    options: { home?: string; model?: string } = {},
+    options: { home?: string; model?: string; owner?: StoreOwner } = {},
 ): Promise<AcpUsageReader | undefined> {
-    const journal = await openFreehandJournal(options.home ?? freehandHome(), sessionId);
+    const open = options.owner === 'server' ? openRemoteFreehandJournal : openFreehandJournal;
+    const journal = await open(options.home ?? freehandHome(), sessionId);
     if (!journal) {return undefined;}
     const tokenLimit = options.model ? getModelContextWindow(options.model) : undefined;
     return {

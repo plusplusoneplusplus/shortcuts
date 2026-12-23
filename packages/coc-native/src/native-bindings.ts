@@ -5322,6 +5322,12 @@ export interface FreehandJournalUsage {
   costUsd?: number
 }
 
+/** A model Freehand offers. */
+export interface FreehandModel {
+  id: string
+  name: string
+}
+
 export interface FuzzyMatch {
   offset: number
   similarity: number
@@ -6318,6 +6324,12 @@ export interface LineColumn {
   line: number
   column: number
 }
+
+/**
+ * Run `freehand models` (`launch`) and read its list. Rejects with why it
+ * could not be asked.
+ */
+export declare function listFreehandModels(launch: AcpAgentLaunch): Promise<Array<FreehandModel>>
 
 /**
  * `<dataDir>/skills` as `readSkillFolder` answers it, in the order of

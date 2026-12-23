@@ -20,8 +20,8 @@
 //! - [`client`]: one cold turn on a fresh agent process ([`AcpTurn`]) and
 //!   the availability probe.
 //!
-//! - [`freehand`]: the usage and compactions Freehand records outside ACP,
-//!   read from its session journal.
+//! - [`freehand`]: what Freehand tells outside ACP: its model list, and the
+//!   usage and compactions in its session journal.
 //!
 //! The idle and wall-clock timers and CoC's tool bridge stay in TypeScript.
 

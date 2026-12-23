@@ -26,14 +26,16 @@ const AREA = 'acp_turns';
 /** On top of a probe's own time limit, which coc-server keeps. */
 const PROBE_GRACE_MS = 10_000;
 
-/** A channel failure, named as one: the turn could not run in coc-server. */
-function channelError(error: unknown): Error {
-    const message = error instanceof Error ? error.message : String(error);
-    return new Error(`ACP turn could not run in coc-server (COC_TURN_OWNER_ACP=server): ${message}`);
+/** A channel failure, named as one: `what` could not run in coc-server. */
+export class AcpChannelError extends Error {
+    constructor(error: unknown, what = 'ACP turn') {
+        super(`${what} could not run in coc-server (COC_TURN_OWNER_ACP=server): ${error instanceof Error ? error.message : String(error)}`);
+        this.name = 'AcpChannelError';
+    }
 }
 
 /** The launch with what the agent would inherit from this process spelled out. */
-function launch(agent: AcpAgentLaunch): AcpAgentLaunch {
+export function remoteLaunch(agent: AcpAgentLaunch): AcpAgentLaunch {
     return { ...agent, cwd: agent.cwd ?? process.cwd(), env: agent.env ?? definedEnv(process.env) };
 }
 
@@ -61,7 +63,7 @@ export class RemoteAcpTurn implements AcpTurnHandle {
         this.#channel.stream(AREA, 'open', {
             ...options,
             turn: this.#id,
-            agent: launch(options.agent),
+            agent: remoteLaunch(options.agent),
             ...(options.systemText === undefined ? {} : { systemText: wellFormed(options.systemText) }),
         }, line => this.#line(line as AcpTurnOutput), this.#stream.signal).then(
             () => this.#fail(new Error('coc-server ended the turn without an outcome')),
@@ -110,7 +112,7 @@ export class RemoteAcpTurn implements AcpTurnHandle {
         if (this.#over) {return;}
         this.#finish();
         this.#stream.abort();
-        this.#onOutput({ kind: 'error', message: channelError(error).message });
+        this.#onOutput({ kind: 'error', message: new AcpChannelError(error).message });
     }
 
     #call(op: string, body: Record<string, unknown> = {}): void {
@@ -130,7 +132,7 @@ export async function probeRemoteAcpAgent(
     channel: () => InternalChannelClient = internalChannel,
 ): Promise<void> {
     const answer = await channel().call<{ error?: string }>(
-        AREA, 'probe', { agent: launch(agent), timeoutMs }, timeoutMs + PROBE_GRACE_MS,
-    ).catch(error => { throw channelError(error); });
+        AREA, 'probe', { agent: remoteLaunch(agent), timeoutMs }, timeoutMs + PROBE_GRACE_MS,
+    ).catch(error => { throw new AcpChannelError(error); });
     if (answer.error !== undefined) {throw new Error(answer.error);}
 }
