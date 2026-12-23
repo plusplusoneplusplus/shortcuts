@@ -98,7 +98,7 @@ fn commit_hash(value: &Js, field: &str) -> Result<Js, Refusal> {
 }
 
 /// The folder name git derives from a clone URL.
-fn clone_name(url: &str) -> &str {
+pub fn clone_name(url: &str) -> &str {
     let url = js_trim(url);
     // A query or fragment ends at a line break, so only one on the last line goes.
     let last_line = url.rfind(['\n', '\r', '\u{2028}', '\u{2029}']).map_or(0, |at| at + 1);

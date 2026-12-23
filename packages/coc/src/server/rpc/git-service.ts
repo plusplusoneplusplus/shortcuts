@@ -45,7 +45,7 @@ export interface GitServiceDeps {
     /** Stopped around notes sync and reset-from-origin so auto-commit can't race them. */
     notesGitTimerManager?: NotesGitTimerManager;
     /** Answers GetStatus.auto_pull; left out when absent. */
-    autoPullManager?: { getStatus(workspaceId: string): AutoPullStatus };
+    autoPullManager?: { getStatus(workspaceId: string): AutoPullStatus | Promise<AutoPullStatus> };
     /** Queue that runs Run{rebase_reorder}'s AI task; the op is refused without it. */
     bridge?: RebaseReorderQueueBridge;
     /** The opt-in git worktree execution flag behind ListWorktrees and Run{remove_worktree}. */
@@ -590,7 +590,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     req.skipChanges ? gitRead(ws, 'repoState', {}).then(repoState => ({ changes: [], repoState, untrackedTotal: undefined, untrackedTruncated: undefined })) : gitRead(ws, 'changes', { refresh: req.refresh }),
                 ]);
                 const { operation, conflictFiles } = changes.repoState;
-                const auto = deps.autoPullManager?.getStatus(ws.id);
+                const auto = await deps.autoPullManager?.getStatus(ws.id);
                 return {
                     branch: branch && !branch.isDetached ? branch.name : '',
                     detachedSha: branch?.isDetached ? branch.detachedHash ?? '' : '',
