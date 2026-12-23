@@ -20,7 +20,7 @@ import * as path from 'path';
 import type { GitChange } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
 import { AUTO_PULL_MESSAGES, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
-import { readAutoPullState } from '../../src/server/git/auto-pull-state';
+import { readAutoPullState } from '@plusplusoneplusplus/coc-native';
 
 const WS = 'ws-auto-pull';
 const REPO_ROOT = '/repo/root';

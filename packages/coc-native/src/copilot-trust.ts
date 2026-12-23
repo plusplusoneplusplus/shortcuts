@@ -1,6 +1,6 @@
 /**
- * The Copilot CLI's `trusted_folders` list, run natively
- * (`rust/core/src/copilot/trusted_folders.rs`). coc's agent
+ * What CoC reads and changes in the Copilot CLI's config, run natively
+ * (`rust/core/src/copilot/{trusted_folders,stored_token}.rs`). coc's agent
  * `trusted-folder.ts` picks the config path and logs.
  */
 
@@ -12,6 +12,7 @@ export type CopilotFolderTrust = Bindings.CopilotFolderTrust;
 /** The slice of the addon this capability needs. */
 export interface NativeCopilotTrustAddon {
     stripJsoncComments: typeof Bindings.stripJsoncComments;
+    copilotStoredToken: typeof Bindings.copilotStoredToken;
     normalizeCopilotTrustedFolder: typeof Bindings.normalizeCopilotTrustedFolder;
     isCopilotFolderTrusted: typeof Bindings.isCopilotFolderTrusted;
     ensureCopilotFolderTrusted: typeof Bindings.ensureCopilotFolderTrusted;
@@ -20,6 +21,7 @@ export interface NativeCopilotTrustAddon {
 function isCopilotTrustAddon(addon: unknown): addon is NativeCopilotTrustAddon {
     const candidate = addon as Partial<NativeCopilotTrustAddon> | null;
     return typeof candidate?.stripJsoncComments === 'function'
+        && typeof candidate.copilotStoredToken === 'function'
         && typeof candidate.normalizeCopilotTrustedFolder === 'function'
         && typeof candidate.isCopilotFolderTrusted === 'function'
         && typeof candidate.ensureCopilotFolderTrusted === 'function';
