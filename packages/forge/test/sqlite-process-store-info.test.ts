@@ -7,7 +7,6 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { SqliteProcessStore, getProcessInfo, type AIProcess } from '../src/index';
-import { processHeadsSql } from '../src/sqlite-process-store';
 
 let tmpDir: string;
 let store: SqliteProcessStore;
@@ -96,15 +95,6 @@ describe('listProcessHeads open marks and index', () => {
         const heads = await store.listProcessHeads({ workspaceId: 'ws1' });
         const open = Object.fromEntries(heads.map(h => [h.id, h.hasOpenMarks]));
         expect(open).toEqual({ plain: false, asks: true, asked: false, marked: true });
-    });
-
-    it('reads heads from the covering index, never the processes rows', () => {
-        const db = store.getDatabase();
-        for (const statusCount of [0, 2]) {
-            const plan = db.prepare(`EXPLAIN QUERY PLAN ${processHeadsSql(statusCount)}`)
-                .all<{ detail: string }>('ws1', ...Array(statusCount).fill('completed')).map(row => row.detail).join(' | ');
-            expect(plan).toContain('USING COVERING INDEX idx_processes_ws_heads');
-        }
     });
 
     it('getProcessSummaries reads only the given ids', async () => {

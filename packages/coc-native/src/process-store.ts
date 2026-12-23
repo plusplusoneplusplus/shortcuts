@@ -172,7 +172,7 @@ function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
     return (
         typeof candidate?.NativeProcessStoreHandle === 'function' &&
         // The last capability added; a binary without it predates the full store.
-        typeof candidate.NativeProcessStoreHandle.prototype?.promptAutocompleteContextJson === 'function' &&
+        typeof candidate.NativeProcessStoreHandle.prototype?.truncateConversationJson === 'function' &&
         typeof candidate.initializeProcessDatabase === 'function' &&
         typeof candidate.processSchemaInfo === 'function'
     );
@@ -367,10 +367,6 @@ export class NativeProcessStore {
         return withSqliteError(() => this.handle.setProcessesArchived(ids, archived));
     }
 
-    public getPinnedProcessRows(workspaceId: string): NativeSqliteRow[] {
-        return withSqliteError(() => this.handle.getPinnedProcessRows(workspaceId) as NativeSqliteRow[]);
-    }
-
     public setTurnDeleted(processId: string, turnIndex: number, deletedAt: string | null): number {
         return withSqliteError(() => this.handle.setTurnDeleted(processId, turnIndex, deletedAt));
     }
@@ -446,11 +442,6 @@ export class NativeProcessStore {
     /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
     public touchProcess(processId: string, lastEventAt: string, preview?: string): number {
         return withSqliteError(() => this.handle.touchProcess(processId, lastEventAt, preview));
-    }
-
-    /** Assign `last_event_at` and `last_message_preview`, `null` included. */
-    public setLastActivity(processId: string, lastEventAt: string | null, preview: string | null): number {
-        return withSqliteError(() => this.handle.setLastActivity(processId, lastEventAt, preview));
     }
 
     /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
@@ -590,9 +581,57 @@ export class NativeProcessStore {
         return turnsFromJson(withSqliteError(() => this.handle.getPinnedTurnsJson(processId)));
     }
 
-    /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
-    public truncateDomainTurns(processId: string, fromTurnIndex: number): NativeDomainObject[] {
-        return turnsFromJson(withSqliteError(() => this.handle.truncateTurnsJson(processId, fromTurnIndex)));
+    /** Rewind: drop the turns at or after `fromTurnIndex` and restamp the process; `undefined` when missing. */
+    public truncateConversation(processId: string, fromTurnIndex: number): { removed: NativeDomainObject[]; allTurns: NativeDomainObject[] } | undefined {
+        const json = withSqliteError(() => this.handle.truncateConversationJson(processId, fromTurnIndex));
+        if (json === null) return undefined;
+        const result = JSON.parse(json) as { removed: NativeDomainObject[]; allTurns: NativeDomainObject[] };
+        result.removed.forEach(reviveTurn);
+        result.allTurns.forEach(reviveTurn);
+        return result;
+    }
+
+    /** Buffer a message; the process's pending messages, `undefined` when it is missing. */
+    public appendPendingMessage(processId: string, message: object): NativeDomainObject[] | undefined {
+        const json = withSqliteError(() => this.handle.appendPendingMessageJson(processId, JSON.stringify(message)));
+        return json === null ? undefined : JSON.parse(json);
+    }
+
+    /** Drop a buffered message by id; the process's pending messages, `undefined` when it is missing. */
+    public removePendingMessage(processId: string, messageId: string): NativeDomainObject[] | undefined {
+        const json = withSqliteError(() => this.handle.removePendingMessageJson(processId, messageId));
+        return json === null ? undefined : JSON.parse(json);
+    }
+
+    /**
+     * The chat list, reply previews included, read on a native worker.
+     * `lastOutput` maps streaming chats to when they last produced output (ISO).
+     */
+    public async getProcessSummaries(filter: NativeProcessFilter, lastOutput: Record<string, string>): Promise<{ entries: NativeDomainObject[]; total: number }> {
+        return JSON.parse(await nativeAsync(() => this.handle.getProcessSummariesJson(filter, lastOutput)));
+    }
+
+    /** Recently active chats as list entries, read on a native worker. */
+    public async listRecentProcesses(filter: Bindings.NativeRecentProcessFilter): Promise<NativeDomainObject[]> {
+        return JSON.parse(await nativeAsync(() => this.handle.listRecentProcessesJson(filter)));
+    }
+
+    /** A workspace's pinned chats as list entries. */
+    public getPinnedProcesses(workspaceId: string): NativeDomainObject[] {
+        return JSON.parse(withSqliteError(() => this.handle.getPinnedProcessesJson(workspaceId)));
+    }
+
+    /**
+     * A workspace's chats as a JSON array of `[id, type, status, archived, pinnedAt, startTime, endTime,
+     * lastEventAt, hasDreamStep, hasOpenMarks]`; every status when `statuses` is empty.
+     */
+    public processHeadsJson(workspaceId: string, statuses: string[]): string {
+        return withSqliteError(() => this.handle.processHeadsJson(workspaceId, statuses));
+    }
+
+    /** The index after the process's last turn. */
+    public nextTurnIndex(processId: string): number {
+        return withSqliteError(() => this.handle.nextTurnIndex(processId));
     }
 
     /** A process's turns on a read connection. */

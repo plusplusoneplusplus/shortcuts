@@ -1,0 +1,3371 @@
+[
+  {
+    "name": "accepts, rejects and skips, then reads only new turns",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "provider": "claude",
+            "reasoningEffort": "high",
+            "timeoutMs": 1000,
+            "confidenceThreshold": 0.8,
+            "maxCandidates": 5,
+            "conversationLimit": 10
+          },
+          "config": {
+            "model": "m-1"
+          },
+          "processId": "queue_task-1"
+        },
+        "steps": [
+          {
+            "processId": "an-1",
+            "response": "{\"candidates\":[{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"},{\"category\":\"user-workflow-suggestion\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"Each release starts with the same five manual checks typed out one after another.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Add one release checklist command that runs the five checks and prints a summary.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"},{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.1,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"},{\"category\":\"nope\"}]}"
+          },
+          {
+            "processId": "cr-1",
+            "response": "{\"decisions\":[{\"candidateIndex\":0,\"verdict\":\"accept\",\"rationale\":\"Evidence for 0 is repeated.\"},{\"candidateIndex\":1,\"verdict\":\"reject\",\"rationale\":\"Not actionable.\"}]}"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "provider": "claude",
+              "model": "m-1",
+              "reasoningEffort": "high",
+              "timeoutMs": 1000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 30
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.8\nMaximum candidates to return: 5\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 1000,
+              "parentProcessId": "queue_task-1",
+              "provider": "claude",
+              "model": "m-1",
+              "reasoningEffort": "high"
+            }
+          },
+          {
+            "step": {
+              "purpose": "critic",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "analyzerProcessId": "an-1",
+              "prompt": "Candidate dream cards to validate:\nCandidate index: 0\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:0-1\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\n---\n\nCandidate index: 1\ncategory: user-workflow-suggestion\ndedupFingerprint: dream:user-workflow-suggestion:b57bbd0486d66b5ef75744fed131624a\nsourceRanges: p-1:0-1\nobservedPattern: Each release starts with the same five manual checks typed out one after another.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Add one release checklist command that runs the five checks and prints a summary.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\nExisting dream cards, active work items, and skill-hardening records to deduplicate against:\nNone provided.",
+              "systemPrompt": "system:critic",
+              "timeoutMs": 1000,
+              "parentProcessId": "queue_task-1",
+              "provider": "claude",
+              "model": "m-1",
+              "reasoningEffort": "high"
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "completed",
+              "provider": "claude",
+              "model": "m-1",
+              "reasoningEffort": "high",
+              "timeoutMs": 1000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [
+                "dream-1781136000000-bbbbb0"
+              ],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "criticProcessId": "cr-1",
+              "completedAt": "2026-06-11T00:00:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136000000-aaaaa0 completed. Trigger: manual. Sources: 2. Accepted: 1. Rejected: 3.",
+          "run": {
+            "id": "dream-run-1781136000000-aaaaa0",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "status": "completed",
+            "provider": "claude",
+            "model": "m-1",
+            "reasoningEffort": "high",
+            "timeoutMs": 1000,
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 3,
+                "endTurnIndex": 3
+              }
+            ],
+            "candidateCardIds": [
+              "dream-1781136000000-bbbbb0"
+            ],
+            "startedAt": "2026-06-11T00:00:00.000Z",
+            "analyzerProcessId": "an-1",
+            "criticProcessId": "cr-1",
+            "completedAt": "2026-06-11T00:00:00.000Z"
+          },
+          "processes": {
+            "analyzerProcessId": "an-1",
+            "criticProcessId": "cr-1"
+          },
+          "cardCount": 1,
+          "cardIds": [
+            "dream-1781136000000-bbbbb0"
+          ],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 2,
+            "scannedProcessCount": 6,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 1,
+              "archived": 1,
+              "missingProcess": 1,
+              "noVisibleTurns": 1,
+              "fullyCovered": 0
+            }
+          },
+          "analysis": {
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 3,
+                "endTurnIndex": 3
+              }
+            ],
+            "rawCandidateCount": 4,
+            "deterministicCandidateCount": 2,
+            "acceptedCandidateCount": 1,
+            "rejectedCandidateCount": 3
+          }
+        },
+        "rows": [
+          {
+            "id": "cards",
+            "json": "[{\"id\":\"dream-1781136000000-bbbbb0\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136000000-aaaaa0\",\"category\":\"skill-or-prompt-improvement\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 0 is repeated.\",\"createdAt\":\"2026-06-11T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T00:00:00.000Z\",\"visibleAt\":\"2026-06-11T00:00:00.000Z\"}]"
+          },
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"provider\":\"claude\",\"model\":\"m-1\",\"reasoningEffort\":\"high\",\"timeoutMs\":1000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[\"dream-1781136000000-bbbbb0\"],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"}]"
+          }
+        ]
+      },
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "idle"
+          },
+          "config": {}
+        },
+        "addTurns": {
+          "p-1": [
+            {
+              "role": "assistant",
+              "content": "turn 3",
+              "timestamp": "2026-06-10T00:01:00.000Z",
+              "turnIndex": 3
+            },
+            {
+              "role": "user",
+              "content": "turn 4",
+              "timestamp": "2026-06-10T00:01:00.000Z",
+              "turnIndex": 4
+            }
+          ]
+        },
+        "steps": [
+          {
+            "processId": "an-2",
+            "response": "{\"candidates\":[{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":4}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.99,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"},{\"category\":\"user-workflow-suggestion\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"observedPattern\":\"Each release starts with the same five manual checks typed out one after another.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Add one release checklist command that runs the five checks and prints a summary.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"}]}"
+          },
+          {
+            "processId": "cr-2",
+            "response": "{\"decisions\":[{\"candidateIndex\":0,\"verdict\":\"duplicate\",\"rationale\":\"Same as the first card.\",\"dedupRationale\":\"Card one covers it.\"},{\"candidateIndex\":1,\"verdict\":\"accept\",\"rationale\":\"Evidence for 1 is repeated.\"}]}"
+          }
+        ],
+        "nowMs": 1781136060000,
+        "suffixes": [
+          "aaaaa1",
+          "bbbbb1",
+          "ccccc1"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136060000-aaaaa1",
+              "workspaceId": "ws-1",
+              "trigger": "idle",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:01:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136060000-aaaaa1",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136060000-aaaaa1\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":1}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:3-4\nvisibleUncoveredTurns:\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3\n  - turn 4 (user, 2026-06-10T00:01:00.000Z): turn 4",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "step": {
+              "purpose": "critic",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136060000-aaaaa1",
+              "analyzerProcessId": "an-2",
+              "prompt": "Candidate dream cards to validate:\nCandidate index: 0\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:3-4\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.99\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\n---\n\nCandidate index: 1\ncategory: user-workflow-suggestion\ndedupFingerprint: dream:user-workflow-suggestion:b57bbd0486d66b5ef75744fed131624a\nsourceRanges: p-1:3-3\nobservedPattern: Each release starts with the same five manual checks typed out one after another.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Add one release checklist command that runs the five checks and prints a summary.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\nExisting dream cards, active work items, and skill-hardening records to deduplicate against:\nRecord 1\nkind: dream-card\nid: dream-1781136000000-bbbbb0\nstatus: visible\ntitle: The user repeatedly restates code review constraints before asking for reviews.\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsummary: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.",
+              "systemPrompt": "system:critic",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136060000-aaaaa1",
+              "workspaceId": "ws-1",
+              "trigger": "idle",
+              "status": "completed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 4
+                }
+              ],
+              "candidateCardIds": [
+                "dream-1781136060000-bbbbb1"
+              ],
+              "startedAt": "2026-06-11T00:01:00.000Z",
+              "analyzerProcessId": "an-2",
+              "criticProcessId": "cr-2",
+              "completedAt": "2026-06-11T00:01:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136060000-aaaaa1 completed. Trigger: idle. Sources: 1. Accepted: 1. Rejected: 1.",
+          "run": {
+            "id": "dream-run-1781136060000-aaaaa1",
+            "workspaceId": "ws-1",
+            "trigger": "idle",
+            "status": "completed",
+            "timeoutMs": 3600000,
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 3,
+                "endTurnIndex": 4
+              }
+            ],
+            "candidateCardIds": [
+              "dream-1781136060000-bbbbb1"
+            ],
+            "startedAt": "2026-06-11T00:01:00.000Z",
+            "analyzerProcessId": "an-2",
+            "criticProcessId": "cr-2",
+            "completedAt": "2026-06-11T00:01:00.000Z"
+          },
+          "processes": {
+            "analyzerProcessId": "an-2",
+            "criticProcessId": "cr-2"
+          },
+          "cardCount": 1,
+          "cardIds": [
+            "dream-1781136060000-bbbbb1"
+          ],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 1,
+            "scannedProcessCount": 6,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 1,
+              "archived": 1,
+              "missingProcess": 1,
+              "noVisibleTurns": 1,
+              "fullyCovered": 1
+            }
+          },
+          "analysis": {
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 3,
+                "endTurnIndex": 4
+              }
+            ],
+            "rawCandidateCount": 2,
+            "deterministicCandidateCount": 2,
+            "acceptedCandidateCount": 1,
+            "rejectedCandidateCount": 1
+          }
+        },
+        "rows": [
+          {
+            "id": "cards",
+            "json": "[{\"id\":\"dream-1781136000000-bbbbb0\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136000000-aaaaa0\",\"category\":\"skill-or-prompt-improvement\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 0 is repeated.\",\"createdAt\":\"2026-06-11T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T00:00:00.000Z\",\"visibleAt\":\"2026-06-11T00:00:00.000Z\"},{\"id\":\"dream-1781136060000-bbbbb1\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136060000-aaaaa1\",\"category\":\"user-workflow-suggestion\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"observedPattern\":\"Each release starts with the same five manual checks typed out one after another.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Add one release checklist command that runs the five checks and prints a summary.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:user-workflow-suggestion:b57bbd0486d66b5ef75744fed131624a\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 1 is repeated.\",\"createdAt\":\"2026-06-11T00:01:00.000Z\",\"updatedAt\":\"2026-06-11T00:01:00.000Z\",\"visibleAt\":\"2026-06-11T00:01:00.000Z\"}]"
+          },
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"provider\":\"claude\",\"model\":\"m-1\",\"reasoningEffort\":\"high\",\"timeoutMs\":1000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[\"dream-1781136000000-bbbbb0\"],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"},{\"id\":\"dream-run-1781136060000-aaaaa1\",\"workspaceId\":\"ws-1\",\"trigger\":\"idle\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":4}],\"candidateCardIds\":[\"dream-1781136060000-bbbbb1\"],\"startedAt\":\"2026-06-11T00:01:00.000Z\",\"analyzerProcessId\":\"an-2\",\"criticProcessId\":\"cr-2\",\"completedAt\":\"2026-06-11T00:01:00.000Z\"}]"
+          }
+        ]
+      },
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [],
+        "nowMs": 1781136120000,
+        "suffixes": [
+          "aaaaa2",
+          "bbbbb2",
+          "ccccc2"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136120000-aaaaa2",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:02:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136120000-aaaaa2",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "completed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:02:00.000Z",
+              "completedAt": "2026-06-11T00:02:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136120000-aaaaa2 completed. Trigger: manual. Sources: 0. Accepted: 0. Rejected: 0.",
+          "run": {
+            "id": "dream-run-1781136120000-aaaaa2",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "status": "completed",
+            "timeoutMs": 3600000,
+            "sourceRanges": [],
+            "candidateCardIds": [],
+            "startedAt": "2026-06-11T00:02:00.000Z",
+            "completedAt": "2026-06-11T00:02:00.000Z"
+          },
+          "processes": {},
+          "cardCount": 0,
+          "cardIds": [],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 0,
+            "scannedProcessCount": 6,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 1,
+              "archived": 1,
+              "missingProcess": 1,
+              "noVisibleTurns": 1,
+              "fullyCovered": 2
+            }
+          },
+          "analysis": {
+            "sourceRanges": [],
+            "rawCandidateCount": 0,
+            "deterministicCandidateCount": 0,
+            "acceptedCandidateCount": 0,
+            "rejectedCandidateCount": 0
+          }
+        },
+        "rows": [
+          {
+            "id": "cards",
+            "json": "[{\"id\":\"dream-1781136000000-bbbbb0\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136000000-aaaaa0\",\"category\":\"skill-or-prompt-improvement\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 0 is repeated.\",\"createdAt\":\"2026-06-11T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T00:00:00.000Z\",\"visibleAt\":\"2026-06-11T00:00:00.000Z\"},{\"id\":\"dream-1781136060000-bbbbb1\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136060000-aaaaa1\",\"category\":\"user-workflow-suggestion\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"observedPattern\":\"Each release starts with the same five manual checks typed out one after another.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Add one release checklist command that runs the five checks and prints a summary.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:user-workflow-suggestion:b57bbd0486d66b5ef75744fed131624a\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 1 is repeated.\",\"createdAt\":\"2026-06-11T00:01:00.000Z\",\"updatedAt\":\"2026-06-11T00:01:00.000Z\",\"visibleAt\":\"2026-06-11T00:01:00.000Z\"}]"
+          },
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"provider\":\"claude\",\"model\":\"m-1\",\"reasoningEffort\":\"high\",\"timeoutMs\":1000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[\"dream-1781136000000-bbbbb0\"],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"},{\"id\":\"dream-run-1781136060000-aaaaa1\",\"workspaceId\":\"ws-1\",\"trigger\":\"idle\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":3,\"endTurnIndex\":4}],\"candidateCardIds\":[\"dream-1781136060000-bbbbb1\"],\"startedAt\":\"2026-06-11T00:01:00.000Z\",\"analyzerProcessId\":\"an-2\",\"criticProcessId\":\"cr-2\",\"completedAt\":\"2026-06-11T00:01:00.000Z\"},{\"id\":\"dream-run-1781136120000-aaaaa2\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:02:00.000Z\",\"completedAt\":\"2026-06-11T00:02:00.000Z\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no chats",
+    "chats": [],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "conversationLimit": 0
+          },
+          "config": {}
+        },
+        "steps": [],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 3
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "completed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "completedAt": "2026-06-11T00:00:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136000000-aaaaa0 completed. Trigger: manual. Sources: 0. Accepted: 0. Rejected: 0.",
+          "run": {
+            "id": "dream-run-1781136000000-aaaaa0",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "status": "completed",
+            "timeoutMs": 3600000,
+            "sourceRanges": [],
+            "candidateCardIds": [],
+            "startedAt": "2026-06-11T00:00:00.000Z",
+            "completedAt": "2026-06-11T00:00:00.000Z"
+          },
+          "processes": {},
+          "cardCount": 0,
+          "cardIds": [],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 0,
+            "scannedProcessCount": 0,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 0,
+              "archived": 0,
+              "missingProcess": 0,
+              "noVisibleTurns": 0,
+              "fullyCovered": 0
+            }
+          },
+          "analysis": {
+            "sourceRanges": [],
+            "rawCandidateCount": 0,
+            "deterministicCandidateCount": 0,
+            "acceptedCandidateCount": 0,
+            "rejectedCandidateCount": 0
+          }
+        },
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the limit cuts the scan",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "conversationLimit": 1.5
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "processId": "an-1",
+            "response": "{\"candidates\":[]}"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 3
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":0,\"archived\":0,\"missingProcess\":0,\"noVisibleTurns\":0,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "completed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "completedAt": "2026-06-11T00:00:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136000000-aaaaa0 completed. Trigger: manual. Sources: 1. Accepted: 0. Rejected: 0.",
+          "run": {
+            "id": "dream-run-1781136000000-aaaaa0",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "status": "completed",
+            "timeoutMs": 3600000,
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              }
+            ],
+            "candidateCardIds": [],
+            "startedAt": "2026-06-11T00:00:00.000Z",
+            "analyzerProcessId": "an-1",
+            "completedAt": "2026-06-11T00:00:00.000Z"
+          },
+          "processes": {
+            "analyzerProcessId": "an-1"
+          },
+          "cardCount": 0,
+          "cardIds": [],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 1,
+            "scannedProcessCount": 6,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 0,
+              "archived": 0,
+              "missingProcess": 0,
+              "noVisibleTurns": 0,
+              "fullyCovered": 0
+            }
+          },
+          "analysis": {
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              }
+            ],
+            "rawCandidateCount": 0,
+            "deterministicCandidateCount": 0,
+            "acceptedCandidateCount": 0,
+            "rejectedCandidateCount": 0
+          }
+        },
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the same candidate twice",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "processId": "an-1",
+            "response": "{\"candidates\":[{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"},{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"}]}"
+          },
+          {
+            "processId": "cr-1",
+            "response": "{\"decisions\":[{\"candidateIndex\":0,\"verdict\":\"accept\",\"rationale\":\"Evidence for 0 is repeated.\"},{\"candidateIndex\":1,\"verdict\":\"accept\",\"rationale\":\"Evidence for 1 is repeated.\",\"dedupRationale\":\"New enough.\"}]}"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "step": {
+              "purpose": "critic",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "analyzerProcessId": "an-1",
+              "prompt": "Candidate dream cards to validate:\nCandidate index: 0\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:0-1\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\n---\n\nCandidate index: 1\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:0-1\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\nExisting dream cards, active work items, and skill-hardening records to deduplicate against:\nNone provided.",
+              "systemPrompt": "system:critic",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "completed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [
+                "dream-1781136000000-bbbbb0",
+                "dream-1781136000000-ccccc0"
+              ],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "criticProcessId": "cr-1",
+              "completedAt": "2026-06-11T00:00:00.000Z"
+            }
+          }
+        ],
+        "result": {
+          "response": "Dream run dream-run-1781136000000-aaaaa0 completed. Trigger: manual. Sources: 2. Accepted: 2. Rejected: 0.",
+          "run": {
+            "id": "dream-run-1781136000000-aaaaa0",
+            "workspaceId": "ws-1",
+            "trigger": "manual",
+            "status": "completed",
+            "timeoutMs": 3600000,
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 3,
+                "endTurnIndex": 3
+              }
+            ],
+            "candidateCardIds": [
+              "dream-1781136000000-bbbbb0",
+              "dream-1781136000000-ccccc0"
+            ],
+            "startedAt": "2026-06-11T00:00:00.000Z",
+            "analyzerProcessId": "an-1",
+            "criticProcessId": "cr-1",
+            "completedAt": "2026-06-11T00:00:00.000Z"
+          },
+          "processes": {
+            "analyzerProcessId": "an-1",
+            "criticProcessId": "cr-1"
+          },
+          "cardCount": 2,
+          "cardIds": [
+            "dream-1781136000000-bbbbb0",
+            "dream-1781136000000-ccccc0"
+          ],
+          "selection": {
+            "workspaceId": "ws-1",
+            "conversationCount": 2,
+            "scannedProcessCount": 6,
+            "skipped": {
+              "wrongWorkspace": 0,
+              "nonCompleted": 1,
+              "archived": 1,
+              "missingProcess": 1,
+              "noVisibleTurns": 1,
+              "fullyCovered": 0
+            }
+          },
+          "analysis": {
+            "sourceRanges": [
+              {
+                "processId": "p-1",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 0,
+                "endTurnIndex": 1
+              },
+              {
+                "processId": "p-2",
+                "startTurnIndex": 3,
+                "endTurnIndex": 3
+              }
+            ],
+            "rawCandidateCount": 2,
+            "deterministicCandidateCount": 2,
+            "acceptedCandidateCount": 2,
+            "rejectedCandidateCount": 0
+          }
+        },
+        "rows": [
+          {
+            "id": "cards",
+            "json": "[{\"id\":\"dream-1781136000000-bbbbb0\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136000000-aaaaa0\",\"category\":\"skill-or-prompt-improvement\",\"status\":\"visible\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 0 is repeated.\",\"createdAt\":\"2026-06-11T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T00:00:00.000Z\",\"visibleAt\":\"2026-06-11T00:00:00.000Z\"},{\"id\":\"dream-1781136000000-ccccc0\",\"workspaceId\":\"ws-1\",\"runId\":\"dream-run-1781136000000-aaaaa0\",\"category\":\"skill-or-prompt-improvement\",\"status\":\"superseded\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"dedupFingerprint\":\"dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\",\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\",\"criticRationale\":\"Evidence for 1 is repeated.\",\"dedupRationale\":\"New enough.\",\"createdAt\":\"2026-06-11T00:00:00.000Z\",\"updatedAt\":\"2026-06-11T00:00:00.000Z\",\"supersededAt\":\"2026-06-11T00:00:00.000Z\",\"supersededByCardId\":\"dream-1781136000000-bbbbb0\"}]"
+          },
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"completed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[\"dream-1781136000000-bbbbb0\",\"dream-1781136000000-ccccc0\"],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"completedAt\":\"2026-06-11T00:00:00.000Z\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the analyzer answers prose",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "processId": "an-1",
+            "response": "I found nothing."
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "AI returned non-JSON Dream analysis response: I found nothing."
+            }
+          }
+        ],
+        "error": "AI returned non-JSON Dream analysis response: I found nothing.",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"AI returned non-JSON Dream analysis response: I found nothing.\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the analyzer step fails after it started",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "started": "an-1",
+            "error": "model unavailable"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "model unavailable"
+            }
+          }
+        ],
+        "error": "model unavailable",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"model unavailable\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the analyzer step fails before it started",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "error": "aborted"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "aborted"
+            }
+          }
+        ],
+        "error": "aborted",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"aborted\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the critic step fails",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "started": "an-early",
+            "processId": "an-1",
+            "response": "{\"candidates\":[{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"}]}"
+          },
+          {
+            "started": "cr-1",
+            "error": "timed out"
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "step": {
+              "purpose": "critic",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "analyzerProcessId": "an-1",
+              "prompt": "Candidate dream cards to validate:\nCandidate index: 0\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:0-1\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\nExisting dream cards, active work items, and skill-hardening records to deduplicate against:\nNone provided.",
+              "systemPrompt": "system:critic",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "criticProcessId": "cr-1",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "timed out"
+            }
+          }
+        ],
+        "error": "timed out",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"timed out\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the critic answers prose",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "processId": "an-1",
+            "response": "{\"candidates\":[{\"category\":\"skill-or-prompt-improvement\",\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1}],\"observedPattern\":\"The user repeatedly restates code review constraints before asking for reviews.\",\"whyItMatters\":\"Repeated setup increases review friction and makes review behavior less consistent.\",\"recommendation\":\"Harden the code-review skill to include the recurring review constraints by default.\",\"expectedImpact\":\"Review requests become shorter while preserving high-signal review behavior.\",\"confidence\":0.94,\"notAlreadyCoveredRationale\":\"Existing review guidance does not encode this recurring setup pattern.\"}]}"
+          },
+          {
+            "processId": "cr-1",
+            "response": "Fine."
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "step": {
+              "purpose": "critic",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "analyzerProcessId": "an-1",
+              "prompt": "Candidate dream cards to validate:\nCandidate index: 0\ncategory: skill-or-prompt-improvement\ndedupFingerprint: dream:skill-or-prompt-improvement:a8a2ff0bd39213a9f74f513f805bc2eb\nsourceRanges: p-1:0-1\nobservedPattern: The user repeatedly restates code review constraints before asking for reviews.\nwhyItMatters: Repeated setup increases review friction and makes review behavior less consistent.\nrecommendation: Harden the code-review skill to include the recurring review constraints by default.\nexpectedImpact: Review requests become shorter while preserving high-signal review behavior.\nconfidence: 0.94\nnotAlreadyCoveredRationale: Existing review guidance does not encode this recurring setup pattern.\n\nExisting dream cards, active work items, and skill-hardening records to deduplicate against:\nNone provided.",
+              "systemPrompt": "system:critic",
+              "timeoutMs": 3600000
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [
+                {
+                  "processId": "p-1",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 0,
+                  "endTurnIndex": 1
+                },
+                {
+                  "processId": "p-2",
+                  "startTurnIndex": 3,
+                  "endTurnIndex": 3
+                }
+              ],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "analyzerProcessId": "an-1",
+              "criticProcessId": "cr-1",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "AI returned non-JSON Dream critic response: Fine."
+            }
+          }
+        ],
+        "error": "AI returned non-JSON Dream critic response: Fine.",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[{\"processId\":\"p-1\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":0,\"endTurnIndex\":1},{\"processId\":\"p-2\",\"startTurnIndex\":3,\"endTurnIndex\":3}],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"analyzerProcessId\":\"an-1\",\"criticProcessId\":\"cr-1\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"AI returned non-JSON Dream critic response: Fine.\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the chats cannot be read",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "readError": "database is locked",
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "failed",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z",
+              "failedAt": "2026-06-11T00:00:00.000Z",
+              "error": "database is locked"
+            }
+          }
+        ],
+        "error": "database is locked",
+        "rows": [
+          {
+            "id": "runs",
+            "json": "[{\"id\":\"dream-run-1781136000000-aaaaa0\",\"workspaceId\":\"ws-1\",\"trigger\":\"manual\",\"status\":\"failed\",\"timeoutMs\":3600000,\"sourceRanges\":[],\"candidateCardIds\":[],\"startedAt\":\"2026-06-11T00:00:00.000Z\",\"failedAt\":\"2026-06-11T00:00:00.000Z\",\"error\":\"database is locked\"}]"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the failure cannot be saved",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "manual"
+          },
+          "config": {}
+        },
+        "steps": [
+          {
+            "started": "an-1",
+            "error": "model unavailable",
+            "wipe": true
+          }
+        ],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [
+          {
+            "changed": {
+              "id": "dream-run-1781136000000-aaaaa0",
+              "workspaceId": "ws-1",
+              "trigger": "manual",
+              "status": "running",
+              "timeoutMs": 3600000,
+              "sourceRanges": [],
+              "candidateCardIds": [],
+              "startedAt": "2026-06-11T00:00:00.000Z"
+            }
+          },
+          {
+            "chats": {
+              "workspaceId": "ws-1",
+              "status": "completed",
+              "limit": 60
+            }
+          },
+          {
+            "turns": "p-1"
+          },
+          {
+            "turns": "p-gone"
+          },
+          {
+            "turns": "p-empty"
+          },
+          {
+            "turns": "p-2"
+          },
+          {
+            "step": {
+              "purpose": "analyzer",
+              "workspaceId": "ws-1",
+              "runId": "dream-run-1781136000000-aaaaa0",
+              "prompt": "Workspace ID: ws-1\nDream run ID: dream-run-1781136000000-aaaaa0\nMinimum confidence for candidates: 0.85\nMaximum candidates to return: 8\nScanned completed processes: 6\nSkipped selection counts: {\"wrongWorkspace\":0,\"nonCompleted\":1,\"archived\":1,\"missingProcess\":1,\"noVisibleTurns\":1,\"fullyCovered\":0}\n\nEligible source conversations:\nConversation 1\nprocessId: p-1\ntitle: Reviews\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-1:0-1\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n\n---\n\nConversation 2\nprocessId: p-2\ntitle: preview p-2\nactivityAt: 2026-06-10T00:05:00.000Z\neligibleSourceRanges: p-2:0-1, p-2:3-3\nvisibleUncoveredTurns:\n  - turn 0 (user, 2026-06-10T00:01:00.000Z): turn 0\n  - turn 1 (assistant, 2026-06-10T00:01:00.000Z): turn 1\n  - turn 3 (assistant, 2026-06-10T00:01:00.000Z): turn 3",
+              "systemPrompt": "system:analyzer",
+              "timeoutMs": 3600000
+            }
+          }
+        ],
+        "error": "Dream run failed: model unavailable; additionally failed to persist failure: Dream run not found: dream-run-1781136000000-aaaaa0",
+        "rows": []
+      }
+    ]
+  },
+  {
+    "name": "an unknown trigger",
+    "chats": [
+      {
+        "entry": {
+          "id": "p-1",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-1",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "title": "Reviews"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "streaming": true
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-gone",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-gone",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        }
+      },
+      {
+        "entry": {
+          "id": "p-running",
+          "workspaceId": "ws-1",
+          "status": "running",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-running",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-archived",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-archived",
+          "activityAt": "2026-06-10T00:05:00.000Z",
+          "archived": true
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-empty",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-empty",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "  ",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          }
+        ]
+      },
+      {
+        "entry": {
+          "id": "p-2",
+          "workspaceId": "ws-1",
+          "status": "completed",
+          "type": "chat",
+          "startTime": "2026-06-10T00:00:00.000Z",
+          "endTime": "2026-06-10T00:05:00.000Z",
+          "promptPreview": "preview p-2",
+          "activityAt": "2026-06-10T00:05:00.000Z"
+        },
+        "turns": [
+          {
+            "role": "user",
+            "content": "turn 0",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 0
+          },
+          {
+            "role": "assistant",
+            "content": "turn 1",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 1
+          },
+          {
+            "role": "user",
+            "content": "turn 2",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 2,
+            "deletedAt": "2026-06-10T02:00:00.000Z"
+          },
+          {
+            "role": "assistant",
+            "content": "turn 3",
+            "timestamp": "2026-06-10T00:01:00.000Z",
+            "turnIndex": 3
+          }
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "task": {
+          "id": "task-1",
+          "type": "dream-run",
+          "payload": {
+            "kind": "dream-run",
+            "workspaceId": "ws-1",
+            "trigger": "cron"
+          },
+          "config": {}
+        },
+        "steps": [],
+        "nowMs": 1781136000000,
+        "suffixes": [
+          "aaaaa0",
+          "bbbbb0",
+          "ccccc0"
+        ],
+        "asked": [],
+        "error": "Dream run trigger must be manual or idle",
+        "rows": []
+      }
+    ]
+  }
+]

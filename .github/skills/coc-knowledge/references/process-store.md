@@ -33,6 +33,6 @@ The schema and migrations belong to Rust: `packages/coc-native/rust/core/src/sto
 
 The store emits per-process output (tokens, tools, status) and global lifecycle changes. Both feed [streaming](streaming-architecture.md).
 
-## Memory files
+## Memory
 
-`forge/src/memory` has the file primitives for bounded memory. Provider built-in memory tools stay off so that memory remains under CoC's control.
+Provider built-in memory tools stay off so that memory remains under CoC's control.

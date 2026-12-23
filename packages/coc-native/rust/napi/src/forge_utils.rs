@@ -1,6 +1,4 @@
-use std::collections::HashMap;
-
-use coc_native_core::forge_utils::{ai_response, final_reply, paste, preview, template, version};
+use coc_native_core::forge_utils::{final_reply, paste, preview, version};
 use napi::bindgen_prelude::Utf16String;
 use napi_derive::napi;
 use serde_json::Value;
@@ -9,73 +7,6 @@ use serde_json::Value;
 #[napi]
 pub fn forge_compare_versions(a: String, b: String) -> Option<i32> {
     version::compare_versions(&a, &b)
-}
-
-/// JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines).
-#[napi]
-pub fn forge_extract_json(response: String) -> Option<String> {
-    ai_response::extract_json(&response)
-}
-
-#[napi(object)]
-pub struct ParsedField {
-    pub name: String,
-    /// JSON text of the value, so key order and number text survive the boundary.
-    pub json: String,
-}
-
-/// Requested fields of an AI reply, in request order; missing fields are `null`.
-#[napi]
-pub fn forge_parse_ai_response(
-    response: String,
-    fields: Vec<String>,
-) -> napi::Result<Vec<ParsedField>> {
-    ai_response::parse_ai_response(&response, &fields)
-        .map(|found| found.into_iter().map(|(name, json)| ParsedField { name, json }).collect())
-        .map_err(napi::Error::from_reason)
-}
-
-#[napi(object)]
-pub struct TemplateResult {
-    pub text: Option<String>,
-    /// Set instead of `text` when strict mode hit a variable without a value.
-    pub missing_variable: Option<String>,
-}
-
-/// Replace `{{name}}` placeholders with already-rendered `values`.
-#[napi]
-pub fn forge_template_substitute(
-    template_text: String,
-    values: HashMap<String, String>,
-    strict: bool,
-    preserve_missing: bool,
-    preserve_special: bool,
-) -> TemplateResult {
-    let options = template::Options {
-        strict,
-        missing: if preserve_missing {
-            template::Missing::Preserve
-        } else {
-            template::Missing::Empty
-        },
-        preserve_special,
-    };
-    match template::substitute(&template_text, &values, options) {
-        Ok(text) => TemplateResult { text: Some(text), missing_variable: None },
-        Err(template::MissingVariable(name)) => {
-            TemplateResult { text: None, missing_variable: Some(name) }
-        }
-    }
-}
-
-#[napi]
-pub fn forge_template_variables(template_text: String, exclude_special: bool) -> Vec<String> {
-    template::extract_variables(&template_text, exclude_special)
-}
-
-#[napi]
-pub fn forge_template_has_variables(template_text: String) -> bool {
-    template::has_variables(&template_text)
 }
 
 #[napi]

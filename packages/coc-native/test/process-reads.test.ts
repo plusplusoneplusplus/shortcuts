@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { NativeProcessStore } from '../src/process-store';
 import { loadNativeSqlite, NativeDatabase } from '../src/sqlite';
 
 const dirs: string[] = [];
@@ -67,7 +68,7 @@ describe('pooled native process reads', () => {
         }
     });
 
-    it('returns summary counts, recent rows, and rejects unsupported schema on both paths', async () => {
+    it('lists chats and recent chats, and rejects an unsupported schema', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ac07-native-index-'));
         dirs.push(dir);
         const db = new NativeDatabase(path.join(dir, 'processes.db'));
@@ -102,66 +103,37 @@ describe('pooled native process reads', () => {
                     NULL, 1, NULL
                 );
             `);
-            const pending = db.getProcessSummaries({ workspaceId: 'ws-a' });
+            const store = new NativeProcessStore(db);
+            const list = (filter: object) => store.getProcessSummaries(filter, { two: '2026-02-03T00:00:00.000Z' });
+            const pending = list({ workspaceId: 'ws-a' });
             expect(pending).toBeInstanceOf(Promise);
-            const page = await pending;
-            expect(page.total).toBe(1);
-            expect(page.rows[0]).toMatchObject({
-                id: 'one', pending_ask_user_count: 1, compaction_json: '{"count":2}', folder_id: 'folder',
+            expect(await pending).toEqual({
+                total: 1,
+                entries: [{
+                    id: 'one', workspaceId: 'ws-a', status: 'completed', type: 'chat', startTime: '2026-01-01T00:00:00.000Z', promptPreview: 'prompt',
+                    lastEventAt: '2026-01-02T00:00:00.000Z', activityAt: '2026-01-02T00:00:00.000Z', pendingAskUserCount: 1,
+                    compaction: { count: 2 }, lastReplyPreview: 'Fixed the build', folderId: 'folder',
+                }],
             });
-            const control = { state: 'active', source: 'teams', controllerKey: 'teams-bridge', controllerLabel: 'Teams bridge' };
-            db.prepare("UPDATE processes SET metadata = json_set(metadata, '$.botControl', json(?)) WHERE id = 'one'")
-                .run(JSON.stringify(control));
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].bot_control_json)
-                .toBe(JSON.stringify(control));
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].bot_control_json).toBeNull();
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].folder_id).toBeNull();
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].last_reply_preview).toBe('Fixed the build');
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].last_reply_preview).toBeNull();
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].thread_resolution_json).toBeNull();
+            const [two] = (await list({ workspaceId: 'ws-b' })).entries;
+            expect(two).toMatchObject({ archived: true, lastOutputAt: '2026-02-03T00:00:00.000Z' });
+            for (const absent of ['botControl', 'folderId', 'lastReplyPreview', 'resolution']) expect(two).not.toHaveProperty(absent);
             db.prepare("UPDATE processes SET metadata = json_set(metadata, '$.threadResolution', json(?)) WHERE id = 'one'")
                 .run('{"resolved":true,"at":"2026-02-03T00:00:00.000Z"}');
-            expect(JSON.parse((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].thread_resolution_json as string))
-                .toEqual({ resolved: true, at: '2026-02-03T00:00:00.000Z' });
-            const raw = new (loadNativeSqlite().NativeDatabaseHandle)(path.join(dir, 'processes.db'));
-            try {
-                const filter = { workspaceId: 'ws-a' };
-                expect(JSON.parse(await raw.getProcessSummariesJson(filter))).toEqual(
-                    await raw.getProcessSummaries(filter),
-                );
-                db.exec("UPDATE processes SET prompt_preview = X'00FF' WHERE id = 'one'");
-                const blobPage = await db.getProcessSummaries(filter);
-                expect(blobPage.rows[0].prompt_preview).toEqual(Buffer.from([0, 255]));
-                expect(blobPage).toEqual(await raw.getProcessSummaries(filter));
-                expect(await db.listRecentProcesses(filter)).toEqual(
-                    await raw.listRecentProcesses(filter),
-                );
-                expect((await db.listRecentProcesses(filter))[0].prompt_preview).toEqual(
-                    Buffer.from([0, 255]),
-                );
-                expect(await db.getProcessSummaries({ statuses: [] })).toEqual({ total: 0, rows: [] });
-            } finally {
-                raw.close();
-            }
-            expect((await db.getProcessSummaries({ limit: 1 })).total).toBe(2);
-            expect((await db.listRecentProcesses()).map(row => row.id)).toEqual(['one']);
-            expect((await db.listRecentProcesses({ limit: 0, excludeProcessId: 'one' }))).toEqual([]);
-            for (const value of ['invalid', 42, null, []]) {
+            expect((await list({ workspaceId: 'ws-a' })).entries[0].resolution).toEqual({ resolved: true, at: '2026-02-03T00:00:00.000Z' });
+            const control = { state: 'active', source: 'teams', controllerKey: 'teams-bridge', controllerLabel: 'Teams bridge' };
+            for (const value of [control, 'invalid', 42, null, []]) {
                 db.prepare("UPDATE processes SET metadata = json_set(metadata, '$.botControl', json(?)) WHERE id = 'one'")
                     .run(JSON.stringify(value));
-                expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].bot_control_json)
-                    .toBe(JSON.stringify(value));
+                expect((await list({ workspaceId: 'ws-a' })).entries[0].botControl).toEqual(value);
             }
-            db.exec("UPDATE processes SET metadata = json_remove(metadata, '$.botControl') WHERE id = 'one'");
-            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].bot_control_json).toBeNull();
-            db.exec(`INSERT INTO processes (id, workspace_id, status, type, start_time, last_event_at)
-                VALUES (NULL, 'ws-c', 'running', 'chat', '2026-03-01', '2026-03-02')`);
-            expect(await db.getProcessSummaries({ workspaceId: 'ws-c' })).toMatchObject({
-                total: 1, rows: [{ id: null }],
-            });
+            expect(await list({ statuses: [] })).toEqual({ total: 0, entries: [] });
+            expect((await list({ limit: 1 })).total).toBe(2);
+            expect((await store.listRecentProcesses({})).map(entry => entry.id)).toEqual(['one']);
+            expect(await store.listRecentProcesses({ limit: 0, excludeProcessId: 'one' })).toEqual([]);
             db.pragma('user_version = 999');
-            await expect(db.getProcessSummaries()).rejects.toThrow('unsupported process database user_version: 999');
-            await expect(db.listRecentProcesses()).rejects.toThrow('unsupported process database user_version: 999');
+            await expect(list({})).rejects.toThrow('unsupported process database user_version: 999');
+            await expect(store.listRecentProcesses({})).rejects.toThrow('unsupported process database user_version: 999');
         } finally {
             db.close();
         }

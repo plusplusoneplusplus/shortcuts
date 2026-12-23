@@ -6,13 +6,14 @@
  *   its validation and its error texts. Operations run synchronously on the
  *   database's writer connection, each read-change-write in one transaction,
  *   and keep stored records' key order and unknown fields.
- * - The candidate prefilter and dedup fingerprint, the analyzer and critic
- *   prompts, the parsing of their answers, the conversation selection
- *   decisions and the idle check.
+ * - {@link DreamStore.run}: a whole dream run, from picking the chats to the
+ *   visible cards.
+ * - The candidate prefilter and dedup fingerprint, the idle check and the
+ *   idle scheduler's interval.
  *
- * coc keeps the AI steps, the queue and the process-store reads. Values cross
- * as JSON. `rust/core/tests/fixtures/dreams/golden.json` pins the TypeScript
- * this replaced. There is no JavaScript fallback.
+ * coc reads the chats, runs the AI steps and queues the runs. Values cross as
+ * JSON. `rust/core/tests/fixtures/{dreams,dream_run}/golden.json` pin the
+ * TypeScript this replaced. There is no JavaScript fallback.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -189,9 +190,7 @@ export interface FailDreamRunInput {
 // ============================================================================
 
 const REQUIRED = [
-    'NativeDreamStoreHandle', 'dreamsPrefilterCandidate', 'dreamsBuildDedupFingerprint', 'dreamsBuildAnalysisPrompt',
-    'dreamsBuildCriticPrompt', 'dreamsNormalizeAnalysisCandidates', 'dreamsParseCriticResponse',
-    'dreamsApplyCriticResponse', 'dreamsPlanSelection', 'dreamsScreenEntry', 'dreamsBuildConversation',
+    'NativeDreamStoreHandle', 'dreamsPrefilterCandidate', 'dreamsBuildDedupFingerprint',
     'dreamsCheckIdleReadiness', 'dreamsResolveLimits',
 ] as const;
 
@@ -216,12 +215,13 @@ export function loadNativeDreams(): NativeDreamsAddon {
     );
 }
 
-type Envelope<T> = { ok: T } | { error: string; reasons?: string[] };
+type Envelope<T> = { ok: T } | { thrown: number } | { error: string; reasons?: string[] };
 
-/** The envelope's value, or its failure thrown as the old error. */
-function unwrap<T>(json: string): T {
+/** The envelope's value, or its failure thrown: the caller's own error from `thrown`, else the native one. */
+function unwrap<T>(json: string, thrown: readonly unknown[] = []): T {
     const envelope = JSON.parse(json) as Envelope<T>;
     if ('ok' in envelope) return envelope.ok;
+    if ('thrown' in envelope) throw thrown[envelope.thrown];
     if (envelope.reasons) throw new DreamCandidatePrefilterError(envelope.reasons);
     throw new Error(envelope.error);
 }
@@ -372,192 +372,137 @@ export class DreamStore {
     async markSuperseded(workspaceId: string, cardId: string, options: DreamSupersedeOptions): Promise<DreamCard> {
         return this.call('markSuperseded', workspaceId, cardId, options);
     }
+
+    /**
+     * Run a dream: pick the chats with turns no run has read, have the
+     * analyzer step suggest candidates and the critic step judge them, and
+     * make the accepted ones visible cards. A failure is recorded on the run
+     * before it is thrown.
+     */
+    async run(
+        job: DreamRunJob,
+        host: DreamRunHost,
+    ): Promise<DreamRunResult> {
+        const thrown: unknown[] = [];
+        const answer = async (text: string): Promise<string> => {
+            const { kind, value } = JSON.parse(text);
+            let processId: string | undefined;
+            try {
+                const ok = kind === 'step'
+                    ? await host.runStep(value, id => { processId = id; })
+                    : await this.answer(host, kind, value as never);
+                return JSON.stringify({ ok });
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                return JSON.stringify({ thrown: thrown.push(error) - 1, message, processId });
+            }
+        };
+        let result: string;
+        try {
+            result = await this.handle.run(JSON.stringify(job), answer);
+        } catch (error) {
+            return withSqliteError(() => { throw error; });
+        }
+        return unwrap(result, thrown);
+    }
+
+    private async answer(host: DreamRunHost, kind: string, value: never): Promise<unknown> {
+        switch (kind) {
+            case 'changed': return void this.notifyRunChanged(value);
+            case 'chats': return host.listChats(value);
+            case 'turns': return (await host.readTurns(value))?.map(turn => ({
+                turnIndex: turn.turnIndex, role: turn.role, content: turn.content, timestamp: turn.timestamp,
+                deletedAt: turn.deletedAt, archived: turn.archived, streaming: turn.streaming, interrupted: turn.interrupted,
+            }));
+            default: throw new Error(`Unknown dream run request: ${kind}`);
+        }
+    }
 }
 
 // ============================================================================
-// Selection
+// Runs
 // ============================================================================
 
-export interface DreamEligibleTurn {
-    turnIndex: number;
-    role: 'user' | 'assistant';
-    content: string;
-    timestamp: string;
-}
+/** How long an analyzer or critic step may take by default: an hour. */
+export const DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS = 3_600_000;
 
-export interface DreamEligibleConversation {
-    processId: string;
+/** What a dream run runs with. */
+export interface DreamRunJob {
     workspaceId: string;
-    title?: string;
-    promptPreview: string;
-    startTime: string;
-    endTime?: string;
-    activityAt: string;
-    sourceRanges: DreamSourceRange[];
-    turns: DreamEligibleTurn[];
-    uncoveredTurnCount: number;
-    visibleTurnCount: number;
-}
-
-export type DreamSelectionSkip =
-    | 'wrongWorkspace' | 'nonCompleted' | 'archived' | 'missingProcess' | 'noVisibleTurns' | 'fullyCovered';
-
-export interface DreamConversationSelection {
-    workspaceId: string;
-    conversations: DreamEligibleConversation[];
-    scannedProcessCount: number;
-    skipped: Record<DreamSelectionSkip, number>;
-}
-
-export interface DreamSelectionPlan {
-    /** The trimmed workspace id. */
-    workspaceId: string;
-    /** Most conversations to select. */
-    limit: number;
-    /** Most process entries to read. */
-    fetchLimit: number;
-    /** The covered ranges, validated and grouped by process id. */
-    coveredRanges: Map<string, DreamSourceRange[]>;
-}
-
-/**
- * Validates the selection options and the covered ranges.
- *
- * @throws Error `workspaceId is required` or a covered-range message.
- */
-export function planDreamSelection(options: {
-    workspaceId: string;
-    limit?: number;
-    coveredRanges?: readonly DreamSourceRange[];
-}): DreamSelectionPlan {
-    const plan = unwrap<Omit<DreamSelectionPlan, 'coveredRanges'> & { coveredRanges: [string, DreamSourceRange[]][] }>(
-        loadNativeDreams().dreamsPlanSelection(JSON.stringify(options)),
-    );
-    return { ...plan, coveredRanges: new Map(plan.coveredRanges) };
-}
-
-/** Why a process entry is skipped before its turns are read, if it is. */
-export function screenDreamEntry(workspaceId: string, entry: object): DreamSelectionSkip | undefined {
-    return (loadNativeDreams().dreamsScreenEntry(workspaceId, JSON.stringify(entry)) as DreamSelectionSkip | null) ?? undefined;
-}
-
-/**
- * The eligible conversation of a screened entry from its turns (`Date`
- * timestamps cross as ISO strings), or why it is skipped.
- */
-export function buildDreamConversation(
-    workspaceId: string,
-    entry: object,
-    turns: readonly object[],
-    coveredRanges: readonly DreamSourceRange[],
-): { skip: DreamSelectionSkip } | { conversation: DreamEligibleConversation } {
-    return unwrap(loadNativeDreams().dreamsBuildConversation(
-        workspaceId, JSON.stringify(entry), JSON.stringify(turns), JSON.stringify(coveredRanges),
-    ));
-}
-
-// ============================================================================
-// Analysis
-// ============================================================================
-
-export interface DreamAnalysisPolicy {
+    trigger: DreamRunTrigger;
+    provider?: DreamRunProvider;
+    model?: string;
+    reasoningEffort?: DreamRunReasoningEffort;
+    /** Of each AI step; an hour by default. */
+    timeoutMs?: number;
+    /** Most chats to read, 20 by default. */
+    conversationLimit?: number;
     confidenceThreshold?: number;
     maxCandidates?: number;
+    /** The process the AI steps belong to. */
+    parentProcessId?: string;
 }
 
-export interface DreamRelatedRecord {
-    kind: 'dream-card' | 'work-item' | 'skill-hardening-record';
-    id: string;
-    status?: string;
-    title?: string;
-    summary: string;
-    recommendation?: string;
-    dedupFingerprint?: string;
+export type DreamStepPurpose = 'analyzer' | 'critic';
+
+/** One AI step of a run. */
+export interface DreamStepRequest
+    extends Pick<DreamRunJob, 'workspaceId' | 'provider' | 'model' | 'reasoningEffort' | 'parentProcessId'> {
+    purpose: DreamStepPurpose;
+    runId: string;
+    prompt: string;
+    timeoutMs: number;
+    /** The critic step's analyzer. */
+    analyzerProcessId?: string;
 }
 
-export interface NormalizedDreamAnalysisCandidate {
-    candidate: CreateDreamCandidateInput & { dedupFingerprint: string };
-    originalIndex: number;
+/** A turn of a chat, as far as a run reads it. */
+export interface DreamChatTurn {
+    turnIndex?: number;
+    role: string;
+    content: string;
+    timestamp: Date | string;
+    deletedAt?: Date | string;
+    archived?: boolean;
+    streaming?: boolean;
+    interrupted?: boolean;
 }
 
-export interface DreamAnalysisRejection {
-    stage: 'prefilter' | 'critic';
-    candidateIndex: number;
-    reason: string;
-    dedupFingerprint?: string;
-    duplicateOfCardId?: string;
+/** The caller's side of a run. What it throws fails the run and is rethrown. */
+export interface DreamRunHost {
+    /** The newest completed chats' index entries. */
+    listChats(query: { workspaceId: string; status: 'completed'; limit: number }): Promise<readonly object[]>;
+    /** A chat's turns, or undefined when it is gone. */
+    readTurns(processId: string): Promise<readonly DreamChatTurn[] | undefined>;
+    /** Call `onProcessStarted` once the step's process exists, so a failed step still names it. */
+    runStep(
+        request: DreamStepRequest,
+        onProcessStarted: (processId: string) => void,
+    ): Promise<{ processId: string; response: string }>;
 }
 
-export interface DreamCriticDecision {
-    candidateIndex: number;
-    verdict: 'accept' | 'reject' | 'duplicate';
-    rationale: string;
-    dedupRationale?: string;
-    duplicateOfCardId?: string;
-}
-
-export interface DreamValidatedCandidate extends NormalizedDreamAnalysisCandidate {
-    criticRationale: string;
-    dedupRationale?: string;
-}
-
-export interface DreamCandidateNormalizationResult {
-    candidates: NormalizedDreamAnalysisCandidate[];
-    rejected: DreamAnalysisRejection[];
-    rawCandidateCount: number;
-}
-
-/** The analyzer step's prompt: the policy, the selection counts and the eligible turns. */
-export function buildDreamAnalysisPrompt(options: {
-    workspaceId: string;
-    runId?: string;
-    selection: DreamConversationSelection;
-    policy?: DreamAnalysisPolicy;
-}): string {
-    return loadNativeDreams().dreamsBuildAnalysisPrompt(JSON.stringify(options));
-}
-
-/** The critic step's prompt: the candidates and the records to deduplicate against. */
-export function buildDreamCriticPrompt(options: {
-    candidates: readonly NormalizedDreamAnalysisCandidate[];
-    existingCards?: readonly DreamCard[];
-    relatedRecords?: readonly DreamRelatedRecord[];
-}): string {
-    return loadNativeDreams().dreamsBuildCriticPrompt(JSON.stringify(options));
-}
-
-/**
- * The analyzer's answer as prefiltered candidates and rejections.
- *
- * @throws Error when the answer is not a JSON object with a candidates array.
- */
-export function normalizeDreamAnalysisCandidates(
-    raw: string,
-    options: DreamAnalysisPolicy & { workspaceId: string; runId?: string; allowedSourceRanges: readonly DreamSourceRange[] },
-): DreamCandidateNormalizationResult {
-    return unwrap(loadNativeDreams().dreamsNormalizeAnalysisCandidates(raw, JSON.stringify(options)));
-}
-
-/**
- * The critic's decisions.
- *
- * @throws Error when the answer or a decision is malformed.
- */
-export function parseDreamCriticResponse(raw: string): DreamCriticDecision[] {
-    return unwrap(loadNativeDreams().dreamsParseCriticResponse(raw));
-}
-
-/**
- * The critic's answer applied to the candidates: accepted ones carry its
- * rationale; rejected, duplicate and undecided ones become rejections.
- *
- * @throws Error when the answer or a decision is malformed.
- */
-export function applyDreamCriticResponse(
-    candidates: readonly NormalizedDreamAnalysisCandidate[],
-    raw: string,
-): { accepted: DreamValidatedCandidate[]; rejected: DreamAnalysisRejection[] } {
-    return unwrap(loadNativeDreams().dreamsApplyCriticResponse(JSON.stringify(candidates), raw));
+/** What a finished run answers its queue task with. */
+export interface DreamRunResult {
+    /** One line for the task's chat. */
+    response: string;
+    run: DreamRunRecord;
+    processes: { analyzerProcessId?: string; criticProcessId?: string };
+    cardCount: number;
+    cardIds: string[];
+    selection: {
+        workspaceId: string;
+        conversationCount: number;
+        scannedProcessCount: number;
+        /** How many chats were passed over, by reason. */
+        skipped: Record<string, number>;
+    };
+    analysis: {
+        sourceRanges: DreamSourceRange[];
+        rawCandidateCount: number;
+        deterministicCandidateCount: number;
+        acceptedCandidateCount: number;
+        rejectedCandidateCount: number;
+    };
 }
 
 // ============================================================================

@@ -9,10 +9,11 @@
 //! - [`analysis`]: the analyzer and critic prompts, and the parsing of their
 //!   JSON answers into accepted and rejected candidates.
 //! - [`selection`]: which conversation turns a run may read.
+//! - [`run`]: a whole run over these pieces.
 //! - [`idle`]: whether a workspace is idle enough for an idle run, and the
 //!   scheduling limits.
 //!
-//! The AI steps and the queue stay in TypeScript. Ported from
+//! The chats, the AI steps and the queue stay in TypeScript. Ported from
 //! `packages/coc/src/server/dreams/*.ts`; `tests/fixtures/dreams/golden.json`
 //! pins the TypeScript it replaced. Records are [`Json`] values so key order,
 //! number spelling and unknown fields survive as `JSON.parse` /
@@ -21,6 +22,7 @@
 pub mod analysis;
 pub mod candidate;
 pub mod idle;
+pub mod run;
 pub mod selection;
 pub mod store;
 

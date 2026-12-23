@@ -3,8 +3,7 @@ import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
 const FUNCTIONS = [
-    'forgeCompareVersions', 'forgeExtractJson', 'forgeParseAiResponse', 'forgeTemplateSubstitute',
-    'forgeTemplateVariables', 'forgeTemplateHasVariables', 'forgeMessagePreview', 'forgeReplyPreview',
+    'forgeCompareVersions', 'forgeMessagePreview', 'forgeReplyPreview',
     'forgeFinalReplyText', 'forgeLatestNoteText', 'forgePasteThreshold', 'forgeRewriteLargePrompt',
     'forgeRemovePasteFile', 'forgeCleanupStalePasteFiles',
 ] as const;
@@ -35,55 +34,6 @@ export function nativeForgeUtilsStatus(): NativeAddonStatus {
 export function compareVersions(a: string, b: string): -1 | 0 | 1 | undefined {
     if (typeof a !== 'string' || typeof b !== 'string') return undefined;
     return (loadNativeForgeUtils().forgeCompareVersions(a, b) ?? undefined) as -1 | 0 | 1 | undefined;
-}
-
-/** JSON text inside an AI reply (fenced, inline, repaired, or built from `key: value` lines). */
-export function extractJSON(response: string): string | null {
-    if (!response || typeof response !== 'string') return null;
-    return loadNativeForgeUtils().forgeExtractJson(response);
-}
-
-/** The requested fields of an AI reply; fields it lacks are null. Throws when nothing parses. */
-export function parseAIResponse(response: string, outputFields: string[]): Record<string, unknown> {
-    const parsed = loadNativeForgeUtils().forgeParseAiResponse(response, outputFields);
-    const result: Record<string, unknown> = {};
-    for (const { name, json } of parsed) result[name] = JSON.parse(json);
-    return result;
-}
-
-export interface TemplateSubstituteOptions {
-    strict: boolean;
-    preserveMissing: boolean;
-    preserveSpecial: boolean;
-}
-
-/** Substitute `{{name}}` placeholders; `render` gives the text for a present variable. Returns the missing name in strict mode instead of text. */
-export function substituteTemplate(
-    template: string,
-    variables: Record<string, unknown>,
-    options: TemplateSubstituteOptions,
-): { text: string } | { missingVariable: string } {
-    const native = loadNativeForgeUtils();
-    const values: Record<string, string> = {};
-    for (const name of native.forgeTemplateVariables(template, false)) {
-        if (!(name in variables)) continue;
-        const value = variables[name];
-        values[name] = value === null || value === undefined ? ''
-            : typeof value === 'object' ? JSON.stringify(value) : String(value);
-    }
-    const result = native.forgeTemplateSubstitute(
-        template, values, options.strict, options.preserveMissing, options.preserveSpecial);
-    return result.missingVariable !== undefined && result.missingVariable !== null
-        ? { missingVariable: result.missingVariable }
-        : { text: result.text ?? '' };
-}
-
-export function templateVariables(template: string, excludeSpecial: boolean): string[] {
-    return loadNativeForgeUtils().forgeTemplateVariables(template, excludeSpecial);
-}
-
-export function templateHasVariables(template: string): boolean {
-    return loadNativeForgeUtils().forgeTemplateHasVariables(template);
 }
 
 /** A one-line, markdown-stripped preview, or undefined when nothing visible is left. */

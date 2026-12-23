@@ -439,17 +439,6 @@ export interface ProcessIndexEntry {
 
 export type ProcessChangeCallback = (event: ProcessEvent) => void;
 
-/**
- * Legacy on-disk shape of `repos/<workspaceId>/processes/<id>.json`, the
- * pre-SQLite process history format. Read only by the startup migration and
- * the directory importer.
- */
-export interface StoredProcessEntry {
-    workspaceId: string;
-    process: SerializedAIProcess;
-    historyRevision?: number;
-}
-
 /** An in-progress assistant turn read from the executor's buffers, not the store. */
 export interface LiveStreamingTurn {
     content: string;

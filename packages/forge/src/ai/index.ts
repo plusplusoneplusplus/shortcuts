@@ -8,13 +8,9 @@ export {
     AIBackendType,
     AIInvocationResult,
     // Shared AI execution types (relocated from map-reduce)
-    type PromptItem,
     type AIInvoker,
     type AIInvokerOptions,
     type AIInvokerResult,
-    type SessionMetadata,
-    type ProcessTracker,
-    type JobProgress,
 } from './types';
 
 // AI Command Types
@@ -26,7 +22,6 @@ export {
 
 // Process Types
 export {
-    AIToolType,
     AIProcessStatus,
     AIProcessType,
     SessionCategory,
@@ -37,9 +32,6 @@ export {
     USER_STOP_INTERRUPTION_REASON,
     GenericProcessMetadata,
     GenericGroupMetadata,
-    TypedProcessOptions,
-    ProcessGroupOptions,
-    CompleteGroupOptions,
     CodeReviewProcessMetadata,
     DiscoveryProcessMetadata,
     CodeReviewGroupMetadata,
@@ -51,7 +43,6 @@ export {
     ProcessDecision,
     PendingAskUserAnswerEntry,
     SerializedAIProcess,
-    TrackedProcessFields,
     ConversationTurn,
     SerializedConversationTurn,
     ActiveProviderSession,
@@ -68,7 +59,6 @@ export {
     SerializedToolCall,
     ProcessEventType,
     ProcessEvent,
-    ProcessCounts
 } from './process-types';
 
 // Timeline Utilities
