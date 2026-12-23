@@ -212,9 +212,8 @@ pub struct Store {
 }
 
 /// One of the rules that asks nothing.
-pub fn rule(op: &str, name: &str, value: Js) -> Result<Js, String> {
+pub fn rule(op: &str, args: Js) -> Result<Js, String> {
     // As the addon gets it: JSON text, so an undefined value is no key.
-    let args = Js::obj(vec![(name, value)]);
     let args = args.stringify().and_then(|text| Js::parse(&text)).unwrap_or(Js::Null);
     let done = run_ready(op, &args, &Js::obj(vec![]), &NoHost);
     done.ok_or_else(|| format!("{op} had to wait"))?.map_err(|error| error.message)
@@ -248,7 +247,7 @@ impl Store {
             return Ok(record);
         }
         let workspace = record.prop("workspaceId");
-        let rows = rule("chats.rows", "chats", chat_facts(&self.database, &workspace)?)?;
+        let rows = rule("chats.rows", Js::obj(vec![("chats", chat_facts(&self.database, &workspace)?)]))?;
         // As in Node, a record without a workspace is read as having every chat.
         let workspace = match &workspace {
             Js::Str(id) => Some(id.as_str()),
@@ -314,7 +313,7 @@ impl Store {
             }
         }
         if rows.iter().any(|row| row.prop("status") == Js::str("running")) {
-            return rule("chats.progress", "rows", Js::Arr(rows));
+            return rule("chats.progress", Js::obj(vec![("rows", Js::Arr(rows))]));
         }
         Ok(Js::Arr(rows))
     }

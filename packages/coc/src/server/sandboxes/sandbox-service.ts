@@ -236,7 +236,12 @@ export class SandboxService {
             },
         });
         this.manager = manager;
-        this.engineHost = engineHost;
+        // The pull request calls of coc-server's sandboxes: AI, sign-ins and pushing are here.
+        this.engineHost = engineHost && {
+            ...engineHost,
+            pullRequestText: (record: SandboxInfo, repo: SandboxRepo) => this.pullRequestText(record, repo),
+            createPr: (input: CreatePullRequestInput) => this.openPullRequest(input),
+        };
         this.scanDiskUsageOnce = createSingleFlightScan(async () => {
             const records = this.manager.list().filter(hasSandboxFolder);
             const next = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
@@ -541,16 +546,11 @@ export class SandboxService {
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
         const givenTitle = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : undefined;
         const givenBody = typeof request.body === 'string' ? request.body : undefined;
-        const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input, { dataDir: this.options.dataDir }));
-        const writePrText = this.options.writePrText
-            ?? ((repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => writeSandboxPrText((args, cwd) => this.manager.git(args, cwd), repo, context));
-        let firstRequest: Promise<string | undefined> | undefined;
         // A title the caller gave wins; an open PR keeps its own (createPr only pushes); otherwise AI writes it from the branch.
         const textFor = async (repo: SandboxRepo): Promise<SandboxPrText> => {
             if (givenTitle) {return { title: givenTitle, ...(givenBody ? { body: givenBody } : {}) };}
             if (repo.pullRequest && repo.pullRequest.state !== 'merged' && repo.pullRequest.state !== 'closed') {return { title: record.title };}
-            firstRequest ??= this.firstChatRequest(record.workspaceId);
-            const text = await writePrText(repo, { sandboxTitle: record.title, request: await firstRequest });
+            const text = await this.pullRequestText(record, repo);
             return givenBody ? { ...text, body: givenBody } : text;
         };
 
@@ -559,13 +559,23 @@ export class SandboxService {
         for (const repo of record.repos) {
             if (repo.readOnly) { repos.push(repo); continue; }
             const { result, pullRequest } = await runSandboxOp<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }>(
-                'pullRequests.open', { repo, draft: request.draft === true }, { ...this.rulesHost, text: () => textFor(repo), createPr });
+                'pullRequests.open', { repo, draft: request.draft === true }, { ...this.rulesHost, text: () => textFor(repo), createPr: (input: CreatePullRequestInput) => this.openPullRequest(input) });
             results.push(result);
             repos.push(pullRequest ? { ...repo, pullRequest } : repo);
         }
         const updated: SandboxInfo = { ...record, repos, updatedAt: this.now() };
         this.manager.save(updated);
         return { sandbox: await this.withChats(await this.refreshUnpushed(id) ?? updated), results };
+    }
+
+    /** Title and description for a repo's new pull request. */
+    private async pullRequestText(record: SandboxInfo, repo: SandboxRepo): Promise<SandboxPrText> {
+        const context = { sandboxTitle: record.title, request: await this.firstChatRequest(record.workspaceId) };
+        return this.options.writePrText?.(repo, context) ?? writeSandboxPrText((args, cwd) => this.manager.git(args, cwd), repo, context);
+    }
+
+    private openPullRequest(input: CreatePullRequestInput): Promise<CreatePullRequestResult> {
+        return this.options.createPr?.(input) ?? createPullRequest(input, { dataDir: this.options.dataDir });
     }
 
     /**

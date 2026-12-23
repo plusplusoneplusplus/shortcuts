@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::language_servers::LanguageServers;
 use crate::pairings::PhonePairings;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
@@ -40,6 +41,7 @@ pub struct Stores {
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
+    pub language_servers: Option<LanguageServers>,
     pub remote_servers: Option<RemoteServers>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
@@ -77,6 +79,7 @@ impl Stores {
             git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
+            language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
@@ -106,6 +109,9 @@ impl Stores {
         }
         if let Some(terminals) = &self.terminals {
             terminals.register(&mut registry);
+        }
+        if let Some(servers) = &self.language_servers {
+            servers.register(&mut registry);
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);

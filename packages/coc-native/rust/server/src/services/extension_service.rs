@@ -81,7 +81,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
         delete_extension(delete_node.clone(), mcp.clone(), req)
     });
-    language_servers::register(registry, node);
+    language_servers::register(registry, stores.language_servers.as_ref(), node);
 }
 
 // ── What Node knows ─────────────────────────────────────────────────────────

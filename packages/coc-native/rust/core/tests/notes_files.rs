@@ -321,7 +321,7 @@ mod on_disk {
 
     use coc_native_core::notes_files::attachments::{attachment_file, save_attachment};
     use coc_native_core::notes_files::comments::{
-        read_note_comments, write_note_comments, CommentsText,
+        change_note_comments, read_note_comments, CommentsText,
     };
     use coc_native_core::notes_files::{Failure, Refusal, RootRequest};
     use regex::Regex;
@@ -389,7 +389,7 @@ mod on_disk {
         let written = |before: BTreeMap<String, String>| -> Vec<Value> {
             snapshot()
                 .into_iter()
-                .filter(|(name, text)| before.get(name) != Some(text))
+                .filter(|(name, text)| before.get(name) != Some(text) && !name.ends_with(".lock"))
                 .map(|(name, text)| json!({ "name": name, "text": text }))
                 .collect()
         };
@@ -433,8 +433,10 @@ mod on_disk {
                 "write" => {
                     let before = snapshot();
                     let path = real(&record["path"]);
-                    let done = write_note_comments(&request, &home, &path, vec![comment.clone()]);
-                    let mut got = outcome(done, |()| Value::Null);
+                    let comments = vec![comment.clone()];
+                    let done =
+                        change_note_comments(&request, &home, &path, |_| (Some(comments), ()));
+                    let mut got = outcome(done, |_| Value::Null);
                     got["written"] = json!(written(before));
                     got
                 }
