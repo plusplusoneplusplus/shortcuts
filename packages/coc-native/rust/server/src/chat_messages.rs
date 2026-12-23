@@ -588,7 +588,7 @@ fn usage(turn: &Js) -> Read<Option<Usage>> {
 }
 
 /// A user turn's attachments: every image, then every other file.
-fn attachments(turn: &Js) -> Read<Vec<Attachment>> {
+pub fn attachments(turn: &Js) -> Read<Vec<Attachment>> {
     let mut attachments = Vec::new();
     for (index, image) in items(turn, "images")?.iter().enumerate() {
         let Js::Str(url) = image else { return Err(Answer::Decline) };
