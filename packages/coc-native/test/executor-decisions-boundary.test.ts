@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import * as decisions from '../src/executor-decisions';
+import * as policies from '../src/executor-policies';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -105,5 +106,99 @@ describe('skill sources', () => {
             globalDirs: [],
             unifiedDirs: ['p', 'x'],
         });
+    });
+});
+
+// ----------------------------------------------------------------------------
+// turn-golden.json: coc's pre-port chat-turn-context-builder,
+// process-lifecycle-runner and title-generator TypeScript.
+// ----------------------------------------------------------------------------
+
+const turnGolden: any = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'executor_decisions', 'turn-golden.json'), 'utf8'),
+);
+
+describe('chat turn context', () => {
+    it('serves the old guidance texts', () => {
+        expect({ ...decisions.TURN_CONTEXT_GUIDANCE }).toEqual(turnGolden.guidance);
+    });
+
+    it('assembles the tool guidance and prompt prefix the TypeScript did', () => {
+        for (const c of turnGolden.toolGuidance) {
+            const input = { ...c.input, canvasExtensions: c.input.canvasExtensions ?? undefined };
+            expect(decisions.buildTurnContextText(input)).toEqual(c.out);
+        }
+    });
+
+    it('answers the browser command and note', () => {
+        for (const c of turnGolden.browserRequested) expect(decisions.browserModeRequested(c.query ?? undefined)).toBe(c.out);
+        for (const c of turnGolden.browserPrompt) expect(decisions.browserModePrompt(c.guidance ?? undefined)).toBe(c.out);
+    });
+
+    it('decides when the thread list goes out in full', () => {
+        for (const c of turnGolden.digest) {
+            const state = c.state === '__undefined__' ? undefined : c.state;
+            expect(decisions.projectThreadsDigestIsFull({
+                state, sessionCarriesHistory: c.sessionCarriesHistory, turns: c.turns, compaction: c.compaction ?? undefined,
+            })).toBe(c.out);
+        }
+    });
+});
+
+describe('process lifecycle', () => {
+    it('finds the plan file and checks plan paths', () => {
+        for (const c of turnGolden.planFile) expect(decisions.scanTurnsForPlanFile(c.turns) ?? null).toBe(c.out);
+        for (const c of turnGolden.planFilePath) expect(decisions.asPlanFilePath(c.value) ?? null).toBe(c.out);
+        expect(decisions.asPlanFilePath(undefined) ?? null).toBe(turnGolden.planFilePathUndefined);
+    });
+
+    it('settles statuses and token fields as the TypeScript did', () => {
+        for (const c of turnGolden.settled) {
+            expect(decisions.settledTurnStatus(c.outcome, c.status ?? undefined, c.cancelRequested) ?? null).toBe(c.out);
+        }
+        for (const status of ['completed', 'failed', 'cancelled', 'running', 'cancelling']) {
+            expect(decisions.isTerminalProcessStatus(status)).toBe(turnGolden.terminalStatuses.includes(status));
+        }
+        expect(decisions.isTerminalProcessStatus(undefined)).toBe(false);
+        for (const c of turnGolden.tokenUpdates) {
+            const out = decisions.finishedTurnTokenUpdates(c.current, c.tokenUsage);
+            expect(JSON.parse(JSON.stringify(out))).toEqual(c.out);
+        }
+    });
+
+    it('keeps the old key order and undefined slots of the cumulative usage', () => {
+        const out = decisions.finishedTurnTokenUpdates({ cumulativeTokenUsage: { inputTokens: 1 } }, {
+            inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, totalTokens: 10, turnCount: 1,
+        }) as any;
+        expect(Object.keys(out.cumulativeTokenUsage)).toEqual([
+            'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'totalTokens', 'turnCount',
+            'cost', 'actualUsdCost', 'duration', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens', 'conversationTokens',
+        ]);
+        expect(out.cumulativeTokenUsage.cost).toBeUndefined();
+        const prev = { inputTokens: 9 };
+        expect(decisions.finishedTurnTokenUpdates({ cumulativeTokenUsage: prev }, undefined).cumulativeTokenUsage).toBe(prev);
+    });
+
+    it('puts dream ids on the metadata and words follow-up failures', () => {
+        for (const c of turnGolden.dream) {
+            expect(decisions.updateDreamMetadataFromResult(c.metadata, c.result ?? undefined) ?? null).toEqual(c.out);
+        }
+        for (const c of turnGolden.followUpFailure) {
+            expect(decisions.followUpFailureError(c.process ?? undefined)?.message ?? null).toBe(c.out);
+        }
+    });
+});
+
+describe('title policy', () => {
+    it('names the provider and model the TypeScript did', () => {
+        for (const c of turnGolden.titlePolicy) {
+            const { provider, ...policy } = policies.titleGenerationPolicy(c.provider);
+            expect(provider).toBe(c.titleProvider);
+            expect(policy).toEqual(c.out);
+        }
+        expect(() => policies.titleGenerationPolicy('other')).toThrow();
+        for (const c of turnGolden.titleModelMismatch) {
+            expect(policies.titleModelMismatch(c.effectiveModel ?? undefined, c.expected) ?? null).toBe(c.out);
+        }
     });
 });

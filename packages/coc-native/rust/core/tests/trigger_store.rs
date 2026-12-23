@@ -92,7 +92,6 @@ fn revision_guarded_update() {
     next.status = "expired".into();
     trigger::update(&database, &next).unwrap();
     assert_eq!(trigger::get_by_id(&database, "t").unwrap().unwrap().status, "expired");
-    database.transaction(|| trigger::reserve_writer(&database)).unwrap();
 }
 
 #[test]

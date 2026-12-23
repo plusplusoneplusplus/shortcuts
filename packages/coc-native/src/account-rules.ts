@@ -33,6 +33,25 @@ function run<T>(op: { op: string } & Record<string, unknown>): T {
 /** What a change answers: the whole file to write, and the caller's result. */
 export interface AccountsChange<T> { file: AccountsFile; result: T }
 
+/** `accounts.json` is there but damaged or unreadable; only account and credential operations fail. */
+export class AccountsFileError extends Error {
+    override readonly name = 'AccountsFileError';
+}
+
+/**
+ * The account list in `accounts.json`'s text, or why the file could not be
+ * read. A missing file is `emptyAccountsFile()`. Throws {@link AccountsFileError}
+ * for anything that is no account list.
+ */
+export function parseAccountsFile(file: { text: string } | { unreadable: string }): AccountsFile {
+    try {
+        return 'text' in file ? run({ op: 'parse', text: file.text }) : run({ op: 'unreadable', reason: file.unreadable });
+    } catch (error) {
+        if (error instanceof NativeAddonLoadError) throw error;
+        throw new AccountsFileError((error as Error).message);
+    }
+}
+
 /** Every account with whether it is its host's default. */
 export function listConnectedAccounts(file: AccountsFile): Array<ConnectedAccount & { isDefault: boolean }> {
     return run({ op: 'list', file });
@@ -107,9 +126,9 @@ export function credentialRequestRemote(request: Record<string, string>): string
     return run<string | null>({ op: 'credentialRemote', request: { protocol, host, path } }) ?? undefined;
 }
 
-/** The `GIT_CONFIG_*` entries for coc's credential helper on `hosts`, numbered after `count` existing ones. */
+/** The `GIT_CONFIG_*` entries for coc's credential helper on `hosts` (null: every host), numbered after `count` existing ones. */
 export function gitCredentialHelperEnv(
-    hosts: string[],
+    hosts: string[] | null,
     helper: { node: string; cli: string; dataDir: string; electron?: boolean },
     count: string | undefined,
 ): Record<string, string> {

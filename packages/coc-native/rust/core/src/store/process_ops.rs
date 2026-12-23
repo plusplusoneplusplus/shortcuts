@@ -229,12 +229,25 @@ pub fn update_process_json(
     updates_json: &str,
     present_keys: &[String],
 ) -> Result<bool> {
-    let existing = if present_keys.iter().any(|key| domain::is_envelope_key(key)) {
-        process::get_process_row(database, id)?
-    } else {
-        None
-    };
-    let existing_metadata = existing.as_ref().map(|row| text_column(row, "metadata"));
+    if !present_keys.iter().any(|key| domain::is_envelope_key(key)) {
+        return apply_process_update(database, id, updates_json, present_keys, None);
+    }
+    // One step with the read, or a change another process makes to the
+    // metadata in between would be lost.
+    database.transaction(|| {
+        let existing = process::get_process_row(database, id)?;
+        apply_process_update(database, id, updates_json, present_keys, existing.as_ref())
+    })
+}
+
+fn apply_process_update(
+    database: &Database,
+    id: &str,
+    updates_json: &str,
+    present_keys: &[String],
+    existing: Option<&Row>,
+) -> Result<bool> {
+    let existing_metadata = existing.map(|row| text_column(row, "metadata"));
     let update = domain::process_update(updates_json, present_keys, existing_metadata)?;
     if update.assignments.is_empty() && update.sync_session_id.is_none() {
         return Ok(false);

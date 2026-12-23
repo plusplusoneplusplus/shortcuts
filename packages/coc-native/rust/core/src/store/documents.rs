@@ -53,6 +53,15 @@ impl Documents {
         Ok(Self { database, collection: collection.into(), cache: Arc::default() })
     }
 
+    /// Run `change`, reads included, as one step (see
+    /// [`Database::transaction`]).
+    pub fn transaction_with<T, E>(
+        &self,
+        change: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
+        self.database.transaction_with(change)
+    }
+
     /// The record's JSON text.
     pub fn get(&self, workspace_id: &str, id: &str) -> Result<Option<String>> {
         let row = self

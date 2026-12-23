@@ -89,6 +89,12 @@ function eventTriggerOf(e: RepoEventTrigger): AutomationTrigger {
 
 /** The REST-shaped trigger fields (`cron`, `events`) for an automation's triggers; api triggers are read-only. */
 function triggerFields(triggers: AutomationTrigger[]): { cron: string | null; events: unknown[] } {
+    for (const trigger of triggers) {
+        const kind = trigger.kind.case;
+        if (kind !== 'cron' && kind !== 'repoEvent' && kind !== 'api') {
+            throw new ConnectError(`unsupported schedule trigger kind: ${kind ?? 'unset'}`, Code.InvalidArgument);
+        }
+    }
     const cron = triggers.find(t => t.kind.case === 'cron');
     const events = triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{
         event: t.kind.value.event,
@@ -242,11 +248,12 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             }
             if (req.runOnce) {throw new ConnectError('run_once needs chat_id', Code.InvalidArgument);}
             const workspaceId = req.projectId || req.repoId;
+            const body = scheduleBody(req.automation, undefined);
             if (req.refinePrompt) {
                 if (!req.validateOnly) {throw new ConnectError('refine_prompt needs validate_only', Code.InvalidArgument);}
                 return refinePrompt(workspaceId, req.automation, req.refineHint);
             }
-            const parsed = parseScheduleCreateBody(scheduleBody(req.automation, undefined));
+            const parsed = parseScheduleCreateBody(body);
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
             if (req.validateOnly) {return { automation: req.automation };}
             await ensureLoaded(workspaceId);

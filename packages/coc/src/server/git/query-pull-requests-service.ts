@@ -39,7 +39,7 @@ import {
     type Reviewer,
 } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
-import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
+import { getAccountsService } from '../accounts/accounts-service';
 
 export type PrQueryProvider = 'github' | 'ado';
 export type PrQueryStatus = 'open' | 'merged' | 'closed' | 'all';
@@ -354,7 +354,8 @@ async function createGitHubClient(
     try {
         token = (await getAccountsService(dataDir).credentialsFor({ remoteUrl: `https://github.com/${identity.owner}/${identity.repo}` })).githubToken;
     } catch (error) {
-        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+        // Any failure: other credentials must not stand in for the chosen account.
+        throw new PrQueryError('credentials-missing', error instanceof Error ? error.message : String(error));
     }
     try {
         token ??= (await readProvidersConfig(dataDir)).providers.github?.token;
@@ -524,7 +525,8 @@ async function createAdoClient(
             remoteUrl: `https://dev.azure.com/${identity.organization}/${identity.project}/_git/${identity.repo}`,
         })).adoAccount;
     } catch (error) {
-        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+        // Any failure: other credentials must not stand in for the chosen account.
+        throw new PrQueryError('credentials-missing', error instanceof Error ? error.message : String(error));
     }
     try {
         token = await resolveAdoAccessTokenValue({ dataDir, account });

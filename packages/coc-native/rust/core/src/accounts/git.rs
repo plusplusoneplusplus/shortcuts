@@ -36,7 +36,7 @@ pub(super) fn github_repo(remote: &str, host: &str) -> Option<String> {
 }
 
 /// The Git setting that sends a header to the https host of `remote` only.
-pub(super) fn header_key(remote: &str) -> Option<String> {
+pub fn header_key(remote: &str) -> Option<String> {
     let start = trim(remote).get(..8)?;
     if !start.eq_ignore_ascii_case("https://") {
         return None;
@@ -82,8 +82,8 @@ fn count(value: &str) -> f64 {
     value[..digits].parse().unwrap_or(0.0)
 }
 
-/// `GIT_CONFIG_*` entries for the credential helper on `hosts`, numbered after
-/// the ones `count` says the environment already has.
+/// `GIT_CONFIG_*` entries for the credential helper on `hosts` (null: on every
+/// host), numbered after the ones `count` says the environment already has.
 pub(super) fn helper_env(op: &Js) -> Js {
     let helper = op.prop("helper");
     let command = format!(
@@ -94,18 +94,23 @@ pub(super) fn helper_env(op: &Js) -> Js {
         quote(text(&helper.prop("dataDir"))),
     );
     let hosts = op.prop("hosts");
-    let mut hosts: Vec<&str> = items(&hosts).iter().map(text).collect();
-    hosts.sort_by_cached_key(|host| host.encode_utf16().collect::<Vec<_>>());
-    hosts.dedup();
+    let mut names: Vec<&str> = items(&hosts).iter().map(text).collect();
+    names.sort_by_cached_key(|host| host.encode_utf16().collect::<Vec<_>>());
+    names.dedup();
+    let mut sections: Vec<String> =
+        names.iter().map(|host| format!("credential.https://{host}")).collect();
+    if matches!(hosts, Js::Null) {
+        sections.push("credential".into());
+    }
 
     let mut index = count(text(&op.prop("count")));
     let mut env = Js::obj(vec![]);
-    for host in hosts {
+    for section in sections {
         // The empty helper resets the machine's own, so Git asks only coc.
         for (key, value) in [("helper", ""), ("helper", command.as_str()), ("useHttpPath", "true")]
         {
             let number = number_string(index);
-            let key = Js::Str(format!("credential.https://{host}.{key}"));
+            let key = Js::Str(format!("{section}.{key}"));
             env.set(&format!("GIT_CONFIG_KEY_{number}"), key);
             env.set(&format!("GIT_CONFIG_VALUE_{number}"), Js::str(value));
             index += 1.0;

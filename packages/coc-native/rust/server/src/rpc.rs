@@ -19,6 +19,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::net::TcpStream;
 
+use crate::credentials::AccountScope;
 use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
@@ -131,6 +132,13 @@ pub async fn send_event(node: &Upstream, name: &str, body: &Value) {
 /// never keep the answer.
 pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body).await
+}
+
+/// Which connected account the repo in folder `root` uses, and where the GitHub
+/// tokens are. Never a token. Ask on every use: repos and projects are Node's.
+pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
+    let answer = query(node, "account-context", &serde_json::json!({ "root": root })).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

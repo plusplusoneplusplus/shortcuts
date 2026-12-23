@@ -87,7 +87,7 @@ describe('InternalChannelClient framing', () => {
 
     it('maps the front\'s errors to codes, never echoing the secret', async () => {
         const cases: Array<[number, unknown, string]> = [
-            [401, { error: { code: 'unauthenticated', message: 'missing or wrong front secret' } }, 'unauthenticated'],
+            [401, { error: { code: 'unauthenticated', message: 'not sent by the Node server' } }, 'unauthenticated'],
             [403, { error: { code: 'permission_denied', message: 'loopback peers only' } }, 'permission_denied'],
             [404, { error: { code: 'not_found', message: 'no operation' } }, 'not_found'],
             [400, { error: { code: 'invalid_argument', message: 'bad' } }, 'invalid_argument'],

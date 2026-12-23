@@ -405,9 +405,11 @@ export class AccountsService {
         if (resolution.kind === 'missing') throw new AccountNotSignedInError(resolution.host, resolution.login, resolution.reason);
         const { account } = resolution;
         if (account.provider === 'ado') {
-            const adoAccount: AdoCliAccount | undefined = account.tenant && account.subscription
-                ? { upn: account.login, tenant: account.tenant, subscription: account.subscription }
-                : undefined;
+            // Without both, `az` would answer for whichever account is active.
+            if (!account.tenant || !account.subscription) {
+                throw new AccountNotSignedInError(account.host, account.login, 'its Azure CLI account is not known');
+            }
+            const adoAccount: AdoCliAccount = { upn: account.login, tenant: account.tenant, subscription: account.subscription };
             return { account, adoAccount };
         }
         const token = await this.store.secret(account.id);

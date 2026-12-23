@@ -193,3 +193,212 @@ fn unified_layers_match_the_typescript() {
     }
     assert!(replayed >= 3);
 }
+
+// ----------------------------------------------------------------------------
+// `fixtures/executor_decisions/turn-golden.json`: the pre-port TypeScript of
+// coc's chat-turn-context-builder, process-lifecycle-runner and
+// title-generator (`generate-turn-golden.cjs`).
+// ----------------------------------------------------------------------------
+
+mod turn {
+    use coc_native_core::executors::process_lifecycle as lifecycle;
+    use coc_native_core::executors::title;
+    use coc_native_core::executors::turn_context as ctx;
+    use serde_json::{json, Value};
+
+    fn golden() -> Value {
+        serde_json::from_str(include_str!("fixtures/executor_decisions/turn-golden.json")).unwrap()
+    }
+
+    fn opt(value: &Value) -> Option<&Value> {
+        (!value.is_null()).then_some(value)
+    }
+
+    #[test]
+    fn guidance_matches_the_typescript() {
+        let golden = golden();
+        let names: Vec<&str> =
+            golden["guidance"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(names.len(), ctx::GUIDANCE.len());
+        for (name, text) in ctx::GUIDANCE {
+            assert_eq!(golden["guidance"][name], json!(text), "{name}");
+        }
+    }
+
+    fn extensions(value: &Value) -> Vec<ctx::CanvasExtension<'_>> {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| ctx::CanvasExtension {
+                extension_key: e["extensionKey"].as_str().unwrap(),
+                description: e["description"].as_str(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn turn_text_matches_the_typescript() {
+        let golden = golden();
+        for case in golden["toolGuidance"].as_array().unwrap() {
+            let i = &case["input"];
+            let tools: Vec<String> = i["toolNames"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t.as_str().unwrap().to_owned())
+                .collect();
+            let ext = opt(&i["canvasExtensions"]).map(extensions);
+            let (guidance, prefix) = ctx::turn_text(&ctx::TurnText {
+                base_guidance: i["baseGuidance"].as_str().unwrap(),
+                canvas_extensions: ext.as_deref(),
+                orchestrator: i["orchestrator"] == true,
+                project_chat: i["projectChat"] == true,
+                project_thread: i["projectThread"] == true,
+                tool_names: &tools,
+                orchestrator_guidance: i["orchestratorGuidance"].as_str().unwrap(),
+                thread_resolve_tool_name: i["threadResolveToolName"].as_str().unwrap(),
+                thread_resolve_guidance: i["threadResolveGuidance"].as_str().unwrap(),
+                project_threads_digest: i["projectThreadsDigest"].as_str().unwrap(),
+                browser_prompt: i["browserPrompt"].as_str().unwrap(),
+            });
+            assert_eq!(json!(guidance), case["out"]["toolGuidance"], "{i}");
+            assert_eq!(json!(prefix), case["out"]["browserPrompt"], "{i}");
+        }
+        for case in golden["canvasCatalog"].as_array().unwrap() {
+            assert_eq!(
+                json!(ctx::canvas_catalog(&extensions(&case["extensions"]))),
+                case["out"],
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_mode_matches_the_typescript() {
+        let golden = golden();
+        for case in golden["browserRequested"].as_array().unwrap() {
+            let query = case["query"].as_str().unwrap_or("");
+            assert_eq!(json!(ctx::browser_mode_requested(query)), case["out"], "{case}");
+        }
+        for case in golden["browserPrompt"].as_array().unwrap() {
+            assert_eq!(
+                json!(ctx::browser_mode_prompt(case["guidance"].as_str())),
+                case["out"],
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn digest_decision_matches_the_typescript() {
+        let golden = golden();
+        for case in golden["digest"].as_array().unwrap() {
+            let state = (case["state"] != "__undefined__").then_some(&case["state"]);
+            let out = ctx::project_threads_digest_full(
+                state.and_then(opt),
+                case["sessionCarriesHistory"] == true,
+                case["turns"].as_array().unwrap(),
+                opt(&case["compaction"]),
+            );
+            assert_eq!(json!(out), case["out"], "{case}");
+        }
+    }
+
+    #[test]
+    fn plan_files_match_the_typescript() {
+        let golden = golden();
+        for case in golden["planFile"].as_array().unwrap() {
+            let calls: Vec<Value> = case["turns"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|turn| turn["timeline"].as_array().cloned().unwrap_or_default())
+                .filter(|item| item["type"] == "tool-complete" && item["toolCall"].is_object())
+                .map(|item| item["toolCall"].clone())
+                .collect();
+            assert_eq!(json!(lifecycle::scan_for_plan_file(&calls)), case["out"], "{case}");
+        }
+        for case in golden["planFilePath"].as_array().unwrap() {
+            assert_eq!(
+                json!(lifecycle::as_plan_file_path(opt(&case["value"]))),
+                case["out"],
+                "{case}"
+            );
+        }
+        assert_eq!(json!(lifecycle::as_plan_file_path(None)), golden["planFilePathUndefined"]);
+    }
+
+    #[test]
+    fn settlement_and_tokens_match_the_typescript() {
+        let golden = golden();
+        for case in golden["tokenUpdates"].as_array().unwrap() {
+            let out = lifecycle::token_updates(Some(&case["current"]), opt(&case["tokenUsage"]));
+            assert_eq!(Value::Object(out), case["out"], "{case}");
+        }
+        for case in golden["settled"].as_array().unwrap() {
+            let outcome = if case["outcome"] == "success" {
+                lifecycle::Outcome::Success
+            } else {
+                lifecycle::Outcome::Failure
+            };
+            let out = lifecycle::settled_status(
+                outcome,
+                case["status"].as_str(),
+                case["cancelRequested"] == true,
+            );
+            assert_eq!(json!(out), case["out"], "{case}");
+        }
+        assert_eq!(golden["terminalStatuses"], json!(lifecycle::TERMINAL_STATUSES));
+    }
+
+    #[test]
+    fn dream_ids_and_follow_up_errors_match_the_typescript() {
+        let golden = golden();
+        for case in golden["dream"].as_array().unwrap() {
+            let result = &case["result"];
+            let processes = if result.is_object() { opt(&result["processes"]) } else { None };
+            let ids = lifecycle::dream_process_ids(case["metadata"].get("dream"), processes);
+            let out = ids.map(|(analyzer, critic)| {
+                let mut metadata = case["metadata"].clone();
+                let dream = metadata["dream"].as_object_mut().unwrap();
+                if let Some(a) = analyzer {
+                    dream.insert("analyzerProcessId".into(), json!(a));
+                }
+                if let Some(c) = critic {
+                    dream.insert("criticProcessId".into(), json!(c));
+                }
+                metadata
+            });
+            assert_eq!(json!(out), case["out"], "{case}");
+        }
+        for case in golden["followUpFailure"].as_array().unwrap() {
+            let p = &case["process"];
+            let out = lifecycle::follow_up_failure(p["status"].as_str(), p.get("error"));
+            assert_eq!(json!(out), case["out"], "{case}");
+        }
+    }
+
+    #[test]
+    fn title_policy_matches_the_typescript() {
+        let golden = golden();
+        for case in golden["titlePolicy"].as_array().unwrap() {
+            let policy =
+                title::title_generation_policy(case["provider"].as_str().unwrap()).unwrap();
+            assert_eq!(json!(policy.provider), case["titleProvider"], "{case}");
+            let mut out = json!({ "model": policy.model });
+            if let Some(effort) = policy.reasoning_effort {
+                out["reasoningEffort"] = json!(effort);
+            }
+            assert_eq!(out, case["out"], "{case}");
+        }
+        assert_eq!(title::title_generation_policy("other"), None);
+        for case in golden["titleModelMismatch"].as_array().unwrap() {
+            let out = title::title_model_mismatch(
+                case["effectiveModel"].as_str(),
+                case["expected"].as_str().unwrap(),
+            );
+            assert_eq!(json!(out), case["out"], "{case}");
+        }
+    }
+}
