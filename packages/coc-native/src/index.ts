@@ -59,6 +59,7 @@ export * from './decisions';
 export * from './delegation';
 export * from './devtunnel';
 export * from './dreams';
+export * from './executor-decisions';
 export * from './executor-policies';
 export * from './executor-prompts';
 export * from './file-category';
