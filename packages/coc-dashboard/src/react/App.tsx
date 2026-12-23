@@ -370,20 +370,25 @@ function AppInner() {
                     only spans the sidebar) paints the app background rather than the bare (black) window, matching the
                     detail-pane fill on the chat view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
-                    <ServerUpdateBanner
-                        visible={serverUpdate.visible}
-                        onReload={serverUpdate.reload}
-                        onDismiss={serverUpdate.dismiss}
-                    />
-                    <SecurityBanner />
-                    <SandboxDiskWarningBanner />
+                    <div className={projectsShell ? 'contents' : 'max-h-[50%] shrink-0 overflow-y-auto md:contents'}>
+                        <ServerUpdateBanner
+                            visible={serverUpdate.visible}
+                            onReload={serverUpdate.reload}
+                            onDismiss={serverUpdate.dismiss}
+                            inFlowOnMobile={!projectsShell}
+                        />
+                        <SecurityBanner />
+                        <SandboxDiskWarningBanner />
+                    </div>
                     {projectsShell ? (
                         <div className="flex-1 overflow-hidden min-h-0">
                             <ProjectsShell onAdminOpen={handleAdminOpen} />
                         </div>
                     ) : (<>
                     <TopBar onAdminOpen={handleAdminOpen} />
-                    <main className="flex-1 overflow-hidden min-h-0 pt-[var(--bottom-nav-height,0px)] md:pt-0">
+                    <BottomNav />
+                    <MobileScopeBar />
+                    <main className="flex-1 overflow-hidden min-h-0">
                         <Router />
                     </main>
                     {/* Remote-first shell: the status cluster docks in a bottom bar the width of the left sidebar
@@ -399,10 +404,6 @@ function AppInner() {
                     </Suspense>
                 )}
                 <FloatingChatManager />
-                {/* Exactly one of these renders at a time on mobile: the scope bar owns the repos tab, BottomNav owns
-                    every other tab. Both publish their height as `--bottom-nav-height`. */}
-                {!projectsShell && <BottomNav />}
-                {!projectsShell && <MobileScopeBar />}
                 <ToastContainer toasts={toasts} removeToast={removeToast} />
                 <BrowserControlSwitchBackNotices />
                 <FloatingBrowserNavigationPrompts />

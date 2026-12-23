@@ -12,16 +12,27 @@ use std::sync::Mutex;
 use crate::forge_skills::node_fs::{exists, node_error, read_text};
 use crate::forge_skills::node_path::dirname;
 
+static WRITES: Mutex<()> = Mutex::new(());
+
+fn current_text(file_path: &str) -> Result<Option<String>, String> {
+    exists(file_path)
+        .then(|| read_text(file_path))
+        .transpose()
+        .map_err(|e| node_error(&e, "open", Some(file_path), None))
+}
+
+/// Replace `file_path` with what `change` makes of its text (`None`: it does
+/// not exist). Only for the process that owns the writes.
+pub fn change(file_path: &str, change: impl FnOnce(Option<&str>) -> String) -> Result<(), String> {
+    let _writing = WRITES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    write_atomic(file_path, &change(current_text(file_path)?.as_deref()))
+}
+
 /// Replace `file_path` with `content` if it still holds `expected` (`None`: it
 /// does not exist). Answers whether it did.
 pub fn swap(file_path: &str, expected: Option<&str>, content: &str) -> Result<bool, String> {
-    static WRITES: Mutex<()> = Mutex::new(());
     let _writing = WRITES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let current = exists(file_path)
-        .then(|| read_text(file_path))
-        .transpose()
-        .map_err(|e| node_error(&e, "open", Some(file_path), None))?;
-    if current.as_deref() != expected {
+    if current_text(file_path)?.as_deref() != expected {
         return Ok(false);
     }
     write_atomic(file_path, content)?;

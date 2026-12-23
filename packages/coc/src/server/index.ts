@@ -2,10 +2,12 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
+import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { getProjectRepoClones } from './workspaces/project-repo-clones';
+import { createExtensionContextQuery } from './rpc/extension-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -47,11 +49,12 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
-import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { resolveCanonicalOriginId, warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
+import { resolveWorkspaceRemoteUrl } from './repos/origin-scope';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
@@ -104,6 +107,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
+import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
@@ -121,7 +125,7 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
-import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
+import { notifyRepoPreferencesChanged, onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
@@ -182,6 +186,7 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
+    slackChats?: { dispose(): void };
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -210,6 +215,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
+        deps.slackChats?.dispose();
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -295,6 +301,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Behind the Rust front (front.ts) clients, phones and tunnels reach this
     // server at the front's address, not at the loopback port it listens on.
     const front = takeFrontConfig();
+    // Agents, terminals and sandboxes started from here must not inherit them.
+    takeOwnerSwitches();
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
@@ -1037,6 +1045,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
+    const slackChats = new SlackChatsRuntime({ dataDir, baseUrl: options.slackApiUrl });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1084,6 +1093,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         scheduleManager,
         teamsChats,
         teamsChannels,
+        slackChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
@@ -1098,11 +1108,25 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
+        'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
+        },
+        'pull-request-scope': async ({ repoId }) => {
+            if (typeof repoId !== 'string' || !repoId) {return undefined;}
+            const repo = await repoTreeService.resolveRepoRecord(repoId);
+            if (!repo) {return null;}
+            const remoteUrl = await resolveWorkspaceRemoteUrl({ id: repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath }, store);
+            return {
+                dataDir: path.resolve(dataDir),
+                tokenStore: githubTokenStoreOptions(dataDir),
+                context: { remoteUrl: remoteUrl ?? '', repoId },
+                localPath: repo.localPath ?? '',
+                storageOriginId: resolveCanonicalOriginId({ remoteUrl, workspaceId: repoId }),
+            };
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
         'chat-context': createChatContext({
@@ -1111,6 +1135,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }).query,
         'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
+        'extension-context': createExtensionContextQuery({
+            dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
@@ -1338,7 +1365,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, slackChats,
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,

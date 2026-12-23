@@ -418,7 +418,8 @@ export class SandboxManager {
         const requestId = parseRequestId(request?.requestId);
         if (requestId) {
             const since = Date.parse(this.now()) - REQUEST_ID_WINDOW_MS;
-            const earlier = this.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
+            // A removed one too: asking again must not bring its work back in a second sandbox.
+            const earlier = this.options.records.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
             if (earlier) {return earlier;}
         }
         const plan = sandboxPlanRequest(request?.repos, request?.available);

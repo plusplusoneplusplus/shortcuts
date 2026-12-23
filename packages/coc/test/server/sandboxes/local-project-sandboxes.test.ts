@@ -17,6 +17,7 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
 import { sandboxMatchesCopyPattern as matchesCopyPattern } from '@plusplusoneplusplus/coc-native';
+import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
@@ -151,7 +152,26 @@ describe('local project sandboxes', () => {
         await service.waitForPrepared(link.sandboxId);
         await chats.advance();
         await chats.advance();
-        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ context: expect.objectContaining({ autoCompact }) }) }));
+        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ context: expect.objectContaining({ autoCompact }) }) }), `first-${link.id}`);
+    });
+
+    it('queues the first message once when the server stops right after queuing it', async () => {
+        const queued: string[] = [];
+        const queue = (stops: boolean) => async (_spec: Record<string, unknown>, taskId: string) => {
+            await queueFirstChatOnce({ found: async () => queued.includes(taskId), queue: async () => { queued.push(taskId); } });
+            if (stops) await new Promise(() => {}); // Stopped: never recorded as queued.
+            return `queue_${taskId}`;
+        };
+        const options = { dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() }, serverIdentity: 'local-identity', sandboxes: service };
+        const stopped = new RemoteProjectChats({ ...options, enqueueLocalChat: queue(true) });
+        const link = await stopped.start(groupId, { content: 'Fix it' });
+        await service.waitForPrepared(link.sandboxId);
+        await vi.waitFor(() => { void stopped.advance(); expect(queued).toHaveLength(1); });
+
+        const restarted = new RemoteProjectChats({ ...options, enqueueLocalChat: queue(false) });
+        await restarted.advance();
+        expect(queued).toEqual([`first-${link.id}`]);
+        expect((await restarted.list(groupId))[0]).toMatchObject({ state: 'started', processId: `queue_first-${link.id}` });
     });
 
     it('stores runOn local when the project is created', () => {
@@ -166,7 +186,7 @@ describe('local project sandboxes', () => {
         await chats.advance();
         expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({
             payload: expect.objectContaining({ prompt: 'Fix this screen', attachments }),
-        }));
+        }), `first-${link.id}`);
     });
 
     it('gives each chat its own local sandbox and queues it there, with hosting off', async () => {

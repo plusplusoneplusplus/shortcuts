@@ -32,7 +32,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -73,7 +73,8 @@ async fn blocking<T: Send + 'static>(
     let database = chats.get().ok_or(Answer::Decline)?;
     let data_dir = chats.data_dir().ok_or(Answer::Decline)?;
     let work = move || read(&Known::read(&database, data_dir)?);
-    tokio::task::spawn_blocking(work).await.unwrap_or(Err(Answer::Decline))
+    let done = tokio::task::spawn_blocking(work).await;
+    done.unwrap_or_else(|error| Err(failed("the project read", error)))
 }
 
 fn not_found(project: &str) -> Answer {
@@ -128,8 +129,10 @@ type Group = (String, Js);
 
 impl Known {
     fn read(database: &Database, data_dir: PathBuf) -> Read<Self> {
-        let workspaces = get_workspaces_json(database).map_err(|_| Answer::Decline)?;
-        let workspaces = Js::parse(&workspaces).ok_or(Answer::Decline)?;
+        let workspaces = get_workspaces_json(database)
+            .map_err(|error| failed("reading the workspaces", error))?;
+        let workspaces =
+            Js::parse(&workspaces).ok_or_else(|| failed("reading the workspaces", "not JSON"))?;
         Ok(Self { data_dir, workspaces })
     }
 
@@ -167,7 +170,9 @@ impl Known {
             ("workspaces", self.workspaces.clone()),
         ];
         input.extend(more);
-        ops::run(&self.data_dir(), &Js::obj(input), "").map_err(|_| Answer::Decline)
+        ops::run(&self.data_dir(), &Js::obj(input), "").map_err(|error| {
+            failed("reading the project", error.to_js().prop("message").js_string())
+        })
     }
 }
 
@@ -446,8 +451,7 @@ impl WslHost {
             rest.len() > 1 && rest[0].is_ascii_alphabetic() && rest[1] == b'/'
         });
         let linux = root.starts_with('/') && !root.starts_with("//") && !drive;
-        (self.native && linux)
-            .then(|| RepoWsl { distro: self.distro.clone().unwrap_or_default() })
+        (self.native && linux).then(|| RepoWsl { distro: self.distro.clone().unwrap_or_default() })
     }
 }
 
@@ -458,8 +462,11 @@ async fn list_context_items(
     node: Upstream,
     request: ListContextItemsRequest,
 ) -> Read<ListContextItemsResponse> {
-    let answer = query(&node, CLONES_QUERY, &json!({})).await.map_err(|_| Answer::Decline)?;
-    let answer = Js::parse(&answer.to_string()).ok_or(Answer::Decline)?;
+    let answer = query(&node, CLONES_QUERY, &json!({}))
+        .await
+        .map_err(|error| node_query_failed("asking Node which repos it clones", error))?;
+    let answer = Js::parse(&answer.to_string())
+        .ok_or_else(|| failed("reading Node's clones", "not JSON"))?;
     blocking(chats, move |known| {
         let id = &request.project_id;
         let node = vec![("hostname", answer.prop("hostname")), ("clones", answer.prop("clones"))];
@@ -479,7 +486,7 @@ fn context_item(item: &Js) -> Read<ContextItem> {
         "github" => ContextKind::Github,
         "ado" => ContextKind::Ado,
         "git" => ContextKind::Git,
-        _ => return Err(Answer::Decline),
+        other => return Err(failed("reading the project's context", format!("kind {other}"))),
     };
     let checkout = match text(item, "checkout").as_str() {
         "own" => CheckoutState::Own,
@@ -487,7 +494,7 @@ fn context_item(item: &Js) -> Read<ContextItem> {
         "none" => CheckoutState::None,
         "cloning" => CheckoutState::Cloning,
         "failed" => CheckoutState::Failed,
-        _ => return Err(Answer::Decline),
+        other => return Err(failed("reading the project's context", format!("checkout {other}"))),
     };
     Ok(ContextItem {
         id: text(item, "id"),
@@ -536,7 +543,8 @@ mod tests {
 
     #[test]
     fn compares_letters_without_case_and_accents() {
-        for (a, b) in [("Eclair", "éclair"), ("Straße", "strasse"), ("O’Neil", "o'neil"), ("", "")] {
+        for (a, b) in [("Eclair", "éclair"), ("Straße", "strasse"), ("O’Neil", "o'neil"), ("", "")]
+        {
             assert!(same_letters(a, b), "{a} {b}");
         }
         for (a, b) in [("a", "ab"), ("ab", "a"), ("a", "b"), ("item 2", "item 10"), ("a b", "ab")] {

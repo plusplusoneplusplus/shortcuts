@@ -36,6 +36,9 @@ use crate::proxy::Readiness;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 
+/// How often the log says how many calls were answered here and left to Node.
+const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The service that needs each store: its handlers work only while this front
 /// owns the store.
 const WRITERS: [(StoreId, &str); 4] = [
@@ -183,6 +186,17 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
+                        let tally = services.tally();
+                        tokio::spawn(async move {
+                            let mut every = tokio::time::interval(TALLY_EVERY);
+                            every.tick().await;
+                            loop {
+                                every.tick().await;
+                                if let Some(line) = services::Tally::summary(&tally.take()) {
+                                    eprintln!("[coc-server] last {} min: {line}", TALLY_EVERY.as_secs() / 60);
+                                }
+                            }
+                        });
                     }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");

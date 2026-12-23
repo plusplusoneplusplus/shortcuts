@@ -623,6 +623,19 @@ describe('SqliteProcessStore — clearProcesses', () => {
         expect(remaining).toHaveLength(1);
         expect(remaining[0].id).toBe('run1');
     });
+
+    it('clears more chats than one write takes, letting other work in between', async () => {
+        await store.addProcess(makeProcess('run1', { status: 'running' }));
+        for (let i = 0; i < 600; i++) await store.addProcess(makeProcess(`done${i}`, { status: 'completed' }));
+
+        const clearing = store.clearProcesses({ status: 'completed' });
+        const left = await store.getAllProcesses();
+        expect(left.length).toBeGreaterThan(1);
+        expect(left.length).toBeLessThan(601);
+
+        expect(await clearing).toBe(600);
+        expect((await store.getAllProcesses()).map(p => p.id)).toEqual(['run1']);
+    });
 });
 
 // ============================================================================

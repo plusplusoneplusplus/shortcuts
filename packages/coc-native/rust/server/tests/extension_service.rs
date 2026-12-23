@@ -1,0 +1,156 @@
+//! With `COC_SERVICE_OWNER_EXTENSION_SERVICE=server` the front answers LLM tool
+//! settings and reads the plugin store itself; Node only says which data
+//! directory and settings apply. That the answers equal Node's is checked by
+//! coc's `test/conformance/rust-front-services.conformance.test.ts`.
+
+use std::convert::Infallible;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use bytes::Bytes;
+use coc_base::service_owner::ServiceOwners;
+use coc_server::rpc::Upstream;
+use coc_server::services::{self, Answer, Code, Registry};
+use coc_server::stores::Stores;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
+use hyper::{Method, Request, Response};
+use hyper_util::rt::TokioIo;
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+
+/// The internal calls the fake Node server got: name and body.
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// A Node server that knows one repo, `r`.
+async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, Seen) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Seen::default();
+    let (record, data_dir) = (seen.clone(), data_dir.to_str().unwrap().to_owned());
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (record, data_dir) = (record.clone(), data_dir.clone());
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                let (record, data_dir) = (record.clone(), data_dir.clone());
+                async move {
+                    assert_eq!(req.headers()["x-coc-front"], "s");
+                    let name = req.uri().path().rsplit('/').next().unwrap().to_owned();
+                    let body = req.into_body().collect().await.unwrap().to_bytes();
+                    let body: Value = serde_json::from_slice(&body).unwrap();
+                    let context = json!({
+                        "dataDir": data_dir, "repoFound": body["repoId"] == "r",
+                        "pluginsEnabled": plugins, "toolFlags": { "kustoEnabled": true },
+                    });
+                    record.lock().unwrap().push((name, body));
+                    let answer = json!({ "result": context }).to_string();
+                    Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
+                }
+            });
+            tokio::spawn(
+                hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service),
+            );
+        }
+    });
+    let owners = [("COC_SERVICE_OWNER_EXTENSION_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+    let stores = Stores { settings, ..Stores::default() };
+    (Registry::for_owners(&owners, &node, &stores), seen)
+}
+
+async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, Answer> {
+    let body = body.to_string();
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
+    let uri = format!("/rpc/coc.v1.ExtensionService/{method}").parse().unwrap();
+    let peer = "127.0.0.1:5000".parse().unwrap();
+    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, peer).unwrap();
+    match handler(codec, Bytes::from(body)).await {
+        Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
+        other => Err(other),
+    }
+}
+
+#[tokio::test]
+async fn changes_a_repos_llm_tools_and_tells_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = json!({ "kinds": ["EXTENSION_KIND_LLM_TOOL"], "repoId": "r" });
+    let update = json!({
+        "extension": {
+            "kind": "EXTENSION_KIND_LLM_TOOL",
+            "llmToolPolicy": { "disabled": ["kusto_query"], "approvalRequired": ["ask_user", "browser"] },
+        },
+        "updateMask": "llmToolPolicy.disabled,llmToolPolicy.approvalRequired",
+        "repoId": "r",
+    });
+
+    // The settings files are Node's to write.
+    let (registry, _) = front(dir.path(), true, false).await;
+    assert!(!registry.methods().contains(&"coc.v1.ExtensionService/UpdateExtension"));
+
+    let (registry, seen) = front(dir.path(), true, true).await;
+    assert_eq!(call(&registry, "UpdateExtension", update).await.unwrap(), json!({}));
+    let calls = std::mem::take(&mut *seen.lock().unwrap());
+    let context = ("extension-context".to_owned(), json!({ "repoId": "r" }));
+    let changed = ("repo-preferences-changed".to_owned(), json!({ "workspaceId": "r" }));
+    assert_eq!(calls, [context, changed]);
+    let saved = std::fs::read_to_string(dir.path().join("repos/r/preferences.json")).unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved["disabledLlmTools"], json!(["kusto_query"]));
+
+    let answer = call(&registry, "ListExtensions", list).await.unwrap();
+    // `ask_user` can never ask for approval.
+    let policy = json!({ "disabled": ["kusto_query"], "approvalRequired": ["browser"] });
+    assert_eq!(answer["llmToolPolicy"], policy);
+    let tools = answer["extensions"].as_array().unwrap();
+    let kusto = tools.iter().find(|tool| tool["name"] == "kusto_query").unwrap();
+    assert_eq!(kusto.get("enabled"), None);
+    // `browser` is hidden while its feature is off.
+    assert!(!tools.iter().any(|tool| tool["name"] == "browser"));
+
+    let missing = json!({ "kinds": ["EXTENSION_KIND_LLM_TOOL"], "repoId": "x" });
+    let Err(Answer::Error(error)) = call(&registry, "ListExtensions", missing).await else {
+        panic!("an unknown repo was listed")
+    };
+    assert_eq!((error.code, error.message.as_str()), (Code::NotFound, "workspace x not found"));
+}
+
+#[tokio::test]
+async fn reads_the_plugin_store_and_leaves_downloads_to_node() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("plugins")).unwrap();
+    let source = json!({ "kind": "github", "host": "github.com", "owner": "o", "repo": "m" });
+    let state = json!({
+        "marketplaces": [{
+            "name": "m", "source": source, "fetchedAt": "2026-01-02T03:04:05.000Z",
+            "catalog": [{ "name": "new", "source": { "kind": "path", "path": "new" } }],
+        }],
+    });
+    std::fs::write(dir.path().join("plugins/state.json"), state.to_string()).unwrap();
+
+    let (registry, _) = front(dir.path(), true, false).await;
+    let answer = call(&registry, "ListExtensions", json!({ "available": true })).await.unwrap();
+    let ids: Vec<_> = answer["extensions"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
+    assert_eq!(ids, ["plugin:global@coc", "plugin:new@m", "marketplace:m"]);
+    for (method, body) in [
+        ("ListExtensions", json!({ "checkUpdates": true })),
+        ("ListExtensions", json!({ "projectId": "sandbox-1" })),
+        ("ListExtensions", json!({ "kinds": ["EXTENSION_KIND_PLUGIN", "EXTENSION_KIND_SKILL"] })),
+        ("GetExtension", json!({ "id": "plugin:new@m" })),
+        ("GetExtension", json!({ "id": "skill:x" })),
+    ] {
+        let answer = call(&registry, method, body.clone()).await;
+        assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
+    }
+
+    let (registry, _) = front(dir.path(), false, false).await;
+    let Err(Answer::Error(error)) = call(&registry, "ListExtensions", json!({})).await else {
+        panic!("plugins were listed while they are off")
+    };
+    assert_eq!(error.code, Code::FailedPrecondition);
+}

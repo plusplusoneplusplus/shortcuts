@@ -37,13 +37,13 @@ import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
-import { coerceChatStyle } from '../executors/chat-style-prompt';
+import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
-import { registerThreadStart, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
+import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
@@ -134,6 +134,7 @@ import { createCocClient, createCocTransport, ProjectService } from '@pluspluson
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
+import { queueFirstChatOnce } from '../sandboxes/first-chat';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
@@ -592,25 +593,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Live getters via runtimeConfigService so admin changes take effect
     // without restart. cronEnabled stays startup-captured
     // (restartRequired — cron executor infrastructure wires at startup).
-    const getLiveFeatureFlags = opts.runtimeConfigService
-        ? () => ({
-            canvasExtensionsEnabled: opts.runtimeConfigService!.config.canvasExtensions?.enabled ?? false,
-            kustoEnabled: opts.runtimeConfigService!.config.kusto?.enabled ?? false,
-            browserControlEnabled: opts.runtimeConfigService!.config.browserControl?.enabled ?? false,
-            llmToolSystemOneEnabled: (opts.runtimeConfigService!.config.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            botManagedConversationsEnabled: opts.runtimeConfigService!.config.features?.botManagedConversations === true,
-            chatPadEnabled: opts.runtimeConfigService!.config.features?.chatPad === true,
-            defaultChatStyle: coerceChatStyle(opts.runtimeConfigService!.config.features?.defaultChatStyle),
-        })
-        : () => ({
-            canvasExtensionsEnabled: opts.resolvedConfig?.canvasExtensions?.enabled ?? false,
-            kustoEnabled: opts.resolvedConfig?.kusto?.enabled ?? false,
-            browserControlEnabled: opts.resolvedConfig?.browserControl?.enabled ?? false,
-            llmToolSystemOneEnabled: (opts.resolvedConfig?.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            botManagedConversationsEnabled: opts.resolvedConfig?.features?.botManagedConversations === true,
-            chatPadEnabled: opts.resolvedConfig?.features?.chatPad === true,
-            defaultChatStyle: coerceChatStyle(opts.resolvedConfig?.features?.defaultChatStyle),
-        });
+    const getLiveFeatureFlags = () => featureFlags(opts.runtimeConfigService?.config ?? opts.resolvedConfig);
     const isKustoEnabled = (): boolean => getLiveFeatureFlags().kustoEnabled;
     const isBrowserControlEnabled = () => getLiveFeatureFlags().browserControlEnabled;
     opts.setBrowserControl?.(() => {
@@ -1320,11 +1303,19 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const sandboxRpc: SandboxServiceDeps = {};
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
-        const enqueueChatSpec = async (taskSpec: Record<string, unknown>): Promise<string> => {
+        // A thread's first chat, queued once per task id however often it is asked for.
+        const enqueueFirstChat = async (taskSpec: Record<string, unknown>, taskId: string): Promise<string> => {
             const validation = validateAndParseTask(taskSpec);
             if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
-            await prepareEnqueueTask(validation.input);
-            return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+            const input = { ...validation.input, id: taskId };
+            await queueFirstChatOnce({
+                found: async () => !!bridge.getTask(taskId) || !!await store.getProcess(toQueueProcessId(taskId)),
+                queue: async () => {
+                    await prepareEnqueueTask(input);
+                    await enqueueViaBridge(input, bridge, queueGlobalState, globalWorkspaceRootPath, store);
+                },
+            });
+            return toQueueProcessId(taskId);
         };
         // `sandboxes.wslEnabled` (off by default): new sandboxes go inside a WSL distribution of this Windows server.
         const wslSandboxes = new WslSandboxLocation(() => ({
@@ -1354,7 +1345,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     ...(!request.model && request.effortTier ? { effortTier: request.effortTier as SendToConversationEffortTier } : {}),
                 });
                 if (request.attachments?.length) (taskSpec.payload as Record<string, unknown>).attachments = request.attachments;
-                return enqueueChatSpec(taskSpec);
+                return enqueueFirstChat(taskSpec, `first-${sandbox.id}`);
             },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
@@ -1486,7 +1477,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             peerThreads: peerChannel ? {
-                start: async (identity, body) => (await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS))?.sandbox,
+                start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,
             pushesChanges: peerChannel ? serverId => {
                 const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
@@ -1505,7 +1496,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
-            enqueueLocalChat: enqueueChatSpec,
+            enqueueLocalChat: enqueueFirstChat,
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             onRemoteChat: (link, chat) => projectNotifier.onRemoteThreadChat({
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,

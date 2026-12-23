@@ -1009,5 +1009,14 @@
     "modifiedLower": "modified",
     "sourceOf": "Source: {{source}}",
     "countPlugins2_other": "{{count}} plugins",
-    "countPlugins2_one": "{{count}} plugin"
+    "countPlugins2_one": "{{count}} plugin",
+    "readAndAnswerSlackInMessages": "Read and answer your Slack chats and channels in the Messages view. The tokens stay on this server.",
+    "createASlackAppFromTheseSettings": "In Slack, choose Create New App, then From a manifest, paste the copied settings as JSON, and install the app to your workspace.",
+    "copyAppSettings": "Copy app settings",
+    "openSlack": "Open Slack",
+    "disconnect": "Disconnect",
+    "slackUserToken": "User token",
+    "slackUserTokenHint": "On the app's OAuth & Permissions page, after you install it.",
+    "slackAppLevelToken": "App-level token",
+    "slackAppLevelTokenHint": "On the app's Basic Information page: generate one with the <code>connections:write</code> scope."
 }

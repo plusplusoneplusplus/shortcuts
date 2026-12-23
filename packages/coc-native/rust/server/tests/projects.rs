@@ -63,8 +63,10 @@ async fn node_answers_what_only_it_knows() {
     let change = json!({ "project": { "id": "group-a" } });
     assert_eq!(front.rpc("ProjectService/UpdateProject", change).await, "node");
     front.node_got();
-    // The fake Node server does not say which clones run.
-    assert_eq!(front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await, "node");
+    // The fake Node server does not say which clones run: an error, not Node's
+    // answer in its place.
+    let failed = front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await;
+    assert_eq!(failed["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths[0], "/__coc_internal/v1/query/project-clones");
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
 }

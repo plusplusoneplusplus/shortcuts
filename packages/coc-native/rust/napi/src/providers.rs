@@ -375,7 +375,7 @@ pub fn providers_token_call<'env>(
                     args.get(0).and_then(Value::as_str).unwrap_or_default().into();
                 let bearer: String = args.get(1).and_then(Value::as_str).unwrap_or_default().into();
                 let id = services()?
-                    .identity
+                    .identity()
                     .get_or_resolve_ado_user_id(&org_url, &bearer, None)
                     .await?;
                 Ok(id.map(Value::String).unwrap_or(Value::Null))

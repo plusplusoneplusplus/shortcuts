@@ -65,5 +65,10 @@
     "groupChat": "群聊",
     "teamsRequestFailed": "Teams 请求失败",
     "couldNotReadTheImage": "无法读取图片",
-    "noChatOpen": "没有打开的聊天"
+    "noChatOpen": "没有打开的聊天",
+    "attachmentOrAppPostOpenInSlack": "附件或应用消息（在 Slack 中打开查看）",
+    "connectingToSlack": "正在连接 Slack…",
+    "noChannels": "还没有频道。",
+    "network": "网络",
+    "allNetworks": "全部"
 }

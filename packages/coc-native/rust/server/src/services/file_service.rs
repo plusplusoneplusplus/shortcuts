@@ -4,8 +4,9 @@
 //!
 //! The file work is `coc_native_core`'s, the code the Node server runs through
 //! the addon, so both processes refuse the same paths. A repo's folder comes
-//! from the Node server on every call (`rpc::registered_repo_root`): this process opens no
-//! CoC store. The Node implementation is `listFiles`/`getFile` in coc's
+//! from the Node server on every call (`rpc::registered_repo_root`, not
+//! `rpc::repo_root`: Node's file reads refuse sandbox checkout ids, which
+//! `repo_root` answers): this process opens no CoC store. The Node implementation is `listFiles`/`getFile` in coc's
 //! `server/rpc/file-service.ts`.
 //!
 //! Declined, so Node answers:

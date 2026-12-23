@@ -6,7 +6,10 @@
 # 1. Builds all coc packages (forge → coc) and npm-links them.
 # 2. Starts `coc serve --no-open`.
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
-# 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop.
+# 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
+#    the loop exits with that code. 78 means coc-server can't start (see
+#    packages/coc/src/commands/serve-front.ts): a service manager should not
+#    restart on it (systemd: RestartPreventExitStatus=78).
 #
 # Updating without a long outage: send the loop SIGUSR1 (POST /api/admin/restart
 # does this automatically when the loop manages the server, and
@@ -38,6 +41,7 @@
 set -euo pipefail
 
 RESTART_EXIT_CODE=75
+FRONT_CANNOT_START_EXIT_CODE=78
 PORT=4000
 PORT_PROVIDED=false
 HOST=127.0.0.1
@@ -542,6 +546,9 @@ while true; do
         continue
     fi
 
-    echo -e "\n\033[36mServer exited with code $exit_code. Stopping loop.\033[0m"
-    break
+    # On 78 the server's "coc-server can't start" line stays the last in the log.
+    if [[ $exit_code -ne $FRONT_CANNOT_START_EXIT_CODE ]]; then
+        echo -e "\n\033[36mServer exited with code $exit_code. Stopping loop.\033[0m"
+    fi
+    exit "$exit_code"
 done

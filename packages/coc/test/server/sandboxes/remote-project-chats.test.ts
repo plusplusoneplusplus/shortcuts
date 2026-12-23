@@ -17,7 +17,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxError, SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
@@ -25,7 +25,6 @@ import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, upda
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { registerThreadStart, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
@@ -112,14 +111,9 @@ describe('remote project chats', () => {
         // The origin reads a finished thread's final reply over the host's ChatService
         // (answered here from the host's process records, see chatRpcOverRest below).
         registerChatReadTestRoutes(remoteRoutes, { store: hostStore });
-        const mcp = createMcpRequestHandler({
-            isEnabled: () => true,
-            getClient: () => ({}) as never,
-            startSandboxThread: request => host.create(request),
-        });
         // The origin reaches the host's sandboxes through its SandboxService RPCs.
         const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
-        remote = await listen(remoteRoutes, (req, res) => rpc(req, res) || mcp(req, res));
+        remote = await listen(remoteRoutes, rpc);
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -139,8 +133,10 @@ describe('remote project chats', () => {
             onLinksChanged: linksChanged,
             dataDir: localData,
             store: localStore,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
             directory: { startRemoteChat },
+            // `thread.start` handled by the host's sandbox manager, as its event channel does it.
+            peerThreads: { start: async (_identity, body) => host.create(body) },
             serverIdentity: 'local-identity',
             pluginSnapshot,
             fetchImpl: remoteFetch,
@@ -624,6 +620,37 @@ describe('remote project chats', () => {
         slow.mockRestore();
     });
 
+    it('does not call a thread removed because a slow host\'s listing is older than the thread', async () => {
+        const first = await chats.start(groupId, { content: 'First' });
+        await settle(first.sandboxId);
+        await chats.list(groupId);
+        const stored = (id: string) => new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats').get(groupId, id);
+
+        const realList = host.list.bind(host);
+        const old = await realList();
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const slow = vi.spyOn(host, 'list').mockImplementation(async () => { await gate; return old; });
+        try {
+            // Answered from before the second thread, now and once the read that began before it lands.
+            const listing = chats.list(groupId);
+            await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
+            slow.mockImplementation(realList);
+            const second = await chats.start(groupId, { content: 'Second' });
+            await settle(second.sandboxId);
+            const row = async () => (await chats.list(groupId)).find(chat => chat.id === second.id);
+            await listing;
+            expect((await row())!.sandboxStatus).not.toBe('removed');
+            release();
+            expect((await row())!.sandboxStatus).not.toBe('removed');
+            expect(stored(second.id)).not.toHaveProperty('removedAt');
+            expect((await row())!.sandboxStatus).toBe('ready');
+        } finally {
+            release();
+            slow.mockRestore();
+        }
+    });
+
     it('does not hold the thread list on a slow host it has never listed (after a restart)', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
@@ -712,7 +739,7 @@ describe('remote project chats', () => {
         expect(start).toHaveBeenLastCalledWith(groupId, { ...request, serverId: 'local' });
     });
 
-    it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
+    it('starts the thread on a remote reached through a tunnel with one thread.start', async () => {
         remoteKind = 'devtunnel';
         const created = await chats.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
         expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
@@ -730,19 +757,16 @@ describe('remote project chats', () => {
     });
 
     describe('over the event channel', () => {
-        function overChannel(peerThreads: { start(identity: string, body: any): Promise<any> }, callMcpTool = vi.fn(async () => { throw new Error('no /mcp'); })) {
+        function overChannel(peerThreads?: { start(identity: string, body: any): Promise<any> }, serverIdentity: string | null = 'remote-identity') {
             remoteKind = 'devtunnel';
-            return {
-                callMcpTool,
-                chats: new RemoteProjectChats({
-                    dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
-                    remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: remote.url, effectiveUrl: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0 } as any] },
-                    callMcpTool, peerThreads,
-                }),
-            };
+            return new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: remote.url, effectiveUrl: remote.url, ...(serverIdentity ? { serverIdentity } : {}), addedAt: 0, updatedAt: 0 } as any] },
+                peerThreads,
+            });
         }
 
-        it('starts the thread with thread.start instead of the remote\'s /mcp', async () => {
+        it('starts the thread with thread.start over a real channel', async () => {
             const remoteChannel = new PeerChannel('remote-identity', null);
             const homeChannel = new PeerChannel('local-identity', null);
             registerThreadStart(remoteChannel, request => host.create(request));
@@ -751,11 +775,10 @@ describe('remote project chats', () => {
             await new Promise<void>(resolve => peerServer.listen(0, '127.0.0.1', resolve));
             try {
                 homeChannel.setPeers([{ identity: 'remote-identity', url: `http://127.0.0.1:${(peerServer.address() as { port: number }).port}` }]);
-                const { chats: viaChannel, callMcpTool } = overChannel({
+                const viaChannel = overChannel({
                     start: async (identity, body) => (await homeChannel.request<ThreadStartResult>(identity, THREAD_START, body))?.sandbox,
                 });
                 const created = await viaChannel.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
-                expect(callMcpTool).not.toHaveBeenCalled();
                 const sandbox = (await host.get(created.sandboxId))!;
                 expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
                 await settle(created.sandboxId);
@@ -767,17 +790,39 @@ describe('remote project chats', () => {
             }
         });
 
-        it('falls back to /mcp for a remote that does not take it', async () => {
-            const { chats: viaChannel, callMcpTool } = overChannel(
-                { start: async () => { throw new Error('the peer has no event channel (older CoC)'); } },
-                vi.fn(async (_url: string, _name: string, args: Record<string, unknown>) => {
-                    const { content, mode, provider, ...sandbox } = args as any;
-                    return { sandbox: await host.create({ ...sandbox, firstChat: { content, mode, provider } }) };
-                }),
-            );
-            const created = await viaChannel.start(groupId, { content: 'Go' });
-            expect(callMcpTool).toHaveBeenCalledWith(remote.url, 'send_message', expect.objectContaining({ content: 'Go', requestId: created.id }));
-            expect(await host.get(created.sandboxId)).toBeDefined();
+        it.each([
+            ['has no event channel', { start: async () => { throw new Error('the peer has no event channel (older CoC)'); } }],
+            ['takes the event but has no thread.start handler', { start: async () => undefined }],
+        ])('refuses to start a thread on a remote that %s, naming the server to update', async (_case, peerThreads) => {
+            await expect(overChannel(peerThreads).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Devbox runs an older CoC .*Update CoC on Devbox/) });
+            expect(await host.list()).toEqual([]);
+            expect(await overChannel().list(groupId)).toEqual([]);
+        });
+
+        it('refuses to start a thread when the remote has not identified itself or this server has no channel', async () => {
+            const start = vi.fn();
+            await expect(overChannel({ start }, null).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 409, message: expect.stringContaining('Devbox has not identified itself') });
+            await expect(overChannel(undefined).start(groupId, { content: 'Go' }))
+                .rejects.toMatchObject({ status: 503, message: expect.stringContaining('event channel is off') });
+            expect(start).not.toHaveBeenCalled();
+        });
+
+        it('keeps the thread and says why when the remote does not answer', async () => {
+            const waiting = await overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' });
+            expect(waiting).toMatchObject({
+                state: 'preparing', sandboxId: '',
+                error: 'Devbox has not answered yet, asking again (server remote-identity cannot be reached from here)',
+            });
+            expect(waiting).not.toHaveProperty('ask');
+            expect((await overChannel().list(groupId))[0]).not.toHaveProperty('sandboxStatus');
+        });
+
+        it("passes on the remote's refusal with its status and keeps no thread", async () => {
+            const refuse = overChannel({ start: async () => { throw new SandboxError(429, 'Sandbox limit reached'); } });
+            await expect(refuse.start(groupId, { content: 'Go' })).rejects.toMatchObject({ status: 429, message: 'Sandbox limit reached' });
+            expect(await refuse.list(groupId)).toEqual([]);
         });
     });
 
@@ -1013,15 +1058,25 @@ describe('remote project chats', () => {
 
         it('stamps the removal when result reporting finds the sandbox gone, before anyone lists it', async () => {
             const reportRun = vi.fn(async () => ({ state: 'reported' as const }));
+            let online = true;
             const reporting = new RemoteProjectChats({
                 dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun,
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+                fetchImpl: async (input, init) => {
+                    if (!online && String(input instanceof Request ? input.url : input).endsWith('/GetChat')) throw new Error('unreachable');
+                    return remoteFetch(input, init);
+                },
             });
             const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
             await host.waitForPrepared(created.sandboxId);
             await reporting.advance();
             await reporting.advance();
             await host.remove(created.sandboxId, { force: true });
+            // Still watched until the host has said whether the chat ended a run first.
+            online = false;
+            await reporting.report();
+            expect(stored(created.id)).toMatchObject({ sandboxStatus: 'removed', removedAt: expect.any(String), report: { state: 'watching' } });
+            online = true;
             await reporting.report();
             expect(stored(created.id)).toMatchObject({ sandboxStatus: 'removed', removedAt: expect.any(String), report: { state: 'stopped' } });
         });
@@ -1212,7 +1267,8 @@ describe('remote project chats', () => {
             await reporting.report();
             await reporting.report();
             expect(reportRun.mock.calls.map(([result]) => result.summary)).toEqual([
-                'Older held result', 'Newer result', 'Older held result',
+                // Waits, and the newer one behind it, until the parent chat takes it.
+                'Older held result', 'Older held result', 'Newer result',
             ]);
         });
 
@@ -1587,6 +1643,22 @@ describe('remote project chats', () => {
                     outcome: 'running', key: `pr:${PR}@merged`, summary: expect.stringContaining('merged'),
                     knownPullRequests: [{ url: PR, state: 'open' }],
                 });
+            });
+
+            it('does not call a merged PR open again when a host still lists it open', async () => {
+                const { sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                await reporting.report();
+                prState = 'open';
+                await reporting.report();
+                prState = undefined;
+                await reporting.report();
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun.mock.calls.map(([run]) => run.key)).toEqual([expect.stringMatching(/^run:/), `pr:${PR}@merged`]);
             });
 
             it('retries a PR event after a transient delivery error and acknowledges it only after delivery', async () => {
@@ -2089,7 +2161,7 @@ describe('remote project chats', () => {
             expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'reported' });
         });
 
-        it('waits while the host is offline and stops watching once the sandbox is removed', async () => {
+        it('reports a run that ended before its sandbox was removed, then stops watching', async () => {
             const { created, sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
             remoteOnline = false;
@@ -2097,9 +2169,76 @@ describe('remote project chats', () => {
             expect(reportRun).not.toHaveBeenCalled();
             remoteOnline = true;
             await host.remove(created.sandboxId);
+            // The dashboard may list the removal first.
+            expect((await reporting.list(groupId))[0].sandboxStatus).toBe('removed');
             await reporting.report();
-            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Done']);
             expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'stopped', reason: 'The sandbox was removed.' });
+        });
+
+        it('reports a run that ended before its thread was resolved', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Last words', '2026-12-14T01:00:00.000Z');
+            const proc = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
+                threadResolution: { resolved: true, at: '2026-12-14T01:00:01.000Z' } } } as any);
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Last words']);
+        });
+
+        it('offers a thread\'s runs oldest first, the older one again while the thread is still watched', async () => {
+            const { sandbox } = await startThread();
+            let busy = true;
+            const told: string[] = [];
+            reportRun.mockImplementation(async (run: ThreadRunReport) => {
+                if (busy) return { state: 'wait', reason: 'busy' };
+                told.push(run.summary);
+                return { state: 'reported' };
+            });
+            await finishRun(sandbox.workspaceId, 'First', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, 'Second', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            busy = false;
+            await reporting.report();
+            await reporting.report();
+            expect(told).toEqual(['First', 'Second']);
+        });
+
+        it('still reports a run after a crash while it was being delivered, though its sandbox is gone', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Survives', '2026-12-14T01:00:00.000Z');
+            let offered!: () => void;
+            const delivering = new Promise<void>(resolve => { offered = resolve; });
+            // This server dies here: the delivery never answers.
+            reportRun.mockImplementationOnce(() => { offered(); return new Promise(() => {}); });
+            void reporting.report();
+            await delivering;
+            await host.remove(created.sandboxId);
+            await host.remove(created.sandboxId, { purge: true });
+
+            reporting = createReporting();
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Survives', 'Survives']);
+        });
+
+        it('reports a later run while an older question set stays open', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Asked which branch.', '2026-12-14T01:00:00.000Z');
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, 'Did the rest meanwhile.', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            // Answering the old set later tells neither run again.
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [] } as any);
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => [run.outcome, run.summary])).toEqual([
+                ['waiting', expect.any(String)], ['completed', 'Did the rest meanwhile.'],
+            ]);
         });
 
         it('reports a thread that never started, once', async () => {

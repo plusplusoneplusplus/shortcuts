@@ -80,6 +80,14 @@ describe('messages notifier', () => {
         notifier.stop();
     });
 
+    it('names the network when a message has neither a title nor a sender', async () => {
+        const { s, shown, notifier } = harness();
+        s.emit(notify('1', { senderName: '' }));
+        s.emit(notify('2', { senderName: '', conversationId: 'slack/T0ACME/D0JO' }));
+        await vi.waitFor(() => expect(shown.map(n => n.title)).toEqual(['Teams', 'Slack']));
+        notifier.stop();
+    });
+
     it('retracts the matching message, clears on read, and skips while focused', async () => {
         const { s, shown, deps, notifier } = harness();
         s.emit(notify('1'), 1);

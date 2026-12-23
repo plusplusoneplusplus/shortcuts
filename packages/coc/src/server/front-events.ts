@@ -35,6 +35,8 @@ const EVENTS = {
     'schedule-changed': ['workspaceId', 'scheduleId'],
     /** The front changed the connected accounts. */
     'accounts-changed': [],
+    /** The front saved a repo's preferences. */
+    'repo-preferences-changed': ['workspaceId'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
@@ -48,6 +50,8 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 export interface FrontQueryHandlers {
     /** Which connected account the repo folder `root` uses, and where its tokens are kept. */
     'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** The registered repo a pull request call names (`repos/pr-routes.ts`); null when there is none. */
+    'pull-request-scope': (body: Record<string, unknown>) => Promise<object | null | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** What only this process knows of chats (`rpc/chat-context.ts`). */
@@ -56,6 +60,8 @@ export interface FrontQueryHandlers {
     'project-clones': () => Promise<{ hostname: string; clones: Record<string, ProjectCloneState> }>;
     /** This server's data directory, which never changes while it runs. */
     'data-dir': () => Promise<{ dataDir: string }>;
+    /** The live settings ExtensionService's handlers go by (`rpc/extension-context.ts`). */
+    'extension-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

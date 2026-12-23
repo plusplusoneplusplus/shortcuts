@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::chat_service::{History, PAGE_SIZE};
-use super::Answer;
+use super::{failed, node_query_failed, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
@@ -69,14 +69,19 @@ struct Context {
 impl Context {
     async fn ask(node: &Upstream, chats: &[Asked<'_>], whole: bool) -> Read<Self> {
         let body = json!({ "chats": chats, "whole": whole });
-        let answer = query(node, CONTEXT_QUERY, &body).await.map_err(|_| Answer::Decline)?;
-        serde_json::from_value(answer).map_err(|_| Answer::Decline)
+        let answer = query(node, CONTEXT_QUERY, &body)
+            .await
+            .map_err(|error| node_query_failed("asking Node for the chats' context", error))?;
+        serde_json::from_value(answer).map_err(|error| failed("reading Node's chat context", error))
     }
 
     /// The asked chats, holding only Node's part.
     fn parts(&self, asked: usize) -> Read<Vec<Chat>> {
-        let bytes = BASE64_STANDARD.decode(&self.chats).map_err(|_| Answer::Decline)?;
-        let answer = ListChatsResponse::decode(bytes.as_slice()).map_err(|_| Answer::Decline)?;
+        let bytes = BASE64_STANDARD
+            .decode(&self.chats)
+            .map_err(|error| failed("reading Node's chat list", error))?;
+        let answer = ListChatsResponse::decode(bytes.as_slice())
+            .map_err(|error| failed("reading Node's chat list", error))?;
         Some(answer.chats).filter(|chats| chats.len() == asked).ok_or(Answer::Decline)
     }
 }
@@ -107,7 +112,8 @@ struct Store {
 
 impl Store {
     fn workspace(&self, id: &str) -> Read<Workspace> {
-        let seen = get_seen_map(&self.database, id).map_err(|_| Answer::Decline)?;
+        let seen = get_seen_map(&self.database, id)
+            .map_err(|error| failed("reading the chats seen", error))?;
         Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
     }
 
@@ -214,7 +220,8 @@ impl ChatReads {
     ) -> Read<Vec<(Chat, String)>> {
         let mut ids = vec![GLOBAL_WORKSPACE.to_owned()];
         if req.all_projects {
-            let known = get_workspaces_json(&store.database).map_err(|_| Answer::Decline)?;
+            let known = get_workspaces_json(&store.database)
+                .map_err(|error| failed("reading the workspaces", error))?;
             let Some(Js::Arr(known)) = Js::parse(&known) else { return Err(Answer::Decline) };
             ids.extend(known.iter().filter_map(|workspace| match workspace.get("id") {
                 Some(Js::Str(id)) if is_group_id(id) => Some(id.clone()),
@@ -273,7 +280,8 @@ impl ChatReads {
             let filter = ProcessFilter { workspace_id: Some(workspace.to_owned()), ..filter };
             let page =
                 summaries_json(&store.database, &self.previews, &filter, &context.last_output);
-            let page = page.ok().and_then(|page| Js::parse(&page)).ok_or(Answer::Decline)?;
+            let page = page.map_err(|error| failed("reading the chat list", error))?;
+            let page = Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
             match page.prop("entries") {
                 Js::Arr(entries) => Ok(entries),
                 _ => Err(Answer::Decline),
@@ -283,8 +291,9 @@ impl ChatReads {
             let archived = if req.include_archived { None } else { Some(false) };
             return read(ProcessFilter { archived, ..Default::default() });
         }
-        let heads = heads_json(&store.database, workspace, &[]).map_err(|_| Answer::Decline)?;
-        let heads = Js::parse(&heads).ok_or(Answer::Decline)?;
+        let heads = heads_json(&store.database, workspace, &[])
+            .map_err(|error| failed("reading the chat heads", error))?;
+        let heads = Js::parse(&heads).ok_or_else(|| failed("reading the chat heads", "not JSON"))?;
         let listed = Listed {
             include_done: req.include_done,
             include_archived: req.include_archived,

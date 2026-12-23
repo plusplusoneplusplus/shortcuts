@@ -16,6 +16,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde::Deserialize;
 use serde_json::Value;
 use tokio::net::TcpStream;
 
@@ -141,6 +142,28 @@ pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, 
     serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
+/// A registered repo as pull request calls need it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestScope {
+    #[serde(flatten)]
+    pub accounts: AccountScope,
+    pub local_path: String,
+    /// The repo's origin, shared by every clone of it: what caches are keyed by.
+    pub storage_origin_id: String,
+}
+
+/// The repo `repo_id` for a pull request call; `None` when none is registered.
+/// Asked on every call, like [`account_scope`].
+pub async fn pull_request_scope(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<Option<PullRequestScope>, RpcError> {
+    let body = serde_json::json!({ "repoId": repo_id });
+    let answer = query(node, "pull-request-scope", &body).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
+}
+
 /// `ServerService.GetServer`: the Node server's name, version, identity and
 /// API version (the cheap fields only).
 pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
@@ -157,6 +180,12 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
 /// the id or answers without a folder, so the proxied request gets Node's own
 /// error, or `Unavailable` when Node does not answer.
 pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
+    Ok(repo_status(addr, repo_id).await?.root_path)
+}
+
+/// What Node knows of a repo without its branch and changes: its folder, the
+/// auto-pull schedule and the stopped operation. As [`repo_root`] otherwise.
+pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusResponse, Answer> {
     let request = GetStatusRequest {
         repo_id: repo_id.to_owned(),
         skip_branch: true,
@@ -164,7 +193,7 @@ pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer
         ..Default::default()
     };
     match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
-        Ok(status) if !status.root_path.is_empty() => Ok(status.root_path),
+        Ok(status) if !status.root_path.is_empty() => Ok(status),
         Ok(_) | Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
         Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
             Code::Unavailable,
