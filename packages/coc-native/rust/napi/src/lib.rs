@@ -87,6 +87,7 @@ mod pull_requests;
 mod queue_scheduler;
 mod queue_state;
 mod queue_store;
+mod queue_support;
 mod ralph;
 mod ralph_grilling;
 mod ralph_session_store;
