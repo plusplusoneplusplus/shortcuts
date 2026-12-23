@@ -68,6 +68,7 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
+pub mod whatsapp_connection;
 
 use std::sync::{Arc, OnceLock};
 
@@ -308,6 +309,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(whatsapp) = &stores.whatsapp {
+                            tokio::spawn(whatsapp.clone().relay(node.clone()));
                         }
                         if let Some(sandboxes) = &stores.sandboxes {
                             sandboxes.connect(node.clone());

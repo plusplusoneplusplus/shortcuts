@@ -103,6 +103,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
+import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
@@ -1149,6 +1150,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
+        whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,

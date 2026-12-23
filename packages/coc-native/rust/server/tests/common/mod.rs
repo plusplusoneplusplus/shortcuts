@@ -29,6 +29,7 @@ use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
 use coc_server::voice::Voice;
+use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::HeaderValue;
@@ -162,6 +163,13 @@ impl Front {
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The WhatsApp connection, answered here and on Node's calls, with what
+    /// happens on it going to Node.
+    pub async fn with_whatsapp(whatsapp: &WhatsAppConnection) -> Front {
+        let stores = Stores { whatsapp: Some(whatsapp.clone()), ..Stores::default() };
+        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+    }
+
     /// The phone pairing methods, with Node's answer to `pairing-door`.
     pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
@@ -251,6 +259,9 @@ impl Front {
         };
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
+        }
+        if let Some(whatsapp) = &stores.whatsapp {
+            tokio::spawn(whatsapp.clone().relay(node.clone()));
         }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);

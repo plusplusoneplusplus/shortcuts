@@ -1,6 +1,7 @@
 //! `coc.v1.MessagingService`: the Teams chats and channels of the Messages
 //! view, over [`TeamsChats`]. The Node implementation is coc's
-//! `server/rpc/messaging-service.ts`. Other networks, the connections and the
+//! `server/rpc/messaging-service.ts`. The WhatsApp connection is in
+//! `messaging_connections.rs`. Other networks, their connections and the
 //! channel link stay in Node.
 //!
 //! The same methods are on the internal channel (`teams_chats/call`) for the
@@ -179,7 +180,7 @@ impl About for UpdateConversationRequest {
 
 /// Runs a call as its own task: a client that goes away must not stop a send
 /// halfway.
-async fn detached<T: Send + 'static>(
+pub async fn detached<T: Send + 'static>(
     call: impl Future<Output = Answered<T>> + Send + 'static,
 ) -> Answered<T> {
     let failed = |_| Err(ConnectError::new(Code::Internal, "Teams request failed"));
@@ -188,6 +189,9 @@ async fn detached<T: Send + 'static>(
 
 /// Answer the methods on the public port.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    if let Some(whatsapp) = &context.stores.whatsapp {
+        super::messaging_connections::register(registry, whatsapp);
+    }
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = &context.stores.teams_chats else { return };
     macro_rules! serve {

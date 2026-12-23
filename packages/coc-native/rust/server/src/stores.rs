@@ -40,6 +40,7 @@ use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
+use crate::whatsapp_connection::WhatsAppConnection;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -48,6 +49,7 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
+    pub whatsapp: Option<WhatsAppConnection>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
@@ -97,6 +99,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
+            whatsapp: owned(StoreId::Whatsapp).then(WhatsAppConnection::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -134,6 +137,9 @@ impl Stores {
         }
         if let Some(chats) = &self.teams_chats {
             chats.register(&mut registry);
+        }
+        if let Some(whatsapp) = &self.whatsapp {
+            whatsapp.register(&mut registry);
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
