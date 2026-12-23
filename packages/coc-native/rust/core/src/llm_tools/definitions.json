@@ -949,7 +949,7 @@
       "properties": {
         "thread": {
           "type": "string",
-          "description": "Exact chat id (a project thread's chat id works wherever it runs)."
+          "description": "Exact chat id or project thread id (rc…); from its owning project, either works wherever the thread runs."
         },
         "workspaceId": {
           "type": "string",
