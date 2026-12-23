@@ -16,6 +16,7 @@ import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
+import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
@@ -93,6 +94,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountsFrontRegistration(deps),
+        agentToolsFrontRegistration(),
         canvasExtensionsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),

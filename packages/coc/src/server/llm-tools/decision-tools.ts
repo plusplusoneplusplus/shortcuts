@@ -11,7 +11,7 @@
  */
 
 import { getProcessInfo, type ProcessDecision, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { callNativeTool, callNativeToolSync, nativeTool, type NativeToolBinding } from './native-tool';
+import { callNativeToolSync, callServedOperation, nativeTool, type NativeToolBinding } from './native-tool';
 
 export const DECISION_ID_PREFIX = 'dec_';
 
@@ -25,6 +25,7 @@ export interface DecisionToolDeps {
 
 function binding({ processId, store, now }: DecisionToolDeps): NativeToolBinding {
     return {
+        served: true,
         now,
         context: () => ({ processId }),
         host: {
@@ -49,7 +50,7 @@ export const createCloseDecisionTool = (deps: DecisionToolDeps) =>
 
 /** Record the user's tap on an open card. Returns the message it sends to the chat; throws when the card is settled. */
 export function answerDecision(deps: DecisionToolDeps, id: string, chosen: number): Promise<string> {
-    return callNativeTool('decisions.answer', { id, chosen }, binding(deps));
+    return callServedOperation('decisions.answer', { id, chosen }, binding(deps));
 }
 
 /** The one-line reason a refused push or pull request puts on the chat. */
@@ -63,10 +64,10 @@ export function authRefusalReason(provider: 'github' | 'ado', step: 'push' | 'pu
  * reason in `question`. One open card at most; a new refusal replaces its text.
  */
 export async function postAuthRefusal(store: DecisionStore | undefined, processId: string, reason: string): Promise<void> {
-    if (store) await callNativeTool('decisions.postAuthRefusal', { reason }, binding({ store, processId }));
+    if (store) await callServedOperation('decisions.postAuthRefusal', { reason }, binding({ store, processId }));
 }
 
 /** Clear the needs-you state a refusal left: a later push or pull request worked, or the chat was resolved. */
 export async function clearAuthRefusal(store: DecisionStore | undefined, processId: string): Promise<void> {
-    if (store) await callNativeTool('decisions.clearAuthRefusal', {}, binding({ store, processId }));
+    if (store) await callServedOperation('decisions.clearAuthRefusal', {}, binding({ store, processId }));
 }

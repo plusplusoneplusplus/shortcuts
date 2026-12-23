@@ -15,11 +15,15 @@
  * Each registration gets a random bearer token. The server binds lazily on the
  * first registration and stops when the last one is removed — no idle server,
  * no session caching. Loopback only, token-gated.
+ *
+ * With `COC_STORE_OWNER_AGENT_TOOLS=server` the endpoint is `coc-server`'s
+ * instead, and this server is never started (`server-bridge.ts`).
  */
 
-import { NativeCocToolBridgeServer, type CocToolBridgeRequest } from '@plusplusoneplusplus/coc-native';
+import { NativeCocToolBridgeServer, storeOwner, type CocToolBridgeRequest } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger } from '../logger';
 import type { CocToolRuntime } from './coc-tool-runtime';
+import { registerWithCocServer, serverBridgeCount, serverBridgeEndpoint } from './server-bridge';
 
 /** Handle returned from {@link CocToolBridgeServer.register}. */
 export interface CocToolBridgeRegistration {
@@ -34,9 +38,9 @@ export interface CocToolBridgeRegistration {
     /**
      * Point this registration's token at another runtime. A long-lived provider
      * session keeps one MCP URL + token across turns and swaps in each turn's
-     * runtime. No-op once unregistered.
+     * runtime, before the turn starts. No-op once unregistered.
      */
-    replace: (runtime: CocToolRuntime) => void;
+    replace: (runtime: CocToolRuntime) => Promise<void>;
 }
 
 /** Interval of SSE keep-alive comments while a `/mcp` tools/call is pending. */
@@ -50,12 +54,12 @@ export class CocToolBridgeServer {
 
     /** Number of currently registered runtimes. */
     public get activeCount(): number {
-        return this.native?.activeCount ?? 0;
+        return this.native?.activeCount ?? serverBridgeCount();
     }
 
     /** Base endpoint while the server is listening, otherwise `null`. */
     public get endpoint(): string | null {
-        return this.native?.endpoint ?? null;
+        return this.native?.endpoint ?? serverBridgeEndpoint();
     }
 
     /**
@@ -64,6 +68,7 @@ export class CocToolBridgeServer {
      * `unregister()` to call when the turn completes or aborts.
      */
     public async register(runtime: CocToolRuntime): Promise<CocToolBridgeRegistration> {
+        if (storeOwner('agent_tools') === 'server') {return registerWithCocServer(runtime);}
         this.native ??= new NativeCocToolBridgeServer(this.mcpHeartbeatMs);
         const native = this.native;
         let current: CocToolRuntime | undefined = runtime;
@@ -84,7 +89,7 @@ export class CocToolBridgeServer {
                 native.unregister(registration.token);
                 getSDKLogger().debug({ activeCount: native.activeCount }, '[CocToolBridge] runtime unregistered');
             },
-            replace: (next) => {
+            replace: async (next) => {
                 if (current) current = next;
             },
         };
