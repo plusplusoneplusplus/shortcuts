@@ -65,12 +65,19 @@ export async function resolveRepoGroupChatContext(
         const registry = { getWorkspaces: async () => await store.getWorkspaces?.() ?? [] };
         return memberRepoChatContext(effectiveDataDir, registry, workspaceId);
     }
-    const group = readRepoGroup(effectiveDataDir, workspaceId);
-    if (!group) return undefined;
-    // Repos added by URL get a checkout on first use when the project's chats run here.
-    const clone = !group.runOn && (group.remoteRepos ?? []).some(e => !e.workspaceId);
-    const failures = clone ? await getProjectRepoClones(effectiveDataDir, store).ensure(workspaceId) : [];
-    return projectChatContext(effectiveDataDir, store, workspaceId, failures);
+    if (!readRepoGroup(effectiveDataDir, workspaceId)) return undefined;
+    return projectChatContext(effectiveDataDir, store, workspaceId, await ensureProjectClones(store, effectiveDataDir, workspaceId));
+}
+
+/**
+ * Repos added to a project by URL get a checkout on first use when its chats
+ * run here. Answers those that could not be cloned; none for anything but a
+ * project.
+ */
+export async function ensureProjectClones(store: ProcessStore, dataDir: string, workspaceId: string): Promise<Array<{ name: string; error: string }>> {
+    const group = isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
+    const clone = group && !group.runOn && (group.remoteRepos ?? []).some(e => !e.workspaceId);
+    return clone ? getProjectRepoClones(dataDir, store).ensure(workspaceId) : [];
 }
 
 /**

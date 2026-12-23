@@ -46,6 +46,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod turn_settings;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
