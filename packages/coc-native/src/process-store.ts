@@ -363,6 +363,7 @@ export class NativeProcessStore {
         return withSqliteError(() => this.handle.getProcessIds(filter));
     }
 
+    /** Delete some of the matching processes, in one short write. Call it until it returns 0. */
     public clearProcesses(filter?: NativeProcessFilter): number {
         return withSqliteError(() => this.handle.clearProcesses(filter));
     }
