@@ -283,3 +283,56 @@ async fn an_unreachable_node_is_unavailable() {
     let Answer::Error(error) = answer else { panic!("{answer:?}") };
     assert_eq!(error.code, services::Code::Unavailable);
 }
+
+/// One `sandboxes/call`, as Node's `NativeSandboxManager` makes it.
+async fn engine(front: &Front, data: &Path, op: &str, args: Value) -> Value {
+    let body = json!({ "dataDir": data, "op": op, "args": args.to_string() });
+    let answer = front.store("sandboxes/call", body).await;
+    match answer["result"].as_str() {
+        Some(text) => serde_json::from_str(text).unwrap(),
+        None => answer,
+    }
+}
+
+/// Node's side of the engine: ten sandboxes at most, nothing running.
+fn sandbox_host(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let request: Value = serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
+    let answer = match request["op"].as_str().unwrap() {
+        "settings" => json!({ "ok": { "maxSandboxes": 10 } }),
+        "now" => json!({ "ok": "2026-01-01T00:00:00.000Z" }),
+        "isBusy" => json!({ "error": { "message": "the chats could not be read" } }),
+        _ => json!({}),
+    };
+    json!({ "result": answer.to_string() }).to_string()
+}
+
+#[tokio::test]
+async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
+    let answers = [("sandbox-host", NodeAnswer::reply(sandbox_host))];
+    let front = Front::start_answering("SANDBOX_SERVICE", answers).await;
+    let data = tempfile::tempdir().unwrap();
+    let closed = engine(&front, data.path(), "ensureReady", json!({ "id": "sb1" })).await;
+    assert_eq!(closed["error"]["message"], "the chat database is not open");
+
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let db = Database::open(data.path().join("processes.db"), false).unwrap();
+    let missing = engine(&front, data.path(), "ensureReady", json!({ "id": "sb1" })).await;
+    let refusal = json!({ "error": { "message": "Sandbox \"sb1\" not found", "status": 404 } });
+    assert_eq!(missing, refusal);
+
+    // A record Node wrote later is seen, and a failure on Node's side is an error.
+    let root = data.path().join("sandboxes").join("sb1");
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    let repos = json!([{ "name": "app", "url": "https://github.com/o/app", "path": root.join("app"), "readOnly": false }]);
+    put(&db, "sb1", &record("sb1", json!({ "rootPath": root, "repos": repos })));
+    let ready = engine(&front, data.path(), "ensureReady", json!({ "id": "sb1" })).await;
+    assert_eq!(ready["ok"]["id"], "sb1", "{ready}");
+    let failed =
+        engine(&front, data.path(), "release", json!({ "id": "sb1", "options": {} })).await;
+    assert_eq!(failed, json!({ "error": { "message": "the chats could not be read" } }));
+
+    let other = tempfile::tempdir().unwrap();
+    let refused = engine(&front, other.path(), "recover", json!({})).await;
+    assert_eq!(refused["error"]["code"], "invalid_argument");
+}

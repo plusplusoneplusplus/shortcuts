@@ -185,21 +185,21 @@ export interface RustFront {
  * is ready. `env` is added to this process's environment for the front (and
  * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
  * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
- * `dataDir` starts it on the data a killed one left.
+ * `dataDir` starts it on the data a killed one left. `config` adds lines to config.yaml.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string, config: readonly string[] = []): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, terminalEnabled, dataDir);
+            return await startRustFrontOnce(host, env, terminalEnabled, dataDir, config);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir?: string): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[]): Promise<RustFront> {
     const binary = builtCocServer();
     const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
@@ -208,6 +208,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         'skills:',
         '  autoUpdate: false',
         '  defaultSkills: []',
+        ...config,
         '',
     ].join('\n'));}
     const child = spawn(binary, [

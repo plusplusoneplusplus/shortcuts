@@ -59,14 +59,9 @@ export function createLanguageServerOps(
         async save(repoId, patch, mode) {
             // A field-level error aborts the whole write, so the last valid
             // configuration survives an invalid submission.
-            const stored = readLanguageServerConfig(dataDir, repoId).value;
-            const base: LanguageServerConfigPatch = mode === 'patch' ? stored : {};
-            const result = writeLanguageServerConfig(dataDir, repoId, {
-                definitions: patch.definitions ?? base.definitions,
-                searchPaths: patch.searchPaths ?? base.searchPaths,
-                disabled: patch.disabled ?? base.disabled,
-            });
+            const result = writeLanguageServerConfig(dataDir, repoId, patch, mode === 'patch');
             if (!result.ok) {
+                const stored = readLanguageServerConfig(dataDir, repoId).value;
                 throw new LanguageServerOpError('invalid', 'Invalid language-server configuration', {
                     errors: result.errors,
                     config: { definitions: stored.definitions, searchPaths: stored.searchPaths ?? [], disabled: stored.disabled ?? [] },

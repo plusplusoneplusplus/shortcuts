@@ -9,7 +9,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::pr_review_state::date_parse;
 use coc_native_core::store::job_modes::ChatJob;
 
-use crate::chat_messages::json_struct;
+use crate::json::json_struct;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
 use crate::chats::{display_title, Entry};
 
