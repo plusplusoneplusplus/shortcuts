@@ -13,6 +13,8 @@
  *   ERROR       fails the prompt with a JSON-RPC error
  *   INFO        replies with JSON describing argv, the session and its MCP servers
  *   CRASH       exits the process mid-turn
+ *   PARENT      replies with the id of the process that started the agent
+ *   COCTOOL <name>  calls that tool on its first HTTP MCP server and replies with the answer
  *
  * Env: MOCK_ACP_NO_LOAD=1 drops the loadSession capability;
  *      MOCK_ACP_SYSTEM_PROMPT=1 advertises sessionCapabilities.systemPrompt;
@@ -66,6 +68,27 @@ async function runPrompt(session, params) {
             argv: process.argv.slice(2), sessionId: sid, cwd: session.cwd, systemPrompt: session.systemPrompt ?? null,
             mcpServers: session.mcpServers.map(s => s.name), mcpServerTypes: session.mcpServers.map(s => s.type ?? 'stdio'), turns: session.history.length, images, prompt: promptText,
         }));
+        return { stopReason: 'end_turn' };
+    }
+    if (promptText.includes('PARENT')) {
+        text(sid, 'agent_message_chunk', String(process.ppid));
+        return { stopReason: 'end_turn' };
+    }
+    if (promptText.includes('COCTOOL')) {
+        const server = session.mcpServers.find(s => s.type === 'http');
+        const response = await fetch(server.url, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+                ...Object.fromEntries(server.headers.map(h => [h.name, h.value])),
+            },
+            body: JSON.stringify({
+                jsonrpc: '2.0', id: 1, method: 'tools/call',
+                params: { name: /COCTOOL (\S+)/.exec(promptText)[1], arguments: { question: 'from the agent' } },
+            }),
+        });
+        text(sid, 'agent_message_chunk', await response.text());
         return { stopReason: 'end_turn' };
     }
     if (promptText.includes('TOOL')) {
