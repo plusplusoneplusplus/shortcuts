@@ -11,6 +11,7 @@
 //! - [`exec`]: async `exec` / `exec_file` with `exec-utils.ts` defaults.
 //! - [`store_owner`]: which process (Node or `coc-server`) opens each store.
 //! - [`service_owner`]: which process answers each Connect service's RPCs.
+//! - [`turn_owner`]: which process runs each agent provider's chat turns.
 //! - [`claude_proxy`]: the `claude.baseUrl` address rule.
 //!
 //! Nothing here touches N-API; binding crates depend on this one, not the
@@ -24,6 +25,7 @@ pub mod logging;
 pub mod paths;
 pub mod service_owner;
 pub mod store_owner;
+pub mod turn_owner;
 pub mod workspace;
 
 pub use cancellation::{throw_if_cancelled, CancellationToken};
