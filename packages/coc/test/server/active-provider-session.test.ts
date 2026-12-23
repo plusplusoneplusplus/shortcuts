@@ -10,7 +10,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActiveProviderSession } from '@plusplusoneplusplus/forge';
 import {
-    LEGACY_SEGMENT_ID,
     readActiveProviderSession,
     resolveActiveProvider,
     resolveActiveSessionId,
@@ -51,7 +50,7 @@ describe('readActiveProviderSession', () => {
         })).toEqual({
             provider: 'claude',
             sessionId: 'claude-1',
-            segmentId: LEGACY_SEGMENT_ID,
+            segmentId: 'legacy',
             firstTurnIndex: 0,
         });
     });

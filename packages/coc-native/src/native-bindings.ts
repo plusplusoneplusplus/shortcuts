@@ -1358,6 +1358,8 @@ export declare class NativeQueueStoreHandle {
    */
   upsertQueueItemJson(itemJson: string, repoId: string, queuePosition?: number | undefined | null): void
   removeQueueTask(id: string): number
+  /** Remove a chat's finished tasks; how many there were. */
+  removeFinishedTasksOf(processId: string): number
   /** `QueuedTask[]` as JSON, in queue order (no pause markers). */
   getQueueTasksJson(repoId?: string | undefined | null, statuses?: Array<string> | undefined | null): string
   /** `QueueItem[]` (tasks and pause markers) as JSON, in queue order. */
@@ -3190,6 +3192,9 @@ export declare function chatRepoList(workspaces: Array<NativeChatWorkspace>): Ar
  * coc-api-core. Any other `status` is returned as is, without a resume.
  */
 export declare function chatRestartRecovery(status: string, compacting: boolean, prior: string, followUpQueued: boolean): NativeChatRecovery
+
+/** Runs one rule (`op` names it; see `processes::chat_rules::run`). */
+export declare function chatRuleRun(opJson: string): string
 
 /** Fields a chat title can come from, most explicit first. */
 export interface ChatTitleSource {

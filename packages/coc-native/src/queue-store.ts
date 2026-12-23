@@ -81,6 +81,11 @@ export class NativeQueueStore {
         return withSqliteError(() => this.handle.removeQueueTask(id));
     }
 
+    /** Remove a chat's finished tasks; how many there were. */
+    public removeFinishedTasksOf(processId: string): number {
+        return withSqliteError(() => this.handle.removeFinishedTasksOf(processId));
+    }
+
     /**
      * Tasks in queue order (position, unpositioned last, then creation time),
      * optionally of one repo and in the given statuses (empty means any).
