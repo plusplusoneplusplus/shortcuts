@@ -89,9 +89,13 @@ fn hash_list(value: &Js, field: &str) -> Result<Js, Refusal> {
 }
 
 /// A commit's hash as chats are bound to it: lower case.
+/// A commit's hash, or the start of one, as Git writes it.
+pub fn is_commit_hash(hash: &str) -> bool {
+    is_git_hash(hash) && !hash.bytes().any(|b| b.is_ascii_uppercase())
+}
+
 fn commit_hash(value: &Js, field: &str) -> Result<Js, Refusal> {
-    let hash = text(value);
-    if !is_git_hash(hash) || hash.bytes().any(|b| b.is_ascii_uppercase()) {
+    if !is_commit_hash(text(value)) {
         return Err(bad_request(format!("Missing or invalid field: {field}")));
     }
     Ok(Js::Null)

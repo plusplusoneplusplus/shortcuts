@@ -1,11 +1,20 @@
 //! `devtunnel connect <id>` supervisor: one entry per tunnel id. A failure is
-//! published and waits for the next explicit connect; an online tunnel is
-//! renewed every six hours so its relay connection stays fresh.
+//! published and, unless no retry can fix it (CLI missing or signed out,
+//! tunnel gone, port list unreadable), retried after a doubling delay from
+//! 2 s up to 5 min, so a remote that restarts is reached again once it hosts
+//! its tunnel. An online tunnel is renewed every six hours so its relay
+//! connection stays fresh.
 
 use super::{append_tail, exit_text, ConnectorEffect};
-use crate::forge_connectors::{classify_command_error, parse_forwarded_port, parse_http_port_info};
+use crate::forge_connectors::{
+    classify_command_error, format_delay, is_permanent_devtunnel_error, parse_forwarded_port,
+    parse_http_port_info,
+};
 
 pub const RENEWAL_INTERVAL_MS: f64 = 6.0 * 60.0 * 60.0 * 1000.0;
+/// First retry after a failure; each next one waits twice as long.
+pub const RETRY_INITIAL_MS: f64 = 2_000.0;
+pub const RETRY_MAX_MS: f64 = 5.0 * 60_000.0;
 const FORWARD_BUFFER_LIMIT: usize = 65_536;
 pub const DISPOSED_ERROR: &str = "DevTunnel connector is disposed";
 pub const CANCELLED_ERROR: &str = "DevTunnel connection attempt cancelled";
@@ -99,6 +108,9 @@ struct Entry {
     intentional_stop: bool,
     generation: u32,
     renewal_timer: Option<u32>,
+    retry_timer: Option<u32>,
+    /// The next retry's delay; `None` starts at [`RETRY_INITIAL_MS`].
+    retry_delay_ms: Option<f64>,
     forwarded_port: Option<u32>,
     forward_buffer: Option<Vec<u16>>,
 }
@@ -156,6 +168,8 @@ impl DevTunnelConnectorCore {
         let mut effects = Vec::new();
         entry.generation = entry.generation.wrapping_add(1);
         clear_renewal(entry, &mut effects);
+        clear_retry(entry, &mut effects);
+        entry.retry_delay_ms = None;
         entry.intentional_stop = true;
         if let Some(child) = entry.child {
             effects.push(ConnectorEffect::kill(child));
@@ -301,6 +315,8 @@ impl DevTunnelConnectorCore {
         entry.state = state;
         let mut effects = Vec::new();
         clear_renewal(entry, &mut effects);
+        clear_retry(entry, &mut effects);
+        entry.retry_delay_ms = None;
         entry.renewal_timer = Some(token);
         effects.push(ConnectorEffect::set_timer(tunnel_id, token, generation, RENEWAL_INTERVAL_MS));
         DevTunnelOutcome { current: true, state: Some(entry.state.clone()), effects }
@@ -324,6 +340,7 @@ impl DevTunnelConnectorCore {
             effects.push(ConnectorEffect::kill(child));
         }
         clear_child(entry);
+        let permanent = failure.port_list_error.is_some();
         let message = failure.port_list_error.unwrap_or_else(|| {
             classify_command_error(
                 failure.code.as_deref(),
@@ -332,21 +349,44 @@ impl DevTunnelConnectorCore {
                 &failure.stderr,
             )
         });
+        let permanent = permanent || is_permanent_devtunnel_error(&message);
         entry.state.tunnel_id = tunnel_id.into();
         entry.state.status = "failed".into();
         entry.state.last_error = Some(message);
         entry.state.last_checked = Some(now);
+        let arms = !permanent && entry.retry_timer.is_none();
+        let token = self.token_if(arms);
+        let entry = self.find_mut(tunnel_id).expect("current entry");
+        retry_later(entry, token, permanent, &mut effects);
         DevTunnelOutcome { current: true, state: Some(entry.state.clone()), effects }
     }
 
-    /// The renewal timer fired: whether to reconnect now.
-    pub fn renewal_due(&mut self, tunnel_id: &str, token: u32, generation: u32) -> bool {
+    /// A timer fired: `renew` (reconnect an online tunnel now, from
+    /// scratch), `retry` (connect a failed one again, keeping the backoff),
+    /// or `none`. `has_pending`: an attempt is already running.
+    pub fn timer_due(
+        &mut self,
+        tunnel_id: &str,
+        token: u32,
+        generation: u32,
+        has_pending: bool,
+    ) -> String {
         let current = self.is_current(tunnel_id, generation);
-        let Some(entry) = self.find_mut(tunnel_id) else { return false };
-        if entry.renewal_timer == Some(token) {
+        let Some(entry) = self.find_mut(tunnel_id) else { return "none".into() };
+        let due = if entry.renewal_timer == Some(token) {
             entry.renewal_timer = None;
-        }
-        current && entry.state.status == "online"
+            current && entry.state.status == "online"
+        } else if entry.retry_timer == Some(token) {
+            entry.retry_timer = None;
+            return if current && !has_pending && entry.state.status == "failed" {
+                "retry".into()
+            } else {
+                "none".into()
+            };
+        } else {
+            false
+        };
+        if due { "renew" } else { "none" }.into()
     }
 
     pub fn child_exit(
@@ -389,7 +429,19 @@ impl DevTunnelConnectorCore {
         entry.state.status = "failed".into();
         entry.state.last_error = Some(message);
         entry.state.last_checked = Some(now);
+        let arms = entry.retry_timer.is_none();
+        let token = self.token_if(arms);
+        let entry = self.find_mut(tunnel_id).expect("found above");
+        retry_later(entry, token, false, &mut effects);
         effects
+    }
+
+    /// A new timer token when `needed` (tokens stay dense, as before retries).
+    fn token_if(&mut self, needed: bool) -> u32 {
+        if needed {
+            self.next_token += 1;
+        }
+        self.next_token
     }
 
     fn get_connection(&mut self, tunnel_id: &str) -> Result<usize, String> {
@@ -406,6 +458,8 @@ impl DevTunnelConnectorCore {
             intentional_stop: false,
             generation: 0,
             renewal_timer: None,
+            retry_timer: None,
+            retry_delay_ms: None,
             forwarded_port: None,
             forward_buffer: None,
         });
@@ -429,6 +483,37 @@ fn clear_renewal(entry: &mut Entry, effects: &mut Vec<ConnectorEffect>) {
     if let Some(token) = entry.renewal_timer.take() {
         effects.push(ConnectorEffect::clear_timer(token));
     }
+}
+
+fn clear_retry(entry: &mut Entry, effects: &mut Vec<ConnectorEffect>) {
+    if let Some(token) = entry.retry_timer.take() {
+        effects.push(ConnectorEffect::clear_timer(token));
+    }
+}
+
+/// Arms the next retry of a failed tunnel with `token`, unless the failure is
+/// `permanent` or a retry is already armed; logs either way.
+fn retry_later(entry: &mut Entry, token: u32, permanent: bool, effects: &mut Vec<ConnectorEffect>) {
+    let (id, why) = (entry.tunnel_id.clone(), entry.state.last_error.clone().unwrap_or_default());
+    if permanent {
+        clear_retry(entry, effects);
+        effects.push(ConnectorEffect::log(
+            "warn",
+            format!("Dev Tunnel {id} failed and will not retry until you reconnect: {why}"),
+        ));
+        return;
+    }
+    if entry.retry_timer.is_some() {
+        return;
+    }
+    let delay = entry.retry_delay_ms.unwrap_or(RETRY_INITIAL_MS);
+    entry.retry_delay_ms = Some((delay * 2.0).min(RETRY_MAX_MS));
+    entry.retry_timer = Some(token);
+    effects.push(ConnectorEffect::set_timer(&id, token, entry.generation, delay));
+    effects.push(ConnectorEffect::log(
+        "info",
+        format!("Dev Tunnel {id} failed: {why}; next retry in {}", format_delay(delay)),
+    ));
 }
 
 fn clear_child(entry: &mut Entry) {

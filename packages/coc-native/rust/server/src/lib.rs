@@ -11,6 +11,7 @@
 //! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
 //! turns it writes to the chat database it owns (`turn_writes`).
 
+pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
 pub mod agent_catalog;
@@ -32,6 +33,7 @@ pub mod cli;
 pub mod clocks;
 pub mod codex_provider;
 pub mod codex_turns;
+pub mod command_line;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
@@ -47,6 +49,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod pr_watches;
@@ -78,6 +81,7 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
+pub mod whatsapp_connection;
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -139,7 +143,9 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
+        (StoreId::GitStatus, "repos are"),
         (StoreId::PrWatches, "pull request watches are"),
+        (StoreId::Projects, "projects' chats are"),
     ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
@@ -417,6 +423,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(chats) = &stores.account_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(whatsapp) = &stores.whatsapp {
+                            tokio::spawn(whatsapp.clone().relay(node.clone()));
+                        }
                         if let Some(sandboxes) = &stores.sandboxes {
                             sandboxes.connect(node.clone());
                         }
@@ -432,6 +444,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
+                        if let Some(status) = &stores.git_status {
+                            status.connect(&node);
+                        }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
                         }
@@ -445,6 +460,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
+                        }
+                        if let Some(projects) = &stores.projects {
+                            projects.start(&node);
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });

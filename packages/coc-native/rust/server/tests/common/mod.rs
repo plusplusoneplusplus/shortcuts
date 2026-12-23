@@ -29,6 +29,7 @@ use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
 use coc_server::voice::Voice;
+use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::HeaderValue;
@@ -41,7 +42,7 @@ use tokio::sync::watch;
 /// The (path, body) of each request the fake Node server got.
 pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-/// How the fake Node server answers one query. A test passes the answers it
+/// How the fake Node server answers one query or stream. A test passes the answers it
 /// needs (`Front::start_answering`), so a new query's fake answer lives in the
 /// test file, or a file of its own here, never in this one.
 #[derive(Clone)]
@@ -72,7 +73,7 @@ impl From<Value> for NodeAnswer {
     }
 }
 
-/// Node's answers by query name; any other query gets `"node"`.
+/// Node's answers by query or stream name; any other query gets `"node"`.
 pub type Answers = HashMap<&'static str, NodeAnswer>;
 
 async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
@@ -95,7 +96,10 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
-                        let name = path.rsplit_once("/query/").map(|(_, name)| name);
+                        let name = path
+                            .rsplit_once("/query/")
+                            .or_else(|| path.rsplit_once("/stream/"))
+                            .map(|(_, name)| name);
                         let answer = match name.and_then(|name| answers.get(name)) {
                             Some(answer) => answer.answer(&body),
                             None if path.contains("/event/") => {
@@ -162,6 +166,13 @@ impl Front {
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The WhatsApp connection, answered here and on Node's calls, with what
+    /// happens on it going to Node.
+    pub async fn with_whatsapp(whatsapp: &WhatsAppConnection) -> Front {
+        let stores = Stores { whatsapp: Some(whatsapp.clone()), ..Stores::default() };
+        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+    }
+
     /// The phone pairing methods, with Node's answer to `pairing-door`.
     pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
@@ -224,7 +235,7 @@ impl Front {
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
     ) -> Front {
         let chats = ChatDatabase::default();
-        let tools = AgentTools::new(chats.clone());
+        let tools = AgentTools::new(chats.clone(), Default::default());
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
@@ -254,6 +265,9 @@ impl Front {
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
         }
+        if let Some(whatsapp) = &stores.whatsapp {
+            tokio::spawn(whatsapp.clone().relay(node.clone()));
+        }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
         }
@@ -262,6 +276,9 @@ impl Front {
         }
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);
+        }
+        if let Some(status) = &stores.git_status {
+            status.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

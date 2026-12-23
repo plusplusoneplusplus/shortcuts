@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isRecord } from '../../utils/typeGuards';
+import { AnsweredCard, AnsweredQuestion, type AnsweredPick } from './AnsweredCard';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { tr } from '../../../i18n';
 
@@ -171,25 +172,24 @@ function answerForQuestion(
     return answers[questionIndex];
 }
 
-function optionLabel(question: AskUserHistoryQuestion, value: string): string {
-    const option = question.options?.find(opt => opt.value === value);
-    if (!option) return value;
-    return option.label === value ? value : `${option.label} (${value})`;
-}
-
-function formatAnswer(question: AskUserHistoryQuestion, answer: unknown): string {
-    if (answer === undefined || answer === null) return tr('chat.noAnswerRecorded');
+/** The options an answer chose, or its text when it was typed. */
+function picksOf(question: AskUserHistoryQuestion, answer: unknown): AnsweredPick[] {
+    if (answer === undefined || answer === null) return [{ label: tr('chat.noAnswerRecorded') }];
     if (Array.isArray(answer)) {
-        if (answer.length === 0) return tr('chat.noSelections');
-        return answer.map(item => formatAnswer(question, item)).join(', ');
+        return answer.length === 0 ? [{ label: tr('chat.noSelections') }] : answer.flatMap(item => picksOf(question, item));
     }
-    if (typeof answer === 'boolean') {
-        if (question.type === 'confirm') return answer ? tr('chat.confirm') : tr('common.cancel');
-        return answer ? tr('common.yes') : tr('common.no');
+    const said = String(answer).toLowerCase();
+    if (typeof answer === 'boolean' || ((question.type === 'confirm' || question.type === 'yes-no') && /^(yes|no|true|false)$/.test(said))) {
+        const yes = said === 'yes' || said === 'true';
+        if (question.type === 'confirm') return [{ label: yes ? tr('chat.confirm') : tr('common.cancel') }];
+        return [{ label: yes ? tr('common.yes') : tr('common.no') }];
     }
-    if (typeof answer === 'string') return optionLabel(question, answer);
-    if (typeof answer === 'number') return String(answer);
-    return JSON.stringify(answer);
+    if (typeof answer !== 'string') return [{ label: typeof answer === 'number' ? String(answer) : JSON.stringify(answer) }];
+    // An answer given in the chat names the option by its label.
+    const option = question.options?.find(opt => opt.value === answer) ?? question.options?.find(opt => opt.label === answer);
+    return [option
+        ? { label: <AskUserMarkdown inline markdown={option.label} />, description: option.description }
+        : { label: <span className="whitespace-pre-wrap font-normal">{answer}</span> }];
 }
 
 function DraftAnswer({ text }: { text: string }) {
@@ -203,66 +203,25 @@ function DraftAnswer({ text }: { text: string }) {
 }
 
 function AskUserClosedCard({ closed }: { closed: AskUserClosedQuestion[] }) {
-    const allAnswered = closed.every(item => item.answer !== undefined);
     return (
-        <div
-            className="mx-0 my-1.5 rounded-md border border-[#5b4bdb]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
-            data-testid="ask-user-closed-card"
-        >
-            <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
-                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{closed.length === 1 ? tr('chat.closedQuestion') : tr('chat.closedQuestions')}</p>
-                <span
-                    className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
-                    data-testid="ask-user-history-status"
-                >
-                    {allAnswered ? tr('chat.answeredInChat') : tr('chat.closed')}
-                </span>
-            </div>
-            <div className="space-y-1.5">
-                {closed.map(item => (
-                    <div key={item.questionId} data-testid="ask-user-closed-question">
-                        <AskUserMarkdown
-                            markdown={item.question}
-                            className="markdown-body ask-user-markdown min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]"
-                        />
-                        <div className="mt-1 flex items-start gap-2 rounded-md bg-[#f3f4f6] dark:bg-[#252526] px-2 py-1 text-[13px]">
-                            <span className="shrink-0 text-[10px] leading-5 font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#9aa0a6]">
-                                {item.answer !== undefined ? tr('chat.answeredInChat') : tr('chat.closed')}
-                            </span>
-                            <span className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
-                                {item.answer ?? tr('chat.noLongerNeeded')}
-                            </span>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </div>
+        <AnsweredCard testId="ask-user-closed-card">
+            {closed.map(item => (
+                <AnsweredQuestion
+                    key={item.questionId}
+                    testId="ask-user-closed-question"
+                    question={item.question}
+                    muted={item.answer === undefined}
+                    picks={[item.answer !== undefined
+                        ? { label: item.answer, description: tr('chat.answeredInChat') }
+                        : { label: tr('chat.noLongerNeeded') }]}
+                />
+            ))}
+        </AnsweredCard>
     );
 }
 
-export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolCall }) {
-    const closed = getAskUserClosedQuestions(toolCall);
-    if (closed?.length) return <AskUserClosedCard closed={closed} />;
-    const questions = getAskUserHistoryQuestions(toolCall);
-    if (questions.length === 0) return null;
-
-    const posted = isPostedResult(toolCall.result);
-    const answers = parseAnswers(toolCall.result);
-    const deferredCount = answers.filter(answer => answer.deferred === true || answer.reason === 'needs-context').length;
-    const answeredCount = answers.filter(answer => !answer.skipped && answer.answer !== undefined && !(answer.deferred === true || answer.reason === 'needs-context')).length;
-    const skippedCount = answers.filter(answer => answer.skipped).length;
-    const statusLabel = posted
-        ? tr('chat.sent')
-        : deferredCount === questions.length
-        ? tr('chat.needContext')
-        : skippedCount === questions.length
-        ? tr('chat.skipped')
-        : answeredCount > 0
-            ? tr('chat.answered')
-            : tr('chat.resolved');
-    const nestQuestionCards = questions.length > 1;
-
+/** A posted card nobody has answered: its questions and their choices. */
+function AskUserPostedCard({ questions, callId }: { questions: AskUserHistoryQuestion[]; callId?: string }) {
     return (
         <div
             className="mx-0 my-1.5 rounded-md border border-[#5b4bdb]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
@@ -275,7 +234,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                     className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
                     data-testid="ask-user-history-status"
                 >
-                    {statusLabel}
+                    {tr('chat.sent')}
                 </span>
                 <p className="text-[11px] text-[#848484]">
                     {questions.length === 1 ? tr('chat.n1Question') : tr('chat.countQuestions', { count: questions.length })}
@@ -283,71 +242,76 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
             </div>
 
             <div className="space-y-1.5">
-                {questions.map((question, index) => {
-                    const answer = answerForQuestion(question, index, answers);
-                    const skipped = answer?.skipped === true;
-                    const deferred = answer?.deferred === true || answer?.reason === 'needs-context';
-                    const chosenValues = skipped || deferred ? [] : Array.isArray(answer?.answer) ? answer.answer : [answer?.answer];
-                    const chosen = new Set(chosenValues.filter((value): value is string => typeof value === 'string'));
-                    return (
-                        <div
-                            key={question.questionId ?? `${toolCall.id ?? 'ask-user'}-${index}`}
-                            className={nestQuestionCards
-                                ? 'rounded border border-[#d4d4d4]/70 dark:border-[#3e3e3e] bg-white/75 dark:bg-[#1e1e1e]/65 px-2 py-1.5'
-                                : ''}
-                            data-testid="ask-user-history-question"
-                        >
-                            <div className="flex items-start gap-1.5 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]">
-                                {questions.length > 1 && <span className="shrink-0 text-[#848484]">{index + 1}.</span>}
-                                <AskUserMarkdown
-                                    markdown={question.question}
-                                    className="markdown-body ask-user-markdown min-w-0 flex-1"
-                                    data-testid="ask-user-history-question-markdown"
-                                />
-                            </div>
-
-                            {question.options && question.options.length > 0 && (
-                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#848484]" data-testid="ask-user-history-options">
-                                    <span className="text-[10px] font-medium uppercase tracking-wide">{tr('chat.options')}</span>
-                                    {question.options.map(option => (
-                                        <span
-                                            key={option.value}
-                                            className={`rounded-full border border-[#d4d4d4] dark:border-[#3e3e3e] px-1.5 py-0 text-[11px] leading-5 text-[#4b5563] dark:text-[#b8b8b8]${chosen.has(option.value) ? ' bg-[#5b4bdb]/10' : ''}`}
-                                            title={option.description}
-                                        >
-                                            <AskUserMarkdown inline markdown={option.label} />
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-
-                            {!posted && <div
-                                className="mt-1 flex items-start gap-2 rounded-md bg-[#f3f4f6] dark:bg-[#252526] px-2 py-1 text-[13px]"
-                                data-testid="ask-user-history-answer"
-                                data-skipped={skipped ? 'true' : 'false'}
-                                data-deferred={deferred ? 'true' : 'false'}
-                            >
-                                <span className="shrink-0 text-[10px] leading-5 font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#9aa0a6]">
-                                    {skipped ? tr('chat.skipped') : deferred ? tr('chat.needContext') : tr('chat.answer')}
-                                </span>
-                                <div className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
-                                    {question.type === 'textarea' && !skipped && !deferred && typeof answer?.answer === 'string' ? (
-                                        <>
-                                            {typeof answer.edited === 'boolean' && <span className="inline-block rounded-full bg-[#5b4bdb]/10 px-2 text-[11px]">{answer.edited ? tr('chat.edited') : tr('chat.sentAsDrafted')}</span>}
-                                            <DraftAnswer text={answer.answer} />
-                                        </>
-                                    ) : <span>{skipped ? tr('chat.questionSkipped') : deferred ? tr('chat.needMoreContext') : formatAnswer(question, answer?.answer)}</span>}
-                                    {deferred && answer?.note && (
-                                        <p className="mt-1 text-[11px] text-[#6b7280] dark:text-[#9aa0a6]" data-testid="ask-user-history-deferred-note">
-                                            {tr('chat.noteNote', { note: answer.note })}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>}
+                {questions.map((question, index) => (
+                    <div
+                        key={question.questionId ?? `${callId ?? 'ask-user'}-${index}`}
+                        className={questions.length > 1
+                            ? 'rounded border border-[#d4d4d4]/70 dark:border-[#3e3e3e] bg-white/75 dark:bg-[#1e1e1e]/65 px-2 py-1.5'
+                            : ''}
+                        data-testid="ask-user-history-question"
+                    >
+                        <div className="flex items-start gap-1.5 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]">
+                            {questions.length > 1 && <span className="shrink-0 text-[#848484]">{index + 1}.</span>}
+                            <AskUserMarkdown markdown={question.question} className="markdown-body ask-user-markdown min-w-0 flex-1" />
                         </div>
-                    );
-                })}
+
+                        {question.options && question.options.length > 0 && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#848484]" data-testid="ask-user-history-options">
+                                <span className="text-[10px] font-medium uppercase tracking-wide">{tr('chat.options')}</span>
+                                {question.options.map(option => (
+                                    <span
+                                        key={option.value}
+                                        className="rounded-full border border-[#d4d4d4] dark:border-[#3e3e3e] px-1.5 py-0 text-[11px] leading-5 text-[#4b5563] dark:text-[#b8b8b8]"
+                                        title={option.description}
+                                    >
+                                        <AskUserMarkdown inline markdown={option.label} />
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                ))}
             </div>
         </div>
+    );
+}
+
+export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolCall }) {
+    const closed = getAskUserClosedQuestions(toolCall);
+    if (closed?.length) return <AskUserClosedCard closed={closed} />;
+    const questions = getAskUserHistoryQuestions(toolCall);
+    if (questions.length === 0) return null;
+    if (isPostedResult(toolCall.result)) return <AskUserPostedCard questions={questions} callId={toolCall.id} />;
+
+    const answers = parseAnswers(toolCall.result);
+    return (
+        <AnsweredCard testId="ask-user-history-card">
+            {questions.map((question, index) => {
+                const answer = answerForQuestion(question, index, answers);
+                const skipped = answer?.skipped === true;
+                const deferred = answer?.deferred === true || answer?.reason === 'needs-context';
+                const draft = question.type === 'textarea' && !skipped && !deferred && typeof answer?.answer === 'string' ? answer.answer : undefined;
+                const picks = skipped ? [{ label: tr('chat.questionSkipped') }]
+                    : deferred ? [{ label: tr('chat.needMoreContext') }]
+                    : draft !== undefined ? [{ label: <div className="font-normal"><DraftAnswer text={draft} /></div> }]
+                    : picksOf(question, answer?.answer);
+                return (
+                    <AnsweredQuestion
+                        key={question.questionId ?? `${toolCall.id ?? 'ask-user'}-${index}`}
+                        testId="ask-user-history-question"
+                        answerTestId="ask-user-history-answer"
+                        answerData={{ 'data-skipped': String(skipped), 'data-deferred': String(deferred) }}
+                        question={question.question}
+                        picks={picks}
+                        muted={skipped || deferred || answer?.answer === undefined}
+                        note={deferred && answer?.note
+                            ? <p className="mt-1 text-[12px] text-[#6b6b6b] dark:text-[#a8a8a8]" data-testid="ask-user-history-deferred-note">{tr('chat.noteNote', { note: answer.note })}</p>
+                            : draft !== undefined && typeof answer?.edited === 'boolean'
+                                ? <span className="mt-1 inline-block text-[12px] text-[#6b6b6b] dark:text-[#a8a8a8]">{answer.edited ? tr('chat.edited') : tr('chat.sentAsDrafted')}</span>
+                                : undefined}
+                    />
+                );
+            })}
+        </AnsweredCard>
     );
 }

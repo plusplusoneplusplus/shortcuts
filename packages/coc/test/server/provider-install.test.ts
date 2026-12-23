@@ -13,6 +13,8 @@ import {
     clearInstallStates,
     getInstallState,
     getResolvedInstallState,
+    noteProviderInstall,
+    providerInstallPlan,
     providerInstallSpec,
 } from '../../src/server/providers/provider-install';
 import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '../../src/agents';
@@ -78,6 +80,22 @@ describe('Provider SDK installs', () => {
             const file = path.join(dataDir, 'not-a-dir');
             fs.writeFileSync(file, '');
             expect(() => installProviderSdk('codex', file)).toThrow(expect.objectContaining({ code: Code.Internal }));
+        });
+    });
+
+    describe('an install in coc-server', () => {
+        it('gets what to install, where, and how it stands', () => {
+            expect(providerInstallPlan('codex', dataDir)).toEqual({ spec: '@openai/codex-sdk', folder: dataDir, status: 'installed' });
+            expect(providerInstallPlan('unknown', dataDir)).toEqual({ known: ['codex', 'claude'] });
+            expect(providerInstallPlan('codex', undefined)).toEqual({ available: false });
+        });
+
+        it('shows how it goes here too', () => {
+            const failed = { status: 'error', error: 'npm install exited with code 1' } as const;
+            noteProviderInstall('codex', failed);
+            expect(getInstallState('codex')).toEqual(failed);
+            noteProviderInstall('codex', { status: 'installed' });
+            expect(getInstallState('codex')).toEqual({ status: 'installed' });
         });
     });
 });

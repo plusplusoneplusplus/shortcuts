@@ -7,20 +7,27 @@
  * `coc-server`, which asks this server only for the operations it cannot answer
  * itself ({@link runServedOperation}). Every other tool runs here
  * ({@link runTurnTool}). A wrapped handler, such as one held for approval,
- * carries no mark, so its tool stays here.
+ * carries no mark, so its tool stays here. A turn that runs in `coc-server` also
+ * has its tool scripts run there (`COC_STORE_OWNER_TOOL_SCRIPTS=server`,
+ * {@link serveRustTurn}); the calls of a script that are answered here come one
+ * by one ({@link runScriptCall}).
  */
 
 import * as crypto from 'crypto';
-import { internalChannel } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger } from '../logger';
-import { servedToolOf, type ServedTool } from '../types';
+import { scriptToolsOf, servedToolOf, type ServedTool } from '../types';
 import type { CocToolBridgeRegistration } from './bridge-server';
-import type { CocToolRuntime, RuntimeToolResult } from './coc-tool-runtime';
+import { CocToolRuntime, errorResult, type RuntimeToolResult } from './coc-tool-runtime';
+import { ELECTRON_RUN_AS_NODE_ENV } from './mcp-config';
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from './tool-script-runner';
 
 const STORE = 'agent_tools';
 
 /** The turns `coc-server` may call back about, by the name it was given. */
 const turns = new Map<string, CocToolRuntime>();
+/** What the scripts of a turn that runs in `coc-server` may call, by the same name. */
+const scriptTurns = new Map<string, CocToolRuntime>();
 let endpoint: string | null = null;
 let registrations = 0;
 
@@ -33,7 +40,26 @@ export const serverBridgeCount = (): number => registrations;
 export function serveTurn(turn: string, runtime: CocToolRuntime): object[] {
     turns.set(turn, runtime);
     runtime.onDispose(() => turns.delete(turn));
-    return runtime.listTools().map(tool => ({ ...tool, context: servedTool(runtime, tool.name)?.context() }));
+    return described(runtime);
+}
+
+const described = (runtime: CocToolRuntime): object[] =>
+    runtime.listTools().map(tool => ({ ...tool, context: servedTool(runtime, tool.name)?.context() }));
+
+/** {@link serveTurn} for a turn of `chat` that `coc-server` runs, its tool scripts included. */
+export function serveRustTurn(turn: string, chat: string, runtime: CocToolRuntime): object[] {
+    const tools = serveTurn(turn, runtime);
+    const script = runtime.tool(RUN_TOOL_SCRIPT_TOOL_NAME);
+    const callable = script && scriptToolsOf(script);
+    if (!callable || storeOwner('tool_scripts') !== 'server') {return tools;}
+    const scriptRuntime = new CocToolRuntime(callable, runtime.context);
+    scriptTurns.set(turn, scriptRuntime);
+    runtime.onDispose(() => {
+        scriptTurns.delete(turn);
+        scriptRuntime.dispose();
+    });
+    const scripts = { chat, node: process.execPath, env: { [ELECTRON_RUN_AS_NODE_ENV]: '1' }, tools: described(scriptRuntime) };
+    return tools.map(tool => 'name' in tool && tool.name === RUN_TOOL_SCRIPT_TOOL_NAME ? { ...tool, scripts } : tool);
 }
 
 function offer(id: string, runtime: CocToolRuntime): { id: string; turn: string; tools: object[] } {
@@ -81,13 +107,21 @@ export async function runTurnTool(turn: string, name: string, args: unknown): Pr
     return turns.get(turn)?.callTool(name, args ?? {});
 }
 
+/** Run one call of a turn's script for `coc-server`; `signal` ends it with its script. */
+export async function runScriptCall(turn: string, id: string, name: string, args: unknown, signal: AbortSignal): Promise<RuntimeToolResult> {
+    return await scriptTurns.get(turn)?.callTool(name, args ?? {}, { signal, toolCallId: id })
+        ?? errorResult(`The turn has ended; cannot call tool "${name}"`);
+}
+
 /**
  * One operation of a tool `coc-server` runs, as the text of `{ ok }` or
  * `{ error }`; `undefined` once the turn has ended.
  */
 export async function runServedOperation(turn: string, name: string, request: string): Promise<string | undefined> {
     const runtime = turns.get(turn);
-    const binding = runtime && servedTool(runtime, name);
+    // A tool only scripts may call is not among the turn's own.
+    const scripts = scriptTurns.get(turn);
+    const binding = runtime && (servedTool(runtime, name) ?? (scripts && servedTool(scripts, name)));
     if (!runtime || !binding) {return undefined;}
     const { op, args } = JSON.parse(request) as { op: string; args: unknown[] };
     try {

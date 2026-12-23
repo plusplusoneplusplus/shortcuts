@@ -1211,7 +1211,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             pendingAskUser: remaining,
         });
         // The answered card stays on its message, showing the picks.
-        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers))
+        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers), batchQuestions)
             .catch(err => getLogger().debug(LogCategory.AI, `[Bridge] Failed to note ask_user answers for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`));
         this.showNextAskUserBatch(proc.id, remaining);
 

@@ -10,13 +10,7 @@ import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
-import {
-    archiveResolvedThreads,
-    pullRequestTaskIdsFromDatabase,
-    RESOLVED_THREAD_ARCHIVE_EVERY_MS,
-    type ResolvedThreadArchiverDeps,
-} from '../workspaces/resolved-thread-archiver';
+import { startProjectUpkeep, type ProjectUpkeep } from '../workspaces/project-upkeep';
 import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
@@ -129,7 +123,6 @@ import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
@@ -178,7 +171,7 @@ import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
 import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
-import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-manager';
+import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
@@ -342,7 +335,7 @@ export interface RpcRouteDeps {
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsMessagingManager;
-    whatsappMessagingManager: WhatsAppMessagingManager;
+    whatsappMessagingManager: WhatsAppConnection;
     autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
@@ -354,6 +347,7 @@ export interface RegisteredRoutes {
     teamsReactions?: { dispose(): Promise<void> };
     canvasMutations: ReturnType<typeof registerCanvasRoutes>;
     mcpConfig: McpConfigOps;
+    projectUpkeep: ProjectUpkeep;
     remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
     /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
@@ -778,14 +772,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         previousNotifyProcessChange?.(event);
         if (event.type === 'process-updated' && event.process) projectNotifier.onProcessChanged(event.process);
     };
-    // Set-aside project threads come back (unread) when their reminder is due.
-    opts.backgroundScheduler?.register(threadReminderJob({
-        dataDir, store: store as unknown as Parameters<typeof threadReminderJob>[0]['store'],
-        onDue: (projectId, threadIds) => {
-            getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() });
-            projectNotifier.onRemindersDue(projectId, threadIds);
-        },
-    }));
     const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, layout: chatLayout });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, layout: chatLayout, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
@@ -978,48 +964,30 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.registerRepoId(ws.id, ws.rootPath);
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     };
-    // Every chat starts from its project: member repos' chats move into the
-    // project that owns the repo, at startup, after project changes, and
-    // every 10 minutes (chats that were running then move once they stop).
+    // Every chat starts from its project, old resolved threads are archived,
+    // and set-aside threads come back (unread) when their reminder is due.
     const projectChatsLog = getServerLogger();
-    const reconcileChats = createProjectChatReconciler({
+    const projectUpkeep = startProjectUpkeep({
         dataDir,
         store,
         canvasStore: new CanvasStore(dataDir),
-        log: message => projectChatsLog.info(message),
-    });
-    void reconcileChats();
-    opts.backgroundScheduler?.register({
-        id: 'project-chats:reconcile',
-        when: { every: PROJECT_CHATS_RECONCILE_MS },
-        enabled: () => true,
-        run: async () => { await reconcileChats(); },
-    });
-    // Archive project threads resolved longer than chat.resolvedThreadArchive.days:
-    // shortly after start, then daily.
-    const threadArchive = () => opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive;
-    const archiveThreads = (signal: AbortSignal) => archiveResolvedThreads({
-        dataDir,
-        store: store as unknown as ResolvedThreadArchiverDeps['store'],
-        settings: () => ({
-            enabled: threadArchive()?.enabled ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.enabled,
-            days: threadArchive()?.days ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.days,
+        scheduler: opts.backgroundScheduler,
+        archiveSettings: () => ({
+            ...DEFAULT_CONFIG.chat.resolvedThreadArchive,
+            ...(opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive),
         }),
-        readActiveIds: async workspaceId => {
+        activeChats: async workspaceId => {
             const snapshot = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
             return new Set([...snapshot.running, ...snapshot.queued].flatMap(task =>
                 typeof task.processId === 'string' ? [task.processId] : typeof task.id === 'string' ? [toQueueProcessId(task.id)] : []));
         },
-        pullRequestTaskIds: taskIds => pullRequestTaskIdsFromDatabase(store.getDatabase?.(), taskIds),
+        onRemindersDue: (projectId, threadIds) => {
+            getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() });
+            projectNotifier.onRemindersDue(projectId, threadIds);
+        },
         log: message => projectChatsLog.info(message),
-    }, signal);
-    for (const when of [{ after: 60 * 1000 }, { every: RESOLVED_THREAD_ARCHIVE_EVERY_MS }]) {
-        opts.backgroundScheduler?.register({
-            id: `project-threads:archive-resolved:${'after' in when ? 'start' : 'daily'}`,
-            when,
-            run: async signal => { await archiveThreads(signal); },
-        });
-    }
+    });
+    const { reconcileChats } = projectUpkeep;
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
@@ -1657,7 +1625,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,

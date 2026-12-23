@@ -12,6 +12,7 @@ const SWITCHES = {
     COC_STORE_OWNER_SQLITE: 'node',
     COC_SERVICE_OWNER_COMMENT_SERVICE: 'server',
     COC_TURN_OWNER_CODEX: 'server',
+    COC_CLI_OWNER: 'server',
     COC_SERVE_RUST_FRONT: '1',
     COC_DESKTOP_RUST_FRONT: '0',
 };

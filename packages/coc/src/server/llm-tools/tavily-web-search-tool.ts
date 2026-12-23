@@ -79,7 +79,9 @@ export function createTavilyWebSearchTool({
         }
     };
     const tool = nativeTool<TavilyWebSearchArgs>('tavily_web_search', {
-        context: () => ({ timeoutMs }),
+        context: () => ({ timeoutMs, baseUrl }),
+        // An explicit key stays in this process.
+        served: !apiKey,
         host: {
             'tavily.apiKey': async () => apiKey
                 || (await readProvidersConfig(dataDir).catch(() => undefined))?.providers.tavily?.apiKey,

@@ -8,9 +8,9 @@ import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-share
 import type { AgentLaunch } from '../../agents/server-agent-catalog';
 import { serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
 import type { FrontRegistration } from '../front-events';
-import { getResolvedInstallState } from '../providers/provider-install';
+import { getResolvedInstallState, noteProviderInstall, providerInstallPlan, type ProviderInstallState } from '../providers/provider-install';
 import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
-import { buildAgentProvidersResponse, listProviderModels, type AgentProvidersRouteContext } from './agent-providers-routes';
+import { buildAgentProvidersResponse, clearProviderModelCache, listProviderModels, type AgentProvidersRouteContext } from './agent-providers-routes';
 
 type LaunchContext = Pick<AgentProvidersRouteContext, 'runtimeConfigService' | 'getCopilotSdkService' | 'getCodexSdkService' | 'getClaudeSdkService'>;
 
@@ -43,8 +43,17 @@ export function agentProvidersFrontRegistration({ agentProviders: deps }: { agen
         events: {
             /** coc-server read the plan usage for a page: the queue's quota pause goes by it too. */
             'agent-quota-read': { fields: ['quota'], handle: ({ quota }) => ctx.quotaCache?.accept(JSON.parse(quota) as AgentProvidersQuotaResponse) },
+            /** How an install in coc-server goes. */
+            'provider-install': {
+                fields: ['provider', 'state'],
+                handle: ({ provider, state }) => {
+                    noteProviderInstall(provider, JSON.parse(state) as ProviderInstallState);
+                    clearProviderModelCache(provider);
+                },
+            },
         },
         queries: {
+            'provider-install': async ({ provider }) => typeof provider === 'string' ? providerInstallPlan(provider, deps.cocInstallDir) : undefined,
             /** The providers' state and how their tools start; with `checkSdk` also whether each one answers. */
             'agent-providers': async ({ checkSdk }) => {
                 const [{ providers }, asks, sdks] = await Promise.all([
