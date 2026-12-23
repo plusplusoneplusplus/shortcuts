@@ -82,6 +82,12 @@ export class CanvasMutationService {
         return outcome;
     }
 
+    /** Announces a record the user saved through coc-server, which wrote it. */
+    announceSaved(workspaceId: string, canvasId: string): void {
+        const canvas = this.store.getCanvas(workspaceId, canvasId);
+        if (canvas) {this.notifier.canvasUpdated(workspaceId, canvas, 'user');}
+    }
+
     /** Run a Kusto canvas's query server-side and persist the result (AC-02). */
     async runKusto(
         workspaceId: string,
