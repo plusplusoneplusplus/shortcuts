@@ -311,6 +311,22 @@ describe('AgentProvidersQuotaCache', () => {
         expect(first.providers[0].quotaTypes[0].usedRequests).toBe(10);
     });
 
+    it('reads through `read` when given one, and keeps usage that was read elsewhere', async () => {
+        const getAccountQuota = vi.fn();
+        const usage = (lastUpdated: string) => ({ providers: [], lastUpdated });
+        const read = vi.fn(async () => usage('2026-06-01T00:00:00.000Z'));
+        const cache = new AgentProvidersQuotaCache({
+            runtimeConfigService: makeService(false),
+            getCopilotSdkService: () => ({ getAccountQuota }),
+        }, { read });
+
+        expect((await cache.get()).lastUpdated).toBe('2026-06-01T00:00:00.000Z');
+        cache.accept(usage('2026-06-01T00:01:00.000Z'));
+        expect((await cache.get()).lastUpdated).toBe('2026-06-01T00:01:00.000Z');
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(getAccountQuota).not.toHaveBeenCalled();
+    });
+
     it('reports stale cached quota snapshots based on the refresh interval', async () => {
         const svc = makeService(false);
         const getAccountQuota = vi.fn().mockResolvedValue(quotaResult('chat', 10, 0.9));

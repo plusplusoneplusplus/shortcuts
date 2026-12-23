@@ -104,6 +104,10 @@ impl LiveConfig {
         self.lock().as_ref().map(|open| open.snapshot.clone())
     }
 
+    pub fn path(&self) -> Option<String> {
+        self.lock().as_ref().map(|open| open.path.clone())
+    }
+
     /// Take up the config file at `path`; `config`: its content, when the
     /// caller has read it.
     pub fn open(&self, path: &str, config: Option<Js>) -> Result<Snapshot, String> {

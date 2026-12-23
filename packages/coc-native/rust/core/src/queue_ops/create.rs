@@ -13,7 +13,7 @@ use std::path::Path;
 use crate::agent_rules::models::{
     effort_tiers, is_effort_tier, merge_effort_tiers, resolve_for_provider,
 };
-use crate::attachments::{accept, process_message, remove_temp, Upload};
+use crate::attachments::{accept, process_message, remove_temp, Payload, SavedFile, Upload};
 use crate::devtunnel::js::{utf16_len, utf16_prefix};
 use crate::executors::turn_context::browser_mode_requested;
 use crate::forge_git::branch_service::mkdtemp;
@@ -25,11 +25,11 @@ use crate::shared_reference::is_style;
 
 const TYPES: [&str; 5] = ["chat", "run-workflow", "run-script", "dream-run", "custom"];
 pub const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
-const EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+pub(super) const EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 const DISPLAY_NAME: usize = 60;
 const AUTO_IS_OFF: &str = "Auto provider routing requires features.autoAgentProviderRouting: true.";
 
-fn text(value: &Js) -> Option<&str> {
+pub(super) fn text(value: &Js) -> Option<&str> {
     match value {
         Js::Str(text) => Some(text),
         _ => None,
@@ -45,7 +45,7 @@ pub fn provider(value: &Js) -> Option<&str> {
     text(value).filter(|name| PROVIDERS.contains(name))
 }
 
-fn chat_mode(value: &Js) -> Option<&'static str> {
+pub(super) fn chat_mode(value: &Js) -> Option<&'static str> {
     match text(value)? {
         "ask" | "plan" | "sentinel" => Some("ask"),
         "autopilot" => Some("autopilot"),
@@ -403,6 +403,45 @@ fn orchestrator(payload: &mut Js) {
     payload.set("context", if empty { Js::Undef } else { context });
 }
 
+/// A file as an app sends it: `{name, mimeType, size, dataUrl}`.
+pub(super) fn upload(file: &Js) -> Upload {
+    let own = |key: &str| text(&file.prop(key)).map(str::to_owned);
+    Upload {
+        name: own("name"),
+        mime_type: own("mimeType"),
+        size: match file.prop("size") {
+            Js::Num(size) => Some(size),
+            _ => None,
+        },
+        data_url: own("dataUrl"),
+    }
+}
+
+/// Saved files as a turn takes them.
+pub(super) fn named_files(files: Vec<SavedFile>) -> Js {
+    let files = files.into_iter().map(|file| {
+        Js::obj(vec![
+            ("type", Js::str("file")),
+            ("path", Js::Str(file.path)),
+            ("displayName", Js::Str(file.display_name)),
+        ])
+    });
+    Js::Arr(files.collect())
+}
+
+/// What the chat's history shows of the files.
+pub(super) fn file_facts(accepted: Vec<Payload>) -> Js {
+    let accepted = accepted.into_iter().map(|file| {
+        Js::obj(vec![
+            ("name", Js::Str(file.name)),
+            ("mimeType", Js::Str(file.mime_type)),
+            ("size", Js::Num(file.size)),
+            ("category", Js::str(file.category)),
+        ])
+    });
+    Js::Arr(accepted.collect())
+}
+
 /// Save the files a new chat came with (`{name, mimeType, size, dataUrl}`) in a
 /// folder of their own under `tmp_dir`, and name them in the payload as the
 /// turn takes them. A payload whose attachments are named already stays as it is.
@@ -413,16 +452,6 @@ pub fn save_attachments(payload: &mut Js, tmp_dir: &Path) -> Result<(), String> 
     {
         return Ok(());
     }
-    let owned = |file: &Js, key: &str| text(&file.prop(key)).map(str::to_owned);
-    let upload = |file: &Js| Upload {
-        name: owned(file, "name"),
-        mime_type: owned(file, "mimeType"),
-        size: Some(file.prop("size")).and_then(|size| match size {
-            Js::Num(size) => Some(size),
-            _ => None,
-        }),
-        data_url: owned(file, "dataUrl"),
-    };
     let uploads: Vec<Upload> = sent.iter().map(upload).collect();
     if accept(uploads.clone()).is_empty() {
         payload.remove("attachments");
@@ -436,28 +465,13 @@ pub fn save_attachments(payload: &mut Js, tmp_dir: &Path) -> Result<(), String> 
         remove_temp(&dir);
         return Ok(());
     }
-    let files = saved.files.into_iter().map(|file| {
-        Js::obj(vec![
-            ("type", Js::str("file")),
-            ("path", Js::Str(file.path)),
-            ("displayName", Js::Str(file.display_name)),
-        ])
-    });
-    payload.set("attachments", Js::Arr(files.collect()));
+    payload.set("attachments", named_files(saved.files));
     if !saved.image_indexes.is_empty() {
         let images = saved.image_indexes.iter().map(|index| sent[*index].prop("dataUrl"));
         payload.set("images", Js::Arr(images.collect()));
     }
     payload.set("imageTempDir", Js::Str(dir));
-    let accepted = saved.accepted.unwrap_or_default().into_iter().map(|file| {
-        Js::obj(vec![
-            ("name", Js::Str(file.name)),
-            ("mimeType", Js::Str(file.mime_type)),
-            ("size", Js::Num(file.size)),
-            ("category", Js::str(file.category)),
-        ])
-    });
-    payload.set("fileAttachmentMeta", Js::Arr(accepted.collect()));
+    payload.set("fileAttachmentMeta", file_facts(saved.accepted.unwrap_or_default()));
     if !saved.context.is_empty() {
         let prompt = payload.prop("prompt");
         let prompt = text(&prompt).unwrap_or_default();
