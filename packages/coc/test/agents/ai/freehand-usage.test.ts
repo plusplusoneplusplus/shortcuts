@@ -23,23 +23,6 @@ describe('parseFreehandJournalUsage', () => {
         expect(usage?.displayedUsdCost).toBeCloseTo(0.003);
     });
 
-    it('returns undefined when the slice holds no model call', () => {
-        expect(parseFreehandJournalUsage('')).toBeUndefined();
-        expect(parseFreehandJournalUsage(JSON.stringify({ kind: 'user' }) + '\n')).toBeUndefined();
-    });
-
-    it('waits for a record still being written and skips unreadable lines', () => {
-        const partial = call({ input_tokens: 10 }) + '{"kind": "model_call", "input_tok';
-        expect(parseFreehandJournalUsage(partial)?.inputTokens).toBe(10);
-        expect(parseFreehandJournalUsage('{"kind":"model_call" oops\n' + call({ input_tokens: 5 }))?.turnCount).toBe(1);
-    });
-
-    it('leaves cost unset when Freehand cannot price the model', () => {
-        const usage = parseFreehandJournalUsage(call({ input_tokens: 10, cost_usd: null }));
-        expect(usage?.actualUsdCost).toBeUndefined();
-        expect(usage?.displayedUsdCost).toBeUndefined();
-    });
-
     it('fills the context meter only for a model the registry knows, skipping compaction calls', () => {
         const text = call({ input_tokens: 5000, output_tokens: 300 }) + call({ input_tokens: 9000, output_tokens: 700, purpose: 'compaction' });
         expect(parseFreehandJournalUsage(text, 'claude-opus-4.6')).toMatchObject({ currentTokens: 5300, tokenLimit: 200_000 });

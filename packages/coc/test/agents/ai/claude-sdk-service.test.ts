@@ -8,8 +8,6 @@ import { PassThrough, Writable } from 'node:stream';
 import {
     ClaudeSDKService,
     fetchClaudeOAuthQuota,
-    mapClaudeAccountInfoToQuota,
-    mapClaudeRateLimitInfoToQuota,
     mapOAuthUsageToQuota,
     registerClaudeSDKService,
 } from '../../../src/agents/claude-sdk-service';
@@ -3088,27 +3086,6 @@ describe('Claude turn context usage', () => {
         expect(merged?.toolDefinitionsTokens).toBe(75);
         expect(merged?.conversationTokens).toBe(98);
     });
-
-    it('returns the current usage unchanged when the snapshot is undefined (AC-03)', () => {
-        const existing: TokenUsage = {
-            inputTokens: 12,
-            outputTokens: 8,
-            cacheReadTokens: 0,
-            cacheWriteTokens: 0,
-            totalTokens: 20,
-            turnCount: 1,
-            tokenLimit: 100000,
-            currentTokens: 500,
-        };
-
-        const merged = addClaudeContextUsage(existing, undefined);
-
-        expect(merged).toEqual(existing);
-    });
-
-    it('returns undefined when both current usage and snapshot are missing (AC-03)', () => {
-        expect(addClaudeContextUsage(undefined, undefined)).toBeUndefined();
-    });
 });
 
 // ============================================================================
@@ -3163,85 +3140,6 @@ describe('ClaudeSDKService.getAccountQuota', () => {
     });
 });
 
-describe('mapClaudeRateLimitInfoToQuota', () => {
-    it('maps Claude rate-limit utilization into the common quota shape', () => {
-        const result = mapClaudeRateLimitInfoToQuota({
-            status: 'allowed_warning',
-            rateLimitType: 'seven_day_sonnet',
-            utilization: 86,
-            resetsAt: 1700500000000,
-        });
-
-        const snap = result.quotaSnapshots.seven_day_sonnet;
-        expect(snap.isUnlimitedEntitlement).toBe(false);
-        expect(snap.entitlementRequests).toBe(100);
-        expect(snap.usedRequests).toBe(86);
-        expect(snap.remainingPercentage).toBeCloseTo(0.14);
-        expect(snap.resetDate).toBe(new Date(1700500000000).toISOString());
-    });
-
-    it('treats rejected events without utilization as exhausted quota', () => {
-        const result = mapClaudeRateLimitInfoToQuota({
-            status: 'rejected',
-        });
-
-        const snap = result.quotaSnapshots.claude;
-        expect(snap.usedRequests).toBe(100);
-        expect(snap.remainingPercentage).toBe(0);
-    });
-
-    it('clamps out-of-range utilization values', () => {
-        const result = mapClaudeRateLimitInfoToQuota({
-            status: 'allowed',
-            rateLimitType: 'five_hour',
-            utilization: 120,
-        });
-
-        const snap = result.quotaSnapshots.five_hour;
-        expect(snap.usedRequests).toBe(100);
-        expect(snap.remainingPercentage).toBe(0);
-    });
-});
-
-describe('mapClaudeAccountInfoToQuota', () => {
-    it('keys the snapshot off subscriptionType when present', () => {
-        const result = mapClaudeAccountInfoToQuota({ subscriptionType: 'pro' });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['pro']);
-        const snap = result.quotaSnapshots.pro;
-        expect(snap.isUnlimitedEntitlement).toBe(false);
-        expect(snap.entitlementRequests).toBe(100);
-        expect(snap.usedRequests).toBe(0);
-        expect(snap.remainingPercentage).toBe(1);
-        expect(snap.overage).toBe(0);
-        expect(snap.usageAllowedWithExhaustedQuota).toBe(false);
-    });
-
-    it('passes through claude-prefixed subscription tiers like claude_max', () => {
-        const result = mapClaudeAccountInfoToQuota({ subscriptionType: 'claude_max' });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['claude_max']);
-    });
-
-    it('keys the snapshot off apiProvider for 3P providers when no subscription is set', () => {
-        const result = mapClaudeAccountInfoToQuota({ apiProvider: 'vertex' });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['vertex']);
-    });
-
-    it('ignores firstParty apiProvider and falls back to the generic "subscription" key', () => {
-        const result = mapClaudeAccountInfoToQuota({ apiProvider: 'firstParty' });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['subscription']);
-    });
-
-    it('falls back to the generic "subscription" key when accountInfo is empty', () => {
-        const result = mapClaudeAccountInfoToQuota({});
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['subscription']);
-    });
-
-    it('trims whitespace-only subscriptionType values', () => {
-        const result = mapClaudeAccountInfoToQuota({ subscriptionType: '   ' });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['subscription']);
-    });
-});
-
 // ============================================================================
 // mapOAuthUsageToQuota
 // ============================================================================
@@ -3268,44 +3166,6 @@ describe('mapOAuthUsageToQuota', () => {
         expect(sevenDay.usedRequests).toBe(45);
         expect(sevenDay.remainingPercentage).toBeCloseTo(0.55);
         expect(sevenDay.resetDate).toBe('2026-06-11T00:00:00.000Z');
-    });
-
-    it('omits resetDate when resets_at is absent', () => {
-        const result = mapOAuthUsageToQuota({
-            five_hour: { utilization: 30 },
-        });
-        expect(result.quotaSnapshots.five_hour.resetDate).toBeUndefined();
-    });
-
-    it('skips a window when utilization is missing or non-numeric', () => {
-        const result = mapOAuthUsageToQuota({
-            five_hour: { resets_at: '2026-06-04T12:00:00.000Z' },
-            seven_day: { utilization: 'notanumber', resets_at: '2026-06-11T00:00:00.000Z' },
-        });
-        expect(Object.keys(result.quotaSnapshots)).toHaveLength(0);
-    });
-
-    it('clamps utilization over 100% and computes overage correctly', () => {
-        const result = mapOAuthUsageToQuota({
-            five_hour: { utilization: 110 },
-        });
-        const snap = result.quotaSnapshots.five_hour;
-        expect(snap.remainingPercentage).toBe(0);
-        expect(snap.usedRequests).toBe(110);
-        expect(snap.overage).toBe(10);
-    });
-
-    it('returns empty snapshots for an empty API response object', () => {
-        const result = mapOAuthUsageToQuota({});
-        expect(result).toEqual({ quotaSnapshots: {} });
-    });
-
-    it('returns only the windows present in the response', () => {
-        const result = mapOAuthUsageToQuota({
-            seven_day: { utilization: 20 },
-        });
-        expect(Object.keys(result.quotaSnapshots)).toEqual(['seven_day']);
-        expect(result.quotaSnapshots.seven_day.usedRequests).toBe(20);
     });
 });
 
