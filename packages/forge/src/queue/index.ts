@@ -73,6 +73,7 @@ export {
     TaskExecutionResult,
     TaskExecutor,
     QueueExecutorOptions,
+    QueueDispatcher,
 
     // Queue manager types
     TaskQueueManagerOptions,

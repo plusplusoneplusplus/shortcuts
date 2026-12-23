@@ -22,6 +22,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
 use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
+use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::voice::Voice;
 
@@ -47,12 +48,15 @@ pub struct Stores {
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
     /// still holds the text the change was computed from.
     pub settings: bool,
+    pub queue: Option<TaskQueues>,
 }
 
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
         let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
+        let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        let queued = chats.clone().filter(|_| owned(StoreId::Queue));
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
@@ -63,8 +67,9 @@ impl Stores {
             git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
             pull_requests: Arc::default(),
-            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
+            chats,
             settings: owned(StoreId::Settings),
+            queue: queued.map(TaskQueues::new),
         }
     }
 
@@ -108,6 +113,9 @@ impl Stores {
         });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
+        }
+        if let Some(queue) = &self.queue {
+            queue.register(&mut registry);
         }
         if self.settings {
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {

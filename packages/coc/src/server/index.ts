@@ -161,6 +161,7 @@ interface CloseHandlerDeps {
     notesGitTimerManager: NotesGitTimerManager;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
+    queueLink?: { close(): Promise<void> };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
     serverBrowser?: { stop(): Promise<void> };
@@ -254,6 +255,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         }
 
         queuePersistence.dispose();
+        await deps.queueLink?.close();
         if (!closeOptions?.drain) {
             bridge.dispose();
         }
@@ -551,7 +553,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     }
 
-    const { registry, bridge, queuePersistence, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
+    const { registry, bridge, queuePersistence, queueLink, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
         store, dataDir, { ...options, aiService: resolvedAiService }, queueConfig,
         () => wsServer,
         () => {
@@ -1101,14 +1103,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         autoPullManager,
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
-    }));
+    }), undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
-        projects: rpcDeps.projects,
+        projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
+        queueLink,
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
@@ -1330,7 +1333,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
-            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
+            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalInfra?.terminalWsServer,
             rpcWsServer,
             serverBrowser,

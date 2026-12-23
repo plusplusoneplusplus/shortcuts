@@ -11,13 +11,15 @@ import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'dataDir' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'changes' | 'dataDir' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 type ChangeAction = 'added' | 'updated' | 'removed';
 
 export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistration {
     return {
         events: {
+            /** The front changed chat folders, chat groups, the pin order or what was read. */
+            'chat-list-changed': { fields: [], handle: () => deps.changes?.notify('chats', 'projects') },
             /** The front created, changed or deleted a project; `action` is `added`, `updated` or `removed`. */
             'project-changed': {
                 fields: ['projectId', 'action'],
