@@ -14,11 +14,14 @@ use coc_api::v1::{AutoPullStatus, GetStatusRequest, GetStatusResponse};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::forge_git::repo::RepoGit;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+use coc_native_core::worktrees::Worktrees;
 use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Codec, Registry};
+use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -32,6 +35,7 @@ use tokio::net::TcpListener;
 type Seen = Arc<Mutex<Vec<String>>>;
 
 const EVENT: &str = "/__coc_internal/v1/event/git-changed";
+const WORKTREES: &str = "/__coc_internal/v1/query/git-worktrees";
 const ACCOUNT: &str = "/__coc_internal/v1/query/account-context";
 
 fn upstream(addr: SocketAddr) -> Upstream {
@@ -60,6 +64,13 @@ async fn fake_node(root: String) -> (SocketAddr, Seen) {
                         assert_eq!(event["repoId"], "r");
                         record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
                         return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
+                    }
+                    if path == WORKTREES {
+                        let git = std::path::Path::new(&root).join(".git");
+                        // On until the test turns the setting off.
+                        let enabled = !git.join("worktrees-off").exists();
+                        let answer = json!({"result": {"enabled": enabled, "dataDir": git}});
+                        return Ok(Response::new(Full::new(Bytes::from(answer.to_string()))));
                     }
                     if path == ACCOUNT {
                         // What the test left there, or no account.
@@ -392,6 +403,68 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     bindings.bind("other", &sha, "chat-2", "2026-01-01T00:00:00.000Z").unwrap();
     bindings.bind("r", &sha, "chat-1", "2026-01-01T00:00:00.000Z").unwrap();
     assert_eq!(answer().await["commit"]["chatId"], "chat-1");
+}
+
+#[tokio::test]
+async fn lists_and_removes_the_worktrees_while_the_setting_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let (node, _) = fake_node(folder.clone()).await;
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let data = tempfile::tempdir().unwrap();
+    let open = stores.channel();
+    open.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
+
+    // As Node does: another connection to the file makes the worktree.
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let made = Worktrees::new(node_side, data.path().to_string_lossy()).unwrap();
+    let input = Js::parse(r#"{"workspaceId":"r","runId":"run-1","slug":"Fix it"}"#).unwrap();
+    let made = made.create(&RepoGit::open(folder, None), &input).unwrap().prop("worktree");
+    let checkout = std::path::PathBuf::from(made.prop("path").js_string());
+
+    let list = r#"{"repoId":"r"}"#;
+    let remove = |id: &str| format!(r#"{{"repoId":"r","removeWorktree":"{id}"}}"#);
+    let answer = async |method: &str, body: &str| match call(&registry, method, body).await {
+        Answer::Message(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let refusal = async |body: &str| match call(&registry, "Run", body).await {
+        Answer::Error(error) => (error.code, error.message),
+        other => panic!("{other:?}"),
+    };
+    let listed = answer("ListWorktrees", list).await;
+    assert_eq!(listed["worktrees"][0]["id"], "run-1");
+    assert_eq!(listed["worktrees"][0]["branch"], made.prop("branch").js_string());
+
+    let (code, message) = refusal(&remove("nope")).await;
+    assert_eq!((code, message.as_str()), (Code::NotFound, "Worktree \"nope\" not found"));
+    assert_eq!(refusal(&remove("")).await.0, Code::InvalidArgument);
+    let off = root.join(".git/worktrees-off");
+    std::fs::write(&off, "").unwrap();
+    assert_eq!(answer("ListWorktrees", list).await, json!({}));
+    assert_eq!(refusal(&remove("run-1")).await.1, "Git worktree execution is not enabled");
+    std::fs::remove_file(off).unwrap();
+
+    // Git refuses a checkout with changes, and nothing is lost.
+    std::fs::write(checkout.join("wip.txt"), "wip").unwrap();
+    assert_eq!(refusal(&remove("run-1")).await.0, Code::Aborted);
+    assert_eq!(answer("ListWorktrees", list).await["worktrees"][0]["status"], "active");
+    std::fs::remove_file(checkout.join("wip.txt")).unwrap();
+
+    let removed = answer("Run", &remove("run-1")).await;
+    assert_eq!(
+        (&removed["success"], &removed["worktree"]["status"]),
+        (&json!(true), &json!("cleaned"))
+    );
+    assert!(!checkout.exists());
+    assert_eq!(answer("Run", &remove("run-1")).await["alreadyRemoved"], true);
 }
 
 #[tokio::test]

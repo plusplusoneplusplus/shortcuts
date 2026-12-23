@@ -1,11 +1,14 @@
-/** What coc-server's Git operations tell and ask this server (`rust/server/src/services/git_run.rs`, `auto_pull.rs`). */
+/** What coc-server's Git operations tell and ask this server (`rust/server/src/services/git_run.rs`, `git_worktrees.rs`, `auto_pull.rs`). */
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 
-export function gitFrontRegistration({ dataDir, store, getWsServer }: {
+export function gitFrontRegistration({ dataDir, store, config, getWsServer }: {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
+    /** The live config. */
+    config: () => Pick<ResolvedCLIConfig, 'features'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => { broadcastGitChanged(workspaceId: string, trigger: string): void } | undefined;
 }): FrontRegistration {
@@ -25,6 +28,8 @@ export function gitFrontRegistration({ dataDir, store, getWsServer }: {
             'auto-pull-repos': async () => ({
                 dataDir, repos: (await store.getWorkspaces()).map(({ id, rootPath }) => ({ id, rootPath })),
             }),
+            /** Whether runs may have worktrees of their own, and where those are kept. */
+            'git-worktrees': async () => ({ enabled: config().features?.gitWorktreeExecution ?? false, dataDir }),
         },
     };
 }

@@ -9,7 +9,6 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::comments::ask_ai::{ask_ai_prompt, AskAiSubject};
 use coc_native_core::comments::items::{self, PathFlavour};
 use coc_native_core::comments::ops::{self, Mutation};
-use coc_native_core::comments::relocate::relocate_comments;
 use coc_native_core::comments::stored::{
     self, DiffFilter, Refused, StoredComments, StoredError, StoredKind,
 };
@@ -167,15 +166,6 @@ pub fn comment_ask_ai_prompt_json(
     Ok(ask_ai_prompt(subject, &parse(&comment_json)?, &parse(&body_json)?))
 }
 
-/// The comments moved to where their text is now; `null` when none moved.
-#[napi]
-pub fn relocate_task_comments_json(
-    content: String,
-    comments_json: String,
-) -> Result<Option<String>> {
-    Ok(relocate_comments(&content, &list(&comments_json)?).map(|c| JsJson::Arr(c).stringify()))
-}
-
 fn stored_error(error: StoredError) -> Error {
     match error {
         StoredError::Sqlite(error) => to_napi_error(error),
@@ -278,6 +268,43 @@ impl NativeStoredCommentsHandle {
         self.store
             .update(&workspace_id, &key, &id, &parse(&updates_json)?, &now, now_millis())
             .map(|comment| comment.map(|c| c.stringify()))
+            .map_err(stored_error)
+    }
+
+    /// Apply one edit to one comment, as one step. `mutation_json` is what
+    /// `mutate_comments_json` takes; returns `{ comment?, reply? }` or
+    /// `{ error, status }`.
+    #[napi]
+    pub fn mutate(
+        &self,
+        workspace_id: String,
+        key: String,
+        id: String,
+        mutation_json: String,
+        now: String,
+    ) -> Result<String> {
+        let mutation = Mutation::from_json(&parse(&mutation_json)?).map_err(store_error)?;
+        let done = self
+            .store
+            .mutate(&workspace_id, &key, &id, &mutation, &now, now_millis())
+            .map_err(stored_error)?;
+        Ok(match done {
+            Err(e) => error_json(e.status, e.message),
+            Ok(done) => ObjectBuilder::new()
+                .set("comment", done.comment)
+                .set("reply", done.reply)
+                .build()
+                .stringify(),
+        })
+    }
+
+    /// Every comment on a task file whose text is now `content`, those whose
+    /// text moved stored where it is now.
+    #[napi]
+    pub fn relocated(&self, workspace_id: String, key: String, content: String) -> Result<String> {
+        self.store
+            .relocated(&workspace_id, &key, &content, now_millis())
+            .map(|comments| JsJson::Arr(comments).stringify())
             .map_err(stored_error)
     }
 

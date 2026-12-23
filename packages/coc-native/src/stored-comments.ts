@@ -3,8 +3,8 @@
  * ask_ai,relocate}.rs`). Was coc's `server/tasks/comments/*.ts`:
  *
  * - {@link StoredCommentStore}: one kind's comments in the shared `documents`
- *   table: requests, counts and what "Resolve with AI" sends;
- * - {@link relocateTaskComments}: comments whose file changed under them;
+ *   table: requests, edits, counts, where a task comment's text went when its
+ *   file changed, and what "Resolve with AI" sends;
  * - {@link buildCommentAskAIPrompt}: the Ask AI prompt of every kind.
  *
  * Pinned by `rust/core/tests/fixtures/task_comments/golden.json`. There is
@@ -12,14 +12,14 @@
  */
 
 import * as crypto from 'crypto';
-import type { CommentErrorResult, CommentResolutionRun } from './comments';
+import type { CommentErrorResult, CommentMutation, CommentMutationResult, CommentResolutionRun } from './comments';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 const FUNCTIONS = [
-    'isValidWorkspaceId', 'isValidDiffCommentKey', 'diffCommentKey', 'commentAskAiPromptJson', 'relocateTaskCommentsJson',
+    'isValidWorkspaceId', 'isValidDiffCommentKey', 'diffCommentKey', 'commentAskAiPromptJson',
     'NativeStoredCommentsHandle',
 ] as const;
 
@@ -69,12 +69,6 @@ export function hashDiffContext(diff: DiffCommentTarget): string {
  */
 export function buildCommentAskAIPrompt(subject: 'document' | 'diff', comment: object, body: object): string {
     return loadNativeStoredComments().commentAskAiPromptJson(subject === 'diff', JSON.stringify(comment), JSON.stringify(body));
-}
-
-/** The comments moved to where their anchored text is in `content`; undefined when none moved. */
-export function relocateTaskComments<C>(content: string, comments: readonly C[]): C[] | undefined {
-    const moved = loadNativeStoredComments().relocateTaskCommentsJson(content, JSON.stringify(comments));
-    return moved === null ? undefined : JSON.parse(moved) as C[];
 }
 
 /** Which diff comments a count takes; an empty `statuses` takes all. */
@@ -129,6 +123,16 @@ export class StoredCommentStore<C extends { id: string }> {
     update(wsId: string, key: string, id: string, updates: object): C | null {
         const updated = withSqliteError(() => this.handle.update(wsId, key, id, JSON.stringify(updates), new Date().toISOString()));
         return updated === null ? null : JSON.parse(updated);
+    }
+
+    /** `mutateComments` on one stored comment, as one step: coc-server can write the same database. */
+    mutate(wsId: string, key: string, id: string, mutation: CommentMutation): Omit<CommentMutationResult<C>, 'comments' | 'index'> | CommentErrorResult {
+        return JSON.parse(withSqliteError(() => this.handle.mutate(wsId, key, id, JSON.stringify(mutation), new Date().toISOString())));
+    }
+
+    /** Every comment on a task file that now holds `content`; those whose text moved are stored where it is now. */
+    relocated(wsId: string, key: string, content: string): C[] {
+        return JSON.parse(withSqliteError(() => this.handle.relocated(wsId, key, content)));
     }
 
     /** Every comment in the workspace, narrowed to a diff range; `oldRef` counts only with `newRef`. */

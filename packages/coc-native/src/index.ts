@@ -244,3 +244,4 @@ export type {
 export * from './wkwebview';
 export * from './workspace-id';
 export * from './workspace-mcp';
+export * from './worktrees';

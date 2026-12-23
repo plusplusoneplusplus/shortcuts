@@ -163,3 +163,4 @@ mod watch;
 mod workspace_execution;
 mod workspace_id;
 mod workspaces;
+mod worktrees;
