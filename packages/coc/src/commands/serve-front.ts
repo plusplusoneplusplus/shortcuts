@@ -14,10 +14,18 @@
  * restart code (75) passes through unchanged.
  *
  * `COC_SERVE_RUST_FRONT=1` turns it on; anything else starts Node directly.
- * A missing binary, or one that cannot be started, also starts Node directly.
+ * A missing binary, or a front that ends before the server answers on its
+ * port (a cut-off file, one built for another processor, a child that never
+ * got healthy), also starts Node directly, and says why. The server the front
+ * started writes its pid to {@link SERVE_CHILD_PID_FILE_ENV}, so that Node is
+ * gone before a second one opens the same data folder.
  */
 
 import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native';
 
 /** `1` starts `coc serve` through coc-server; anything else starts Node directly. */
@@ -35,10 +43,30 @@ export const SERVE_LOOP_PID_ENV = 'COC_SERVE_LOOP_PID';
  */
 export const SERVE_LOOP_PID_VIA_FRONT_ENV = 'COC_SERVE_LOOP_PID_VIA_FRONT';
 
+/** The server behind the front writes its pid here, so a fallback can wait for it to end. */
+export const SERVE_CHILD_PID_FILE_ENV = 'COC_SERVE_CHILD_PID_FILE';
+
 /** The coc-server binary to start through, or undefined to start Node directly. */
-export function serveFrontBinary(env: NodeJS.ProcessEnv, find: () => string | undefined = () => findCocServerBinary(env)): string | undefined {
+export function serveFrontBinary(
+    env: NodeJS.ProcessEnv,
+    find: () => string | undefined = () => findCocServerBinary(env),
+    log: (line: string) => void = line => process.stderr.write(`${line}\n`),
+): string | undefined {
     if (env[SERVE_RUST_FRONT_ENV] !== '1' || env[BEHIND_FRONT_ENV]) {return undefined;}
-    return find();
+    const binary = find();
+    if (!binary) {log('coc serve: COC_SERVE_RUST_FRONT=1 but no coc-server binary was found (build it with `npm run build:native -w packages/coc-native`, or set COC_SERVER_BIN); starting the server directly');}
+    return binary;
+}
+
+/**
+ * Called by `coc serve` behind the front: record this process's pid where the
+ * launcher asked (see {@link SERVE_CHILD_PID_FILE_ENV}). Best-effort.
+ */
+export function recordServeChildPid(env: NodeJS.ProcessEnv = process.env, pid: number = process.pid): void {
+    const file = env[SERVE_CHILD_PID_FILE_ENV];
+    delete env[SERVE_CHILD_PID_FILE_ENV];
+    if (!file || !env[BEHIND_FRONT_ENV]) {return;}
+    try { fs.writeFileSync(file, String(pid)); } catch { /* the launcher then has nothing to wait for */ }
 }
 
 /** `serve` flags the front sets itself on its child: the address and `--no-open`. */
@@ -100,6 +128,30 @@ function signalExitCode(signal: NodeJS.Signals): number {
     return 128 + (numbers[signal] ?? 0);
 }
 
+/** Whether a pid is still running. */
+function alive(pid: number): boolean {
+    try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
+}
+
+/** The address to probe for readiness: a wildcard bind answers on loopback. */
+export function probeHost(host: string): string {
+    if (host === '0.0.0.0' || host === '') {return '127.0.0.1';}
+    if (host === '::' || host === '[::]') {return '::1';}
+    return host;
+}
+
+/** One `GET /api/health` on host:port; true on a 2xx answer. */
+export function healthAnswers(host: string, port: number, timeoutMs = 1_000): Promise<boolean> {
+    return new Promise(resolve => {
+        const req = http.get({ host: probeHost(host), port, path: '/api/health', timeout: timeoutMs }, res => {
+            res.resume();
+            resolve((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300);
+        });
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+        req.on('error', () => resolve(false));
+    });
+}
+
 export interface ServeThroughFrontOptions {
     binary: string;
     host: string;
@@ -111,11 +163,20 @@ export interface ServeThroughFrontOptions {
     /** Start the front (tests). */
     spawnFront?: (binary: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
     log?: (line: string) => void;
+    /** Whether the server answers on its port yet (tests). */
+    isReady?: () => Promise<boolean>;
+    /** Between readiness probes. */
+    probeEveryMs?: number;
+    /** How long a fallback waits for the front's Node server to end. */
+    childExitWaitMs?: number;
 }
 
 /**
  * Run `coc serve` through coc-server until it exits. Answers its exit code,
- * or undefined when it could not be started (start Node directly then).
+ * or undefined to start Node directly: the front could not start, or ended
+ * before the server answered on its port and its Node server (if any) has
+ * ended too. When that Node server is still running after the wait, answers 1
+ * rather than start a second one on the same data folder.
  */
 export function serveThroughFront(options: ServeThroughFrontOptions): Promise<number | undefined> {
     const argv = options.argv ?? process.argv;
@@ -126,8 +187,12 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
         entry: options.entry ?? argv[1],
         serveArgs: childServeArgs(argv),
     });
-    const env = serveFrontEnv(options.env ?? process.env, process.ppid);
+    const pidFile = path.join(os.tmpdir(), `coc-serve-child-${process.pid}-${Date.now()}.pid`);
+    const env = { ...serveFrontEnv(options.env ?? process.env, process.ppid), [SERVE_CHILD_PID_FILE_ENV]: pidFile };
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
+    const isReady = options.isReady ?? (() => healthAnswers(options.host, options.port));
+    const probeEveryMs = options.probeEveryMs ?? 250;
+    const childExitWaitMs = options.childExitWaitMs ?? 60_000;
     const start = options.spawnFront ?? ((binary, frontArgs, frontEnv) => spawn(binary, frontArgs, {
         env: frontEnv,
         stdio: 'inherit',
@@ -135,39 +200,71 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
         // through the forwarding below, and not twice.
         detached: process.platform !== 'win32',
     }));
+    const removePidFile = () => { try { fs.rmSync(pidFile, { force: true }); } catch { /* gone */ } };
+
+    /** After a front that never got ready: wait for its Node server, then start directly. */
+    const fallBack = async (why: string): Promise<number | undefined> => {
+        log(`coc serve: coc-server ${why} before the server was ready; starting the server directly`);
+        let pid: number | undefined;
+        try { pid = Number(fs.readFileSync(pidFile, 'utf8')) || undefined; } catch { /* it never started one */ }
+        removePidFile();
+        if (pid === undefined) {return undefined;}
+        const deadline = Date.now() + childExitWaitMs;
+        while (alive(pid) && Date.now() < deadline) {await new Promise(r => setTimeout(r, 200));}
+        if (!alive(pid)) {return undefined;}
+        log(`coc serve: the server coc-server started (pid ${pid}) is still running; not starting a second one on the same data`);
+        return 1;
+    };
 
     return new Promise(resolve => {
         let front: ChildProcess;
         try {
             front = start(options.binary, args, env);
         } catch (error) {
+            removePidFile();
             log(`coc serve: could not start coc-server (${error instanceof Error ? error.message : String(error)}); starting the server directly`);
             resolve(undefined);
             return;
         }
-        let spawned = false;
-        const forward = (signal: NodeJS.Signals) => () => { front.kill(signal); };
+        let ready = false;
+        let ended = false;
+        // Asked to stop: the front's ending is then never a reason to start Node.
+        let stopping = false;
+        const forward = (signal: NodeJS.Signals) => () => { stopping = true; front.kill(signal); };
         const handlers = FORWARDED_SIGNALS.map(signal => [signal, forward(signal)] as const);
         // Windows delivers Ctrl+C to every console process itself.
         if (process.platform !== 'win32') {
             for (const [signal, handler] of handlers) {process.on(signal, handler);}
         }
-        const done = (code: number | undefined) => {
+        const done = (answer: number | undefined | Promise<number | undefined>) => {
+            if (ended) {return;}
+            ended = true;
             for (const [signal, handler] of handlers) {process.off(signal, handler);}
-            resolve(code);
+            resolve(answer);
         };
-        front.once('spawn', () => {
-            spawned = true;
-            log(`coc serve: started through coc-server (${options.binary})`);
-        });
+        const probe = async () => {
+            while (!ended && !ready) {
+                if (await isReady()) {
+                    if (ended) {return;}
+                    ready = true;
+                    log(`coc serve: started through coc-server (${options.binary})`);
+                    return;
+                }
+                await new Promise(r => setTimeout(r, probeEveryMs));
+            }
+        };
+        front.once('spawn', () => { void probe(); });
         front.once('error', error => {
-            if (spawned) {return;}
-            log(`coc serve: could not start coc-server (${error.message}); starting the server directly`);
-            done(undefined);
+            if (ready || stopping) {return;}
+            done(fallBack(`could not start (${error.message})`));
         });
         front.once('exit', (code, signal) => {
-            if (!spawned) {return;}
-            done(code ?? (signal ? signalExitCode(signal) : 1));
+            if (ready || stopping) {
+                removePidFile();
+                done(code ?? (signal ? signalExitCode(signal) : 1));
+                return;
+            }
+            done(fallBack(`exited (${signal ? `signal ${signal}` : `code ${code}`})`));
         });
     });
 }

@@ -19,6 +19,7 @@ import {
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import { takeServeLoopPid } from '../server/admin/serve-loop-pid';
+import { recordServeChildPid } from './serve-front';
 import { onFrontGone, prepareChatDatabase } from '../server/front';
 import type { ServeCommandOptions } from '../server/types';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
@@ -35,6 +36,8 @@ const FRONT_GONE_EXIT_MS = 10_000;
  */
 export async function executeServe(options: ServeCommandOptions): Promise<number> {
     takeServeLoopPid();
+    // Behind coc-server: tell `coc serve`'s launcher which process holds the data.
+    recordServeChildPid();
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');

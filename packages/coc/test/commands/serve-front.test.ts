@@ -4,10 +4,13 @@
  */
 
 import { EventEmitter } from 'events';
-import type { ChildProcess } from 'child_process';
-import { describe, it, expect, vi } from 'vitest';
+import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-    childServeArgs, serveFrontArgs, serveFrontBinary, serveFrontEnv, serveThroughFront,
+    childServeArgs, probeHost, recordServeChildPid, serveFrontArgs, serveFrontBinary, serveFrontEnv, serveThroughFront,
 } from '../../src/commands/serve-front';
 
 const find = () => '/bin/coc-server';
@@ -24,8 +27,19 @@ describe('serveFrontBinary', () => {
         expect(serveFrontBinary({ COC_SERVE_RUST_FRONT: '1', COC_FRONT_SECRET: 's' }, find)).toBeUndefined();
     });
 
-    it('starts Node directly when no binary is found', () => {
-        expect(serveFrontBinary({ COC_SERVE_RUST_FRONT: '1' }, () => undefined)).toBeUndefined();
+    it('starts Node directly when no binary is found, and says so', () => {
+        const log = vi.fn();
+        expect(serveFrontBinary({ COC_SERVE_RUST_FRONT: '1' }, () => undefined, log)).toBeUndefined();
+        expect(log).toHaveBeenCalledOnce();
+        expect(log.mock.calls[0][0]).toContain('no coc-server binary was found');
+        expect(log.mock.calls[0][0]).toContain('starting the server directly');
+    });
+
+    it('logs nothing when it is off or a binary is found', () => {
+        const log = vi.fn();
+        serveFrontBinary({}, () => undefined, log);
+        serveFrontBinary({ COC_SERVE_RUST_FRONT: '1' }, find, log);
+        expect(log).not.toHaveBeenCalled();
     });
 });
 
@@ -68,13 +82,21 @@ function fakeFront(): ChildProcess {
 }
 
 describe('serveThroughFront', () => {
-    const base = { binary: '/bin/coc-server', host: '127.0.0.1', port: 4000, argv: ['node', 'coc.js', 'serve'], env: {}, log: () => {} };
+    const base = {
+        binary: '/bin/coc-server', host: '127.0.0.1', port: 4000, argv: ['node', 'coc.js', 'serve'], env: {}, log: () => {},
+        isReady: async () => true, probeEveryMs: 5, childExitWaitMs: 300,
+    };
+    /** Let the readiness probe run. */
+    const settle = () => new Promise(r => setTimeout(r, 20));
 
     it("exits with the front's code, so the loop's restart code passes through", async () => {
         const front = fakeFront();
         const spawnFront = vi.fn().mockReturnValue(front);
-        const done = serveThroughFront({ ...base, spawnFront });
+        const log = vi.fn();
+        const done = serveThroughFront({ ...base, log, spawnFront });
         front.emit('spawn');
+        await settle();
+        expect(log.mock.calls.map(c => c[0]).join('\n')).toContain('started through coc-server');
         front.emit('exit', 75, null);
         await expect(done).resolves.toBe(75);
         expect(spawnFront.mock.calls[0][1]).toEqual(['--port', '4000', '--host', '127.0.0.1', '--node', process.execPath, '--entry', 'coc.js']);
@@ -84,6 +106,7 @@ describe('serveThroughFront', () => {
         const front = fakeFront();
         const done = serveThroughFront({ ...base, spawnFront: () => front });
         front.emit('spawn');
+        await settle();
         front.emit('exit', null, 'SIGTERM');
         await expect(done).resolves.toBe(143);
     });
@@ -102,6 +125,7 @@ describe('serveThroughFront', () => {
         const front = fakeFront();
         const done = serveThroughFront({ ...base, spawnFront: () => front });
         front.emit('spawn');
+        await settle();
         process.emit('SIGTERM');
         expect(front.kill).toHaveBeenCalledWith('SIGTERM');
         front.emit('exit', 0, null);
@@ -109,5 +133,130 @@ describe('serveThroughFront', () => {
         const before = process.listenerCount('SIGTERM');
         expect(before).toBe(process.listenerCount('SIGTERM'));
         expect(process.listeners('SIGINT').length).toBe(0);
+    });
+
+    it('starts Node directly, and says why, when the front ends before the server is ready', async () => {
+        const front = fakeFront();
+        const log = vi.fn();
+        const done = serveThroughFront({ ...base, log, isReady: async () => false, spawnFront: () => front });
+        front.emit('spawn');
+        await settle();
+        front.emit('exit', 2, null);
+        await expect(done).resolves.toBeUndefined();
+        const logged = log.mock.calls.map(c => c[0]).join('\n');
+        expect(logged).toContain('coc-server exited (code 2) before the server was ready; starting the server directly');
+        expect(logged).not.toContain('started through coc-server');
+    });
+
+    it.skipIf(process.platform === 'win32')('never starts Node after a stop asked for before the server was ready', async () => {
+        const front = fakeFront();
+        const done = serveThroughFront({ ...base, isReady: async () => false, spawnFront: () => front });
+        front.emit('spawn');
+        process.emit('SIGINT');
+        front.emit('exit', null, 'SIGINT');
+        await expect(done).resolves.toBe(130);
+    });
+
+    it("waits for the front's server to end before starting another on the same data", async () => {
+        const front = fakeFront();
+        let pidFile = '';
+        const done = serveThroughFront({
+            ...base, isReady: async () => false,
+            spawnFront: (_b, _a, env) => { pidFile = env.COC_SERVE_CHILD_PID_FILE!; return front; },
+        });
+        // The server behind the front recorded a pid that has already ended.
+        const gone = spawn(process.execPath, ['-e', '']);
+        await new Promise(r => gone.once('exit', r));
+        fs.writeFileSync(pidFile, String(gone.pid));
+        front.emit('spawn');
+        front.emit('exit', 1, null);
+        await expect(done).resolves.toBeUndefined();
+        expect(fs.existsSync(pidFile)).toBe(false);
+    });
+
+    it("refuses to start a second server while the front's server still runs", async () => {
+        const front = fakeFront();
+        const log = vi.fn();
+        let pidFile = '';
+        const done = serveThroughFront({
+            ...base, log, isReady: async () => false, childExitWaitMs: 100,
+            spawnFront: (_b, _a, env) => { pidFile = env.COC_SERVE_CHILD_PID_FILE!; return front; },
+        });
+        const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']);
+        try {
+            fs.writeFileSync(pidFile, String(holder.pid));
+            front.emit('spawn');
+            front.emit('exit', 1, null);
+            await expect(done).resolves.toBe(1);
+            expect(log.mock.calls.map(c => c[0]).join('\n')).toContain(`(pid ${holder.pid}) is still running`);
+        } finally {
+            holder.kill();
+        }
+    });
+});
+
+describe('serveThroughFront with an unusable coc-server file', () => {
+    const dirs: string[] = [];
+    afterEach(() => { for (const dir of dirs.splice(0)) {fs.rmSync(dir, { recursive: true, force: true });} });
+    function binaryFile(bytes: Buffer): string {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-bin-'));
+        dirs.push(dir);
+        const file = path.join(dir, process.platform === 'win32' ? 'coc-server.exe' : 'coc-server');
+        fs.writeFileSync(file, bytes);
+        fs.chmodSync(file, 0o755);
+        return file;
+    }
+    async function launch(binary: string) {
+        const log = vi.fn();
+        // Nothing answers on this port, so only a real front could get ready.
+        const answer = await serveThroughFront({
+            binary, host: '127.0.0.1', port: 1, argv: ['node', 'coc.js', 'serve'], env: {}, log,
+            isReady: async () => false, probeEveryMs: 10, childExitWaitMs: 300,
+        });
+        return { answer, logged: log.mock.calls.map(c => c[0]).join('\n') };
+    }
+
+    it('starts Node directly when the file is cut off', async () => {
+        const whole = fs.readFileSync(process.execPath);
+        const { answer, logged } = await launch(binaryFile(whole.subarray(0, 4096)));
+        expect(answer).toBeUndefined();
+        expect(logged).toContain('before the server was ready; starting the server directly');
+        expect(logged).not.toContain('started through coc-server');
+    });
+
+    it('starts Node directly when the file is built for another processor', async () => {
+        // An ELF header (64-bit, little-endian, executable) for a machine this is not.
+        const header = Buffer.alloc(64);
+        header.write('\x7fELF', 0, 'latin1');
+        header[4] = 2; header[5] = 1; header[6] = 1;
+        header.writeUInt16LE(2, 16);
+        header.writeUInt16LE(process.arch === 'arm64' ? 62 /* x86-64 */ : 183 /* AArch64 */, 18);
+        header.writeUInt32LE(1, 20);
+        const { answer, logged } = await launch(binaryFile(header));
+        expect(answer).toBeUndefined();
+        expect(logged).toContain('before the server was ready; starting the server directly');
+    });
+});
+
+describe('recordServeChildPid', () => {
+    it('writes the pid only behind a front, once', () => {
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pid-')), 'pid');
+        const env: NodeJS.ProcessEnv = { COC_SERVE_CHILD_PID_FILE: file };
+        recordServeChildPid(env, 42);
+        expect(fs.existsSync(file)).toBe(false);
+        expect(env.COC_SERVE_CHILD_PID_FILE).toBeUndefined();
+        const behind: NodeJS.ProcessEnv = { COC_SERVE_CHILD_PID_FILE: file, COC_FRONT_SECRET: 's' };
+        recordServeChildPid(behind, 42);
+        expect(fs.readFileSync(file, 'utf8')).toBe('42');
+        expect(behind.COC_SERVE_CHILD_PID_FILE).toBeUndefined();
+        fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    });
+});
+
+describe('probeHost', () => {
+    it('probes loopback for a wildcard bind', () => {
+        expect(probeHost('0.0.0.0')).toBe('127.0.0.1');
+        expect(probeHost('::')).toBe('::1');
+        expect(probeHost('192.168.1.5')).toBe('192.168.1.5');
     });
 });
