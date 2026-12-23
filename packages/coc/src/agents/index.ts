@@ -167,7 +167,6 @@ export {
 export {
     registerFreehandSDKService,
     createFreehandSpec,
-    parseFreehandModels,
     FREEHAND_INSTALL_HINT,
     FREEHAND_PATH_ENV,
 } from './acp/freehand-provider';

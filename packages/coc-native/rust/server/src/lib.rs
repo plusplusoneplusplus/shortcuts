@@ -8,7 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`, `acp_turns`).
+//! (`codex_turns`, `acp_turns` with `freehand`).
 
 pub mod accounts;
 pub mod acp_turns;
@@ -22,6 +22,7 @@ pub mod cli;
 pub mod codex_turns;
 pub mod credentials;
 pub mod file_store;
+pub mod freehand;
 pub mod internal;
 pub mod json;
 pub mod language_servers;
@@ -115,6 +116,7 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let mut registry = stores.channel();
     if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
         acp_turns::AcpTurns::default().register(&mut registry);
+        freehand::register(&mut registry);
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {

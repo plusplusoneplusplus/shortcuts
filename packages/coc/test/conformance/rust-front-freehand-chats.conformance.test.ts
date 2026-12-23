@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatService, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ExtensionKind, ExtensionService, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
@@ -37,8 +37,8 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Freehand chats, tur
         fs.writeFileSync(path.join(data, 'config.yaml'),
             'defaultProvider: freehand\nfreehand:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
-        // Lists one model; as an agent, writes down its process and its parent.
-        fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\necho "$$ $PPID" >> "${dir}/agents"\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
+        // Lists two models, writing down the parent; as an agent, writes down its process and its parent.
+        fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo $PPID >> "${dir}/listings" && echo mock-1 && echo "mock-2  (Mock Two)" && exit\necho "$$ $PPID" >> "${dir}/agents"\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
         env = { COC_TURN_OWNER_ACP: owner, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home') };
         front = await startRustFront('127.0.0.1', env, false, data);
         await client(ProjectService).createRepo({ id: REPO, rootPath: repo, name: 'freehand' });
@@ -78,6 +78,11 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Freehand chats, tur
         // The parent of every agent is the process that owns the turns.
         const isFront = agents().map(({ parent }) => parent === front.pid);
         expect(new Set(isFront)).toEqual(new Set([owner === 'server']));
+        const { extensions } = await client(ExtensionService).listExtensions({ kinds: [ExtensionKind.PROVIDER], providerModels: true });
+        const provider = extensions.find(extension => extension.id === 'provider:freehand');
+        expect(provider!.agentProvider!.models.map(model => model.name)).toEqual(['mock-1', 'Mock Two']);
+        const listings = fs.readFileSync(path.join(dir, 'listings'), 'utf8').trim().split('\n').map(Number);
+        expect(new Set(listings.map(parent => parent === front.pid))).toEqual(new Set([owner === 'server']));
     }, 90_000);
 
     it('a message sent while a turn runs waits for it', async () => {

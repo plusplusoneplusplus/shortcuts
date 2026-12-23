@@ -1,4 +1,5 @@
-//! N-API binding for Freehand's session journal (`coc_native_core::acp::freehand`).
+//! N-API binding for Freehand's model list and session journal
+//! (`coc_native_core::acp::freehand`).
 //! File reads run on a libuv worker and never reject: a missing journal reads
 //! as size 0 and nothing new.
 
@@ -6,9 +7,31 @@ use std::path::{Path, PathBuf};
 
 use coc_native_core::acp::freehand;
 use napi::bindgen_prelude::AsyncTask;
+use napi::{Error, Result, Status};
 use napi_derive::napi;
 
+use crate::acp::{spawn_options, AcpAgentLaunch};
 use crate::task::Blocking;
+
+/// A model Freehand offers.
+#[napi(object)]
+pub struct FreehandModel {
+    pub id: String,
+    pub name: String,
+}
+
+/// Run `freehand models` (`launch`) and read its list. Rejects with why it
+/// could not be asked.
+#[napi]
+pub async fn list_freehand_models(launch: AcpAgentLaunch) -> Result<Vec<FreehandModel>> {
+    let launch = spawn_options(launch);
+    let failed = |reason: String| Error::new(Status::GenericFailure, reason);
+    let models = napi::tokio::task::spawn_blocking(move || freehand::list_models(&launch))
+        .await
+        .map_err(|error| failed(error.to_string()))?
+        .map_err(failed)?;
+    Ok(models.into_iter().map(|m| FreehandModel { id: m.id, name: m.name }).collect())
+}
 
 /// The summed `model_call` records of one journal slice.
 #[napi(object)]

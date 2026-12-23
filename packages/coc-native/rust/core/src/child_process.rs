@@ -189,13 +189,29 @@ pub fn probe_stdout(
     env: Option<&[(String, String)]>,
     timeout: Duration,
 ) -> Option<String> {
+    run_stdout(program, args, Some(cwd), env, timeout).ok()
+}
+
+/// [`probe_stdout`], saying why there is no output. Without `cwd` the program
+/// starts in this process's folder.
+pub fn run_stdout(
+    program: &str,
+    args: &[String],
+    cwd: Option<&str>,
+    env: Option<&[(String, String)]>,
+    timeout: Duration,
+) -> Result<String, String> {
+    let failed = |why: String| format!("`{program} {}` {why}", args.join(" "));
     let mut command = command(program, args, Stdio::null());
-    command.stderr(Stdio::null()).current_dir(cwd);
+    command.stderr(Stdio::null());
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
     if let Some(env) = env {
         command.env_clear().envs(env.iter().map(|(key, value)| (key, value)));
     }
-    let mut child = command.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
+    let mut child = command.spawn().map_err(|error| spawn_error_message(program, &error))?;
+    let mut stdout = child.stdout.take().ok_or_else(|| failed("has no output".into()))?;
     let reader = thread::spawn(move || {
         let mut bytes = Vec::new();
         io::Read::read_to_end(&mut stdout, &mut bytes).map(|_| bytes)
@@ -205,17 +221,23 @@ pub fn probe_stdout(
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {}
-            Err(_) => return None,
+            Err(error) => return Err(failed(error.to_string())),
         }
         if Instant::now() >= deadline {
             kill_tree(&mut child, SIGKILL);
             let _ = child.wait();
-            return None;
+            return Err(failed(format!("timed out after {} ms", timeout.as_millis())));
         }
         thread::sleep(WAIT_POLL);
     };
-    let bytes = reader.join().ok()?.ok()?;
-    status.success().then(|| String::from_utf8_lossy(&bytes).into_owned())
+    if !status.success() {
+        return Err(failed(format!("failed ({status})")));
+    }
+    match reader.join() {
+        Ok(Ok(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(Err(error)) => Err(failed(error.to_string())),
+        Err(_) => Err(failed("lost its output".into())),
+    }
 }
 
 /// A spawned child watched by a waiter thread: [`Supervised::kill`] reaches

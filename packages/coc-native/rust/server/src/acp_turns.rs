@@ -4,8 +4,9 @@
 //! Node's ACP service (coc's `agents/acp/acp-sdk-service.ts`) still decides
 //! everything about a turn: the prompt, the agent's flags and environment
 //! (model, effort), the MCP servers with the tool bridge's URL, the
-//! permission callback, the idle and wall-clock timers, `ToolCall` records,
-//! usage read from the agent's own files, and what happens with the result.
+//! permission callback, the idle and wall-clock timers, `ToolCall` records
+//! and what happens with the result. What Freehand tells outside ACP, its
+//! model list and usage, is read here too (`freehand.rs`).
 //! With the switch on, what the addon did in Node runs here instead, on the
 //! same core code ([`AcpTurn`]): the agent process, the handshake, loading or
 //! creating the session, the prompt, the translation of updates and the
@@ -63,7 +64,7 @@ const LINE_QUEUE: usize = 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Launch {
+pub(crate) struct Launch {
     command: String,
     args: Vec<String>,
     cwd: Option<String>,
@@ -158,7 +159,7 @@ struct Probe {
     timeout_ms: u32,
 }
 
-fn read<T: DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
+pub(crate) fn read<T: DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
     serde_json::from_value(body)
         .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
 }
