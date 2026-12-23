@@ -315,16 +315,18 @@ function dumpQueues(registry) {
 function dumpDb(db) {
     const rows = sql => db.prepare(sql).all();
     return {
-        // Generated ids share the pinned time and end in random characters:
-        // order those by queue position instead.
-        queueTasks: rows(`SELECT * FROM queue_tasks ORDER BY CASE WHEN id LIKE '${NOW}-%' THEN '${NOW}' ELSE id END, queue_position`),
+        queueTasks: rows('SELECT * FROM queue_tasks ORDER BY id'),
         repoState: rows('SELECT * FROM queue_repo_state ORDER BY repo_id'),
         repoPaths: rows('SELECT * FROM queue_repo_paths ORDER BY repo_id'),
         processes: rows('SELECT id, workspace_id, status, metadata FROM processes ORDER BY id'),
     };
 }
 
-/** Rename generated task ids (`<ms>-<rand>`) in order of appearance. */
+/**
+ * Rename generated task ids (`<ms>-<rand>`) in order of appearance, then sort
+ * the database's task rows by the new names: their random ids sort differently
+ * on every run. Windows spellings of `/repo/…` go back to the recorded ones.
+ */
 function normalize(value) {
     const ids = new Map();
     const text = JSON.stringify(value, (key, v) => (v === undefined ? '$undefined' : v));
@@ -332,7 +334,17 @@ function normalize(value) {
         if (!ids.has(id)) ids.set(id, `<generated-${ids.size + 1}>`);
         return ids.get(id);
     });
-    return JSON.parse(renamed);
+    const record = JSON.parse(renamed.replace(/[A-Za-z]:\\\\repo\\\\/g, '/repo/'));
+    record.db?.queueTasks.sort((a, b) => (a.id < b.id ? -1 : 1));
+    return record;
+}
+
+/** This computer's spelling of the scenario's `/repo/…` roots: Windows adds a drive. */
+function withNativePaths(value) {
+    if (typeof value === 'string') return value.startsWith('/repo/') ? path.resolve(value) : value;
+    if (Array.isArray(value)) return value.map(withNativePaths);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, withNativePaths(v)]));
 }
 
 function withPinnedClock(fn) {
@@ -368,7 +380,8 @@ function quiet(fn) {
 /**
  * deps: { NativeDatabase, forge, SqliteQueuePersistence }
  */
-function run(scenario, deps) {
+function run(recorded, deps) {
+    const scenario = withNativePaths(recorded);
     return withPinnedClock(() => {
         const { NativeDatabase, forge, SqliteQueuePersistence } = deps;
         const db = new NativeDatabase(':memory:');
