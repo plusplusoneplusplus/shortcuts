@@ -52,7 +52,7 @@ fn snapshot(dir: &Path, rel: &str, out: &mut Vec<String>) {
         let at = if rel.is_empty() { name } else { format!("{rel}/{name}") };
         let full = dir.join(&at);
         let meta = fs::symlink_metadata(&full).unwrap();
-        if at == "state.json" || at == "tmp" {
+        if ["state.json", "state.lock", "tmp"].contains(&at.as_str()) {
             continue;
         } else if meta.is_dir() {
             snapshot(dir, &at, out);
@@ -173,6 +173,29 @@ fn installing_the_same_commit_again_keeps_the_installed_files() {
     assert!(error.message.contains("already installed"));
     let dir = plugin.get("dir").and_then(Json::as_str).unwrap();
     assert!(Path::new(dir).join("commands/go.md").exists());
+}
+
+/// Each store stands for another process: they share nothing but the folder.
+#[test]
+fn changes_from_several_stores_are_all_kept() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("plugins");
+    std::thread::scope(|scope| {
+        for number in 0..16 {
+            let folder = temp.path().join(format!("p{number}"));
+            fs::create_dir_all(folder.join("commands")).unwrap();
+            fs::write(folder.join("commands/go.md"), "go").unwrap();
+            let root = root.to_str().unwrap();
+            scope.spawn(move || {
+                let host = Replay { tokens: &Value::Null, requests: &[], asked: Mutex::default() };
+                let args = serde_json::json!({ "spec": folder });
+                run(&PluginStore::new(root), &host, "install", args).unwrap();
+            });
+        }
+    });
+    let state: Value =
+        serde_json::from_str(&fs::read_to_string(root.join("state.json")).unwrap()).unwrap();
+    assert_eq!(state["plugins"].as_array().unwrap().len(), 16);
 }
 
 #[test]

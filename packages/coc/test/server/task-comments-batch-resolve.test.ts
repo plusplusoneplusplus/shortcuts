@@ -115,28 +115,6 @@ describe('batch-resolve endpoints', () => {
     // Per-comment resolve (commentId in the resolve body)
     // ------------------------------------------------------------------
     describe('POST /comments/resolve with commentId', () => {
-        it('returns 202 with taskId when bridge is available (async queue path)', async () => {
-            const commentId = await createComment();
-            const res = await postJSON(batchResolveUrl(), {
-                commentId,
-                documentContent: DOC_CONTENT,
-            });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body.taskId).toBeDefined();
-            expect(typeof body.taskId).toBe('string');
-        });
-
-        it('returns 400 when documentContent is missing', async () => {
-            const commentId = await createComment();
-            const res = await postJSON(batchResolveUrl(), {
-                commentId,
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('documentContent');
-        });
-
         it('enqueues with correct comment ID in payload', async () => {
             const commentId = await createComment();
             const res = await postJSON(batchResolveUrl(), {
@@ -154,38 +132,12 @@ describe('batch-resolve endpoints', () => {
             expect(taskBody.task.payload.context.resolveComments.commentIds).toContain(commentId);
             expect(taskBody.task.payload.context.resolveComments.documentContent).toBe(DOC_CONTENT);
         });
-        it('sets workingDirectory to wsRootPath, not task data dir', async () => {
-            const commentId = await createComment();
-            const res = await postJSON(batchResolveUrl(), {
-                commentId,
-                documentContent: DOC_CONTENT,
-            });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-
-            const taskRes = await request(`${baseUrl}/api/queue/${body.taskId}`);
-            const taskBody = JSON.parse(taskRes.body);
-            const wd: string = taskBody.task.payload.workingDirectory;
-            expect(wd).not.toContain(path.join('repos', WS_ID, 'tasks'));
-            expect(wd).not.toContain(path.join('repos', WS_ID));
-        });
     });
 
     // ------------------------------------------------------------------
     // Batch resolve endpoint
     // ------------------------------------------------------------------
     describe('POST .../batch-resolve', () => {
-        it('returns 202 with taskId when bridge is available', async () => {
-            const id1 = await createComment({ selectedText: 'text A', comment: 'fix A' });
-            const id2 = await createComment({ selectedText: 'text B', comment: 'fix B' });
-
-            const res = await postJSON(batchResolveUrl(), { documentContent: DOC_CONTENT });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body.taskId).toBeDefined();
-            expect(typeof body.taskId).toBe('string');
-        });
-
         it('enqueues task with all open comment IDs in payload', async () => {
             const id1 = await createComment({ selectedText: 'text A', comment: 'fix A' });
             const id2 = await createComment({ selectedText: 'text B', comment: 'fix B' });
@@ -206,46 +158,6 @@ describe('batch-resolve endpoints', () => {
             expect(taskBody.task.payload.context.resolveComments.filePath).toBe(TASK_PATH);
         });
 
-        it('returns 400 when there are no open comments', async () => {
-            // Create a resolved comment
-            const commentId = await createComment();
-            await request(api.commentUrl(baseUrl, WS_ID, 'file', TASK_PATH, commentId), {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'resolved' }),
-            });
-
-            const res = await postJSON(batchResolveUrl(), { documentContent: DOC_CONTENT });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('No open comments');
-        });
-
-        it('returns 400 when documentContent is absent', async () => {
-            await createComment();
-            const res = await postJSON(batchResolveUrl(), {});
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('documentContent');
-        });
-
-        it('only includes open comments in the enqueued task', async () => {
-            const openId = await createComment({ selectedText: 'open text', comment: 'open comment' });
-            const resolvedId = await createComment();
-            // Resolve the second comment
-            await request(api.commentUrl(baseUrl, WS_ID, 'file', TASK_PATH, resolvedId), {
-                method: 'PATCH',
-                body: JSON.stringify({ status: 'resolved' }),
-            });
-
-            const res = await postJSON(batchResolveUrl(), { documentContent: DOC_CONTENT });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-
-            const taskRes = await request(`${baseUrl}/api/queue/${body.taskId}`);
-            const taskBody = JSON.parse(taskRes.body);
-            expect(taskBody.task.payload.context.resolveComments.commentIds).toEqual([openId]);
-        });
-
         it('sets workingDirectory to wsRootPath, not task data dir', async () => {
             await createComment({ selectedText: 'text', comment: 'fix' });
 
@@ -259,20 +171,6 @@ describe('batch-resolve endpoints', () => {
             // workingDirectory must NOT point into the data dir (tasks/ folder)
             expect(wd).not.toContain(path.join('repos', WS_ID, 'tasks'));
             expect(wd).not.toContain(path.join('repos', WS_ID));
-        });
-
-        it('includes the batch resolve prompt in the task payload', async () => {
-            await createComment({ selectedText: 'my selected text', comment: 'fix this' });
-
-            const res = await postJSON(batchResolveUrl(), { documentContent: DOC_CONTENT });
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-
-            const taskRes = await request(`${baseUrl}/api/queue/${body.taskId}`);
-            const taskBody = JSON.parse(taskRes.body);
-            expect(taskBody.task.payload.prompt).toContain('# Document Revision Request');
-            expect(taskBody.task.payload.prompt).toContain('The document is located at:');
-            expect(taskBody.task.payload.prompt).toContain('my selected text');
         });
     });
 

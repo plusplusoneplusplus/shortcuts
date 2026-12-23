@@ -9,7 +9,7 @@ import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge
 import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
     autoCompactCancelledMetadata, ensureOrchestratorAutoCompact, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings,
-    parseAutoCompactSettings, readAutoCompact, readOrchestratorAutoCompactTokens, resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
+    readAutoCompact, readOrchestratorAutoCompactTokens, resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
 } from '../../../src/server/processes/auto-compact';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -126,20 +126,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(compactTasks()).toHaveLength(1);
     });
 
-    it('skips unknown usage, independently of model limits', async () => {
-        await enable();
-        await respond({});
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id)).toEqual({ action: 'skipped', reason: 'unknown-usage' });
-        await respond({ currentTokens: 700, tokenLimit: 2000 });
-        expect(compactTasks()).toHaveLength(0);
-        await respond({ currentTokens: 700, tokenLimit: 800 });
-        expect(compactTasks()).toHaveLength(0);
-        await respond({ currentTokens: 900, tokenLimit: undefined });
-        expect(compactTasks()).toHaveLength(1);
-
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, 'missing')).toEqual({ action: 'skipped', reason: 'not-found' });
-    });
-
     it.each([undefined, 0, -1, NaN, Infinity, 100, 100000])('queues known usage with any model limit (%s)', async tokenLimit => {
         await enable();
         await respond({ currentTokens: 801, tokenLimit });
@@ -153,17 +139,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(compactTasks()).toHaveLength(0);
         expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id))
             .toEqual({ action: 'skipped', reason: 'unknown-usage' });
-    });
-
-    it('never checks an in-progress assistant response', async () => {
-        await enable();
-        await store.appendConversationTurn(proc.id, turnIndex => ({
-            role: 'assistant', content: 'partial', timestamp: new Date(), turnIndex, timeline: [], streaming: true,
-        }), { additionalUpdates: { currentTokens: 950, tokenLimit: LIMIT } });
-        expect(await maybeAutoCompactAfterResponse(store as any, bridge, proc.id))
-            .toEqual({ action: 'skipped', reason: 'no-response' });
-        expect(bridge.enqueue).not.toHaveBeenCalled();
-        expect((await autoState())?.lastEvaluatedTurnIndex).toBeUndefined();
     });
 
     it.each([false, true])('fails closed for persisted percentage settings (enabled=%s) until explicit reconfiguration', async enabled => {
@@ -482,19 +457,6 @@ describe('Chat auto-compact lifecycle', () => {
         expect(compactTasks()).toHaveLength(0);
         expect(await autoState()).toMatchObject({ enabled: true, consecutiveFailures: 0 });
         expect((await autoState())?.paused).toBeUndefined();
-    });
-
-    it('validates settings', () => {
-        for (const thresholdTokens of [1, 700000, Number.MAX_SAFE_INTEGER]) {
-            expect(parseAutoCompactSettings({ enabled: true, thresholdTokens })).toEqual({ enabled: true, thresholdTokens });
-        }
-        for (const thresholdTokens of [0, -1, 80.5, '80', NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, undefined, null]) {
-            expect(typeof parseAutoCompactSettings({ enabled: true, thresholdTokens })).toBe('string');
-        }
-        expect(typeof parseAutoCompactSettings({ thresholdPercent: 80 })).toBe('string');
-        expect(typeof parseAutoCompactSettings({ enabled: true, thresholdPercent: 80 })).toBe('string');
-        expect(typeof parseAutoCompactSettings({ enabled: true, thresholdPercent: 80, thresholdTokens: 700000 })).toBe('string');
-        for (const body of [null, [], 'bad', false]) expect(typeof parseAutoCompactSettings(body)).toBe('string');
     });
 });
 

@@ -58,8 +58,8 @@ pub const PATH_PREFIX: &str = "/__coc_internal/v1/";
 /// The response header that names the framing version.
 pub const VERSION_HEADER: &str = "x-coc-internal-version";
 /// Largest request body a handler gets, and the largest answer the client
-/// reads. A page comment carries a screenshot of up to 20 MiB, in base64.
-pub const MAX_BODY: usize = 64 * 1024 * 1024;
+/// reads. A chat message carries up to ten images of 10 MiB, in base64.
+pub const MAX_BODY: usize = 144 * 1024 * 1024;
 /// How long a request body may take to arrive.
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 /// How much of a refused request's body is read and dropped before the answer.

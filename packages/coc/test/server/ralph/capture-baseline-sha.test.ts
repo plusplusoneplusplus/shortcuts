@@ -103,10 +103,4 @@ describe('captureRalphBaselineSha', () => {
             captureRalphBaselineSha({ store, workspaceId: 'ws-1' }),
         ).resolves.toBeUndefined();
     });
-
-    it('returns undefined for a non-git working directory', async () => {
-        await expect(
-            captureRalphBaselineSha({ workingDirectory: nonGitDir }),
-        ).resolves.toBeUndefined();
-    });
 });

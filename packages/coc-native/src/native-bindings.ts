@@ -1058,6 +1058,18 @@ export declare class NativePeerChannel {
   request(peer: string, eventType: string, payloadJson: string, timeoutMs: number): Promise<string | null>
   /** The peers this server can dial. */
   setPeers(peers: Array<NativePeer>): void
+  /**
+   * Share the file at `path` with `peer` as data of `dataType`; returns
+   * its id. The file is copied first.
+   */
+  share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>
+  /**
+   * `PeerService.Fetch`: a piece of data shared with `peer`; `null` when
+   * this server no longer has it.
+   */
+  fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>
+  /** `PeerService.Put`: write a piece of data `from` shares here. */
+  putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<NativePeerPut>
   /** This open database's epoch. */
   get epoch(): string
   /** Whether this server can dial `peer`. */
@@ -7310,6 +7322,13 @@ export interface NativePeerLink {
   /** This server delivers its events to the peer itself. */
   delivering: boolean
   lastError?: string
+}
+
+/** Where this server's copy of shared data stands after a `Put`. */
+export interface NativePeerPut {
+  next: number
+  done: boolean
+  known: boolean
 }
 
 export interface NativePendingAskUserCount {

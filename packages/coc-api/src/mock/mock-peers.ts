@@ -21,5 +21,7 @@ export function createMockPeerService(heartbeatMs: number): ServiceImpl<typeof P
         },
         ack: () => ({}),
         answer: () => ({}),
+        fetch: () => ({ found: false }),
+        put: () => ({ known: false }),
     };
 }

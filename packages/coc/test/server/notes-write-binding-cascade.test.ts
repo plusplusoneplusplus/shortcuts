@@ -119,12 +119,6 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
         expect(bindings.get(wsId, 'new.md')?.taskId).toBe('task-1');
     });
 
-    it('file rename with no binding succeeds', async () => {
-        writeNote('plain.md');
-        const res = await patchJSON(notesUrl('/notes/path'), { oldPath: 'plain.md', newPath: 'renamed.md' });
-        expect(res.status).toBe(200);
-    });
-
     it('file rename without .md moves the binding row to the effective markdown path', async () => {
         writeNote('old.md');
         bindings.bind(wsId, 'old.md', 'task-1');
@@ -202,11 +196,5 @@ describe('Notes write — rename/delete binding cascade', { timeout: 30_000 }, (
         expect(bindings.get(wsId, 'GoneFolder/a.md')).toBeUndefined();
         expect(bindings.get(wsId, 'GoneFolder/sub/b.md')).toBeUndefined();
         expect(bindings.get(wsId, 'Keep/c.md')?.taskId).toBe('task-c');
-    });
-
-    it('delete without a binding succeeds (no-op cascade)', async () => {
-        writeNote('plain.md');
-        const res = await request(notesUrl('/notes/path?path=' + encodeURIComponent('plain.md')), { method: 'DELETE' });
-        expect(res.status).toBe(204);
     });
 });

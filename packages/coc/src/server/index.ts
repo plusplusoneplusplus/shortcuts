@@ -27,7 +27,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -100,6 +100,7 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
+import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
@@ -1033,7 +1034,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const teamsChats = new (storeOwner('teams_chats') === 'server' ? FrontTeamsChats : TeamsChatsRuntime)(
+        { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const teamsChannels = new TeamsChannelsRuntime({
         credential: () => teamsMessagingManager.getMessagingCredential(),
@@ -1099,6 +1102,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getWsServer: () => wsServer,
         bridge,
         sandboxes: rpcDeps.sandboxes,
+        teamsChats: frontTeamsChats,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         chats: {

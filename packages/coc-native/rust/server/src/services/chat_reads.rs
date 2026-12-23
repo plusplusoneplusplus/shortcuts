@@ -260,7 +260,7 @@ impl ChatReads {
     }
 
     /// Every chat the request lists, in order, with its workspace.
-    fn rows(
+    pub fn rows(
         &self,
         store: &Store,
         req: &ListChatsRequest,

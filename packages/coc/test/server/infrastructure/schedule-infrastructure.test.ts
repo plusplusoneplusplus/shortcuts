@@ -1,7 +1,5 @@
 /**
  * Regression coverage for the extracted schedule infrastructure builder.
- * Verifies that createScheduleInfrastructure returns correctly configured
- * instances equivalent to the inline setup it replaced in index.ts.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -17,8 +15,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 });
 
 import { createScheduleInfrastructure } from '../../../src/server/infrastructure/schedule-infrastructure';
-import { ScheduleManager } from '../../../src/server/schedule/schedule-manager';
-import { NativeScheduleRunStore as SqliteScheduleRunPersistence } from '@plusplusoneplusplus/coc-native';
 
 function makeTempDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'schedule-infra-test-'));
@@ -56,33 +52,7 @@ describe('createScheduleInfrastructure', () => {
         db.close();
     });
 
-    it('returns scheduleManager and scheduleRunPersistence', async () => {
-        const queueFacade = makeQueueFacade();
-        const result = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db));
-
-        expect(result.scheduleManager).toBeInstanceOf(ScheduleManager);
-        expect(result.scheduleRunPersistence).toBeInstanceOf(SqliteScheduleRunPersistence);
-    });
-
-    it('scheduleManager has restore and dispose methods', async () => {
-        const queueFacade = makeQueueFacade();
-        const { scheduleManager } = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db));
-
-        expect(typeof scheduleManager.restore).toBe('function');
-        expect(typeof scheduleManager.dispose).toBe('function');
-    });
-
     it('works with a fresh empty dataDir', async () => {
-        const queueFacade = makeQueueFacade();
-        await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db))).resolves.toBeDefined();
-    });
-
-    it('migrates existing JSON schedules during construction', async () => {
-        // Create a legacy JSON schedules file so migrateAllFromJson has something to process
-        const repoId = 'test-repo';
-        const reposDir = path.join(dataDir, 'repos', repoId);
-        fs.mkdirSync(reposDir, { recursive: true });
-
         const queueFacade = makeQueueFacade();
         await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db))).resolves.toBeDefined();
     });

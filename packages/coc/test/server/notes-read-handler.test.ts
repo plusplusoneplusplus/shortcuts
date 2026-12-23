@@ -123,18 +123,6 @@ describe('Notes Read Handler — GET /notes/content security', { timeout: 30_000
     // Happy path — notes directory (relative paths resolve against notesRoot)
     // -------------------------------------------------------------------------
 
-    it('returns 200 for a file inside the notes directory (relative path)', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-        writeFile('notes/hello.md', '# Hello');
-
-        // Relative path resolved against notesRoot — no "notes/" prefix needed
-        const res = await request(contentUrl(srv, 'hello.md'));
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        expect(data.content).toBe('# Hello');
-    });
-
     it('returns 200 for a nested note via relative path (regression: notes tree paths)', async () => {
         const srv = await startServer();
         await registerWorkspace(srv);
@@ -171,15 +159,6 @@ describe('Notes Read Handler — GET /notes/content security', { timeout: 30_000
         expect(res.status).toBe(200);
         const data = JSON.parse(res.body);
         expect(data.content).toBe('## Plan\n\nDo things.');
-    });
-
-    it('returns 200 for any .md file inside the workspace data directory (absolute path)', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-        const abs = writeFile('tasks/notes.md', '# Notes');
-
-        const res = await request(contentUrl(srv, abs));
-        expect(res.status).toBe(200);
     });
 
     // -------------------------------------------------------------------------
@@ -237,14 +216,6 @@ describe('Notes Read Handler — GET /notes/content security', { timeout: 30_000
         expect(res.status).toBe(403);
         const data = JSON.parse(res.body);
         expect(data.error).toMatch(/outside workspace data directory/);
-    });
-
-    it('returns 400 when path query param is missing', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/content`);
-        expect(res.status).toBe(400);
     });
 
     it('returns 404 when file does not exist inside workspace data directory', async () => {

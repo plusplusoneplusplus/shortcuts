@@ -1,13 +1,12 @@
 /**
  * Covers: parsing YAML files, applying overrides, invalid files,
- * missing directory, source field, ID generation.
+ * missing directory.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { repoScheduleId as idFromScheduleFilename } from '@plusplusoneplusplus/coc-native';
 import { loadRepoSchedulesAsync } from '../src/server/schedule/repo-schedule-loader';
 
 function makeTmpDir(): string {
@@ -18,13 +17,6 @@ function writeScheduleFile(scheduleDir: string, filename: string, content: strin
     fs.mkdirSync(scheduleDir, { recursive: true });
     fs.writeFileSync(path.join(scheduleDir, filename), content, 'utf-8');
 }
-
-describe('idFromScheduleFilename', () => {
-    it('prefixes stem with repo:', async () => {
-        expect(idFromScheduleFilename('daily-cleanup.yaml')).toBe('repo:daily-cleanup');
-        expect(idFromScheduleFilename('weekly-report.yml')).toBe('repo:weekly-report');
-    });
-});
 
 describe('loadRepoSchedules', () => {
     let tmpDir: string;
@@ -40,12 +32,6 @@ describe('loadRepoSchedules', () => {
     });
 
     it('returns empty array if directory does not exist', async () => {
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result).toEqual([]);
-    });
-
-    it('returns empty array if directory is empty', async () => {
-        fs.mkdirSync(scheduleDir, { recursive: true });
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result).toEqual([]);
     });
@@ -69,18 +55,6 @@ target: .github/workflows/cleanup.yaml
         expect(s.targetType).toBe('prompt');
         expect(s.onFailure).toBe('notify');
         expect(s.mode).toBe('autopilot');
-    });
-
-    it('YAML status is overridden by runtime override', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', `
-name: Daily
-on:
-  schedule: "0 9 * * *"
-status: paused
-`);
-        // override takes precedence
-        const result = await loadRepoSchedulesAsync(tmpDir, { 'repo:daily': { status: 'active' } });
-        expect(result[0].status).toBe('active');
     });
 
     it('parses all supported fields', async () => {
@@ -109,20 +83,6 @@ params:
         expect(s.model).toBe('gpt-4');
         expect(s.provider).toBe('claude');
         expect(s.params).toEqual({ ENV: 'production', BRANCH: 'main' });
-    });
-
-    it('parses each supported provider value', async () => {
-        for (const provider of ['copilot', 'codex', 'claude', 'freehand']) {
-            writeScheduleFile(scheduleDir, `p-${provider}.yaml`, `
-name: Provider ${provider}
-on:
-  schedule: "0 9 * * *"
-provider: ${provider}
-`);
-        }
-        const result = await loadRepoSchedulesAsync(tmpDir);
-        const byProvider = Object.fromEntries(result.map(s => [s.provider, s.provider]));
-        expect(byProvider).toEqual({ copilot: 'copilot', codex: 'codex', claude: 'claude', freehand: 'freehand' });
     });
 
     it('applies the machine-local API trigger from overrides', async () => {

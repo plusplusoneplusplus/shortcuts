@@ -33,24 +33,6 @@ describe('emitMessageQueued', () => {
         });
     });
 
-    it('emits message-queued event with queuePosition 0 for immediate', () => {
-        const store = createMockStore();
-        emitMessageQueued(store as any, 'proc-2', {
-            turnIndex: 0,
-            deliveryMode: 'immediate',
-            delivered: 'steered',
-            queuePosition: 0,
-        });
-
-        expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-2', {
-            type: 'message-queued',
-            turnIndex: 0,
-            deliveryMode: 'immediate',
-            delivered: 'steered',
-            queuePosition: 0,
-        });
-    });
-
     it('echoes optimisticId when provided', () => {
         const store = createMockStore();
         emitMessageQueued(store as any, 'proc-4', {

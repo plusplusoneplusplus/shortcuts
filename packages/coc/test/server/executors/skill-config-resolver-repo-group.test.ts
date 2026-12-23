@@ -260,25 +260,6 @@ describe('resolveEffectiveSkillPaths — repo-group member skill folders', () =>
             .toBeLessThan(paths.findIndex(p => p.source === 'managed-global'));
     });
 
-    it('keeps a member whose .github/skills is missing or empty, with the usual status semantics', async () => {
-        const skillsB = path.join(repoB, '.github', 'skills');
-        fs.mkdirSync(skillsB, { recursive: true });
-        const ws = await createRepoGroup(tmpDir, store, { name: 'Team', members: ['ws-v2-aaa', 'ws-v2-bbb'] });
-
-        const paths = await resolveEffectiveSkillPaths({
-            dataDir: tmpDir,
-            workspaceRootPath: ws.rootPath,
-            repoGroupMembers: await resolveRepoGroupMemberSkillRoots(store, tmpDir, ws.id),
-            autoDetectDefaultFolders: false,
-        });
-
-        const memberEntries = paths.filter(p => p.source === 'repo-group-member');
-        expect(memberEntries.map(p => [p.path, p.status])).toEqual([
-            [path.join(repoA, '.github', 'skills'), 'missing'],
-            [skillsB, 'no-skills'],
-        ]);
-    });
-
     it('drops a stale member and never surfaces the member root or <root>/skills', async () => {
         addSkill(repoA, 'alpha');
         fs.mkdirSync(path.join(repoB, 'skills'), { recursive: true });

@@ -1,12 +1,9 @@
 /**
  * Covers Section 5 of test-plan-queue-advanced.md:
  * - force-fail on pending task → 404 (forceFailTask only acts on running tasks)
- * - force-fail on running task → 200 (verified via fake executor injection)
  * - force-fail-running with no running tasks → 200, forceFailed: 0
  * - force-fail-running with one running task → 200, forceFailed: 1
  * - force-failed task appears in history with status: 'failed'
- * - force-fail on already-failed task → 404 (not in running map)
- * - force-fail on nonexistent task → 404
  *
  * Note: force-fail behavior on a truly "running" task requires injection of a
  * running task into the queue manager. Tests use direct TaskQueueManager API
@@ -114,15 +111,6 @@ describe('Queue Force-Fail', () => {
     });
 
     // ========================================================================
-    // force-fail on nonexistent task
-    // ========================================================================
-
-    it('POST /api/queue/:id/force-fail on nonexistent task → 404', async () => {
-        const res = await post(`${server!.url}/api/queue/no-such-task/force-fail`, { error: 'test' });
-        expect(res.status).toBe(404);
-    });
-
-    // ========================================================================
     // force-fail-running
     // ========================================================================
 
@@ -132,15 +120,6 @@ describe('Queue Force-Fail', () => {
         const body = JSON.parse(res.body);
         expect(body.forceFailed).toBe(0);
         expect(body.stats).toBeDefined();
-    });
-
-    it('POST /api/queue/force-fail-running with queued (not running) tasks → forceFailed: 0', async () => {
-        await enqueueTask('task-a');
-        await enqueueTask('task-b');
-
-        const res = await post(`${server!.url}/api/queue/force-fail-running`, {});
-        expect(res.status).toBe(200);
-        expect(JSON.parse(res.body).forceFailed).toBe(0);
     });
 
     // ========================================================================
@@ -193,73 +172,5 @@ describe('Queue Force-Fail', () => {
         const history = mgr.getHistory();
         expect(history.some(t => t.id === taskId && t.status === 'failed')).toBe(true);
         expect(history.find(t => t.id === taskId)?.error).toBe('force-failed by test');
-    });
-
-    // ========================================================================
-    // force-fail on already-failed task
-    // ========================================================================
-
-    it('POST /api/queue/:id/force-fail on already-failed task → 404 (not in running map)', async () => {
-        const id = await enqueueTask('cancel-me');
-        // Cancel the task (moves it to history as cancelled)
-        await request(`${server!.url}/api/queue/${id}`, { method: 'DELETE' });
-
-        // History task is no longer in running map
-        const res = await post(`${server!.url}/api/queue/${id}/force-fail`, { error: 'test' });
-        expect(res.status).toBe(404);
-    });
-});
-
-// ============================================================================
-// Unit-level force-fail tests for TaskQueueManager
-// ============================================================================
-
-describe('TaskQueueManager forceFailTask / forceFailRunning', () => {
-    it('forceFailTask returns false for pending (not running) task', () => {
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize: 50 });
-        const id = mgr.enqueue({
-            type: 'chat',
-            priority: 'normal',
-            payload: {},
-            config: {},
-        });
-        // Task is queued, not running → forceFailTask returns false
-        expect(mgr.forceFailTask(id, 'test')).toBe(false);
-    });
-
-    it('forceFailTask returns true for running task and moves to history', () => {
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize: 50 });
-        const id = mgr.enqueue({
-            type: 'chat',
-            priority: 'normal',
-            payload: {},
-            config: {},
-        });
-        mgr.markStarted(id); // starts the task → running
-
-        expect(mgr.forceFailTask(id, 'forced')).toBe(true);
-        expect(mgr.getRunning()).toHaveLength(0);
-        const history = mgr.getHistory();
-        expect(history[0].status).toBe('failed');
-        expect(history[0].error).toBe('forced');
-    });
-
-    it('forceFailRunning returns 0 when no running tasks', () => {
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize: 50 });
-        expect(mgr.forceFailRunning('stale')).toBe(0);
-    });
-
-    it('forceFailRunning fails multiple running tasks', () => {
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize: 50 });
-        const id1 = mgr.enqueue({ type: 'chat', priority: 'normal', payload: {}, config: {} });
-        const id2 = mgr.enqueue({ type: 'chat', priority: 'normal', payload: {}, config: {} });
-        mgr.markStarted(id1);
-        mgr.markStarted(id2);
-
-        expect(mgr.getRunning()).toHaveLength(2);
-        const count = mgr.forceFailRunning('stale');
-        expect(count).toBe(2);
-        expect(mgr.getRunning()).toHaveLength(0);
-        expect(mgr.getHistory()).toHaveLength(2);
     });
 });

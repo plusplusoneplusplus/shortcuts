@@ -90,14 +90,22 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
     let records: DocumentCollection<Loose>;
 
     /** Both answers to a request, in both encodings, must match; answers the JSON one. */
-    async function same(method: Method, request: object, byFront = true): Promise<Loose> {
+    /** `live` names top-level fields that change between two reads (free disk bytes, machine load); they are left out of the comparison. */
+    async function same(method: Method, request: object, byFront = true, live: readonly string[] = []): Promise<Loose> {
         const { output } = SandboxService.method[method];
         let answer: Answer | undefined;
         for (const proto of [true, false]) {
             const [ours, node] = await Promise.all([post(front.url, method, request, { proto }), post(front.url, method, request, { proto, node: true })]);
-            const shown = ({ status, type, body }: Answer) => ({ status, type, text: proto && status === 200 ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString() });
+            const text = ({ status, body }: Answer) => proto && status === 200 ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString();
+            const steady = (answer: Answer) => {
+                if (live.length === 0 || answer.status !== 200) {return text(answer);}
+                const json = JSON.parse(text(answer)) as Loose;
+                for (const field of live) {delete json[field];}
+                return json;
+            };
+            const shown = (answer: Answer) => ({ status: answer.status, type: answer.type, text: steady(answer) });
             expect(shown(ours), `${method} ${JSON.stringify(request)}`).toEqual(shown(node));
-            if (proto) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
+            if (proto && live.length === 0) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
             if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${method} ${JSON.stringify(request)}`).toEqual([byFront, false]);}
             answer = ours;
         }
@@ -186,7 +194,7 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         await same('listSandboxes', { origin: 'srv-a' }, false);
         await same('getSandbox', { id: 'remote' }, false);
         await same('getSandbox', { id: 'local', closeCheck: true }, false);
-        await same('getSandboxCapacity', {}, false);
+        await same('getSandboxCapacity', {}, false, ['freeBytes', 'hostLoad']);
         await same('listSandboxThreads', { projectId: project }, false);
     });
 

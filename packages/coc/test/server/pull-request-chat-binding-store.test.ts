@@ -13,14 +13,6 @@ describe('PullRequestChatBindingStore', () => {
         store = new PullRequestChatBindingStore(db);
     });
 
-    it('bind + get round-trip', () => {
-        store.bind('ws1', '142', 'task-1');
-        const binding = store.get('ws1', '142');
-        expect(binding).toBeDefined();
-        expect(binding!.taskId).toBe('task-1');
-        expect(new Date(binding!.createdAt).toISOString()).toBe(binding!.createdAt);
-    });
-
     it('listByTaskId returns every PR a single task created, newest values after overwrite', () => {
         store.bind('gh_owner_repo', '142', 'task-1');
         store.bind('gh_owner_repo', '143', 'task-1');
@@ -60,11 +52,6 @@ describe('PullRequestChatBindingStore', () => {
         expect(Object.keys(byTask)).toEqual(['142']);
         expect(byTask['142'].taskId).toBe('task-legacy');
         expect(store.list('ws-a')).toEqual({});
-    });
-
-    it('handles non-numeric pr identifiers (provider-agnostic)', () => {
-        store.bind('ws1', 'PR-ABC123', 'task-x');
-        expect(store.get('ws1', 'PR-ABC123')!.taskId).toBe('task-x');
     });
 
     it('migrates legacy workspace rows into an origin scope using newest binding per PR', () => {

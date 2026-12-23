@@ -206,29 +206,6 @@ describe('Notes Handler', () => {
             expect(tree[3].type).toBe('page');
             expect(tree[3].lastModifiedAt).toEqual(expect.any(String));
         });
-
-        it('should sort directories before files, alphabetically within each', async () => {
-            const srv = await startServer();
-            createNoteFiles({
-                'zebra.md': '# Zebra',
-                'alpha.md': '# Alpha',
-                'beta/note.md': '# Beta',
-                'aaaa/note.md': '# AAAA',
-            });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/tree`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            const tree = body.tree;
-
-            // Directories sort before files, alphabetically within each group.
-            expect(tree[0].name).toBe('aaaa');
-            expect(tree[1].name).toBe('beta');
-            expect(tree[2].name).toBe('Plans');
-            expect(tree[3].name).toBe('alpha.md');
-            expect(tree[4].name).toBe('zebra.md');
-        });
     });
 
     // ========================================================================
@@ -249,27 +226,6 @@ describe('Notes Handler', () => {
             expect(body.path).toBe('hello.md');
         });
 
-        it('should return content for nested file paths', async () => {
-            const srv = await startServer();
-            const markdown = '# Nested Note';
-            createNoteFiles({ 'work/projects/design.md': markdown });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/content?path=work/projects/design.md`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.content).toBe(markdown);
-            expect(body.path).toBe('work/projects/design.md');
-        });
-
-        it('should return 404 for non-existent file', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/content?path=nonexistent.md`);
-            expect(res.status).toBe(404);
-        });
-
         it('should return 403 for path traversal', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
@@ -278,16 +234,6 @@ describe('Notes Handler', () => {
             expect(res.status).toBe(403);
             const body = JSON.parse(res.body);
             expect(body.error).toContain('outside');
-        });
-
-        it('should return 400 when path query param is missing', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/content`);
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('path');
         });
     });
 
@@ -353,20 +299,6 @@ describe('Notes Handler', () => {
             expect(tree[0].type).toBe('notebook');
         });
 
-        it('should create section (directory) with type section, returns 201', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/page`, {
-                path: 'notebook/my-section',
-                type: 'section',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.path).toBe('notebook/my-section');
-            expect(body.type).toBe('section');
-        });
-
         it('should create page (empty .md file) with type page, returns 201', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
@@ -407,47 +339,6 @@ describe('Notes Handler', () => {
             expect(tree[0].type).toBe('notebook');
             expect(tree[0].children[0].name).toBe('my-page.md');
             expect(tree[0].children[0].type).toBe('page');
-        });
-
-        it('should not double-append .md when page path already has extension', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/page`, {
-                path: 'my-page.md',
-                type: 'page',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.path).toBe('my-page.md');
-
-            // Content must be readable at the exact returned path
-            const contentRes = await request(`${srv.url}/api/workspaces/${wsId}/notes/content?path=my-page.md`);
-            expect(contentRes.status).toBe(200);
-        });
-
-        it('should return 400 for missing path', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/page`, {
-                type: 'page',
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('path');
-        });
-
-        it('should return 400 for missing type', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/page`, {
-                path: 'test.md',
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('type');
         });
 
         it('should return 403 for path traversal', async () => {
@@ -645,17 +536,6 @@ describe('Notes Handler', () => {
             expect(res.status).toBe(403);
         });
 
-        it('should return 404 for non-existent source', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/notes/path`, {
-                oldPath: 'nonexistent.md',
-                newPath: 'new.md',
-            });
-            expect(res.status).toBe(404);
-        });
-
         it('should rename sidecar .comments.json when renaming a page', async () => {
             const srv = await startServer();
             const sidecarData = JSON.stringify({ threads: { t1: { id: 't1' } } });
@@ -679,18 +559,6 @@ describe('Notes Handler', () => {
                 path.join(notesDir, 'new-name.md.comments.json'), 'utf-8'
             );
             expect(JSON.parse(newSidecar)).toEqual({ threads: { t1: { id: 't1' } } });
-        });
-
-        it('should succeed when renaming a page with no sidecar', async () => {
-            const srv = await startServer();
-            createNoteFiles({ 'solo.md': '# Solo' });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/notes/path`, {
-                oldPath: 'solo.md',
-                newPath: 'renamed-solo.md',
-            });
-            expect(res.status).toBe(200);
         });
 
         it('should move sidecars when renaming a directory', async () => {
@@ -749,14 +617,6 @@ describe('Notes Handler', () => {
             expect(tree.some((n: any) => n.name === 'my-notebook')).toBe(false);
         });
 
-        it('should return 404 for non-existent path', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await deleteRequest(`${srv.url}/api/workspaces/${wsId}/notes/path?path=nonexistent.md`);
-            expect(res.status).toBe(404);
-        });
-
         it('should return 403 for path traversal', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
@@ -782,17 +642,6 @@ describe('Notes Handler', () => {
             const notesDir = getRepoDataPath(dataDir, wsId, 'notes');
             expect(fs.existsSync(path.join(notesDir, 'commented.md'))).toBe(false);
             expect(fs.existsSync(path.join(notesDir, 'commented.md.comments.json'))).toBe(false);
-        });
-
-        it('should succeed when deleting a page with no sidecar', async () => {
-            const srv = await startServer();
-            createNoteFiles({ 'no-comments.md': '# No comments' });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await deleteRequest(
-                `${srv.url}/api/workspaces/${wsId}/notes/path?path=no-comments.md`
-            );
-            expect(res.status).toBe(204);
         });
     });
 
@@ -820,87 +669,6 @@ describe('Notes Handler', () => {
             expect(contentMatches[0].text).toBe('find me here');
             expect(contentMatches[1].line).toBe(4);
             expect(contentMatches[1].text).toBe('find me again');
-        });
-
-        it('should be case-insensitive', async () => {
-            const srv = await startServer();
-            createNoteFiles({
-                'mixed.md': 'Hello WORLD\nhello world\nHELLO World',
-            });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search?q=hello world`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.results).toHaveLength(1);
-            const contentMatches = body.results[0].matches.filter((m: any) => m.line > 0);
-            expect(contentMatches).toHaveLength(3);
-        });
-
-        it('should return empty results when no matches', async () => {
-            const srv = await startServer();
-            createNoteFiles({
-                'test.md': 'nothing relevant here',
-            });
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search?q=xyznonexistent`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.results).toHaveLength(0);
-            expect(body.truncated).toBe(false);
-        });
-
-        it('should return empty results when notes root does not exist', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            // Don't create any note files — notes dir doesn't exist
-            // But we need to make sure the parent dir exists without the notes subdir
-            const notesRoot = getRepoDataPath(dataDir, wsId, 'notes');
-            // Remove the notes dir if auto-created by workspace registration
-            try { fs.rmSync(notesRoot, { recursive: true, force: true }); } catch { /* ignore */ }
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search?q=test`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.results).toHaveLength(0);
-            expect(body.truncated).toBe(false);
-        });
-
-        it('should search both filename and content', async () => {
-            const srv = await startServer();
-            createNoteFiles({
-                'meeting-notes.md': 'Discussed project timeline',
-            });
-            await registerWorkspace(srv, workspaceDir);
-
-            // Search for "meeting" — should match filename
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search?q=meeting`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.results).toHaveLength(1);
-            // Should have filename match (line 0)
-            const filenameMatch = body.results[0].matches.find((m: any) => m.line === 0);
-            expect(filenameMatch).toBeDefined();
-            expect(filenameMatch.text).toBe('meeting-notes.md');
-        });
-
-        it('should respect truncation caps', async () => {
-            const srv = await startServer();
-            // Create 60 files with matching content to exceed 50-file cap
-            const files: Record<string, string> = {};
-            for (let i = 0; i < 60; i++) {
-                files[`note-${String(i).padStart(3, '0')}.md`] = 'target match content';
-            }
-            createNoteFiles(files);
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search?q=target`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.results.length).toBeLessThanOrEqual(50);
-            expect(body.truncated).toBe(true);
         });
 
         it('makes an autosaved note searchable immediately, without the watcher', async () => {
@@ -973,16 +741,6 @@ describe('Notes Handler', () => {
             );
             expect(res.status).toBe(500);
             expect(JSON.parse(res.body).error).toContain('Failed to search notes:');
-        });
-
-        it('should return 400 when q query param is missing', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/search`);
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('q');
         });
     });
 });

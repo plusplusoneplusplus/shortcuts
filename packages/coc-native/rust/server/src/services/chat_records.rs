@@ -168,8 +168,13 @@ fn next_page(offset: u64, returned: usize, more: bool) -> String {
     continue_after(offset, returned as u64, more).map_or(String::new(), |next| next.to_string())
 }
 
+/// The asked statuses the index knows; none means any.
+pub fn statuses(asked: &[String]) -> Vec<String> {
+    asked.iter().filter(|status| STATUSES.contains(&status.as_str())).cloned().collect()
+}
+
 /// `timestampDate(at).toISOString()`.
-fn iso(at: &Timestamp) -> Read<String> {
+pub fn iso(at: &Timestamp) -> Read<String> {
     let ms = at.seconds as f64 * 1000.0 + (f64::from(at.nanos) / 1e6 + 0.5).floor();
     iso_from_ms(ms).map_err(|_| Answer::Decline)
 }
@@ -327,8 +332,7 @@ impl ChatReads {
         req: ListChatsRequest,
     ) -> Result<ListChatsResponse, Answer> {
         let offset = req.offset.max(0);
-        let statuses = req.status_in.iter().filter(|status| STATUSES.contains(&status.as_str()));
-        let statuses: Vec<String> = statuses.cloned().collect();
+        let statuses = statuses(&req.status_in);
         let filter = ProcessFilter {
             workspace_id: Some(req.workspace_id).filter(|id| !id.is_empty()),
             statuses: Some(statuses).filter(|statuses| !statuses.is_empty()),

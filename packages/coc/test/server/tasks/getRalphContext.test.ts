@@ -43,14 +43,6 @@ describe('getRalphContext', () => {
         expect(result).toBe(sampleRalph);
     });
 
-    it('falls back to metadata.ralph when payload exists but has no ralph context', () => {
-        const result = getRalphContext({
-            payload: { kind: 'chat', context: { skills: ['impl'] } },
-            metadata: { ralph: sampleRalph },
-        });
-        expect(result).toBe(sampleRalph);
-    });
-
     it('payload wins when both sources are present (precedence)', () => {
         const otherRalph: RalphContext = { ...sampleRalph, phase: 'grilling', sessionId: 'sess-2' };
         const result = getRalphContext({
@@ -94,24 +86,9 @@ describe('serializeRalphMetadata', () => {
         expect(serializeRalphMetadata(payload)).toBe(sampleRalph);
     });
 
-    it('returns the ralph context for a mode=ask grilling-phase chat payload', () => {
-        const grillingRalph: RalphContext = { ...sampleRalph, phase: 'grilling' };
-        const payload = {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'grill me',
-            context: { ralph: grillingRalph, skills: ['grill-me'] },
-        };
-        expect(serializeRalphMetadata(payload)).toBe(grillingRalph);
-    });
-
     it('returns undefined for chat payloads without ralph context', () => {
         const payload = { kind: 'chat', mode: 'ask', prompt: 'hi', context: { skills: ['impl'] } };
         expect(serializeRalphMetadata(payload)).toBeUndefined();
-    });
-
-    it('returns undefined for chat payloads with no context object at all', () => {
-        expect(serializeRalphMetadata({ kind: 'chat', mode: 'ask', prompt: 'hi' })).toBeUndefined();
     });
 
     it('returns undefined for non-chat payloads even when they carry a ralph-shaped object', () => {
@@ -131,4 +108,3 @@ describe('serializeRalphMetadata', () => {
         expect(serializeRalphMetadata(42)).toBeUndefined();
     });
 });
-

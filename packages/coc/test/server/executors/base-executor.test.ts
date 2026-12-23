@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
+import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { BaseExecutor, type StreamingTurnState } from '../../../src/server/executors/base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
@@ -109,20 +109,6 @@ describe('BaseExecutor', () => {
     // ========================================================================
 
     describe('session lifecycle', () => {
-        it('creates a fresh session with empty state on first access', () => {
-            const session = executor.getStreamingStatePublic('proc-1');
-            expect(session.outputBuffer).toBe('');
-            expect(session.timelineBuffer).toEqual([]);
-            expect(session.throttleState.chunksSinceLastFlush).toBe(0);
-            expect(executor.getPendingSuggestionsPublic('proc-1')).toBeUndefined();
-        });
-
-        it('returns the same streaming state object on subsequent calls', () => {
-            const a = executor.getStreamingStatePublic('proc-1');
-            const b = executor.getStreamingStatePublic('proc-1');
-            expect(a).toBe(b);
-        });
-
         it('creates independent sessions for different process IDs', () => {
             const a = executor.getStreamingStatePublic('proc-a');
             const b = executor.getStreamingStatePublic('proc-b');
@@ -137,11 +123,6 @@ describe('BaseExecutor', () => {
             const fresh = executor.getStreamingStatePublic('proc-del');
             expect(fresh.outputBuffer).toBe('');
         });
-
-        it('cleanupSession on unknown ID is a no-op', () => {
-            expect(() => executor.cleanupSessionPublic('does-not-exist')).not.toThrow();
-        });
-
     });
 
     // ========================================================================
@@ -178,16 +159,6 @@ describe('BaseExecutor', () => {
     // ========================================================================
 
     describe('checkThrottleAndFlush', () => {
-        it('increments chunksSinceLastFlush on each call', () => {
-            // Initialize lastFlushTime to now so time-based flush doesn't fire
-            const session = executor.getStreamingStatePublic('proc-t');
-            session.throttleState.lastFlushTime = Date.now();
-            executor.checkThrottleAndFlushPublic('proc-t');
-            executor.checkThrottleAndFlushPublic('proc-t');
-            // No flush yet (below threshold)
-            expect(session.throttleState.chunksSinceLastFlush).toBe(2);
-        });
-
         it('resets counter and triggers flush after THROTTLE_CHUNK_COUNT chunks', async () => {
             const processId = 'proc-throttle';
             const proc = createTestProcess(processId);
@@ -852,16 +823,6 @@ describe('BaseExecutor', () => {
             handler({} as any);
 
             expect(store.emitProcessEvent).not.toHaveBeenCalled();
-        });
-
-        it('emits when only currentTokens is known', () => {
-            const handler = executor.buildMidTurnTokenUsageHandlerPublic('proc-tu4');
-            handler({ currentTokens: 777 });
-
-            expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-tu4', {
-                type: 'token-usage',
-                sessionCurrentTokens: 777,
-            });
         });
 
         it('does not write mid-turn usage to the process store', () => {

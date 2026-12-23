@@ -1,35 +1,51 @@
 //! `coc.v1.ExtensionService` answered by this front: a repo's LLM tool
 //! settings (list, get, and update while this front owns the settings files),
-//! and the list and details of installed plugins and marketplaces.
+//! and plugins and marketplaces: list, details, install, update and delete.
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
 //! addon; the messages are mapped like coc's `server/rpc/extension-service.ts`
 //! and `llm-tool-extensions.ts`. Node says on every call which data directory
 //! and which live settings apply ([`Context`]).
 //!
-//! Left to Node: the other kinds, every download (update checks, and a catalog
-//! plugin's preview), changes to plugins, whose store Node writes, and
-//! sandbox checkouts, which bring their own plugins.
+//! The plugin store has no owner: this process, Node and the `coc plugin`
+//! command change it under one file lock (`plugins::store`). GitHub is read
+//! with the account the accounts resolver picks for the repo. An account that
+//! can't be used fails the request; with no account it is read anonymously.
+//!
+//! Left to Node: the other kinds, and sandbox checkouts, which bring their own
+//! plugins.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use coc_api::v1::{
-    Extension, ExtensionKind, ExtensionSetting, GetExtensionRequest, GetExtensionResponse,
+    DeleteExtensionRequest, DeleteExtensionResponse, Extension, ExtensionKind, ExtensionSetting,
+    GetExtensionRequest, GetExtensionResponse, InstallExtensionRequest, InstallExtensionResponse,
     ListExtensionsRequest, ListExtensionsResponse, LlmTool, LlmToolParam, LlmToolPolicy,
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::llm_tool_registry::{self, RegistryFlags};
+use coc_native_core::plugins::github::{http_get, HttpAnswer, PluginHost, RepoToken};
 use coc_native_core::plugins::spec::{plugin_source_url, GLOBAL_SKILLS_PLUGIN_ID};
 use coc_native_core::plugins::state::{browse, read_state};
+use coc_native_core::plugins::store::{self, PluginStore};
+use coc_native_core::plugins::{PluginError, PluginErrorKind};
 use coc_native_core::preferences::{
     read_repo_preferences, update_repo_preferences, ToolPolicy, Val,
 };
+use coc_native_core::providers::accounts::AccountContext;
+use coc_native_core::providers::util::iso_from_millis;
+use coc_native_core::schedules::js_trim;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 
+use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
-use super::{failed, Answer, Code, ConnectError, Registry, ServiceContext};
-use crate::rpc::{self, RpcError, Upstream};
+use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::credentials::{AccountScope, CredentialError, Credentials};
+use crate::rpc::{self, Upstream};
 
 pub const SERVICE: &str = "ExtensionService";
 
@@ -43,12 +59,18 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.ExtensionService/GetExtension", move |req| {
         get_extension(get_node.clone(), req)
     });
-    if stores.settings {
-        let node = node.clone();
-        registry.register_unary("coc.v1.ExtensionService/UpdateExtension", move |req| {
-            update_extension(node.clone(), req)
-        });
-    }
+    let (update_node, settings) = (node.clone(), stores.settings);
+    registry.register_unary("coc.v1.ExtensionService/UpdateExtension", move |req| {
+        update_extension(update_node.clone(), settings, req)
+    });
+    let install_node = node.clone();
+    registry.register_unary("coc.v1.ExtensionService/InstallExtension", move |req| {
+        install_extension(install_node.clone(), req)
+    });
+    let delete_node = node.clone();
+    registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
+        delete_extension(delete_node.clone(), req)
+    });
 }
 
 // ── What Node knows ─────────────────────────────────────────────────────────
@@ -64,12 +86,9 @@ impl Context {
         match rpc::query(node, "extension-context", &json!({ "repoId": repo_id })).await {
             Ok(answer) => match answer["dataDir"].as_str().map(str::to_owned) {
                 Some(data_dir) => Ok(Self { answer, data_dir }),
-                None => Err(Answer::Decline),
+                None => Err(failed("reading Node's live settings", "no data directory")),
             },
-            Err(RpcError::Transport(_)) => {
-                Err(ConnectError::new(Code::Unavailable, "the CoC server is not reachable").into())
-            }
-            Err(_) => Err(Answer::Decline),
+            Err(error) => Err(node_query_failed("asking Node for the live settings", error)),
         }
     }
 
@@ -89,13 +108,19 @@ impl Context {
         })
     }
 
-    /// The plugin store's state, unless plugins are turned off.
-    fn plugins(&self) -> Result<Json, Answer> {
+    /// The plugin store, unless plugins are turned off.
+    fn plugins(&self) -> Result<Plugins, Answer> {
         if !self.on("pluginsEnabled") {
             let message = "plugins are turned off (plugins.enabled)";
             return Err(ConnectError::new(Code::FailedPrecondition, message).into());
         }
-        Ok(read_state(&node_path::join(&[&self.data_dir, "plugins"])))
+        let text = |key: &str| self.answer[key].as_str().map(str::to_owned);
+        let scope = serde_json::from_value(self.answer.clone());
+        let (Ok(scope), Some(cwd), Some(home)) = (scope, text("cwd"), text("home")) else {
+            return Err(failed("reading Node's live settings", "no token store or folders"));
+        };
+        let root = node_path::join(&[&self.data_dir, "plugins"]);
+        Ok(Plugins { root, scope, cwd, home })
     }
 
     fn require_repo(&self, repo_id: &str) -> Result<(), Answer> {
@@ -115,6 +140,98 @@ impl Context {
 
 fn not_found(message: String) -> Answer {
     ConnectError::new(Code::NotFound, message).into()
+}
+
+/// The store of a folder, which keeps the previews it read.
+fn store_at(root: &str) -> Arc<PluginStore> {
+    static STORES: LazyLock<Mutex<HashMap<String, Arc<PluginStore>>>> = LazyLock::new(Mutex::default);
+    let mut stores = STORES.lock().unwrap_or_else(PoisonError::into_inner);
+    let store = stores.entry(root.to_owned()).or_insert_with(|| Arc::new(PluginStore::new(root)));
+    Arc::clone(store)
+}
+
+/// The plugin store, and what its operations need to run.
+#[derive(Clone)]
+struct Plugins {
+    root: String,
+    scope: AccountScope,
+    /// Node's working and home directories, for the path of a local plugin.
+    cwd: String,
+    home: String,
+}
+
+impl Plugins {
+    fn state(&self) -> Json {
+        read_state(&self.root)
+    }
+
+    /// Run a store operation. It ends even if the client goes away.
+    async fn run(&self, op: &'static str, args: Value) -> Result<Json, Answer> {
+        let plugins = self.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let done = tokio::task::spawn_blocking(move || {
+            let args = Json::parse(&args.to_string()).expect("JSON text parses");
+            let host = GitHub { runtime, scope: &plugins.scope };
+            let context = store::Context {
+                host: &host,
+                cwd: &plugins.cwd,
+                home: &plugins.home,
+                now: &iso_from_millis(now_ms()),
+            };
+            store_at(&plugins.root).run(op, &args, &context)
+        });
+        done.await.map_err(|error| failed("the plugin operation", error))?.map_err(|error| {
+            let code = match error.kind {
+                PluginErrorKind::Input => Code::InvalidArgument,
+                PluginErrorKind::NotFound => Code::NotFound,
+                PluginErrorKind::Access { .. } | PluginErrorKind::Host(_) => {
+                    Code::FailedPrecondition
+                }
+                PluginErrorKind::Other => return failed("the plugin operation", error.message),
+            };
+            ConnectError::new(code, error.message).into()
+        })
+    }
+
+    /// An installed plugin, read again after a change.
+    fn plugin(&self, id: &str, project_id: &str, chat_id: &str) -> Result<Extension, Answer> {
+        installed_plugin(&self.state(), id, project_id, chat_id)
+    }
+
+    fn marketplace(&self, name: &str) -> Result<Extension, Answer> {
+        named(items(&self.state(), "marketplaces"), name)
+            .map(marketplace_extension)
+            .ok_or_else(|| not_found(format!("marketplace {name} not found")))
+    }
+}
+
+/// Reads GitHub with the connected account of each repo. A chosen account that
+/// is not signed in is [`PluginErrorKind::Host`].
+struct GitHub<'a> {
+    runtime: tokio::runtime::Handle,
+    scope: &'a AccountScope,
+}
+
+impl PluginHost for GitHub<'_> {
+    fn token(&self, remote_url: &str) -> Result<RepoToken, PluginError> {
+        let context = AccountContext { remote_url: remote_url.to_owned(), ..Default::default() };
+        let credentials = Credentials::default();
+        match self.runtime.block_on(credentials.find(self.scope, &context)) {
+            Ok(None) => Ok(RepoToken::default()),
+            Ok(Some(found)) => Ok(RepoToken {
+                token: Some(found.token.expose().to_owned()),
+                login: Some(found.account.login),
+            }),
+            Err(error @ CredentialError::NotSignedIn { .. }) => {
+                Err(PluginError { kind: PluginErrorKind::Host(0), message: error.to_string() })
+            }
+            Err(error) => Err(PluginError::other(error.to_string())),
+        }
+    }
+
+    fn get(&self, url: &str, headers: &[(&str, String)]) -> Result<HttpAnswer, PluginError> {
+        self.runtime.block_on(http_get(url, headers))
+    }
 }
 
 // ── Methods ─────────────────────────────────────────────────────────────────
@@ -137,14 +254,17 @@ async fn list_extensions(
     }
     let store_kinds = [ExtensionKind::Plugin as i32, ExtensionKind::Marketplace as i32];
     if req.kinds.iter().any(|kind| !store_kinds.contains(kind))
-        || req.check_updates
         || is_sandbox(&req.project_id)
         || (req.skill_conflicts && !req.repo_id.is_empty())
     {
         return Err(Answer::Decline);
     }
     let context = Context::ask(&node, &req.repo_id).await?;
-    let state = context.plugins()?;
+    let plugins = context.plugins()?;
+    if req.check_updates {
+        plugins.run("checkUpdates", json!({})).await?;
+    }
+    let state = plugins.state();
     let markets = items(&state, "marketplaces");
     let mut extensions = Vec::new();
     if req.kinds.is_empty() || kind(ExtensionKind::Plugin) {
@@ -152,12 +272,12 @@ async fn list_extensions(
         extensions.push(scope.global_skills());
         extensions.extend(items(&state, "plugins").iter().map(|plugin| scope.plugin(plugin)));
         if req.available {
-            let catalog =
-                browse(&state, None).map_err(|error| failed("reading the plugin catalog", format!("{error:?}")))?;
+            let catalog = browse(&state, None)
+.map_err(|error| failed("reading the plugin catalog", error.message))?;
             let offered = catalog.as_array().unwrap_or_default().iter();
             extensions.extend(
                 offered.filter(|entry| !flag(entry, "installed")).map(|entry| {
-                    catalog_extension(entry, named(markets, text(entry, "marketplace")))
+                    catalog_extension(entry, named(markets, text(entry, "marketplace")), None)
                 }),
             );
         }
@@ -190,38 +310,47 @@ async fn get_extension(
             tool_extension(tool, &tool_policy(&context, &req.repo_id))
         }
         "marketplace" => {
-            let state = Context::ask(&node, "").await?.plugins()?;
-            let market = named(items(&state, "marketplaces"), key)
-                .ok_or_else(|| not_found(format!("marketplace {key} not found")))?;
-            marketplace_extension(market)
+            Context::ask(&node, "").await?.plugins()?.marketplace(key)?
         }
         "plugin" if !is_sandbox(&req.project_id) => {
-            let state = Context::ask(&node, "").await?.plugins()?;
-            get_plugin(&state, key, &req.project_id, &req.chat_id)?
+            let plugins = Context::ask(&node, "").await?.plugins()?;
+            get_plugin(&plugins, key, &req.project_id, &req.chat_id).await?
         }
         _ => return Err(Answer::Decline),
     };
     Ok(GetExtensionResponse { extension: Some(extension), ..Default::default() })
 }
 
-fn get_plugin(
+async fn get_plugin(
+    plugins: &Plugins,
+    id: &str,
+    project_id: &str,
+    chat_id: &str,
+) -> Result<Extension, Answer> {
+    let state = plugins.state();
+    if project_id.is_empty() && chat_id.is_empty() {
+        let catalog = browse(&state, None)
+.map_err(|error| failed("reading the plugin catalog", error.message))?;
+        let mut offered = catalog.as_array().unwrap_or_default().iter();
+        if let Some(entry) = offered.find(|e| text(e, "id") == id && !flag(e, "installed")) {
+            // What installing it adds.
+            let manifest = match flag(entry, "supported") {
+                true => Some(plugins.run("preview", json!({ "id": id })).await?),
+                false => None,
+            };
+            let market = named(items(&state, "marketplaces"), text(entry, "marketplace"));
+            return Ok(catalog_extension(entry, market, manifest.as_ref()));
+        }
+    }
+    installed_plugin(&state, id, project_id, chat_id)
+}
+
+fn installed_plugin(
     state: &Json,
     id: &str,
     project_id: &str,
     chat_id: &str,
 ) -> Result<Extension, Answer> {
-    if project_id.is_empty() && chat_id.is_empty() {
-        let catalog = browse(state, None).map_err(|error| failed("reading the plugin catalog", format!("{error:?}")))?;
-        let mut offered = catalog.as_array().unwrap_or_default().iter();
-        if let Some(entry) = offered.find(|e| text(e, "id") == id && !flag(e, "installed")) {
-            // What installing it adds is read from its repo.
-            if flag(entry, "supported") {
-                return Err(Answer::Decline);
-            }
-            let markets = items(state, "marketplaces");
-            return Ok(catalog_extension(entry, named(markets, text(entry, "marketplace"))));
-        }
-    }
     let scope = Scope { state, project_id, chat_id };
     if id == GLOBAL_SKILLS_PLUGIN_ID {
         return Ok(scope.global_skills());
@@ -232,8 +361,169 @@ fn get_plugin(
         .ok_or_else(|| not_found(format!("plugin {id} not found")))
 }
 
-/// The LLM tool lists; every other extension's change is Node's.
+async fn install_extension(
+    node: Upstream,
+    req: InstallExtensionRequest,
+) -> Result<InstallExtensionResponse, Answer> {
+    let plugin = req.kind == ExtensionKind::Plugin as i32;
+    if !plugin && req.kind != ExtensionKind::Marketplace as i32 {
+        return Err(Answer::Decline);
+    }
+    let plugins = Context::ask(&node, "").await?.plugins()?;
+    let source = js_trim(&req.source);
+    if source.is_empty() {
+        return Err(invalid("source is required"));
+    }
+    let state = plugins.state();
+    let extension = if plugin {
+        let known = items(&state, "plugins").iter().any(|plugin| text(plugin, "id") == source);
+        let id = if known {
+            plugins.run("update", json!({ "id": source })).await?;
+            source.to_owned()
+        } else {
+            string(&plugins.run("install", json!({ "spec": source })).await?, "id")
+        };
+        plugins.plugin(&id, "", "")?
+    } else {
+        let market = match named(items(&state, "marketplaces"), source) {
+            Some(_) => plugins.run("refreshMarketplace", json!({ "name": source })).await?,
+            None => plugins.run("addMarketplace", json!({ "spec": source })).await?,
+        };
+        marketplace_extension(&market)
+    };
+    Ok(InstallExtensionResponse { extension: Some(extension), ..Default::default() })
+}
+
+async fn delete_extension(
+    node: Upstream,
+    req: DeleteExtensionRequest,
+) -> Result<DeleteExtensionResponse, Answer> {
+    let refuse = |message: String| Err(ConnectError::new(Code::FailedPrecondition, message).into());
+    let (kind, key) = store_id(&req.id)?;
+    let plugins = Context::ask(&node, "").await?.plugins()?;
+    if kind == ExtensionKind::Plugin {
+        if key == GLOBAL_SKILLS_PLUGIN_ID {
+            return refuse("Global cannot be removed".to_owned());
+        }
+        plugins.run("remove", json!({ "id": key, "deleteData": req.delete_data })).await?;
+        return Ok(DeleteExtensionResponse::default());
+    }
+    let state = plugins.state();
+    let installed: Vec<&str> = items(&state, "plugins")
+        .iter()
+        .filter(|plugin| text(plugin, "marketplace") == key)
+        .map(|plugin| text(plugin, "name"))
+        .collect();
+    if !installed.is_empty() && !req.force {
+        return refuse(format!(
+            "plugins from {key} are still installed ({}); pass force to remove them too",
+            installed.join(", ")
+        ));
+    }
+    plugins.run("removeMarketplace", json!({ "name": key, "force": req.force })).await?;
+    Ok(DeleteExtensionResponse::default())
+}
+
+/// The kind and key of a plugin's or marketplace's id; the rest are Node's.
+fn store_id(id: &str) -> Result<(ExtensionKind, &str), Answer> {
+    match id.split_once(':') {
+        Some(("plugin", key)) if !key.is_empty() => Ok((ExtensionKind::Plugin, key)),
+        Some(("marketplace", key)) if !key.is_empty() => Ok((ExtensionKind::Marketplace, key)),
+        _ => Err(Answer::Decline),
+    }
+}
+
+/// `true`/`false`, or null for a setting that follows the wider scope.
+fn from_setting(value: i32) -> Value {
+    if value == ExtensionSetting::Unspecified as i32 {
+        return Value::Null;
+    }
+    (value == ExtensionSetting::On as i32).into()
+}
+
 async fn update_extension(
+    node: Upstream,
+    settings: bool,
+    req: UpdateExtensionRequest,
+) -> Result<UpdateExtensionResponse, Answer> {
+    let named = req.extension.as_ref();
+    let kind = named.map_or(0, |extension| extension.kind);
+    let has_id = named.is_some_and(|extension| !extension.id.is_empty());
+    let own_kinds = [ExtensionKind::Unspecified, ExtensionKind::Plugin, ExtensionKind::Marketplace];
+    if !has_id && !own_kinds.iter().any(|own| *own as i32 == kind) {
+        // The LLM tool lists are in the settings files.
+        return if settings { update_llm_tools(node, req).await } else { Err(Answer::Decline) };
+    }
+    // On its own task: a client that goes away must not leave half of the
+    // named settings changed.
+    let updated = tokio::spawn(async move { update_plugins(node, req).await });
+    updated.await.map_err(|error| failed("the plugin operation", error))?
+}
+
+/// A plugin's or marketplace's settings, or without an id the store's own.
+async fn update_plugins(
+    node: Upstream,
+    req: UpdateExtensionRequest,
+) -> Result<UpdateExtensionResponse, Answer> {
+    let paths = req.update_mask.unwrap_or_default().paths;
+    let extension = req.extension.unwrap_or_default();
+    if extension.id.is_empty() {
+        if paths == ["auto_detect"] {
+            return Err(Answer::Decline);
+        }
+        let plugins = Context::ask(&node, "").await?.plugins()?;
+        if paths.is_empty() {
+            return Err(invalid("update_mask is required"));
+        }
+        let auto_update = from_setting(extension.auto_update);
+        if paths != ["auto_update"] || auto_update.is_null() {
+            return Err(invalid("without an id only auto_update (ON or OFF) can be set"));
+        }
+        plugins.run("setAutoUpdate", json!({ "autoUpdate": auto_update })).await?;
+        return Ok(UpdateExtensionResponse::default());
+    }
+    let (kind, key) = store_id(&extension.id)?;
+    if is_sandbox(&req.project_id) {
+        return Err(Answer::Decline);
+    }
+    let plugins = Context::ask(&node, "").await?.plugins()?;
+    if paths.is_empty() {
+        return Err(invalid("update_mask is required"));
+    }
+    let mut changes = Vec::new();
+    for path in &paths {
+        let (scope, value, at) = match path.as_str() {
+            "auto_update" if kind == ExtensionKind::Marketplace => continue,
+            "auto_update" => return Err(invalid("auto_update is for marketplaces")),
+            "global_setting" => ("global", extension.global_setting, None),
+            "project_setting" => ("project", extension.project_setting, Some(&req.project_id)),
+            "chat_setting" => ("chat", extension.chat_setting, Some(&req.chat_id)),
+            _ => return Err(invalid(&format!("cannot update {path}"))),
+        };
+        if kind != ExtensionKind::Plugin {
+            return Err(invalid(&format!("{path} is for plugins")));
+        }
+        if at.is_some_and(|at| at.is_empty()) {
+            return Err(invalid(&format!("{scope}_id is required for {path}")));
+        }
+        let enabled = from_setting(value);
+        changes.push(json!({ "id": key, "scope": scope, "enabled": enabled, "key": at }));
+    }
+    let extension = if kind == ExtensionKind::Marketplace {
+        let auto_update = from_setting(extension.auto_update);
+        let args = json!({ "name": key, "autoUpdate": auto_update });
+        plugins.run("setMarketplaceAutoUpdate", args).await?;
+        plugins.marketplace(key)?
+    } else {
+        for change in changes {
+            plugins.run("setEnabled", change).await?;
+        }
+        plugins.plugin(key, &req.project_id, &req.chat_id)?
+    };
+    Ok(UpdateExtensionResponse { extension: Some(extension) })
+}
+
+async fn update_llm_tools(
     node: Upstream,
     req: UpdateExtensionRequest,
 ) -> Result<UpdateExtensionResponse, Answer> {
@@ -242,10 +532,7 @@ async fn update_extension(
 
     let paths = req.update_mask.unwrap_or_default().paths;
     let extension = req.extension.unwrap_or_default();
-    if !extension.id.is_empty()
-        || extension.kind != ExtensionKind::LlmTool as i32
-        || paths == ["auto_detect"]
-    {
+    if extension.kind != ExtensionKind::LlmTool as i32 || paths == ["auto_detect"] {
         return Err(Answer::Decline);
     }
     if paths.is_empty() {
@@ -495,27 +782,32 @@ impl Scope<'_> {
 }
 
 /// A catalog plugin that is not installed.
-fn catalog_extension(entry: &Json, market: Option<&Json>) -> Extension {
-    Extension {
+/// A catalog plugin that is not installed, with what its `manifest` adds.
+fn catalog_extension(entry: &Json, market: Option<&Json>, manifest: Option<&Json>) -> Extension {
+    let described = [Some(entry), manifest];
+    let extension = Extension {
         id: format!("plugin:{}", text(entry, "id")),
         kind: ExtensionKind::Plugin as i32,
         name: string(entry, "name"),
         marketplace: string(entry, "marketplace"),
-        description: string(entry, "description"),
-        version: string(entry, "version"),
+        description: first("description", &described),
+        version: first("version", &[manifest, Some(entry)]),
         category: string(entry, "category"),
-        display_name: string(entry, "displayName"),
-        author: string(entry, "author"),
-        homepage: match entry.get("homepage").and_then(Json::as_str) {
-            Some(homepage) => homepage.to_owned(),
-            None => {
-                let source = entry.get("source").unwrap_or(&Json::Null);
-                plugin_source_url(source, market).unwrap_or_default()
-            }
+        display_name: first("displayName", &described),
+        author: first("author", &described),
+        homepage: if described.iter().flatten().any(|v| v.get("homepage").is_some()) {
+            first("homepage", &described)
+        } else {
+            let source = entry.get("source").unwrap_or(&Json::Null);
+            plugin_source_url(source, market).unwrap_or_default()
         },
         source: string(entry, "marketplace"),
         supported: flag(entry, "supported"),
         ..Default::default()
+    };
+    match manifest {
+        Some(manifest) => with_components(extension, manifest),
+        None => extension,
     }
 }
 

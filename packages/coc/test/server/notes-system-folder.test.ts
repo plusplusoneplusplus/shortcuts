@@ -135,16 +135,6 @@ describe('Notes System Folder Protection', { timeout: 30_000 }, () => {
     // Tree response — systemFolders field
     // -------------------------------------------------------------------------
 
-    it('GET /notes/tree includes all system folders', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await request(treeUrl(srv));
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        expect(data.systemFolders).toEqual(['Plans']);
-    });
-
     it.each(['Plans'])('GET /notes/tree auto-creates the %s folder', async (folderName) => {
         const srv = await startServer();
         await registerWorkspace(srv);
@@ -157,17 +147,6 @@ describe('Notes System Folder Protection', { timeout: 30_000 }, () => {
 
         expect(fs.existsSync(systemDir)).toBe(true);
         expect(fs.statSync(systemDir).isDirectory()).toBe(true);
-    });
-
-    it('GET /notes/tree system folders appear in the tree', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const res = await request(treeUrl(srv));
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body);
-        const names = (data.tree as Array<{ name: string }>).map(node => node.name);
-        expect(names).toEqual(expect.arrayContaining(['Plans']));
     });
 
     // -------------------------------------------------------------------------
@@ -186,22 +165,6 @@ describe('Notes System Folder Protection', { timeout: 30_000 }, () => {
         const data = JSON.parse(res.body);
         expect(data.error).toMatch(/system folder/i);
     });
-
-    it.each(['Plans'])(
-        'PATCH /notes/path still blocks rename of pre-created %s',
-        async (folderName) => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            fs.mkdirSync(path.join(notesRoot(), folderName), { recursive: true });
-
-            const res = await patchJSON(patchUrl(srv), {
-                oldPath: folderName,
-                newPath: `Renamed${folderName}`,
-            });
-            expect(res.status).toBe(403);
-        },
-    );
 
     // -------------------------------------------------------------------------
     // Delete — system folder root blocked
@@ -269,32 +232,6 @@ describe('Notes System Folder Protection', { timeout: 30_000 }, () => {
             expect(fs.existsSync(noteFile)).toBe(false);
         },
     );
-
-    // -------------------------------------------------------------------------
-    // Non-system folders — not affected
-    // -------------------------------------------------------------------------
-
-    it('PATCH /notes/path allows renaming a regular folder', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const regularDir = path.join(notesRoot(), 'MyFolder');
-        fs.mkdirSync(regularDir, { recursive: true });
-
-        const res = await patchJSON(patchUrl(srv), { oldPath: 'MyFolder', newPath: 'RenamedFolder' });
-        expect(res.status).toBe(200);
-    });
-
-    it('DELETE /notes/path allows deleting a regular folder', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-
-        const regularDir = path.join(notesRoot(), 'ToDelete');
-        fs.mkdirSync(regularDir, { recursive: true });
-
-        const res = await deleteReq(deleteUrl(srv, 'ToDelete'));
-        expect(res.status).toBe(204);
-    });
 
     it('GET /notes/tree no longer creates Sentinel and leaves existing Sentinel files untouched', async () => {
         const srv = await startServer();

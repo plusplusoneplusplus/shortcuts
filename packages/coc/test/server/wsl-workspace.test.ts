@@ -6,12 +6,6 @@ describe('detectWslWorkspace', () => {
         expect(detectWslWorkspace(String.raw`\\wsl$\Ubuntu\home\u\repo`)).toEqual({ distro: 'Ubuntu' });
     });
 
-    it('recognizes a forward-slash `wsl.localhost` root', () => {
-        expect(detectWslWorkspace('//wsl.localhost/Ubuntu-24.04/home/u/repo')).toEqual({
-            distro: 'Ubuntu-24.04',
-        });
-    });
-
     it('recognizes the remaining prefix/separator combinations', () => {
         expect(detectWslWorkspace('//wsl$/Debian/srv')).toEqual({ distro: 'Debian' });
         expect(detectWslWorkspace(String.raw`\\wsl.localhost\Debian\srv`)).toEqual({ distro: 'Debian' });

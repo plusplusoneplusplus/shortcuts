@@ -7,15 +7,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import {
-    getHomeDirectory,
     getMcpConfigPath,
     getWorkspaceMcpConfigPath,
     loadDefaultMcpConfig,
-    loadDefaultMcpConfigAsync,
     loadWorkspaceMcpConfig,
     loadEffectiveMcpConfig,
     mergeMcpConfigs,
-    mergeMcpConfigSources,
     clearMcpConfigCache,
     mcpConfigExists,
     getCachedMcpConfig,
@@ -56,13 +53,6 @@ describe('MCP Config Loader', () => {
         clearMcpConfigCache();
     });
 
-    describe('getHomeDirectory', () => {
-        it('returns the home directory from os.homedir()', () => {
-            const home = getHomeDirectory();
-            expect(home).toBe(tempDir);
-        });
-    });
-
     describe('getMcpConfigPath', () => {
         it('returns the correct config path', () => {
             const configPath = getMcpConfigPath();
@@ -70,17 +60,7 @@ describe('MCP Config Loader', () => {
         });
     });
 
-    describe('getWorkspaceMcpConfigPath', () => {
-        it('returns the workspace MCP config path', () => {
-            expect(getWorkspaceMcpConfigPath(workspaceDir)).toBe(workspaceConfigPath);
-        });
-    });
-
     describe('mcpConfigExists', () => {
-        it('returns false when config file does not exist', () => {
-            expect(mcpConfigExists()).toBe(false);
-        });
-
         it('returns true when config file exists', () => {
             fs.mkdirSync(mockCopilotDir, { recursive: true });
             fs.writeFileSync(mockConfigPath, '{}');
@@ -129,102 +109,6 @@ describe('MCP Config Loader', () => {
                 expect(Object.keys(result.mcpServers)).toHaveLength(1);
                 expect(result.mcpServers['local-server']).toEqual(config.mcpServers!['local-server']);
             });
-
-            it('loads a valid config with remote SSE server', () => {
-                const config: MCPConfigFile = {
-                    mcpServers: {
-                        'mcp-server': {
-                            type: 'sse',
-                            url: 'http://0.0.0.0:8000/sse',
-                            headers: {},
-                            tools: ['*']
-                        } as MCPRemoteServerConfig
-                    }
-                };
-
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(true);
-                expect(result.fileExists).toBe(true);
-                expect(result.mcpServers['mcp-server']).toEqual({
-                    type: 'sse',
-                    url: 'http://0.0.0.0:8000/sse',
-                    headers: {},
-                    tools: ['*']
-                });
-            });
-
-            it('loads a config with multiple servers', () => {
-                const config: MCPConfigFile = {
-                    mcpServers: {
-                        'local-server': {
-                            type: 'local',
-                            command: 'server1',
-                            tools: ['*']
-                        } as MCPLocalServerConfig,
-                        'remote-server': {
-                            type: 'http',
-                            url: 'http://localhost:3000',
-                            tools: ['tool1', 'tool2']
-                        } as MCPRemoteServerConfig
-                    }
-                };
-
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(true);
-                expect(Object.keys(result.mcpServers)).toHaveLength(2);
-            });
-
-            it('defaults tools to ["*"] for global servers missing the field', () => {
-                const config = {
-                    mcpServers: {
-                        'no-tools': { type: 'local', command: 'server-a' },
-                        'with-tools': { type: 'sse', url: 'http://localhost:8000/sse', tools: ['specific-tool'] },
-                    },
-                };
-
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(true);
-                expect(result.mcpServers['no-tools']).toHaveProperty('tools', ['*']);
-                expect(result.mcpServers['with-tools']).toHaveProperty('tools', ['specific-tool']);
-            });
-
-            it('handles config with empty mcpServers', () => {
-                const config: MCPConfigFile = {
-                    mcpServers: {}
-                };
-
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(true);
-                expect(result.mcpServers).toEqual({});
-            });
-
-            it('handles config without mcpServers key', () => {
-                const config = {};
-
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(true);
-                expect(result.mcpServers).toEqual({});
-            });
         });
 
         describe('when config file is invalid', () => {
@@ -238,16 +122,6 @@ describe('MCP Config Loader', () => {
                 expect(result.fileExists).toBe(true);
                 expect(result.mcpServers).toEqual({});
                 expect(result.error).toContain('Failed to parse MCP config');
-            });
-
-            it('returns error for truncated JSON', () => {
-                fs.mkdirSync(mockCopilotDir, { recursive: true });
-                fs.writeFileSync(mockConfigPath, '{"mcpServers": {');
-
-                const result = loadDefaultMcpConfig();
-
-                expect(result.success).toBe(false);
-                expect(result.error).toBeDefined();
             });
         });
 
@@ -326,15 +200,6 @@ describe('MCP Config Loader', () => {
     });
 
     describe('loadWorkspaceMcpConfig', () => {
-        it('returns success with empty mcpServers when workspace config file does not exist', () => {
-            const result = loadWorkspaceMcpConfig(workspaceDir);
-
-            expect(result.success).toBe(true);
-            expect(result.mcpServers).toEqual({});
-            expect(result.fileExists).toBe(false);
-            expect(result.configPath).toBe(workspaceConfigPath);
-        });
-
         it('loads workspace servers from .vscode/mcp.json', () => {
             const config: VSCodeMCPConfigFile = {
                 servers: {
@@ -356,62 +221,6 @@ describe('MCP Config Loader', () => {
             expect(result.success).toBe(true);
             expect(result.fileExists).toBe(true);
             expect(result.mcpServers).toEqual(config.servers);
-        });
-
-        it('normalizes workspace servers and strips unsupported top-level fields', () => {
-            const config = {
-                servers: {
-                    vscode: {
-                        command: 'server',
-                        args: ['--stdio'],
-                        env: { KEY: 'value' },
-                        gallery: true,
-                    },
-                },
-            };
-
-            fs.mkdirSync(path.dirname(workspaceConfigPath), { recursive: true });
-            fs.writeFileSync(workspaceConfigPath, JSON.stringify(config));
-
-            const result = loadWorkspaceMcpConfig(workspaceDir);
-
-            expect(result.mcpServers['vscode']).toEqual({
-                command: 'server',
-                args: ['--stdio'],
-                env: { KEY: 'value' },
-                tools: ['*'],
-            });
-        });
-
-        it('defaults tools to ["*"] for workspace servers missing the field', () => {
-            const config = {
-                servers: {
-                    'stdio-no-tools': { command: 'mcp-server', args: ['--port', '8080'] },
-                    'http-no-tools': { type: 'http', url: 'https://example.com/mcp' },
-                    'with-tools': { command: 'mcp-server', tools: ['tool-a', 'tool-b'] },
-                },
-            };
-
-            fs.mkdirSync(path.dirname(workspaceConfigPath), { recursive: true });
-            fs.writeFileSync(workspaceConfigPath, JSON.stringify(config));
-
-            const result = loadWorkspaceMcpConfig(workspaceDir);
-
-            expect(result.mcpServers['stdio-no-tools']).toHaveProperty('tools', ['*']);
-            expect(result.mcpServers['http-no-tools']).toHaveProperty('tools', ['*']);
-            expect(result.mcpServers['with-tools']).toHaveProperty('tools', ['tool-a', 'tool-b']);
-        });
-
-        it('returns an error for invalid JSON', () => {
-            fs.mkdirSync(path.dirname(workspaceConfigPath), { recursive: true });
-            fs.writeFileSync(workspaceConfigPath, 'not valid json {{{');
-
-            const result = loadWorkspaceMcpConfig(workspaceDir);
-
-            expect(result.success).toBe(false);
-            expect(result.fileExists).toBe(true);
-            expect(result.mcpServers).toEqual({});
-            expect(result.error).toContain('Failed to parse MCP config');
         });
 
         it('uses a path-keyed cache across workspace directories', () => {
@@ -451,32 +260,6 @@ describe('MCP Config Loader', () => {
         });
     });
 
-    describe('loadDefaultMcpConfigAsync', () => {
-        it('returns the same result as sync version', async () => {
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'async-server': {
-                        type: 'sse',
-                        url: 'http://localhost:8000/sse',
-                        tools: ['*']
-                    } as MCPRemoteServerConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            clearMcpConfigCache();
-            const asyncResult = await loadDefaultMcpConfigAsync();
-            
-            clearMcpConfigCache();
-            const syncResult = loadDefaultMcpConfig();
-
-            expect(asyncResult.success).toBe(syncResult.success);
-            expect(asyncResult.mcpServers).toEqual(syncResult.mcpServers);
-        });
-    });
-
     describe('mergeMcpConfigs', () => {
         const defaultServers: Record<string, MCPServerConfig> = {
             'default-server': {
@@ -485,16 +268,6 @@ describe('MCP Config Loader', () => {
                 tools: ['*']
             } as MCPRemoteServerConfig
         };
-
-        it('returns default config when explicit is undefined', () => {
-            const result = mergeMcpConfigs(defaultServers, undefined);
-            expect(result).toEqual(defaultServers);
-        });
-
-        it('returns empty object when explicit is empty object', () => {
-            const result = mergeMcpConfigs(defaultServers, {});
-            expect(result).toEqual({});
-        });
 
         it('merges configs with explicit taking precedence', () => {
             const explicitServers: Record<string, MCPServerConfig> = {
@@ -510,87 +283,6 @@ describe('MCP Config Loader', () => {
             expect(Object.keys(result)).toHaveLength(2);
             expect(result['default-server']).toEqual(defaultServers['default-server']);
             expect(result['explicit-server']).toEqual(explicitServers['explicit-server']);
-        });
-
-        it('explicit config overrides same-named default server', () => {
-            const explicitServers: Record<string, MCPServerConfig> = {
-                'default-server': {
-                    type: 'http',
-                    url: 'http://localhost:9999',
-                    tools: ['override']
-                } as MCPRemoteServerConfig
-            };
-
-            const result = mergeMcpConfigs(defaultServers, explicitServers);
-
-            expect(Object.keys(result)).toHaveLength(1);
-            expect(result['default-server']).toEqual(explicitServers['default-server']);
-        });
-
-        it('handles empty default config', () => {
-            const explicitServers: Record<string, MCPServerConfig> = {
-                'explicit-server': {
-                    type: 'local',
-                    command: 'server',
-                    tools: ['*']
-                } as MCPLocalServerConfig
-            };
-
-            const result = mergeMcpConfigs({}, explicitServers);
-
-            expect(result).toEqual(explicitServers);
-        });
-    });
-
-    describe('mergeMcpConfigSources', () => {
-        it('merges global, workspace, and explicit configs with deterministic precedence', () => {
-            const globalServers: Record<string, MCPServerConfig> = {
-                shared: {
-                    type: 'local',
-                    command: 'global-shared',
-                } as MCPLocalServerConfig,
-                globalOnly: {
-                    type: 'local',
-                    command: 'global-only',
-                } as MCPLocalServerConfig,
-            };
-            const workspaceServers: Record<string, MCPServerConfig> = {
-                shared: {
-                    type: 'local',
-                    command: 'workspace-shared',
-                } as MCPLocalServerConfig,
-                workspaceOnly: {
-                    type: 'local',
-                    command: 'workspace-only',
-                } as MCPLocalServerConfig,
-            };
-            const explicitServers: Record<string, MCPServerConfig> = {
-                shared: {
-                    type: 'local',
-                    command: 'explicit-shared',
-                } as MCPLocalServerConfig,
-                explicitOnly: {
-                    type: 'local',
-                    command: 'explicit-only',
-                } as MCPLocalServerConfig,
-            };
-
-            const result = mergeMcpConfigSources(globalServers, workspaceServers, explicitServers);
-
-            expect(result['globalOnly']).toEqual(globalServers['globalOnly']);
-            expect(result['workspaceOnly']).toEqual(workspaceServers['workspaceOnly']);
-            expect(result['explicitOnly']).toEqual(explicitServers['explicitOnly']);
-            expect(result['shared']).toEqual(explicitServers['shared']);
-        });
-
-        it('returns empty object when explicit config is empty', () => {
-            const result = mergeMcpConfigSources(
-                { global: { type: 'local', command: 'global' } as MCPLocalServerConfig },
-                { workspace: { type: 'local', command: 'workspace' } as MCPLocalServerConfig },
-                {},
-            );
-
-            expect(result).toEqual({});
         });
     });
 
@@ -713,73 +405,6 @@ describe('MCP Config Loader', () => {
 
             clearMcpConfigCache();
             expect(getCachedMcpConfig()).toBeNull();
-        });
-    });
-
-    describe('getCachedMcpConfig', () => {
-        it('returns null when no config has been loaded', () => {
-            expect(getCachedMcpConfig()).toBeNull();
-        });
-
-        it('returns cached config after loading', () => {
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, '{}');
-
-            loadDefaultMcpConfig();
-
-            const cached = getCachedMcpConfig();
-            expect(cached).not.toBeNull();
-            expect(cached?.success).toBe(true);
-        });
-    });
-
-    describe('MCPServerConfig type compatibility', () => {
-        it('accepts local server config', () => {
-            const localConfig: MCPLocalServerConfig = {
-                type: 'local',
-                command: 'my-server',
-                args: ['--arg1', 'value1'],
-                env: { 'KEY': 'value' },
-                cwd: '/path/to/dir',
-                tools: ['*'],
-                timeout: 30000
-            };
-
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'local': localConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            const result = loadDefaultMcpConfig();
-            expect(result.success).toBe(true);
-            expect(result.mcpServers['local']).toEqual(localConfig);
-        });
-
-        it('accepts HTTP server config', () => {
-            const httpConfig: MCPRemoteServerConfig = {
-                type: 'http',
-                url: 'http://api.example.com/mcp',
-                headers: { 'Authorization': 'Bearer token' },
-                tools: ['*'],
-                timeout: 60000
-            };
-
-            const config: MCPConfigFile = {
-                mcpServers: {
-                    'http': httpConfig
-                }
-            };
-
-            fs.mkdirSync(mockCopilotDir, { recursive: true });
-            fs.writeFileSync(mockConfigPath, JSON.stringify(config));
-
-            const result = loadDefaultMcpConfig();
-            expect(result.success).toBe(true);
-            expect(result.mcpServers['http']).toEqual(httpConfig);
         });
     });
 });

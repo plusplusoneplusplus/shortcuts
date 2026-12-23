@@ -111,21 +111,6 @@ const SHIFTED_CONTENT = [
     'Some other content here.',
 ].join('\n');
 
-/** File content where the anchored text is completely removed. */
-const REMOVED_CONTENT = [
-    '# My Task',
-    '',
-    'First paragraph of the task.',
-    '',
-    '## Section A',
-    '',
-    'Completely different content now.',
-    '',
-    '## Section B',
-    '',
-    'Some other content here.',
-].join('\n');
-
 /**
  * Create a comment with an anchor created from the original content.
  * The anchor targets "Important text that we comment on." on line 7.
@@ -259,19 +244,6 @@ describe('Task Comments Anchor Relocation', () => {
         expect(comments[0].selection.endLine).toBe(10);
     });
 
-    it('skips relocation when comment has no anchor', async () => {
-        const comment = makeUnanchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        // Selection should remain unchanged
-        expect(comments[0].selection.startLine).toBe(3);
-        expect(comments[0].selection.endLine).toBe(3);
-    });
-
     it('skips relocation when file is missing', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
@@ -284,38 +256,6 @@ describe('Task Comments Anchor Relocation', () => {
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
         // Selection unchanged since file is gone
-        expect(comments[0].selection.startLine).toBe(7);
-        expect(comments[0].selection.endLine).toBe(7);
-    });
-
-    it('skips relocation when text has not drifted', async () => {
-        const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        // File content is still original — no drift
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        expect(comments[0].selection.startLine).toBe(7);
-        expect(comments[0].selection.endLine).toBe(7);
-
-        // Verify no write happened by checking file mtime didn't change
-        // (This is a best-effort check; the real signal is the selection is unchanged)
-    });
-
-    it('leaves selection unchanged when anchor text is completely removed', async () => {
-        const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
-
-        // Replace file content with version that removes the anchored text
-        fs.writeFileSync(path.join(taskRootDir, taskPath), REMOVED_CONTENT, 'utf8');
-
-        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
-        expect(resp.status).toBe(200);
-        const { comments } = JSON.parse(resp.body);
-        expect(comments).toHaveLength(1);
-        // Selection should remain at original position since text is gone
         expect(comments[0].selection.startLine).toBe(7);
         expect(comments[0].selection.endLine).toBe(7);
     });

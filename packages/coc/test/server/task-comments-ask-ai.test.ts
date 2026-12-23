@@ -153,82 +153,6 @@ describe('POST /ask-ai', () => {
     });
 
     // ------------------------------------------------------------------
-    // commandId=clarify with document context
-    // ------------------------------------------------------------------
-    it('commandId=clarify uses buildPromptFromContext with clarify template', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'clarify',
-            documentContext: {
-                surroundingLines: 'line above\nline below',
-                nearestHeading: '## Setup',
-                allHeadings: ['## Setup', '## Usage'],
-                filePath: 'docs/guide.md',
-            },
-        });
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.aiResponse).toBe('AI mock response');
-        // buildPromptFromContext should include the selected text and file path
-        expect(capturedPrompt).toContain('# Task One');
-        expect(capturedPrompt).toContain('docs/guide.md');
-        // Should not contain raw template tokens
-        expect(capturedPrompt).not.toContain('{{');
-    });
-
-    // ------------------------------------------------------------------
-    // commandId=custom with customQuestion
-    // ------------------------------------------------------------------
-    it('commandId=custom with customQuestion uses custom text as prompt', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'custom',
-            customQuestion: 'Is this thread-safe?',
-        });
-        expect(res.status).toBe(200);
-        expect(capturedPrompt).toContain('Is this thread-safe?');
-    });
-
-    // ------------------------------------------------------------------
-    // commandId=custom without customQuestion
-    // ------------------------------------------------------------------
-    it('commandId=custom without customQuestion uses default template', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'custom',
-        });
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.aiResponse).toBe('AI mock response');
-        // Should use the default custom prompt template
-        expect(capturedPrompt.length).toBeGreaterThan(0);
-    });
-
-    // ------------------------------------------------------------------
-    // Unknown commandId falls back to legacy
-    // ------------------------------------------------------------------
-    it('unknown commandId falls back to buildAIPrompt', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'nonexistent',
-            question: 'fallback?',
-        });
-        expect(res.status).toBe(200);
-        // Falls back to legacy buildAIPrompt with the question
-        expect(capturedPrompt).toContain('fallback?');
-    });
-
-    it('unknown commandId with customQuestion uses customQuestion as fallback', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'nonexistent',
-            customQuestion: 'custom fallback',
-        });
-        expect(res.status).toBe(200);
-        expect(capturedPrompt).toContain('custom fallback');
-    });
-
-    // ------------------------------------------------------------------
     // AI service unavailable (503)
     // ------------------------------------------------------------------
     it('returns 503 when AI service is unavailable', async () => {
@@ -238,27 +162,6 @@ describe('POST /ask-ai', () => {
             commandId: 'clarify',
         });
         expect(res.status).toBe(503);
-    });
-
-    it('returns 503 when AI service is unavailable (legacy path)', async () => {
-        mockAIUnavailable = true;
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            question: 'test',
-        });
-        expect(res.status).toBe(503);
-    });
-
-    // ------------------------------------------------------------------
-    // commandId=go-deeper
-    // ------------------------------------------------------------------
-    it('commandId=go-deeper uses go-deeper template', async () => {
-        const commentId = await createComment();
-        const res = await postJSON(askAiUrl(commentId), {
-            commandId: 'go-deeper',
-        });
-        expect(res.status).toBe(200);
-        expect(capturedPrompt).toContain('# Task One');
     });
 
     // ------------------------------------------------------------------

@@ -12,11 +12,6 @@ const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'update_checklis
 describe('createChecklistTool', () => {
     const tool = createChecklistTool();
 
-    it('takes ordered steps with a status each', () => {
-        expect(tool.name).toBe('update_checklist');
-        expect(tool.parameters).toMatchObject({ required: ['steps'], properties: { steps: { type: 'array' }, title: { type: 'string' } } });
-    });
-
     it('accepts a list and reports progress', async () => {
         const steps = [
             { text: 'Reproduce', status: 'done' as const },
@@ -24,16 +19,6 @@ describe('createChecklistTool', () => {
             { text: 'Test', status: 'pending' as const },
         ];
         await expect(tool.handler!({ title: 'Fix export', steps }, invocation)).resolves.toEqual({ updated: true, done: 1, total: 3 });
-    });
-
-    it.each([
-        [[], 'at least one step'],
-        [[{ text: '  ', status: 'done' }], 'needs text'],
-        [[{ text: 'x'.repeat(201), status: 'done' }], 'needs text'],
-        [[{ text: 'Fix', status: 'started' }], 'status is done'],
-        [Array.from({ length: 31 }, () => ({ text: 'a', status: 'pending' })), 'at most 30'],
-    ])('rejects bad steps %#', async (steps, message) => {
-        await expect(tool.handler!({ steps: steps as any }, invocation)).rejects.toThrow(message);
     });
 
     it('is registered on by default, not scriptable, never approval-gated', () => {

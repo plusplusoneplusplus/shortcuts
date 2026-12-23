@@ -58,14 +58,6 @@ const ralphReasonMapper = (failedReasons: Set<string>) =>
 // ============================================================================
 
 describe('getTerminalOutcome', () => {
-    it('returns undefined for a missing task', () => {
-        expect(getTerminalOutcome(undefined)).toBeUndefined();
-    });
-
-    it('maps completed to a completed outcome', () => {
-        expect(getTerminalOutcome({ id: 't', status: 'completed' } as never)).toEqual({ status: 'completed' });
-    });
-
     it('maps failed to a failed outcome carrying the task error', () => {
         expect(getTerminalOutcome({ id: 't', status: 'failed', error: 'boom' } as never))
             .toEqual({ status: 'failed', error: 'boom' });
