@@ -33,6 +33,7 @@ import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './pref
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
@@ -187,6 +188,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         scheduleRunsFrontRegistration(deps),
         serverBrowserFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
+        sideNotesFrontRegistration(),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
