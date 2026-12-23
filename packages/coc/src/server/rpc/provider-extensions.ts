@@ -26,9 +26,9 @@ import {
     replaceProviderModelEfforts,
     setProviderEnabledModels,
     type AgentProvidersRouteContext,
-    type EffortTiersMap,
     type ProviderEffortTiers,
 } from '../agent-providers/agent-providers-routes';
+import type { EffortTiersMap } from '@plusplusoneplusplus/coc-native';
 import { getResolvedInstallState, installProviderSdk } from '../providers/provider-install';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 

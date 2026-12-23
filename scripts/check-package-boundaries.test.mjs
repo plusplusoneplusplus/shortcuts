@@ -152,3 +152,15 @@ test('coc-desktop starts coc through its public exports', () => {
     assert.ok(json.exports['./server'], 'coc exports ./server');
     assert.ok(json.exports['./config'], 'coc exports ./config');
 });
+
+test('scan reports coc-native source that imports another workspace package, types included', () => {
+    const root = fixture();
+    try {
+        pkg(root, 'coc-native', { name: '@plusplusoneplusplus/coc-native' });
+        write(root, 'packages/coc-native/src/a.ts', "import type { P } from '@plusplusoneplusplus/coc-shared/path-utils';\n");
+        write(root, 'packages/coc-native/test/a.test.ts', "import { p } from '@plusplusoneplusplus/coc-shared/path-utils';\n");
+        assert.deepEqual([...scan(root).keys()], ['native-imports-package packages/coc-native/src/a.ts -> @plusplusoneplusplus/coc-shared/path-utils']);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
