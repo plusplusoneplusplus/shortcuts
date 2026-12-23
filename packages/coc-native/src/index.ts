@@ -17,6 +17,7 @@
 // One block per capability module, sorted by path, so parallel changes
 // rarely touch the same lines. Prefer `export *`; list names only to
 // rename or to resolve a clash.
+export * from './account-rules';
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
