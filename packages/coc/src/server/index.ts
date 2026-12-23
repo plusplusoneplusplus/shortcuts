@@ -26,7 +26,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
+import { forgetGitReads, getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -1085,6 +1085,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         deps: rpcDeps,
     }));
     const handleFrontEvent = createFrontEventHandler({
+        'git-changed': ({ repoId, trigger }) => {
+            forgetGitReads(repoId);
+            wsServer?.broadcastGitChanged(repoId, trigger);
+        },
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
     }, {
@@ -1094,6 +1098,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

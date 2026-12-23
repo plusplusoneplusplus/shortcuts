@@ -141,6 +141,7 @@ describe('events and queries from the front', () => {
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
+            'data-dir': async () => ({ dataDir: '/data' }),
         });
         const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -177,6 +178,7 @@ describe('events and queries from the front', () => {
             expect(await ask(own, '{"repoId":"broken"}')).toEqual(refused(500, 'internal'));
             expect(await ask(own, '{"repoId":"r"}')).toEqual([200, '1', { result: { asked: 'r' } }]);
             expect(await ask(own, '{"root":"/r"}', 'account-context')).toEqual([200, '1', { result: { of: '/r' } }]);
+            expect(await ask(own, '{}', 'data-dir')).toEqual([200, '1', { result: { dataDir: '/data' } }]);
             expect((await fetch(new URL('/other', base))).status).toBe(418);
         } finally {
             server.closeAllConnections();

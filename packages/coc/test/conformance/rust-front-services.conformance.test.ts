@@ -6,17 +6,19 @@
  * answer is Node's, through the same proxy) and one with the switch on.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
+import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import type { AddressInfo } from 'net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gunzipSync } from 'zlib';
-import { toBinary, create, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, ListFilesRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
+import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
@@ -74,14 +76,55 @@ async function fakeProxy(): Promise<{ url: string; close(): Promise<void> }> {
     return { url: `http://127.0.0.1:${port}`, close: () => new Promise(resolve => server.close(() => resolve())) };
 }
 
+/**
+ * A repo with an upstream, a branch of three commits (an edit, a rename, a
+ * binary file) and staged, unstaged and untracked changes. Answers a commit of
+ * the branch to ask about.
+ */
+function makeRepo(dir: string): { root: string; renamed: string; binary: string } {
+    const root = path.join(dir, 'repo');
+    const remote = path.join(dir, 'remote.git');
+    const run = (cwd: string, ...args: string[]) => execFileSync('git', [
+        '-c', 'user.name=Té Ster', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args,
+    ], { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: '2026-01-02T03:04:05+02:00', GIT_COMMITTER_DATE: '2026-01-02T03:04:05+02:00' } }).trim();
+    const git = (...args: string[]) => run(root, ...args);
+    const write = (name: string, content: string | Buffer) => fs.writeFileSync(path.join(root, name), content);
+    const commit = (message: string) => { git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD'); };
+    fs.mkdirSync(root, { recursive: true });
+    run(dir, 'init', '-q', '--bare', '-b', 'main', remote);
+    git('init', '-q', '-b', 'main');
+    git('config', 'core.autocrlf', 'false');
+    git('remote', 'add', 'origin', remote);
+    write('a.txt', Array.from({ length: 40 }, (_, i) => `line ${i}\n`).join(''));
+    write('é name.ts', 'export const x = 1;\n');
+    commit('first "commit"\n\nA body\twith é, 😀 and <tags>.\n');
+    git('push', '-q', '-u', 'origin', 'main');
+    git('remote', 'set-head', 'origin', 'main');
+    git('checkout', '-q', '-b', 'topic');
+    write('a.txt', Array.from({ length: 40 }, (_, i) => `line ${i === 20 ? 'twenty' : i}\n`).join(''));
+    commit('second: 100% done');
+    git('mv', 'a.txt', 'b.txt');
+    const renamed = commit('rename it');
+    write('bin.dat', Buffer.from([0, 1, 2, 0, 255]));
+    const binary = commit('binary');
+    write('b.txt', 'staged\n');
+    git('add', 'b.txt');
+    write('b.txt', 'unstaged\n');
+    write('new.txt', 'one\ntwo');
+    write('empty.txt', '');
+    return { root, renamed, binary };
+}
+
 describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why}]` : ''}`, () => {
     let node: RustFront;
     let rust: RustFront;
     let proxy: Awaited<ReturnType<typeof fakeProxy>>;
     beforeAll(async () => {
+        // Both servers' commits get the same shas.
+        const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -90,7 +133,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     });
 
     const json = { 'content-type': 'application/json' };
-    const binary = { 'content-type': 'application/proto' };
+    const protoHeaders = { 'content-type': 'application/proto' };
     const proto = (baseUrl: string) => Buffer.from(toBinary(CheckClaudeProxyRequestSchema, create(CheckClaudeProxyRequestSchema, { baseUrl })));
     const cases = (): Array<[string, Record<string, string>, Buffer | string]> => [
         ['no address', json, '{}'],
@@ -110,10 +153,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ['wrong field type', json, '{"baseUrl":5}'],
         ['not an object', json, '[]'],
         ['not JSON', json, 'nope'],
-        ['proto empty', binary, Buffer.alloc(0)],
-        ['proto healthy', binary, proto(proxy.url)],
-        ['proto refused', binary, proto('http://example.com')],
-        ['proto undecodable', binary, Buffer.from([0x0a, 0x02, 0xff, 0xfe])],
+        ['proto empty', protoHeaders, Buffer.alloc(0)],
+        ['proto healthy', protoHeaders, proto(proxy.url)],
+        ['proto refused', protoHeaders, proto('http://example.com')],
+        ['proto undecodable', protoHeaders, Buffer.from([0x0a, 0x02, 0xff, 0xfe])],
     ];
 
     it('answers CheckClaudeProxy like the Node server', async () => {
@@ -121,6 +164,321 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
         }
+    }, 60_000);
+
+    it('answers the Git reads like the Node server', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
+        const { root, renamed, binary } = makeRepo(dir);
+        const add = async (front: RustFront) => {
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' });
+            return repo!.id;
+        };
+        const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
+        const { diff, listCommits, compare, blame, listBranches } = GitService.method;
+        const upstream = 'COMPARE_BASE_UPSTREAM';
+        const calls: Array<[typeof diff | typeof listCommits | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
+            [compare, {}],
+            [compare, { base: upstream }],
+            [compare, { base: 'COMPARE_BASE_DEFAULT_BRANCH', refresh: true }],
+            [blame, { path: 'b.txt' }],
+            [blame, { path: 'é name.ts' }],
+            [blame, {}],
+            [blame, { path: 'gone.txt' }],
+            [blame, { path: '../outside.txt' }],
+            [listBranches, {}],
+            [listBranches, { remote: true }],
+            [listBranches, { pageSize: 1 }],
+            [listBranches, { pageSize: 1, pageToken: '1' }],
+            [listBranches, { query: 'top' }],
+            [listBranches, { pageToken: 'x' }],
+            [listCommits, {}],
+            [listCommits, { pageSize: 2 }],
+            [listCommits, { pageSize: 2, pageToken: '2', refresh: true }],
+            [listCommits, { pageSize: -1, pageToken: '99' }],
+            [listCommits, { query: 'RENAME' }],
+            [listCommits, { pageToken: '-1' }],
+            [listCommits, { path: 'b.txt' }],
+            [listCommits, { path: 'b.txt', pageSize: 1 }],
+            [listCommits, { path: 'gone.txt' }],
+            [listCommits, { path: '../outside.txt' }],
+            [diff, {}],
+            [diff, { stage: 'CHANGE_STAGE_UNSPECIFIED' }],
+            [diff, { stage: 'CHANGE_STAGE_STAGED', path: 'b.txt' }],
+            [diff, { stage: 'CHANGE_STAGE_UNSTAGED', path: 'b.txt', full: true }],
+            [diff, { stage: 'CHANGE_STAGE_UNSTAGED' }],
+            [diff, { stage: 'CHANGE_STAGE_UNTRACKED', path: 'new.txt' }],
+            [diff, { stage: 'CHANGE_STAGE_UNTRACKED', path: path.join(root, 'new.txt') }],
+            [diff, { stage: 'CHANGE_STAGE_UNTRACKED', path: 'empty.txt' }],
+            [diff, { stage: 'CHANGE_STAGE_UNTRACKED', path: 'b.txt' }],
+            [diff, { stage: 'CHANGE_STAGE_STAGED', path: 'b.txt', sides: true }],
+            [diff, { stage: 'CHANGE_STAGE_UNSTAGED', path: 'b.txt', sides: true }],
+            [diff, { stage: 'CHANGE_STAGE_STAGED', sides: true }],
+            [diff, { commitSha: renamed }],
+            [diff, { commitSha: renamed, path: 'b.txt' }],
+            [diff, { commitSha: renamed, path: 'b.txt', oldPath: 'a.txt' }],
+            [diff, { commitSha: renamed, path: 'b.txt', sides: true }],
+            [diff, { commitSha: binary, path: 'bin.dat' }],
+            [diff, { commitSha: binary, path: 'bin.dat', sides: true }],
+            [diff, { commitSha: '0123456789' }],
+            [diff, { commitSha: '0123456789', path: 'b.txt', sides: true }],
+            [diff, { compare: 'COMPARE_BASE_DEFAULT_BRANCH' }],
+            [diff, { compare: upstream, path: 'b.txt' }],
+            [diff, { compare: upstream, path: 'b.txt', sides: true }],
+            [diff, { formatPatch: { shas: [renamed] } }],
+            [diff, { notes: true }],
+        ];
+        try {
+            for (const [method, request] of calls) {
+                const name = `${method.name} ${JSON.stringify(request)}`;
+                const send = (front: RustFront, repoId: string, headers: Record<string, string>) => {
+                    const body = { repoId, ...request };
+                    return post(front.url, `/rpc/${GitService.typeName}/${method.name}`, headers,
+                        headers === json ? JSON.stringify(body) : Buffer.from(toBinary(method.input, fromJson(method.input, body))));
+                };
+                for (const headers of [json, protoHeaders]) {
+                    const [fromNode, fromRust] = await Promise.all([send(node, nodeId, headers), send(rust, rustId, headers)]);
+                    // The ids differ between the servers; answers that name one are Node's.
+                    expect({ name, ...fromRust, text: Buffer.from(fromRust.body, 'base64').toString() })
+                        .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
+                }
+            }
+            const unknown = [post(node.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}'), post(rust.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}')];
+            expect(await unknown[1]).toEqual(await unknown[0]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 180_000);
+
+    it('answers GetOperation from its own store like the Node server, which reads it over the channel', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
+        try {
+            const transport = createCocTransport({ baseUrl: rust.url });
+            const { root } = makeRepo(dir);
+            const { repo } = await createCocClient(ProjectService, transport).createRepo({ rootPath: root, name: 'front-ops' });
+            const git = createCocClient(GitService, transport);
+            const repoId = repo!.id;
+            // `topic` tracks no branch and the tree is dirty, so the pull fails with git's words.
+            const { jobId } = await git.run({ repoId, op: { case: 'pull', value: {} } });
+            let operation = (await git.getOperation({ repoId, id: jobId })).operation;
+            for (let i = 0; i < 100 && operation?.status === 'running'; i++) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+                operation = (await git.getOperation({ repoId, id: jobId })).operation;
+            }
+            expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
+            const url = `/rpc/${GitService.typeName}/GetOperation`;
+            for (const request of [{}, { kind: 'pull' }, { kind: 'push' }, { id: jobId }, { id: 'nope' }]) {
+                const input = GitService.method.getOperation.input;
+                const body = { repoId, ...request };
+                for (const [headers, bytes] of [[json, JSON.stringify(body)], [protoHeaders, Buffer.from(toBinary(input, fromJson(input, body)))]] as const) {
+                    // The front leaves a call with a query to Node.
+                    const [fromRust, fromNode] = await Promise.all([post(rust.url, url, headers, bytes), post(rust.url, `${url}?node`, headers, bytes)]);
+                    expect({ request, ...fromRust }).toEqual({ request, ...fromNode });
+                }
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it('runs the local Git operations like the Node server, and open pages hear of them', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
+        const url = `/rpc/${GitService.typeName}/Run`;
+        const sides = await Promise.all([node, rust].map(async (front, i) => {
+            const { root } = makeRepo(path.join(dir, String(i)));
+            const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+            git('config', 'user.name', 'T');
+            git('config', 'user.email', 't@example.com');
+            git('config', 'commit.gpgsign', 'false');
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-run' });
+            const repoId = repo!.id;
+            /** The answer, this side's folder taken out. */
+            const run = async (op: JsonObject, method = 'Run') => {
+                const { body, ...answer } = await post(front.url, url.replace('Run', method), json, JSON.stringify({ repoId, ...op }));
+                const folder = path.dirname(root);
+                // Git names the folder with forward slashes on Windows too.
+                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
+                return { ...answer, text };
+            };
+            return { front, root, git, repoId, run };
+        }));
+        const both = async (op: JsonObject) => {
+            const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(op)));
+            expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
+            return fromRust.text;
+        };
+        /** Like `both`, and each server's open pages hear that its repo changed. */
+        const heard = async (op: JsonObject) => {
+            const answers = await Promise.all(sides.map(async side => {
+                let answer: ReturnType<typeof side.run> | undefined;
+                await waitForChange(side.front.url, 'git', () => (answer = side.run(op)), changed => changed.workspaceIds.includes(side.repoId));
+                return answer;
+            }));
+            expect(answers[1]).toEqual(answers[0]);
+        };
+        const write = (name: string, content: string) => sides.forEach(side => fs.writeFileSync(path.join(side.root, name), content));
+        const same = (...args: string[]) => {
+            const [inNode, inRust] = sides.map(side => side.git(...args));
+            expect(inRust).toBe(inNode);
+            return inRust;
+        };
+        /** A background operation on both: jobs that read the same once settled. */
+        const job = async (op: JsonObject, status: string) => {
+            const settled = await Promise.all(sides.map(async side => {
+                const { jobId } = JSON.parse((await side.run(op)).text) as { jobId: string };
+                expect(jobId).toMatch(/^[a-z-]+-\d{13}-[a-z0-9]{1,6}$/);
+                for (let i = 0; ; i++) {
+                    const { operation } = JSON.parse((await side.run({ id: jobId }, 'GetOperation')).text) as { operation: JsonObject };
+                    if (operation.status !== 'running' || i === 100) {
+                        return { ...operation, id: '', startedAt: typeof operation.startedAt, finishedAt: typeof operation.finishedAt };
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            }));
+            expect(settled[1]).toEqual(settled[0]);
+            expect(settled[1]).toMatchObject({ status, finishedAt: 'string' });
+        };
+        try {
+            await heard({ unstage: { paths: ['b.txt'] } });
+            for (const op of [
+                { stage: { paths: ['b.txt', 'new.txt'] } },
+                { stage: { paths: ['gone.txt'] } },
+                { stage: { paths: ['b.txt', 'gone.txt'] } },
+                { stage: { paths: [] } },
+                { stage: { paths: ['../x'] } },
+                { unstage: { paths: ['new.txt'] } },
+                { revert: { path: 'b.txt', stage: 'CHANGE_STAGE_STAGED', expected: [{ path: 'b.txt', stage: 'CHANGE_STAGE_STAGED', status: 'D' }] } },
+                { revert: { path: 'b.txt', stage: 'CHANGE_STAGE_STAGED' } },
+                { commit: { message: '' } },
+                { commit: { message: ' third é \n' } },
+                { amend: { title: '' } },
+                { amend: { title: 'third, again', body: 'why\n\nbecause' } },
+                { deleteUntracked: { paths: ['empty.txt', 'gone.txt'] } },
+                { deleteUntracked: { paths: [] } },
+            ]) {await both(op);}
+            write('b.txt', 'mine\n');
+            for (const op of [
+                { discard: { paths: ['b.txt'] } },
+                { discard: { paths: ['gone.txt'] } },
+                { stash: {} },
+                { stashPop: {} },
+                { stashPop: {} },
+                { branchCreate: { name: 'side' } },
+                { branchCreate: { name: 'side' } },
+                { branchCreate: { name: 'bad name' } },
+                { branchRename: { oldName: 'side', newName: 'other' } },
+                { branchRename: { oldName: 'side', newName: 'x' } },
+                { branchDelete: { name: 'other' } },
+                { branchDelete: { name: 'topic', force: true } },
+                { branchDelete: {} },
+                { branchCreate: { name: 'work', checkout: true } },
+            ]) {await both(op);}
+            write('b.txt', 'theirs\n');
+            await both({ stash: { message: 'kept' } });
+            same('stash', 'list');
+            await both({ stashPop: {} });
+            await both({ cherryPick: { shas: ['topic'] } }); // refused: the tree is dirty
+            await both({ commit: { message: 'work' } });
+            await both({ reset: { sha: 'topic' } });
+            await both({ reset: { sha: 'nope' } });
+            write('b.txt', 'ours\n');
+            await both({ commit: { message: 'ours' } });
+            await both({ branchCreate: { name: 'base' } });
+            write('c.txt', 'c\n');
+            await both({ commit: { message: 'add c' } });
+            const add = same('rev-parse', 'HEAD');
+            await both({ cherryPick: {} });
+            await both({ cherryPick: { shas: [add], targetBranch: 'gone' } });
+            await both({ cherryPick: { shas: [add], targetBranch: 'base' } });
+            await both({ cherryPick: { shas: [add.replace(/./g, '0')] } });
+            await both({ merge: 'gone' });
+            await both({ merge: 'base' });
+            await both({ reset: { sha: 'HEAD~1', mode: 'RESET_MODE_SOFT' } });
+            await both({ reset: { sha: 'HEAD', mode: 'RESET_MODE_MIXED' } });
+            await both({ discardAll: {} });
+            same('log', '--all', '--format=%H %P %s%n%b', '--graph');
+            same('status', '--porcelain');
+
+            // Background operations. `work` has no upstream yet.
+            await both({ continueOperation: {} });
+            await both({ abortOperation: {} });
+            await job({ rebaseAutosquash: {} }, 'failed');
+            sides.forEach(side => side.git('branch', '--set-upstream-to=origin/main'));
+            for (const name of ['d', 'e']) {
+                write(`${name}.txt`, `${name}\n`);
+                await both({ commit: { message: `add ${name}` } });
+            }
+            await job({ reword: { sha: same('rev-parse', 'HEAD~1'), title: 'add d, reworded' } }, 'success');
+            await job({ dropCommit: same('rev-parse', 'HEAD~1') }, 'success');
+            await job({ dropCommit: 'nope' }, 'failed');
+            await job({ rebaseAutosquash: {} }, 'success');
+            same('log', '--format=%H %s');
+
+            // A merge that stops, then is aborted; again, then resolved.
+            await both({ branchCreate: { name: 'left' } });
+            write('b.txt', 'right\n');
+            await both({ commit: { message: 'right' } });
+            sides.forEach(side => side.git('checkout', '-q', 'left'));
+            write('b.txt', 'left\n');
+            await both({ commit: { message: 'left' } });
+            await both({ cherryPick: { shas: [same('rev-parse', 'work')] } });
+            await both({ reset: { sha: 'HEAD' } }); // the conflict stays in the tree
+            expect(await both({ merge: 'work' })).toContain('merge work failed');
+            await both({ abortOperation: {} });
+            await both({ merge: 'work' });
+            write('b.txt', 'both\n');
+            await both({ stage: { paths: ['b.txt'] } });
+            await job({ continueOperation: {} }, 'success');
+            same('log', '--all', '--format=%H %P %s');
+            same('status', '--porcelain');
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 180_000);
+
+    it('reads the My Work lists like the Node server', async () => {
+        const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
+        const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
+        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
+            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            return fromRust;
+        };
+        const repoId = 'my_work';
+        const write = (actionItems: string, followUps: string) => {
+            for (const front of [node, rust]) {
+                const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+                fs.mkdirSync(notes, { recursive: true });
+                fs.writeFileSync(path.join(notes, 'Action Items.md'), actionItems);
+                fs.writeFileSync(path.join(notes, 'Follow Ups.md'), followUps);
+            }
+        };
+        const list = (req: object) => compare(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ repoId, ...req }));
+        const get = (id: string) => compare(`get ${id}`, GET, json, JSON.stringify({ repoId, id }));
+
+        write('', '');
+        await list({});
+        await get('');
+        write([
+            '# Action Items', '- [ ] No date', '## Synced Aug 12', '- [ ] Ship the slice @due(2026-08-19) #contoso #two [↗](https://x.test/t?a=1&b=2)', '- [x] Écrire "le" parser 🎉 <b>',
+            '- [ ] Same', '- [ ] Same', '## Synced Dec 31, 2025', '  - [X] Indented\u2028', '## Synced 2026-02-31', '- [ ] Rolled over', '## Synced Smarch 3', '- [ ] Kept', '- [ ]  ', '## Archive', '- [x] Archived',
+        ].join('\n'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline #x\r\n### Bob B.\r\n- [x] Review\r\n## Synced Jan 2\r\n- [ ] Nobody\r\n');
+        for (const req of [
+            {}, { repoId: '' }, { repoId: 'other' }, { repoId: 'a"b' }, { statuses: ['WORK_ITEM_STATUS_DONE'] }, { statuses: ['WORK_ITEM_STATUS_CREATED', 'WORK_ITEM_STATUS_DONE'] },
+            { statuses: [0] }, { statuses: [8] }, { query: ' SAME ' }, { query: 'écrire' }, { query: '\ufeffship' }, { query: '\u0085ship' }, { query: 'nothing' }, { query: 'contoso' },
+            { pageSize: 2 }, { pageSize: 2, pageToken: '2' }, { pageSize: 2, pageToken: '99' }, { pageSize: 5000 }, { pageSize: -1 }, { pageToken: 'x' }, { pageToken: '-1' }, { pageToken: '007' }, { pageSize: 'x' },
+        ]) {await list(req);}
+        const all = JSON.parse(Buffer.from((await list({})).body, 'base64').toString()) as { workItems: Array<{ id: string; title: string }>; total: number };
+        // 13 checkbox lines less the archived one and the one that ends in U+2028, which the parser's `.` never matches.
+        expect(all.total).toBe(11);
+        for (const { id } of all.workItems) {await get(id);}
+        for (const id of ['', 'missing', 'a"b']) {await get(id);}
+        const proto = { list: (init: MessageInitShape<typeof ListWorkItemsRequestSchema>) => Buffer.from(toBinary(ListWorkItemsRequestSchema, create(ListWorkItemsRequestSchema, init))) };
+        await compare('proto list', LIST, protoHeaders, proto.list({ repoId }));
+        await compare('proto page', LIST, protoHeaders, proto.list({ repoId, statuses: [1], pageSize: 3 }));
+        await compare('proto elsewhere', LIST, protoHeaders, proto.list({ repoId: 'x' }));
+        await compare('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
+        write(Array.from({ length: 450 }, (_, n) => `- [ ] Item ${n}`).join('\n'), '');
+        for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
     }, 60_000);
 
     describe('FileService reads', () => {
@@ -226,12 +584,12 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const repoRoot = { kind: RootKind.REPO, id: REPO };
             const list = (init: MessageInitShape<typeof ListFilesRequestSchema>) => Buffer.from(toBinary(ListFilesRequestSchema, create(ListFilesRequestSchema, init)));
             const get = (file: string) => Buffer.from(toBinary(GetFileRequestSchema, create(GetFileRequestSchema, { root: repoRoot, path: file })));
-            await compare('proto list', LIST, binary, list({ root: repoRoot, depth: 3, showIgnored: true }));
-            await compare('proto walk', LIST, binary, list({ root: repoRoot, path: 'src', recursive: true }));
-            await compare('proto picker', LIST, binary, list({ root: { kind: RootKind.SERVER }, path: outside, showHidden: true }));
-            for (const file of ['README.md', 'image.png', 'empty.txt', '../x', 'missing']) {await compare(`proto ${file}`, GET, binary, get(file));}
+            await compare('proto list', LIST, protoHeaders, list({ root: repoRoot, depth: 3, showIgnored: true }));
+            await compare('proto walk', LIST, protoHeaders, list({ root: repoRoot, path: 'src', recursive: true }));
+            await compare('proto picker', LIST, protoHeaders, list({ root: { kind: RootKind.SERVER }, path: outside, showHidden: true }));
+            for (const file of ['README.md', 'image.png', 'empty.txt', '../x', 'missing']) {await compare(`proto ${file}`, GET, protoHeaders, get(file));}
             for (const accept of ['gzip, deflate, br', 'gzip;q=1', 'br, gzip', 'identity', 'deflate', '*']) {
-                const large = await compare(`large, ${accept}`, GET, { ...binary, 'accept-encoding': accept }, get('big.txt'));
+                const large = await compare(`large, ${accept}`, GET, { ...protoHeaders, 'accept-encoding': accept }, get('big.txt'));
                 expect(large.headers['content-encoding']).toBe(accept.startsWith('gzip,') ? 'gzip' : accept.startsWith('br') ? 'br' : undefined);
                 await compare(`small, ${accept}`, GET, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'src/b.ts' }));
                 await compare(`many, ${accept}`, LIST, { ...json, 'accept-encoding': accept }, JSON.stringify({ root, path: 'many' }));

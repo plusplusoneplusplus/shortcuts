@@ -17,6 +17,7 @@ pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+pub mod stores;
 
 use std::sync::{Arc, OnceLock};
 
@@ -26,9 +27,9 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::child::{FrontEnv, NodeCommand};
-use crate::file_store::FileStores;
 use crate::proxy::Readiness;
 use crate::rpc::Upstream;
+use crate::stores::Stores;
 
 /// The service that writes each store of files: its handlers need this front
 /// to own the store.
@@ -38,10 +39,10 @@ const WRITERS: [(StoreId, &str); 2] = [
 ];
 
 /// The stores this front owns.
-fn owned_stores(services: &ServiceOwners) -> Result<Vec<StoreId>, String> {
-    let stores = process_store_owners().map_err(|error| error.to_string())?;
+fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
+    let owners = process_store_owners().map_err(|error| error.to_string())?;
     for (store, service) in WRITERS {
-        if stores.owner(store) == StoreOwner::Node && services.owner(service) == StoreOwner::Server
+        if owners.owner(store) == StoreOwner::Node && services.owner(service) == StoreOwner::Server
         {
             return Err(format!(
                 "{}=server needs {}=server: a service moves after the stores it writes",
@@ -50,7 +51,7 @@ fn owned_stores(services: &ServiceOwners) -> Result<Vec<StoreId>, String> {
             ));
         }
     }
-    Ok(StoreId::ALL.into_iter().filter(|id| stores.owner(*id) == StoreOwner::Server).collect())
+    Ok(Stores::for_owners(owners))
 }
 
 /// Run the front until the Node child exits; answers this process's exit code.
@@ -63,8 +64,8 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 2;
         }
     };
-    let owned = match owned_stores(&owners) {
-        Ok(owned) => owned,
+    let stores = match stores_for(&owners) {
+        Ok(stores) => stores,
         Err(error) => {
             eprintln!("[coc-server] {error}");
             return 2;
@@ -104,18 +105,11 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 1;
         }
     };
-    let files = FileStores::default();
-    let mut stores = internal::Registry::default();
-    for store in files.all() {
-        if owned.contains(&store.id()) {
-            store.register(&mut stores);
-        }
-    }
     let (listening_tx, listening) = watch::channel(None);
     let internal = tokio::spawn(internal::serve(
         internal,
         internal::Secret::new(&secret),
-        stores,
+        stores.channel(),
         listening_tx,
     ));
     let command = NodeCommand {
@@ -179,7 +173,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 if let Ok(Some(upstream)) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     let services = local
-                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &files));
+                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                     }

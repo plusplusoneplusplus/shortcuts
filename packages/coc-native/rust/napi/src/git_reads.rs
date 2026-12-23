@@ -5,16 +5,12 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 
-use coc_native_core::forge_git::branch_service::BranchService;
-use coc_native_core::forge_git::services::GitServices;
-use coc_native_core::forge_git::transport::ProcessSpawner;
-use coc_native_core::language_servers::runtimes::npath::NodePath;
-use coc_native_core::server_git::git_reads::{Checkout, GitReads, ReadCache, ReadError};
+use coc_native_core::forge_git::safe_directory;
+use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError};
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Env, Error, PromiseRaw, Result, Status};
 use napi_derive::napi;
 
-use crate::forge_git::{safe_directory_entry, unix_now};
 use crate::forge_git_repo::{with_repo, ForgeGitCancellation};
 
 static CACHE: LazyLock<ReadCache> = LazyLock::new(ReadCache::default);
@@ -42,29 +38,11 @@ pub fn server_git_read<'env>(
     let cancelled =
         cancellation.map_or_else(|| Arc::new(AtomicBool::new(false)), |c| c.flag.clone());
     env.spawn_future(async move {
-        let safe_directory = safe_directory_entry(&repo_root).await;
+        let safe_directory = safe_directory::entry_for(&repo_root).await;
         with_repo(repo_root, move |repo| {
-            let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
-            let paths = NodePath::new(cfg!(windows), &cwd);
-            let services = GitServices::new(repo, cancelled.clone());
-            let branches = BranchService::new(
-                repo.repo_root(),
-                repo.route().clone(),
-                &ProcessSpawner,
-                safe_directory,
-                Vec::new(),
-                unix_now(),
-            );
-            let source = Checkout { repo, services: &services, branches: &branches, paths };
-            let reads = GitReads {
-                source: &source,
-                cache: &CACHE,
-                paths,
-                workspace: &workspace_id,
-                root: repo.repo_root(),
-                cancelled: &cancelled,
-            };
-            let mut answer = match reads.run(&op, &input) {
+            let (answer, logs) =
+                read_checkout(repo, safe_directory, &CACHE, &workspace_id, cancelled, &op, &input);
+            let mut answer = match answer {
                 Ok(value) => vec![("value".to_owned(), value)],
                 Err(ReadError::Refused(refusal)) => {
                     match Json::parse(&refusal.stringify().unwrap_or_default()) {
@@ -75,9 +53,7 @@ pub fn server_git_read<'env>(
                 Err(ReadError::Failed(message)) => vec![("failed".to_owned(), Json::Str(message))],
                 Err(ReadError::Aborted) => Vec::new(),
             };
-            let mut logs: Vec<Json> =
-                services.take_logs().into_iter().map(|l| line(l.message, l.error)).collect();
-            logs.extend(branches.take_logs().into_iter().map(|l| line(l.message, l.error)));
+            let logs = logs.into_iter().map(|(message, error)| line(message, error)).collect();
             answer.push(("logs".to_owned(), Json::Arr(logs)));
             Ok(Json::Obj(answer).stringify())
         })
