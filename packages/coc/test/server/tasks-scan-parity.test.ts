@@ -6,7 +6,7 @@
  * forge's `getFullTaskHierarchy`, coc's old `buildArchiveFolderNode` and
  * forge's `gatherFeatureContext` answered over temp-dir scenarios. This
  * rebuilds each scenario and compares the server's functions (Rust scan plus
- * js-yaml status and `related.yaml` reads here) byte for byte as JSON, key
+ * `loadYaml` status and `related.yaml` reads here) byte for byte as JSON, key
  * order and statuses included. Recorded on Linux: on Windows the readdir
  * order differs (as Node's did), so the scan cases run on Unix only.
  */

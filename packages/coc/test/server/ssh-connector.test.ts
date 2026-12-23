@@ -48,7 +48,10 @@ describe('SshConnector', () => {
         const server = makeServer();
         const state = await connector.connect(server);
 
-        expect(processStarter).toHaveBeenCalledWith('ssh', ['-v', '-N', '-o', 'ExitOnForwardFailure=yes', 'ubuntu-arm']);
+        expect(processStarter).toHaveBeenCalledWith('ssh', [
+            '-v', '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
+            '-o', 'ServerAliveCountMax=3', 'ubuntu-arm',
+        ]);
         expect(state.status).toBe('online');
         expect(state.effectiveUrl).toBe('http://127.0.0.1:4000');
         expect(state.serverId).toBe('srv-1');
@@ -568,6 +571,126 @@ describe('SshConnector retry state machine', () => {
         });
         return { connector, processStarter, children, spawnTimes };
     }
+
+    it('recovers within 10 seconds after a five-minute CoC outage without replacing its confirmed forward', async () => {
+        vi.useFakeTimers();
+        let healthy = false;
+        const child = new FakeChild();
+        const processStarter = vi.fn(() => child);
+        const onStateChanged = vi.fn();
+        const connector = new RealSshConnector({
+            processStarter, healthChecker: async () => healthy, onStateChanged,
+            readinessTimeoutMs: 100, readinessPollMs: 50, reconnectJitterRatio: 0,
+        });
+        try {
+            const pending = connector.connect(makeServer());
+            child.stderr.emit('data', 'debug1: Local forwarding listening on 127.0.0.1 port 4000.\ndebug1: Entering interactive session.\n');
+            const failed = expect(pending).rejects.toThrow("Connected to My SSH Server, but CoC isn't answering there.");
+            await vi.advanceTimersByTimeAsync(100);
+            await failed;
+            expect(connector.getState('srv-1')?.status).toBe('failed');
+            expect(child.killed).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(300_000);
+            expect(connector.getState('srv-1')?.status).toBe('failed');
+            expect(processStarter).toHaveBeenCalledTimes(1);
+            const notificationsBeforeRecovery = onStateChanged.mock.calls.length;
+            healthy = true;
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(connector.getState('srv-1')).toMatchObject({
+                status: 'online', effectiveUrl: 'http://127.0.0.1:4000',
+            });
+            expect(connector.getState('srv-1')?.lastError).toBeUndefined();
+            expect(onStateChanged).toHaveBeenCalledTimes(notificationsBeforeRecovery + 1);
+            expect(onStateChanged).toHaveBeenLastCalledWith('srv-1');
+            expect(processStarter).toHaveBeenCalledTimes(1);
+            expect(child.killed).toBe(false);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            connector.dispose();
+        }
+    });
+
+    it('restarts a confirmed forward on the first SSH retry when its child exits while CoC is down', async () => {
+        vi.useFakeTimers();
+        let healthy = false;
+        const children: FakeChild[] = [];
+        const processStarter = vi.fn(() => {
+            const child = new FakeChild();
+            children.push(child);
+            queueMicrotask(() => child.stderr.emit('data',
+                'debug1: Local forwarding listening on 127.0.0.1 port 4000.\ndebug1: Entering interactive session.\n'));
+            return child;
+        });
+        const connector = new RealSshConnector({
+            processStarter, healthChecker: async () => healthy,
+            readinessTimeoutMs: 100, readinessPollMs: 50, reconnectJitterRatio: 0,
+        });
+        try {
+            const pending = connector.connect(makeServer());
+            const failed = expect(pending).rejects.toThrow("CoC isn't answering");
+            await vi.advanceTimersByTimeAsync(100);
+            await failed;
+            await vi.advanceTimersByTimeAsync(5_100);
+            expect(processStarter).toHaveBeenCalledTimes(1);
+            children[0].emit('exit', 255, null);
+            expect(connector.getState('srv-1')).toMatchObject({
+                status: 'failed', nextRetryAt: Date.now() + 2_000,
+            });
+            healthy = true;
+            await vi.advanceTimersByTimeAsync(1_999);
+            expect(processStarter).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(processStarter).toHaveBeenCalledTimes(2);
+            await vi.advanceTimersByTimeAsync(50);
+            expect(connector.getState('srv-1')).toMatchObject({
+                status: 'online', effectiveUrl: 'http://127.0.0.1:4000',
+            });
+            expect(children[1].killed).toBe(false);
+        } finally {
+            connector.dispose();
+        }
+    });
+
+    it('keeps exponential SSH backoff independent of another server with a confirmed forward', async () => {
+        vi.useFakeTimers();
+        const spawnTimes: number[] = [];
+        const children: FakeChild[] = [];
+        const processStarter = vi.fn((_command: string, args: string[]) => {
+            const child = new FakeChild();
+            if (args.at(-1) === 'unreachable') {
+                spawnTimes.push(Date.now());
+                children.push(child);
+                queueMicrotask(() => child.stderr.emit('data', 'debug1: Connecting to unreachable port 22.\n'));
+            } else {
+                queueMicrotask(() => child.stderr.emit('data',
+                    'debug1: Local forwarding listening on 127.0.0.1 port 4000.\ndebug1: Entering interactive session.\n'));
+            }
+            return child;
+        });
+        const connector = new RealSshConnector({
+            processStarter, healthChecker: async () => false,
+            readinessTimeoutMs: 100, readinessPollMs: 50, reconnectJitterRatio: 0,
+        });
+        try {
+            const attempts = [
+                connector.connect(makeServer()),
+                connector.connect(makeServer({ id: 'offline', host: 'unreachable', localPort: 4001 })),
+            ];
+            const failed = Promise.all(attempts.map(attempt => expect(attempt).rejects.toThrow()));
+            await vi.advanceTimersByTimeAsync(100);
+            await failed;
+            await vi.advanceTimersByTimeAsync(300_000);
+            expect(spawnTimes.slice(1).map((time, index) => time - spawnTimes[index] - 100))
+                .toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 128_000]);
+            expect(children.every(child => child.killed)).toBe(true);
+            expect(processStarter).toHaveBeenCalledTimes(spawnTimes.length + 1);
+            expect(connector.getState('offline')?.status).toBe('failed');
+            expect(connector.getState('srv-1')?.lastError).toContain("CoC isn't answering");
+        } finally {
+            connector.dispose();
+        }
+    });
 
     it('keeps retrying a failed startup with capped exponential backoff, then recovers', async () => {
         let healthy = false;

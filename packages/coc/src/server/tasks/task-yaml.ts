@@ -1,20 +1,19 @@
 /**
  * The YAML half of the task scan and of from-feature prompts (was forge's
  * `task-parser.ts` and `related-items-loader.ts`). coc-native scans the tree
- * and reads the files; js-yaml reads frontmatter `status` and `related.yaml`
- * here.
+ * and reads the files and parses the YAML; what frontmatter `status` and
+ * `related.yaml` mean is decided here.
  */
 
-import * as yaml from 'js-yaml';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { readFeatureFolder, type TaskStatus } from '@plusplusoneplusplus/coc-native';
+import { loadYaml, readFeatureFolder, type TaskStatus } from '@plusplusoneplusplus/coc-native';
 
 const VALID_TASK_STATUSES: readonly TaskStatus[] = ['pending', 'in-progress', 'done', 'future'];
 
 /** `status` from a task's frontmatter text; undefined when the YAML or value is invalid. */
 export function parseTaskStatusFrontmatter(frontmatter: string): TaskStatus | undefined {
     try {
-        const parsed = yaml.load(frontmatter) as Record<string, unknown>;
+        const parsed = loadYaml(frontmatter) as Record<string, unknown>;
         if (!parsed || typeof parsed !== 'object') {return undefined;}
         const status = parsed.status;
         return typeof status === 'string' && VALID_TASK_STATUSES.includes(status as TaskStatus)
@@ -44,7 +43,7 @@ function parseRelatedItems(folderPath: string, text: string | undefined, readErr
     if (text === undefined && readError === undefined) {return undefined;}
     try {
         if (readError !== undefined) {throw new Error(readError);}
-        const parsed = yaml.load(text as string) as RelatedItemsYaml;
+        const parsed = loadYaml(text as string) as RelatedItemsYaml;
         if (!parsed || typeof parsed !== 'object') {return undefined;}
         if (!Array.isArray(parsed.items)) {parsed.items = [];}
         return parsed;
