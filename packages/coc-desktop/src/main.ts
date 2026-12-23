@@ -1161,7 +1161,8 @@ async function bootstrap(): Promise<void> {
         // tee its stdout/stderr into the desktop log (packaged/no-TTY only).
         // Read once per start: a saved change applies on the next app start.
         const executableSearchPaths = readExecutableSearchPaths(defaultDataDir()).paths;
-        // Through coc-server, the Rust front, when it is bundled (server-front.ts).
+        // Through coc-server, the Rust front (server-front.ts). It throws when coc-server
+        // is not bundled, and the error is shown below: the server is never forked instead.
         const frontBinary = rustFrontBinary(process.env, () =>
             (require('@plusplusoneplusplus/coc-native') as typeof import('@plusplusoneplusplus/coc-native')).findCocServerBinary());
         serverHandle = await attachOrStart({
@@ -1169,7 +1170,6 @@ async function bootstrap(): Promise<void> {
             tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
             frontBinary,
-            onFrontFallback: (error) => process.stderr.write(`[coc-desktop] ${error.message}; starting the server directly\n`),
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
                 : undefined,

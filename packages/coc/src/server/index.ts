@@ -2,6 +2,7 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
+import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
@@ -298,6 +299,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Behind the Rust front (front.ts) clients, phones and tunnels reach this
     // server at the front's address, not at the loopback port it listens on.
     const front = takeFrontConfig();
+    // Agents, terminals and sandboxes started from here must not inherit them.
+    takeOwnerSwitches();
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
