@@ -49,6 +49,7 @@ export * from './copilot-trust';
 export * from './copilot-turn';
 export * from './cron';
 export * from './dangerous-command';
+export * from './delegation';
 export * from './devtunnel';
 export * from './dreams';
 export * from './file-category';

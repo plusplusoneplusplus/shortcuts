@@ -1,21 +1,16 @@
-import { createHash } from 'node:crypto';
-import { z } from 'zod';
-import { isValidWorkspaceId } from '../tasks/comments/base-comments-manager';
-import {
-    parseRemoteDelegationClaim, RemoteDelegationRefusedError,
-    type RemoteDelegationBinding,
-} from './remote-delegation-auth';
+import { remoteIntentDigest, type DelegationKind, type RemoteDelegationBinding } from '@plusplusoneplusplus/coc-native';
+import { parseRemoteDelegationClaim, RemoteDelegationRefusedError } from './remote-delegation-auth';
 import {
     RemoteDelegationAdmissionStore, RemoteDelegationReceiptOwnerError, type RemoteDelegationAdmission, type RemoteDelegationChild,
 } from './remote-delegation-admission-store';
 
-const intentSchema = z.object({
-    version: z.literal(1), kind: z.enum(['launch', 'follow-up', 'ralph']),
-    workspaceId: z.string().refine(isValidWorkspaceId),
-    targetProcessId: z.string().min(1).max(512).refine(value => !!value.trim()).optional(),
-    body: z.record(z.string(), z.json()),
-}).strict().refine(value => (value.kind === 'follow-up') === !!value.targetProcessId);
-export type RemoteDelegationIntent = z.infer<typeof intentSchema>;
+export interface RemoteDelegationIntent {
+    version: 1;
+    kind: DelegationKind;
+    workspaceId: string;
+    targetProcessId?: string;
+    body: Record<string, unknown>;
+}
 
 /**
  * Hash the complete wire execution envelope, independent of object key order.
@@ -59,10 +54,8 @@ export function captureRemoteDelegationIntent(input: unknown): { intent: RemoteD
     };
     encode(input, 0);
     const canonical = chunks.join('');
-    const captured = JSON.parse(canonical);
-    intentSchema.parse(captured);
-    // Record parsers may discard special keys. Execute the exact JSON we hashed.
-    return { intent: captured as RemoteDelegationIntent, digest: createHash('sha256').update(canonical).digest('hex') };
+    // Execute the exact JSON we hashed.
+    return { digest: remoteIntentDigest(canonical), intent: JSON.parse(canonical) as RemoteDelegationIntent };
 }
 
 export type RemoteDelegationDispatch = (input: {

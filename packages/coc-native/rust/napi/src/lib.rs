@@ -41,6 +41,7 @@ mod copilot_trust;
 mod copilot_turn;
 mod cron;
 mod dangerous_command;
+mod delegation;
 mod devtunnel;
 mod dreams;
 mod file_category;
