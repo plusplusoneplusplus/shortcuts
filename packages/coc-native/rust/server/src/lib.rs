@@ -33,6 +33,7 @@ pub mod cli;
 pub mod clocks;
 pub mod codex_turns;
 pub mod command_line;
+mod compaction;
 mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
