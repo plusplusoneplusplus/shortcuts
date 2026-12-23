@@ -406,6 +406,21 @@ export declare class NativeChatBindings {
   migrate(scope: string, legacy: Array<string>): void
 }
 
+/** The chat folders, pinned and filed groups and pin order of each workspace. */
+export declare class NativeChatLayout {
+  constructor(database: NativeDatabaseHandle)
+  folders(workspaceId: string): Array<ChatFolder>
+  createFolder(workspaceId: string, id: string, name: string, color: string | undefined | null, now: string): ChatFolder
+  updateFolder(workspaceId: string, id: string, name: string | undefined | null, color: string | undefined | null, sortIndex: number | undefined | null, now: string): ChatFolder
+  deleteFolder(workspaceId: string, id: string): UnfiledChats
+  groups(workspaceId: string): Array<ChatGroupState>
+  pinGroup(workspaceId: string, groupType: string, groupId: string, pinned: boolean, now: number): ChatGroupState
+  fileGroup(workspaceId: string, groupType: string, groupId: string, folderId: string | undefined | null, now: number): ChatGroupState
+  setPinOrder(workspaceId: string, items: Array<PinOrderItem>, now: number): PinOrderResult
+  fileChat(workspaceId: string, processId: string, folderId: string | undefined | null, now: string): void
+  folderOf(workspaceId: string, processId: string): string | null
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**
@@ -1443,6 +1458,16 @@ export declare class NativeScheduleRunStoreHandle {
   trim(repoId: string): void
 }
 
+/** The side notes of one chat. Notes cross as JSON text. */
+export declare class NativeSideNotes {
+  constructor(dataDir: string, workspaceId: string, processId: string)
+  list(): Promise<string>
+  add(noteJson: string, id: string, now: string): Promise<string>
+  /** The note with the new turn, or `null` when it is gone or full. */
+  appendTurn(id: string, turnJson: string): Promise<string>
+  delete(id: string): Promise<boolean>
+}
+
 export declare class NativeSshConnectorCore {
   constructor(options: SshConnectorCoreOptions)
   state(serverId: string): SshConnectionState | null
@@ -1912,6 +1937,14 @@ export declare class NativeTerminalRegistry {
    */
   destroyAll(now: number): Array<string>
   flush(id: string): void
+}
+
+/** The pending `set_thread_resolved` requests. */
+export declare class NativeThreadResolveRequests {
+  constructor(database: NativeDatabaseHandle)
+  request(processId: string, at: string): void
+  cancel(processId: string): boolean
+  list(): Array<ThreadResolveRequest>
 }
 
 /** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
@@ -3034,6 +3067,16 @@ export declare function chatEchoForms(teams: boolean, chunk: string): Array<stri
 /** `text` as echoes are compared: single spaces, trimmed. */
 export declare function chatEchoText(text: string): string
 
+/** A chat folder. */
+export interface ChatFolder {
+  id: string
+  name: string
+  color: string
+  sortIndex: number
+  createdAt: string
+  updatedAt: string
+}
+
 /** Split `git status` output into ordinary changes and conflicts. */
 export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
 
@@ -3045,6 +3088,33 @@ export declare function chatGitReply(repos: number, lines: Array<string>): strin
 
 /** One repo's status in a few words. */
 export declare function chatGitSummary(counts: NativeChatGitCounts): string
+
+/** A group of chats as the chat list shows it: pinned, filed, or both. */
+export interface ChatGroupState {
+  type: string
+  groupId: string
+  pinnedAt?: string
+  folderId?: string
+}
+
+/** An image to send on; `image` is its place in the chat's images. */
+export interface ChatImageAttachment {
+  name: string
+  mimeType: string
+  size: number
+  image: number
+}
+
+export declare function chatImageAttachments(idsJson: string, images: Array<string>): ChatImageChoice
+
+/** The chosen images of a chat, or why none of them can be sent. */
+export interface ChatImageChoice {
+  attachments?: Array<ChatImageAttachment>
+  error?: string
+}
+
+/** The line that names a turn's images in its prompt; empty without images. */
+export declare function chatImageIdsBlock(images: Array<string>): string
 
 /** The line of a job notice; `operation` is absent, `compact` or `auto`. */
 export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
@@ -3070,6 +3140,9 @@ export interface ChatTitleSource {
   title?: string | null
   promptPreview?: string | null
 }
+
+/** Runs one rule (`op` names it; see `chat_tools::run`). */
+export declare function chatToolRun(opJson: string): string
 
 /** What a `select topic` argument names: a 1-based position, or candidates. */
 export declare function chatTopicTarget(arg: string, workspaceIds: Array<string>): number | Array<NativeChatTopicRef>
@@ -8423,6 +8496,24 @@ export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: s
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
 
+/** A chat and its new pin time. */
+export interface PinnedChat {
+  id: string
+  pinnedAt: string
+}
+
+/** One item of a pin order: a chat id, or a group's type and id. */
+export interface PinOrderItem {
+  type?: string
+  id: string
+}
+
+/** The chats a pin order moved, and every pinned group. */
+export interface PinOrderResult {
+  chats: Array<PinnedChat>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
  * move to the end of the text they interrupted.
@@ -10065,6 +10156,9 @@ export declare function sharedHelperData(): string
 /** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
 export declare function shortHostName(host: string): string
 
+/** Name of a chat's side note file. */
+export declare function sideNoteFileName(processId: string): string
+
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
 
@@ -10671,6 +10765,12 @@ export declare function terminalRestartSeparator(atMs: number): string
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 
+/** A thread that asked to be resolved. */
+export interface ThreadResolveRequest {
+  processId: string
+  requestedAt: string
+}
+
 export interface ThreadResultBatch {
   title: string
   summary: string
@@ -10885,6 +10985,12 @@ export interface TurnPerformanceTotals {
   nonCompleted: number
   noFirstToken: number
   noTokenUsage: number
+}
+
+/** What a deleted folder held. */
+export interface UnfiledChats {
+  chats: Array<string>
+  groups: Array<ChatGroupState>
 }
 
 /**

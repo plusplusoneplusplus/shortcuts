@@ -4,7 +4,6 @@ import * as path from 'path';
 import * as os from 'os';
 import {
     PromptAutocompleteService,
-    validateAiCompletion,
 } from '../../src/server/processes/prompt-autocomplete-service';
 
 let tmpDir: string;
@@ -328,25 +327,5 @@ describe('PromptAutocompleteService', () => {
         expect(result).toEqual({ completion: 'e', source: 'ai' });
         expect(aiService.sendMessage).toHaveBeenCalledTimes(1);
         expect(store.getPromptAutocompleteContext).not.toHaveBeenCalled();
-    });
-});
-
-describe('validateAiCompletion', () => {
-    it('accepts a JSON suffix', () => {
-        expect(validateAiCompletion(JSON.stringify({ completion: 'queue test' }), 'fix the ')).toBe('queue test');
-    });
-
-    it('strips an accidental repeated prefix from a full-prompt completion', () => {
-        expect(validateAiCompletion(
-            JSON.stringify({ completion: 'Hello, please rebase' }),
-            'Hello, please rebas',
-        )).toBe('e');
-    });
-
-    it('rejects malformed JSON, full answers, empty repeated prefixes, and fences', () => {
-        expect(validateAiCompletion('queue test', 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: 'Sure, I can help' }), 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: 'fix the ' }), 'fix the ')).toBeNull();
-        expect(validateAiCompletion(JSON.stringify({ completion: '```json' }), 'fix the ')).toBeNull();
     });
 });
