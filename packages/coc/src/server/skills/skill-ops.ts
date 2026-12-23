@@ -23,7 +23,8 @@ import {
     type Extension, type InstallResult,
 } from '@plusplusoneplusplus/coc-api';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
+import { loadConfigFile, updateConfigFile, getConfigFilePath } from '../../config';
+import { updatePreferences } from '../preferences-handler';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, resolveSkillConfig, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
 import {
@@ -34,7 +35,7 @@ import {
 /** Injectable config-file access, so tests use a temp file instead of `~/.coc/config.yaml`. */
 export interface SkillConfigAccess {
     loadConfigFile: (configPath?: string) => CLIConfig | undefined;
-    writeConfigFile: (configPath: string, config: CLIConfig) => void;
+    updateConfigFile: typeof updateConfigFile;
     getConfigFilePath: () => string;
 }
 
@@ -44,7 +45,7 @@ export interface SkillOpsDeps {
     config?: SkillConfigAccess;
 }
 
-const DEFAULT_CONFIG: SkillConfigAccess = { loadConfigFile, writeConfigFile, getConfigFilePath };
+const DEFAULT_CONFIG: SkillConfigAccess = { loadConfigFile, updateConfigFile, getConfigFilePath };
 const MAX_FILE_BYTES = 1024 * 1024;
 const ORIGIN: Record<NonNullable<SkillInfo['source']>, SkillOrigin> = {
     'global': SkillOrigin.GLOBAL,
@@ -143,11 +144,6 @@ export function createSkillOps(deps: SkillOpsDeps) {
             return {};
         }
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const writePrefs = (prefs: Record<string, any>) => {
-        fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
-        fs.writeFileSync(prefsPath, JSON.stringify(prefs, null, 2));
-    };
     const globalOff = () => new Set<string>(Array.isArray(readPrefs().globalDisabledSkills) ? readPrefs().globalDisabledSkills : []);
 
     /** `skills.globalExtraFolders` / `skills.autoDetectDefaultFolders`; never throws. */
@@ -162,16 +158,10 @@ export function createSkillOps(deps: SkillOpsDeps) {
             return { globalExtraFolders: [] as string[], autoDetectDefaultFolders: true };
         }
     };
-    const writeFolderConfig = (patch: { globalExtraFolders?: string[]; autoDetectDefaultFolders?: boolean }) => {
-        const configPath = config.getConfigFilePath();
-        let existing: CLIConfig;
-        try {
-            existing = config.loadConfigFile(configPath) ?? ({} as CLIConfig);
-        } catch {
-            existing = {} as CLIConfig;
-        }
-        existing.skills = { ...(existing.skills ?? {}), ...patch };
-        config.writeConfigFile(configPath, existing);
+    const writeFolderConfig = async (patch: { globalExtraFolders?: string[]; autoDetectDefaultFolders?: boolean }) => {
+        await config.updateConfigFile(config.getConfigFilePath(), existing => ({
+            ...existing, skills: { ...existing?.skills, ...patch },
+        }), { replaceInvalid: true });
         skillCache.clear();
     };
 
@@ -278,7 +268,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
     return {
         get autoDetect() { return folderConfig().autoDetectDefaultFolders; },
 
-        setAutoDetect(on: boolean) { writeFolderConfig({ autoDetectDefaultFolders: on }); },
+        setAutoDetect(on: boolean) { return writeFolderConfig({ autoDetectDefaultFolders: on }); },
 
         async shadowed(repoId: string, pluginSkillDirectories: string[], globalEnabled: boolean) {
             const ws = await workspace(repoId);
@@ -348,9 +338,9 @@ export function createSkillOps(deps: SkillOpsDeps) {
             if (ws) {
                 await store.updateWorkspace(ws.id, { disabledSkills: toggle(ws.disabledSkills ?? []) });
             } else {
-                const prefs = readPrefs();
-                prefs.globalDisabledSkills = toggle(Array.isArray(prefs.globalDisabledSkills) ? prefs.globalDisabledSkills : []);
-                writePrefs(prefs);
+                await updatePreferences(dataDir, prefs => ({
+                    ...prefs, globalDisabledSkills: toggle(Array.isArray(prefs.globalDisabledSkills) ? prefs.globalDisabledSkills : []),
+                }));
             }
             const fresh = await scope(repoId);
             const skill = (await skillsOf(fresh)).find(s => s.name === name);
@@ -387,7 +377,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
                     await store.updateWorkspace(ws.id, { extraSkillFolders: [...list, folder] });
                     invalidate(ws);
                 } else {
-                    writeFolderConfig({ globalExtraFolders: [...list, folder] });
+                    await writeFolderConfig({ globalExtraFolders: [...list, folder] });
                 }
             }
             const entries = await folderEntries(await scope(repoId));
@@ -413,7 +403,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
                 await store.updateWorkspace(ws.id, { extraSkillFolders: rest });
                 invalidate(ws);
             } else {
-                writeFolderConfig({ globalExtraFolders: rest });
+                await writeFolderConfig({ globalExtraFolders: rest });
             }
         },
     };

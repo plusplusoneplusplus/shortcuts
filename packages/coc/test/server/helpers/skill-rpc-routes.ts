@@ -261,7 +261,7 @@ export function configAccessFrom(read: () => SkillFolderOptions | string[]): Ski
             const v = read();
             return { skills: Array.isArray(v) ? { globalExtraFolders: v } : v } as CLIConfig;
         },
-        writeConfigFile: () => { /* read-only in these tests */ },
+        updateConfigFile: async () => { /* read-only in these tests */ },
         getConfigFilePath: () => '',
     };
 }

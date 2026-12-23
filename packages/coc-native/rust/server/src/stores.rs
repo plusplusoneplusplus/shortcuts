@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use coc_base::store_owner::{StoreId, StoreOwner, StoreOwners};
 use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
+use coc_native_core::settings_files;
 use serde_json::Value;
 
 use crate::file_store::FileStore;
@@ -22,6 +23,8 @@ pub struct Stores {
     pub git_ops: Option<Arc<GitOps>>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
+    /// The settings files need no opening: each call names its file.
+    pub settings: bool,
 }
 
 impl Stores {
@@ -32,6 +35,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
+            settings: owned(StoreId::Settings),
         }
     }
 
@@ -61,8 +65,28 @@ impl Stores {
                 }
             }
         });
+        if self.settings {
+            registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
+                let text = |key: &str| body[key].as_str().map(str::to_owned);
+                let (Some(file), Some(content)) = (text("filePath"), text("content")) else {
+                    let message = "filePath and content are required";
+                    return Err(ChannelError::new(ErrorCode::InvalidArgument, message));
+                };
+                let expected = text("expected");
+                blocking(move || settings_files::swap(&file, expected.as_deref(), &content)).await
+            });
+        }
         registry
     }
+}
+
+/// A store operation on a blocking thread.
+async fn blocking<T: Into<Value> + Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<Value, ChannelError> {
+    let failed = |message| ChannelError::new(ErrorCode::Internal, message);
+    let done = tokio::task::spawn_blocking(work).await;
+    done.map_err(|error| failed(error.to_string()))?.map(Into::into).map_err(failed)
 }
 
 /// The git operation jobs. Node knows the data folder, so its first call, made
@@ -98,11 +122,6 @@ impl GitOps {
     async fn call(&self, op: &'static str, body: &Value) -> Result<Value, ChannelError> {
         let store = self.open(body)?;
         let input = body["input"].as_str().unwrap_or_default().to_owned();
-        let failed = |message| ChannelError::new(ErrorCode::Internal, message);
-        tokio::task::spawn_blocking(move || store.call(op, &input))
-            .await
-            .map_err(|error| failed(error.to_string()))?
-            .map(Value::String)
-            .map_err(failed)
+        blocking(move || store.call(op, &input)).await
     }
 }

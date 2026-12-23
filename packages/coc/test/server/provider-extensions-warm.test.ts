@@ -10,7 +10,7 @@ function ctxWith(listModels: () => Promise<unknown[]>): AgentProvidersRouteConte
         getClaudeAvailability: async () => ({ available: true }),
         getClaudeSdkService: () => ({ listModels }) as never,
         loadConfigFile: () => ({}),
-        writeConfigFile: () => {},
+        updateConfigFile: async () => {},
         getConfigFilePath: () => '/fake/config.yaml',
     };
 }
