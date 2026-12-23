@@ -50,6 +50,7 @@ pub mod automation_service;
 pub mod comment_service;
 pub mod file_service;
 pub mod setting_service;
+pub mod work_item_service;
 
 /// The path prefix the Node server mounts its Connect services under.
 pub const RPC_PREFIX: &str = "/rpc/";
@@ -66,6 +67,7 @@ pub const SERVED: &[&str] = &[
     comment_service::SERVICE,
     file_service::SERVICE,
     setting_service::SERVICE,
+    work_item_service::SERVICE,
 ];
 
 /// The request's (and so the answer's) encoding.
@@ -188,6 +190,9 @@ impl Registry {
         }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
+        }
+        if owners.owner(work_item_service::SERVICE) == StoreOwner::Server {
+            work_item_service::register(&mut registry, node);
         }
         registry
     }

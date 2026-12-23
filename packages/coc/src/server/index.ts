@@ -1088,6 +1088,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
     }, {
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

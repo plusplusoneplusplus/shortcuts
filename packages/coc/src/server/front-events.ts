@@ -44,6 +44,8 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 export interface FrontQueryHandlers {
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** This server's data directory, which never changes while it runs. */
+    'data-dir': () => Promise<{ dataDir: string }>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

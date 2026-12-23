@@ -21,6 +21,8 @@ bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
 # server's RPCs; hand-written request or response types do not belong here.
 coc-api = { path = "../api" }
+# The proved paging rules, the same ones the Node server uses.
+coc-api-core = { path = "../api-core" }
 # Service owners (`COC_SERVICE_OWNER_*`) and the rules handlers share with the
 # Node side (`claude.baseUrl`). No N-API: the `napi` feature stays off.
 coc-base = { path = "../base" }
