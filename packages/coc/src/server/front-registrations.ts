@@ -25,6 +25,7 @@ import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
+import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
@@ -55,6 +56,7 @@ import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
+import { prWatchesFrontRegistration, type FrontPrWatches } from './triggers/front-pr-watches';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
@@ -71,7 +73,7 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
@@ -82,6 +84,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells while it keeps projects tidy. */
+    projectUpkeep: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
@@ -108,12 +112,16 @@ export interface FrontRegistrationDeps {
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
+    /** The Slack and Telegram accounts when `coc-server` owns them. */
+    accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
+    /** The pull request watches when `coc-server` owns them. */
+    prWatches: FrontPrWatches | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -129,6 +137,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     const { dataDir, store, scheduleManager: manager, config, cronEnabled } = deps;
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
+        accountChatsFrontRegistration(deps),
         accountsFrontRegistration(deps),
         agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),
@@ -154,7 +163,9 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
+        prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

@@ -16,9 +16,9 @@
 //! A clone belongs to no repo yet, so no account is chosen for it: Git signs in
 //! as this computer is set up to.
 //!
-//! Removing a worktree is `git_worktrees`'.
+//! Removing a worktree is `git_worktrees`', and a commit's chat `commit_chats`'.
 //!
-//! Left to Node: notes, and what needs chats, the queue, an AI call or
+//! Left to Node: notes, and what needs the queue, an AI call or
 //! workspaces. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
 
@@ -45,7 +45,7 @@ use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
 use super::git_service::{count, flag, invalid, required, s, string, text};
-use super::{failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
+use super::{commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{with_no_other_sign_in, Credentials};
 use crate::rpc::{repo_root, send_event, Upstream};
@@ -82,6 +82,11 @@ async fn run(
     if let Op::RemoveWorktree(id) = op {
         let chats = chats.ok_or(Answer::Decline)?;
         return git_worktrees::remove(&chats, &node, req.repo_id, id).await;
+    }
+    if commit_chats::is_of_chat(&op) {
+        let database = chats.and_then(|chats| chats.get()).ok_or(Answer::Decline)?;
+        repo_root(node.addr, &req.repo_id).await?;
+        return commit_chats::run(database, &node, req.repo_id, op).await;
     }
     let jobs = git_ops.and_then(|git_ops| git_ops.store());
     if jobs.is_none() && in_background(&op) {
@@ -157,6 +162,7 @@ async fn clone(op: CloneOp) -> Result<RunResponse, Answer> {
 
 fn runs_here(op: &Op) -> bool {
     in_background(op)
+        || commit_chats::is_of_chat(op)
         || matches!(
             op,
             Op::Stage(_)
@@ -277,7 +283,7 @@ fn job_id(op: &str) -> String {
     format!("{op}-{}-{}", now_ms(), random.map(digit).iter().collect::<String>())
 }
 
-fn branch_service(
+pub(super) fn branch_service(
     repo: &RepoGit<'_>,
     safe_directory: Option<String>,
     network_env: Vec<(String, String)>,

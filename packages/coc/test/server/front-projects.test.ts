@@ -63,6 +63,12 @@ describe('project changes made by coc-server', () => {
         expect(await queries['chat-pull-request-states']({ chatIds: 'c' })).toBeUndefined();
     });
 
+    it('and the repos the open pages show', async () => {
+        const activeRepos = { getSnapshot: () => ({ activeWorkspaceIds: ['ws-a'] }) } as unknown as ProjectServiceDeps['activeRepos'];
+        expect(await projectFrontRegistration({ activeRepos } as unknown as ProjectFrontDeps).queries!['active-repos']({})).toEqual(['ws-a']);
+        expect(await projectFrontRegistration({} as unknown as ProjectFrontDeps).queries!['active-repos']({})).toEqual([]);
+    });
+
     it('and repo lists get the git status kept here', async () => {
         const read = vi.fn(async (id: string) => {
             if (id === 'broken') {throw new Error('git');}

@@ -14,6 +14,7 @@ import {
     CHAT_NETWORKS, ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import type { FrontAccountChats } from '../messaging/front-account-chats';
 import type { TeamsMessagingOps } from '../messaging/teams-messaging-handler';
 import type { WhatsAppMessagingOps } from '../messaging/whatsapp-messaging-handler';
 import { toConnectError } from './api-error';
@@ -24,6 +25,8 @@ export interface MessagingConnectionOps {
     whatsapp?: WhatsAppMessagingOps;
     /** One per network with accounts, such as Slack. */
     accounts?: Pick<AccountChatsRuntime, 'network' | 'getStatus' | 'updateConfig' | 'reconnect'>[];
+    /** The accounts when `coc-server` has them, instead of `accounts`. */
+    frontAccounts?: Pick<FrontAccountChats, 'isAbout' | 'connections'>;
     /** IC3 own-commands connectivity status, when that runtime runs. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
@@ -84,7 +87,8 @@ async function connect<T>(run: () => T | Promise<T>): Promise<T> {
 /** Connection RPCs over the messaging connection ops. */
 export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}): MessagingConnectionRpcs {
     return {
-        getMessagingConnection: req => connect(() => {
+        getMessagingConnection: (req, context) => connect(() => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.getMessagingConnection(req, context);}
             const current = struct(connection(ops, req.provider).getStatus());
             if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
@@ -94,7 +98,8 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             };
         }),
 
-        updateMessagingConnection: req => connect(async () => {
+        updateMessagingConnection: (req, context) => connect(async () => {
+            if (ops.frontAccounts?.isAbout(req)) {return ops.frontAccounts.connections.updateMessagingConnection(req, context);}
             const target = connection(ops, req.provider);
             const config: JsonObject = req.config ?? {};
             let next: unknown;
