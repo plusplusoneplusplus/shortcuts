@@ -42,6 +42,7 @@ pub mod copilot_turns;
 pub mod credentials;
 mod data_transfer;
 pub mod file_store;
+pub mod incoming_images;
 pub mod internal;
 pub mod json;
 pub mod language_servers;
