@@ -190,7 +190,7 @@ async function runCalls(mod, prefs, dataDir, workspaces, calls, mapArgs = a => a
                 // stubbed preferences-handler.
                 const ops = mod.ops.createNotesRootOps(store, dataDir, {
                     readRepoPreferences: (_d, ws) => JSON.parse(JSON.stringify(prefs[ws] ?? {})),
-                    writeRepoPreferences: (_d, ws, p) => { prefs[ws] = JSON.parse(JSON.stringify(p)); },
+                    updateRepoPreferences: async (_d, ws, change) => { prefs[ws] = JSON.parse(JSON.stringify(change(JSON.parse(JSON.stringify(prefs[ws] ?? {}))))); },
                 });
                 rec = await captureAsync(() => ops[call.fn](...args));
                 rec.prefs = JSON.parse(JSON.stringify(prefs[args[0]] ?? {}));

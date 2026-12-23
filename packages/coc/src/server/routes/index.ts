@@ -83,7 +83,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-native';
-import { readRepoPreferences, writeRepoPreferences } from '../preferences-handler';
+import { readRepoPreferences, updateRepoPreferences } from '../preferences-handler';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
@@ -108,7 +108,7 @@ import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
-import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
+import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, updateConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
@@ -851,7 +851,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getLiveTurns: () => bridge.getLiveTurns(),
         getQueuePersistence: () => queuePersistence,
         restartExitCode: 75,
-        configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
+        configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile },
         runtimeConfigService: opts.runtimeConfigService,
     });
 
@@ -940,7 +940,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             getFreehandSdkService: () => sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND) ?? undefined,
             configPath,
             loadConfigFile,
-            writeConfigFile,
+            updateConfigFile,
             getConfigFilePath,
         };
         agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx);
@@ -1692,7 +1692,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatAutomations,
             comments: commentOps,
             notesMirror,
-            notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, writeRepoPreferences }),
+            notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, updateRepoPreferences }),
             projectActivity: createProjectActivityOps({
                 store,
                 dataDir,

@@ -11,7 +11,7 @@ import {
     readRepoPreferences,
     toApprovalPreferences,
     validatePerRepoPreferences,
-    writeRepoPreferences,
+    updateRepoPreferences,
 } from '../preferences-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { getEffectiveDefaultDisabledTools, llmToolSettingsList, type LlmToolMeta } from '@plusplusoneplusplus/coc-native';
@@ -89,12 +89,11 @@ export function createLlmToolsConfigOps(options: LlmToolsConfigOpsOptions): LlmT
                     throw new LlmToolsConfigError('tool lists must be arrays of strings', 'invalid');
                 }
             }
-            const merged = validatePerRepoPreferences({
-                ...readRepoPreferences(dataDir, workspaceId),
+            const merged = await updateRepoPreferences(dataDir, workspaceId, current => validatePerRepoPreferences({
+                ...current,
                 ...(hasDisabled ? { disabledLlmTools: update.disabledLlmTools } : {}),
                 ...(hasApproval ? toApprovalPreferences(update.approvalRequiredLlmTools!) : {}),
-            });
-            writeRepoPreferences(dataDir, workspaceId, merged);
+            }));
             return {
                 tools: tools(),
                 disabledLlmTools: merged.disabledLlmTools ?? getEffectiveDefaultDisabledTools(),

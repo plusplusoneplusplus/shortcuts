@@ -9,7 +9,7 @@
 
 import { NotesGitError, notesGitRepo, type NativeNotesGitRepo, type NativeNotesGitSyncResult } from '@plusplusoneplusplus/coc-native';
 import { getNotesRoot } from '../notes-paths';
-import { readRepoPreferences, writeRepoPreferences } from '../../preferences-handler';
+import { readRepoPreferences, updateRepoPreferences } from '../../preferences-handler';
 import { DEFAULT_AUTOCOMMIT_INTERVAL_MS, type NotesGitTimerManager } from './notes-git-timer-manager';
 
 /** The notes repo, with sync and reset aimed at the configured origin. */
@@ -46,12 +46,11 @@ export function notesGitOps(dataDir: string, workspaceId: string, timerManager?:
 
         async deinit() {
             timerManager?.stopForWorkspace(workspaceId);
-            const prefs = readRepoPreferences(dataDir, workspaceId);
-            if (prefs.notesGit?.autoCommit?.enabled) {
-                writeRepoPreferences(dataDir, workspaceId, {
+            if (readRepoPreferences(dataDir, workspaceId).notesGit?.autoCommit?.enabled) {
+                await updateRepoPreferences(dataDir, workspaceId, prefs => ({
                     ...prefs,
                     notesGit: { ...prefs.notesGit, enabled: prefs.notesGit?.enabled ?? false, autoCommit: { enabled: false } },
-                });
+                }));
             }
             await repo.deinit();
         },
@@ -70,7 +69,7 @@ export function notesGitOps(dataDir: string, workspaceId: string, timerManager?:
             timerManager?.stopForWorkspace(workspaceId);
             const result = await repo.resetFromOrigin(remoteUrl, branch);
             // The notes folder is now a real clone with an origin: keep tracking on.
-            writeRepoPreferences(dataDir, workspaceId, { ...prefs, notesGit: { ...prefs.notesGit, enabled: true } });
+            await updateRepoPreferences(dataDir, workspaceId, current => ({ ...current, notesGit: { ...current.notesGit, enabled: true } }));
             restartTimer(prefs);
             return result;
         },

@@ -58,9 +58,6 @@ pub const MAX_BODY: u64 = 64 * 1024;
 /// connect-node's default `compressMinBytes`.
 pub const COMPRESS_MIN_BYTES: usize = 1024;
 
-/// The services that have Rust handlers, by proto name. A service needs an
-/// entry here (and in [`Registry::for_owners`]) before
-/// `COC_SERVICE_OWNER_<SERVICE>=server` is accepted.
 /// The request's (and so the answer's) encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
@@ -160,8 +157,6 @@ type AnswerFuture = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// A method: the request body in its codec in, the answer out.
 pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 
-/// The methods this front answers, by Connect path without the `/rpc/`
-/// prefix.
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
 /// it, and `lib.rs`'s `WRITERS` refuses to start a service without its store).
@@ -170,6 +165,8 @@ pub struct ServiceContext {
     pub stores: Stores,
 }
 
+/// The methods this front answers, by Connect path without the `/rpc/`
+/// prefix.
 #[derive(Clone, Default)]
 pub struct Registry {
     methods: HashMap<String, Handler>,

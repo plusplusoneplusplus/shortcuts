@@ -56,7 +56,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
         const workspaceStore = createMockProcessStore({ initialWorkspaces: [{ id: 'p', name: 'Project', rootPath: path.join(dataDir, 'repo') }] });
         const skills = createSkillOps({ store: workspaceStore, dataDir, config: {
             loadConfigFile: () => ({ skills: { autoDetectDefaultFolders: false, globalExtraFolders: [path.join(dataDir, 'extra')] } }),
-            writeConfigFile: () => {},
+            updateConfigFile: async () => {},
             getConfigFilePath: () => path.join(dataDir, 'config.yaml'),
         } });
         const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills }));
