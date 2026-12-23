@@ -285,7 +285,7 @@ impl PromptCompletion {
             ("idleTimeoutMs", Js::Num(backstop)),
         ]);
         let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli.conn(), self.0.runs.clone(), request, lines);
+        let run = Run::new(cli.conn(), self.0.runs.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
         tokio::spawn(Arc::clone(&run).drive());
         let reply = async {
