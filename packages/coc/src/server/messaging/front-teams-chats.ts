@@ -11,6 +11,7 @@ import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@conn
 import { codeFromString } from '@connectrpc/connect/protocol-connect';
 import { MessagingService, WatchMessagesResponseSchema, type WatchMessagesRequest, type WatchMessagesResponse } from '@plusplusoneplusplus/coc-api';
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
 import { liveQueue } from './live-queue';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
@@ -119,4 +120,16 @@ function unavailable(): never {
 
 function reportFailure(error: unknown): void {
     getServerLogger().warn({ error: (error as Error).message }, 'coc-server was not told about the Teams chats');
+}
+
+/** What `coc-server`'s Teams chats tell this server; nothing while Node owns them. */
+export function teamsChatsFrontRegistration({ teamsChats }: { teamsChats: FrontTeamsChats | undefined }): FrontRegistration {
+    return {
+        events: {
+            /** A live event of the Teams chats, a `WatchMessagesResponse` as JSON text. */
+            'teams-chats-event': { fields: ['event'], handle: ({ event }) => teamsChats?.liveEvent(event) },
+            /** The front found the user's Teams region, and uses it once this is answered. */
+            'teams-region-found': { fields: ['region'], handle: ({ region }) => teamsChats?.regionFound(region) },
+        },
+    };
 }

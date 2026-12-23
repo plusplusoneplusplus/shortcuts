@@ -8,7 +8,7 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use common::Front;
+use common::{Front, NodeAnswer};
 use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::{Request, Response};
@@ -19,6 +19,37 @@ use tokio::net::TcpListener;
 const SCOPE: &str = "/__coc_internal/v1/query/pull-request-scope";
 
 type Calls = Arc<Mutex<Vec<String>>>;
+
+/// Node's `pull-request-scope`: the repo `github` or `ado`; no other id is
+/// registered.
+fn pull_request_scope(body: &str, data_dir: &str) -> Value {
+    let id = serde_json::from_str::<Value>(body).unwrap()["repoId"].as_str().unwrap().to_owned();
+    let remote = match id.as_str() {
+        "github" => "https://github.com/acme/app.git",
+        "ado" => "https://dev.azure.com/acme/web/_git/app",
+        // A query that fails.
+        "broken" => return serde_json::json!({ "error": { "code": "internal" } }),
+        _ => return serde_json::json!({ "result": null }),
+    };
+    serde_json::json!({ "result": {
+        "dataDir": data_dir,
+        "tokenStore": {
+            "namespace": "test", "file": format!("{data_dir}/tokens.json"),
+            "coordinationDirectory": data_dir, "osStore": false,
+        },
+        "context": { "remoteUrl": remote, "repoId": id },
+        "localPath": "", "storageOriginId": id,
+    } })
+}
+
+/// A front whose Node server keeps its data in `data_dir`.
+async fn front(data_dir: &str) -> Front {
+    let owned = data_dir.to_owned();
+    let scope = NodeAnswer::reply(move |body| pull_request_scope(body, &owned).to_string());
+    let answers =
+        [("data-dir", json!({ "dataDir": data_dir }).into()), ("pull-request-scope", scope)];
+    Front::start_answering("PULL_REQUEST_SERVICE", answers).await
+}
 
 /// GitHub with one open pull request; answers its address and its calls.
 async fn github() -> (String, Calls) {
@@ -91,7 +122,7 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     let data_dir = tempfile::tempdir().unwrap();
     let providers = json!({ "providers": { "github": { "token": "fake-token" } } }).to_string();
     std::fs::write(data_dir.path().join("providers.json"), providers).unwrap();
-    let front = Front::start_on("PULL_REQUEST_SERVICE", data_dir.path().to_str().unwrap()).await;
+    let front = front(data_dir.path().to_str().unwrap()).await;
     let rpc = |method: &'static str, body: Value| {
         let front = &front;
         async move { front.rpc(&format!("PullRequestService/{method}"), body).await }

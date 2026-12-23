@@ -2,6 +2,11 @@
 //! responses are the `coc.v1` messages from `coc-api`, sent in the protocol's
 //! binary format (`application/proto`), so nothing here describes a message by
 //! hand.
+//!
+//! The internal channel's generic calls live here too: [`send_event`],
+//! [`query`] and [`query_as`]. A query's typed wrapper (its body, its answer's
+//! type) lives in the file that uses it, not here, so a service that adds a
+//! query touches only its own files; helpers several files share stay here.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -17,11 +22,9 @@ use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::net::TcpStream;
 
-use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
@@ -107,7 +110,7 @@ async fn unary<Req: Message, Res: Message + Default>(
 }
 
 /// One call to the Node server's side of the internal channel (coc's
-/// `server/front-events.ts` lists the names); answers its result.
+/// `server/front-registrations.ts` lists the names); answers its result.
 async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Value, RpcError> {
     let path = format!("{}{route}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
@@ -139,50 +142,12 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
 }
 
 /// [`query`] with a typed answer.
-async fn ask<T: DeserializeOwned>(
+pub async fn query_as<T: DeserializeOwned>(
     node: &Upstream,
     name: &str,
     body: &Value,
 ) -> Result<T, RpcError> {
     let answer = query(node, name, body).await?;
-    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
-}
-
-/// Which connected account the repo in folder `root` uses, and where the GitHub
-/// tokens are. Never a token. Ask on every use: repos and projects are Node's.
-pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
-    ask(node, "account-context", &json!({ "root": root })).await
-}
-
-/// Where the GitHub tokens are.
-pub async fn token_store(node: &Upstream) -> Result<TokenStoreScope, RpcError> {
-    ask(node, "github-token-store", &json!({})).await
-}
-
-/// `owner/name` of every repo on this server whose GitHub remote is on `host`.
-pub async fn server_repos(node: &Upstream, host: &str) -> Result<Vec<String>, RpcError> {
-    ask(node, "github-repos", &json!({ "host": host })).await
-}
-
-/// A registered repo as pull request calls need it.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PullRequestScope {
-    #[serde(flatten)]
-    pub accounts: AccountScope,
-    pub local_path: String,
-    /// The repo's origin, shared by every clone of it: what caches are keyed by.
-    pub storage_origin_id: String,
-}
-
-/// The repo `repo_id` for a pull request call; `None` when none is registered.
-/// Asked on every call, like [`account_scope`].
-pub async fn pull_request_scope(
-    node: &Upstream,
-    repo_id: &str,
-) -> Result<Option<PullRequestScope>, RpcError> {
-    let body = serde_json::json!({ "repoId": repo_id });
-    let answer = query(node, "pull-request-scope", &body).await?;
     serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 

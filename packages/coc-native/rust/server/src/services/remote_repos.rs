@@ -254,7 +254,7 @@ impl Listing {
             return Err(ConnectError::new(Code::FailedPrecondition, message).into());
         };
         let account = named_account(&file, &host, login).map_err(no_credential)?;
-        let store = rpc::token_store(&self.node).await;
+        let store = rpc::query_as::<crate::credentials::TokenStoreScope>(&self.node, "github-token-store", &serde_json::json!({})).await;
         let store =
             store.map_err(|error| node_query_failed("asking Node for the token store", error))?;
         let token = github_token(&store, &account).await.map_err(no_credential)?;

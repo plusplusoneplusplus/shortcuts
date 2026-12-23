@@ -135,21 +135,24 @@ describe('events and queries from the front', () => {
     it('reach the handler only from the front itself, and only by a known name', async () => {
         setFrontSecret(SECRET);
         const events: unknown[] = [];
-        const handle = createFrontEventHandler({
-            'page-comments-changed': event => { events.push(event); },
-            'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
-            'accounts-changed': event => { events.push(event); },
-            'teams-chats-event': event => { events.push(event); },
-            'teams-region-found': event => { events.push(event); },
-        }, {
-            'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
-            'github-token-store': async () => ({}),
-            'github-repos': async () => [],
-            'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
-            'project-clones': async () => ({ hostname: 'pc', clones: {} }),
-            'data-dir': async () => ({ dataDir: '/data' }),
-            'pull-request-scope': async ({ repoId }) => typeof repoId === 'string' ? { of: repoId } : undefined,
-        });
+        const handle = createFrontEventHandler([
+            { events: { 'page-comments-changed': { fields: ['workspaceId', 'processId'], handle: event => { events.push(event); } } } },
+            { events: { 'schedule-changed': { fields: ['workspaceId', 'scheduleId'], handle: async event => { await Promise.resolve(); events.push(event); } } } },
+            { events: { 'accounts-changed': { fields: [], handle: event => { events.push(event); } } } },
+            { events: {
+                'teams-chats-event': { fields: ['event'], handle: event => { events.push(event); } },
+                'teams-region-found': { fields: ['region'], handle: event => { events.push(event); } },
+            } },
+            { queries: {
+                'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
+                'github-token-store': async () => ({}),
+                'github-repos': async () => [],
+            } },
+            { queries: { 'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined } },
+            { queries: { 'project-clones': async () => ({ hostname: 'pc', clones: {} }) } },
+            { queries: { 'data-dir': async () => ({ dataDir: '/data' }) } },
+            { queries: { 'pull-request-scope': async ({ repoId }) => typeof repoId === 'string' ? { of: repoId } : undefined } },
+        ]);
         const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/`;
@@ -194,5 +197,16 @@ describe('events and queries from the front', () => {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
         }
+    });
+
+    it('refuses to start with a name registered twice', () => {
+        const query = async () => ({});
+        const event = { fields: [], handle: () => {} };
+        expect(() => createFrontEventHandler([{ queries: { 'data-dir': query } }, { queries: { 'data-dir': query } }]))
+            .toThrow('the front query `data-dir` is registered twice');
+        expect(() => createFrontEventHandler([{ events: { 'git-changed': event } }, { events: { 'git-changed': event } }]))
+            .toThrow('the front event `git-changed` is registered twice');
+        // An event and a query are apart.
+        expect(() => createFrontEventHandler([{ events: { 'data-dir': event }, queries: { 'data-dir': query } }])).not.toThrow();
     });
 });

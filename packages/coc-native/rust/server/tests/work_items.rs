@@ -6,15 +6,21 @@ mod common;
 
 use serde_json::json;
 
-use common::Front;
+use common::{Front, NodeAnswer};
 
 const DATA_DIR: &str = "/__coc_internal/v1/query/data-dir";
 const LIST: &str = "WorkItemService/ListWorkItems";
 
+/// A front whose Node server keeps its data in `data_dir`.
+async fn front(data_dir: &str) -> Front {
+    let answer = NodeAnswer::from(json!({ "dataDir": data_dir }));
+    Front::start_answering("WORK_ITEM_SERVICE", [("data-dir", answer)]).await
+}
+
 #[tokio::test]
 async fn lists_and_gets_the_lines_as_they_are_now() {
     let dir = tempfile::tempdir().unwrap();
-    let front = Front::start_on("WORK_ITEM_SERVICE", dir.path().to_str().unwrap()).await;
+    let front = front(dir.path().to_str().unwrap()).await;
     let mine = json!({ "repoId": "my_work" });
     // No notes yet.
     assert_eq!(front.rpc(LIST, mine.clone()).await, json!({}));
@@ -38,7 +44,7 @@ async fn lists_and_gets_the_lines_as_they_are_now() {
 
 #[tokio::test]
 async fn node_answers_changes_and_what_has_no_data_directory() {
-    let front = Front::start("WORK_ITEM_SERVICE").await;
+    let front = front("").await;
     assert_eq!(front.rpc(LIST, json!({ "repoId": "my_work" })).await, "node");
     front.node_got();
     let create = json!({ "repoId": "my_work", "title": "x" });
