@@ -563,8 +563,7 @@ fn a_denied_command_is_declined() {
 fn file_changes_and_mcp_tool_calls_run_without_a_question() {
     let fake = fake!();
     let client = CodexClient::new(false);
-    for (prompt, answer) in
-        [("approve patch", "decision:accept"), ("approve mcp", "action:accept")]
+    for (prompt, answer) in [("approve patch", "decision:accept"), ("approve mcp", "action:accept")]
     {
         let turn = start_under(&client, &fake.spawn, None, prompt, Some(ASKING_POLICY));
         let (events, end) = turn.finish();
@@ -581,9 +580,6 @@ fn approval_requests_of_a_thread_that_does_not_ask_are_refused() {
         let turn = start_under(&client, &fake.spawn, None, "approve it", policy);
         let (events, end) = turn.finish();
         assert_eq!(end, Ok(()));
-        assert_eq!(
-            reply_text(&events),
-            "decision:CoC does not handle this request"
-        );
+        assert_eq!(reply_text(&events), "decision:CoC does not handle this request");
     }
 }
