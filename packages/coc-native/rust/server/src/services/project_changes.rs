@@ -2,9 +2,9 @@
 //! `server/rpc/project-service.ts`. Each reads, checks and writes under the
 //! lock Node's changes take too (`repo_groups::lock`).
 //!
-//! Node answers `project-rules` before a change (is one writer per repo on,
-//! the registered servers, whether a saved environment exists) and hears of it
-//! afterwards (`server/workspaces/front-projects.ts`). Pausing and resuming
+//! Node answers `project-rules` before a change (is one writer per repo on, and
+//! the registered servers) and hears of it afterwards
+//! (`server/workspaces/front-projects.ts`). Pausing and resuming
 //! (`paused_at`) stops chats, so Node does that whole request.
 
 use coc_api::v1::{
@@ -16,6 +16,7 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::{is_appearance_key, is_group_id};
 use coc_native_core::repo_groups::{lock::lock, ops, order, GroupError};
+use coc_native_core::saved_environments;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{register_workspace_json, update_workspace_json};
@@ -80,7 +81,6 @@ pub(super) fn invalid(message: impl Into<String>) -> Answer {
 struct Rules {
     exclusive_writer: bool,
     server_ids: Vec<String>,
-    environment_known: bool,
 }
 
 #[derive(Clone)]
@@ -108,9 +108,8 @@ impl Changes {
         self.alone(move |_, known| Ok(get_project(known, &id)?.project)).await
     }
 
-    async fn rules(&self, run_server: &str, environment: &str) -> Result<Rules, Answer> {
-        let body = json!({ "environmentId": environment });
-        let rules = rpc::query_as::<Rules>(&self.node, "project-rules", &body).await;
+    async fn rules(&self, run_server: &str) -> Result<Rules, Answer> {
+        let rules = rpc::query_as::<Rules>(&self.node, "project-rules", &json!({})).await;
         let rules = rules.map_err(|error| node_query_failed("the project settings", error))?;
         let known = ["", LOCAL_SANDBOX].contains(&run_server)
             || rules.server_ids.iter().any(|id| id == run_server);
@@ -134,7 +133,7 @@ impl Changes {
         if let Some(repo) = req.repos.iter().find(|repo| !req.repo_ids.contains(&repo.id)) {
             return Err(invalid(format!("repos names {}, which is not in repo_ids", repo.id)));
         }
-        let rules = self.rules(&req.run_server_id, "").await?;
+        let rules = self.rules(&req.run_server_id).await?;
         let create = move |database: &Database, known: &Known| {
             let mut input = vec![("name", Js::str(&req.name)), ("members", strings(req.repo_ids))];
             input.extend(repo_patches(&req.repos));
@@ -170,12 +169,8 @@ impl Changes {
         if mask.has("paused_at") {
             return Err(Answer::Decline);
         }
-        let set = |field: &str, value: &str| match mask.has(field) {
-            true => value.to_owned(),
-            false => String::new(),
-        };
-        let environment = set("saved_environment_id", &input.saved_environment_id);
-        let rules = self.rules(&set("run_server_id", &input.run_server_id), &environment).await?;
+        let run_server = if mask.has("run_server_id") { &*input.run_server_id } else { "" };
+        let rules = self.rules(run_server).await?;
         if mask.has("sort_order") && input.sort_order < 0 {
             return Err(invalid("sort_order must be 0 or more"));
         }
@@ -185,9 +180,14 @@ impl Changes {
             .alone(move |database, known| {
                 let id = &input.id;
                 let current = known.group(id).ok_or_else(|| not_found(id))?;
-                if !rules.environment_known {
-                    let message = format!("environment {} not found", input.saved_environment_id);
-                    return Err(invalid(message));
+                let environment = &*input.saved_environment_id;
+                if mask.has("saved_environment_id") && !environment.is_empty() {
+                    let saved = saved_environments::get(&known.data_dir(), environment);
+                    let saved = saved
+                        .map_err(|error| failed("reading the environments", error.message))?;
+                    if saved.is_none() {
+                        return Err(invalid(format!("environment {environment} not found")));
+                    }
                 }
                 if mask.0.iter().any(|path| path != "sort_order") {
                     let updates = vec![("updates", updates(&mask, &input))];

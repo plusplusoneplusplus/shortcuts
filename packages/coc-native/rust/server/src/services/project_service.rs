@@ -1,11 +1,13 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! and the changes to projects (`project_changes.rs`) and repos
-//! (`repo_changes.rs`) and context items (`context_changes.rs`), and the chat list (`chat_list.rs`). Projects are read from their `group.json` files on
-//! every call (`coc_native_core::repo_groups`, the code the Node server runs
-//! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
-//! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
+//! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
+//! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
+//! and the saved environments (`environment_changes.rs`). Projects are read
+//! from their `group.json` files on every call (`coc_native_core::repo_groups`,
+//! the code the Node server runs through the addon); the rest follows coc's
+//! `server/rpc/project-service.ts`, `project-context-service.ts` and
+//! `workspaces/workspace-ops.ts`.
 //!
 //! Left to Node: every other change, and a `ListRepos` that asks for git status,
 //! badges or access, which come from Node's caches and settings. Which repos
@@ -35,7 +37,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{chat_list, context_changes, failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -69,6 +71,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     repo_changes::register(registry, &context.node, &chats);
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
+    environment_changes::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request: ListContextItemsRequest| {
         let items = context_items(chats.clone(), node.clone(), request.project_id);
@@ -122,11 +125,11 @@ pub(super) fn items(value: &Js) -> &[Js] {
     }
 }
 
-fn strings(value: &Js, key: &str) -> Vec<String> {
+pub(super) fn string_list(value: &Js, key: &str) -> Vec<String> {
     value.get(key).map_or(&[][..], items).iter().map(Js::js_string).collect()
 }
 
-fn date(value: &Js, key: &str) -> Read<Option<prost_types::Timestamp>> {
+pub(super) fn date(value: &Js, key: &str) -> Read<Option<prost_types::Timestamp>> {
     Ok(date_if_set(value, key)?.map(timestamp))
 }
 
@@ -274,12 +277,12 @@ pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
             })
         })?,
         sandbox_setup: map(&file, "sandboxSetup", |setup| {
-            Ok(RepoSandboxSetup { command: text(setup, "command"), copy: strings(setup, "copy") })
+            Ok(RepoSandboxSetup { command: text(setup, "command"), copy: string_list(setup, "copy") })
         })?,
         member_chats_in_repos: file.prop("memberChatsInRepos") == Js::Bool(true),
-        pinned_files: strings(&file, "pinnedFiles"),
+        pinned_files: string_list(&file, "pinnedFiles"),
         paused_at: date(&file, "pausedAt")?,
-        paused_chat_ids: strings(&file, "pausedChats"),
+        paused_chat_ids: string_list(&file, "pausedChats"),
         notifications: file.get("notifications").filter(|set| set.truthy()).map(|set| {
             ProjectNotificationSettings {
                 needs_input: flag(set, "needsInput"),
@@ -528,7 +531,7 @@ fn context_item(item: &Js) -> Read<ContextItem> {
         checkout_error: text(item, "checkoutError"),
         missing: item.prop("missing").truthy(),
         machine: text(item, "machine"),
-        pinned_files: strings(item, "pinnedFiles"),
+        pinned_files: string_list(item, "pinnedFiles"),
     })
 }
 

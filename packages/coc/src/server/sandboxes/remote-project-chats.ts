@@ -36,7 +36,7 @@
  * talks to the servers.
  */
 
-import { EnvironmentStore } from '../environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';

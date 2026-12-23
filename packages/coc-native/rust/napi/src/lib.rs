@@ -124,6 +124,7 @@ mod sandbox_plan;
 mod sandbox_quota;
 mod sandbox_repo_url;
 mod sandboxes;
+mod saved_environments;
 mod schedule_requests;
 mod schedule_rules;
 mod schedule_store;
