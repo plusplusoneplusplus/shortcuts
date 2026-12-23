@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, turnWrites, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
 import { layeredMatcher, screenDangerousCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
@@ -49,6 +49,7 @@ import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
+import { agentCatalogInServer, agentLaunch, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { getModelContextWindow, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
@@ -517,7 +518,16 @@ export class CodexSDKService implements ISDKService {
         if (this.disposed) throw new Error('CodexSDKService has been disposed');
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        if (agentCatalogInServer()) return serverAgentModels('codex', await this.catalogLaunch());
         return this.loadModelCatalog();
+    }
+
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const avail = await this.isAvailable();
+        if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        const { command, prefixArgs } = this.cliSpawn();
+        return agentLaunch(command, prefixArgs);
     }
 
     private async loadModelCatalog(): Promise<IModelInfo[]> {
@@ -943,8 +953,13 @@ export class CodexSDKService implements ISDKService {
             const streamed = remote
                 ? undefined
                 : await (thread as CodexThread).runStreamed(turnInput, { signal: abortController.signal, ...approvals });
+            // coc-server writes the chat's reply too: its events reach the
+            // store's bus from there from now on.
+            const writesTurnOf = remote ? options.writesTurnOf : undefined;
+            if (writesTurnOf) await turnWrites().begin(writesTurnOf);
             const remoteOutputs = remote
                 ? (thread as RemoteCodexThread).runTurn(turnInput, {
+                    ...(writesTurnOf ? { writesTurnOf } : {}),
                     signal: abortController.signal,
                     ...approvals,
                     ...(contextWindow !== undefined ? { contextWindow } : {}),

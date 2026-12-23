@@ -3,7 +3,9 @@
  * follow), followed by coc-server when it also owns the chat database, must
  * send what Node sends: the chat, the messages after a known one, a growing
  * reply, a rewind, a chat that waits in its queue first, and the same again
- * after a reconnect.
+ * after a reconnect. A Codex turn coc-server writes itself
+ * (COC_TURN_OWNER_CODEX=server) is followed from its live turn, and GetChat
+ * and UpdateChat put its reply over the stored turns from there too.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -16,6 +18,7 @@ import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { AutomationActionKind, AutomationService, ChatService, ChatView, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CHATS, addChat } from './front-chats';
+import { oneAnswer, sameAnswer } from './front-parity';
 import { openBoth, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -36,7 +39,7 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-messages-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_CONTROL: control(),
+            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control(),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -136,6 +139,37 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         await store.removeProcess(id);
         await until('the end', () => streams.every(s => events(s).some(message => message.includes('"ended"'))));
         expect(events(streams[0]).at(-1)).toBe(events(streams[1]).at(-1));
+        streams.forEach(s => s.close());
+    }, 60_000);
+
+    it('sends the same for a turn coc-server writes itself, and reads its reply there for GetChat and UpdateChat', async () => {
+        const id = await addChat(store, 'written', GLOBAL_WORKSPACE_ID, { status: 'running' });
+        await turn(['codex', id, 'files wait']);
+        const streams = await open('json', { chatId: id, afterMessageId: 'none' });
+        // coc-server stores the reply's row before its first read, Node a moment later: what the client shows is the same.
+        const getChat = () => sameAnswer(front.url, 'getChat', { id });
+        await nextRead();
+        expect(shown(streams[0]), 'the reply before its text').toEqual(shown(streams[1]));
+        // Its checklist comes from the reply's plan.
+        expect(JSON.stringify(await getChat())).toContain('write a.txt');
+        const before = streams.map(s => events(s).length);
+        await turn(['steer', id, 'go left']);
+        await until('the reply\'s text', () => streams.every((s, i) => events(s).slice(before[i]).some(message => message.includes('steered: go left'))));
+        await nextRead();
+        expect(shown(streams[0]), 'the reply with its text').toEqual(shown(streams[1]));
+        await getChat();
+        // Node renames it; coc-server then answers with the same chat, the reply put over it.
+        const rename = { chat: { id, title: 'Written' }, updateMask: 'title' };
+        const [node, ours] = [await oneAnswer(front.url, 'updateChat', rename, true), await oneAnswer(front.url, 'updateChat', rename)];
+        expect(ours.byFront).toBe(true);
+        expect(ours).toMatchObject({ status: 200, body: node.body });
+        await turn(['finish', id, 'completed']);
+        await nextRead();
+        await nextRead();
+        expect(shown(streams[0]), 'the end of the reply').toEqual(shown(streams[1]));
+        expect(shown(streams[0]).chat).toMatchObject({ state: 'CHAT_STATE_IDLE' });
+        await getChat();
+        expect(front.log()).not.toContain('could not write');
         streams.forEach(s => s.close());
     }, 60_000);
 

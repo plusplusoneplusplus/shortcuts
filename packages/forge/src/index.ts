@@ -113,7 +113,7 @@ export type {
 
 export { createProcessEventBus, type ProcessEventBus } from './process-event-bus';
 
-export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
+export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult, ProcessTurnWriter } from './sqlite-process-store';
 export { SqliteQueueStore } from './sqlite-queue-store';
 export { initializeDatabase, checkpointWal, type WalCheckpointResult, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 

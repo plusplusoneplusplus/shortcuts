@@ -17,6 +17,8 @@ describe('front registrations', () => {
         cronEnabled: false,
         changes: new ServerChangeFeed(),
         chats: { store },
+        agentProviders: undefined,
+        turns: {} as FrontRegistrationDeps['turns'],
     };
 
     // Subsets, so a new registration never has to edit this test.

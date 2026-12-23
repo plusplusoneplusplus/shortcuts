@@ -30,7 +30,7 @@ describe.skipIf(why)('a chat watched in the Rust front', () => {
     beforeAll(async () => {
         control = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-turns-')), 'port');
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_TURN_CONTROL: control,
+            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control,
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -113,6 +113,21 @@ describe.skipIf(why)('a chat watched in the Rust front', () => {
         await Promise.all(after.map(s => s.ended));
         expect(events(after[0])).toEqual(events(after[1]));
         expect(after[0].sent.join()).toContain('first é morereconnected é more');
+    }, 60_000);
+
+    it('sends the same for a turn coc-server writes itself, followed from its live turn', async () => {
+        const id = await running('written');
+        await turn(['codex', id, 'please wait']);
+        const streams = await open('json', { chatId: id });
+        const opened = events(streams[0]).length;
+        await turn(['event', id, { type: 'suggestions', suggestions: ['next'], turnIndex: 1 }], ['steer', id, 'go left']);
+        // The suggestions, the reply's text and its closing empty chunk.
+        await same(streams, "the written turn's events", opened + 3);
+        expect(events(streams[0]).join()).toContain('steered: go left');
+        await turn(['finish', id, 'completed']);
+        await Promise.all(streams.map(s => s.ended));
+        await same(streams, 'the end of the written turn', events(streams[1]).length);
+        expect(front.log()).not.toContain('could not write');
     }, 60_000);
 
     it('neither repeats nor loses text for a client that comes while the reply streams', async () => {

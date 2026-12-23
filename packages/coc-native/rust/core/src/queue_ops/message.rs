@@ -1,0 +1,399 @@
+//! A message to a chat that is there already: its checks and defaults, and its
+//! files. Gives what coc's `ProcessMessageDeliveryService` delivers.
+//!
+//! Same rules as `sendMessage` in coc's `processes/chat-message-ops.ts` and
+//! `normalizeFollowUpInput`, which Node still uses for the messages it sends
+//! itself: change both.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value as Json;
+
+use super::create::{
+    chat_mode, file_facts, named_files, provider, text, upload, EFFORTS, PROVIDERS,
+};
+use crate::agent_rules::models::resolve_for_provider;
+use crate::attachments::{process_message, MessageFiles};
+use crate::devtunnel::js::utf16_len;
+use crate::executors::chat_mode::{follow_up_display_block, prepend_directive};
+use crate::executors::prompt_text::prepend_selected_skills_directive;
+use crate::executors::turn_context::browser_mode_requested;
+use crate::forge_git::branch_service::mkdtemp;
+use crate::forge_utils::js_trim;
+use crate::forge_utils::paste::PASTE_THRESHOLD;
+use crate::processes::chat_rules::active_session;
+use crate::ralph::json::Js;
+pub use crate::refusal::Refusal;
+use crate::refusal::{bad_request, missing, refuse};
+use crate::shared_reference::is_style;
+use crate::shared_runtime::STOPPED_MESSAGE;
+
+const NO_SESSION: &str = "Cannot continue this stopped chat because no SDK session was saved. Start a new chat manually.";
+const NOT_RESUMABLE: Option<&str> = Some("SESSION_NOT_RESUMABLE");
+const DEFAULT_STYLE: &str = "default";
+
+/// What the server knows that a message depends on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// The style of a message that names none.
+    pub style: String,
+    /// `/browser` in a message gives the chat a browser.
+    pub browser: bool,
+}
+
+/// The fields of a message, checked.
+struct Fields {
+    /// The provider it asks for.
+    provider: Option<String>,
+    mode: Option<&'static str>,
+    now: bool,
+    skills: Option<Vec<Js>>,
+    model: Option<Js>,
+    effort: Option<Js>,
+    style: String,
+    demo: bool,
+}
+
+fn style(value: &Js) -> Option<&str> {
+    text(value).filter(|style| is_style(&style.encode_utf16().collect::<Vec<_>>(), false))
+}
+
+/// The provider session that continues `chat`.
+fn session(chat: &Js) -> Js {
+    active_session(&Js::obj(vec![
+        ("stored", chat.prop("activeProviderSession")),
+        ("provider", chat.prop("metadata").prop("provider")),
+        ("sessionId", chat.prop("sdkSessionId")),
+    ]))
+}
+
+fn fields(body: &Js, own_provider: &str, settings: &Settings) -> Result<Fields, Refusal> {
+    let asked = body.prop("provider");
+    let asked = match provider(&asked) {
+        None if !asked.is_nullish() => {
+            let message = format!("Invalid provider: must be one of {}", PROVIDERS.join(", "));
+            return Err(refuse(400, Some("INVALID_PROVIDER"), message));
+        }
+        asked => asked.map(str::to_owned),
+    };
+    let delivery = body.prop("deliveryMode");
+    let now = match text(&delivery) {
+        Some("immediate" | "steer") => true,
+        Some("enqueue") => false,
+        None if delivery.is_nullish() => false,
+        _ => {
+            let message = "Invalid deliveryMode: must be one of immediate, enqueue, steer";
+            return Err(bad_request(message));
+        }
+    };
+    let skills = match body.prop("skillNames") {
+        Js::Arr(names) => {
+            let mut skills = Vec::new();
+            for name in names {
+                let filled = text(&name).is_some_and(|name| !js_trim(name).is_empty());
+                if filled && !skills.contains(&name) {
+                    skills.push(name);
+                }
+            }
+            Some(skills)
+        }
+        _ => None,
+    };
+    let target = asked.as_deref().unwrap_or(own_provider);
+    let model = body.prop("model");
+    let model = text(&model).map_or(Js::Undef, Js::str);
+    let resolved =
+        resolve_for_provider(&Js::str(target), &model).map_err(|error| refuse(500, None, error))?;
+    if resolved.prop("coerced") == Js::Bool(true) {
+        eprintln!(
+            "[Process] Dropping model '{}' because provider '{target}' does not support it; using provider default.",
+            resolved.prop("requestedModel").js_string()
+        );
+    }
+    let effort = body.prop("reasoningEffort");
+    let named = body.prop("chatStyle");
+    if !named.is_nullish() && style(&named).is_none() {
+        let message = "Invalid chatStyle: must be one of default, human, direct, terse, structured";
+        return Err(bad_request(message));
+    }
+    let demo = body.prop("browserDemo");
+    let is_demo = demo != Js::Undef;
+    if is_demo && demo != Js::obj(vec![("inputAllowed", Js::Bool(false))]) {
+        return Err(bad_request("Invalid browserDemo: expected { inputAllowed: false }"));
+    }
+    Ok(Fields {
+        provider: asked,
+        // Ralph is not a mode of one message.
+        mode: chat_mode(&body.prop("mode")).filter(|mode| *mode != "ralph"),
+        now,
+        skills,
+        model: Some(resolved.prop("model")).filter(Js::truthy),
+        effort: Some(effort).filter(|effort| text(effort).is_some_and(|e| EFFORTS.contains(&e))),
+        style: style(&named).unwrap_or(&settings.style).to_owned(),
+        demo: is_demo,
+    })
+}
+
+/// The session a stopped chat goes on with; `None` for any other chat.
+fn resumed_session(chat: &Js, session: &Js) -> Result<Option<Js>, Refusal> {
+    let state = chat.prop("metadata").prop("stoppedChatResume");
+    if state.prop("resumable") == Js::Bool(false)
+        && state.prop("reason") == Js::str("strict-resume-failed")
+    {
+        let own = state.prop("message");
+        let message = text(&own).filter(|message| !message.is_empty());
+        return Err(refuse(409, NOT_RESUMABLE, message.unwrap_or(STOPPED_MESSAGE)));
+    }
+    if chat.prop("status") != Js::str("cancelled") {
+        return Ok(None);
+    }
+    let id = session.prop("sessionId");
+    if !id.truthy() {
+        return Err(refuse(409, NOT_RESUMABLE, NO_SESSION));
+    }
+    Ok(Some(id))
+}
+
+/// The mode notice shown above the message, when its turn will carry one.
+fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
+    let turn = |turn: &Js| {
+        let keys = ["role", "displayOnly", "timestamp", "chatModeContext"];
+        let mut slim: Vec<_> = keys.map(|key| (key, turn.prop(key))).into();
+        if let Js::Arr(timeline) = turn.prop("timeline") {
+            let compactions =
+                timeline.into_iter().filter(|item| item.prop("type") == Js::str("compaction"));
+            slim.push(("timeline", Js::Arr(compactions.collect())));
+        }
+        Js::obj(slim)
+    };
+    let turns = match chat.prop("conversationTurns") {
+        Js::Arr(turns) => Js::Arr(turns.iter().map(turn).collect()),
+        _ => Js::Undef,
+    };
+    let metadata = chat.prop("metadata");
+    let kept = ["compaction", "orchestrator"].map(|key| (key, metadata.prop(key)));
+    let process = Js::obj(vec![
+        ("conversationTurns", turns),
+        ("metadata", Js::obj(kept.into())),
+        ("sdkSessionId", chat.prop("sdkSessionId")),
+    ]);
+    let input = Js::obj(vec![
+        ("mode", Js::str(mode)),
+        ("previousMode", Js::str(previous)),
+        ("process", process),
+    ]);
+    let input: Json = serde_json::from_str(&input.to_json()).ok()?;
+    follow_up_display_block(Some(&input))
+}
+
+/// The chat's metadata with what this message changes in it; `None` when it
+/// changes nothing.
+fn metadata_update(chat: &Js, style_now: Option<&str>, browser: bool) -> Option<Js> {
+    let metadata = chat.prop("metadata");
+    let recorded = metadata.prop("chatStyle");
+    let changed = style_now.filter(|now| *now != style(&recorded).unwrap_or(DEFAULT_STYLE));
+    if changed.is_none() && !browser {
+        return None;
+    }
+    let mut update = Js::obj(vec![("type", Js::str("chat"))]);
+    for (key, value) in metadata.spread_entries() {
+        if key != "type" || !value.is_nullish() {
+            update.set(&key, value);
+        }
+    }
+    if let Some(style) = changed {
+        update.set("chatStyle", Js::str(style));
+    }
+    if browser {
+        update.set("browserMode", Js::Bool(true));
+    }
+    Some(update)
+}
+
+/// Save the files of `body` in a folder of their own under `tmp_dir`; `None`
+/// when it has none.
+fn save_files(body: &Js, tmp_dir: &Path) -> Result<Option<(String, MessageFiles)>, Refusal> {
+    let list = |key: &str| match body.prop(key) {
+        Js::Arr(items) => items,
+        _ => Vec::new(),
+    };
+    let (sent, images) = (list("attachments"), list("images"));
+    if sent.is_empty() && images.is_empty() {
+        return Ok(None);
+    }
+    let failed = |message: String| refuse(500, None, message);
+    let dir = mkdtemp(tmp_dir, "coc-attach-").map_err(failed)?.to_string_lossy().into_owned();
+    let images: Vec<_> = images.iter().map(|image| text(image).map(str::to_owned)).collect();
+    let uploads = sent.iter().map(upload).collect();
+    let saved = process_message(Some(uploads), &images, &dir, &tmp_dir.to_string_lossy())
+        .map_err(|error| failed(error.message))?;
+    Ok(Some((dir, saved)))
+}
+
+/// The text files of a reviewed browser demo, which the history shows whole.
+fn demo_files(files: &MessageFiles) -> Result<String, Refusal> {
+    let accepted = files.accepted.as_deref().unwrap_or_default();
+    let mut shown = String::new();
+    for file in &files.files {
+        let name = &file.display_name;
+        if accepted.iter().any(|known| known.category == "text" && known.name == *name) {
+            let content = fs::read(&file.path).map_err(|error| {
+                refuse(500, None, format!("reading the attached {name} failed: {error}"))
+            })?;
+            let content = String::from_utf8_lossy(&content);
+            shown.push_str(&format!("\n\n## Reviewed browser demo: {name}\n\n{content}"));
+        }
+    }
+    Ok(shown)
+}
+
+/// Check the message `body` to `chat` (its whole record) and make of it what
+/// is delivered (coc's `FollowUpMessageInput`). Its files are saved under
+/// `tmp_dir`, in the folder it names as `imageTempDir`.
+pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Result<Js, Refusal> {
+    let content = body.prop("content");
+    let content =
+        text(&content).filter(|content| !content.is_empty()).ok_or_else(|| missing("content"))?;
+    let session = session(chat);
+    let own_provider = session.prop("provider");
+    let own_provider = provider(&own_provider).unwrap_or("copilot");
+    let fields = fields(body, own_provider, settings)?;
+    let new_turn = body.prop("modeBoundary") == Js::Bool(true);
+    if new_turn && fields.mode.is_none() {
+        return Err(bad_request("A follow-up mode must be ask or autopilot."));
+    }
+    let provider = fields.provider.as_deref().unwrap_or(own_provider);
+    let resumed = match provider == own_provider {
+        true => resumed_session(chat, &session)?,
+        false => None,
+    };
+
+    let metadata = chat.prop("metadata");
+    let previous = chat_mode(&metadata.prop("mode")).unwrap_or("ask");
+    let mode = fields.mode.unwrap_or(previous);
+    let style = (mode != "ralph").then_some(fields.style.as_str());
+    let browser = settings.browser
+        && text(&metadata.prop("workspaceId")).is_some()
+        && browser_mode_requested(content);
+    let files = save_files(body, tmp_dir)?;
+    let context = files.as_ref().map_or("", |(_, files)| &*files.context);
+    let demo = match &files {
+        Some((_, files)) if fields.demo => demo_files(files)?,
+        _ => String::new(),
+    };
+    let notice = mode_notice(chat, mode, previous);
+    let noted = prepend_directive(content, notice.as_deref());
+    let skills = fields
+        .skills
+        .as_ref()
+        .map(|skills| Json::Array(skills.iter().filter_map(text).map(Json::from).collect()));
+    let shown = prepend_selected_skills_directive(&noted, skills.as_ref(), None);
+    let shown = format!("{shown}{}", if fields.demo { &demo } else { context });
+
+    let mut input =
+        Js::obj(vec![("content", Js::str(content)), ("displayContent", Js::Str(shown))]);
+    let mut set = |key: &str, value: Option<Js>| {
+        if let Some(value) = value {
+            input.set(key, value);
+        }
+    };
+    let with_files = (!context.is_empty()).then(|| Js::Str(format!("{content}{context}")));
+    set("contentWithContext", with_files);
+    set("chatStyle", style.map(Js::str));
+    set("browserDemo", fields.demo.then(|| body.prop("browserDemo")));
+    if let Some((dir, files)) = files {
+        let source = body.prop(if files.from_images { "images" } else { "attachments" });
+        let images = files.image_indexes.iter().filter_map(|index| match &source {
+            Js::Arr(items) if files.from_images => items.get(*index).cloned(),
+            Js::Arr(items) => items.get(*index).map(|item| item.prop("dataUrl")),
+            _ => None,
+        });
+        let images: Vec<Js> = images.collect();
+        set("attachments", (!files.files.is_empty()).then(|| named_files(files.files)));
+        set("images", (!images.is_empty()).then_some(Js::Arr(images)));
+        set("imageTempDir", Some(Js::Str(dir)));
+        set("fileAttachmentMeta", files.accepted.map(file_facts));
+    }
+    set("selectedSkillNames", fields.skills.map(Js::Arr));
+    set("mode", Some(Js::str(mode)));
+    set("modeBoundary", new_turn.then_some(Js::Bool(true)));
+    set("model", fields.model);
+    set("effort", fields.effort);
+    set("deliveryMode", Some(Js::str(if fields.now { "immediate" } else { "enqueue" })));
+    set("resumeSessionId", resumed);
+    set("optimisticId", Some(body.prop("optimisticId")).filter(|id| text(id).is_some()));
+    set("pasteExternalized", Some(Js::Bool(utf16_len(content) > PASTE_THRESHOLD)));
+    set("metadataUpdate", metadata_update(chat, style, browser));
+    set("provider", Some(Js::str(provider)));
+    Ok(input)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn js(json: &str) -> Js {
+        Js::parse(json).unwrap()
+    }
+
+    fn prepared(chat: &str, body: &str) -> Result<Js, (u16, String)> {
+        let settings = Settings { style: "terse".into(), browser: true };
+        let dir = tempfile::tempdir().unwrap();
+        prepare(&js(chat), &js(body), &settings, dir.path())
+            .map_err(|refusal| (refusal.status, refusal.message))
+    }
+
+    const CHAT: &str = r#"{"status":"completed","sdkSessionId":"s","metadata":{"type":"chat","mode":"ask","provider":"claude","workspaceId":"w","chatStyle":"terse"}}"#;
+
+    #[test]
+    fn a_plain_message_keeps_the_chats_settings() {
+        let input = prepared(CHAT, r#"{"content":"Hi","model":"gpt-5","reasoningEffort":"most"}"#);
+        let input = input.unwrap();
+        for (key, value) in [("mode", "ask"), ("provider", "claude"), ("deliveryMode", "enqueue")] {
+            assert_eq!(input.prop(key), Js::str(value));
+        }
+        assert_eq!(input.prop("chatStyle"), Js::str("terse"));
+        for key in ["model", "effort", "metadataUpdate", "imageTempDir", "resumeSessionId"] {
+            assert_eq!(input.prop(key), Js::Undef, "{key}");
+        }
+        // The chat never carried the read-only rules.
+        assert!(input.prop("displayContent").js_string().contains("coc-read-only-mode"));
+    }
+
+    #[test]
+    fn another_style_and_a_browser_are_noted_on_the_chat() {
+        let body = r#"{"content":"/browser go","chatStyle":"human","mode":"autopilot"}"#;
+        let input = prepared(CHAT, body).unwrap();
+        assert_eq!(
+            input.prop("metadataUpdate").to_json(),
+            r#"{"type":"chat","mode":"ask","provider":"claude","workspaceId":"w","chatStyle":"human","browserMode":true}"#
+        );
+        // A Ralph chat has no style of its own.
+        let ralph = r#"{"status":"completed","metadata":{"mode":"ralph"}}"#;
+        let input = prepared(ralph, r#"{"content":"Hi"}"#).unwrap();
+        assert_eq!(input.prop("chatStyle"), Js::Undef);
+        assert_eq!(input.prop("metadataUpdate"), Js::Undef);
+    }
+
+    #[test]
+    fn a_stopped_chat_needs_its_session_unless_it_moves() {
+        let stopped = r#"{"status":"cancelled","metadata":{"provider":"claude"}}"#;
+        let hi = r#"{"content":"Hi"}"#;
+        assert_eq!(prepared(stopped, hi), Err((409, NO_SESSION.into())));
+        assert!(prepared(stopped, r#"{"content":"Hi","provider":"codex"}"#).is_ok());
+        let resumed = prepared(&CHAT.replace("completed", "cancelled"), hi).unwrap();
+        assert_eq!(resumed.prop("resumeSessionId"), Js::str("s"));
+        let lost = r#"{"status":"failed","metadata":{"stoppedChatResume":{"resumable":false,"reason":"strict-resume-failed"}}}"#;
+        assert_eq!(prepared(lost, hi), Err((409, STOPPED_MESSAGE.into())));
+    }
+
+    #[test]
+    fn a_demos_files_are_shown_whole() {
+        let body = r#"{"content":"Look","browserDemo":{"inputAllowed":false},"attachments":[{"name":"a.md","mimeType":"text/markdown","size":2,"dataUrl":"data:text/markdown;base64,aGk="}]}"#;
+        let input = prepared(CHAT, body).unwrap();
+        let shown = input.prop("displayContent").js_string();
+        assert!(shown.ends_with("Look\n\n## Reviewed browser demo: a.md\n\nhi"), "{shown}");
+        assert!(input.prop("contentWithContext").js_string().contains("<attached_file"));
+    }
+}

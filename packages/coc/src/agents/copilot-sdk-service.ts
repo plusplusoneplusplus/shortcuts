@@ -19,7 +19,8 @@ import type { CopilotCliClient as CopilotClient } from './copilot-cli/client';
 import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
 import { copilotCompactResult, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
-import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
+import { copilotCatalogLaunch, copilotSpawnNote, createSdkClient, resolveCopilotCli } from './sdk-client-factory';
+import { agentCatalogInServer, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { resolveCliStoredToken } from './cli-stored-token';
 import { readCopilotCredential } from './copilot-http/credentials';
 import { prepareWslAgent, wslAgentForCopilotSession, type WslAgent } from './wsl/wsl-agent';
@@ -357,6 +358,7 @@ export class CopilotSDKService implements ISDKService {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
+        if (agentCatalogInServer()) return serverAgentModels('copilot', await this.catalogLaunch());
         const client = await this.createClient();
         try {
             await client.start();
@@ -364,6 +366,13 @@ export class CopilotSDKService implements ISDKService {
         } finally {
             client.stop().catch(() => {});
         }
+    }
+
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const availability = await this.isAvailable();
+        if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
+        return { ...copilotCatalogLaunch(), entraClientId: DEFAULT_MICROSOFT_CLIENT_ID };
     }
 
     public async getAccountQuota(gitHubToken?: string): Promise<IAccountQuotaResult> {
@@ -377,17 +386,9 @@ export class CopilotSDKService implements ISDKService {
             const result = await (client as any).rpc.account.getQuota(params);
             return normalizeCopilotAccountQuota(result as IAccountQuotaResult);
         } catch (err) {
-            // Under Electron the CLI is launched via a resolved node runtime;
-            // append how it was spawned so a packaged-desktop failure (e.g. the
-            // CLI rejecting an argument) is diagnosable from the error alone.
-            const spawn = getLastCopilotElectronSpawn();
-            if (spawn) {
-                const message = err instanceof Error ? err.message : String(err);
-                throw new Error(
-                    `${message} [copilot CLI spawn: mode=${spawn.mode}, node=${spawn.nodeRuntime}, cli=${spawn.cliPath}]`,
-                );
-            }
-            throw err;
+            const note = copilotSpawnNote();
+            if (!note) throw err;
+            throw new Error(`${err instanceof Error ? err.message : String(err)}${note}`);
         } finally {
             await client.stop();
         }
