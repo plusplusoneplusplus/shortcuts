@@ -167,13 +167,15 @@ describe('BranchService through the addon', () => {
         const service = new BranchService();
         expect(await service.fetch(roots.work, 'origin')).toEqual({ success: true });
         expect(existsSync(trace)).toBe(true);
+        await service.fetchCurrentBranch(roots.work);
         rmSync(trace);
         expect(await service.hasUncommittedChanges(roots.work)).toBe(false);
         expect(existsSync(trace)).toBe(false);
-        expect(seen).toEqual([roots.work]);
+        expect(seen).toEqual([roots.work, roots.work]);
 
         setGitNetworkEnvProvider(async () => { throw new Error('no token'); });
         expect(await service.fetch(roots.work)).toEqual({ success: false, error: 'no token' });
+        expect(await service.fetchCurrentBranch(roots.work)).toEqual({ success: false, error: 'no token' });
         setGitNetworkEnvProvider(undefined);
     });
 

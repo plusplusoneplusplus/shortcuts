@@ -1,11 +1,12 @@
 /**
- * One ChatService request answered by coc-server and by Node. The front owns
- * the service; the same request with `?node` is left to Node, and both answers
- * must match byte for byte, in both encodings.
+ * One request answered by coc-server and by Node. The front owns the service;
+ * the same request with `?node` is left to Node, and both answers must match
+ * byte for byte, in both encodings. Only the entries of `map` fields may come
+ * in another order: Rust keeps none.
  */
 import * as http from 'http';
 import { expect } from 'vitest';
-import { fromBinary, fromJsonString, toBinary, toJsonString } from '@bufbuild/protobuf';
+import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMessage, type DescService } from '@bufbuild/protobuf';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 
 export type ChatMethod = 'listMessages' | 'getChat' | 'listChats';
@@ -13,11 +14,11 @@ export type ChatMethod = 'listMessages' | 'getChat' | 'listChats';
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 
 /** One raw request; `?node` makes coc-server leave it to Node. */
-function post(baseUrl: string, method: ChatMethod, request: object, { proto = false, node = false } = {}): Promise<Answer> {
-    const { input, name } = ChatService.method[method];
+function post(baseUrl: string, service: DescService, method: string, request: object, { proto = false, node = false } = {}): Promise<Answer> {
+    const { input, name } = service.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/${ChatService.typeName}/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/${service.typeName}/${name}${node ? '?node' : ''}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
@@ -35,18 +36,34 @@ function post(baseUrl: string, method: ChatMethod, request: object, { proto = fa
     });
 }
 
+/** Whether the message, or one inside it, has a `map` field. */
+function hasMap(message: DescMessage, seen = new Set<DescMessage>()): boolean {
+    if (seen.has(message)) {return false;}
+    seen.add(message);
+    return message.fields.some(field => field.fieldKind === 'map' || (field.message !== undefined && hasMap(field.message, seen)));
+}
+
 /** Both servers' answers to a request must match; answers the JSON one. `byFront`: coc-server answers it itself. */
-export async function sameAnswer<T = Record<string, unknown>>(baseUrl: string, method: ChatMethod, request: object, byFront = true): Promise<T> {
-    const { output } = ChatService.method[method];
+export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: string, service: DescService, method: string, request: object, byFront = true): Promise<T> {
+    const { output } = service.method[method];
+    const unordered = hasMap(output);
+    const asked = `${method} ${JSON.stringify(request)}`;
     let answer: Answer | undefined;
     for (const proto of [true, false]) {
-        const [ours, node] = await Promise.all([post(baseUrl, method, request, { proto }), post(baseUrl, method, request, { proto, node: true })]);
-        const shown = ({ status, type, body }: Answer) => ({ status, type, text: proto && status === 200 ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString() });
-        expect(shown(ours), `${method} ${JSON.stringify(request)}`).toEqual(shown(node));
-        if (proto) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
+        const [ours, node] = await Promise.all([post(baseUrl, service, method, request, { proto }), post(baseUrl, service, method, request, { proto, node: true })]);
+        const content = (body: Buffer) => {
+            if (unordered) {return proto ? toJson(output, fromBinary(output, body)) : JSON.parse(body.toString());}
+            return proto ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString();
+        };
+        const shown = ({ status, type, body }: Answer) => ({ status, type, content: status === 200 ? content(body) : body.toString() });
+        expect(shown(ours), asked).toEqual(shown(node));
+        if (proto && !unordered) {expect(ours.body.equals(node.body), `${asked}: the same bytes`).toBe(true);}
         // An empty answer has no such order.
-        if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${method} ${JSON.stringify(request)}`).toEqual([byFront, false]);}
+        if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${asked}`).toEqual([byFront, false]);}
         answer = ours;
     }
     return JSON.parse(answer!.body.toString()) as T;
 }
+
+export const sameAnswer = <T = Record<string, unknown>>(baseUrl: string, method: ChatMethod, request: object, byFront = true): Promise<T> =>
+    sameServiceAnswer<T>(baseUrl, ChatService, method, request, byFront);

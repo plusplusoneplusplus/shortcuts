@@ -49,7 +49,7 @@ use coc_native_core::shared_git::pull_requests::{sort_created_desc, PullRequestS
 use tokio::task::{spawn_blocking, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
-use super::{Answer, Code, ConnectError};
+use super::{node_query_failed, Answer, Code, ConnectError};
 use crate::credentials::{CredentialError, Credentials};
 use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, PullRequestScope, Upstream};
@@ -91,6 +91,8 @@ pub enum Failure {
     Decline,
     /// An answer with an HTTP-like status (Node's `PullRequestRouteError`).
     Status { status: u16, message: String, access: Option<Box<PullRequestAccessError>> },
+    /// The Node server could not be asked; its answer.
+    Query(ConnectError),
     Provider(ProviderError),
     Other(String),
 }
@@ -132,6 +134,7 @@ impl Failure {
     fn message(&self) -> String {
         match self {
             Failure::Decline => String::new(),
+            Failure::Query(error) => error.message.clone(),
             Failure::Status { message, .. } | Failure::Other(message) => message.clone(),
             Failure::Provider(error) => error.message(),
         }
@@ -140,7 +143,7 @@ impl Failure {
     /// The failure with the status that `repos::rules` gives a provider error
     /// of a read, or of a write.
     fn of_provider(self, write: bool) -> Self {
-        if matches!(self, Failure::Decline | Failure::Status { .. }) {
+        if matches!(self, Failure::Decline | Failure::Query(_) | Failure::Status { .. }) {
             return self;
         }
         let error = match &self {
@@ -178,6 +181,7 @@ impl From<Failure> for Answer {
         let message = failure.message();
         let (code, access) = match failure {
             Failure::Decline => return Answer::Decline,
+            Failure::Query(error) => return error.into(),
             Failure::Status { status, access, .. } => {
                 let code = match status {
                     400 | 422 => Code::InvalidArgument,
@@ -332,7 +336,12 @@ impl Actions {
     /// DevOps repo uses the Azure CLI's active one, which only Node may do:
     /// every call about such a repo is Node's.
     async fn repo(&self, id: &str) -> Outcome<Arc<Repo>> {
-        let scope = rpc::pull_request_scope(&self.node, id).await.map_err(|_| Failure::Decline)?;
+        let scope = rpc::pull_request_scope(&self.node, id).await;
+        let scope =
+            scope.map_err(|error| match node_query_failed("asking Node for the repo", error) {
+                Answer::Error(error) => Failure::Query(error),
+                _ => Failure::Decline,
+            })?;
         let scope = scope.ok_or_else(|| Failure::status(404, format!("Repo {id} not found")))?;
         let context = scope.accounts.context.clone().unwrap_or_default();
         let remote_url = context.remote_url.clone();
