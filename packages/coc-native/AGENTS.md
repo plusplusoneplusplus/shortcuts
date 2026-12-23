@@ -186,6 +186,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `peer_channel/routing.rs` (`dialablePeers`, `routeThreadMessage` in `src/peer-channel.ts`) decides which servers get a link and where a thread's message from another server may go. It is an access rule: post only into a project whose thread the sender hosts, or into a sandbox chat hosted for the sender, and refuse the rest.
 - `rust/core/tests/fixtures/server_browser/golden.json` pins the TypeScript they replaced (`tests/server_browser.rs`, `test/server-browser-boundary.test.ts`).
 
+### Live relays
+
+- `live_relays` (`src/live-relays.ts`) decides both relays that ask one open dashboard window something over `/ws`: agent browser commands (`browser.rs`: windows, turns, navigation prompts, human takeover) and dashboard discovery (`dashboard.rs`). A Rust operation returns ordered effects; `LiveRelay` carries them out and owns the sockets, promises, time limits and abort signals. coc's `server/streaming/` classes add the live settings and the saved site approvals.
+- A window's answer counts only from the window that was asked, and only when every field checks out (`browser_result.rs`). Unknown fields are refused, so a new result field needs adding there first.
+- `rust/core/tests/fixtures/live_relays/golden.json` pins the TypeScript state machines they replaced (`tests/live_relays.rs`, coc's `test/server/streaming/live-relays-golden.test.ts`).
+
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
