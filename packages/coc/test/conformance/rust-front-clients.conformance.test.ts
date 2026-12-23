@@ -32,9 +32,7 @@ function postMcp(address: string, port: number, headers: Record<string, string> 
     });
 }
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front'
-    : rustFrontUnavailable() ?? (nonLoopbackIpv4() ? undefined : 'this machine has no non-loopback IPv4 address');
+const why = rustFrontUnavailable() ?? (nonLoopbackIpv4() ? undefined : 'this machine has no non-loopback IPv4 address');
 
 describe.skipIf(why !== undefined)(`Rust front clients${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
