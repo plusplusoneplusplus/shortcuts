@@ -37,9 +37,9 @@ export interface AutopilotGuardLogger {
 const pausedSessions = new Set<string>();
 
 function setContinuation(session: AutopilotGuardSession, enabled: boolean): Promise<boolean> {
-    const update = session.rpc?.options?.update;
-    if (typeof update !== 'function') return Promise.resolve(false);
-    return update.call(session.rpc!.options, { autopilot: { continuationEnabled: enabled } })
+    const options = session.rpc?.options;
+    if (typeof options?.update !== 'function') return Promise.resolve(false);
+    return options.update({ autopilot: { continuationEnabled: enabled } })
         .then(() => true, () => false);
 }
 

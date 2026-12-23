@@ -12,6 +12,25 @@
 //   split              -> {} written one byte at a time, with a junk frame
 //                         (no Content-Length) before it
 //   exit               -> writes `bye` to stderr and exits with code 3
+//   env                -> { value: process.env[params.name] ?? null }
+//
+// Sessions, for scripted chat turns (coc's Copilot turn parity test):
+//   session.create / session.resume -> { sessionId, workspacePath }; resuming
+//                         `missing` fails
+//   session.send       -> { messageId }, then the turn's `session.event`s,
+//                         scripted by the prompt (see `turn` below); a send
+//                         with mode `immediate` during a waiting turn steers it
+//   session.abort      -> an `abort` event; session.detach -> { success }
+//   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
+//                         unavailable model)
+//   session.plan.readSqlTodos, session.tools.getCurrentMetadata,
+//   session.mcp.oauth.login -> fixed todos, tools and a sign-in page
+//   session.tasks.list -> the shells a turn started; session.permissions.
+//                         handlePendingPermissionRequest answers a prompt;
+//                         any other `session.*` call -> { success: true }
+//   runtime.shutdown   -> {}
+// With FAKE_COPILOT_LOG set, every message from the client is appended there
+// as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
 
 function write(message) {
@@ -22,8 +41,213 @@ function write(message) {
 
 const waiting = new Map();
 let buffer = Buffer.alloc(0);
+let serverIds = 1;
+let eventIds = 1;
+/** Per session: model, waiting turn, permission waiters, shells. */
+const sessions = new Map();
+
+function event(sessionId, type, data = {}) {
+    write({ jsonrpc: '2.0', method: 'session.event', params: { sessionId, event: { id: `e-${eventIds++}`, type, data } } });
+}
+
+function reply(sessionId, text) {
+    event(sessionId, 'assistant.turn_start', { turnId: '1' });
+    event(sessionId, 'assistant.message_delta', { messageId: 'msg', deltaContent: text.slice(0, 5) });
+    event(sessionId, 'assistant.message_delta', { messageId: 'msg', deltaContent: text.slice(5) });
+    event(sessionId, 'assistant.message', { messageId: 'msg', content: text });
+    event(sessionId, 'assistant.usage', { model: 'fake-model', inputTokens: 10, outputTokens: 5 });
+    event(sessionId, 'assistant.turn_end', { turnId: '1' });
+    event(sessionId, 'session.idle', {});
+}
+
+/** Ask the client something (a CLI→client request); resolves with its answer. */
+function askClient(method, params) {
+    const id = `srv-${++serverIds}`;
+    return new Promise(resolve => {
+        waiting.set(id, message => resolve(message));
+        write({ jsonrpc: '2.0', id, method, params });
+    });
+}
+
+/** The scripted turn for `prompt`. */
+function turn(sessionId, prompt) {
+    const session = sessions.get(sessionId);
+    event(sessionId, 'user.message', { content: prompt });
+    if (session.model === 'gone-model') {
+        event(sessionId, 'session.error', { errorType: 'model', message: 'Model "gone-model" is not available' });
+        return;
+    }
+    if (prompt === 'please fail') {
+        event(sessionId, 'session.error', { errorType: 'model', message: 'the model failed' });
+        return;
+    }
+    if (prompt === 'use a tool') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-1', toolName: 'bash', arguments: { command: 'ls' } });
+        event(sessionId, 'tool.execution_complete', { toolCallId: 't-1', success: true, result: { content: 'a\nb' } });
+        event(sessionId, 'assistant.turn_end', { turnId: '0' });
+        reply(sessionId, 'listed: a b');
+        return;
+    }
+    if (prompt === 'ask permission') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-2', toolName: 'bash', arguments: { command: 'touch x' } });
+        session.permission = result => {
+            event(sessionId, 'tool.execution_complete', { toolCallId: 't-2', success: result.kind === 'approve-once', result: { content: result.kind } });
+            reply(sessionId, `permission: ${result.kind}`);
+        };
+        event(sessionId, 'permission.requested', {
+            requestId: 'perm-1',
+            permissionRequest: { kind: 'shell', toolCallId: 't-2', fullCommandText: 'touch x', intention: 'make a file' },
+        });
+        return;
+    }
+    if (prompt === 'ask me') {
+        askClient('userInput.request', { sessionId, question: 'which one?', choices: ['a', 'b'], allowFreeform: true, requestId: 'q-1' })
+            .then(message => reply(sessionId, `answer: ${JSON.stringify(message.result ?? message.error)}`));
+        return;
+    }
+    if (prompt === 'please wait' || prompt === 'start a shell') {
+        if (prompt === 'start a shell') {
+            const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });
+            child.unref();
+            if (process.env.FAKE_COPILOT_LOG) {
+                require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify({ shell: { pid: child.pid } }) + '\n');
+            }
+            session.shells.push({ id: `shell-${child.pid}`, type: 'shell', status: 'running', pid: child.pid, command: 'sleep 60' });
+        }
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        session.waiting = true;
+        return;
+    }
+    if (prompt === 'todos and compaction') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'session.todos_changed', {});
+        event(sessionId, 'session.compaction_start', { compactionAttemptId: 'c-1', trigger: 'threshold', currentTokens: 900 });
+        event(sessionId, 'session.compaction_complete', {
+            compactionAttemptId: 'c-1', trigger: 'threshold', success: true, preCompactionTokens: 900, postCompactionTokens: 100, tokenLimit: 1000,
+        });
+        setTimeout(() => reply(sessionId, 'tidied up'), 100);
+        return;
+    }
+    if (prompt === 'use the context') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'session.usage_info', { tokenLimit: 1000, currentTokens: 10 });
+        event(sessionId, 'session.usage_info', { tokenLimit: 1000, currentTokens: 20 });
+        setTimeout(() => reply(sessionId, 'used some'), 3300);
+        return;
+    }
+    if (prompt === 'use a slow tool') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-3', toolName: 'bash', arguments: { z: 1, command: 'make' } });
+        event(sessionId, 'tool.execution_progress', { toolCallId: 't-3', progressMessage: 'half way' });
+        setTimeout(() => {
+            event(sessionId, 'tool.execution_complete', { toolCallId: 't-3', success: false, error: { message: 'make failed' } });
+            reply(sessionId, 'it failed');
+        }, 700);
+        return;
+    }
+    if (prompt === 'leave a server running') {
+        session.shells.push({ id: 'shell-1', type: 'shell', status: 'running', pid: 999999999, command: 'npm start' });
+        event(sessionId, 'session.background_tasks_changed', {});
+        reply(sessionId, 'it runs');
+        return;
+    }
+    if (prompt === 'nudge me') {
+        event(sessionId, 'assistant.message', { messageId: 'a', content: 'Waiting.' });
+        event(sessionId, 'user.message', { content: 'continue', isAutopilotContinuation: true });
+        event(sessionId, 'assistant.message', { messageId: 'b', content: 'Still waiting.' });
+        setTimeout(() => event(sessionId, 'session.idle', {}), 100);
+        return;
+    }
+    if (prompt.startsWith('sign in to ')) {
+        const serverName = prompt.slice('sign in to '.length);
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'mcp.oauth_required', { requestId: 'auth-1', serverName, serverUrl: `https://${serverName}.example/mcp` });
+        setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
+        return;
+    }
+    if (prompt === 'crash now') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
+        return;
+    }
+    reply(sessionId, `echo: ${prompt}`);
+}
+
+function onSession(id, method, params) {
+    const sessionId = params && params.sessionId;
+    const session = sessions.get(sessionId);
+    switch (method) {
+        case 'session.create':
+        case 'session.resume':
+            if (method === 'session.resume' && sessionId === 'missing') {
+                write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
+                return;
+            }
+            sessions.set(sessionId, { model: params.model, waiting: false, shells: [], permission: undefined });
+            write({ jsonrpc: '2.0', id, result: { sessionId, workspacePath: `/ws/${sessionId}` } });
+            return;
+        case 'session.send':
+            write({ jsonrpc: '2.0', id, result: { messageId: `m-${eventIds}` } });
+            if (session.waiting && params.mode === 'immediate') {
+                session.waiting = false;
+                event(sessionId, 'user.message', { content: params.prompt });
+                event(sessionId, 'assistant.turn_end', { turnId: '0' });
+                reply(sessionId, `steered: ${params.prompt}`);
+                return;
+            }
+            turn(sessionId, params.prompt);
+            return;
+        case 'session.abort':
+            write({ jsonrpc: '2.0', id, result: {} });
+            if (session) session.waiting = false;
+            event(sessionId, 'abort', { reason: 'user' });
+            return;
+        case 'session.detach':
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+            return;
+        case 'session.model.switchTo':
+            if (session) session.model = params.modelId;
+            write({ jsonrpc: '2.0', id, result: {} });
+            return;
+        case 'session.plan.readSqlTodos':
+            write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });
+            return;
+        case 'session.tools.getCurrentMetadata':
+            write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'bash', description: 'Run a command', input_schema: { type: 'object' } }] } });
+            return;
+        case 'session.mcp.oauth.login':
+            write({ jsonrpc: '2.0', id, result: { authorizationUrl: `https://sign-in.example/${params.serverName}` } });
+            return;
+        case 'session.mcp.oauth.handlePendingRequest':
+            if (session) session.auth ??= params.result;
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+            return;
+        case 'session.tasks.list':
+            write({ jsonrpc: '2.0', id, result: { tasks: session ? session.shells : [] } });
+            return;
+        case 'session.permissions.handlePendingPermissionRequest': {
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+            const answer = session && session.permission;
+            if (answer) {
+                session.permission = undefined;
+                answer(params.result);
+            }
+            return;
+        }
+        default:
+            write({ jsonrpc: '2.0', id, result: { success: true } });
+    }
+}
 
 function onMessage(message) {
+    if (process.env.FAKE_COPILOT_LOG) {
+        const entry = message.method === undefined
+            ? { answer: message.result ?? message.error }
+            : { method: message.method, params: message.params };
+        require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify(entry) + '\n');
+    }
     if (message.method === undefined) {
         const reply = waiting.get(message.id);
         if (reply) {
@@ -70,11 +294,21 @@ function onMessage(message) {
             tick();
             break;
         }
+        case 'runtime.shutdown':
+            write({ jsonrpc: '2.0', id, result: {} });
+            break;
+        case 'env':
+            write({ jsonrpc: '2.0', id, result: { value: process.env[params.name] ?? null } });
+            break;
         case 'exit':
             process.stderr.write('bye\n');
             process.exit(3);
             break;
         default:
+            if (method.startsWith('session.')) {
+                onSession(id, method, params);
+                break;
+            }
             write({ jsonrpc: '2.0', id, error: { code: -32601, message: `Unhandled method ${method}` } });
     }
 }

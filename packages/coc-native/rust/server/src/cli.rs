@@ -37,6 +37,9 @@ Environment:
   COC_TURN_OWNER_CODEX=node|server
                              Run the Node server's Codex chat turns in this
                              process (default node: in the Node server)
+  COC_TURN_OWNER_COPILOT=node|server
+                             Run the Node server's Copilot CLI processes in
+                             this process (default node: in the Node server)
 ";
 
 #[derive(Debug, PartialEq)]
