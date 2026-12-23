@@ -1119,8 +1119,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,
@@ -1394,7 +1396,7 @@ export type { ProcessStore } from '@plusplusoneplusplus/forge';
 // Runtime Config Service
 export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
-export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
+export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeListener } from '../config/runtime-config-service';
 
 // HTTP helpers (canonical source: shared/router.ts)
 export { sendJson, send404, send400, send500, sendError, readJsonBody } from './shared/router';

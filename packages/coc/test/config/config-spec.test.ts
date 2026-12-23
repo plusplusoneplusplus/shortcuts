@@ -1,6 +1,6 @@
 /**
  * Spec-wide contracts for CONFIG_SPEC — the single declaration of every config
- * setting. Types, DEFAULT_CONFIG, the zod schema, the admin registry and the
+ * setting. Types, DEFAULT_CONFIG, the file schema, the admin registry and the
  * file-only leaf lists are all derived from it; these tests pin the derivation.
  */
 
@@ -8,8 +8,8 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildSpecDefaults, flattenSpec } from '@plusplusoneplusplus/coc-shared/coc';
 import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
-import { FILE_ONLY_NAMESPACE_LEAVES, FILE_ONLY_TOP_LEVEL_LEAVES } from '../../src/config/namespace-registry';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { FILE_ONLY_NAMESPACE_LEAVES, FILE_ONLY_TOP_LEVEL_LEAVES } from '../helpers/config-rules';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { DEFAULT_CONFIG } from '../../src/config';
 
 const LEAVES = flattenSpec(CONFIG_SPEC);

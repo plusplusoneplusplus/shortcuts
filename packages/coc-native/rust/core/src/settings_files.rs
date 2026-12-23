@@ -53,7 +53,7 @@ pub fn swap(file_path: &str, expected: Option<&str>, content: &str) -> Result<bo
 }
 
 /// `mkdir -p` the parent, write `<file>.tmp`, rename it over the file.
-pub(crate) fn write_atomic(file_path: &str, text: &str) -> Result<(), String> {
+pub fn write_atomic(file_path: &str, text: &str) -> Result<(), String> {
     let dir = dirname(file_path);
     fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&dir), None))?;
     let tmp = format!("{file_path}.tmp");

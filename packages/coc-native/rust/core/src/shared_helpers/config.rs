@@ -2,7 +2,7 @@ use super::{array, number, object, string, text, truthy, undefined, units};
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 
-fn registry() -> &'static Value {
+pub(crate) fn registry() -> &'static Value {
     static REGISTRY: OnceLock<Value> = OnceLock::new();
     REGISTRY.get_or_init(|| serde_json::from_str(include_str!("config-registry.json")).unwrap())
 }
@@ -318,6 +318,31 @@ fn validate(def: &Value, value: &Value, ordered_keys: &Value) -> Option<String> 
     })
 }
 
+/// Why `value` can't be saved as this setting (a registry leaf), if it can't.
+pub(crate) fn refusal(leaf: &Value, value: &Value) -> Option<String> {
+    validate(leaf, value, &Value::Null)
+}
+
+/// Whether saving `value` clears the setting instead.
+fn clears(leaf: &Value, value: &Value) -> bool {
+    let spec = &leaf["value"];
+    spec["nullable"] == true
+        && ((matches!(spec["kind"].as_str(), Some("number" | "string" | "enum"))
+            && value.is_null())
+            || (spec["kind"] == "string" && spec["clearOnEmpty"] == true && value == ""))
+}
+
+/// The value the config file keeps for an accepted one; `None` clears the setting.
+pub(crate) fn stored(leaf: &Value, value: &Value) -> Option<Value> {
+    if clears(leaf, value) {
+        return None;
+    }
+    Some(match leaf["normalizer"].as_str() {
+        Some(_) => normalize_style_overrides(value),
+        None => value.clone(),
+    })
+}
+
 pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
     Ok(match operation {
         "configDefaults" | "flattenConfig" => {
@@ -384,13 +409,7 @@ pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
             });
             json!(indexes)
         }
-        "settingApply" => {
-            let spec = &args[0]["value"];
-            let value = &args[1];
-            json!({"clear":spec["nullable"] == true && (
-                (matches!(spec["kind"].as_str(), Some("number" | "string" | "enum")) && value.is_null())
-                || (spec["kind"] == "string" && spec["clearOnEmpty"] == true && value == ""))})
-        }
+        "settingApply" => json!({ "clear": clears(&args[0], &args[1]) }),
         "setPathPlan" => {
             let segments: Vec<_> = args[1].as_str().unwrap_or("").split('.').collect();
             let mut create = Vec::new();

@@ -66,10 +66,6 @@ export function readSkillFolderConfig(config: Pick<SkillConfigAccess, 'loadConfi
     }
 }
 
-/** The change {@link SkillFolderConfig} settings make to the config file. */
-export const withSkillFolders = (patch: Partial<SkillFolderConfig>) =>
-    (existing: CLIConfig | undefined): CLIConfig => ({ ...existing, skills: { ...existing?.skills, ...patch } });
-
 const MAX_FILE_BYTES = 1024 * 1024;
 const ORIGIN: Record<NonNullable<SkillInfo['source']>, SkillOrigin> = {
     'global': SkillOrigin.GLOBAL,

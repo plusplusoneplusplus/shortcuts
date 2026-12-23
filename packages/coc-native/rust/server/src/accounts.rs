@@ -49,7 +49,13 @@ const CHANGED_EVENT: &str = "accounts-changed";
 const GITHUB: &str = "github.com";
 
 /// Serve the account methods. `providers` is what they call outside CoC.
-pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore, providers: Providers) {
+/// Answers what the account settings (`services/setting_keys.rs`) work on.
+pub fn register(
+    registry: &mut Registry,
+    node: &Upstream,
+    store: &FileStore,
+    providers: Providers,
+) -> Service {
     let service = Service {
         node: node.clone(),
         store: store.clone(),
@@ -76,6 +82,7 @@ pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore, pro
     serve!("DeleteAccountSignIn", delete_sign_in);
     serve!("UpdateAccount", update);
     serve!("DeleteAccount", delete);
+    service
 }
 
 fn internal(message: &str) -> Answer {
@@ -95,7 +102,7 @@ fn unknown_account() -> Answer {
 }
 
 #[derive(Clone)]
-struct Service {
+pub struct Service {
     node: Upstream,
     store: FileStore,
     /// Whether the last read here failed.
@@ -131,6 +138,33 @@ impl Service {
         let list = self.blocking(listed).await?;
         list.map_err(|error| internal(&error))?
             .ok_or_else(|| internal("the accounts can't be read after the change"))
+    }
+
+    /// The accounts with their rules and bindings; Declines what Node answers.
+    pub async fn listing(&self) -> Result<ListAccountsResponse, Answer> {
+        self.read().await
+    }
+
+    /// Replaces the rules, or answers the patterns that can't be one.
+    pub async fn set_rules(&self, rules: Js) -> Result<Vec<String>, Answer> {
+        let refused = self.change("setRules", vec![("rules", rules)]).await?;
+        Ok(each(&refused, |pattern| Some(pattern.js_string())).unwrap_or_default())
+    }
+
+    /// Sets, or with `None` clears, what a repo or project uses on a host.
+    pub async fn set_binding(
+        &self,
+        scope: AccountBindingScope,
+        key: &str,
+        host: &str,
+        login: Option<&str>,
+    ) -> Result<(), Answer> {
+        let scope = if scope == AccountBindingScope::Project { "project" } else { "repo" };
+        let (scope, key, host) = (Js::str(scope), Js::str(key), Js::str(host));
+        let login = login.map_or(Js::Null, Js::str);
+        let fields = vec![("scope", scope), ("key", key), ("host", host), ("login", login)];
+        self.change("setBinding", fields).await?;
+        Ok(())
     }
 
     async fn list(&self, req: ListAccountsRequest) -> Result<ListAccountsResponse, Answer> {

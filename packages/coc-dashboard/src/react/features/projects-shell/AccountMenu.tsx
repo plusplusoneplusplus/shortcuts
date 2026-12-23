@@ -155,7 +155,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                     <div className={SEP} />
                     <div className="flex items-center px-2 pt-0.5 text-[11px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                         {tr('projects.usage')}
-                        <button type="button" role="menuitem" className="ml-auto rounded px-1 font-normal text-[#8a8a8a] hover:bg-[#e8e8e8] hover:text-[#1e1e1e] dark:hover:bg-[#2a2d2e] dark:hover:text-[#cccccc]"
+                        <button type="button" role="menuitem" className="tap-target ml-auto rounded px-1 font-normal text-[#8a8a8a] hover:bg-[#e8e8e8] hover:text-[#1e1e1e] dark:hover:bg-[#2a2d2e] dark:hover:text-[#cccccc]"
                             data-testid="projects-account-usage-details" title={tr('projects.usageDetails')} onClick={act(() => onNavigate('#admin/agents'))}>
                             {tr('projects.details')}
                         </button>
@@ -209,7 +209,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                             {THEMES.map(t => (
                                 <button key={t.id} type="button" aria-pressed={theme === t.id} aria-label={t.label} title={t.label} data-testid={`projects-account-theme-${t.id}`}
                                     onClick={() => onSelectTheme(t.id)}
-                                    className={cn('flex h-[22px] w-[22px] items-center justify-center', theme === t.id ? 'bg-[#e4e4e4] text-[#1e1e1e] dark:bg-[#37373d] dark:text-white' : 'text-[#8a8a8a] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
+                                    className={cn('tap-target flex h-[22px] w-[22px] items-center justify-center', theme === t.id ? 'bg-[#e4e4e4] text-[#1e1e1e] dark:bg-[#37373d] dark:text-white' : 'text-[#8a8a8a] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
                                     <t.Icon />
                                 </button>
                             ))}

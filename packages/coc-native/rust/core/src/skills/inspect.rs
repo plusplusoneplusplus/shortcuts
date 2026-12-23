@@ -22,7 +22,9 @@ static READING: LazyLock<Mutex<HashMap<String, Waiting>>> = LazyLock::new(Mutex:
 /// isn't read within [`WAIT`] has the read error `ETIMEDOUT`.
 pub fn inspect_skill(folder: &str, name: &str) -> Found {
     let name_of = name.to_owned();
-    inspect(join(&[folder, name]), name, WAIT, move |dir| read_skill_directory(dir.as_ref(), &name_of))
+    inspect(join(&[folder, name]), name, WAIT, move |dir| {
+        read_skill_directory(dir.as_ref(), &name_of)
+    })
 }
 
 fn inspect(

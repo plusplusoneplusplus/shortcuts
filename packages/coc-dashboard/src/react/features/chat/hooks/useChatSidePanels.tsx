@@ -15,7 +15,7 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { useToast } from '../../../ui/Toast';
 import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../../repo-detail/WorkspaceDockToggle';
 import { chatCommitPanelTarget, openPanelGitCommit } from '../../repo-detail/unified-right-panel/panelGitCommit';
-import { OPEN_PANEL_DIRECTORY_EVENT, resolveChatFileLink } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
+import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, resolveChatFileLink } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
 import { whisperDiffTabInput } from '../../repo-detail/unified-right-panel/unifiedDiffSources';
 import { useUnifiedPanelHostForChat } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -345,12 +345,18 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
     const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
     const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
+    const panelCoversChat = isMobile || !!unifiedPanelHost?.covers;
     const explorerOpen = unifiedPanelHost
-        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
+        ? !panelCoversChat && explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
         : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
+            // A panel that covers the chat is closed whenever this button is on screen.
+            if (panelCoversChat) {
+                window.dispatchEvent(new CustomEvent(SHOW_PANEL_EXPLORER_EVENT, { detail: { workspaceId: unifiedPanelHost.workspaceId } }));
+                return;
+            }
             if (explorerOpen) {
                 explorerTree.setOpen(false);
             } else {
@@ -372,7 +378,7 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, panelCoversChat, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop, a full-height BottomSheet on mobile.
     // Mutually exclusive with the agent canvas + source canvas above (only one right column is non-null at once).

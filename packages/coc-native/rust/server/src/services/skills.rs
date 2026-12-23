@@ -11,9 +11,7 @@
 //!
 //! Skill folders have no owner, like the plugin store. A repo's own settings
 //! are in the chat database and the Global ones in the settings files, so the
-//! changes to them are Node's while it owns those stores. Node computes what
-//! config.yaml becomes, since the rules it is checked against are there; it is
-//! written here.
+//! changes to them are Node's while it owns those stores.
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -26,6 +24,7 @@ use coc_api::v1::{
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
 use coc_base::workspace::Host;
+use coc_native_core::config_file;
 use coc_native_core::executors::skill_config::{
     default_onedrive_skill_dirs, effective_skill_paths, expand_home_path,
     expand_skill_folder_candidates, unified_skills, SkillPathsArgs, REPO_SKILLS_INSTALL_PATH,
@@ -45,7 +44,7 @@ use coc_native_core::preferences::store::update_preferences;
 use coc_native_core::preferences::Val;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
-use coc_native_core::settings_files::swap;
+use coc_native_core::settings_files;
 use coc_native_core::skills::inspect::inspect_skill;
 use coc_native_core::skills::lists::{global_skills, workspace_skills, MemberRepo, SkillListRequest};
 use coc_native_core::skills::{read_skill_directory, read_skill_folder, SkillEntry};
@@ -66,8 +65,6 @@ use crate::stores::Stores;
 const EN_DEV_SKILL: &str = "EnDev-xDpu";
 /// The largest file of a skill that is read.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
-/// How often config.yaml is changed again when other writes get in first.
-const MAX_ATTEMPTS: usize = 20;
 
 pub(super) fn is_kind(kind: i32) -> bool {
     kind == ExtensionKind::Skill as i32 || kind == ExtensionKind::SkillFolder as i32
@@ -868,8 +865,8 @@ impl Skills {
             }
             self.check_owner("")?;
             let on = extension.auto_detect == ExtensionSetting::On as i32;
-            let patch = json!({ "autoDetectDefaultFolders": on });
-            to_the_end(async move { self.change_config(patch).await }).await?;
+            let change = move |skills: &mut Js| skills.set("autoDetectDefaultFolders", on.into());
+            to_the_end(async move { self.change_config(change).await }).await?;
             return Ok(UpdateExtensionResponse::default());
         }
         let Some((ExtensionKind::Skill, name)) = parse_id(&extension.id) else {
@@ -982,48 +979,47 @@ impl Skills {
         .await
     }
 
-    /// Changes the skill folder settings in config.yaml.
-    async fn change_config(&self, patch: Value) -> Result<(), Answer> {
-        let save = |error| failed("saving config.yaml", error);
+    /// Changes the `skills` section of config.yaml. A file that is invalid is
+    /// written anew.
+    async fn change_config(
+        &self,
+        change: impl FnOnce(&mut Js) + Send + 'static,
+    ) -> Result<(), Answer> {
         let file = Context::ask(&self.node, "").await?.config_file;
-        for _ in 0..MAX_ATTEMPTS {
-            let of = file.clone();
-            let current = blocking(move || {
-                let read = exists(&of).then(|| read_text(&of)).transpose();
-                read.map_err(|error| failed("reading config.yaml", error))
-            })
-            .await?;
-            let query = json!({ "text": current, "patch": patch });
-            let content: String = rpc::query_as(&self.node, "skill-folder-config", &query)
-                .await
-                .map_err(|error| node_query_failed("asking Node for the new settings", error))?;
-            let of = file.clone();
-            if blocking(move || swap(&of, current.as_deref(), &content).map_err(save)).await? {
-                self.changed().await;
-                return Ok(());
-            }
-        }
-        Err(save(format!("{file} kept changing")))
+        blocking(move || {
+            let saved = settings_files::change(&file, |text| {
+                let parsed = text.and_then(|text| config_file::parse(text, &file).ok());
+                let mut config = parsed.and_then(|p| p.config).unwrap_or(Js::Obj(Vec::new()));
+                let mut skills = Js::Obj(config.prop("skills").spread_entries());
+                change(&mut skills);
+                config.set("skills", skills);
+                config_file::dump(&config)
+            });
+            saved.map_err(|error| failed("saving config.yaml", error))
+        })
+        .await?;
+        self.changed().await;
+        Ok(())
     }
 
     /// Changes the extra folders of a repo, or the Global ones.
     async fn change_folders(
         &self,
-        context: &Context,
+        repo_id: &str,
         change: impl FnOnce(&mut Vec<String>) + Send + 'static,
     ) -> Result<(), Answer> {
-        match &context.repo {
-            Some(repo) => {
-                self.change_repo(&repo.id, "extraSkillFolders", change).await?;
-                self.changed().await;
-                Ok(())
-            }
-            None => {
-                let mut folders = context.global_extra_folders.clone();
+        if repo_id.is_empty() {
+            let key = "globalExtraFolders";
+            let change = move |skills: &mut Js| {
+                let mut folders = string_list(skills, key);
                 change(&mut folders);
-                self.change_config(json!({ "globalExtraFolders": folders })).await
-            }
+                skills.set(key, Js::Arr(folders.into_iter().map(Js::Str).collect()));
+            };
+            return self.change_config(change).await;
         }
+        self.change_repo(repo_id, "extraSkillFolders", change).await?;
+        self.changed().await;
+        Ok(())
     }
 
     async fn add_folder(self, repo_id: String, folder: String) -> Result<Extension, Answer> {
@@ -1035,7 +1031,7 @@ impl Skills {
                     folders.push(of);
                 }
             };
-            self.change_folders(&context, add).await?;
+            self.change_folders(&repo_id, add).await?;
         }
         let context = Context::ask(&self.node, &repo_id).await?;
         let of = folder.clone();
@@ -1065,13 +1061,12 @@ impl Skills {
     /// Removes an extra folder, named as it was added or by where it was found.
     async fn remove_folder(self, repo_id: String, key: String) -> Result<(), Answer> {
         let context = Context::ask(&self.node, &repo_id).await?;
-        let of = context.clone();
         let target = blocking(move || {
-            let own = of.repo.as_ref().map_or(&of.global_extra_folders, |repo| &repo.configured);
+            let own = context.repo.as_ref().map_or(&context.global_extra_folders, |repo| &repo.configured);
             if own.contains(&key) {
                 return Ok(key);
             }
-            let folders = of.folders();
+            let folders = context.folders();
             let mut configured =
                 folders.iter().filter(|f| f["path"] == key).filter_map(|f| f["configured"].as_str());
             let target = configured.find(|folder| own.iter().any(|own| own == folder));
@@ -1079,6 +1074,6 @@ impl Skills {
             target.map(str::to_owned).ok_or_else(missing)
         })
         .await?;
-        self.change_folders(&context, move |folders| folders.retain(|f| *f != target)).await
+        self.change_folders(&repo_id, move |folders| folders.retain(|f| *f != target)).await
     }
 }

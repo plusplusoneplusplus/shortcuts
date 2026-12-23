@@ -10,13 +10,13 @@ import * as path from 'path';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
-import { changedConfigText, getConfigFilePath } from '../../config';
+import { getConfigFilePath } from '../../config';
 import { getEffectiveEnDevExtraSkillFolders, isEnDevWrapperSkillVisible } from '../endev/endev-detector';
 import { resolveRepoGroupMemberSkillRoots } from '../executors/skill-config-resolver';
 import type { FrontRegistration } from '../front-events';
 import { sandboxProjectExtensions } from '../workspaces/project-extensions';
 import { skillCache } from './skill-handler';
-import { readSkillFolderConfig, withSkillFolders, type SkillFolderConfig } from './skill-ops';
+import { readSkillFolderConfig } from './skill-ops';
 
 export function skillsFrontRegistration({ dataDir, store, config }: {
     dataDir: string;
@@ -66,11 +66,6 @@ export function skillsFrontRegistration({ dataDir, store, config }: {
                     ...readSkillFolderConfig(),
                     repo: ws && await repo(ws, all, project === true),
                 };
-            },
-            /** What config.yaml, which holds `text`, becomes with the skill folder settings in `patch`: its rules are here. */
-            'skill-folder-config': async ({ text, patch }) => {
-                if ((text !== null && typeof text !== 'string') || !patch || typeof patch !== 'object') {return undefined;}
-                return changedConfigText(getConfigFilePath(), text ?? undefined, withSkillFolders(patch as Partial<SkillFolderConfig>), { replaceInvalid: true });
             },
         },
     };
