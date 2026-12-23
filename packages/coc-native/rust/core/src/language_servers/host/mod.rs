@@ -23,14 +23,12 @@ mod session;
 mod watched_files;
 
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsStr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coc_base::store_owner::is_rust_switch;
 use serde::Deserialize;
 
 use super::connection::LspEvent;
@@ -38,6 +36,7 @@ use super::runtimes::{EnvView, NativeHost, Probe, RuntimeContext, RuntimeHost};
 use super::search_paths::language_server_path_entry;
 use super::session_registry::SessionRegistry;
 use super::uri_mapping::PathFlavor;
+use crate::child_process::{inherited_env, is_switch};
 use crate::transcripts::json::Json;
 
 pub use external::{
@@ -153,19 +152,6 @@ fn with_added(
     env.retain(|(key, _)| !added.iter().any(|(name, _)| name == key));
     env.extend(added);
     Some(env)
-}
-
-fn is_switch(name: &OsStr) -> bool {
-    name.to_str().is_some_and(is_rust_switch)
-}
-
-fn inherited_env() -> Vec<(String, String)> {
-    std::env::vars_os()
-        .filter(|(key, _)| !is_switch(key))
-        .map(|(key, value)| {
-            (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
-        })
-        .collect()
 }
 
 /// [`NativeHost`] plus the answers only Node has.
