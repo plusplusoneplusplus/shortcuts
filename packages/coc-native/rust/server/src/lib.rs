@@ -53,6 +53,7 @@ pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
+pub mod peer_links;
 pub mod pr_watches;
 pub mod prompt_completion;
 pub mod proxy;
@@ -457,6 +458,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
                         }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
+                        }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
                         }
@@ -530,6 +534,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;
