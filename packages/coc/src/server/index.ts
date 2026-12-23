@@ -1059,7 +1059,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
     const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
-    const teamsChannels = new TeamsChannelsRuntime({
+    const teamsChannels = frontTeamsChats ? undefined : new TeamsChannelsRuntime({
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
@@ -1140,6 +1140,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,

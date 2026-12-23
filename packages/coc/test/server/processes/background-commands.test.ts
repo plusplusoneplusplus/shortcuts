@@ -90,6 +90,35 @@ describe('BackgroundCommandsTracker', () => {
         expect(tracker.get('a')).toHaveLength(1);
     });
 
+    it('waits for a killed process that is still exiting after the process list dropped it', async () => {
+        // Windows: `taskkill /F` returns, and the process list no longer shows
+        // the command, a moment before the process itself is gone.
+        let checks = 0;
+        const tracker = new BackgroundCommandsTracker({
+            isAlive: () => checks++ < 4,
+            captureTree: async rootPid => ({ rootPid, members: [{ pid: rootPid, ppid: 1, name: 'node' }] }),
+            terminateTree: async () => ({ signalled: [4242], survivors: [] }),
+            readIdentity: async () => 'original-process',
+        });
+        tracker.set('a', [{ id: 's1', pid: 4242 }]);
+        await expect(tracker.stop('a')).resolves.toBe(true);
+        expect(tracker.get('a')).toEqual([]);
+    });
+
+    it('still reports a killed process that does not exit in time', async () => {
+        const tracker = new BackgroundCommandsTracker({
+            isAlive: () => true,
+            captureTree: async rootPid => ({ rootPid, members: [{ pid: rootPid, ppid: 1, name: 'node' }] }),
+            terminateTree: async () => ({ signalled: [4242], survivors: [] }),
+            readIdentity: async () => 'original-process',
+        });
+        tracker.set('a', [{ id: 's1', pid: 4242 }]);
+        const started = Date.now();
+        await expect(tracker.stop('a')).rejects.toThrow('still running after Stop');
+        expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
+        expect(tracker.get('a')).toHaveLength(1);
+    });
+
     it('never signals a PID reused by another identical executable', async () => {
         const readIdentity = vi.fn().mockResolvedValue('original-process');
         const terminateTree = vi.fn(async () => ({ signalled: [], survivors: [] }));

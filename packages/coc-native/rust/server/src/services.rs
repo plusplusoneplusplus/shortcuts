@@ -185,6 +185,11 @@ impl ConnectError {
     /// `errors.ts`.
     pub fn with_status(mut self, status: u16, code: Option<String>) -> Self {
         self.headers.push(("coc-http-status", status.to_string()));
+        self.with_code(code)
+    }
+
+    /// Adds the code apps word an error by.
+    pub fn with_code(mut self, code: Option<String>) -> Self {
         self.headers.extend(code.map(|code| ("coc-error-code", code)));
         self
     }

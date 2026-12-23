@@ -1,18 +1,17 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ChannelPostSchema, ChannelSchema, ChatMessageSchema, channelConversationId, MessagingState, TeamSchema,
-    type ChatMessage, type MessagingService,
+    type ChatMessage,
 } from '@plusplusoneplusplus/coc-api';
 import { GraphHttpError, GraphProtocolError, type GraphMessage } from '@plusplusoneplusplus/coc-native';
+import type { TeamsChannelMethods } from '../messaging/front-teams-chats';
 import {
     channelText, sortOldestFirst, TeamsChannelsOffError, type TeamsChannelsRuntime, type TeamsChannelsState,
 } from '../messaging/teams-channels-runtime';
 
 export type MessagingChannelsDeps = Pick<TeamsChannelsRuntime, 'state' | 'listTeams' | 'listPosts' | 'listReplies' | 'send' | 'myId'>;
-
-type ChannelHandlers = Pick<ServiceImpl<typeof MessagingService>, 'listTeams' | 'listChannelPosts' | 'listPostReplies' | 'sendChannelMessage'>;
 
 /** Replies shown under each post in a channel page. */
 const LATEST_REPLIES = 3;
@@ -79,7 +78,7 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
     try { return await work(); } catch (error) { throw channelError(error); }
 }
 
-export function channelHandlers(deps: MessagingChannelsDeps | undefined): ChannelHandlers {
+export function channelHandlers(deps: MessagingChannelsDeps | undefined): TeamsChannelMethods {
     const channels = (): MessagingChannelsDeps => {
         if (!deps) {throw new ConnectError('Teams channels are not available on this server', Code.Unimplemented);}
         return deps;
