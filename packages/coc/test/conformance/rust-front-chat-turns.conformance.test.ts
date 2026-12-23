@@ -104,6 +104,17 @@ require(${JSON.stringify(COC_ENTRY)});
         return this.query('SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index', id);
     }
 
+    chats(): string[] {
+        return this.query('SELECT id FROM processes ORDER BY rowid').map(({ id }) => String(id));
+    }
+
+    /** All that the database has of a chat, with its JSON read. */
+    stored(id: string): unknown {
+        const rows = [this.chat(id), ...this.turns(id), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+            [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
+    }
+
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
      * depend on timing. Node may tell it twice to abort.
@@ -176,18 +187,22 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     afterAll(async () => { await Promise.all(hosts.map(host => host.close())); });
 
     /**
-     * Do the same on both servers; what `play` answers and what the CLI was
-     * sent (of the methods in `about`) must match.
+     * Do the same on both servers; what `play` answers, what is stored of
+     * the chats it made and what the CLI was sent (of the methods in `about`)
+     * must match.
      */
     async function same<T>(play: (host: Host) => Promise<T>, about = /./): Promise<T> {
         const [node, server] = await Promise.all(hosts.map(async host => {
             const [copilot, claude] = [host.sent().length, host.claude().length];
+            const known = new Set(host.chats());
             const seen = await play(host);
+            const stored = host.chats().filter(id => !known.has(id)).map(id => host.stored(id));
             const sent = [...host.sent().slice(copilot), ...host.claude().slice(claude)];
-            return host.plain({ seen, sent: sent.filter(({ method }) => about.test(method ?? '')) });
+            return host.plain({ seen, stored, sent: sent.filter(({ method }) => about.test(method ?? '')) });
         }));
         expect(server.sent).toEqual(node.sent);
         expect(server.seen).toEqual(node.seen);
+        expect(server.stored).toEqual(node.stored);
         return node.seen;
     }
 

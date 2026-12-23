@@ -139,6 +139,8 @@ struct Begun {
     /// The chat's metadata from before this message, which may have changed the
     /// mode and the model. Not given for a new chat.
     metadata: Option<Value>,
+    /// When the task was queued, in epoch milliseconds.
+    enqueued_at: Option<f64>,
     /// Whether Node can show a sign-in an MCP server wants.
     sign_ins: bool,
     /// The task's, as they are now.
@@ -289,13 +291,17 @@ impl Runner for ChatRunner {
 impl ChatRunner {
     /// Run a turn. The answer is Node's `ServerTurnEnd`.
     async fn turn(&self, task: &Turn, begun: Begun, stop: &CancellationToken) -> Value {
-        let sign_ins = begun.sign_ins;
+        let (sign_ins, enqueued_at) = (begun.sign_ins, begun.enqueued_at);
         let ask = match self.ask(task, begun).await {
             Ok(ask) => ask,
             // Node says so in the chat.
             Err(message) => return json!({ "outcome": "failed", "message": message }),
         };
-        let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask);
+        let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
+        if let Some(message) = end.failed() {
+            let reply = failed(message.to_owned());
+            return self.finish(end, None, None, reply, stop).await;
+        }
         let settings = match turn_settings::resolve(&self.node, &self.turns.chats, &ask).await {
             Ok(settings) => Settings { sign_ins, ..settings },
             Err(message) => return self.finish(end, None, None, failed(message), stop).await,

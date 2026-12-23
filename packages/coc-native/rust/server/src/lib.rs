@@ -60,6 +60,7 @@ pub mod teams_chats;
 pub mod terminals;
 pub mod tool_scripts;
 mod turn_end;
+mod turn_goal;
 pub mod turn_guard;
 pub mod turn_prompt;
 pub mod turn_settings;
