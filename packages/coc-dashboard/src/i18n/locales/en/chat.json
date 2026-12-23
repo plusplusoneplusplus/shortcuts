@@ -352,6 +352,7 @@
     "switchedToValueMode": "switched to <b>{{value}}{{mode}}</b>",
     "selectTurnIdx": "Select turn {{idx}}",
     "navModeJKMoveI": "Nav mode — j/k move · i to type · gg/G jump · Esc to exit",
+    "previousMessage": "Previous message",
     "scrollToBottom": "Scroll to bottom",
     "countTurnsSelected_one": "{{count}} turn selected",
     "countTurnsSelected_other": "{{count}} turns selected",

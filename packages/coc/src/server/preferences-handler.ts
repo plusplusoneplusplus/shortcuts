@@ -82,6 +82,11 @@ export function onRepoPreferencesChanged(listener: (event: RepoPreferencesChange
     };
 }
 
+/** Tell the listeners about preferences `coc-server` saved. */
+export function notifyRepoPreferencesChanged(dataDir: string, workspaceId: string): void {
+    emitRepoPreferencesChanged({ workspaceId, preferences: readRepoPreferences(dataDir, workspaceId) });
+}
+
 function emitRepoPreferencesChanged(event: RepoPreferencesChangedEvent): void {
     for (const listener of repoPreferenceListeners) {
         try { listener(event); } catch { /* preference listeners are non-fatal */ }

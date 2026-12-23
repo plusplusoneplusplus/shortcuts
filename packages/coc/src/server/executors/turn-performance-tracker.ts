@@ -16,7 +16,6 @@
  * global.
  */
 
-import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import type { TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/coc-native';
 import type { TokenUsage } from '../../agents';
 
@@ -60,94 +59,11 @@ export interface TurnSettlementContext {
 // Pure derivation
 // ============================================================================
 
-/**
- * Metric `turnIndex` for the assistant response about to settle: the 0-based
- * ordinal of that response within the process, i.e. the count of assistant
- * turns already persisted before it. `turnIndex = 0` therefore identifies the
- * first response of a new session (the headline "new-session TTFT" filter),
- * unlike conversation turn indexes, which interleave user turns and never put
- * an assistant response at 0. Cold-resumed processes carry their historical
- * assistant turns, so their first live response is deliberately not ordinal 0
- * — it resumes a large history and is not a fresh-session TTFT sample.
- *
- * Turns still flagged `streaming` are the in-progress placeholder for the
- * response being settled (persisted by throttled flushes mid-turn) and are
- * excluded, so a settle that runs after a flush does not count its own turn.
- */
-export function computeAssistantResponseOrdinal(
-    turns: readonly Pick<ConversationTurn, 'role' | 'streaming'>[] | undefined,
-): number {
-    if (!turns) return 0;
-    return turns.reduce(
-        (count, turn) => (turn.role === 'assistant' && !turn.streaming ? count + 1 : count),
-        0,
-    );
-}
-
-/** Round to 3 decimal places so stored TPS values stay readable. */
-function round3(value: number): number {
-    return Math.round(value * 1000) / 1000;
-}
-
-/**
- * Derive a complete {@link TurnPerformanceEvent} from in-flight timing,
- * settlement context, and the settlement timestamp.
- *
- * Rules (missing data is `null`, never zero):
- * - `ttftMs` / `generationMs` are null when the turn produced no output.
- * - `queueWaitMs` is null when `enqueuedAt` is unknown.
- * - token fields are null when the provider reported no usage.
- * - `tpsGeneration` / `tpsWall` are null when tokens are missing or the
- *   corresponding duration is <= 0 (never divide by zero).
- */
-export function deriveTurnPerformanceEvent(
-    processId: string,
-    timing: InFlightTurnTiming,
-    context: TurnSettlementContext,
-    endedAt: number,
-): TurnPerformanceEvent {
-    const { startedAt, enqueuedAt, firstOutputAt } = timing;
-    const usage = context.tokenUsage;
-
-    const wallMs = Math.max(0, endedAt - startedAt);
-    const ttftMs = firstOutputAt !== undefined ? Math.max(0, firstOutputAt - startedAt) : null;
-    const generationMs = firstOutputAt !== undefined ? Math.max(0, endedAt - firstOutputAt) : null;
-    const queueWaitMs = enqueuedAt !== undefined ? Math.max(0, startedAt - enqueuedAt) : null;
-
-    const outputTokens = usage?.outputTokens ?? null;
-    const tpsGeneration = outputTokens !== null && generationMs !== null && generationMs > 0
-        ? round3(outputTokens / (generationMs / 1000))
-        : null;
-    const tpsWall = outputTokens !== null && wallMs > 0
-        ? round3(outputTokens / (wallMs / 1000))
-        : null;
-
-    return {
-        id: `${processId}:${context.turnIndex}`,
-        processId,
-        turnIndex: context.turnIndex,
-        workspaceId: context.workspaceId ?? null,
-        provider: context.provider ?? null,
-        model: context.model ?? null,
-        effortTier: context.effortTier ?? null,
-        mode: context.mode ?? null,
-        kind: context.kind ?? null,
-        enqueuedAt: enqueuedAt !== undefined ? new Date(enqueuedAt).toISOString() : null,
-        startedAt: new Date(startedAt).toISOString(),
-        firstOutputAt: firstOutputAt !== undefined ? new Date(firstOutputAt).toISOString() : null,
-        endedAt: new Date(endedAt).toISOString(),
-        ttftMs,
-        queueWaitMs,
-        generationMs,
-        wallMs,
-        inputTokens: usage?.inputTokens ?? null,
-        outputTokens,
-        totalTokens: usage?.totalTokens ?? null,
-        tpsGeneration,
-        tpsWall,
-        status: context.status,
-    };
-}
+// `computeAssistantResponseOrdinal` and `deriveTurnPerformanceEvent` (the
+// metric turn index and the event a finished turn records) run in
+// `@plusplusoneplusplus/coc-native` (`executor-prompts.ts`).
+import { deriveTurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
+export { computeAssistantResponseOrdinal, deriveTurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Tracker

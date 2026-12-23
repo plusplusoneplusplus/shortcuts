@@ -5,7 +5,8 @@
 //! the Node server runs through the addon; the rest follows coc's
 //! `server/rpc/work-item-service.ts`. The files are read again on every call.
 //! The methods that change a note stay in Node, which also writes these files
-//! for the note editor.
+//! for the note editor. The `data-dir` query's answer is the one thing kept
+//! between calls, because the data folder can't change while Node runs.
 
 use std::sync::{Arc, OnceLock};
 

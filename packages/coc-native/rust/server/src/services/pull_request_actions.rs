@@ -7,6 +7,10 @@
 //! the reads it changes. Node says on each call which repo an id is and which
 //! account it uses ([`rpc::pull_request_scope`]); tokens come from
 //! [`Credentials`] only when a provider is asked.
+//!
+//! Node's own caches are not used then, so its list refresher asks for a fresh
+//! list with the channel operation `pull_requests/refresh-list`, which answers
+//! `false` when Node has to read it.
 
 use std::future::Future;
 use std::path::Path;

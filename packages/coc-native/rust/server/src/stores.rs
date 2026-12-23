@@ -2,6 +2,11 @@
 //!
 //! Node reaches them over the internal channel ([`Stores::channel`]); this
 //! process's own handlers use them directly.
+//!
+//! `comments` and `schedules` are files ([`crate::file_store`]). `git_ops`:
+//! Node's `GitOpsStore` (coc-native `src/forge-git-repo.ts`) runs each
+//! operation as JSON text through the addon or the channel, and Node's first
+//! call names the data folder, so this process never works one out itself.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -26,7 +31,12 @@ pub struct Stores {
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
-    /// The settings files need no opening: each call names its file.
+    /// The writes of `config.yaml` and the `preferences.json` files
+    /// (`settings_files`), which need no opening: each call names its file.
+    /// Any process reads them directly, since a write replaces a file in one
+    /// step and nothing is cached. Node changes one with `changeSettingsFile`
+    /// (coc-native `src/settings-files.ts`): the file is swapped only if it
+    /// still holds the text the change was computed from.
     pub settings: bool,
 }
 

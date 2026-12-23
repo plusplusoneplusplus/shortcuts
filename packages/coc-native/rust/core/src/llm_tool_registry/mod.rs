@@ -143,7 +143,11 @@ pub fn effective_registry_json(flags: RegistryFlags) -> String {
 /// The settings page's tool list: the effective registry, each tool with its
 /// parameter summary (when the mirror has one) and `approvalGateable`.
 pub fn settings_list_json(flags: RegistryFlags) -> String {
-    let tools = effective_registry(flags)
+    Json::Arr(settings_list(flags)).stringify()
+}
+
+pub fn settings_list(flags: RegistryFlags) -> Vec<Json> {
+    effective_registry(flags)
         .into_iter()
         .map(|tool| {
             let Json::Obj(mut entries) = tool.clone() else { unreachable!() };
@@ -154,8 +158,7 @@ pub fn settings_list_json(flags: RegistryFlags) -> String {
             set(&mut entries, "approvalGateable", Json::Bool(is_approval_gateable(&name)));
             Json::Obj(entries)
         })
-        .collect();
-    Json::Arr(tools).stringify()
+        .collect()
 }
 
 /// `{ ...object, [key]: value }`: an existing key keeps its place.

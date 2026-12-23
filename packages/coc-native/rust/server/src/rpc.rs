@@ -180,6 +180,12 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
 /// the id or answers without a folder, so the proxied request gets Node's own
 /// error, or `Unavailable` when Node does not answer.
 pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
+    Ok(repo_status(addr, repo_id).await?.root_path)
+}
+
+/// What Node knows of a repo without its branch and changes: its folder, the
+/// auto-pull schedule and the stopped operation. As [`repo_root`] otherwise.
+pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusResponse, Answer> {
     let request = GetStatusRequest {
         repo_id: repo_id.to_owned(),
         skip_branch: true,
@@ -187,7 +193,7 @@ pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer
         ..Default::default()
     };
     match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
-        Ok(status) if !status.root_path.is_empty() => Ok(status.root_path),
+        Ok(status) if !status.root_path.is_empty() => Ok(status),
         Ok(_) | Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
         Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
             Code::Unavailable,

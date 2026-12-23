@@ -5,6 +5,7 @@ import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { createExtensionContextQuery } from './rpc/extension-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -121,7 +122,7 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
-import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
+import { notifyRepoPreferencesChanged, onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
@@ -1098,6 +1099,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
+        'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1123,6 +1125,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
         }).query,
         'data-dir': async () => ({ dataDir }),
+        'extension-context': createExtensionContextQuery({
+            dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

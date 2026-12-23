@@ -11,7 +11,7 @@
  * SDK built-in exclusions, ask-user handles, and resource disposal.
  */
 
-import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
+import { isOrchestratorProcess, orchestratorExcludedBuiltInTools, orchestratorExcludedLlmTools, orchestratorGuidance } from './orchestrator-profile';
 import {
     createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads,
     projectThreadsDigestEntries, type ProjectThreadRow, type ProjectThreadsDigestEntry,
@@ -298,7 +298,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         })
         : undefined;
 
-    const excludedTools: string[] = orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
+    const excludedTools: string[] = orchestrator ? [...orchestratorExcludedBuiltInTools()] : [];
 
     // Project threads and orchestrators publish their documents as artifacts, as Claude app threads do,
     // since their rows in the Threads list show them.
@@ -328,7 +328,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserState: input.browserState,
         browserSignal: input.browserSignal,
         createPullRequest: input.createPullRequest,
-        excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...ORCHESTRATOR_EXCLUDED_LLM_TOOLS] : input.excludeTools,
+        excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...orchestratorExcludedLlmTools()] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
         includeToolScripting: orchestrator ? false : input.includeToolScripting,
         onNestedToolEvent: input.onNestedToolEvent,
@@ -470,7 +470,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         projectChat,
         projectThread: projectThread !== undefined,
         toolNames: toolBundle.tools.map(tool => tool.name),
-        orchestratorGuidance: ORCHESTRATOR_GUIDANCE,
+        orchestratorGuidance: orchestratorGuidance(),
         threadResolveToolName: SET_THREAD_RESOLVED_TOOL_NAME,
         threadResolveGuidance: THREAD_RESOLVE_GUIDANCE,
         projectThreadsDigest,

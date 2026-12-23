@@ -6,7 +6,8 @@
 //! `accounts` store.
 //! Every other method reads or writes the config file or preferences, still
 //! Node's, and stays proxied. The Node implementation of `CheckClaudeProxy` is
-//! `checkClaudeProxy` in coc's `server/rpc/setting-service.ts`.
+//! `checkClaudeProxy` in coc's `server/rpc/setting-service.ts`; both take the
+//! `claude.baseUrl` rule from `coc_base::claude_proxy`.
 
 use std::sync::OnceLock;
 use std::time::Duration;

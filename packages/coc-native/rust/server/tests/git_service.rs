@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_api::v1::{GetStatusRequest, GetStatusResponse};
+use coc_api::v1::{AutoPullStatus, GetStatusRequest, GetStatusResponse};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
@@ -63,7 +63,9 @@ async fn fake_node(root: String) -> (SocketAddr, Seen) {
                     record.lock().unwrap().push(path);
                     let known = GetStatusRequest::decode(body).unwrap().repo_id == "r";
                     let status = if known { StatusCode::OK } else { StatusCode::NOT_FOUND };
-                    let reply = GetStatusResponse { root_path: root, ..Default::default() };
+                    let auto_pull = Some(AutoPullStatus { enabled: true, ..Default::default() });
+                    let reply =
+                        GetStatusResponse { root_path: root, auto_pull, ..Default::default() };
                     let body = Full::new(Bytes::from(reply.encode_to_vec()));
                     Ok::<_, Infallible>(Response::builder().status(status).body(body).unwrap())
                 }
@@ -118,6 +120,13 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
         ("Compare", r#"{"repoId":"r"}"#, r#"{"onBase":true,"branch":"main""#),
         ("Blame", r#"{"repoId":"r","path":"a.txt"}"#, r#""text":"one""#),
         ("ListBranches", r#"{"repoId":"r"}"#, r#""name":"main","current":true"#),
+        (
+            "GetStatus",
+            r#"{"repoId":"r"}"#,
+            r#""changes":[{"path":"a.txt","status":"FILE_STATUS_MODIFIED""#,
+        ),
+        // Node's part of the answer.
+        ("GetStatus", r#"{"repoId":"r","skipChanges":true}"#, r#""autoPull":{"enabled":true"#),
     ] {
         let Answer::Message(bytes) = call(&registry, method, body).await else {
             panic!("{method} {body} was not answered here")
@@ -126,11 +135,15 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
         assert!(text.contains(expected), "{method}: {text}");
     }
     let asked = std::mem::take(&mut *seen.lock().unwrap());
-    assert_eq!(asked, ["/rpc/coc.v1.GitService/GetStatus"; 6]);
+    assert_eq!(asked, ["/rpc/coc.v1.GitService/GetStatus"; 8]);
 
     // Notes, patch export and unknown repos are Node's to answer.
     for body in [r#"{"repoId":"r","notes":true}"#, r#"{"repoId":"r","formatPatch":{}}"#] {
         assert_eq!(call(&registry, "Diff", body).await, Answer::Decline);
+    }
+    for part in ["notes", "notesMirror", r#"skipBranch":true,"skipChanges"#] {
+        let body = format!(r#"{{"repoId":"r","{part}":true}}"#);
+        assert_eq!(call(&registry, "GetStatus", &body).await, Answer::Decline);
     }
     assert_eq!(call(&registry, "Compare", r#"{"repoId":"x"}"#).await, Answer::Decline);
 }
