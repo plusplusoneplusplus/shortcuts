@@ -9,11 +9,21 @@
 
 import type * as http from 'http';
 import type { ConnectRouter } from '@connectrpc/connect';
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '@plusplusoneplusplus/coc-api';
 import { applyCorsHeaders, getDefaultCorsPolicy, type CorsPolicy } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
 import { endPhases, phaseSummary, runWithPhases, type RequestPhases } from '../logging/request-phases';
+
+/** A unary call answers only once what it changed is stored. */
+function afterStored(stored: () => Promise<void>): Interceptor {
+    return next => async req => {
+        const answer = await next(req);
+        if (!answer.stream) {await stored().catch((error: Error) => { throw new ConnectError(error.message, Code.Internal); });}
+        return answer;
+    };
+}
 
 export type RpcRoutes = (router: ConnectRouter) => void;
 
@@ -39,13 +49,15 @@ const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms', 'Conn
 /**
  * Returns a request listener that serves `/rpc/*` and reports whether it
  * handled the request, so the caller can fall through to the REST router.
+ * `stored`, when changes are stored elsewhere, resolves once they are.
  */
 export function createRpcHandler(
     routes: RpcRoutes,
     corsPolicy: CorsPolicy = getDefaultCorsPolicy(),
+    stored?: () => Promise<void>,
 ): RpcHandler {
     let registered: ConnectRouter | undefined;
-    const adapter = connectNodeAdapter({ routes: router => { registered = router; routes(router); }, requestPathPrefix: RPC_PATH_PREFIX });
+    const adapter = connectNodeAdapter({ routes: router => { registered = router; routes(router); }, requestPathPrefix: RPC_PATH_PREFIX, interceptors: stored && [afterStored(stored)] });
     const prefix = `${RPC_PATH_PREFIX}/`;
     const policy: CorsPolicy = { ...corsPolicy, headers: [...new Set([...corsPolicy.headers, ...CONNECT_HEADERS])] };
     const handle = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {

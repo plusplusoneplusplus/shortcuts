@@ -1,4 +1,4 @@
-//! `WorkItemService` reads through the proxy with a fake Node server. The
+//! `WorkItemService` through the proxy with a fake Node server. The
 //! answers' bytes are compared with Node's in coc's
 //! `rust-front-services.conformance.test.ts`.
 
@@ -43,11 +43,36 @@ async fn lists_and_gets_the_lines_as_they_are_now() {
 }
 
 #[tokio::test]
-async fn node_answers_changes_and_what_has_no_data_directory() {
+async fn writes_the_lines_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = front(dir.path().to_str().unwrap()).await;
+    let create = json!({ "repoId": "my_work", "title": " Ship it " });
+    let made = front.rpc("WorkItemService/CreateWorkItem", create).await;
+    assert_eq!(made["workItem"]["title"], "Ship it");
+    let update = |item: serde_json::Value, mask: &str| {
+        let request = json!({ "repoId": "my_work", "workItem": item, "updateMask": mask });
+        front.rpc("WorkItemService/UpdateWorkItem", request)
+    };
+    let done = json!({
+        "id": made["workItem"]["id"], "status": "WORK_ITEM_STATUS_DONE", "due": "2026-08-19",
+    });
+    assert_eq!(update(done, "status,due").await, json!({}));
+    let file = dir.path().join("repos/my_work/notes/Action Items.md");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("- [x] Ship it @due(2026-08-19)"), "{text}");
+    assert_eq!(update(json!({ "archived": true }), "archived").await["archivedCount"], 1);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("## Archive"));
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, [DATA_DIR], "nothing was proxied");
+}
+
+#[tokio::test]
+async fn node_answers_what_has_no_data_directory() {
     let front = front("").await;
     assert_eq!(front.rpc(LIST, json!({ "repoId": "my_work" })).await, "node");
     front.node_got();
     let create = json!({ "repoId": "my_work", "title": "x" });
     assert_eq!(front.rpc("WorkItemService/CreateWorkItem", create).await, "node");
-    assert_eq!(front.node_got().len(), 1);
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, [DATA_DIR, "/rpc/coc.v1.WorkItemService/CreateWorkItem"]);
 }

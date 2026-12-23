@@ -24,8 +24,21 @@ fn current_text(file_path: &str) -> Result<Option<String>, String> {
 /// Replace `file_path` with what `change` makes of its text (`None`: it does
 /// not exist). Only for the process that owns the writes.
 pub fn change(file_path: &str, change: impl FnOnce(Option<&str>) -> String) -> Result<(), String> {
+    try_change(file_path, |text| Ok::<_, std::convert::Infallible>(change(text)))
+        .map(|changed| changed.unwrap_or_else(|never| match never {}))
+}
+
+/// [`change`] for a change that may refuse: then nothing is written, and the
+/// inner `Err` says why. The outer `Err` is a failed read or write.
+pub fn try_change<E>(
+    file_path: &str,
+    change: impl FnOnce(Option<&str>) -> Result<String, E>,
+) -> Result<Result<(), E>, String> {
     let _writing = WRITES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    write_atomic(file_path, &change(current_text(file_path)?.as_deref()))
+    match change(current_text(file_path)?.as_deref()) {
+        Ok(text) => write_atomic(file_path, &text).map(Ok),
+        Err(refused) => Ok(Err(refused)),
+    }
 }
 
 /// Replace `file_path` with `content` if it still holds `expected` (`None`: it

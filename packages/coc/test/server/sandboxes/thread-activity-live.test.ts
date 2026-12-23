@@ -4,6 +4,7 @@
  * preview as the origin's ListSandboxThreads RPC reports them.
  */
 
+import { fetchPeers } from '../../helpers/fetch-peers';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
@@ -89,8 +90,9 @@ describe('ListSandboxThreads for a running chat', () => {
         await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
         chats = new RemoteProjectChats({
             onLinksChanged: () => undefined, dataDir: localData, store: localStore,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as never] },
-            directory: { startRemoteChat: async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }) },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url, serverIdentity: 'remote-identity' } as never] },
+            peerThreads: { start: async (_identity, body) => host.create(body) },
+            peers: fetchPeers(() => remote.url),
             serverIdentity: 'local-identity',
         });
         const originRpc = createRpcHandler(r => registerSandboxService(r, { host, threads: chats }));

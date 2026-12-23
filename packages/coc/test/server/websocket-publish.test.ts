@@ -58,11 +58,11 @@ describe('ProcessWebSocketServer publishing', () => {
         }]);
     });
 
-    it('publishes file events with a decoded path, not to /ws clients', () => {
-        server.broadcastFileEvent('folder%2Ffile.md', { type: 'comment-added', filePath: '', comment: { id: 'c' } } as unknown as ServerMessage);
+    it.each(['folder/file.md', '100%.md', 'literal%2Fname.md'])('publishes file events for %s unchanged, not to /ws clients', filePath => {
+        server.broadcastFileEvent(filePath, { type: 'comment-added', filePath: '', comment: { id: 'c' } } as unknown as ServerMessage);
 
         expect(published).toHaveLength(1);
-        expect((published[0].message as { filePath: string }).filePath).toBe('folder/file.md');
+        expect((published[0].message as { filePath: string }).filePath).toBe(filePath);
         expect(client.send).not.toHaveBeenCalled();
     });
 

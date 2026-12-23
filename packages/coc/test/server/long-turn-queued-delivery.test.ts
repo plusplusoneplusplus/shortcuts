@@ -15,7 +15,7 @@ vi.mock('fs', async (importOriginal) => {
     return { ...actual, existsSync: vi.fn(actual.existsSync), readFileSync: vi.fn(actual.readFileSync), mkdirSync: vi.fn() };
 });
 
-import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { ProcessMessageDeliveryService, type FollowUpMessageInput } from '../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
@@ -48,7 +48,7 @@ describe('message queued behind a long-running turn', () => {
     const start = async (queuedMessageSteer: { afterMs: number; checkEveryMs: number }) => {
         executor = new CLITaskExecutor(store, { aiService: sdkMocks.service, queuedMessageSteer });
         executor.setQueueManager({
-            enqueue: vi.fn(), getTask: vi.fn(() => task), updateTask: vi.fn(), reActivate: vi.fn(), returnToHistory: vi.fn(), markCompleted: vi.fn(),
+            enqueue: vi.fn(), getTask: vi.fn(() => task), updateTask: vi.fn(), amendTask: applyTaskAmendment, reActivate: vi.fn(), returnToHistory: vi.fn(), markCompleted: vi.fn(),
             requeueFromHistory: vi.fn().mockReturnValue(true), getAll: vi.fn(() => []), getTasks: vi.fn(() => []), getHistory: vi.fn(() => []),
             on: vi.fn(), off: vi.fn(),
         } as any);

@@ -46,6 +46,8 @@ export interface ServerFixture {
     dataDir: string;
     /** Where the server finds Slack; override it with a mock Slack server's address. */
     slackApiUrl: string | undefined;
+    /** A mock Telegram's address, to use instead of Telegram. */
+    telegramMockAddress: string | undefined;
 }
 
 /**
@@ -115,8 +117,9 @@ async function patchApiResponses(page: Page): Promise<void> {
 
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
     slackApiUrl: [undefined, { option: true }],
+    telegramMockAddress: [undefined, { option: true }],
 
-    _context: async ({ slackApiUrl }, use) => {
+    _context: async ({ slackApiUrl, telegramMockAddress }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));
 
         // Write memory-config.json so memory routes use the temp dir instead of ~/.coc/memory
@@ -162,6 +165,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             aiService: mockAI.service,
             configPath,
             slackApiUrl,
+            telegramMockAddress,
         });
 
         const unregisterSeedStore = registerSeedStore(server.url, store);

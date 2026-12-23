@@ -7,10 +7,13 @@
  * The decisions and SQL run in Rust (coc-native's `NativeQueuePersistence`);
  * this class subscribes to the router's events, reads the queue managers'
  * state for them and applies the restore plans to the managers.
+ *
+ * When coc-server owns the queues it writes them (`queue-link.ts`): this class
+ * then only restores, and stops writing once it has ({@link SqliteQueuePersistence.dispose}).
  */
 
 import { NativeQueuePersistence, queueChangeKind, type NativeDatabase, type QueueChangeSnapshot } from '@plusplusoneplusplus/coc-native';
-import { SqliteQueueStore, type TaskQueueManager, type QueueChangeEvent, type QueuedTask, type QueueItem, type PauseMarker } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, SqliteQueueStore, type TaskQueueManager, type QueueChangeEvent, type QueuedTask, type QueueItem, type PauseMarker } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import { parseAutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 
@@ -31,6 +34,8 @@ export interface SqliteQueuePersistenceOptions {
     restartPolicy?: RestartPolicy;
     /** Exact destination task IDs (including buffered aliases) still needed for remote results. */
     getRetainedTerminalTaskIds?: (workspaceId: string) => ReadonlySet<string>;
+    /** Set when coc-server writes the queues: resolves once it stored every change up to now. */
+    stored?: () => Promise<void>;
 }
 
 /** Shape of the bridge's augmented queueChange event. */
@@ -47,6 +52,9 @@ export class SqliteQueuePersistence {
     private readonly restartPolicy: RestartPolicy;
     private readonly getRetainedTerminalTaskIds?: SqliteQueuePersistenceOptions['getRetainedTerminalTaskIds'];
 
+    /** Resolves once every queue change up to now is in the database. */
+    readonly stored: () => Promise<void>;
+
     private readonly bridgeChangeListener: (event: BridgeQueueChangeEvent) => void;
     private readonly repoPathChangeListener = (repoId: string, rootPath: string): void => {
         this.native.repoPathChanged(repoId, rootPath);
@@ -62,6 +70,7 @@ export class SqliteQueuePersistence {
         this.store = new SqliteQueueStore(db);
         this.native = new NativeQueuePersistence(db);
         this.restartPolicy = options?.restartPolicy ?? 'requeue-if-retriable';
+        this.stored = options?.stored ?? (() => Promise.resolve());
         this.getRetainedTerminalTaskIds = options?.getRetainedTerminalTaskIds;
 
         this.bridgeChangeListener = (event: BridgeQueueChangeEvent) => {
@@ -107,7 +116,7 @@ export class SqliteQueuePersistence {
         for (const group of queuedGroups) {
             for (const item of group.items) {
                 if (!isPauseMarker(item) && item.payload.context !== undefined) {
-                    item.payload.context = parseAutoProviderRoutingContext(item.payload.context);
+                    applyTaskAmendment(item, { payload: { context: parseAutoProviderRoutingContext(item.payload.context) } });
                 }
             }
             if (!group.rootPath) {
@@ -126,7 +135,7 @@ export class SqliteQueuePersistence {
         for (const group of runningGroups) {
             for (const task of group.items) {
                 if (task.payload.context !== undefined) {
-                    task.payload.context = parseAutoProviderRoutingContext(task.payload.context);
+                    applyTaskAmendment(task, { payload: { context: parseAutoProviderRoutingContext(task.payload.context) } });
                 }
             }
             if (!group.rootPath) {

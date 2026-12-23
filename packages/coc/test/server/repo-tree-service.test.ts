@@ -316,6 +316,18 @@ describe('RepoTreeService whole-repo file list warmth', () => {
         );
     });
 
+    // coc-server writes a repo's files itself, then waits for this.
+    it('refreshFileIndexes shows a file written elsewhere on the next call', async () => {
+        seedDefaultRepo();
+        const svc = newService();
+        await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: true });
+        fs.writeFileSync(path.join(repoDir, 'written.ts'), 'x');
+        await svc.refreshFileIndexes(REPO_ID);
+        expect((await svc.listFilesRecursive(REPO_ID, '.', { showIgnored: true })).files).toContain('written.ts');
+        // A repo with no open handle has nothing to refresh.
+        await expect(svc.refreshFileIndexes('no-such-repo')).resolves.toBeUndefined();
+    });
+
     it('invalidateFileListCache() with no argument clears every repo', async () => {
         fs.mkdirSync(repoDir, { recursive: true });
         const otherDir = path.join(tmpDir, 'other');

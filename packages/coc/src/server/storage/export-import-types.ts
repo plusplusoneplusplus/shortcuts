@@ -80,6 +80,8 @@ export interface DataWiper {
 /** Queue persistence for saving/restoring task queues (opaque handle). */
 export interface QueuePersistence {
     restore(): void;
+    /** Resolves once every queue change up to now is in the database. */
+    stored?(): Promise<void>;
 }
 
 // ============================================================================

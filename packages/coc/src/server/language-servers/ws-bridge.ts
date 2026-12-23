@@ -13,6 +13,7 @@ import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { LanguageServerClient, LanguageServerHost } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
+import { protectWebSocketMessage } from '../shared/websocket-message';
 
 /** Exported so a teardown test can identify this interval among all timers. */
 export const HEARTBEAT_INTERVAL_MS = 60_000;
@@ -45,7 +46,14 @@ export class LanguageServerWebSocketServer {
 
     handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
         this.wss.handleUpgrade(req, socket, head, (ws) => {
-            void this.onConnection(ws, req);
+            ws.on('error', err => {
+                getServerLogger().warn({ err }, 'Language-server WebSocket error');
+                ws.terminate();
+            });
+            void this.onConnection(ws, req).catch(err => {
+                getServerLogger().error({ err }, 'Language server WebSocket connection failed');
+                ws.close(1011, 'Internal server error');
+            });
         });
     }
 
@@ -90,14 +98,14 @@ export class LanguageServerWebSocketServer {
         // the document waits on "connecting…" for good.
         let client: BridgeClient | undefined;
         const early: string[] = [];
-        ws.on('message', (raw: Buffer | string) => {
+        ws.on('message', protectWebSocketMessage(ws, (raw: Buffer | string) => {
             const text = raw.toString('utf-8');
             if (client) {
-                client.host.receive(text);
+                return client.host.receive(text);
             } else {
                 early.push(text);
             }
-        });
+        }));
 
         let workspace: { rootPath: string } | undefined;
         try {
@@ -128,11 +136,6 @@ export class LanguageServerWebSocketServer {
 
         ws.on('pong', () => { connected.isAlive = true; });
         ws.on('close', () => { this.dropClient(connected); });
-        ws.on('error', (err) => {
-            getServerLogger().warn({ clientId: id, err }, 'Language-server WebSocket error');
-            this.dropClient(connected);
-        });
-
         ws.send(JSON.stringify({ type: 'lsp-welcome', clientId: id, workspaceId, editingSessionId }));
         for (const text of early.splice(0)) {
             connected.host.receive(text);
