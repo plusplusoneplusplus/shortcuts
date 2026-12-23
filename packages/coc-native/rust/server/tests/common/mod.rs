@@ -263,6 +263,9 @@ impl Front {
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);
         }
+        if let Some(status) = &stores.git_status {
+            status.connect(&node);
+        }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
         }

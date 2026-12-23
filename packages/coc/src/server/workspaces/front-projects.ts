@@ -8,13 +8,13 @@ import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import { projectUsageWithTimes } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
-import { gitInfoCache } from '../git/git-info-cache';
+import { invalidateGitStatus } from '../git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'activeRepos' | 'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
@@ -45,7 +45,7 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             'repo-changed': {
                 fields: ['repoId', 'action'],
                 handle: async ({ repoId, action }) => {
-                    if (action === 'updated') {gitInfoCache.invalidate(repoId);}
+                    if (action === 'updated') {invalidateGitStatus(repoId);}
                     if (action === 'removed') {await disposeLanguageServersForWorkspace(repoId);}
                     deps.onRepoChanged?.(repoId, action as ChangeAction);
                 },
@@ -60,6 +60,8 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             },
             /** The pull requests of each chat, as last read. */
             'chat-pull-request-states': async ({ chatIds }) => isStrings(chatIds) ? deps.usage?.pullRequests(chatIds) : undefined,
+            /** The repos the open pages show. */
+            'active-repos': async () => deps.activeRepos?.getSnapshot().activeWorkspaceIds ?? [],
             /** The git status of the repos `ids`, by id, for a repo list. */
             'repo-git-status': async ({ ids, refresh, trigger }) => {
                 if (!isStrings(ids)) {return undefined;}

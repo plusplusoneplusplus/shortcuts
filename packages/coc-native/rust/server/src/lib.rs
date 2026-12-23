@@ -127,6 +127,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
+        (StoreId::GitStatus, "repos are"),
     ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
@@ -327,6 +328,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
+                        }
+                        if let Some(status) = &stores.git_status {
+                            status.connect(&node);
                         }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);

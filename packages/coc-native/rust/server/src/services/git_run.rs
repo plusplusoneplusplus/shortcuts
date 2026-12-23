@@ -277,7 +277,7 @@ fn job_id(op: &str) -> String {
     format!("{op}-{}-{}", now_ms(), random.map(digit).iter().collect::<String>())
 }
 
-fn branch_service(
+pub(super) fn branch_service(
     repo: &RepoGit<'_>,
     safe_directory: Option<String>,
     network_env: Vec<(String, String)>,
