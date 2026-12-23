@@ -27,6 +27,7 @@ use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::pairings::PhonePairings;
+use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
 use crate::server_logs::ServerLogs;
@@ -54,6 +55,8 @@ pub struct Stores {
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
     pub agent_catalog: Option<AgentCatalog>,
+    /// With `agent_catalog` and the chat database.
+    pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
     pub agent_tools: Option<AgentTools>,
@@ -102,6 +105,8 @@ impl Stores {
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
+            prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
+                .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
