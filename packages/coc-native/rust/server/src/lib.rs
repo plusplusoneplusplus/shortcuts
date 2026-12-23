@@ -8,8 +8,8 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the turns
-//! it writes to the chat database it owns (`turn_writes`).
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
+//! turns it writes to the chat database it owns (`turn_writes`).
 
 pub mod accounts;
 pub mod acp_turns;
