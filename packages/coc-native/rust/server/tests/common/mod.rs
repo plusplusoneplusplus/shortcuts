@@ -31,12 +31,30 @@ const CONTEXT: &str =
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
+/// The repo `github` or `ado`; no other id is registered.
+fn pull_request_scope(body: &str, data_dir: &str) -> Value {
+    let id = serde_json::from_str::<Value>(body).unwrap()["repoId"].as_str().unwrap().to_owned();
+    let remote = match id.as_str() {
+        "github" => "https://github.com/acme/app.git",
+        "ado" => "https://dev.azure.com/acme/web/_git/app",
+        _ => return serde_json::json!({ "result": null }),
+    };
+    serde_json::json!({ "result": {
+        "dataDir": data_dir,
+        "tokenStore": {
+            "namespace": "test", "file": format!("{data_dir}/tokens.json"),
+            "coordinationDirectory": data_dir, "osStore": false,
+        },
+        "context": { "remoteUrl": remote, "repoId": id },
+        "localPath": "", "storageOriginId": id,
+    } })
+}
+
 async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let record = Arc::clone(&seen);
-    let data_dir = serde_json::json!({ "result": { "dataDir": data_dir } }).to_string();
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
@@ -50,7 +68,12 @@ async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
                         let body = String::from_utf8_lossy(&body).into_owned();
                         let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
                             Some("schedule-context") => CONTEXT.to_owned(),
-                            Some("data-dir") => data_dir,
+                            Some("data-dir") => {
+                                serde_json::json!({ "result": { "dataDir": data_dir } }).to_string()
+                            }
+                            Some("pull-request-scope") => {
+                                pull_request_scope(&body, &data_dir).to_string()
+                            }
                             _ => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));

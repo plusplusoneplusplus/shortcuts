@@ -16,6 +16,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde::Deserialize;
 use serde_json::Value;
 use tokio::net::TcpStream;
 
@@ -138,6 +139,28 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
 /// tokens are. Never a token. Ask on every use: repos and projects are Node's.
 pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
     let answer = query(node, "account-context", &serde_json::json!({ "root": root })).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
+}
+
+/// A registered repo as pull request calls need it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestScope {
+    #[serde(flatten)]
+    pub accounts: AccountScope,
+    pub local_path: String,
+    /// The repo's origin, shared by every clone of it: what caches are keyed by.
+    pub storage_origin_id: String,
+}
+
+/// The repo `repo_id` for a pull request call; `None` when none is registered.
+/// Asked on every call, like [`account_scope`].
+pub async fn pull_request_scope(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<Option<PullRequestScope>, RpcError> {
+    let body = serde_json::json!({ "repoId": repo_id });
+    let answer = query(node, "pull-request-scope", &body).await?;
     serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
