@@ -39,7 +39,9 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
+use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
+use crate::teams_connection::TeamsConnection;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
 use crate::turn_prompt::TurnPrompt;
@@ -53,6 +55,7 @@ pub struct Stores {
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
     pub account_chats: Option<AccountChats>,
+    pub teams_connection: Option<TeamsConnection>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
@@ -107,6 +110,8 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
+            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -151,6 +156,9 @@ impl Stores {
         }
         if let Some(chats) = &self.account_chats {
             chats.register(&mut registry);
+        }
+        if let Some(connection) = &self.teams_connection {
+            connection.register(&mut registry);
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);

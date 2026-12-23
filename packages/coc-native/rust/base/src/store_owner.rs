@@ -71,6 +71,9 @@ pub enum StoreId {
     /// The Messages view's Slack and Telegram accounts: their sign-ins and live
     /// connections, and `messaging/<network>.json` and `<network>-store`.
     AccountChats,
+    /// The Teams channel bridge: `teams-messaging.json`, its connection and the
+    /// attempts to connect. Any process reads the file.
+    TeamsConnection,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -128,13 +131,14 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 27] = [
+    pub const ALL: [StoreId; 28] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::AccountChats,
+        StoreId::TeamsConnection,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
@@ -167,6 +171,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::AccountChats => "account_chats",
+            StoreId::TeamsConnection => "teams_connection",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
@@ -364,6 +369,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "account_chats",
+                "teams_connection",
                 "pairings",
                 "voice",
                 "sandboxes",
