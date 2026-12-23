@@ -883,7 +883,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const batchOf = new Map((process?.pendingAskUser ?? []).map(q => [q.questionId, q.batchId]));
                     await noteAskUserAnswers(this.store, processId, result.closed.flatMap(item => item.answer
                         ? [{ questionId: item.questionId, batchId: batchOf.get(item.questionId), answer: item.answer, inChat: true }]
-                        : [])).catch(() => { /* the close itself went through */ });
+                        : []), process?.pendingAskUser).catch(() => { /* the close itself went through */ });
                     if (!remaining) {
                         this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
                     } else {

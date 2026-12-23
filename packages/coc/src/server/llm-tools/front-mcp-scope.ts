@@ -14,20 +14,22 @@ export type McpFrontChannel = Pick<InternalChannelClient, 'stream'>;
 export interface FrontMcpScopeOptions {
     servers: Record<string, MCPServerConfig>;
     connectTimeoutMs: number;
+    excludedTools?: string[];
     homeDir?: string;
     completeResults?: boolean;
 }
 
 function wireServer(name: string, config: MCPServerConfig): object {
+    const { tools } = config;
     return 'command' in config
-        ? { name, type: 'stdio', command: config.command, args: config.args, env: config.env, cwd: config.cwd }
-        : { name, type: config.type === 'sse' ? 'sse' : 'http', url: config.url, headers: config.headers };
+        ? { name, tools, type: 'stdio', command: config.command, args: config.args, env: config.env, cwd: config.cwd }
+        : { name, tools, type: config.type === 'sse' ? 'sse' : 'http', url: config.url, headers: config.headers };
 }
 
 export class FrontMcpScope {
     private readonly scope = randomUUID();
     private readonly closing = new AbortController();
-    private opened?: Promise<void>;
+    private opened?: Promise<string>;
 
     constructor(private readonly options: FrontMcpScopeOptions, private readonly channel: McpFrontChannel = internalChannel()) {}
 
@@ -50,16 +52,18 @@ export class FrontMcpScope {
         }
     }
 
-    private open(): Promise<void> {
+    /** Opens the scope once; answers its name there. */
+    open(): Promise<string> {
         return this.opened ??= new Promise((resolve, reject) => {
-            const { servers, connectTimeoutMs, homeDir, completeResults } = this.options;
+            const { servers, excludedTools, connectTimeoutMs, homeDir, completeResults } = this.options;
             this.channel.stream('mcp_client', 'open', {
                 scope: this.scope,
                 servers: Object.entries(servers).map(([name, config]) => wireServer(name, config)),
+                excluded: excludedTools ?? [],
                 connectTimeoutMs,
                 tokenCache: getMcpOauthCacheDir(homeDir),
                 completeResults: completeResults === true,
-            }, () => resolve(), this.closing.signal).then(() => reject(new Error('MCP scope is closed')), reject);
+            }, () => resolve(this.scope), this.closing.signal).then(() => reject(new Error('MCP scope is closed')), reject);
         });
     }
 

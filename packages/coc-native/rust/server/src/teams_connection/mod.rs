@@ -338,13 +338,8 @@ impl TeamsConnection {
         Ok(Value::Null)
     }
 
-    /// The status again, with what changed in the files: Node signed in.
+    /// The answer has the status, with the sign-in as it is now.
     async fn read_status(&self, _: Value) -> Done {
-        let mut state = self.state();
-        if let Some(live) = &state.live {
-            live.graph.refused.store(false, Ordering::Relaxed);
-        }
-        self.publish(&mut state);
         Ok(Value::Null)
     }
 

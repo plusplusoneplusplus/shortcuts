@@ -84,6 +84,15 @@ describe('tools served by coc-server', () => {
             expect(await runScriptCall('t', 'id', 'mcp_call', {}, signal)).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('turn has ended') }] });
         });
 
+        it('coc-server may ask for what a tool only scripts call needs', async () => {
+            const runtime = new CocToolRuntime([scriptsServedByCocServer(tool('run_tool_script'), [served('mcp_call')])], { sessionId: 's' });
+            const whoami = JSON.stringify({ op: 'whoami', args: [1] });
+            serveRustTurn('x', 'chat', runtime);
+            expect(JSON.parse((await runServedOperation('x', 'mcp_call', whoami))!)).toEqual({ ok: ['s', 1] });
+            runtime.dispose();
+            expect(await runServedOperation('x', 'mcp_call', whoami)).toBeUndefined();
+        });
+
         it('a call ends with its script', async () => {
             const signals: AbortSignal[] = [];
             const script = scriptsServedByCocServer(tool('run_tool_script'), [inScript(signals)]);

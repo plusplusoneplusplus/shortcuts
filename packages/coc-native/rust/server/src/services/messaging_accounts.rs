@@ -52,7 +52,6 @@ macro_rules! connection_methods {
         $each!("UpdateMessagingConnection", update_connection);
     };
 }
-pub(super) use connection_methods;
 
 /// Answer Node's `call`: `{ network, method, request }`, the request as Connect
 /// JSON text. The result is the response's JSON text, or `{ code, message }`.

@@ -18,6 +18,8 @@ describe('front registrations', () => {
         cronEnabled: false,
         changes: new ServerChangeFeed(),
         chats: { store },
+        projects: { store } as FrontRegistrationDeps['projects'],
+        projectUpkeep: {},
         agentProviders: undefined,
         turns: {} as FrontRegistrationDeps['turns'],
         completionAi: undefined,

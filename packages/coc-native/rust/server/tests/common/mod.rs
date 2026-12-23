@@ -29,6 +29,7 @@ use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
 use coc_server::voice::Voice;
+use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::HeaderValue;
@@ -165,6 +166,13 @@ impl Front {
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The WhatsApp connection, answered here and on Node's calls, with what
+    /// happens on it going to Node.
+    pub async fn with_whatsapp(whatsapp: &WhatsAppConnection) -> Front {
+        let stores = Stores { whatsapp: Some(whatsapp.clone()), ..Stores::default() };
+        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+    }
+
     /// The phone pairing methods, with Node's answer to `pairing-door`.
     pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
@@ -227,7 +235,7 @@ impl Front {
         answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
     ) -> Front {
         let chats = ChatDatabase::default();
-        let tools = AgentTools::new(chats.clone());
+        let tools = AgentTools::new(chats.clone(), Default::default());
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
         Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
@@ -260,6 +268,9 @@ impl Front {
         if let Some(connection) = &stores.teams_connection {
             tokio::spawn(connection.clone().relay(node.clone()));
         }
+        if let Some(whatsapp) = &stores.whatsapp {
+            tokio::spawn(whatsapp.clone().relay(node.clone()));
+        }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
         }
@@ -268,6 +279,9 @@ impl Front {
         }
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);
+        }
+        if let Some(status) = &stores.git_status {
+            status.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

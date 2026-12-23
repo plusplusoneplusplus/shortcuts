@@ -710,7 +710,7 @@ export class ClaudeSDKService implements ISDKService {
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
         const { command, args } = this.resolveClaudeCliCommand();
         const turnQuota = this.turnQuota();
-        return { ...agentLaunch(command, args, claudeProcessEnv()), ...(turnQuota ? { turnQuota } : {}) };
+        return { ...agentLaunch(command, args, claudeProcessEnv()), sdkVersion: CLAUDE_AGENT_SDK_VERSION, ...(turnQuota ? { turnQuota } : {}) };
     }
 
     /** What the last turn said about the plan. */

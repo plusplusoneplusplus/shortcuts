@@ -40,6 +40,13 @@ describe('CommitChatBindingStore', () => {
         expect(store.get('ws1', 'newHash')).toBeUndefined();
     });
 
+    it('rebind keeps the binding at the new hash when there is nothing to move', () => {
+        store.bind('ws1', 'newHash', 'task-1');
+        expect(store.rebind('ws1', 'missingHash', 'newHash')).toBe(false);
+        expect(store.rebind('ws1', 'newHash', 'newHash')).toBe(true);
+        expect(store.get('ws1', 'newHash')!.taskId).toBe('task-1');
+    });
+
     it('rebind overwrites if newHash already bound', () => {
         store.bind('ws1', 'oldHash', 'task-old');
         const originalBinding = store.get('ws1', 'oldHash')!;

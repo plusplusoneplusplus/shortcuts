@@ -171,7 +171,7 @@ import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
 import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
-import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-manager';
+import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
@@ -335,7 +335,7 @@ export interface RpcRouteDeps {
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsMessagingManager;
-    whatsappMessagingManager: WhatsAppMessagingManager;
+    whatsappMessagingManager: WhatsAppConnection;
     autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
