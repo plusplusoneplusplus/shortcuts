@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
+use crate::turn_prompt::TurnPrompt;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
@@ -63,6 +64,8 @@ pub struct Stores {
     /// still holds the text the change was computed from.
     pub settings: bool,
     pub queue: Option<TaskQueues>,
+    /// What the turns run here tell the model; needs the chat database.
+    pub turn_prompt: Option<TurnPrompt>,
 }
 
 impl Stores {
@@ -91,6 +94,7 @@ impl Stores {
                 .map(|chats| RemoteServers::new(chats, Default::default())),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            turn_prompt: chats.clone().map(TurnPrompt::new),
             chats,
             sandboxes,
             settings: owned(StoreId::Settings),
@@ -124,6 +128,9 @@ impl Stores {
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
+        }
+        if let Some(turns) = &self.turn_prompt {
+            turns.register(&mut registry);
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);

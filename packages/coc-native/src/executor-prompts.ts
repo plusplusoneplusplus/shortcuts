@@ -23,6 +23,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { TurnPerformanceEvent, TurnPerformanceStatus } from './forge-ai';
+import type { AutoFolderContext } from './forge-tasks';
 
 /** The slice of the addon this capability needs. */
 export interface NativeExecutorPromptsAddon {
@@ -530,6 +531,17 @@ export function findContextFileSuffix(planFilePath?: string): string | undefined
 /** The user-facing prompt of a queued task, derived from its payload. */
 export function extractPrompt(task: { type: string; displayName?: string; payload: Record<string, unknown> }): string {
     return call<string>('extractPrompt', taskView(task))!;
+}
+
+/**
+ * The Ralph grilling directive, prepended to the user message (never the
+ * system message) on every grilling turn. With the repo's `notes/Plans` folder
+ * it also says where the `*.goal.md` file goes, which keeps that file out of
+ * the working tree and in the Notes tab. It lives here so the generic
+ * `grill-me` skill stays host-agnostic.
+ */
+export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
+    return call<string>('buildRalphGrillSuffix', autoFolderContext)!;
 }
 
 export interface SelectedSkillReference {

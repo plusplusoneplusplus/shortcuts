@@ -43,7 +43,7 @@ import { diffCommentsFrontRegistration } from './tasks/comments/front-registrati
 import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
-import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -61,6 +61,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** The repos of this server and of the ones it is connected to. */
+    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */

@@ -234,6 +234,17 @@ fn read_config(path: &str) -> Result<Option<String>, Answer> {
         .map_err(|error| failed("reading the config file", error))
 }
 
+/// The settings of the config file, with the defaults for what it leaves out.
+pub async fn live_config(node: &Upstream) -> Result<Js, Answer> {
+    let path = Context::ask(node, "").await?.config_path;
+    let read = tokio::task::spawn_blocking(move || {
+        let file = parse_config(read_config(&path)?.as_deref(), &path)
+            .map_err(|error| failed("reading the config file", error))?;
+        Ok(config_file::merge(config_file::default_config(), file.as_ref()))
+    });
+    read.await.map_err(|error| failed("reading the config file", error))?
+}
+
 fn parse_config(text: Option<&str>, path: &str) -> Result<Option<Js>, String> {
     Ok(text.map(|text| config_file::parse(text, path)).transpose()?.and_then(|file| file.config))
 }
