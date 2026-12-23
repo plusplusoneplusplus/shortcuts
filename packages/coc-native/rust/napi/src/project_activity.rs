@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use coc_native_core::project_activity::chats::{self, ProjectChats};
 use coc_native_core::project_activity::feed::{ChatFeed, FeedError};
-use coc_native_core::project_activity::notifications::{Change, Notifier, RemoteChange};
+use coc_native_core::project_activity::notifications::Notifier;
 use coc_native_core::project_activity::{run, usage};
 use coc_native_core::ralph::json::Js;
 use napi::{Error, Result, Status};
@@ -242,13 +242,7 @@ impl NativeProjectNotifier {
     ) -> Option<ProjectChatChange> {
         let change =
             locked(&self.notifier).changed(id, status, f64::from(asks), open_decision_ids)?;
-        let (change, decision_id) = match change {
-            Change::Ask => ("ask", None),
-            Change::Decision(id) => ("decision", Some(id)),
-            Change::Failed => ("failed", None),
-            Change::Finished => ("finished", None),
-        };
-        Some(ProjectChatChange { change: change.into(), decision_id })
+        Some(ProjectChatChange { change: change.name().into(), decision_id: change.decision() })
     }
 
     /// The same for a thread's chat on another server, named by `key`.
@@ -264,12 +258,6 @@ impl NativeProjectNotifier {
         let (asks, decisions) = (f64::from(asks), f64::from(open_decisions));
         let change =
             locked(&self.notifier).remote_changed(key, status, end_time, asks, decisions)?;
-        let change = match change {
-            RemoteChange::Ask => "ask",
-            RemoteChange::Decision => "decision",
-            RemoteChange::Failed => "failed",
-            RemoteChange::Finished => "finished",
-        };
-        Some(ProjectChatChange { change: change.into(), decision_id: None })
+        Some(ProjectChatChange { change: change.name().into(), decision_id: None })
     }
 }
