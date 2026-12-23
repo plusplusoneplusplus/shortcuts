@@ -15,7 +15,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { TerminalSessionManager, toSessionInfo, type TerminalSessionManagerOptions } from '@plusplusoneplusplus/coc-native';
-import type { TerminalClientMessage, TerminalServerMessage } from './types';
+import { isTerminalClientMessage, type TerminalClientMessage, type TerminalServerMessage } from './types';
+import { protectWebSocketMessage } from '../shared/websocket-message';
 
 // ============================================================================
 // Constants
@@ -74,7 +75,14 @@ export class TerminalWebSocketServer {
 
     handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
         this.wss.handleUpgrade(req, socket, head, (ws) => {
-            this.onConnection(ws, req);
+            ws.on('error', err => {
+                getServerLogger().warn({ err }, 'Terminal WebSocket error');
+                ws.terminate();
+            });
+            void this.onConnection(ws, req).catch(err => {
+                getServerLogger().error({ err }, 'Terminal WebSocket connection failed');
+                ws.close(1011, 'Internal server error');
+            });
         });
     }
 
@@ -148,19 +156,21 @@ export class TerminalWebSocketServer {
 
         ws.on('pong', () => { (ws as any).isAlive = true; });
 
-        ws.on('message', (raw: Buffer | string) => {
+        ws.on('message', protectWebSocketMessage(ws, (raw: Buffer | string) => {
             const text = typeof raw === 'string' ? raw : raw.toString('utf-8');
-            let msg: TerminalClientMessage;
-            try { msg = JSON.parse(text); } catch { return; }
-            this.handleClientMessage(client, msg);
-        });
+            let message: unknown;
+            try { message = JSON.parse(text); } catch {
+                this.sendMessage(ws, { type: 'terminal-error', sessionId: null, message: 'Invalid terminal message' });
+                return;
+            }
+            if (!isTerminalClientMessage(message)) {
+                this.sendMessage(ws, { type: 'terminal-error', sessionId: null, message: 'Invalid terminal message' });
+                return;
+            }
+            return this.handleClientMessage(client, message);
+        }));
 
         ws.on('close', () => {
-            this.cleanupClient(client);
-        });
-
-        ws.on('error', (err) => {
-            getServerLogger().warn({ clientId: client.id, err }, 'Terminal WebSocket error');
             this.cleanupClient(client);
         });
 

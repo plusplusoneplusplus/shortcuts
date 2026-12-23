@@ -18,6 +18,7 @@ import {
     sendJson,
 } from './shared/router';
 import { getDefaultCorsPolicy, applyCorsHeaders } from './shared/cors';
+import { parseRequestPath, protectRequest, respondToRequestError } from './shared/request-boundary';
 import { isCompressibleType, sendAsset } from './shared/compressed-assets';
 import { DASHBOARD_ASSET_PATH, getDashboardAsset, getDashboardBuildId } from './spa/html-template';
 import type { CorsPolicy } from './shared/cors';
@@ -125,10 +126,15 @@ export function createRequestHandler(
     });
 
     // Wrap with the dynamic favicon handler
-    return (req: http.IncomingMessage, res: http.ServerResponse) => {
-        const pathname = decodeURIComponent(
-            (req.url || '/').split('?')[0]
-        );
+    return protectRequest((req: http.IncomingMessage, res: http.ServerResponse) => {
+        let pathname: string;
+        try {
+            ({ pathname } = parseRequestPath(req.url));
+        } catch (error) {
+            applyCorsHeaders(req, res, corsPolicy);
+            respondToRequestError(req, res, error);
+            return;
+        }
 
         // Dynamic favicon: /icon.svg — hostname-derived colors
         if (pathname === '/icon.svg' && getIconSvg) {
@@ -190,7 +196,7 @@ export function createRequestHandler(
 
         // Delegate to base router
         baseHandler(req, res);
-    };
+    });
 }
 
 // ============================================================================

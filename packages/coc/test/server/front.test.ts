@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import { FRONT_HEADER, clientAddress, isLoopbackAddress, setFrontSecret, takeFrontConfig } from '../../src/server/front';
 import { createFrontEventHandler } from '../../src/server/front-events';
+import { ServerChangeFeed } from '../../src/server/rpc/change-feed';
+import { changesFrontRegistration } from '../../src/server/rpc/changes-front';
 import { fromTailnet, installTailnetGate } from '../../src/server/phone-gate';
 import { isLoopbackRequest } from '../../src/server/mcp/mcp-routes';
 
@@ -139,6 +141,7 @@ describe('events and queries from the front', () => {
             { events: { 'page-comments-changed': { fields: ['workspaceId', 'processId'], handle: event => { events.push(event); } } } },
             { events: { 'schedule-changed': { fields: ['workspaceId', 'scheduleId'], handle: async event => { await Promise.resolve(); events.push(event); } } } },
             { events: { 'accounts-changed': { fields: [], handle: event => { events.push(event); } } } },
+            { events: { 'repo-files-changed': { fields: ['repoId'], handle: async event => { await Promise.resolve(); events.push(event); } } } },
             { events: {
                 'teams-chats-event': { fields: ['event'], handle: event => { events.push(event); } },
                 'teams-region-found': { fields: ['region'], handle: event => { events.push(event); } },
@@ -181,6 +184,9 @@ describe('events and queries from the front', () => {
             expect(events.at(-1)).toEqual({ workspaceId: 'w', scheduleId: 's' });
             expect(await send('accounts-changed', own, { method: 'POST', body: '{}' })).toEqual([200, '1', { result: null }]);
             expect(events.at(-1)).toEqual({});
+            expect(await send('repo-files-changed', own, { method: 'POST', body: '{}' })).toEqual(refused(400, 'invalid_argument'));
+            expect(await send('repo-files-changed', own, { method: 'POST', body: '{"repoId":"r"}' })).toEqual([200, '1', { result: null }]);
+            expect(events.at(-1)).toEqual({ repoId: 'r' });
 
             const ask = (headers: Record<string, string>, body: string, name = 'schedule-context') => send(`query/${name}`, headers, { method: 'POST', body });
             expect(await ask({}, '{"repoId":"r"}')).toEqual(refused(401, 'unauthenticated'));
@@ -208,5 +214,50 @@ describe('events and queries from the front', () => {
             .toThrow('the front event `git-changed` is registered twice');
         // An event and a query are apart.
         expect(() => createFrontEventHandler([{ events: { 'data-dir': event }, queries: { 'data-dir': query } }])).not.toThrow();
+    });
+
+    it('streams lines to the front until it hangs up', async () => {
+        takeFrontConfig({ COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: '127.0.0.1', COC_FRONT_PORT: '4000' });
+        const feed = new ServerChangeFeed();
+        const handle = createFrontEventHandler([
+            changesFrontRegistration(feed),
+            { streams: { picky: () => undefined, broken: () => { throw new Error('no'); } } },
+        ]);
+        const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const open = (name: string, headers: Record<string, string> = { [FRONT_HEADER]: SECRET }, signal?: AbortSignal) =>
+            fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/stream/${name}`, { method: 'POST', body: '{}', headers, signal });
+        try {
+            for (const [name, status] of [['none', 404], ['picky', 400], ['broken', 500]] as const) {expect((await open(name)).status).toBe(status);}
+            expect((await open('changes', {})).status).toBe(401);
+
+            const hangUp = new AbortController();
+            const res = await open('changes', undefined, hangUp.signal);
+            expect([res.status, res.headers.get('content-type'), res.headers.get('x-coc-internal-version')]).toEqual([200, 'application/x-ndjson', '1']);
+            const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+            const line = async () => {
+                let text = '';
+                while (!text.endsWith('\n')) {text += (await reader.read()).value;}
+                return JSON.parse(text);
+            };
+            // The headers mean that it listens; signals of one turn come together.
+            feed.notifyItems('chats', 'w', ['c1']);
+            feed.notify('projects');
+            expect(await line()).toEqual([{ topic: 'chats', workspaceId: 'w', ids: ['c1'] }, { topic: 'projects' }]);
+            feed.notifyIn('w', 'git');
+            expect(await line()).toEqual([{ topic: 'git', workspaceId: 'w' }]);
+
+            const unlistened = new Promise<void>(resolve => {
+                const listeners = (feed as unknown as { listeners: Set<unknown> }).listeners;
+                const timer = setInterval(() => { if (listeners.size === 0) {clearInterval(timer); resolve();} }, 5);
+            });
+            hangUp.abort();
+            await unlistened;
+        } finally {
+            server.closeAllConnections();
+            await new Promise(resolve => server.close(resolve));
+        }
+        const stream = () => () => {};
+        expect(() => createFrontEventHandler([{ streams: { changes: stream } }, { streams: { changes: stream } }])).toThrow('the front stream `changes` is registered twice');
     });
 });

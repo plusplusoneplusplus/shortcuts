@@ -68,6 +68,12 @@ pub enum StoreId {
     /// The Messages view's Teams chats: the live connection, the local message
     /// store and `messaging/teams-chats.json`.
     TeamsChats,
+    /// Phone pairing: the open windows, `devices.json` and CoC's lines in
+    /// `authorized_keys`. Any process reads `devices.json`.
+    Pairings,
+    /// Voice dictation: whisper.cpp's downloads and warm server, and the
+    /// learned fixes, `voice/dictation-fixes.json`.
+    Voice,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -75,18 +81,24 @@ pub enum StoreId {
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
+    /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
+    /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
+    Queue,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 8] = [
+    pub const ALL: [StoreId; 11] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
+        StoreId::Pairings,
+        StoreId::Voice,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
+        StoreId::Queue,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -97,9 +109,12 @@ impl StoreId {
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
+            StoreId::Pairings => "pairings",
+            StoreId::Voice => "voice",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
+            StoreId::Queue => "queue",
         }
     }
 
@@ -262,9 +277,12 @@ mod tests {
                 "schedules",
                 "accounts",
                 "teams_chats",
+                "pairings",
+                "voice",
                 "sqlite",
                 "git_ops",
-                "settings"
+                "settings",
+                "queue"
             ]
         );
     }

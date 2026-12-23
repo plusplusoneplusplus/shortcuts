@@ -60,6 +60,7 @@ import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { createLanguageServerOps } from '../language-servers';
+import { createFrontVoiceOps } from '../voice/front-voice';
 import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
@@ -170,7 +171,7 @@ import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
 import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { ChatLayout, LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
+import { ChatLayout, LOCAL_SANDBOX_SERVER_ID, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -650,7 +651,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     const remoteReturnReady = delegatedResultsRestored.then(() => remoteReturn.recover());
     remoteReturn.start();
-    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, remoteResults: remoteReturn });
+    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, remoteResults: remoteReturn, peers: opts.peerChannel });
     const remoteAdmissions = new RemoteDelegationAdmissionStore(dataDir);
     const remoteDelivery = new ProcessMessageDeliveryService({ store, bridge });
     const remoteLaunch = createRemoteDelegationLaunch({
@@ -747,7 +748,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const voiceOps = createVoiceOps({
+    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createVoiceOps)({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });
@@ -1487,7 +1488,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             } : undefined,
             store,
             remoteServers: remoteServerRuntime,
-            directory: workspaceDirectory,
+            peers: opts.peerChannel,
             serverIdentity: getOrCreateServerIdentity(dataDir),
             pluginSnapshot: async projectId => {
                 const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig ?? DEFAULT_CONFIG;

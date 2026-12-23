@@ -60,6 +60,7 @@ export {
     QueuedTask,
     CreateTaskInput,
     TaskUpdate,
+    TaskAmendment,
 
     // Events
     QueueChangeType,
@@ -72,6 +73,7 @@ export {
     TaskExecutionResult,
     TaskExecutor,
     QueueExecutorOptions,
+    QueueDispatcher,
 
     // Queue manager types
     TaskQueueManagerOptions,
@@ -99,6 +101,7 @@ export {
 
 export {
     TaskQueueManager,
+    applyTaskAmendment,
     createTaskQueueManager,
 } from './task-queue-manager';
 

@@ -1,6 +1,6 @@
 import * as os from 'os';
 import * as path from 'path';
-import type { PairingOptions, Pairings } from '../sdks';
+import type { PairingOptions } from '../sdks';
 import {
     createDevTunnelCliRunner, defaultDevTunnelMessage, ensureDevTunnelHttpBinding, readDevTunnelHttpPort,
     resolveDevTunnelCliPath, type DevTunnelCliRunner,
@@ -13,7 +13,7 @@ import {
     createDevTunnelHostManager, probeDevTunnelHostConnections, readDevTunnelPublicUrl,
     type DevTunnelHostManager, type DevTunnelHostManagerDeps,
 } from './host';
-import type { DevTunnelPairingAdapter, DevTunnelPairingContext, DevTunnelProfile, TunnelAccess } from './profile';
+import type { DevTunnelPairingAdapter, DevTunnelPairingContext, DevTunnelProfile, PairingStore, TunnelAccess } from './profile';
 import { COC_DEVTUNNEL_PROFILE } from './profiles/coc';
 import { COC_PAIRING_ADAPTER } from './capabilities/coc';
 import { selectDevTunnelProfile } from './profile-loader';
@@ -43,7 +43,7 @@ export interface DevTunnelRuntime {
     readHttpPort(tunnelId: string): Promise<number | undefined>;
     readPublicUrl(tunnelId: string, port: number): Promise<string | undefined>;
     createHostManager(deps?: DevTunnelHostManagerDeps): DevTunnelHostManager;
-    createPairings(overrides?: Partial<PairingOptions>): Pairings;
+    createPairings(overrides?: Partial<PairingOptions>): PairingStore;
     mintTunnelAccess(phonePort?: DevTunnelPairingContext['phonePort']): Promise<TunnelAccess>;
 }
 

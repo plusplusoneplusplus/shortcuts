@@ -27,6 +27,8 @@ function addHelpers(m) {
         let target = m.getTask(id);
         for (const key of keys.slice(0, -1)) target = target[key];
         target[keys[keys.length - 1]] = value;
+        // The recorded manager re-read running tasks; the current one is told.
+        if (m.amendTask) m.amendTask(m.getTask(id), {});
     };
     m.failOnChange = type => {
         const listener = event => {

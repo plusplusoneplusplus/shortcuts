@@ -54,10 +54,10 @@ describe('Git sign-ins in WSL', () => {
         expect(findHostGit('C:\\Windows;relative', exists)).toBeUndefined();
     });
 
-    it('adds the helper after the variables Git already gets', () => {
+    it('adds the helper before the variables Git already gets, so they can drop it for one host', () => {
         const env = withWslCredentialHelper({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'h' }, GIT_EXE)!;
-        expect(env).toMatchObject({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_KEY_1: 'credential.helper' });
-        expect(env.GIT_CONFIG_VALUE_1).toContain('/mnt/c/Program Files/Git/cmd');
+        expect(env).toMatchObject({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_KEY_1: 'http.extraheader', GIT_CONFIG_VALUE_1: 'h' });
+        expect(env.GIT_CONFIG_VALUE_0).toContain('/mnt/c/Program Files/Git/cmd');
         expect(withWslCredentialHelper(undefined, GIT_EXE)).toMatchObject({ GIT_CONFIG_COUNT: '1' });
     });
 

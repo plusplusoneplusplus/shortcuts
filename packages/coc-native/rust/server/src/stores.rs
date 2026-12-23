@@ -19,8 +19,11 @@ use serde_json::Value;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::pairings::PhonePairings;
 use crate::services::pull_request_actions::Actions;
+use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
+use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -29,6 +32,8 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
+    pub pairings: Option<PhonePairings>,
+    pub voice: Option<Voice>,
     pub git_ops: Option<Arc<GitOps>>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
@@ -40,20 +45,26 @@ pub struct Stores {
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
     /// still holds the text the change was computed from.
     pub settings: bool,
+    pub queue: Option<TaskQueues>,
 }
 
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        let queued = chats.clone().filter(|_| owned(StoreId::Queue));
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
+            pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            voice: owned(StoreId::Voice).then(Voice::default),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
-            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
+            chats,
             settings: owned(StoreId::Settings),
+            queue: queued.map(TaskQueues::new),
         }
     }
 
@@ -65,6 +76,12 @@ impl Stores {
         }
         if let Some(chats) = &self.teams_chats {
             chats.register(&mut registry);
+        }
+        if let Some(pairings) = &self.pairings {
+            pairings.register(&mut registry);
+        }
+        if let Some(voice) = &self.voice {
+            voice.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {
@@ -88,6 +105,9 @@ impl Stores {
         });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
+        }
+        if let Some(queue) = &self.queue {
+            queue.register(&mut registry);
         }
         if self.settings {
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {

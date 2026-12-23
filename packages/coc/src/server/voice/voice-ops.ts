@@ -14,6 +14,8 @@
  * never to a remote clone.
  */
 
+import { create } from '@bufbuild/protobuf';
+import { VoiceSchema, type Voice } from '@plusplusoneplusplus/coc-api';
 import {
     applyDictationFixes,
     deleteWhisperModel,
@@ -51,9 +53,6 @@ export interface VoiceConfig {
     aiFixes?: boolean;
 }
 
-export type VoiceStatus = VoiceEngineStatus;
-export type VoiceModelsResponse = VoiceModelsList;
-
 export interface VoiceOpsDeps {
     dataDir: string;
     getConfig: () => VoiceConfig | undefined;
@@ -77,11 +76,11 @@ export class VoiceOpError extends Error {
 }
 
 export interface VoiceOps {
-    status(): Promise<VoiceStatus>;
-    models(): VoiceModelsResponse;
+    /** The engine and the model catalog, `Server.voice`. */
+    status(): Promise<Voice>;
     /** Downloads `model` in the background, or with none starts the whisper.cpp install. */
-    install(model?: string): VoiceModelsResponse;
-    deleteModel(model: string): VoiceModelsResponse;
+    install(model?: string): Promise<Voice>;
+    deleteModel(model: string): Promise<Voice>;
     /**
      * `prompt` is text said or typed before the clip; `context` is text around
      * the dictation (the chat). Both help pick the right words.
@@ -94,7 +93,7 @@ export interface VoiceOps {
      */
     fix(text: string, context?: string): Promise<{ text: string; terms: string[] }>;
     /** Count the user's corrections between dictated and sent text; returns how many. */
-    recordFix(dictated: string, sent: string): number;
+    recordFix(dictated: string, sent: string): Promise<number>;
 }
 
 export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
@@ -102,10 +101,10 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
     const fixes = DictationFixStore.forDataDir(deps.dataDir);
     const fixText = (text: string, terms: string[]) => applyDictationFixes(text, { terms, fixes: fixes.active() });
     const models = () => voiceModels(deps.dataDir, config(), deps.installOptions?.platform as NodeJS.Platform | undefined);
+    const status = async () => toVoice(await voiceStatus(deps.dataDir, config()), models());
     return {
-        status: () => voiceStatus(deps.dataDir, config()),
-        models,
-        install(model) {
+        status,
+        async install(model) {
             if (model === undefined || model === '') {
                 if (!startWhisperInstall(deps.dataDir, deps.installOptions)) {
                     throw new VoiceOpError('busy', 'whisper.cpp is already installing');
@@ -114,12 +113,12 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
                 if (!isWhisperModel(model)) throw new VoiceOpError('invalid', 'Unknown model');
                 startWhisperModelDownload(deps.dataDir, model, deps.modelBaseUrl);
             }
-            return models();
+            return status();
         },
-        deleteModel(model) {
+        async deleteModel(model) {
             if (!isWhisperModel(model)) throw new VoiceOpError('invalid', 'Unknown model');
             if (!deleteWhisperModel(deps.dataDir, model)) throw new VoiceOpError('downloading', 'The model is downloading');
-            return models();
+            return status();
         },
         async fix(text, context) {
             const terms = voiceContextTerms(context);
@@ -129,7 +128,7 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
             const known = [...new Set([...fixes.active().map(f => f.meant), ...terms])];
             return { text: await fixDictationWithAI(fixed, { context, terms: known, ask: deps.askAI }), terms };
         },
-        recordFix(dictated, sent) {
+        async recordFix(dictated, sent) {
             try {
                 return fixes.record(dictated, sent).length;
             } catch (err) {
@@ -167,4 +166,32 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
             return fixText(text, terms);
         },
     };
+}
+
+/** Status and the model catalog as one Voice. */
+function toVoice(status: VoiceEngineStatus, models: VoiceModelsList): Voice {
+    const bytes = (n: number | undefined) => BigInt(n ?? 0);
+    return create(VoiceSchema, {
+        enabled: status.enabled,
+        engine: status.engine,
+        ready: status.ready,
+        live: status.live,
+        model: status.model ?? '',
+        modelDownloaded: status.modelDownloaded ?? false,
+        ...(status.download ? { download: { receivedBytes: bytes(status.download.receivedBytes), totalBytes: bytes(status.download.totalBytes) } } : {}),
+        problem: status.problem ?? models.problem ?? '',
+        binary: models.binary ?? '',
+        installer: models.installer,
+        homebrewInstallCommand: models.homebrewInstallCommand ?? '',
+        ...(models.install ? { install: {
+            status: models.install.status, step: models.install.step,
+            receivedBytes: bytes(models.install.receivedBytes), totalBytes: bytes(models.install.totalBytes), error: models.install.error ?? '',
+        } } : {}),
+        models: models.models.map(m => ({
+            id: m.id, sizeMb: m.sizeMB, englishOnly: m.englishOnly, note: m.note, recommended: m.recommended, downloaded: m.downloaded,
+            sizeBytes: bytes(m.sizeBytes),
+            ...(m.download ? { download: { receivedBytes: bytes(m.download.receivedBytes), totalBytes: bytes(m.download.totalBytes) } } : {}),
+            error: m.error ?? '',
+        })),
+    });
 }

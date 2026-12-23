@@ -316,6 +316,21 @@ fn request_returns_the_handlers_answer() {
 }
 
 #[test]
+fn a_new_peer_list_counts_as_soon_as_it_is_set() {
+    // Every round, since the channel's own thread could win the race by chance.
+    for round in 0..50 {
+        let channel = PeerChannel::open(options(None), Arc::new(Recorder::default())).unwrap();
+        let peer = |url: &str| vec![Peer { identity: "remote".into(), url: url.into() }];
+        channel.set_peers(peer("http://127.0.0.1:9"));
+        assert!(channel.dials("remote"), "round {round}");
+        channel.set_peers(peer("http://127.0.0.1:10"));
+        assert_eq!(channel.status()[0].url, "http://127.0.0.1:10");
+        channel.set_peers(Vec::new());
+        assert!(!channel.dials("remote"), "round {round}");
+    }
+}
+
+#[test]
 fn a_peer_without_the_channel_is_marked_unsupported() {
     let state: State = Arc::default();
     state.lock().missing = true;

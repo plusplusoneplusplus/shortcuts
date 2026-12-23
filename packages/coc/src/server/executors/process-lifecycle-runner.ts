@@ -25,6 +25,7 @@ import type {
     ConversationTurn,
     ProcessStore,
     QueuedTask,
+    TaskAmendment,
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
@@ -53,6 +54,7 @@ import {
     resolveModelForProvider,
 } from '../../agents';
 import {
+    applyTaskAmendment,
     mergeConsecutiveContentItems,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
@@ -123,6 +125,8 @@ import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 // ============================================================================
 
 export interface LifecycleRunnerOptions {
+    /** Record on the queue's task what this run learned about it; omitted when no queue holds the task. */
+    amendTask?: (task: QueuedTask, amendment: TaskAmendment) => void;
     /** Set of task IDs that have been cancelled (shared with the bridge). */
     cancelledTasks: Set<string>;
     /** Delegate follow-up execution to the FollowUpExecutor. */
@@ -248,6 +252,10 @@ function isConcreteProvider(provider: unknown): provider is ChatProvider {
     return resolveChatProvider(provider) !== undefined;
 }
 
+function amendTask(opts: LifecycleRunnerOptions, task: QueuedTask, amendment: TaskAmendment): void {
+    (opts.amendTask ?? applyTaskAmendment)(task, amendment);
+}
+
 async function resolveExecutionProvider(
     task: QueuedTask,
     opts: LifecycleRunnerOptions,
@@ -270,7 +278,6 @@ async function resolveExecutionProvider(
         throw new Error(resolution.error ?? 'Execution-time Auto provider routing did not select a concrete provider.');
     }
 
-    payload.provider = resolution.provider;
     const autoProviderRouting: AutoProviderRoutingMetadata = {
         requested: true,
         selectedByAuto: resolution.selectedByAuto,
@@ -280,10 +287,9 @@ async function resolveExecutionProvider(
         decisions: resolution.decisions,
         ...(resolution.fallback ? { fallback: resolution.fallback } : {}),
     };
-    payload.context = {
-        ...(payload.context ?? {}),
-        autoProviderRouting,
-    };
+    amendTask(opts, task, {
+        payload: { provider: resolution.provider, context: { ...(payload.context ?? {}), autoProviderRouting } },
+    });
 
     return resolution.provider;
 }
@@ -320,15 +326,14 @@ async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvid
         throw err;
     }
 
-    task.config.model = tier.model;
+    const config: TaskAmendment['config'] = { model: tier.model };
     if (typeof task.config.reasoningEffort !== 'string' || task.config.reasoningEffort.length === 0) {
         // Tier efforts are free-form strings in stored config, and the enqueue path
         // assigns them just as loosely; cast rather than narrow so an Auto task ends
         // up with the same config an explicit-provider task would have gotten.
-        const config = task.config as { reasoningEffort?: string };
-        if (tier.reasoningEffort !== null) config.reasoningEffort = tier.reasoningEffort;
-        else delete config.reasoningEffort;
+        config.reasoningEffort = (tier.reasoningEffort ?? undefined) as typeof config.reasoningEffort;
     }
+    amendTask(opts, task, { config });
 }
 
 // ============================================================================
@@ -395,7 +400,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             logger.debug(LogCategory.AI, `[QueueExecutor] Task ${task.id} was cancelled before starting`);
             if (isChatFollowUp(task.payload)) {
                 const payload = task.payload as unknown as ChatPayload;
-                task.processId = payload.processId;
+                amendTask(opts, task, { processId: payload.processId });
                 try {
                     // The message never reached the agent, so the chat is
                     // stopped, not done: `completed` would report a reply that
@@ -417,9 +422,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // Follow-up: reuse the existing process
         if (isChatFollowUp(task.payload)) {
             const followUpPayload = task.payload as unknown as ChatPayload;
-            task.processId = followUpPayload.processId;
+            amendTask(opts, task, { processId: followUpPayload.processId });
             const imageTempDir = followUpPayload.imageTempDir;
-            await rehydrateImagesIfNeeded(task.payload as any);
+            amendTask(opts, task, { payload: await rehydrateImagesIfNeeded(task.payload) });
             // Extract turnSource from payload context for cron/wakeup/trigger-triggered follow-ups
             const ctx = followUpPayload.context as Record<string, unknown> | undefined;
             const turnSource = readAutomationTurnSource(ctx);
@@ -449,7 +454,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         const existingUserTurn = current.conversationTurns?.find(turn => turn.role === 'user'
                             && turn.relayRequestId === followUpPayload.relayRequestId);
                         if (existingUserTurn) {
-                            followUpPayload.historyCutoffTurnIndex = existingUserTurn.turnIndex;
+                            amendTask(opts, task, { payload: { historyCutoffTurnIndex: existingUserTurn.turnIndex } });
                         } else {
                             const appended = await this.store.appendConversationTurn(
                                 followUpPayload.processId!,
@@ -465,7 +470,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 }),
                             );
                             if (!appended) throw new Error('Follow-up user turn could not be persisted');
-                            followUpPayload.historyCutoffTurnIndex = appended.turn.turnIndex;
+                            amendTask(opts, task, { payload: { historyCutoffTurnIndex: appended.turn.turnIndex } });
                         }
                         userTurnPersisted = true;
                     });
@@ -637,10 +642,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         }
         const processModel = providerModel.model;
         if (isDreamRunPayload(task.payload)) {
-            task.payload.provider = taskProvider;
-            if (processModel !== undefined) task.payload.model = processModel;
-            if (typeof task.config.reasoningEffort === 'string') task.payload.reasoningEffort = task.config.reasoningEffort;
-            if (typeof task.config.timeoutMs === 'number') task.payload.timeoutMs = task.config.timeoutMs;
+            const { reasoningEffort, timeoutMs } = task.config;
+            amendTask(opts, task, { payload: {
+                provider: taskProvider,
+                ...(processModel !== undefined ? { model: processModel } : {}),
+                ...(typeof reasoningEffort === 'string' ? { reasoningEffort } : {}),
+                ...(typeof timeoutMs === 'number' ? { timeoutMs } : {}),
+            } });
         }
         const seededTokenLimit = processModel !== undefined
             ? modelMetadataStore.getContextWindow(processModel)
@@ -759,7 +767,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             },
         };
 
-        await rehydrateImagesIfNeeded(payload);
+        amendTask(opts, task, { payload: await rehydrateImagesIfNeeded(payload) });
 
         const payloadImages = Array.isArray(payload?.images)
             ? payload.images.filter((img: unknown) => typeof img === 'string')
@@ -836,7 +844,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to register process ${processId} in store: ${err instanceof Error ? err.message : String(err)}`);
                 if (botControl || currentControl) throw err;
             }
-            task.processId = processId;
+            amendTask(opts, task, { processId });
             return true;
         });
         if (!registered) return { success: false, error: new Error('Task cancelled'), durationMs: 0 };

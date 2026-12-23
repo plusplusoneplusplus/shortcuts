@@ -11,8 +11,8 @@ use crate::store::queue_persistence::{ChangeSnapshot, QueuePersistence, RepoCont
 
 impl TaskQueue {
     /// Store the noted changes, all or none, as the queue of `repo_id` at
-    /// `root_path`. The changes, now to be announced. After an error the
-    /// queue is ahead of the database: load it again.
+    /// `root_path`. The changes, now to be announced. After an error they
+    /// stay noted, for the next save.
     pub fn save(
         &mut self,
         store: &mut QueuePersistence,
@@ -36,6 +36,29 @@ impl TaskQueue {
         if items_changed {
             changes.push(Change { kind: "reordered", item: None });
         }
+        let stored = self.store_changes(store, repo_id, root_path, &changes);
+        changes.truncate(kept);
+        match stored {
+            Ok(()) => Ok(changes),
+            Err(error) => {
+                self.changes = changes;
+                Err(error)
+            }
+        }
+    }
+
+    /// Whether there are changes no save has stored yet.
+    pub fn is_saved(&self) -> bool {
+        self.changes.is_empty()
+    }
+
+    fn store_changes(
+        &self,
+        store: &mut QueuePersistence,
+        repo_id: &str,
+        root_path: &str,
+        changes: &[Change],
+    ) -> Result<()> {
         if store.repo_path(repo_id) != Some(root_path) {
             store.repo_path_changed(repo_id, root_path)?;
         }
@@ -45,9 +68,7 @@ impl TaskQueue {
             changes.iter().try_for_each(|change| {
                 store.handle_change(repo_id, root_path, &change.to_event().to_json(), &snapshot)
             })
-        })?;
-        changes.truncate(kept);
-        Ok(changes)
+        })
     }
 
     /// Put back what the repository's stored state holds: pauses, cooldowns

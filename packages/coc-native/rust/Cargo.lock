@@ -464,6 +464,7 @@ dependencies = [
  "coc-api-core",
  "coc-base",
  "coc-native-core",
+ "futures-util",
  "getrandom 0.2.17",
  "http-body-util",
  "hyper",
@@ -481,6 +482,7 @@ dependencies = [
  "teams",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "uuid",
  "zlib-rs",
@@ -2019,6 +2021,7 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
