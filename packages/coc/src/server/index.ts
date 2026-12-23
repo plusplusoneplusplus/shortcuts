@@ -114,7 +114,7 @@ import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { registerPeerRpc } from './peers/peer-rpc';
-import { startSandboxChangeSignals } from './peers/sandbox-changes';
+import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
@@ -956,7 +956,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1221,6 +1221,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return record && !record.local ? record.origin?.server : undefined;
         },
     });
+    // With the listeners above in place, tell each server sandboxes here were
+    // made for to read them again: a change from before now is not lost.
+    void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
     // Calls from servers that dial this one run against its own API.
     registerPeerRpc(peerChannel, () => handleRpc.router());
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
