@@ -324,7 +324,12 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             for (const r of pullRequest.reviewers) {r.isViewer = r.person?.id === MOCK_ME.id;}
             return { pullRequest };
         },
-        listPullRequestCommits(req) {
+        listCommitPullRequests(req) {
+            if (!req.sha) {throw new ConnectError('sha is required', Code.InvalidArgument);}
+            const found = list(req.repoId).filter(p => p.pullRequest.headSha === req.sha || p.commits.some(c => c.sha === req.sha));
+            return { pullRequests: found.map(p => clone(PullRequestSchema, p.pullRequest)) };
+        },
+                listPullRequestCommits(req) {
             return { commits: one(req.repoId, req.number).commits };
         },
         listPullRequestChecks(req) {

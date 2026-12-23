@@ -27,6 +27,10 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("pulls.update", "PATCH /repos/{owner}/{repo}/pulls/{pull_number}"),
     ("repos.get", "GET /repos/{owner}/{repo}"),
     ("repos.getCombinedStatusForRef", "GET /repos/{owner}/{repo}/commits/{ref}/status"),
+    (
+        "repos.listPullRequestsAssociatedWithCommit",
+        "GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls",
+    ),
     ("repos.getContent", "GET /repos/{owner}/{repo}/contents/{path}"),
     ("search.issuesAndPullRequests", "GET /search/issues"),
     ("users.getAuthenticated", "GET /user"),
