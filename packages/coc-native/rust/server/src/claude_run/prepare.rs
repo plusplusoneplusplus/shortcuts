@@ -1,0 +1,452 @@
+//! A queued chat turn as a [`Request`]: the CLI's flags, environment, MCP
+//! servers, plugins and message, as `sendTurn` of coc's
+//! `agents/claude-sdk-service.ts` makes them for a turn Node prepares. The
+//! rules are core's `claude::options` and `agent_rules`.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use base64::prelude::{Engine, BASE64_STANDARD};
+use coc_native_core::agent_rules;
+use coc_native_core::claude::fork_store::ForkStore;
+use coc_native_core::claude::options::{
+    plan_session, SessionInput, SessionPlan, SystemPrompt, COC_LLM_TOOLS_MCP_SERVER_NAME,
+};
+use coc_native_core::claude::{ClaudeSpawnOptions, STREAM_JSON_ARGS};
+use coc_native_core::image_file::{evaluate_claude_image_file, ClaudeImageEvaluation};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::skills::effective::{
+    find_effective_skills_folder, without_shadowed_plugin_skills,
+};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use super::{LiveRequest, Request};
+use crate::chat_turns::Prepared;
+use crate::turn_writes::Reply;
+
+const CONTEXT_USAGE_TIMEOUT_MS: f64 = 5_000.0;
+const BACKGROUND_DRAIN_TIMEOUT_MS: f64 = 60.0 * 60_000.0;
+/// CoC's tools answer in their own time (`ask_user` waits for the user).
+const COC_TOOLS_TIMEOUT_MS: u32 = i32::MAX as u32;
+/// How many pinned chats keep their CLI open.
+const PINNED_WARM_MAX: usize = 8;
+
+/// Node's answer to `claude-cli` (coc's `server/executors/front-turns.ts`):
+/// the CLI it installed, and the settings that go with it.
+#[derive(Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct Cli {
+    /// Why Claude can't run, for the user.
+    pub error: Option<String>,
+    pub command: String,
+    pub sdk_version: String,
+    /// The `claude.baseUrl` setting; empty for none.
+    pub base_url: String,
+    /// CoC's folder, which holds the forks still to be written.
+    pub coc_home: String,
+}
+
+/// A turn ready to run.
+pub(super) struct Ready {
+    pub request: Request,
+    /// The model it runs on; `None` for the CLI's own default.
+    pub model: Option<String>,
+}
+
+/// The message content: the text, with the images among `attachments`.
+pub(super) fn content(text: &str, attachments: &[Value]) -> Value {
+    let mut images = Vec::new();
+    for attachment in attachments.iter().filter(|a| a["type"] == "file") {
+        let Some(path) = attachment["path"].as_str() else { continue };
+        match evaluate_claude_image_file(path) {
+            Some(ClaudeImageEvaluation::Image { media_type, data, .. }) => images.push(json!({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": media_type.as_str(),
+                    "data": BASE64_STANDARD.encode(data),
+                },
+            })),
+            Some(ClaudeImageEvaluation::Skip(skip)) => eprintln!(
+                "[coc-server] an attached image was not sent to Claude: {} ({})",
+                skip.reason.as_str(),
+                skip.extension
+            ),
+            None => {}
+        }
+    }
+    if images.is_empty() {
+        return json!(text);
+    }
+    if !text.is_empty() {
+        images.insert(0, json!({ "type": "text", "text": text }));
+    }
+    Value::Array(images)
+}
+
+/// Whether `folder` is in a WSL distribution, where the CLI would have to run.
+pub(super) fn in_wsl(folder: &str) -> bool {
+    let args = Js::obj(vec![("dir", Js::str(folder)), ("roots", Js::Arr(vec![Js::str(folder)]))]);
+    agent_rules::run("wsl.agentFolder", &args) == Ok(Js::Bool(true))
+}
+
+fn rule(op: &str, args: Value) -> Result<Value, String> {
+    let answer = agent_rules::run(op, &Js::from_value(&args))?;
+    Ok(serde_json::from_str(&answer.to_json()).unwrap_or(Value::Null))
+}
+
+fn limit_ms(variable: &str, default: f64, requested: f64) -> Result<Duration, String> {
+    let raw = std::env::var(variable).ok();
+    let limit =
+        rule("claude.limitMs", json!({ "raw": raw, "default": default, "requested": requested }))?;
+    Ok(Duration::from_millis(limit.as_f64().unwrap_or(default) as u64))
+}
+
+fn pinned_max() -> usize {
+    std::env::var("COC_PINNED_WARM_MAX")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<f64>().ok())
+        .filter(|max| max.is_finite() && *max >= 0.0)
+        .map_or(PINNED_WARM_MAX, |max| max as usize)
+}
+
+fn is_this_machine(url: &str) -> bool {
+    let host = url.split_once("://").map_or(url, |(_, rest)| rest);
+    ["localhost", "127.0.0.1", "[::1]"].iter().any(|name| {
+        host.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+    })
+}
+
+/// coc's `claudeProcessEnv`: `env` pointed at the configured proxy, with the
+/// chat's own variables on top; a chat that names its own proxy keeps it. The
+/// user's sign-in goes to a proxy on this machine only: a remote one gets a
+/// placeholder.
+fn process_env(
+    mut env: Map<String, Value>,
+    chat: Option<&Map<String, Value>>,
+    base_url: &str,
+) -> Map<String, Value> {
+    const BASE_URL: &str = "ANTHROPIC_BASE_URL";
+    let set = |vars: &Map<String, Value>, key: &str| {
+        vars.get(key).and_then(Value::as_str).is_some_and(|value| !value.is_empty())
+    };
+    let own_proxy = chat.is_some_and(|chat| set(chat, BASE_URL));
+    env.extend(chat.into_iter().flatten().map(|(key, value)| (key.clone(), value.clone())));
+    if base_url.is_empty() || own_proxy {
+        return env;
+    }
+    env.insert(BASE_URL.into(), base_url.into());
+    let signed_in = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"].iter().any(|key| set(&env, key));
+    if !is_this_machine(base_url) && !signed_in {
+        env.insert("ANTHROPIC_AUTH_TOKEN".into(), "coc".into());
+    }
+    env
+}
+
+fn this_env() -> Map<String, Value> {
+    std::env::vars_os()
+        .filter_map(|(key, value)| {
+            Some((key.into_string().ok()?, value.into_string().ok()?.into()))
+        })
+        .collect()
+}
+
+/// Claude Code's settings folder, as the CLI finds it.
+fn config_dir() -> PathBuf {
+    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
+        Some(dir) => dir.into(),
+        None => home_dir().join(".claude"),
+    }
+}
+
+fn home_dir() -> PathBuf {
+    std::env::home_dir().unwrap_or_default()
+}
+
+/// coc's `claudeNativePluginIds`: every plugin Claude Code would load on its
+/// own in `folder`.
+fn native_plugins(config: &Path, folder: &Path) -> Vec<String> {
+    let ids = |file: PathBuf, key: &str| -> Vec<String> {
+        let read = std::fs::read(file).ok();
+        let value: Value =
+            read.and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
+        value[key].as_object().map(|ids| ids.keys().cloned().collect()).unwrap_or_default()
+    };
+    let mut all = ids(config.join("plugins/installed_plugins.json"), "plugins");
+    all.extend(ids(config.join("settings.json"), "enabledPlugins"));
+    for name in ["settings.json", "settings.local.json"] {
+        all.extend(ids(folder.join(".claude").join(name), "enabledPlugins"));
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// coc's `buildClaudePluginOptions`: the chat's plugins and no others, plus
+/// the plugin its staged skills come in.
+fn add_plugins(
+    options: &mut Map<String, Value>,
+    turn: &Prepared,
+    config: &Path,
+) -> Result<(), String> {
+    let local = |dirs: Vec<String>| -> Value {
+        dirs.iter().map(|dir| json!({ "type": "local", "path": dir })).collect()
+    };
+    let staged = find_effective_skills_folder(&turn.prompt.skill_directories);
+    let skills = staged.as_ref().and_then(|folder| folder.claude_plugin.clone());
+    let Some(chosen) = &turn.settings.plugin_directories else {
+        if let Some(skills) = skills {
+            options.insert("plugins".into(), local(vec![skills]));
+        }
+        return Ok(());
+    };
+    let mut dirs = match &staged {
+        Some(folder) => without_shadowed_plugin_skills(chosen, folder)?,
+        None => chosen.clone(),
+    };
+    dirs.extend(skills);
+    options.insert("plugins".into(), local(dirs));
+    let off: Map<String, Value> =
+        native_plugins(config, Path::new(&turn.settings.working_directory))
+            .into_iter()
+            .map(|id| (id, false.into()))
+            .collect();
+    let mut settings = json!({ "syncClaudeAiPlugins": false });
+    if !off.is_empty() {
+        settings["enabledPlugins"] = Value::Object(off);
+    }
+    options.insert("settings".into(), settings);
+    Ok(())
+}
+
+fn plan(turn: &Prepared) -> SessionPlan {
+    let (settings, prompt) = (&turn.settings, &turn.prompt);
+    let system = |key: &str| {
+        prompt.system_message.as_ref().and_then(|message| message[key].as_str()).map(str::to_owned)
+    };
+    plan_session(&SessionInput {
+        model: settings.model.clone(),
+        reasoning_effort: settings.reasoning_effort.clone(),
+        mode: Some(settings.mode.clone()),
+        working_directory: Some(settings.working_directory.clone()),
+        additional_directories: settings.additional_directories.clone(),
+        read_only_directories: settings.read_only_directories.clone(),
+        excluded_tools: prompt.excluded_tools.clone(),
+        tool_names: turn.tools.as_ref().map(|tools| tools.names.clone()).unwrap_or_default(),
+        system_message: system("content"),
+        system_message_mode: system("mode"),
+        dangerous_command_guard: settings.guard_commands,
+        home_dir: home_dir().to_string_lossy().into_owned(),
+        temp_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        platform: match std::env::consts::OS {
+            "macos" => "darwin",
+            "windows" => "win32",
+            other => other,
+        }
+        .to_owned(),
+    })
+}
+
+/// The turn's CLI run. Reads files: not for an async thread.
+pub(super) fn ready(turn: &Prepared, cli: &Cli, reply: Reply) -> Result<Ready, String> {
+    let settings = &turn.settings;
+    let plan = plan(turn);
+    let config = config_dir();
+    let mut options = Map::new();
+    let mut set = |key: &str, value: Value| {
+        options.insert(key.to_owned(), value);
+    };
+
+    let new_session = uuid::Uuid::new_v4().to_string();
+    let session_id = match &settings.session_id {
+        Some(id) => {
+            let resume = ForkStore::new(&cli.coc_home, &config).resume_options(id);
+            set("resume", resume.resume.into());
+            if resume.fork_session {
+                set("forkSession", true.into());
+                set("resumeSessionAt", json!(resume.resume_session_at));
+                set("sessionId", json!(resume.session_id));
+            }
+            id.clone()
+        }
+        None => {
+            set("sessionId", new_session.clone().into());
+            new_session
+        }
+    };
+
+    let servers = settings.mcp_servers.clone().unwrap_or_default();
+    let mut servers = rule("claude.mcpServers", json!({ "servers": servers }))?;
+    let mut allowed = Vec::new();
+    if let Some(tools) = turn.tools.as_ref().filter(|tools| !tools.names.is_empty()) {
+        servers[COC_LLM_TOOLS_MCP_SERVER_NAME] = json!({
+            "type": "http",
+            "url": tools.url,
+            "headers": { "Authorization": format!("Bearer {}", tools.token) },
+            "alwaysLoad": true,
+            "timeout": COC_TOOLS_TIMEOUT_MS,
+        });
+        let bridged = |name: &String| format!("mcp__{COC_LLM_TOOLS_MCP_SERVER_NAME}__{name}");
+        allowed.extend(tools.names.iter().map(bridged));
+    }
+    allowed.extend(plan.ask_mode_allowed_tools.iter().cloned());
+    allowed.extend(plan.read_only_allow_rules.iter().cloned());
+    let disallowed = [&plan.disallowed_tools[..], &plan.read_only_deny_rules].concat();
+    set("mcpServers", servers);
+    set("allowedTools", allowed.into());
+    set("disallowedTools", disallowed.into());
+    set("additionalDirectories", plan.additional_directories.clone().into());
+    if let Some(sandbox) = &plan.sandbox {
+        set(
+            "sandbox",
+            json!({
+                "enabled": true,
+                "failIfUnavailable": true,
+                "allowUnsandboxedCommands": false,
+                "filesystem": { "allowWrite": sandbox.allow_write, "denyWrite": sandbox.deny_write },
+            }),
+        );
+    }
+    set("model", json!(plan.model));
+    set("effort", json!(plan.effort));
+    set("canUseTool", plan.guards_ask_mode_shell.into());
+    set("includePartialMessages", true.into());
+    set("permissionMode", plan.permission_mode.into());
+    set("allowDangerouslySkipPermissions", plan.allow_dangerously_skip_permissions.into());
+    add_plugins(&mut options, turn, &config)?;
+
+    let args = rule("claude.cliArgs", Value::Object(options.clone()))?;
+    let mut args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
+    args.extend(STREAM_JSON_ARGS.iter().map(|arg| (*arg).to_owned()));
+    let env = process_env(this_env(), settings.environment_variables.as_ref(), &cli.base_url);
+    let env = rule("claude.cliEnv", json!({ "env": env, "sdkVersion": cli.sdk_version }))?;
+    let env = env.as_object().into_iter().flatten();
+    let env = env.filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
+
+    let system_prompt = match &plan.system_prompt {
+        None => Js::Undef,
+        Some(SystemPrompt::Replace(text)) => Js::str(text),
+        Some(SystemPrompt::Append(text)) => Js::obj(vec![("append", Js::str(text))]),
+    };
+    let fields =
+        agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
+    let mut initialize: Value =
+        serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
+    initialize["hooks"] = json!({ "PostToolUse": [{ "hookCallbackIds": ["hook_0"] }] });
+    let initialize = initialize.to_string();
+
+    // A pinned chat's CLI goes on only with everything it was started with but
+    // the session it resumes. The tools' address and token are part of that: a
+    // CLI that holds old ones could not call them.
+    for key in ["resume", "forkSession", "resumeSessionAt", "sessionId"] {
+        options.remove(key);
+    }
+    let pinned = settings.keep_warm && settings.pin_warm;
+    let live = Some(pinned_max()).filter(|max| pinned && *max > 0).map(|max| LiveRequest {
+        key: turn.ask.turn.process_id.clone(),
+        fingerprint: json!([
+            options,
+            initialize,
+            settings.working_directory,
+            settings.environment_variables,
+            cli.base_url,
+            cli.command,
+        ])
+        .to_string(),
+        resume: settings.session_id.clone(),
+        max,
+    });
+
+    let request = Request {
+        launch: ClaudeSpawnOptions {
+            command: cli.command.clone(),
+            args,
+            cwd: Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty()),
+            env: Some(env.collect()),
+        },
+        initialize: Some(initialize),
+        bidirectional: true,
+        content: content(&turn.prompt.prompt, &settings.attachments),
+        session_id,
+        permissions: plan.guards_ask_mode_shell,
+        inventory: true,
+        usage: true,
+        text_only: false,
+        idle_timeout_ms: settings.idle_timeout_ms,
+        drain_cap: limit_ms(
+            "COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS",
+            BACKGROUND_DRAIN_TIMEOUT_MS,
+            settings.timeout_ms,
+        )?,
+        context_usage_timeout: limit_ms(
+            "COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS",
+            CONTEXT_USAGE_TIMEOUT_MS,
+            0.0,
+        )?,
+        live,
+        reply: Some(reply),
+    };
+    Ok(Ready { request, model: plan.model })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vars(value: Value) -> Map<String, Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_sign_in_goes_to_a_proxy_on_this_machine_only() {
+        let env = || vars(json!({ "PATH": "/bin" }));
+        assert_eq!(process_env(env(), None, ""), env());
+        let local = process_env(env(), None, "http://127.0.0.1:8080/x");
+        assert_eq!(local["ANTHROPIC_BASE_URL"], "http://127.0.0.1:8080/x");
+        assert!(!local.contains_key("ANTHROPIC_AUTH_TOKEN"));
+        for remote in ["https://proxy.example.com", "https://localhost.example.com"] {
+            assert_eq!(process_env(env(), None, remote)["ANTHROPIC_AUTH_TOKEN"], "coc");
+        }
+        let key = vars(json!({ "ANTHROPIC_API_KEY": "k" }));
+        let own_key = process_env(env(), Some(&key), "https://proxy.example.com");
+        assert!(!own_key.contains_key("ANTHROPIC_AUTH_TOKEN"));
+        let chat = vars(json!({ "ANTHROPIC_BASE_URL": "https://own.example.com" }));
+        let own = process_env(env(), Some(&chat), "https://proxy.example.com");
+        assert_eq!(own["ANTHROPIC_BASE_URL"], "https://own.example.com");
+        assert!(!own.contains_key("ANTHROPIC_AUTH_TOKEN"));
+    }
+
+    #[test]
+    fn native_plugins_come_from_every_settings_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |file: &str, value: Value| {
+            let file = dir.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, value.to_string()).unwrap();
+        };
+        write("config/plugins/installed_plugins.json", json!({ "plugins": { "b@m": [] } }));
+        write("config/settings.json", json!({ "enabledPlugins": { "a@m": true, "b@m": true } }));
+        write("repo/.claude/settings.local.json", json!({ "enabledPlugins": { "c@m": false } }));
+        write("repo/.claude/settings.json", json!("damaged"));
+        let ids = native_plugins(&dir.path().join("config"), &dir.path().join("repo"));
+        assert_eq!(ids, ["a@m", "b@m", "c@m"]);
+    }
+
+    #[test]
+    fn only_images_go_beside_the_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let file = dir.path().join(name);
+            std::fs::write(&file, bytes).unwrap();
+            json!({ "type": "file", "path": file })
+        };
+        let image = file("a.png", b"\x89PNG\r\n\x1a\n0000");
+        let text = file("a.txt", b"hello");
+        assert_eq!(content("look", std::slice::from_ref(&text)), json!("look"));
+        let both = content("look", &[text, image.clone()]);
+        assert_eq!(both[0], json!({ "type": "text", "text": "look" }));
+        assert_eq!(both[1]["source"]["media_type"], "image/png");
+        assert_eq!(content("", &[image]).as_array().unwrap().len(), 1);
+    }
+}
