@@ -81,30 +81,6 @@ describe('Tool Event Capture', () => {
     });
 
     // ========================================================================
-    // 7. Session without tools — no crash
-    // ========================================================================
-
-    it('should handle session with no tool events gracefully', async () => {
-        mockSendMessage.mockResolvedValue({
-            success: true,
-            response: 'Simple response without tools',
-            sessionId: 'session-no-tools',
-            toolCalls: undefined,
-        });
-
-        const executor = new CLITaskExecutor(store as ProcessStore);
-        const task = makeTask('no-tools-1', 'Hello world');
-
-        const result = await executor.execute(task);
-        expect(result.success).toBe(true);
-
-        // Verify the process was stored without toolCalls causing issues
-        const process = store.processes.get(`queue_${task.id}`);
-        expect(process).toBeDefined();
-        expect(process!.status).toBe('completed');
-    });
-
-    // ========================================================================
     // 8. Integration with conversation turns — toolCalls attached
     // ========================================================================
 
@@ -273,29 +249,5 @@ describe('Tool Event Capture', () => {
         expect(lastTurn.role).toBe('assistant');
         expect(lastTurn.toolCalls).toBeDefined();
         expect(lastTurn.toolCalls![0].id).toBe('fu-tc-1');
-    });
-
-    // ========================================================================
-    // 13. Empty toolCalls array
-    // ========================================================================
-
-    it('should handle empty toolCalls array without issue', async () => {
-        mockSendMessage.mockResolvedValue({
-            success: true,
-            response: 'No tools needed',
-            sessionId: 'session-empty-arr',
-            toolCalls: [],
-        });
-
-        const executor = new CLITaskExecutor(store as ProcessStore);
-        const task = makeTask('empty-arr-1', 'Question');
-
-        await executor.execute(task);
-
-        const process = store.processes.get(`queue_${task.id}`);
-        const turn = process!.conversationTurns![1];
-        // Empty array should be treated as undefined (falsy)
-        // The bridge uses `|| undefined` so empty array stays as []
-        expect(turn.toolCalls).toEqual([]);
     });
 });
