@@ -30,6 +30,8 @@ export * from './canvas-extension-host';
 export * from './canvas-extensions';
 export * from './canvas-store';
 export * from './chat-bindings';
+export * from './chat-layout';
+export * from './chat-tools';
 export * from './claude-cli';
 export * from './claude-options';
 export * from './claude-session';

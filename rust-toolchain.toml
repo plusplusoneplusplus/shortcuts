@@ -1,0 +1,14 @@
+# The Rust release every cargo and rustup command in this repository uses,
+# locally and in CI. The repo root is where CI runs cargo (with
+# --manifest-path), so this file covers every crate under packages/.
+#
+# Without a pin, CI took whatever "stable" was that day and local machines
+# kept what they installed: clippy 1.100 in CI rejected code that 1.97 on
+# developers' machines accepted. Bump it in its own pull request: change
+# `channel` here, run `cargo clippy --all-targets` and `cargo fmt --check`,
+# and fix what the new release rejects. The workflows install this exact
+# version (scripts/rust-toolchain-workflow.test.mjs keeps them in step).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
