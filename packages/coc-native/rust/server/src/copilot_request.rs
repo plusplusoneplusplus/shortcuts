@@ -15,7 +15,7 @@ use coc_native_core::copilot::request::{mcp_servers_choice, McpServersChoice};
 use coc_native_core::mcp_config::{load_file, merge_servers, McpServers, McpSource};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
 use crate::copilot_clis::{CliLease, CliRequest};
@@ -84,6 +84,13 @@ fn mcp_servers(options: &Js, home: &Path) -> Option<Js> {
     }
 }
 
+/// The MCP servers of a chat in `folder` whose own choice is `None`, by name.
+pub(crate) fn configured_servers(folder: &str, home: &Path) -> Map<String, Value> {
+    let options = Js::obj(vec![("workingDirectory", Js::str(folder))]);
+    let servers = mcp_servers(&options, home).and_then(|servers| servers.stringify());
+    servers.and_then(|servers| serde_json::from_str(&servers).ok()).unwrap_or_default()
+}
+
 /// The request [`Run`] takes for a turn that starts now.
 pub fn run_request(options: &Js, tools: Option<&CocTools>, home: &Path) -> Js {
     let mut request = options.clone();
@@ -146,6 +153,19 @@ mod tests {
 
     fn value(js: &Js) -> Value {
         serde_json::from_str(&js.stringify().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_chat_that_chose_none_gets_the_configured_servers() {
+        let home = tempfile::tempdir().unwrap();
+        let none = home.path().to_string_lossy().into_owned();
+        assert!(configured_servers(&none, home.path()).is_empty());
+        std::fs::create_dir(home.path().join(".copilot")).unwrap();
+        let config =
+            json!({ "mcpServers": { "Microsoft Teams": { "type": "http", "url": "https://t" } } });
+        std::fs::write(home.path().join(".copilot/mcp-config.json"), config.to_string()).unwrap();
+        let servers = configured_servers(&none, home.path());
+        assert_eq!(servers["Microsoft Teams"]["url"], "https://t");
     }
 
     #[test]

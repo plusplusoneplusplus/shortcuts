@@ -121,10 +121,14 @@ pub enum StoreId {
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
+    /// What keeps projects tidy on its own: moving repo chats into their project,
+    /// archiving resolved threads, thread reminders
+    /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
+    Projects,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 26] = [
+    pub const ALL: [StoreId; 27] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -151,6 +155,7 @@ impl StoreId {
         StoreId::Queue,
         StoreId::ChatTimers,
         StoreId::PrWatches,
+        StoreId::Projects,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -182,6 +187,7 @@ impl StoreId {
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
             StoreId::PrWatches => "pr_watches",
+            StoreId::Projects => "projects",
         }
     }
 
@@ -377,7 +383,8 @@ mod tests {
                 "settings",
                 "queue",
                 "chat_timers",
-                "pr_watches"
+                "pr_watches",
+                "projects"
             ]
         );
     }

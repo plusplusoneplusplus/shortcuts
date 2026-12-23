@@ -349,7 +349,7 @@ export abstract class BaseExecutor {
             if (!proc) return;
             const text = intent ?? currentChecklistStep([
                 ...(await this.readTurnsForChecklist(processId)),
-                { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
+                { role: 'assistant', timeline: this.store.getLiveStreamingTurn?.(processId)?.timeline ?? this.getTimelineBuffer(processId) ?? [] },
             ] as Parameters<typeof currentChecklistStep>[0]);
             const current = (proc.metadata as { liveStatus?: { text?: string; source?: string } } | undefined)?.liveStatus;
             if (!text || (text === current?.text && !current?.source)) return;

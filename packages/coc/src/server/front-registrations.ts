@@ -84,6 +84,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells while it keeps projects tidy. */
+    projectUpkeep: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
@@ -160,6 +162,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
