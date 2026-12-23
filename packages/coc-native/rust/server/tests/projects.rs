@@ -5,12 +5,15 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Arc;
+
 use coc_native_core::chat_tools::side_notes::file_name;
 use coc_native_core::sqlite::{Database, Value as SqlValue};
-use coc_native_core::store::process_ops::insert_process_json;
+use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::services::project_upkeep::ProjectUpkeep;
-use common::{node_answering, Front, Seen};
+use common::{node_answering, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const GET: &str = "ProjectService/GetProject";
@@ -64,8 +67,6 @@ async fn node_answers_what_only_it_knows() {
     let front = Front::start("PROJECT_SERVICE").await;
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    let pause = json!({ "project": { "id": "group-a" }, "updateMask": "pausedAt" });
-    assert_eq!(front.rpc(UPDATE, pause).await, "node");
     // Node runs the clones; the other context changes are answered here.
     let item = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "checkout" });
     assert_eq!(front.rpc("ProjectService/UpdateContextItem", item).await, "node");
@@ -353,4 +354,115 @@ async fn a_thread_comes_back_when_its_reminder_is_due() {
     assert!(path.ends_with("/event/thread-reminders-due"));
     let body: Value = serde_json::from_str(body).unwrap();
     assert_eq!(body, json!({ "projectId": "group-a", "threadIds": r#"["due","sandbox:x"]"# }));
+}
+
+const NOW: &str = "2026-01-01T00:00:00.000Z";
+
+/// A project whose chat is `main`, and chats `(id, workspace, status)`.
+fn project_with_chats(data: &std::path::Path, chats: &[(&str, &str, &str)]) -> Database {
+    let folder = data.join("repos").join("group-a");
+    std::fs::create_dir_all(&folder).unwrap();
+    let models = json!({ "orchestrator": { "provider": "codex", "model": "m-2" } });
+    let file =
+        json!({ "name": "A", "members": [], "orchestratorProcessId": "main", "models": models });
+    std::fs::write(folder.join("group.json"), file.to_string()).unwrap();
+    let database = Database::open(data.join("processes.db"), false).unwrap();
+    let root = folder.to_str().unwrap().replace('\'', "''");
+    database
+        .exec(&format!(
+            "INSERT INTO workspaces (id, name, root_path, virtual) VALUES ('group-a', 'A', '{root}', 1)"
+        ))
+        .unwrap();
+    for (id, workspace, status) in chats {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": id, "status": status, "startTime": NOW,
+            "sdkSessionId": "old", "metadata": { "type": "chat", "workspaceId": workspace },
+        });
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+    }
+    database
+}
+
+fn asked(front: &Front) -> Vec<(String, Value)> {
+    let name = |path: String| path.rsplit_once('/').unwrap().1.to_owned();
+    let got = front.node_got().into_iter();
+    got.map(|(path, body)| (name(path), serde_json::from_str(&body).unwrap())).collect()
+}
+
+#[tokio::test]
+async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
+    let refuse_b = NodeAnswer::reply(|body| {
+        let failed = body.contains("\"b\"").then_some("it cannot be stopped");
+        json!({ "result": { "failed": failed } }).to_string()
+    });
+    let answers = [
+        ("project-rules", json!({ "exclusiveWriter": false, "serverIds": [] }).into()),
+        ("project-workspaces", json!(["group-a", "box"]).into()),
+        ("project-queue", json!({ "failed": null }).into()),
+        ("project-chat", refuse_b),
+    ];
+    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let running = [("main", "group-a", "running"), ("b", "box", "running")];
+    let _database =
+        project_with_chats(data.path(), &[&running[..], &[("c", "box", "completed")]].concat());
+    front.node_got();
+
+    let pause = |at: Value| json!({ "project": { "id": "group-a", "pausedAt": at }, "updateMask": "pausedAt" });
+    let paused = front.rpc(UPDATE, pause(json!(NOW))).await["project"].take();
+    assert_ne!(paused["pausedAt"], json!(NOW), "the server stamps the time");
+    assert!(paused["pausedAt"].is_string());
+    assert_eq!(paused["pausedChatIds"], json!(["main"]), "b still runs");
+    let queue = |id: &str, paused: bool| {
+        ("project-queue".to_owned(), json!({ "workspaceId": id, "paused": paused }))
+    };
+    let stop = |id: &str| ("project-chat".to_owned(), json!({ "chatId": id, "action": "stop" }));
+    let got = asked(&front);
+    assert_eq!(got[2..6], [queue("group-a", true), queue("box", true), stop("main"), stop("b")]);
+    assert_eq!(got[6].0, "project-changed");
+
+    let resumed = front.rpc(UPDATE, pause(Value::Null)).await["project"].take();
+    assert_eq!((&resumed["pausedAt"], &resumed["pausedChatIds"]), (&Value::Null, &Value::Null));
+    let got = asked(&front);
+    assert_eq!(got[2..4], [queue("group-a", false), queue("box", false)]);
+    assert_eq!((&got[4].1["chatId"], &got[4].1["action"]), (&json!("main"), &json!("continue")));
+    assert_eq!(got[5].0, "project-changed");
+
+    // Node out of reach is an error: nothing says the project is paused.
+    front.set_node_down(true);
+    assert_eq!(front.rpc(UPDATE, pause(json!(NOW))).await["code"], "unavailable");
+    front.set_node_down(false);
+    let project = front.rpc(GET, json!({ "id": "group-a" })).await;
+    assert_eq!(project["project"]["pausedAt"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_reset_waits_for_node_to_hold_the_chat_and_refuses_one_that_is_not_idle() {
+    let busy = Arc::new(AtomicBool::new(true));
+    let hold = {
+        let busy = Arc::clone(&busy);
+        NodeAnswer::reply(move |_| format!("{}\n", json!({ "active": busy.load(Relaxed) })))
+    };
+    let answers = [("chat-hold", hold), ("project-chat", json!({ "failed": null }).into())];
+    let front = Front::start_answering("PROJECT_SERVICE", answers).await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = project_with_chats(data.path(), &[("main", "group-a", "completed")]);
+    front.node_got();
+    let reset = || front.rpc("ProjectService/ResetProjectChat", json!({ "projectId": "group-a" }));
+    let names = || asked(&front).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+
+    assert_eq!(reset().await["code"], "failed_precondition");
+    assert_eq!(names(), ["chat-hold"]);
+    busy.store(false, Relaxed);
+    assert_eq!(reset().await, json!({}));
+    assert_eq!(names(), ["chat-hold", "project-chat", "chat-changed"]);
+    let chat = get_process_head_json(&database, "main", true).unwrap().unwrap();
+    let chat: Value = serde_json::from_str(&chat).unwrap();
+    assert_eq!(
+        (&chat["metadata"]["provider"], &chat["metadata"]["model"]),
+        (&json!("codex"), &json!("m-2"))
+    );
+    assert_eq!(chat["sdkSessionId"], Value::Null);
 }

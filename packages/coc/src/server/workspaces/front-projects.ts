@@ -14,7 +14,7 @@ import type { ProjectServiceDeps } from '../rpc/project-service';
 import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'activeRepos' | 'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'activeRepos' | 'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'pause' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
@@ -73,6 +73,8 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
                 serverIds: (deps.remoteServers?.list() ?? []).map(server => server.id),
             }),
+            ...deps.pause?.front?.queries,
         },
+        streams: deps.pause?.front?.streams,
     };
 }
