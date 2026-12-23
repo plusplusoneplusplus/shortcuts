@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
-import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -73,7 +73,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
             return JSON.parse(text
                 .replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"TIME"')
                 .replace(/"nanos":\d+/g, '"nanos":0')
-                .replace(/"recordMs":"?\d+"?/g, '"recordMs":0').replace(/(coc\/[a-z-]+)-[0-9a-f]{8}/g, '$1-HASH'),
+                .replace(/"recordMs":"?\d+"?/g, '"recordMs":0').replace(/coc-attach-\w{6}/g, 'FILES').replace(/(coc\/[a-z-]+)-[0-9a-f]{8}/g, '$1-HASH'),
             // A zero time is left out of the answer.
             (key, item: unknown) => key === 'durationMs' || key === 'totalMs' ? undefined : item);
         };
@@ -350,6 +350,51 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         // A thread stored before briefs were kept.
         links.prepare("UPDATE documents SET json = json_remove(json, '$.startRequest') WHERE collection = 'remote-project-chats' AND id = ?").run(one!.id);
         seen.noBrief = await refusal(client.restartSandboxThread({ projectId: 'group-p', id: one!.id }));
+
+        // Sandboxes another server asks for with a first chat; its queue is paused too.
+        for (const { sandboxId } of [...stored(), { sandboxId: two2!.sandboxId }]) {await client.deleteSandbox({ id: sandboxId, force: true });}
+        const autoCompact = { enabled: true, thresholdTokens: 90_000n };
+        const ask = (requestId: string, firstChat: object, repo: object = {}) => client.createSandbox({
+            title: requestId, requestId, repos: [{ url: URL_APP, ...repo }], origin: { server: 'srv', project: 'p' }, firstChat,
+        });
+        const firstChatOf = async (id: string) => {
+            for (let tries = 0; tries < 200; tries++) {
+                const { firstChat } = await get(id);
+                if (firstChat && firstChat.state !== SandboxFirstChatState.PENDING) {break;}
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            const sandbox = await get(id);
+            const tasks = links.prepare('SELECT * FROM queue_tasks WHERE id = ?').all(`first-${id}`) as Record<string, unknown>[];
+            const asJson = (value: unknown) => typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value;
+            const { firstChat } = sandbox;
+            return plain([
+                sandbox.state, { ...firstChat, queuedAt: !!firstChat!.queuedAt },
+                tasks.map(task => Object.fromEntries(Object.entries(task).map(([key, value]) => [key, /_at$/.test(key) ? !!value : asJson(value)]))),
+            ]);
+        };
+        const brief = {
+            content: ' Look at it ', mode: 'ask', provider: 'codex', model: 'gpt-5', reasoningEffort: 'high', effortTier: 'low', autoCompact,
+            attachmentsJson: JSON.stringify([{ name: 'a.txt', mimeType: 'text/plain', size: 8, dataUrl: `data:text/plain;base64,${Buffer.from('attached').toString('base64')}` }]),
+        };
+        seen.firstChatRefused = [
+            await refusal(ask('no-text', { content: ' ' })), await refusal(ask('compact', { content: 'Go', autoCompact: { enabled: true } })),
+        ];
+        const chatty = (await ask('brief', brief)).sandbox!;
+        told.set(chatty.id, 'CHATTY');
+        seen.firstChatPending = plain({ ...chatty.firstChat });
+        seen.firstChat = await firstChatOf(chatty.id);
+        // Sent again, and once more as after a stop between queuing the chat and keeping that it was.
+        await ask('brief', brief);
+        links.prepare("DELETE FROM documents WHERE collection = 'sandbox-first-chats' AND id = ?").run(chatty.id);
+        await ask('brief', brief);
+        seen.firstChatAgain = await firstChatOf(chatty.id);
+        const plainChat = (await ask('plain', { content: 'Go', effortTier: 'low', attachmentsJson: '{' })).sandbox!;
+        told.set(plainChat.id, 'PLAIN');
+        seen.firstChatPlain = await firstChatOf(plainChat.id);
+        await client.deleteSandbox({ id: plainChat.id, force: true });
+        const broken = (await ask('broken', { content: 'Go' }, { baseRef: 'nowhere' })).sandbox!;
+        told.set(broken.id, 'BROKEN');
+        seen.firstChatFailed = await firstChatOf(broken.id);
         links.close();
         return seen;
     }
@@ -357,7 +402,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
         const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
         const [node, rust, answered] = await Promise.all([
-            transcript({}), transcript(owner), transcript({ ...owner, COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
+            transcript({}), transcript(owner), transcript({ ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
@@ -375,6 +420,13 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(node.threadsLeft).toEqual(['THREAD1', 'THREAD3']);
         expect(node.threadNoSlot).toEqual([Code.ResourceExhausted, expect.any(Array), 2]);
         expect((node.restartRefused as unknown[][]).map(([code]) => code)).toEqual([Code.InvalidArgument, Code.InvalidArgument, Code.NotFound]);
+        expect(node.firstChatRefused).toEqual([
+            [Code.InvalidArgument, 'firstChat.content is required'], [Code.InvalidArgument, 'thresholdTokens must be a finite positive safe integer'],
+        ]);
+        const [, startedChat, tasks] = node.firstChat as [unknown, object, object[]];
+        expect([startedChat, tasks.length]).toMatchObject([{ state: SandboxFirstChatState.STARTED, chatId: 'queue_first-CHATTY', queuedAt: true }, 1]);
+        expect(node.firstChatAgain).toEqual(node.firstChat);
+        expect(node.firstChatFailed).toMatchObject([SandboxState.FAILED, { state: SandboxFirstChatState.FAILED, error: expect.stringContaining('nowhere') }, []]);
         expect(node.noBrief).toEqual([Code.FailedPrecondition, 'This thread has no saved brief to start again']);
         expect((node.customRefused as unknown[][]).map(([code]) => code)).toEqual(Array(6).fill(Code.InvalidArgument));
         expect(node.full).toEqual([Code.ResourceExhausted, expect.arrayContaining([expect.stringContaining('Sandboxes holding a slot')])]);

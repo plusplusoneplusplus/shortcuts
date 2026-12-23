@@ -9,7 +9,7 @@
 //! Node knows (coc's `server/queue/front-queue.ts`), and waits for the same.
 //!
 //! Left to Node: failing the running tasks, which ends their turns, and a
-//! queued chat's provider. `chat_delete` has the calls that take a chat out,
+//! queued chat's provider. `chat_delete` has the call that takes a chat out,
 //! `chat_create` the one that puts a new one in, `chat_send` the one that sends
 //! a message to one.
 

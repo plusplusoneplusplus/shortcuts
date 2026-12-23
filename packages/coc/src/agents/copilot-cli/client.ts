@@ -137,6 +137,8 @@ export class CopilotCliSession {
     private readonly handlers = new Set<(event: SessionEvent) => void>();
     private readonly typedHandlers = new Map<string, Set<(event: SessionEvent) => void>>();
     private disconnected = false;
+    /** Set while the CLI is asked to detach. */
+    private detaching?: Promise<void>;
     /** The `workspacePath` the CLI answered with. */
     workspacePath: string | undefined;
 
@@ -192,6 +194,12 @@ export class CopilotCliSession {
     /** Detach from the CLI session (two tries, like the SDK); later events are dropped. */
     async disconnect(): Promise<void> {
         if (this.disconnected) return;
+        // A turn that timed out may be detached by its timer and by its end.
+        this.detaching ??= this.detach().finally(() => { this.detaching = undefined; });
+        await this.detaching;
+    }
+
+    private async detach(): Promise<void> {
         let response: { success?: boolean; error?: string } = { success: false };
         for (let attempt = 0; attempt < 2 && !response.success; attempt++) {
             response = await this.request('session.detach', { sessionId: this.sessionId });
