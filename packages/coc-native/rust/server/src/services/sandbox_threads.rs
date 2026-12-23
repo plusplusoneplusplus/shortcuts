@@ -37,8 +37,8 @@ use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::rpc::query_and_wait;
 
 /// The server id of the sandboxes on this server.
-const LOCAL: &str = "local";
-const NO_THREADS: &str = "Sandbox threads are unavailable on this server";
+pub const LOCAL: &str = "local";
+pub const NO_THREADS: &str = "Sandbox threads are unavailable on this server";
 
 /// What storing a project's rows gave.
 struct Listed {
@@ -59,18 +59,21 @@ impl Reads {
         self.writable()?;
         // Runs to its end: links it stored are always followed up.
         detached(async move {
-            let asked = self.ask_threads("sandbox-threads", json!({ "projectId": project })).await?;
+            let asked =
+                self.ask_threads("sandbox-threads", json!({ "projectId": project })).await?;
             if asked["threads"] != Value::Bool(true) {
                 return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
             }
             // As text: the links are compared with the stored ones.
-            let asked = asked["listing"].as_str().and_then(Js::parse).ok_or_else(|| {
-                failed("reading what Node lists", "the listing is not JSON")
-            })?;
+            let asked = asked["listing"]
+                .as_str()
+                .and_then(Js::parse)
+                .ok_or_else(|| failed("reading what Node lists", "the listing is not JSON"))?;
             let local = self.own_sandboxes(&asked).await?;
             let database = self.store()?.database;
             let (of, shown) = (project.clone(), asked.clone());
-            let listed = blocking(move || store_rows(&database, &of, &asked, local.as_deref())).await;
+            let listed =
+                blocking(move || store_rows(&database, &of, &asked, local.as_deref())).await;
             let Listed { rows, next } = listed.map_err(|e| failed("listing the threads", e))?;
             if !next.is_empty() {
                 let next = Js::Arr(next).stringify().unwrap_or_default();
@@ -147,7 +150,8 @@ impl Reads {
             if purge && server == LOCAL {
                 // Refused while the sandbox still exists: a live or closed one keeps
                 // its chats. The thread is gone either way, as in Node.
-                let request = DeleteSandboxRequest { id: sandbox, purge: true, ..Default::default() };
+                let request =
+                    DeleteSandboxRequest { id: sandbox, purge: true, ..Default::default() };
                 let _ = self.delete(request).await;
             }
             Ok(DeleteSandboxThreadResponse {})
@@ -155,17 +159,14 @@ impl Reads {
         .await
     }
 
-    async fn ask_threads(&self, name: &str, body: Value) -> Result<Value, Answer> {
+    pub async fn ask_threads(&self, name: &str, body: Value) -> Result<Value, Answer> {
         let answer = query_and_wait(&self.node, name, &body).await;
         answer.map_err(|error| node_query_failed("asking Node about the project's threads", error))
     }
 }
 
 /// Reads and writes in one transaction; its text errors undo it.
-fn write<T>(
-    threads: &Documents,
-    change: impl FnOnce() -> Result<T, Failure>,
-) -> Result<T, String> {
+fn write<T>(threads: &Documents, change: impl FnOnce() -> Result<T, Failure>) -> Result<T, String> {
     let done = threads.transaction_with(change).map_err(|error| error.to_string())?;
     done.map_err(|Failure(message)| message)
 }

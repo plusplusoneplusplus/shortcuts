@@ -531,10 +531,8 @@ export class RemoteProjectChats {
             attachmentWarning = attachmentOmissionWarning(prepared.omissions);
             return rule('firstChat', { request, content: prepared.content, mode, attachments: prepared.attachments });
         };
-        const pluginSnapshot = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : await this.options.pluginSnapshot?.(projectId);
-        // Another server gets a copy of the project's own MCP servers and skills; a local sandbox reads them live.
-        const projectExtensions = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined
-            : await projectExtensionsForSandbox(this.options.store, this.options.dataDir, projectId).catch(() => undefined);
+        // A local sandbox reads these live.
+        const { plugins: pluginSnapshot, projectExtensions } = serverId === LOCAL_SANDBOX_SERVER_ID ? {} : await this.remoteExtras(projectId);
         const body: CreateSandboxRequest = {
             requestId: linkId,
             repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin,
@@ -553,13 +551,45 @@ export class RemoteProjectChats {
         }, this.now());
         // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
         this.links.put(projectId, linkId, link);
+        const refusal = await this.askFirst(link, host);
+        if (refusal) throw refusal;
+        return rule('publicLink', { link: this.links.get(projectId, linkId) ?? link, label: host.label });
+    }
+
+    /** What another server gets along with a thread: the enabled plugins and Global skills, and a copy of the project's own MCP servers and skills. */
+    async remoteExtras(projectId: string) {
+        return {
+            plugins: await this.options.pluginSnapshot?.(projectId),
+            projectExtensions: await projectExtensionsForSandbox(this.options.store, this.options.dataDir, projectId).catch(() => undefined),
+        };
+    }
+
+    /** Ask for a new thread's sandbox; a thread its server refuses is forgotten. */
+    private async askFirst(link: StoredLink, host: SandboxHost): Promise<SandboxError | undefined> {
         const refusal = await this.ask(link, host);
         if (refusal) {
-            this.links.delete(projectId, linkId);
-            this.linksChanged(projectId);
-            throw refusal;
+            this.links.delete(link.projectId, link.id);
+            this.linksChanged(link.projectId);
         }
-        return rule('publicLink', { link: this.links.get(projectId, linkId) ?? link, label: host.label });
+        return refusal;
+    }
+
+    /** What coc-server needs to start a thread on `serverId` (its `services/sandbox_thread_starts.rs`); undefined for an unknown server. */
+    frontHost(serverId: string): object | undefined {
+        const host = this.host(serverId);
+        return host && {
+            label: host.label, reachable: host.reachable, firstChatOnHost: host.firstChatOnHost, identity: host.identity,
+            origin: this.options.serverIdentity, reports: !!this.options.reportRun,
+        };
+    }
+
+    /** {@link askFirst} for a thread coc-server just stored. */
+    async frontAsk(projectId: string, id: string): Promise<SandboxError | undefined> {
+        const link = this.links.get(projectId, id);
+        // Forgotten, or asked for by the background job, since it was stored.
+        if (!link?.ask || this.asking.has(id)) return undefined;
+        const host = this.host(link.serverId);
+        return host && this.askFirst(link, host);
     }
 
     /**
