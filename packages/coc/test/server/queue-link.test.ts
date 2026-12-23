@@ -8,6 +8,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { QueueExecutor, RepoQueueRegistry, TaskQueueManager, type CreateTaskInput, type TaskExecutionResult } from '@plusplusoneplusplus/forge';
 import { QueueLink } from '../../src/server/queue/queue-link';
 
@@ -172,22 +173,56 @@ describe('QueueLink', () => {
         });
         afterEach(() => executor.dispose());
 
+        /** The lines `run-task` sends for a task, as they come; nothing when it was refused. */
+        const run = (task: string): object[] | undefined => {
+            const lines: object[] = [];
+            return link.runTask({ queue: 1, task }, line => lines.push(line as object)) && lines;
+        };
+
         it('starts nothing by itself, and the picked task only once it is stored as running', async () => {
             await new Promise(resolve => setTimeout(resolve, 200));
-            expect(ran).toEqual([]);
+            expect(run('a')).toBeUndefined();
             let store!: (value: object) => void;
             answer = () => { answer = () => ({ result: null }); return new Promise(resolve => { store = resolve; }); };
             const started = link.startNext({ queue: 1, seen: 3, item: 'a' });
             await vi.waitFor(() => expect(batches).toHaveLength(1));
-            expect(sent()).toEqual([['takeSlot', 1, 'a'], ['markStarted', 'a'], ['beginExecution', 'a']]);
-            expect(ran).toEqual([]);
+            expect(sent()).toEqual([['markStarted', 'a']]);
+            expect(run('a')).toBeUndefined();
             store({ result: null });
             expect(await started).toEqual({ started: true });
+            const lines = run('a');
+            expect(run('a')).toBeUndefined();
             await vi.waitFor(() => expect(ran).toEqual(['a']));
-            finish({ success: true, result: 'done' });
-            await vi.waitFor(() => expect(queue.getCompleted()).toHaveLength(1));
+            finish({ success: true, result: { text: 'done' } });
+            await vi.waitFor(() => expect(lines).toEqual([{ outcome: 'done', result: '{"text":"done"}' }]));
             await link.stored();
-            expect(sent()).toEqual([['endExecution', 'a'], ['markCompleted', 'a', 'done'], ['freeSlot', 1]]);
+            expect(sent()).toEqual([['beginExecution', 'a'], ['endExecution', 'a']]);
+            // Ending it is coc-server's to do.
+            expect(queue.getRunning()).toHaveLength(1);
+        });
+
+        it('says why a task failed, and that one was cancelled', async () => {
+            await link.startNext({ queue: 1, seen: 3, item: 'a' });
+            const failed = run('a');
+            await vi.waitFor(() => expect(ran).toEqual(['a']));
+            finish({ success: false, error: new Error('no such folder') });
+            await vi.waitFor(() => expect(failed).toEqual([{ outcome: 'failed', message: 'no such folder' }]));
+            queue.markRetry('a', true);
+            await link.stored();
+            const { seq } = batches.flat().at(-1)!;
+            await link.startNext({ queue: 1, seen: seq, item: 'a' });
+            const cancelled = run('a');
+            await vi.waitFor(() => expect(ran).toEqual(['a', 'a']));
+            finish({ success: false, error: new CancellationError() });
+            await vi.waitFor(() => expect(cancelled).toEqual([{ outcome: 'cancelled' }]));
+        });
+
+        it('does not run a task that was stopped after it started, and keeps no mark of the stop', async () => {
+            await link.startNext({ queue: 1, seen: 3, item: 'a' });
+            executor.cancelTask('a');
+            expect(run('a')).toBeUndefined();
+            expect(executor.isTaskCancelled('a')).toBe(false);
+            expect(ran).toEqual([]);
         });
 
         it('refuses a decision made before a newer change, for a task that is gone, and once it stopped', async () => {
@@ -207,11 +242,10 @@ describe('QueueLink', () => {
             expect(ran).toEqual([]);
         });
 
-        it('fails a task that could not be stored as running, without running it', async () => {
+        it('does not run a task that could not be stored as running', async () => {
             answer = () => { answer = () => ({ result: null }); return { error: { code: 'internal', message: 'disk full' } }; };
-            expect(await link.startNext({ queue: 1, seen: 3, item: 'a' })).toEqual({ started: true });
-            await vi.waitFor(() => expect(queue.getFailed()).toHaveLength(1));
-            expect(queue.getFailed()[0].error).toContain('disk full');
+            expect(await link.startNext({ queue: 1, seen: 3, item: 'a' })).toEqual({ started: true, error: expect.stringContaining('disk full') });
+            expect(run('a')).toBeUndefined();
             expect(ran).toEqual([]);
         });
 

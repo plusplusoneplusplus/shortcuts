@@ -263,6 +263,12 @@ pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Val
     internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
 }
 
+/// [`query`] for a call that changes something and must not be left in doubt: it
+/// waits however long Node is busy, and fails only when Node refuses or is gone.
+pub async fn query_and_wait(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, Duration::MAX).await
+}
+
 /// A stream of JSON lines from the Node server (coc's `front-events.ts`).
 pub struct Lines {
     _connection: Connection,
@@ -273,17 +279,31 @@ pub struct Lines {
 /// Open the stream `name` of the internal channel. Once this answers, Node is
 /// listening for what the stream reports; dropping it ends that.
 pub async fn stream(node: &Upstream, name: &str, body: &Value) -> Result<Lines, RpcError> {
+    open_lines(node, name, body, CALL_TIMEOUT).await
+}
+
+/// [`stream`] for one that starts something, as [`query_and_wait`].
+pub async fn stream_and_wait(node: &Upstream, name: &str, body: &Value) -> Result<Lines, RpcError> {
+    open_lines(node, name, body, Duration::MAX).await
+}
+
+async fn open_lines(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Lines, RpcError> {
     let path = format!("{}stream/{name}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
     let call = async {
         let body = body.to_string().into();
         let (connection, res) = open(node.addr, &path, "application/json", secret, body).await?;
         if !res.status().is_success() {
-            return Err(read(res).await.err().unwrap_or_else(|| no_answer(CALL_TIMEOUT)));
+            return Err(read(res).await.err().unwrap_or_else(|| no_answer(limit)));
         }
         Ok(Lines { _connection: connection, body: res.into_body(), buffer: BytesMut::new() })
     };
-    tokio::time::timeout(CALL_TIMEOUT, call).await.map_err(|_| no_answer(CALL_TIMEOUT))?
+    tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
 impl Lines {
