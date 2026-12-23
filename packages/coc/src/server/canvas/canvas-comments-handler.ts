@@ -13,15 +13,10 @@
  * with AI chat of its own.
  */
 
-import * as crypto from 'crypto';
 import { buildCommentAskAIPrompt } from '@plusplusoneplusplus/coc-native';
 import { CommentRequestError, type CommentKindHandler } from '../comments/comment-ops';
 import { CanvasStore } from './canvas-store';
-import { isValidCanvasId, MAX_COMMENT_ANCHOR_LENGTH, MAX_COMMENT_BODY_LENGTH, type CanvasComment } from './canvas-types';
-
-function isNonEmptyText(value: unknown): value is string {
-    return typeof value === 'string' && value.trim().length > 0;
-}
+import { isValidCanvasId, type CanvasComment } from './canvas-types';
 
 export function createArtifactCommentKind(dataDir: string, store: CanvasStore = new CanvasStore(dataDir)): CommentKindHandler<CanvasComment> {
     return {
@@ -44,19 +39,9 @@ export function createArtifactCommentKind(dataDir: string, store: CanvasStore = 
 
         async create(wsId, key, _query, body) {
             if (!key) return { error: 'Missing required query parameter: key' };
-            if (body.selectedText !== undefined && typeof body.selectedText !== 'string') return { error: 'selectedText must be a string' };
-            if (!isNonEmptyText(body.comment)) return { error: 'Missing required field: comment' };
-            const now = new Date().toISOString();
-            const comment: CanvasComment = {
-                id: crypto.randomUUID(),
-                selectedText: (body.selectedText ?? '').trim().slice(0, MAX_COMMENT_ANCHOR_LENGTH),
-                comment: body.comment.trim().slice(0, MAX_COMMENT_BODY_LENGTH),
-                status: 'open',
-                createdAt: now,
-                updatedAt: now,
-            };
-            if (!store.updateComments(wsId, key, existing => [...existing, comment])) return { error: 'Artifact not found', status: 404 };
-            return { comment, key };
+            const added = store.addComment(wsId, key, body);
+            if (added.ok) return { comment: added.comment, key };
+            return added.reason === 'invalid' ? { error: added.error } : { error: 'Artifact not found', status: 404 };
         },
 
         askAIPrompt: (comment, body) => buildCommentAskAIPrompt('document', comment, body),

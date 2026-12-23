@@ -34,6 +34,7 @@ import {
     stageGeneratedPackage,
     writeGeneratedPublication,
 } from '../src/canvas-extensions';
+import { CanvasRecordStore } from '../src/canvas-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -152,26 +153,33 @@ describe('canvas extensions boundary', () => {
             expect(result, c.content).toEqual(c.result);
             if ('ok' in result) expect(JSON.stringify(result.ok)).toBe(JSON.stringify(c.result.ok));
         }
-        const fakeStore = (list: any[]) => {
-            const deleted: string[] = [];
-            return {
-                deleted,
-                listCanvases: (workspaceId: string, filter?: { processId?: string }) => list
-                    .filter(r => r.workspaceId === workspaceId && r.processId === filter?.processId && !deleted.includes(r.id))
-                    .map(({ content: _content, ...d }) => d),
-                getCanvas: (workspaceId: string, id: string) => list.find(r => r.workspaceId === workspaceId && r.id === id && !deleted.includes(r.id)),
-                deleteCanvas: (_workspaceId: string, id: string) => { deleted.push(id); return true; },
-            };
+        const storeOf = (list: any[]) => {
+            const dataDir = fs.mkdtempSync(path.join(root, 'instances-'));
+            list.forEach(({ content, ...record }, index) => {
+                const dir = path.join(dataDir, 'repos', record.workspaceId, record.type === 'markdown' ? 'artifacts' : 'canvases', record.id);
+                fs.mkdirSync(dir, { recursive: true });
+                // Newest first, in list order.
+                fs.writeFileSync(path.join(dir, 'canvas.json'), JSON.stringify({ ...record, title: record.id, revision: 1, updatedAt: String(9 - index) }));
+                fs.writeFileSync(path.join(dir, 'artifact.md'), content);
+            });
+            return new CanvasRecordStore(dataDir);
         };
         const owner = { workspaceId: 'ws1', processId: 'p1' };
-        for (const load of loads) {
-            expect(attempt(() => loadCanvasExtensionInstances(fakeStore(records), owner, load.extensionKey))).toEqual(load.result);
+        root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-ext-boundary-')));
+        try {
+            const store = storeOf(records);
+            for (const load of loads) {
+                expect(attempt(() => loadCanvasExtensionInstances(store, owner, load.extensionKey))).toEqual(load.result);
+            }
+            expect(attempt(() => deleteGeneratedCanvasRecords(store, owner))).toEqual(deletion.result);
+            expect(records.map((r: any) => r.id).filter((id: string) => !store.getCanvas('ws1', id))).toEqual(deletion.deleted);
+            const broken = [...records, { id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":"x"}' }];
+            expect(attempt(() => listCanvasExtensionInstances(storeOf(broken), owner))).toEqual(brokenList);
+            const syntax = [{ id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":' }];
+            expect(() => listCanvasExtensionInstances(storeOf(syntax), owner)).toThrow(SyntaxError);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
-        const store = fakeStore(records);
-        expect(attempt(() => deleteGeneratedCanvasRecords(store, owner))).toEqual(deletion.result);
-        expect(store.deleted).toEqual(deletion.deleted);
-        const broken = [...records, { id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":"x"}' }];
-        expect(attempt(() => listCanvasExtensionInstances(fakeStore(broken), owner))).toEqual(brokenList);
     });
 
     it('generated package scenarios match', async () => {
