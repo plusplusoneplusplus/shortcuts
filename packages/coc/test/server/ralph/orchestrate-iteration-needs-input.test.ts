@@ -18,9 +18,8 @@ import * as path from 'path';
 import {
     orchestrateRalphIteration,
     type OrchestrateRalphIterationDeps,
-} from '../../../src/server/ralph/orchestrate-iteration';
+} from '../../../src/server/ralph/orchestrate';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const WS = 'ws-needs-input';
@@ -76,7 +75,6 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-ni-'));
-        _clearFinalCheckEnqueuedSet();
         await new RalphSessionStore({ dataDir }).initSession(WS, SID, {
             originalGoal: 'Do the goal.',
             maxIterations: 5,
@@ -84,7 +82,6 @@ describe('orchestrateRalphIteration — RALPH_NEEDS_INPUT', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 

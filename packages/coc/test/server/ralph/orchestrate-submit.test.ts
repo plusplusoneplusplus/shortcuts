@@ -1,5 +1,5 @@
 /**
- * Unit tests for orchestrate-submit.ts (AC-03).
+ * Unit tests for orchestrateSubmitCompletion (AC-03).
  *
  * Covers:
  *  - submitted result → record 'completed' with prUrl/prNumber/commitShas,
@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { orchestrateSubmitCompletion } from '../../../src/server/ralph/orchestrate-submit';
+import { orchestrateSubmitCompletion } from '../../../src/server/ralph/orchestrate';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 
 const WORKSPACE_ID = 'ws-01';
@@ -71,7 +71,7 @@ describe('orchestrateSubmitCompletion', () => {
             taskId: TASK_ID,
             processId: PROCESS_ID,
             responseText,
-            deps: { store },
+            dataDir,
         });
     }
 
@@ -142,11 +142,8 @@ describe('orchestrateSubmitCompletion', () => {
     });
 
     it('does not throw when the store cannot persist', async () => {
-        const broken = {
-            upsertSubmitRecord: async () => {
-                throw new Error('disk full');
-            },
-        } as unknown as RalphSessionStore;
+        await fs.promises.rm(dataDir, { recursive: true, force: true });
+        await fs.promises.writeFile(dataDir, 'not a folder');
 
         await expect(orchestrateSubmitCompletion({
             workspaceId: WORKSPACE_ID,
@@ -155,7 +152,7 @@ describe('orchestrateSubmitCompletion', () => {
             taskId: TASK_ID,
             processId: PROCESS_ID,
             responseText: makeSubmittedResponse(),
-            deps: { store: broken },
+            dataDir,
         })).resolves.toBeUndefined();
     });
 });

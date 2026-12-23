@@ -15,6 +15,7 @@ pub mod agent_turn;
 pub mod attachments;
 pub mod canvas;
 pub mod canvas_extensions;
+pub mod chat_tools;
 pub mod child_process;
 pub mod claude;
 pub mod cli_sessions;

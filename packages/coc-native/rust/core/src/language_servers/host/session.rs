@@ -10,7 +10,7 @@ use super::bridge::StartWaiter;
 use super::definition::{Definition, Prepared};
 use super::watched_files::{watched_patterns, FilePattern, WatchedFiles, DID_CHANGE_WATCHED_FILES};
 use super::{
-    flavor, Host, HostOptions, Msg, Timer, TimerKey, DEFAULT_IDLE_TIMEOUT_MS,
+    flavor, with_added, Host, HostOptions, Msg, Timer, TimerKey, DEFAULT_IDLE_TIMEOUT_MS,
     DEFAULT_KILL_GRACE_MS, DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_START_TIMEOUT_MS,
 };
 use crate::child_process::{SIGKILL, SIGTERM};
@@ -351,7 +351,7 @@ impl Host {
             command: runtime.command,
             args: runtime.args,
             cwd: Some(session.root_path.clone()),
-            env: session.env.clone(),
+            env: with_added(session.env.clone(), runtime.env_add),
         };
         self.cancel_timer(timer);
         self.watch_files(serial);
