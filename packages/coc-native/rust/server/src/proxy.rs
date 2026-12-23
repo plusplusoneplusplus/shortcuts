@@ -17,7 +17,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
-use crate::services;
+use crate::{batch, services};
 
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
@@ -111,7 +111,11 @@ pub async fn serve_with(
     }
 }
 
-async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<ProxyBody> {
+async fn handle(
+    shared: &Arc<Shared>,
+    req: Request<Incoming>,
+    peer: SocketAddr,
+) -> Response<ProxyBody> {
     let upstream = match wait_ready(shared.ready.clone()).await {
         Readiness::Ready(upstream) => upstream,
         Readiness::Starting => {
@@ -135,23 +139,51 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
         .and_then(|local| local.route(req.method(), req.uri(), req.headers(), peer));
     if let Some((handler, codec)) = here {
         let (parts, body) = req.into_parts();
-        let limited = Limited::new(body, services::MAX_BODY as usize);
-        let bytes = match tokio::time::timeout(LOCAL_BODY_TIMEOUT, limited.collect()).await {
-            Ok(Ok(collected)) => collected.to_bytes(),
-            _ => return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive"),
+        let Some(bytes) = read_local(body).await else {
+            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
         };
         match handler(codec, bytes.clone()).await {
             services::Answer::Decline => {
-                let body = Full::new(bytes).map_err(|never: Infallible| match never {}).boxed();
-                return forward(shared, upstream, parts, body, peer).await;
+                return forward(shared, upstream, parts, full(bytes), peer).await;
             }
             answer => {
                 return services::respond(answer, codec, &parts.headers).await;
             }
         }
     }
+    let may_split = shared
+        .local
+        .get()
+        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), peer));
     let (parts, body) = req.into_parts();
-    forward(shared, upstream, parts, body.boxed(), peer).await
+    let Some(local) = may_split else {
+        return forward(shared, upstream, parts, body.boxed(), peer).await;
+    };
+    let Some(bytes) = read_local(body).await else {
+        return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+    };
+    let Some(split) = batch::split(local, &bytes) else {
+        return forward(shared, upstream, parts, full(bytes), peer).await;
+    };
+    let shared = Arc::clone(shared);
+    batch::run(split, parts, move |parts, body| {
+        let shared = Arc::clone(&shared);
+        async move { forward(&shared, upstream, parts, full(body), peer).await }
+    })
+}
+
+/// The body of a call that may be answered here; `None` when it did not
+/// arrive whole.
+async fn read_local(body: Incoming) -> Option<Bytes> {
+    let body = Limited::new(body, services::MAX_BODY as usize).collect();
+    match tokio::time::timeout(LOCAL_BODY_TIMEOUT, body).await {
+        Ok(Ok(collected)) => Some(collected.to_bytes()),
+        _ => None,
+    }
+}
+
+fn full(bytes: Bytes) -> UpstreamBody {
+    Full::new(bytes).map_err(|never: Infallible| match never {}).boxed()
 }
 
 /// Read and drop the body of a request answered here without Node, up to
