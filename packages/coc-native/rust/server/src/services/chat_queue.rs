@@ -39,7 +39,7 @@ use super::queue_rows::{
     bot_control, finished, queue_item, queue_task, BotClaim, Row, QUEUE_PREFIX,
 };
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
-use crate::chat_messages::json_struct;
+use crate::json::json_struct;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
 use crate::chats::Entry;
 use crate::rpc::{query_as, send_event};

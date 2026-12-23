@@ -3,7 +3,7 @@
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
 //! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
-//! and the saved environments (`environment_changes.rs`). Projects are read
+//! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
 //! from their `group.json` files on every call (`coc_native_core::repo_groups`,
 //! the code the Node server runs through the addon); the rest follows coc's
 //! `server/rpc/project-service.ts`, `project-context-service.ts` and
@@ -42,7 +42,7 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -96,6 +96,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
     environment_changes::register(registry, &context.node, &chats);
+    project_usage::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request: ListContextItemsRequest| {
         let items = context_items(chats.clone(), node.clone(), request.project_id);

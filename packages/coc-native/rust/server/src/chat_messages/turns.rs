@@ -1,7 +1,6 @@
 //! A stored conversation turn as a whole `Turn` (coc-api's `turnToProto`), for
 //! clients that render every timeline entry.
 
-use coc_api::json::{Entry, Kind as JsonKind, ListValue, Struct, Value};
 use coc_api::v1::turn_timeline_entry::Kind;
 use coc_api::v1::{
     GoalCheck, PrAutoFix, ProviderCompaction, SteeringMarker, ToolEvent, ToolEventKind,
@@ -9,6 +8,8 @@ use coc_api::v1::{
     TurnTokenUsage, TurnToolCall, UsdCostBreakdown,
 };
 use coc_native_core::ralph::json::Js;
+
+use crate::json::json_struct;
 
 use super::steer::{is_user, turn_index};
 use super::values::{
@@ -18,30 +19,6 @@ use super::values::{
 
 fn owned(value: &Js, key: &str) -> String {
     text(value, key).to_owned()
-}
-
-/// A JSON object as a `Struct`, its fields in JavaScript's order.
-pub fn json_struct(value: &Js) -> Struct {
-    let field =
-        |(key, value): &(String, Js)| Entry { key: key.clone(), value: Some(json_value(value)) };
-    let fields = value.js_entries().into_iter().filter(|(_, value)| *value != Js::Undef);
-    Struct { fields: fields.map(field).collect() }
-}
-
-fn json_value(value: &Js) -> Value {
-    let kind = match value {
-        Js::Undef | Js::Null => JsonKind::Null(0),
-        // `JSON.stringify` writes `null` for these.
-        Js::Num(n) if !n.is_finite() => JsonKind::Null(0),
-        Js::Num(n) => JsonKind::Number(*n),
-        Js::Bool(value) => JsonKind::Bool(*value),
-        Js::Str(text) => JsonKind::Text(text.clone()),
-        Js::Arr(items) => {
-            JsonKind::List(ListValue { values: items.iter().map(json_value).collect() })
-        }
-        Js::Obj(_) => JsonKind::Struct(json_struct(value)),
-    };
-    Value { kind: Some(kind) }
 }
 
 fn tool_call(call: &Js) -> Read<TurnToolCall> {
