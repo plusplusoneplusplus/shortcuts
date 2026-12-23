@@ -35,6 +35,7 @@ use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
 use crate::schedule_runs::ScheduleRuns;
+use crate::server_browser::ServerBrowser;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
@@ -62,6 +63,7 @@ pub struct Stores {
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
     pub page_sockets: Option<PageSockets>,
+    pub server_browser: Option<ServerBrowser>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
@@ -134,6 +136,7 @@ impl Stores {
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
+            server_browser: owned(StoreId::ServerBrowser).then(ServerBrowser::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
@@ -189,6 +192,9 @@ impl Stores {
         }
         if let Some(pages) = &self.page_sockets {
             pages.register(&mut registry);
+        }
+        if let Some(browser) = &self.server_browser {
+            browser.register(&mut registry);
         }
         if let Some(extensions) = &self.canvas_extensions {
             extensions.register(&mut registry);

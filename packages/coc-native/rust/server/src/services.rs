@@ -375,6 +375,9 @@ impl Registry {
         if let Some(pages) = &stores.page_sockets {
             pages.accept(&mut registry);
         }
+        if let Some(browser) = &stores.server_browser {
+            browser.accept(&mut registry);
+        }
         registry
     }
 
