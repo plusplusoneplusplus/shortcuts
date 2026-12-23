@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
 use coc_api_core::paging::parse_offset_token;
+use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{
@@ -26,6 +27,8 @@ use crate::chat_messages::{
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
+/// Works only while this process owns these stores; the start checks.
+pub const STORES: &[StoreId] = &[StoreId::Sqlite];
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
 pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
@@ -41,7 +44,7 @@ const STEER_LOOKBACK: i64 = 64;
 const QUEUE_PREFIX: &str = "queue_";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // lib.rs's `WRITERS` refuses to start this service without its store.
+    // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
     let reads = ChatReads::new(chats.clone(), context.node.clone());
     let one = Arc::clone(&reads);

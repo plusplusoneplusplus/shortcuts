@@ -1,7 +1,7 @@
 //! The connected account a repo uses and its token, read in this process.
 //!
 //! No token crosses the internal channel. The Node server says which repo a
-//! folder is and where its token store is (`rpc::account_scope`, asked on every
+//! folder is and where its token store is ([`account_scope`], asked on every
 //! call and never kept); this module reads `accounts.json`, applies the
 //! resolver's rules and gets the token itself: a GitHub token from auth-sdk's
 //! store, which locks each record across processes, an Azure DevOps one from
@@ -45,6 +45,12 @@ pub struct AccountScope {
     pub token_store: TokenStoreScope,
     /// `None`: the folder has no `origin` remote.
     pub context: Option<AccountContext>,
+}
+
+/// Which connected account the repo in folder `root` uses, and where the GitHub
+/// tokens are. Never a token. Ask on every use: repos and projects are Node's.
+pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
+    rpc::query_as(node, "account-context", &serde_json::json!({ "root": root })).await
 }
 
 /// The options Node opens the GitHub token store with. Both processes must use
@@ -160,7 +166,7 @@ impl Credentials {
         node: &Upstream,
         repo_root: &str,
     ) -> Result<Vec<(String, String)>, CredentialError> {
-        let scope = rpc::account_scope(node, repo_root).await.map_err(|error| match error {
+        let scope = account_scope(node, repo_root).await.map_err(|error| match error {
             RpcError::Transport(_) => CredentialError::Unavailable,
             error => CredentialError::Failed(format!(
                 "cannot tell which account this repo uses: {error}"

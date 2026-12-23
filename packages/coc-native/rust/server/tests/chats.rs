@@ -5,7 +5,10 @@
 
 mod common;
 
+use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
+use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
+use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
@@ -13,11 +16,37 @@ use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Codec, Registry};
 use coc_server::stores::Stores;
-use common::Front;
+use common::{Front, NodeAnswer};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
 const LIST: &str = "coc.v1.ChatService/ListMessages";
+
+/// Node's `chat-context`, its part of the asked chats: `busy` runs a command,
+/// the reply of `live` is streaming.
+fn chat_context(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
+    if body["parts"] == "whole" && ids.clone().any(|id| id == "live") {
+        return serde_json::json!({ "result": { "live": true } }).to_string();
+    }
+    let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
+    let chat = |id: &str| Chat {
+        id: id.to_owned(),
+        folder_id: "folder".to_owned(),
+        background_commands: (id == "busy").then(command).into_iter().collect(),
+        ..Default::default()
+    };
+    let chats = ListChatsResponse { chats: ids.map(chat).collect(), ..Default::default() };
+    let chats = BASE64_STANDARD.encode(chats.encode_to_vec());
+    serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
+}
+
+/// A front that answers `ChatService`, with Node's [`chat_context`].
+async fn chat_front() -> Front {
+    Front::start_answering("CHAT_SERVICE", [("chat-context", NodeAnswer::reply(chat_context))])
+        .await
+}
 
 async fn list(registry: &Registry, request: Value) -> Answer {
     registry.handler(LIST).unwrap()(Codec::Json, Bytes::from(request.to_string())).await
@@ -107,7 +136,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
 #[tokio::test]
 async fn reads_chats_with_the_part_node_knows() {
     let data = tempfile::tempdir().unwrap();
-    let front = Front::start("CHAT_SERVICE").await;
+    let front = chat_front().await;
     let get = async |id: &str| front.rpc("ChatService/GetChat", json!({ "id": id })).await;
     let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
     // The proxied answer of the fake Node server.
@@ -150,7 +179,7 @@ async fn reads_chats_with_the_part_node_knows() {
 #[tokio::test]
 async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
     let data = tempfile::tempdir().unwrap();
-    let front = Front::start("CHAT_SERVICE").await;
+    let front = chat_front().await;
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
     let ralph =
