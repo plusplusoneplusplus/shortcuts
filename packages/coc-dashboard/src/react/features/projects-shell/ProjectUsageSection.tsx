@@ -138,7 +138,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                     {RANGES.map(r => (
                         <button key={r.days} type="button" onClick={() => setDays(r.days)} aria-pressed={days === r.days}
                             data-testid={`project-usage-range-${r.days}`}
-                            className={cn('rounded-md px-2.5 py-0.5 text-[12px]', days === r.days ? 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]' : 'text-[#616161] dark:text-[#a0a0a0]')}>
+                            className={cn('tap-target rounded-md px-2.5 py-0.5 text-[12px]', days === r.days ? 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]' : 'text-[#616161] dark:text-[#a0a0a0]')}>
                             {r.label}
                         </button>
                     ))}

@@ -87,10 +87,10 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
                     <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchProjects')} aria-label={tr('projects.searchProjects')}
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 )}
-                {total === 0 && loading && <div className="text-[13px] text-[#616161]" data-testid="projects-list-loading">{tr('common.loading')}</div>}
+                {total === 0 && loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-loading">{tr('common.loading')}</div>}
                 {total === 0 && !loading && loadError && <ProjectListProblem state="error" retry={onRetry ? () => { void onRetry(); } : undefined} className="text-[13px] text-[#b3261e]" />}
                 {(total === 0 && !loading && !loadError && !hasErrors) || (total > 0 && sections.length === 0) ? (
-                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
+                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
                         {total > 0 ? tr('projects.noProjectsMatch') : tr('projects.noProjectsYetCreateOneThen')}
                     </div>
                 ) : null}

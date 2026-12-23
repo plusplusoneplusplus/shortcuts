@@ -255,7 +255,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     className={cn(
                         'w-full min-h-[34px] max-h-28 overflow-y-auto resize-y rounded border',
                         'whitespace-pre-wrap',
-                        'bg-white dark:bg-[#1f1f1f] px-2 py-1.5 text-sm text-[#1e1e1e] dark:text-[#cccccc]',
+                        'bg-white dark:bg-[#1f1f1f] px-2 py-1.5 text-sm touch-text text-[#1e1e1e] dark:text-[#cccccc]',
                         'focus:outline-none focus:ring-2',
                         'relative',
                         props.disabled && 'opacity-60 cursor-not-allowed',
@@ -277,7 +277,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                             'pointer-events-none absolute inset-0 z-10 overflow-hidden',
                             'rounded border border-transparent',
                             'whitespace-pre-wrap break-words',
-                            'px-2 py-1.5 text-sm',
+                            'px-2 py-1.5 text-sm touch-text',
                             props.className,
                         )}
                         style={{

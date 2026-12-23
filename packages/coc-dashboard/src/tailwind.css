@@ -1412,6 +1412,19 @@
     }
 }
 
+/* A touch screen has no hover: buttons that appear on hover would be invisible but still tappable. */
+@media (hover: none) {
+    .opacity-0[class*="group-hover"][class*=":opacity-100"]:not(.pointer-events-none) {
+        opacity: 1;
+    }
+}
+
+/* WebKit draws native fields light, under our light text, unless told otherwise. Not set on the root: that would
+   put a white backdrop behind embedded pages. */
+.dark :is(input, select, textarea) {
+    color-scheme: dark;
+}
+
 /* Touch: composer toolbar chips (provider, mode, effort, attach, ...) get a
    finger-sized hit area; desktop keeps the compact 22-24px chips. */
 @media (pointer: coarse) {
@@ -1425,6 +1438,15 @@
     .tap-target {
         min-height: 36px;
         min-width: 32px;
+    }
+
+    /* Safari on iPhone zooms the page when a field with text under 16px gets focus. */
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    select,
+    textarea,
+    .ProseMirror,
+    .touch-text {
+        font-size: 16px !important;
     }
 }
 
