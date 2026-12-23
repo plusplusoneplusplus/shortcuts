@@ -48,6 +48,7 @@ import {
     readClaudeCliModels,
     RemoteClaudeRun,
     turnOwner,
+    turnWrites,
     unavailableToolInventory,
     type ClaudeFailureContext,
     type ClaudeTurnOutput,
@@ -811,6 +812,18 @@ export class ClaudeSDKService implements ISDKService {
         return binary ? preferUnpackedPath(binary) : undefined;
     }
 
+    /**
+     * What a turn that coc-server prepares itself needs of this process
+     * (`rust/server/src/claude_run/prepare.rs`): the installed CLI, and the
+     * settings that go with it. Throws when Claude can't run.
+     */
+    public async cliForServer(): Promise<{ command: string; sdkVersion: string; baseUrl: string; cocHome: string }> {
+        const available = await this.isAvailable();
+        const command = available.available ? this.resolveClaudeExecutablePath() : undefined;
+        if (!command) throw new Error(available.error ?? 'Claude Code is not installed.');
+        return { command, sdkVersion: CLAUDE_AGENT_SDK_VERSION, baseUrl: getClaudeBaseUrl(), cocHome: this.forks.cocHome };
+    }
+
     private resolveClaudeCliCommand(): { command: string; args: string[] } {
         const executable = this.resolveClaudeExecutablePath();
         if (executable) {
@@ -1307,6 +1320,10 @@ export class ClaudeSDKService implements ISDKService {
                 }
             };
             if (inServer) {
+                // coc-server writes the chat's reply too: its events reach the
+                // store's bus from there from now on.
+                const { writesTurnOf } = options;
+                if (writesTurnOf) await turnWrites().begin(writesTurnOf);
                 const run = new RemoteClaudeRun({
                     ...claudeServerLaunch(queryOptions.options!),
                     content: initialMessages[0]!.message.content,
@@ -1319,6 +1336,7 @@ export class ClaudeSDKService implements ISDKService {
                     drainCapMs,
                     contextUsageTimeoutMs: contextUsageTimeoutMs(),
                     ...(liveKey ? { live: { key: liveKey, fingerprint: liveFingerprint, resume: options.sessionId, max: this.maxLiveSessions } } : {}),
+                    ...(writesTurnOf ? { writesTurnOf } : {}),
                 }, {
                     onOutput: relayOutput,
                     onResultFailed: frame => logResultFailure(JSON.parse(frame) as ClaudeSDKMessage),

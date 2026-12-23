@@ -24,7 +24,7 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
     getGuidance(): string | undefined {
         return this.useServerBrowser() ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined;
     }
-    getHumanTakeoverRevision(workspaceId: string, processId: string): number {
+    getHumanTakeoverRevision(workspaceId: string, processId: string): number | Promise<number> {
         return this.desktop.getHumanTakeoverRevision?.(workspaceId, processId) ?? 0;
     }
 

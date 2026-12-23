@@ -33,6 +33,11 @@ export interface CopilotRunRequest {
     tempDir: string;
     /** Tools whose raw results `onTool` also gets. */
     interceptTools: string[];
+    /**
+     * The chat whose reply coc-server writes itself (`turn-writes.ts`): its
+     * live turn stores the reply's row and publishes its events.
+     */
+    writesTurnOf?: string;
     [field: string]: unknown;
 }
 
@@ -92,7 +97,11 @@ export class RemoteCopilotRun {
         this.#channel = channel;
         this.#handlers = handlers;
         this.#started = new Promise(resolve => { this.#onStarted = resolve; });
-        const body = { conn, run: this.#id, request: JSON.stringify(request) };
+        const { writesTurnOf, ...fields } = request;
+        const body = {
+            conn, run: this.#id, request: JSON.stringify(fields),
+            ...(writesTurnOf ? { processId: writesTurnOf, writesTurn: true } : {}),
+        };
         this.done = channel.stream(AREA, 'run', body, line => this.#line(line as Line), this.#stream.signal)
             .catch((error: unknown) => { this.#failure ??= runError(error); })
             .then(() => {

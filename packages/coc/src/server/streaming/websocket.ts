@@ -24,6 +24,7 @@ import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { BrowserControlRelay } from './browser-control-relay';
+import type { FrontPageSockets } from './front-page-sockets';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
@@ -198,15 +199,18 @@ const HEARTBEAT_INTERVAL_MS = 60_000;
  * server's change feed through {@link ProcessWebSocketServer.onProcessEvent}.
  */
 export class ProcessWebSocketServer {
-    readonly browserControl = new BrowserControlRelay();
-    readonly dashboardDiscovery = new DashboardDiscoveryRelay();
+    readonly browserControl: BrowserControlRelay;
+    readonly dashboardDiscovery: DashboardDiscoveryRelay;
     private clients: Set<WSClient> = new Set();
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
     private processEventListeners: Array<(message: ServerMessage, workspaceId: string | undefined) => void> = [];
 
-    constructor() {
+    /** `frontPages` when `coc-server` owns the sockets; this server then only checks who asks. */
+    constructor(readonly frontPages?: FrontPageSockets) {
+        this.browserControl = frontPages?.browserControl ?? new BrowserControlRelay();
+        this.dashboardDiscovery = frontPages?.dashboardDiscovery ?? new DashboardDiscoveryRelay();
         this.wss = new WebSocketServer({ noServer: true });
     }
 
@@ -230,6 +234,7 @@ export class ProcessWebSocketServer {
      * Called by the upgrade dispatch function.
      */
     handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+        if (this.frontPages) {return this.frontPages.sockets.handleUpgrade(req, socket, head);}
         this.wss.handleUpgrade(req, socket, head, (ws) => {
             this.wss.emit('connection', ws, req);
         });
@@ -312,6 +317,7 @@ export class ProcessWebSocketServer {
         if (message.type === 'process-updated') {
             const data = JSON.stringify(message);
             for (const client of this.clients) client.send(data);
+            this.frontPages?.tell({ all: data });
         }
         for (const listener of this.processEventListeners) {
             try { listener(message, eventWorkspaceId); } catch { /* listener errors are non-fatal */ }
@@ -399,6 +405,7 @@ export class ProcessWebSocketServer {
             client.close();
         }
         this.clients.clear();
+        this.frontPages?.sockets.closeAll();
         try { this.wss.close(); } catch { /* ignore double-close */ }
     }
 

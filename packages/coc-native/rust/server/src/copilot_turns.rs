@@ -58,7 +58,12 @@
 //!   `oauth` (`event`), `ask` (`id`, `type`: `permission`, `userInput`,
 //!   `mcpAuth` or `inventory`, `payload`; answer with `answer`), `log`,
 //!   `ping`, and last `done` (`result`, coc's `SDKInvocationResult` with times
-//!   in epoch ms). A client that goes away cancels the turn.
+//!   in epoch ms). A client that goes away cancels the turn. With
+//!   `writesTurn: true` and the chat's `processId` (both switches on: this one
+//!   and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also written
+//!   here (`turn_writes`): each `chunk` and `tool` goes into the chat's live
+//!   turn too, and a cancelled turn fails its open tool calls. A reply that
+//!   cannot be stored fails the turn.
 //! - `answer` `{run, id, result?|error?}`, `steer` `{run, message}` →
 //!   `{steered}`, `abort` `{run}` (the turn ends with what it has), `detach`
 //!   `{run}` (the turn fails), `cancel` `{run}` (the caller's own signal).
@@ -80,8 +85,10 @@ use coc_native_core::transcripts::json::{field_str, Json};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::copilot_run::{Run, Shared};
+use crate::chat_database::ChatDatabase;
+use crate::copilot_run::{Run, Shared, Writes};
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::turn_writes::{TurnWrites, SWITCH};
 
 /// The channel area of these operations.
 pub const AREA: &str = "copilot_turns";
@@ -153,6 +160,22 @@ impl Conn {
         Ok(Arc::new(Conn { connection, routes }))
     }
 
+    pub(crate) fn pid(&self) -> u32 {
+        self.connection.pid()
+    }
+
+    /// Whether the CLI is gone.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.connection.closed_reason().is_some()
+    }
+
+    /// Send a request and wait for its result, as JSON text.
+    pub(crate) async fn call(&self, method: &str, params: &str) -> Result<String, String> {
+        let gone = || self.connection.closed_reason().unwrap_or_else(|| DISPOSED_REASON.into());
+        let answer = self.request(method, params).ok_or_else(gone)?;
+        answer.await.unwrap_or_else(|_| Err(gone()))
+    }
+
     /// Close the CLI's stdin, which lets it finish and exit.
     pub(crate) fn end_input(&self) {
         self.connection.end_input();
@@ -207,6 +230,9 @@ pub struct CopilotTurns {
     conns: Arc<Mutex<HashMap<String, Arc<Conn>>>>,
     runs: Arc<Mutex<HashMap<String, Arc<Run>>>>,
     shared: Shared,
+    /// The chat database, when this process owns it: turns run with
+    /// `writesTurn` are written there.
+    chats: Option<ChatDatabase>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -328,6 +354,11 @@ fn route(event: CopilotEvent, routes: &Routes) -> Option<Value> {
 }
 
 impl CopilotTurns {
+    /// Turns that can be written to `chats` (`writesTurn`).
+    pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
+        Self { chats, ..Self::default() }
+    }
+
     /// Serve the operations on `registry`.
     pub fn register(&self, registry: &mut Registry) {
         self.register_run(registry);
@@ -483,17 +514,36 @@ impl CopilotTurns {
         Ok(lock(&self.runs).get(text_field(body, "run")?).cloned())
     }
 
+    /// Where a `writesTurn` run writes its reply; refused before anything
+    /// runs when this process cannot write it.
+    fn writes(&self, body: &Value) -> Result<Option<Writes>, ChannelError> {
+        if !body["writesTurn"].as_bool().unwrap_or(false) {
+            return Ok(None);
+        }
+        let process = text_field(body, "processId")?;
+        let refused = |why: &str| {
+            let message = format!("coc-server cannot write this turn ({SWITCH}): {why}");
+            ChannelError::new(ErrorCode::Unavailable, message)
+        };
+        let chats =
+            self.chats.as_ref().ok_or_else(|| refused("it does not own the chat database"))?;
+        let database =
+            TurnWrites::database(chats).map_err(|_| refused("the chat database is not open"))?;
+        Ok(Some(Writes { live: chats.live_turns().begin(process), database }))
+    }
+
     fn run(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let id = text_field(body, "run")?.to_owned();
         let request = json_text(body, "request")?;
         let Some(conn) = self.conn(text_field(body, "conn")?) else {
             return Err(ChannelError::new(ErrorCode::Unavailable, DISPOSED_REASON));
         };
+        let writes = self.writes(body)?;
         let (lines, run_lines) = mpsc::unbounded_channel();
         let (out, answer) = mpsc::channel(LINE_QUEUE);
         // Said first: from here on the other operations find the run.
         let _ = lines.send(vec![json!({ "kind": "started" })]);
-        let run = Run::new(&conn, self.shared.clone(), request, lines);
+        let run = Run::new(&conn, self.shared.clone(), request, lines, writes);
         lock(&self.runs).insert(id.clone(), Arc::clone(&run));
         let turns = self.clone();
         let driven = Arc::clone(&run);
@@ -540,7 +590,7 @@ impl CopilotTurns {
                 return Ok(lines);
             }
         };
-        let pid = conn.connection.pid();
+        let pid = conn.pid();
         lock(&self.conns).insert(id.clone(), Arc::clone(&conn));
         drop(conn);
         let _ = out.send(json!({ "kind": "started", "pid": pid })).await;
@@ -550,10 +600,10 @@ impl CopilotTurns {
             // Closed, disposed or Node gone: either way this connection ends.
             if let Some(conn) = turns.remove(&id) {
                 if gone {
-                    conn.connection.dispose();
-                    conn.routes.close(DISPOSED_REASON);
+                    conn.dispose().await;
+                } else {
+                    let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
                 }
-                let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
             }
         });
         Ok(lines)
