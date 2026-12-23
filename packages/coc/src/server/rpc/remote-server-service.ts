@@ -123,7 +123,7 @@ export function createRemoteServerMethods(deps: RemoteServerServiceDeps): Remote
 
         async createRemoteServer(req) {
             if (req.validateOnly) {
-                const health = await guard(() => runtime.test(runtime.validateCreate(input(req.kind, req.label || 'test', req.address, req.localPort))));
+                const health = await guard(() => runtime.test(input(req.kind, req.label || 'test', req.address, req.localPort)));
                 return { health: toRemoteServerHealth(health) };
             }
             const created = await guard(() => runtime.create(input(req.kind, req.label, req.address, req.localPort)));
@@ -149,8 +149,8 @@ export function createRemoteServerMethods(deps: RemoteServerServiceDeps): Remote
             return { server: toRemoteServer(updated) };
         },
 
-        deleteRemoteServer(req) {
-            if (!runtime.remove(requireId(req.id))) {throw notFound(req.id);}
+        async deleteRemoteServer(req) {
+            if (!await guard(() => runtime.remove(requireId(req.id)))) {throw notFound(req.id);}
             changed(req.id, 'removed');
             return {};
         },

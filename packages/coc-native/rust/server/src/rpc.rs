@@ -17,6 +17,7 @@ use coc_api::v1::{
     ListReposResponse, Repo, Server,
 };
 use coc_api::Message;
+use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
@@ -34,9 +35,9 @@ use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
-/// How long one call to Node may take. A query that waits for a program to
-/// start brings its own limit ([`query_within`]).
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+/// For a query whose answer Node may first have to run Git or start a program for.
+const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -244,17 +245,12 @@ pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
 /// Ask the Node server for something only it knows. Ask on every request and
 /// never keep the answer.
 pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
-    query_within(node, name, body, CALL_TIMEOUT).await
+    internal_call(node, &format!("query/{name}"), body, CALL_TIMEOUT).await
 }
 
-/// [`query`] for an answer that can take longer than other calls.
-pub async fn query_within(
-    node: &Upstream,
-    name: &str,
-    body: &Value,
-    limit: Duration,
-) -> Result<Value, RpcError> {
-    internal_call(node, &format!("query/{name}"), body, limit).await
+/// [`query`] for an answer that can take Node minutes.
+pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
 }
 
 /// A stream of JSON lines from the Node server (coc's `front-events.ts`).
@@ -284,12 +280,23 @@ impl Lines {
     /// The next line. A stream has no end of its own, so its close is an
     /// error.
     pub async fn next<T: DeserializeOwned>(&mut self) -> Result<T, RpcError> {
+        let line = self.line().await?;
+        serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()))
+    }
+
+    /// The next line, its fields in the order Node wrote them.
+    pub async fn next_js(&mut self) -> Result<Js, RpcError> {
+        let line = self.line().await?;
+        let line = std::str::from_utf8(&line).ok().and_then(Js::parse);
+        line.ok_or_else(|| RpcError::Decode("not a line of JSON".to_owned()))
+    }
+
+    async fn line(&mut self) -> Result<BytesMut, RpcError> {
         // How much of the buffer is known to hold no line end.
         let mut searched = 0;
         loop {
             if let Some(end) = self.buffer[searched..].iter().position(|byte| *byte == b'\n') {
-                let line = self.buffer.split_to(searched + end + 1);
-                return serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()));
+                return Ok(self.buffer.split_to(searched + end + 1));
             }
             searched = self.buffer.len();
             let frame = self.body.frame().await.ok_or_else(|| transport("the stream closed"))?;

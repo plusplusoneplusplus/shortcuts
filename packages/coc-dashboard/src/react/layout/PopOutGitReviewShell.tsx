@@ -31,6 +31,8 @@ import { CommitReviewContent } from './popoutGitReview/CommitReviewContent';
 import { PrReviewContent } from './popoutGitReview/PrReviewContent';
 import { BranchRangeReviewContent } from './popoutGitReview/BranchRangeReviewContent';
 import { tr } from '../../i18n';
+import { hasInvalidHashPath } from './routePath';
+import { useLocationHash } from './useLocationHash';
 
 export { parsePopOutGitReviewRoute };
 export type { PopOutGitReviewParams };
@@ -107,7 +109,8 @@ function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
 // ── Shell entry point ──────────────────────────────────────────────────────────
 
 export function PopOutGitReviewShell() {
-    const params = parsePopOutGitReviewRoute(window.location.hash, window.location.search);
+    const hash = useLocationHash();
+    const params = parsePopOutGitReviewRoute(hash, window.location.search);
 
     // Seed the clone registry so workspace-scoped calls route to the remote server.
     // Must run before any child renders, since the registry is module-level; the
@@ -117,7 +120,7 @@ export function PopOutGitReviewShell() {
     if (!params) {
         return (
             <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                {tr('layout.invalidPopOutUrl')}
+                {tr(hasInvalidHashPath(hash) ? 'layout.invalidLink' : 'layout.invalidPopOutUrl')}
             </div>
         );
     }

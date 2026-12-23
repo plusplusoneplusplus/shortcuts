@@ -54,9 +54,6 @@ export type { TruncatedPathProps } from './TruncatedPath';
 export { FilterDropdown } from './FilterDropdown';
 export type { FilterDropdownProps, FilterItem } from './FilterDropdown';
 
-// ── Skeleton / loading ─────────────────────────────────────────────────
-export { SkeletonLine, SkeletonCard, SkeletonList, SkeletonListItem } from './SkeletonLoader';
-
 // ── Image components ───────────────────────────────────────────────────
 export { ImagePreviews } from './ImagePreviews';
 export type { ImagePreviewsProps } from './ImagePreviews';

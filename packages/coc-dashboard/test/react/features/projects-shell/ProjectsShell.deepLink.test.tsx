@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 
 const repos = vi.hoisted(() => ({ loading: true }));
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
@@ -56,4 +56,17 @@ describe('ProjectsShell — a project link opened first', () => {
         render(<ProjectsShell onAdminOpen={vi.fn()} />);
         expect(screen.getByTestId('projects-empty')).toBeTruthy();
     });
+
+    it.each(['#repos/%ZZ', '#repos/ws/chats/%ZZ', '#repos/ws/activity/100%', '#repos/ws/schedules/%ZZ'])(
+        'keeps the shell usable after a malformed link %s', hash => {
+            window.history.replaceState(null, '', hash);
+            render(<ProjectsShell onAdminOpen={vi.fn()} />);
+            expect(screen.getByRole('alert')).toHaveTextContent("This link isn't valid");
+            expect(screen.getByTestId('stub-account-menu')).toBeTruthy();
+            act(() => {
+                window.history.replaceState(null, '', '#inbox');
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            expect(screen.queryByRole('alert')).toBeNull();
+        });
 });

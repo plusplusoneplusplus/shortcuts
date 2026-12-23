@@ -1,0 +1,310 @@
+//! The rows of `chat_queue`: a task of the queue and a finished chat's record
+//! as `QueueTask`s, whose `details` are the row itself. Was `serializeTaskSummary`
+//! of coc's `server/routes/queue-shared.ts` and `processToHistorySummary` of
+//! `server/shared/process-history-mapper.ts`, which Node still uses.
+
+use coc_api::v1::queue_item::Kind;
+use coc_api::v1::{PauseMarker, QueueItem, QueueScope, QueueTask};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::repos::pr_review_state::date_parse;
+use coc_native_core::store::job_modes::ChatJob;
+
+use crate::json::json_struct;
+use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
+use crate::chats::{display_title, Entry};
+
+/// UTF-16 units of a prompt and an error a row shows.
+const PROMPT_LENGTH: usize = 200;
+const ERROR_LENGTH: usize = 500;
+/// The prefix of the chat a queue task runs in.
+pub const QUEUE_PREFIX: &str = "queue_";
+
+/// `text` cut to `length` UTF-16 units, the last an ellipsis.
+fn cut(value: Js, length: usize) -> Js {
+    let Js::Str(text) = value else { return Js::Undef };
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() <= length {
+        return Js::Str(text);
+    }
+    Js::Str(String::from_utf16_lossy(&units[..length - 1]) + "…")
+}
+
+/// The first of `values` that is a string (`text`) or a number.
+fn first_of(values: [Js; 2], text: bool) -> Js {
+    let fits = |value: &Js| matches!((value, text), (Js::Str(_), true) | (Js::Num(_), false));
+    values.into_iter().find(fits).unwrap_or(Js::Undef)
+}
+
+/// A task without its result, its config and most of its payload.
+pub fn summary(task: &Js) -> Js {
+    let (payload, config) = (task.prop("payload"), task.prop("config"));
+    let images = match payload.prop("images") {
+        Js::Arr(images) => Js::Num(images.len() as f64),
+        _ => Some(payload.prop("imagesCount")).filter(|n| !n.is_nullish()).unwrap_or(Js::Num(0.0)),
+    };
+    let has_images = images.to_number() > 0.0 || payload.prop("imagesFilePath").truthy();
+    let given = |record: &Js, key: &str| record.get(key).cloned().filter(|v| *v != Js::Undef);
+    let mut slim = Js::obj(vec![
+        ("mode", payload.prop("mode")),
+        ("kind", payload.prop("kind")),
+        ("prompt", cut(payload.prop("prompt"), PROMPT_LENGTH)),
+        ("promptContent", cut(payload.prop("promptContent"), PROMPT_LENGTH)),
+        ("planFilePath", payload.prop("planFilePath")),
+        ("filePath", payload.prop("filePath")),
+        ("trigger", payload.prop("trigger")),
+        ("workingDirectory", payload.prop("workingDirectory")),
+        ("workspaceId", payload.prop("workspaceId")),
+        ("scheduleId", payload.prop("scheduleId")),
+        ("workItemId", payload.prop("workItemId")),
+        ("timeoutMs", payload.prop("timeoutMs")),
+        ("imagesCount", images),
+        ("hasImages", Js::Bool(has_images)),
+        ("provider", payload.prop("provider")),
+    ]);
+    if let Some(path) = given(&payload.prop("data"), "originalTaskPath") {
+        slim.set("data", Js::obj(vec![("originalTaskPath", path)]));
+    }
+    let context = payload.prop("context");
+    let mut shown = Js::obj(vec![]);
+    for key in ["files", "browserMode", "taskGeneration", "autoProviderRouting"] {
+        if let Some(value) = given(&context, key) {
+            shown.set(key, value);
+        }
+    }
+    if !shown.js_entries().is_empty() {
+        slim.set("context", shown);
+    }
+    let set = |key: &str| Some(task.prop(key)).filter(|v| !v.is_nullish()).unwrap_or(Js::Undef);
+    Js::obj(vec![
+        ("id", task.prop("id")),
+        ("repoId", task.prop("repoId")),
+        ("folderPath", task.prop("folderPath")),
+        ("type", task.prop("type")),
+        ("priority", task.prop("priority")),
+        ("status", task.prop("status")),
+        ("createdAt", task.prop("createdAt")),
+        ("startedAt", task.prop("startedAt")),
+        ("completedAt", task.prop("completedAt")),
+        ("payload", slim),
+        ("displayName", task.prop("displayName")),
+        ("customTitle", first_of([task.prop("customTitle"), payload.prop("customTitle")], true)),
+        ("lastMessagePreview", task.prop("lastMessagePreview")),
+        ("title", task.prop("title")),
+        ("provider", first_of([payload.prop("provider"), Js::Undef], true)),
+        ("model", first_of([config.prop("model"), payload.prop("model")], true)),
+        (
+            "reasoningEffort",
+            first_of([config.prop("reasoningEffort"), payload.prop("reasoningEffort")], true),
+        ),
+        ("timeoutMs", first_of([config.prop("timeoutMs"), payload.prop("timeoutMs")], false)),
+        ("processId", task.prop("processId")),
+        ("error", cut(task.prop("error"), ERROR_LENGTH)),
+        ("retryCount", task.prop("retryCount")),
+        ("frozen", set("frozen")),
+        ("frozenUntil", set("frozenUntil")),
+        ("admitted", set("admitted")),
+    ])
+}
+
+/// The chat a task runs: its own, or the conversation a follow-up continues.
+/// `payload_first`: what the payload names wins.
+fn chat_of(task: &Js, payload_first: bool) -> String {
+    let (own, continued) = (task.prop("processId"), task.prop("payload").prop("processId"));
+    let order = if payload_first { [continued, own] } else { [own, continued] };
+    let named = order.into_iter().find_map(|id| match id {
+        Js::Str(id) if !id.trim().is_empty() => Some(id),
+        _ => None,
+    });
+    named.unwrap_or_else(|| format!("{QUEUE_PREFIX}{}", text(task, "id")))
+}
+
+/// Whose bot controls a task's chat, as far as the task says.
+pub struct BotClaim {
+    pub chat: String,
+    pub repo: String,
+    /// The task's own claim, while no chat was made for it.
+    pub waiting: Option<Js>,
+}
+
+/// A task or pause marker of the queue, read under its lock.
+pub struct Row {
+    pub row: Js,
+    /// The chat it runs.
+    pub chat: String,
+    pub marker: bool,
+    pub bot: Option<BotClaim>,
+    /// For the mode of a chat task.
+    pub job: Option<ChatJob>,
+}
+
+impl Row {
+    pub fn of(item: &Js) -> Self {
+        if string(item, "kind") == Some("pause-marker") {
+            let row = Js::Obj(item.spread_entries());
+            return Self { row, chat: String::new(), marker: true, bot: None, job: None };
+        }
+        let payload = item.prop("payload");
+        let is_chat = text(item, "type") == "chat";
+        let repo = text(item, "repoId");
+        let own_chat = is_chat
+            && text(&payload, "kind") == "chat"
+            && !repo.is_empty()
+            && text(&payload, "workspaceId") == repo;
+        let waiting = text(item, "status") == "queued" && !payload.prop("processId").truthy();
+        let bot = own_chat.then(|| BotClaim {
+            chat: chat_of(item, true),
+            repo: repo.to_owned(),
+            waiting: item.get("botControl").filter(|_| waiting).cloned(),
+        });
+        let job = is_chat.then(|| ChatJob {
+            process_id: chat_of(item, true),
+            owner: string(&payload, "workspaceId").or(string(item, "repoId")).map(str::to_owned),
+            ralph: matches!(payload.prop("context").prop("ralph"), Js::Obj(_) | Js::Arr(_)),
+            mode: string(&payload, "mode").map(str::to_owned),
+        });
+        Self { row: summary(item), chat: chat_of(item, false), marker: false, bot, job }
+    }
+
+    pub fn is_type(&self, kind: &str) -> bool {
+        text(&self.row, "type") == kind
+    }
+}
+
+/// A row as a `QueueTask`; `position` is -1 for one that does not wait.
+pub fn queue_task(row: &Js, position: i32) -> QueueTask {
+    let owned = |key: &str| text(row, key).to_owned();
+    let is_true = |key: &str| row.get(key) == Some(&Js::Bool(true));
+    QueueTask {
+        id: owned("id"),
+        chat_id: owned("processId"),
+        repo_id: owned("repoId"),
+        r#type: owned("type"),
+        priority: owned("priority"),
+        status: owned("status"),
+        created_at: number(row, "createdAt").map(timestamp),
+        display_name: owned("displayName"),
+        frozen: is_true("frozen"),
+        frozen_until: number(row, "frozenUntil").map(timestamp),
+        admitted: is_true("admitted"),
+        position,
+        details: Some(json_struct(row)),
+        ..Default::default()
+    }
+}
+
+pub fn queue_item(row: &Row, position: i32) -> QueueItem {
+    let kind = match row.marker {
+        true => Kind::PauseMarker(PauseMarker {
+            id: text(&row.row, "id").to_owned(),
+            created_at: number(&row.row, "createdAt").map(timestamp),
+            duration_hours: number(&row.row, "durationHours").unwrap_or(0.0),
+            scope: match text(&row.row, "scope") {
+                "autopilot" => QueueScope::Autopilot,
+                "all" => QueueScope::All,
+                _ => QueueScope::Unspecified,
+            } as i32,
+            after_index: -1,
+        }),
+        false => Kind::Task(queue_task(&row.row, position)),
+    };
+    QueueItem { kind: Some(kind) }
+}
+
+/// The bot control a reader may see of a chat's record or a waiting task.
+pub fn bot_control(entry: &Entry) -> Option<Js> {
+    let bot = entry.bot_control(true)?;
+    Some(Js::obj(vec![
+        ("state", Js::str(bot.state)),
+        ("source", Js::str(bot.source)),
+        ("controllerLabel", Js::str(bot.controller_label)),
+    ]))
+}
+
+/// The payload of a dream, from what its chat keeps.
+fn dream(chat: &Js) -> Vec<(&'static str, Js)> {
+    let metadata = chat.prop("metadata");
+    let Some(dream) = object(&metadata, "dream") else { return Vec::new() };
+    let result = string(chat, "result").and_then(Js::parse).unwrap_or(Js::Undef);
+    let processes = result.prop("processes");
+    let mut links = Js::obj(vec![]);
+    for key in ["analyzerProcessId", "criticProcessId"] {
+        let own = string(dream, key).filter(|id| !id.is_empty());
+        if let Some(id) = own.or(string(&processes, key)).or(string(dream, key)) {
+            links.set(key, Js::str(id));
+        }
+    }
+    let mut payload = vec![
+        ("kind", Js::str("dream-run")),
+        ("trigger", dream.prop("trigger")),
+        ("provider", metadata.prop("provider")),
+        ("model", metadata.prop("model")),
+        ("reasoningEffort", metadata.prop("reasoningEffort")),
+        ("timeoutMs", dream.prop("timeoutMs")),
+    ];
+    if links.js_entries().iter().any(|(_, id)| id.truthy()) {
+        payload.push(("processes", links));
+    }
+    payload
+}
+
+/// A finished chat's record as a row of the history.
+pub fn finished(chat: &Js, shows_bot: bool) -> Read<Js> {
+    let entry = Entry::whole(chat)?;
+    let metadata = chat.prop("metadata");
+    let title = display_title(chat);
+    let mut payload = Js::obj(vec![
+        ("mode", metadata.prop("mode")),
+        ("pipelineName", metadata.prop("pipelineName")),
+        ("workItemId", metadata.prop("workItemId")),
+    ]);
+    for (key, value) in dream(chat) {
+        payload.set(key, value);
+    }
+    let ended = string(chat, "endTime").filter(|ended| !ended.is_empty());
+    let provider = match text(&metadata, "provider") {
+        provider @ ("codex" | "claude" | "freehand") => provider,
+        _ => "copilot",
+    };
+    let bot = if shows_bot { bot_control(&entry) } else { None };
+    Ok(Js::obj(vec![
+        ("id", Js::str(entry.id.strip_prefix(QUEUE_PREFIX).unwrap_or(entry.id))),
+        ("processId", Js::str(entry.id)),
+        ("status", chat.prop("status")),
+        ("type", chat.prop("type")),
+        ("displayName", Js::str(if title.is_empty() { entry.id.to_owned() } else { title })),
+        ("botControl", bot.unwrap_or(Js::Undef)),
+        ("completedAt", ended.map_or(Js::Null, |ended| Js::Num(date_parse(ended)))),
+        ("error", chat.prop("error")),
+        ("repoId", Js::str(entry.workspace)),
+        ("prompt", chat.prop("fullPrompt")),
+        ("promptPreview", chat.prop("promptPreview")),
+        ("payload", payload),
+        ("customTitle", chat.prop("customTitle")),
+        ("lastMessagePreview", chat.prop("lastMessagePreview")),
+        ("title", chat.prop("title")),
+        ("provider", Js::str(provider)),
+    ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_text_ends_with_an_ellipsis() {
+        assert_eq!(cut(Js::str("abcd"), 4), Js::str("abcd"));
+        assert_eq!(cut(Js::str("abcde"), 4), Js::str("abc…"));
+        // A cut through a surrogate pair leaves no half of it.
+        assert_eq!(cut(Js::str("ab😀de"), 4), Js::str("ab\u{fffd}…"));
+        assert_eq!(cut(Js::Num(1.0), 4), Js::Undef);
+    }
+
+    #[test]
+    fn a_follow_up_belongs_to_the_chat_it_continues() {
+        let task = |text: &str| Js::parse(text).unwrap();
+        assert_eq!(chat_of(&task(r#"{"id":"1"}"#), true), "queue_1");
+        let follow_up = task(r#"{"id":"1","processId":"own","payload":{"processId":"chat"}}"#);
+        assert_eq!(chat_of(&follow_up, true), "chat");
+        assert_eq!(chat_of(&follow_up, false), "own");
+    }
+}

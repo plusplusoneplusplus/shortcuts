@@ -20,10 +20,12 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
+use crate::remote_servers::RemoteServers;
 use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
+use crate::terminals::Terminals;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -35,6 +37,8 @@ pub struct Stores {
     pub teams_chats: Option<TeamsChats>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
+    pub terminals: Option<Terminals>,
+    pub remote_servers: Option<RemoteServers>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
@@ -66,6 +70,10 @@ impl Stores {
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
+            terminals: owned(StoreId::Terminals).then(Terminals::default),
+            // `check_stores` refuses this one without the database.
+            remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
+                .map(|chats| RemoteServers::new(chats, Default::default())),
             pull_requests: Arc::default(),
             chats,
             settings: owned(StoreId::Settings),
@@ -87,6 +95,12 @@ impl Stores {
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);
+        }
+        if let Some(terminals) = &self.terminals {
+            terminals.register(&mut registry);
+        }
+        if let Some(servers) = &self.remote_servers {
+            servers.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {

@@ -8,7 +8,6 @@
 //! `language-servers-changed` event makes it replace those whose definition
 //! changed.
 
-use std::time::Duration;
 
 use coc_api::json::Struct;
 use coc_api::v1::{
@@ -35,9 +34,6 @@ use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_messages::values::text;
 use crate::json::{json_struct, struct_json};
 use crate::rpc::{self, Upstream};
-
-/// Longer than Node waits for a language server to start.
-const RETRY_LIMIT: Duration = Duration::from_secs(120);
 
 pub fn register(registry: &mut Registry, node: &Upstream) {
     let get_node = node.clone();
@@ -85,7 +81,7 @@ impl Live {
     }
 
     async fn query(node: &Upstream, body: Value) -> Result<Self, Answer> {
-        let answer = rpc::query_within(node, "language-servers", &body, RETRY_LIMIT).await;
+        let answer = rpc::slow_query(node, "language-servers", &body).await;
         let answer =
             answer.map_err(|error| node_query_failed("asking Node for the sessions", error))?;
         serde_json::from_value(answer)

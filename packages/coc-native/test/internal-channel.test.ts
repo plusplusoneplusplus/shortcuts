@@ -8,6 +8,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
+import * as net from 'net';
 import type { AddressInfo } from 'net';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -130,6 +131,59 @@ describe('InternalChannelClient framing', () => {
     });
 });
 
+describe('InternalChannelClient.upgrade', () => {
+    /** Opens a WebSocket on a server that hands every one to `client`; what the browser's side gets until it closes. */
+    async function handOver(client: InternalChannelClient): Promise<string> {
+        const server = http.createServer();
+        server.on('upgrade', (req, socket, head) => client.upgrade('terminal', req, socket, head));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        closers.push(() => new Promise(resolve => { server.close(() => resolve()); }));
+        const browser = net.connect((server.address() as AddressInfo).port, '127.0.0.1');
+        browser.write('GET /ws/terminal?workspaceId=a%26b HTTP/1.1\r\nHost: x\r\nOrigin: http://localhost\r\nX-Forwarded-For: 10.0.0.1\r\n'
+            + 'Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: key\r\n\r\nearly');
+        let got = '';
+        browser.on('data', chunk => {
+            got += chunk;
+            if (got.endsWith('hello')) {browser.write(' bye');}
+        });
+        await new Promise(resolve => { browser.on('close', resolve); browser.on('error', () => {}); });
+        return got;
+    }
+
+    it('joins the browser\'s socket to the front\'s, both ways', async () => {
+        const front = http.createServer();
+        let asked: http.IncomingMessage | undefined;
+        let sent = '';
+        front.on('upgrade', (req, socket, head) => {
+            asked = req;
+            sent += head;
+            socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: yes\r\n\r\nhello');
+            socket.on('data', chunk => {
+                sent += chunk;
+                if (sent.endsWith('bye')) {socket.end();}
+            });
+        });
+        await new Promise<void>(resolve => front.listen(0, '127.0.0.1', resolve));
+        closers.push(() => new Promise(resolve => { front.close(() => resolve()); }));
+        const got = await handOver(new InternalChannelClient({ port: (front.address() as AddressInfo).port, secret: SECRET }));
+        expect(got).toMatch(/^HTTP\/1\.1 101 .*sec-websocket-accept: yes\r\n\r\nhello$/s);
+        expect(sent).toBe('early bye');
+        expect(asked?.url).toBe('/__coc_internal/v1/terminal?workspaceId=a%26b');
+        expect(asked?.headers).toMatchObject({ 'x-coc-front': SECRET, 'sec-websocket-key': 'key' });
+        // The front refuses what was forwarded, and Node has checked the origin.
+        expect(asked?.headers).not.toHaveProperty('x-forwarded-for');
+        expect(asked?.headers).not.toHaveProperty('origin');
+    });
+
+    it('ends the browser\'s socket when the front refuses or is not there', async () => {
+        const front = await fakeFront((_, res) => json(res, 401, {}));
+        closers.push(front.close);
+        expect(await handOver(new InternalChannelClient({ port: front.port, secret: SECRET }))).toBe('');
+        expect(await handOver(new InternalChannelClient({ port: await closedPort(), secret: SECRET }))).toBe('');
+        expect(await handOver(new InternalChannelClient(undefined))).toBe('');
+    });
+});
+
 describe('InternalChannelClient when the front is not there', () => {
     it('fails with unavailable when no channel is configured', async () => {
         expect(internalChannel().configured).toBe(false);
@@ -206,6 +260,53 @@ describe('InternalChannelClient.gone', () => {
         const front = await fakeFront((_, res) => json(res, 404, { error: { code: 'not_found', message: 'unknown internal path' } }));
         closers.push(front.close);
         expect((await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).gone())).code).toBe('protocol');
+    });
+});
+
+describe('InternalChannelClient.stream', () => {
+    function ndjson(res: http.ServerResponse, lines: unknown[], end = true): void {
+        res.writeHead(200, { 'content-type': 'application/x-ndjson', 'x-coc-internal-version': '1' });
+        for (const line of lines) {res.write(JSON.stringify(line) + '\n');}
+        if (end) {res.end();}
+    }
+
+    it('hands over each line in order and resolves at the end', async () => {
+        const front = await fakeFront((_, res) => ndjson(res, [{ n: 1 }, { n: 2, text: 'a\u2028b' }]));
+        closers.push(front.close);
+        const lines: unknown[] = [];
+        await new InternalChannelClient({ port: front.port, secret: SECRET }).stream('codex_turns', 'run', { a: 1 }, line => lines.push(line));
+        expect(lines).toEqual([{ n: 1 }, { n: 2, text: 'a\u2028b' }]);
+        expect(front.seen).toMatchObject({ method: 'POST', url: '/__coc_internal/v1/store/codex_turns/run', secret: SECRET, body: '{"a":1}' });
+    });
+
+    it('maps a refusal before the stream to its code', async () => {
+        const front = await fakeFront((_, res) => json(res, 400, { error: { code: 'invalid_argument', message: '`run` is required' } }));
+        closers.push(front.close);
+        const error = await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).stream('codex_turns', 'run', {}, () => undefined));
+        expect(error.code).toBe('invalid_argument');
+        expect(error.message).toBe('coc-server: `run` is required');
+    });
+
+    it('fails with unavailable when the front goes away mid-stream, and closes the call on abort', async () => {
+        let open: http.ServerResponse | undefined;
+        let closed = false;
+        const front = await fakeFront((_, res) => { open = res; res.on('close', () => { closed = true; }); ndjson(res, [{ n: 1 }], false); });
+        closers.push(front.close);
+        const client = new InternalChannelClient({ port: front.port, secret: SECRET });
+        const lines: unknown[] = [];
+        const going = client.stream('codex_turns', 'run', {}, line => lines.push(line));
+        while (lines.length === 0) {await new Promise(resolve => setTimeout(resolve, 5));}
+        open!.destroy();
+        expect((await failure(going)).code).toBe('unavailable');
+
+        const stop = new AbortController();
+        const stopped = client.stream('codex_turns', 'run', {}, () => stop.abort(), stop.signal);
+        expect((await failure(stopped)).code).toBe('unavailable');
+        while (!closed) {await new Promise(resolve => setTimeout(resolve, 5));}
+    });
+
+    it('fails with unavailable when no channel is configured', async () => {
+        expect((await failure(internalChannel().stream('codex_turns', 'run', {}, () => undefined))).code).toBe('unavailable');
     });
 });
 

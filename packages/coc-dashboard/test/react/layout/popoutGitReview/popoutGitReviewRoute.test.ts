@@ -32,6 +32,10 @@ import {
 } from '../../../../src/react/layout/popoutGitReview/popoutGitReviewRoute';
 
 describe('parsePopOutGitReviewRoute', () => {
+    it.each(['%ZZ', 'pr/100%'])('rejects malformed review %s and accepts the next valid route', part => {
+        expect(parsePopOutGitReviewRoute(`#popout/git-review/${part}`, '?workspace=ws1')).toBeNull();
+        expect(parsePopOutGitReviewRoute('#popout/git-review/pr/100%25', '?workspace=ws1')?.prId).toBe('100%');
+    });
     it('parses commit review route', () => {
         const result = parsePopOutGitReviewRoute(
             '#popout/git-review/abc123',

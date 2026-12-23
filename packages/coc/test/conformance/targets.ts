@@ -69,7 +69,7 @@ function target(name: string, baseUrl: string, isolated: boolean, close: () => P
 }
 
 /** Registers a folder with ProjectService.CreateRepo and forgets it with DeleteRepo. */
-function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
+export function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
     const projects = createCocClient(ProjectService, createCocTransport({ baseUrl }));
     return async (rootPath, name) => {
         const { repo } = await projects.createRepo({ rootPath, name });
@@ -142,7 +142,7 @@ function findCocServerBinary(): string | undefined {
 const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
 /** The coc-server to test, or an error that says what to build. */
-function builtCocServer(): string {
+export function builtCocServer(): string {
     const binary = findCocServerBinary();
     if (!binary) {
         throw new Error('rust-front: the coc-server binary is not built (npm run build:native:core -w packages/coc-native, or cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server), or COC_SERVER_BIN names no file');
