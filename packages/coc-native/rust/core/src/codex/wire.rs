@@ -66,6 +66,35 @@ pub fn classify(line: &str) -> Option<Classified<Params, Outcome>> {
     Some(Classified::Response { id, outcome })
 }
 
+/// The server→client requests [`classify_for_client`] leaves for the client
+/// to answer (`mcpServer/elicitation/request` only when it asks to run an
+/// MCP tool).
+pub const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
+pub const FILE_CHANGE_APPROVAL: &str = "item/fileChange/requestApproval";
+pub const MCP_ELICITATION: &str = "mcpServer/elicitation/request";
+
+/// [`classify`] for a client that answers approval requests itself, which
+/// Codex sends when a thread runs with an approval policy: the command,
+/// file-change and MCP-elicitation requests are not refused on the wire.
+pub fn classify_for_client(line: &str) -> Option<Classified<Params, Outcome>> {
+    let mut classified = classify(line)?;
+    if let Classified::Request { method, refusal, .. } = &mut classified {
+        let is_approval = serde_json::from_str::<String>(method).is_ok_and(|method| {
+            matches!(method.as_str(), COMMAND_APPROVAL | FILE_CHANGE_APPROVAL | MCP_ELICITATION)
+        });
+        if is_approval {
+            *refusal = None;
+        }
+    }
+    Some(classified)
+}
+
+/// The refusal for a request the client does not answer: `method` is the
+/// request's method.
+pub fn refusal_for(method: &str) -> String {
+    format!("CoC does not handle {method}")
+}
+
 fn rpc_error(error: &RawValue) -> CodexRpcError {
     let Some(fields) = parse_object(error.get()) else {
         return CodexRpcError { code: None, message: DEFAULT_ERROR_MESSAGE.into() };
