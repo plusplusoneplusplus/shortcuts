@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as fs from 'fs';
+import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
@@ -364,7 +364,7 @@ describe('SandboxManager', () => {
         const clone = clonePath(manager.sandboxesDir, repo.url);
         const worktrees = git(clone, 'worktree', 'list', '--porcelain');
         fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'unsaved work');
-        const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error(`${code}: root move failed`), { code }));
+        const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error(`${code}: root move failed`), { code }); });
 
         await expect(manager.release(sandbox.id, { force: true })).rejects.toMatchObject({
             status: 409, message: expect.stringContaining(code),
@@ -437,7 +437,7 @@ describe('SandboxManager', () => {
         const other = await ready('Unrelated work');
         fs.writeFileSync(path.join(other.repos[0].path, 'unrelated.txt'), 'keep');
         expect(await manager.worktrees(sandbox, sandbox.repos[0])).toHaveLength(1);
-        vi.spyOn(fs.promises, 'rename').mockRejectedValue(new Error('EBUSY: root locked'));
+        vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw new Error('EBUSY: root locked'); });
 
         await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('EBUSY');
         for (const repo of sandbox.repos) {
