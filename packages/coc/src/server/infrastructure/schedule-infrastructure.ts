@@ -11,7 +11,8 @@ import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
-import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
+import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { FrontScheduleManager } from '../schedule/front-schedules';
 import { ScheduleManager } from '../schedule/schedule-manager';
 import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
@@ -66,14 +67,17 @@ export async function createScheduleInfrastructure(
     const scheduleRunPersistence: ScheduleRunStore = new NativeScheduleRunStore<ScheduleRunRecord>(db);
     const scheduleOverrideStore: RepoScheduleOverrideStore = new NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>(dataDir);
     const jobs = scheduler ?? new BackgroundScheduler();
-    const scheduleManager = new ScheduleManager(
+    const parts: ConstructorParameters<typeof ScheduleManager> = [
         schedulePersistence,
         queueFacade,
         scheduleOverrideStore,
         dataDir,
         watchService,
         jobs,
-    );
+    ];
+    const scheduleManager = storeOwner('schedule_runs') === 'server'
+        ? new FrontScheduleManager(parts, dataDir)
+        : new ScheduleManager(...parts);
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 

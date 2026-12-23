@@ -22,7 +22,9 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::{LiveRequest, Request};
+use crate::agent_catalog::Launch;
 use crate::chat_turns::Prepared;
+use crate::one_shot::Question;
 use crate::turn_writes::Reply;
 
 const CONTEXT_USAGE_TIMEOUT_MS: f64 = 5_000.0;
@@ -78,6 +80,15 @@ impl Host {
         let args = json!({ "raw": self.var(variable), "default": default, "requested": requested });
         let limit = rule("claude.limitMs", args)?;
         Ok(Duration::from_millis(limit.as_f64().unwrap_or(default) as u64))
+    }
+
+    fn drain_cap(&self, requested: f64) -> Result<Duration, String> {
+        let variable = "COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS";
+        self.limit(variable, BACKGROUND_DRAIN_TIMEOUT_MS, requested)
+    }
+
+    fn context_usage_timeout(&self) -> Result<Duration, String> {
+        self.limit("COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS", CONTEXT_USAGE_TIMEOUT_MS, 0.0)
     }
 
     /// How many pinned chats may keep their CLI open.
@@ -246,12 +257,97 @@ fn plan(turn: &Prepared, host: &Host) -> SessionPlan {
         dangerous_command_guard: settings.guard_commands,
         home_dir: host.home.to_string_lossy().into_owned(),
         temp_dir: host.temp.to_string_lossy().into_owned(),
-        platform: match std::env::consts::OS {
-            "macos" => "darwin",
-            "windows" => "win32",
-            other => other,
-        }
-        .to_owned(),
+        platform: platform(),
+    })
+}
+
+/// `process.platform`.
+fn platform() -> String {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
+    .to_owned()
+}
+
+/// How the CLI starts with `options`, after its `command` (whose own arguments
+/// come first), and its `initialize` request.
+fn start(
+    (command, own): (&str, &[String]),
+    options: Map<String, Value>,
+    env: Map<String, Value>,
+    sdk_version: &str,
+    system_prompt: Option<&SystemPrompt>,
+    cwd: Option<String>,
+) -> Result<(ClaudeSpawnOptions, String), String> {
+    let args = rule("claude.cliArgs", Value::Object(options))?;
+    let args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
+    let stream = STREAM_JSON_ARGS.iter().map(|arg| (*arg).to_owned());
+    let env = rule("claude.cliEnv", json!({ "env": env, "sdkVersion": sdk_version }))?;
+    let env = env.as_object().into_iter().flatten();
+    let env = env.filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
+    let launch = ClaudeSpawnOptions {
+        command: command.to_owned(),
+        args: own.iter().cloned().chain(args).chain(stream).collect(),
+        cwd,
+        env: Some(env.collect()),
+    };
+
+    let system_prompt = match system_prompt {
+        None => Js::Undef,
+        Some(SystemPrompt::Replace(text)) => Js::str(text),
+        Some(SystemPrompt::Append(text)) => Js::obj(vec![("append", Js::str(text))]),
+    };
+    let fields =
+        agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
+    let mut initialize: Value =
+        serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
+    initialize["hooks"] = json!({ "PostToolUse": [{ "hookCallbackIds": ["hook_0"] }] });
+    Ok((launch, initialize.to_string()))
+}
+
+/// One question outside any chat: a new session in no folder, without CoC's
+/// tools and MCP servers.
+pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, String> {
+    let host = Host::this();
+    let plan = plan_session(&SessionInput {
+        model: asked.model.clone(),
+        mode: asked.mode.map(str::to_owned),
+        home_dir: host.home.to_string_lossy().into_owned(),
+        temp_dir: host.temp.to_string_lossy().into_owned(),
+        platform: platform(),
+        ..SessionInput::default()
+    });
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let options = json!({
+        "sessionId": session_id,
+        "allowedTools": plan.ask_mode_allowed_tools,
+        "disallowedTools": plan.disallowed_tools,
+        "additionalDirectories": plan.additional_directories,
+        "model": plan.model,
+        "includePartialMessages": true,
+        "permissionMode": plan.permission_mode,
+    });
+    let options = options.as_object().cloned().unwrap_or_default();
+    let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
+    let command = (launch.command.as_str(), &launch.args[..]);
+    let (launch, initialize) = start(command, options, env, &launch.sdk_version, None, None)?;
+    Ok(Request {
+        launch,
+        initialize: Some(initialize),
+        bidirectional: true,
+        content: json!(asked.prompt),
+        session_id,
+        permissions: false,
+        inventory: false,
+        usage: false,
+        text_only: false,
+        idle_timeout_ms: 0.0,
+        drain_cap: host.drain_cap(asked.limit.as_millis() as f64)?,
+        context_usage_timeout: host.context_usage_timeout()?,
+        live: None,
+        reply: None,
     })
 }
 
@@ -328,25 +424,15 @@ pub(super) fn ready(
     set("allowDangerouslySkipPermissions", plan.allow_dangerously_skip_permissions.into());
     add_plugins(&mut options, turn, &config)?;
 
-    let args = rule("claude.cliArgs", Value::Object(options.clone()))?;
-    let mut args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
-    args.extend(STREAM_JSON_ARGS.iter().map(|arg| (*arg).to_owned()));
     let env = process_env(host.env.clone(), settings.environment_variables.as_ref(), &cli.base_url);
-    let env = rule("claude.cliEnv", json!({ "env": env, "sdkVersion": cli.sdk_version }))?;
-    let env = env.as_object().into_iter().flatten();
-    let env = env.filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
-
-    let system_prompt = match &plan.system_prompt {
-        None => Js::Undef,
-        Some(SystemPrompt::Replace(text)) => Js::str(text),
-        Some(SystemPrompt::Append(text)) => Js::obj(vec![("append", Js::str(text))]),
-    };
-    let fields =
-        agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
-    let mut initialize: Value =
-        serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
-    initialize["hooks"] = json!({ "PostToolUse": [{ "hookCallbackIds": ["hook_0"] }] });
-    let initialize = initialize.to_string();
+    let (launch, initialize) = start(
+        (&cli.command, &[]),
+        options.clone(),
+        env,
+        &cli.sdk_version,
+        plan.system_prompt.as_ref(),
+        Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty()),
+    )?;
 
     // A pinned chat's CLI goes on only with everything it was started with but
     // the session it resumes. The tools' address and token are part of that: a
@@ -371,12 +457,7 @@ pub(super) fn ready(
     });
 
     let request = Request {
-        launch: ClaudeSpawnOptions {
-            command: cli.command.clone(),
-            args,
-            cwd: Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty()),
-            env: Some(env.collect()),
-        },
+        launch,
         initialize: Some(initialize),
         bidirectional: true,
         content: content(&turn.prompt.prompt, &settings.attachments),
@@ -386,16 +467,8 @@ pub(super) fn ready(
         usage: true,
         text_only: false,
         idle_timeout_ms: settings.idle_timeout_ms,
-        drain_cap: host.limit(
-            "COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS",
-            BACKGROUND_DRAIN_TIMEOUT_MS,
-            settings.timeout_ms,
-        )?,
-        context_usage_timeout: host.limit(
-            "COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS",
-            CONTEXT_USAGE_TIMEOUT_MS,
-            0.0,
-        )?,
+        drain_cap: host.drain_cap(settings.timeout_ms)?,
+        context_usage_timeout: host.context_usage_timeout()?,
         live,
         reply,
     };

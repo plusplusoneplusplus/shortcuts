@@ -85,6 +85,7 @@ async fn requests_and_servers_end_with_their_streams() {
     let open = |scope: &str| {
         json!({
             "scope": scope, "connectTimeoutMs": 15000, "completeResults": false,
+            "excluded": ["s/hidden"],
             "tokenCache": dir.path().join("none"),
             "servers": [{
                 "name": "s", "type": "stdio", "command": "node", "args": ["-e", SERVER],

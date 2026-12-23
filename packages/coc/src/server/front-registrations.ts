@@ -28,6 +28,7 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
+import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
@@ -50,6 +51,7 @@ import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
+import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
@@ -117,6 +119,8 @@ export interface FrontRegistrationDeps {
     accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The WhatsApp connection when `coc-server` owns it. */
+    whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
     /** The crons and wake-ups when `coc-server` owns their timers. */
@@ -177,6 +181,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        scheduleRunsFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
@@ -184,6 +189,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
         turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
+        whatsappFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

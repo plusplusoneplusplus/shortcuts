@@ -5,7 +5,7 @@
  */
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { tokenUsageFromProto, type Chat, type ChatDecision, type ChatListDetail } from '@plusplusoneplusplus/coc-api';
+import { tokenUsageFromProto, type Chat, type ChatDecision, type ChatListDetail, type Question } from '@plusplusoneplusplus/coc-api';
 
 type Rec = Record<string, unknown>;
 
@@ -28,6 +28,27 @@ function decisionFromProto(d: ChatDecision): Rec {
         chosen: d.chosen, answeredBy: d.answeredBy || undefined, createdAt: iso(d.createdAt) ?? '', settledAt: iso(d.settledAt),
     });
 }
+
+/** A question answered on one of the chat's cards. */
+export interface AnsweredQuestionRecord {
+    id: string;
+    batchId: string;
+    question: string;
+    options: { label: string; description?: string }[];
+    /** Indexes into `options` of the ones picked. */
+    chosen: number[];
+    /** What was typed instead of an option, or besides the ones picked. */
+    typed: string;
+    answer: string;
+    /** Skipped, or more context asked for; `answer` says which. */
+    skipped: boolean;
+}
+
+const answeredQuestion = (q: Question): AnsweredQuestionRecord => ({
+    id: q.id, batchId: q.batchId, question: q.text, answer: q.answer, typed: q.typed, skipped: q.skipped,
+    options: q.options.map((label, i) => ({ label, ...(q.optionDescriptions[i] ? { description: q.optionDescriptions[i] } : {}) })),
+    chosen: q.chosen.filter(at => at in q.options),
+});
 
 /** The process record the chat views hold, from a chat read with the full view. */
 export function processFromChat(chat: Chat): Rec {
@@ -66,6 +87,7 @@ export function processFromChat(chat: Chat): Rec {
         archived: chat.archived || undefined,
         botControl: d?.botControl ? compact({ ...botControlJson(d) }) : undefined,
         decisions: d?.decisions.length ? d.decisions.map(decisionFromProto) : undefined,
+        answeredQuestions: chat.answeredQuestions.length ? chat.answeredQuestions.map(answeredQuestion) : undefined,
         jobPreview: d?.jobPreview ? compact({ excerpt: d.jobPreview.excerpt, source: d.jobPreview.source, updatedAt: iso(d.jobPreview.updatedAt) }) : undefined,
         ...(d?.extra ?? {}),
         backgroundCommands: chat.backgroundCommands.map(command => ({

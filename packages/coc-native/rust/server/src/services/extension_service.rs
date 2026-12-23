@@ -51,6 +51,7 @@ use super::plugin_store::Plugins;
 use super::skills::{self, Skills};
 use super::{agent_providers, built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
+use crate::one_shot::OneShots;
 use crate::rpc::{self, Upstream};
 
 pub const SERVICE: &str = "ExtensionService";
@@ -76,9 +77,26 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         update_extension(node, mcp, settings, providers.clone(), of.clone(), req)
     });
     let (install_node, install_mcp, of) = (node.clone(), mcp.clone(), skills.clone());
-    registry.register_unary("coc.v1.ExtensionService/InstallExtension", move |req| {
-        install_extension(install_node.clone(), install_mcp.clone(), of.clone(), req)
+    let (providers, installs) = (catalog.clone(), agent_providers::Installs::default());
+    registry.register_unary("coc.v1.ExtensionService/InstallExtension", move |req: InstallExtensionRequest| {
+        let (node, mcp, of) = (install_node.clone(), install_mcp.clone(), of.clone());
+        let (providers, installs) = (providers.clone(), installs.clone());
+        async move {
+            if req.kind != ExtensionKind::Provider as i32 {
+                return install_extension(node, mcp, of, req).await;
+            }
+            let catalog = providers.ok_or(Answer::Decline)?;
+            let id = js_trim(&req.source);
+            let extension = agent_providers::install(node, catalog, installs, id).await?;
+            Ok(InstallExtensionResponse { extension: Some(extension), ..Default::default() })
+        }
     });
+    if let Some(catalog) = catalog.clone() {
+        let (node, models) = (node.clone(), OneShots::default());
+        registry.register_unary("coc.v1.ExtensionService/QueryModel", move |req| {
+            agent_providers::query_model(node.clone(), catalog.clone(), models.clone(), req)
+        });
+    }
     let delete_node = node.clone();
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
         delete_extension(delete_node.clone(), mcp.clone(), skills.clone(), req)

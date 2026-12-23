@@ -103,6 +103,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
+import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { FrontAccountChats } from './messaging/front-account-chats';
@@ -927,7 +928,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
+    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
@@ -1158,6 +1159,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,
+        whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,

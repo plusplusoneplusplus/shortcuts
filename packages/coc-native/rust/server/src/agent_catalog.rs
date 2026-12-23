@@ -70,6 +70,8 @@ pub struct Launch {
     pub note: String,
     /// Copilot: the app its Microsoft sign-in is for.
     pub entra_client_id: Option<String>,
+    /// Claude: the version it is told that CoC speaks for.
+    pub sdk_version: String,
     /// Claude: what its last turn said about the plan, as `quotaSnapshots`,
     /// for an account whose usage can't be read.
     pub turn_quota: Option<Value>,
@@ -90,7 +92,7 @@ impl Launch {
         env
     }
 
-    fn codex(&self) -> CodexAppServerSpawnOptions {
+    pub(crate) fn codex(&self) -> CodexAppServerSpawnOptions {
         CodexAppServerSpawnOptions {
             command: self.command.clone(),
             prefix_args: self.args.clone(),

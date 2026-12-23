@@ -42,6 +42,12 @@ const RECORDS: Record<string, Loose> = {
     noModel: { ...ended, status: 'failed', error: 'CLI: Model "gone-1" is not available. Pick another.', metadata: { provider: 'copilot' } },
     closed: { ...ended, status: 'failed', error: 'Error: Working directory /data/sandboxes/sb12ab/repo does not exist or is not a directory' },
     ralph: { ...ended, type: 'chat', metadata: { mode: 'ralph', ralph: { sessionId: 'ralph-1', phase: 'executing', currentIteration: 3, originalGoal: 'Goal' }, taskGroup: { groupId: 'g', groupType: 'ralph', role: 'iteration', itemKey: '3', workspaceId: REPO } } },
+    answered: { ...ended, metadata: { askUserAnswers: [
+        { questionId: 'old', batchId: 'b0', answer: 'kept without its question' },
+        { questionId: 'q1', batchId: 'b1', answer: ['a', 'typed'], card: { question: 'Which?', type: 'multi-select', options: [{ value: 'a', label: 'A', description: 'The first' }, { value: 'b', label: 'B' }] } },
+        { questionId: 'q2', batchId: 'b1', answer: null, skipped: true, card: { question: 'Why?', type: 'text' } },
+        { questionId: 'q3', answer: 'yes', card: { question: 'Go?', type: 'confirm' } },
+    ] } },
     oddGroup: { ...ended, metadata: { ralph: { sessionId: 'ralph-2' }, taskGroup: { groupId: ' ', groupType: 'x', role: 'r', workspaceId: 'w' } } },
     otherType: { ...ended, type: 'workflow', pinnedAt: iso(6), metadata: { mode: 'ask' } },
     pinnedRalph: { ...ended, pinnedAt: iso(7), metadata: { mode: 'autopilot', ralph: { sessionId: 'ralph-3', phase: 'complete' }, sessionCategory: 'code' } },

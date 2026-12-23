@@ -160,8 +160,8 @@ export class ExecutorRegistry {
     }
 
     /** Dispatch a task to the appropriate executor based on its type and payload. */
-    async dispatch(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<unknown> {
-        if (isRunScriptPayload(task.payload)) return new ShellExecutor(this.store, this.dataDir, this.defaultWorkingDirectory).execute(task);
+    async dispatch(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo, stop?: AbortSignal): Promise<unknown> {
+        if (isRunScriptPayload(task.payload)) return new ShellExecutor(this.store, this.dataDir, this.defaultWorkingDirectory).execute(task, stop);
         if (isDreamRunPayload(task.payload)) return this.dreamTaskExecutor.execute(task);
         if (isChatPayload(task.payload) && !isChatFollowUp(task.payload)) {
             const payload = task.payload as unknown as ChatPayload;

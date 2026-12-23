@@ -71,6 +71,9 @@ pub enum StoreId {
     /// The Messages view's Slack and Telegram accounts: their sign-ins and live
     /// connections, and `messaging/<network>.json` and `<network>-store`.
     AccountChats,
+    /// The WhatsApp connection: the linked device, its settings and its sign-in,
+    /// `messaging/whatsapp/native`.
+    Whatsapp,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -124,6 +127,9 @@ pub enum StoreId {
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
+    /// What starts the schedules, and their runs (`rust/server/src/schedule_runs.rs`).
+    /// Needs `Schedules`, `Sqlite` and `Queue` moved too.
+    ScheduleRuns,
     /// What keeps projects tidy on its own: moving repo chats into their project,
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
@@ -134,13 +140,14 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 29] = [
+    pub const ALL: [StoreId; 31] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::AccountChats,
+        StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
@@ -162,6 +169,7 @@ impl StoreId {
         StoreId::Queue,
         StoreId::ChatTimers,
         StoreId::PrWatches,
+        StoreId::ScheduleRuns,
         StoreId::Projects,
         StoreId::PeerChannel,
     ];
@@ -175,6 +183,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::AccountChats => "account_chats",
+            StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
@@ -196,6 +205,7 @@ impl StoreId {
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
             StoreId::PrWatches => "pr_watches",
+            StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
             StoreId::PeerChannel => "peer_channel",
         }
@@ -374,6 +384,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "account_chats",
+                "whatsapp",
                 "pairings",
                 "voice",
                 "sandboxes",
@@ -395,6 +406,7 @@ mod tests {
                 "queue",
                 "chat_timers",
                 "pr_watches",
+                "schedule_runs",
                 "projects",
                 "peer_channel"
             ]
