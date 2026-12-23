@@ -1100,6 +1100,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

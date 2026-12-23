@@ -9,6 +9,7 @@
 //! a separate loopback port for store calls.
 
 pub mod accounts;
+pub mod batch;
 pub mod child;
 pub mod cli;
 pub mod credentials;

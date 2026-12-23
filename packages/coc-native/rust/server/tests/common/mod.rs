@@ -1,5 +1,8 @@
 //! A front with a fake Node server behind it that records what it gets.
 
+// Each test file compiles its own copy and uses part of it.
+#![allow(dead_code)]
+
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -28,25 +31,27 @@ const CONTEXT: &str =
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-async fn fake_node() -> (SocketAddr, Seen) {
+async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let record = Arc::clone(&seen);
+    let data_dir = serde_json::json!({ "result": { "dataDir": data_dir } }).to_string();
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
+            let (record, data_dir) = (Arc::clone(&record), data_dir.clone());
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let record = Arc::clone(&record);
+                    let (record, data_dir) = (Arc::clone(&record), data_dir.clone());
                     async move {
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
-                        let answer = match path.ends_with("/query/schedule-context") {
-                            true => CONTEXT,
-                            false => "\"node\"",
+                        let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
+                            Some("schedule-context") => CONTEXT.to_owned(),
+                            Some("data-dir") => data_dir,
+                            _ => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));
                         Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
@@ -71,9 +76,14 @@ impl Front {
     /// A front that owns the stores of files and answers the service `env`
     /// names (`COMMENT_SERVICE`).
     pub async fn start(env: &str) -> Front {
+        Self::start_on(env, "").await
+    }
+
+    /// [`Self::start`] with a Node server that uses `data_dir`.
+    pub async fn start_on(env: &str, data_dir: &str) -> Front {
         let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];
         let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
-        let (node, seen) = fake_node().await;
+        let (node, seen) = fake_node(data_dir.to_owned()).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let stores = Stores {
             comments: Some(FileStore::comments()),
@@ -106,6 +116,12 @@ impl Front {
         serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
     }
 
+    /// A `BatchReads` call with this body; the answer's envelopes as text.
+    pub async fn batch(&self, body: Vec<u8>) -> String {
+        let path = "/rpc/coc.v1.ServerService/BatchReads";
+        send(self.public, path, "application/connect+json", body).await
+    }
+
     /// What Node got since the last call.
     pub fn node_got(&self) -> Vec<(String, String)> {
         std::mem::take(&mut self.seen.lock().unwrap())
@@ -113,16 +129,20 @@ impl Front {
 }
 
 async fn post(addr: SocketAddr, path: &str, body: String) -> String {
+    send(addr, path, "application/json", body.into()).await
+}
+
+async fn send(addr: SocketAddr, path: &str, content_type: &str, body: Vec<u8>) -> String {
     let stream = TcpStream::connect(addr).await.unwrap();
     let (mut sender, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
     tokio::spawn(conn);
     let req = Request::post(path)
         .header("host", addr.to_string())
-        .header("content-type", "application/json")
+        .header("content-type", content_type)
         .header("x-coc-front", "s")
         .body(Full::new(Bytes::from(body)))
         .unwrap();
     let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();
-    String::from_utf8(body.to_bytes().to_vec()).unwrap()
+    String::from_utf8_lossy(&body.to_bytes()).into_owned()
 }
