@@ -61,6 +61,7 @@ use serde_json::{json, Value};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{query, Upstream};
+use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
 pub const SERVICE: &str = "SandboxService";
 
@@ -72,9 +73,6 @@ pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads
 
 /// Node's query for what only it knows (`server/front-events.ts`).
 const CONTEXT_QUERY: &str = "sandbox-context";
-/// The `documents` collection and workspace of the sandbox records.
-const COLLECTION: &str = "sandboxes";
-const RECORDS_KEY: &str = "_server";
 const NO_HOST: &str = "This server does not host sandboxes";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {

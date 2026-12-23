@@ -248,6 +248,16 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
     internal_call(node, &format!("query/{name}"), body, CALL_TIMEOUT).await
 }
 
+/// [`query`] for work that may take up to `limit`.
+pub async fn query_within(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, limit).await
+}
+
 /// [`query`] for an answer that can take Node minutes.
 pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
