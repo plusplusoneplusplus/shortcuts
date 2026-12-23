@@ -117,8 +117,9 @@ describe('sandbox close check', () => {
     it('says when Git cannot read a checkout, instead of reporting nothing or guessing', async () => {
         const sandbox = await make([URL_APP, URL_LIB]);
         const [app, lib] = sandbox.repos;
+        // Git hides .git on Windows, and a hidden file can be deleted but not overwritten.
+        for (const repo of [app, lib]) {fs.rmSync(path.join(repo.path, '.git'));}
         fs.writeFileSync(path.join(app.path, '.git'), 'gitdir: nowhere\n');
-        fs.rmSync(path.join(lib.path, '.git'));
 
         const { repos } = await service.closeCheck(sandbox.id);
         expect(repos).toEqual([

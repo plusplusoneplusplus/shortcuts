@@ -545,7 +545,11 @@ describe('SandboxManager', () => {
     // folder its own way (forward slashes, long names), and so does the check.
     it.each([
         ['a damaged index', (gitDir: string, _checkout: string) => fs.writeFileSync(path.join(gitDir, 'index'), 'not an index')],
-        ['a .git file that points nowhere', (_gitDir: string, checkout: string) => fs.writeFileSync(path.join(checkout, '.git'), 'gitdir: nowhere\n')],
+        ['a .git file that points nowhere', (_gitDir: string, checkout: string) => {
+            // Git hides .git on Windows, and a hidden file can be deleted but not overwritten.
+            fs.rmSync(path.join(checkout, '.git'));
+            fs.writeFileSync(path.join(checkout, '.git'), 'gitdir: nowhere\n');
+        }],
     ])('does not remove or sweep a checkout Git cannot read: %s', async (_name, damage) => {
         const sandbox = await ready();
         const repo = sandbox.repos[0];
