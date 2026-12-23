@@ -29,12 +29,14 @@ pub struct NodeCommand {
 }
 
 /// What the child learns about this front (`packages/coc/src/server/front.ts`):
-/// the secret that marks proxied requests, and the public address.
+/// the secret that marks proxied requests, the public address, and the
+/// loopback port of the internal channel (`internal.rs`), if it is up.
 #[derive(Clone, Debug)]
 pub struct FrontEnv {
     pub secret: String,
     pub host: String,
     pub port: u16,
+    pub internal_port: Option<u16>,
 }
 
 /// A free loopback port for the child. The probe socket is closed before the
@@ -45,8 +47,8 @@ pub fn free_loopback_port() -> io::Result<u16> {
 }
 
 /// Start `node <entry> serve -p <port> -H 127.0.0.1 --no-open <extra...>` with
-/// inherited stdio and `front` in `COC_FRONT_SECRET`, `COC_FRONT_HOST` and
-/// `COC_FRONT_PORT`. On Unix the child leads its own process group so a
+/// inherited stdio and `front` in `COC_FRONT_SECRET`, `COC_FRONT_HOST`,
+/// `COC_FRONT_PORT` and `COC_FRONT_INTERNAL_PORT`. On Unix the child leads its own process group so a
 /// terminal Ctrl+C reaches it once, through this process, and not twice (Node
 /// treats a second SIGINT as "force shutdown"). On Linux it also gets SIGTERM
 /// when this process dies. Call it from the thread that lives as long as the
@@ -60,10 +62,14 @@ pub fn spawn(command: &NodeCommand, port: u16, front: &FrontEnv) -> io::Result<C
         .env("COC_FRONT_SECRET", &front.secret)
         .env("COC_FRONT_HOST", &front.host)
         .env("COC_FRONT_PORT", front.port.to_string())
+        .env_remove("COC_FRONT_INTERNAL_PORT")
         .stdin(if command.piped_stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
+    if let Some(internal_port) = front.internal_port {
+        cmd.env("COC_FRONT_INTERNAL_PORT", internal_port.to_string());
+    }
     #[cfg(unix)]
     cmd.process_group(0);
     #[cfg(target_os = "linux")]

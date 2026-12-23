@@ -13,7 +13,7 @@ import { RemoteDelegationAdmissionStore } from '../../../src/server/delegation/r
 import { RemoteDelegationResults } from '../../../src/server/delegation/remote-delegation-results';
 import { RemoteDelegationRequestStore } from '../../../src/server/delegation/remote-delegation-request-store';
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from '../../../src/server/delegation/remote-delegation-admission';
-import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
+import type { RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
 import { createRemoteDelegationLaunch } from '../../../src/server/delegation/remote-delegation-launch';
 import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
     registerRemoteDelegationRoutes } from '../helpers/remote-delegation-routes';

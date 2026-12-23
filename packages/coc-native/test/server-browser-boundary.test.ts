@@ -10,15 +10,29 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { dialablePeers, routeThreadMessage } from '../src/peer-channel';
-import { browserInputCall, chromiumExitMessage, findChromium } from '../src/server-browser';
+import { browserInputCall, chromiumExitMessage, findChromium, isServerBrowserPageAllowed, serverBrowserPageRefusal, sharedSignIn } from '../src/server-browser';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const golden: { inputs: any[]; peers: any[]; messages: any[] } =
+const golden: { inputs: any[]; pages: any[]; signIns: any[]; peers: any[]; messages: any[] } =
     JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'server_browser', 'golden.json'), 'utf8'));
 
 describe('server browser', () => {
     it('plays viewer inputs as before', () => {
         for (const { input, size, platform, call } of golden.inputs) expect(browserInputCall(input, size, platform)).toEqual(call);
+    });
+
+    it('allows the same pages', () => {
+        for (const { url, sites, allowed, refusal } of golden.pages) {
+            expect(isServerBrowserPageAllowed(url, sites), url).toBe(allowed);
+            expect(serverBrowserPageRefusal(url, sites)).toBe(refusal);
+        }
+    });
+
+    it('shares the same sign-ins', () => {
+        for (const { url, cookies, signIn, error } of golden.signIns) {
+            if (error) expect(() => sharedSignIn(url, cookies)).toThrow(error);
+            else expect(sharedSignIn(url, cookies)).toEqual(signIn);
+        }
     });
 
     it('explains an exit and a missing browser', () => {

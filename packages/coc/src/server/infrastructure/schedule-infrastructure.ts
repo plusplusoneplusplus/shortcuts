@@ -17,13 +17,12 @@ import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
 } from '../schedule/schedule-manager-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
-import { parseGitHubOrigin, RepoEventStore } from '@plusplusoneplusplus/coc-native';
+import { parseGitHubOrigin, RepoEventStore, type RepoEventSource } from '@plusplusoneplusplus/coc-native';
 import type { RepoEventSkip } from '@plusplusoneplusplus/coc-shared/coc';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
 import { readGitOriginRemote } from '../git/github-remote';
 import { getAccountsService, githubTokenFor } from '../accounts/accounts-service';
-import type { RepoSource } from '../schedule/repo-events/repo-event-source';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -114,7 +113,7 @@ async function resolveRepoSource(rootPath: string | undefined): Promise<RepoReso
 }
 
 /** The token of the account connected for this repo; undefined when there is none. */
-async function readRepoToken(dataDir: string, source: RepoSource, repoId: string): Promise<string | undefined> {
+async function readRepoToken(dataDir: string, source: RepoEventSource, repoId: string): Promise<string | undefined> {
     const remoteUrl = source.provider === 'github'
         ? `https://github.com/${source.owner}/${source.repo}`
         : `${source.orgUrl.replace(/\/+$/, '')}/${source.project}/_git/${source.repo}`;

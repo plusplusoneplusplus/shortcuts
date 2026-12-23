@@ -12,6 +12,7 @@
 'use strict';
 
 const { EventEmitter } = require('events');
+const path = require('path');
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -241,14 +242,16 @@ class FakeRouter extends EventEmitter {
         this.pathToRepoId = new Map();
         this.repoIdToPath = new Map();
         registry.on('queueChange', (repoPath, event) => {
-            this.emit('queueChange', { repoPath, repoId: this.pathToRepoId.get(repoPath) ?? repoPath, ...event });
+            this.emit('queueChange', { repoPath, repoId: this.pathToRepoId.get(path.resolve(repoPath)) ?? repoPath, ...event });
         });
     }
     registerRepoId(repoId, rootPath) {
         this.calls.push(['registerRepoId', repoId, rootPath]);
         const previous = this.repoIdToPath.get(repoId);
         this.repoIdToPath.set(repoId, rootPath);
-        this.pathToRepoId.set(rootPath, repoId);
+        // Keyed like MultiRepoQueueRouter: by the resolved path, which is what the
+        // registry reports (on Windows '/repo/a' resolves to '<drive>:\\repo\\a').
+        this.pathToRepoId.set(path.resolve(rootPath), repoId);
         if (previous && previous !== rootPath) {
             this.registry.relocateRepo(previous, rootPath);
             this.emit('repoPathChanged', repoId, rootPath);
@@ -312,7 +315,9 @@ function dumpQueues(registry) {
 function dumpDb(db) {
     const rows = sql => db.prepare(sql).all();
     return {
-        queueTasks: rows('SELECT * FROM queue_tasks ORDER BY id'),
+        // Generated ids share the pinned time and end in random characters:
+        // order those by queue position instead.
+        queueTasks: rows(`SELECT * FROM queue_tasks ORDER BY CASE WHEN id LIKE '${NOW}-%' THEN '${NOW}' ELSE id END, queue_position`),
         repoState: rows('SELECT * FROM queue_repo_state ORDER BY repo_id'),
         repoPaths: rows('SELECT * FROM queue_repo_paths ORDER BY repo_id'),
         processes: rows('SELECT id, workspace_id, status, metadata FROM processes ORDER BY id'),

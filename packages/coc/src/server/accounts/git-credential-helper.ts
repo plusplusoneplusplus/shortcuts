@@ -22,7 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { credentialRequestRemote, execGitAsync, gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts-service';
 import { accountContextForRoot } from './git-credentials';
 import { onAccountsChanged } from './accounts-store';
@@ -58,16 +58,6 @@ function readGitRootsMap(dataDir: string): GitRootEntry[] {
     }
 }
 
-/** Git credential protocol: `key=value` lines. */
-export function parseCredentialRequest(text: string): Record<string, string> {
-    const fields: Record<string, string> = {};
-    for (const line of text.split(/\r?\n/)) {
-        const eq = line.indexOf('=');
-        if (eq > 0) fields[line.slice(0, eq)] = line.slice(eq + 1);
-    }
-    return fields;
-}
-
 export interface HelperDeps {
     /** Top-level folder of the repository Git runs in (tests replace it). */
     topLevel?: (cwd: string) => Promise<string | undefined>;
@@ -84,8 +74,8 @@ export async function credentialForRequest(
     cwd: string,
     deps: HelperDeps = {},
 ): Promise<{ username: string; password: string } | undefined> {
-    if (request.protocol !== 'https' || !request.host) return undefined;
-    const remoteUrl = `https://${request.host}/${(request.path ?? '').replace(/^\/+/, '')}`;
+    const remoteUrl = credentialRequestRemote(request);
+    if (!remoteUrl) return undefined;
     const topLevel = await (deps.topLevel ?? (async dir => (await execGitAsync(['rev-parse', '--show-toplevel'], dir, { timeout: 5_000 })).trim()))(cwd).catch(() => undefined);
     const entry = topLevel ? readGitRootsMap(dataDir).find(e => norm(e.root) === norm(topLevel)) : undefined;
     const { account, githubToken } = await getAccountsService(dataDir).credentialsFor({
@@ -109,33 +99,6 @@ export async function runGitCredentialHelper(
     return 0;
 }
 
-function quote(value: string): string {
-    return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-/** The `GIT_CONFIG_*` entries for the helper on `hosts`, appended after `base`'s own entries. */
-export function agentGitConfigEnv(
-    hosts: string[],
-    helper: { node: string; cli: string; dataDir: string; electron?: boolean },
-    base: NodeJS.ProcessEnv,
-): Record<string, string> {
-    const env: Record<string, string> = {};
-    let index = Math.max(0, Number.parseInt(base.GIT_CONFIG_COUNT ?? '0', 10) || 0);
-    const set = (key: string, value: string) => {
-        env[`GIT_CONFIG_KEY_${index}`] = key;
-        env[`GIT_CONFIG_VALUE_${index}`] = value;
-        index++;
-    };
-    const command = `!${helper.electron ? 'ELECTRON_RUN_AS_NODE=1 ' : ''}${quote(helper.node)} ${quote(helper.cli)} git-credential --data-dir ${quote(helper.dataDir)}`;
-    for (const host of [...new Set(hosts)].sort()) {
-        set(`credential.https://${host}.helper`, '');
-        set(`credential.https://${host}.helper`, command);
-        set(`credential.https://${host}.useHttpPath`, 'true');
-    }
-    if (index > 0) env.GIT_CONFIG_COUNT = String(index);
-    return env;
-}
-
 /** The built `coc` command line script (`dist/index.js`) next to this module, whatever started the server. */
 export function cocCliPath(): string {
     return path.join(__dirname, '..', '..', 'index.js');
@@ -156,7 +119,7 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
     applied = [];
     if (!cli || !fs.existsSync(cli)) return;
     const hosts = (await getAccountsService(dataDir).list()).accounts.filter(a => a.provider === 'github').map(a => a.host);
-    const next = agentGitConfigEnv(hosts, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv);
+    const next = gitCredentialHelperEnv(hosts, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv.GIT_CONFIG_COUNT);
     for (const [key, value] of Object.entries(next)) {
         env[key] = value;
         if (key !== 'GIT_CONFIG_COUNT') applied.push(key);

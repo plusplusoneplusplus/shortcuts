@@ -208,6 +208,46 @@ fn serves_non_loopback_clients_with_their_address() {
     assert_eq!(front.wait().code(), Some(0));
 }
 
+/// The child reaches the internal channel on `COC_FRONT_INTERNAL_PORT` with
+/// its `COC_FRONT_SECRET`, and with nothing else; the channel is not on the
+/// public port.
+#[test]
+fn the_child_reaches_the_internal_channel_with_its_secret_only() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &[], &[]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, argv) = get(port, "/argv");
+    let internal: u16 = argv
+        .split(r#""internalPort":""#)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no internal port in {argv}"));
+    assert_ne!(internal, port);
+
+    let (status, body) = get(port, "/internal?path=/__coc_internal/v1/ping&auth=good");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""status":200,"version":"1""#), "{body}");
+    assert!(body.contains(r#"\"protocol\":1"#), "{body}");
+    for auth in ["bad", "none"] {
+        let (_, body) = get(port, &format!("/internal?path=/__coc_internal/v1/ping&auth={auth}"));
+        assert!(body.contains(r#""status":401"#), "{auth}: {body}");
+        assert!(body.contains("unauthenticated"), "{auth}: {body}");
+    }
+    let (_, body) =
+        get(port, "/internal?path=/__coc_internal/v1/store/notes_index/search&auth=good");
+    assert!(body.contains(r#""status":404"#), "no store is served yet: {body}");
+    // The test process has no secret either.
+    let (status, body) = get(internal, "/__coc_internal/v1/ping");
+    assert_eq!(status, 401, "{body}");
+    // On the public port the path is the Node server's, as any other.
+    assert_eq!(get(port, "/__coc_internal/v1/ping").0, 404);
+
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
 /// `--forward-stdin`: the parent's lines reach the child, and the end of the
 /// parent's stdin ends the child's.
 #[test]
