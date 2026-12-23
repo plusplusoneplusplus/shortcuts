@@ -319,8 +319,9 @@ function add(base, ...patch) {
 /** Every part of the value at `where`, replaced by what a caller could get wrong. */
 function damage(base, where) {
     const visit = (value, spot) => {
-        // A missing delivery is the caller's default, or not a call its types allow.
-        const wrong = spot === 'delivery' ? [null, 5] : [NONE, null, 5];
+        const wrong = [null, 5];
+        // A missing delivery is the caller's default, or not a call its types allow; JSON lists have no holes.
+        if (spot !== 'delivery' && !/\/\d+$/.test(spot)) wrong.push(NONE);
         if (typeof value === 'string') wrong.push('', '  ', 'x', [], `${value}x`);
         if (typeof value === 'number') wrong.push(-1, 0, 1.5, 9007199254740993, -9007199254740993, '1');
         if (typeof value === 'boolean') wrong.push('true');
