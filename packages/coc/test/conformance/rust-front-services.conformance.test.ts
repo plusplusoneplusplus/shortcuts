@@ -48,6 +48,8 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
                 });
             });
         });
+        // Name the request that hangs, which a test timeout can't.
+        req.setTimeout(20_000, () => req.destroy(new Error(`no answer within 20s from ${url.href} to ${Buffer.from(body).toString().slice(0, 300)}`)));
         req.on('error', reject);
         req.end(body);
     });
@@ -206,7 +208,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const paths = [
                 '..', '../outside/secret.txt', 'src/../../outside/secret.txt', '/../outside', 'src/..', '..\\outside\\secret.txt', 'src\\..\\..\\outside', '.../x', '..a',
                 path.join(outside, 'secret.txt'), '/etc/passwd', '//etc/passwd', 'C:\\Windows\\win.ini', 'C:/Windows/win.ini', 'c:win.ini', 'D:\\', '\\\\localhost\\C$\\Windows',
-                '//localhost/C$/Windows', '\\\\?\\C:\\Windows', '\\\\.\\C:', '%2e%2e/outside', '~', '~/x',
+                '//localhost/C$/Windows', '\\\\?\\C:\\Windows', '\\\\.\\C:', 'x/C:/Windows/win.ini', './C:/Windows/win.ini', 'src\\C:\\Windows', '%2e%2e/outside', '~', '~/x',
             ];
             for (const p of paths) {
                 const read = await compare(`get ${p}`, GET, json, JSON.stringify({ root, path: p }));
