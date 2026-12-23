@@ -92,6 +92,21 @@ pub fn initialize(database: &Database) -> Result<()> {
     database.transaction(|| migrate(database, version_before))
 }
 
+/// Use a process database that another process owns: it ran [`initialize`] and
+/// does the checkpoints. Refuses a database it has not upgraded to
+/// [`SCHEMA_VERSION`], and never changes the schema or checkpoints here.
+pub fn join(database: &Database) -> Result<()> {
+    let version = schema_version(database)?;
+    if version != SCHEMA_VERSION {
+        return Err(Error::NotUpgraded(version));
+    }
+    database.pragma("synchronous = NORMAL")?;
+    database.pragma("foreign_keys = ON")?;
+    database.pragma("wal_autocheckpoint = 0")?;
+    database.share();
+    Ok(())
+}
+
 fn migrate(database: &Database, version_before: i64) -> Result<()> {
     database.exec(sql::PROCESSES)?;
     database.exec(sql::CONVERSATION_TURNS)?;

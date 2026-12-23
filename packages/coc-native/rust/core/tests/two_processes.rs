@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use coc_native_core::comments::stored::{StoredComments, StoredKind};
 use coc_native_core::comments::JsJson;
-use coc_native_core::sqlite::{Database, Parameters, Value};
+use coc_native_core::sqlite::{Database, Error, Parameters, Value};
+use coc_native_core::store::{documents::Documents, schema};
 use tempfile::tempdir;
 
 const ROLE: &str = "COC_TEST_PROCESS_ROLE";
@@ -105,6 +106,11 @@ fn other_process() {
                 Ok(())
             })
             .unwrap(),
+        "document" => {
+            ready();
+            Documents::new(database.clone(), "c").unwrap().put("ws", "b", "2", 0).unwrap();
+        }
+        "idle" => ready(),
         other => panic!("unknown role {other}"),
     }
 }
@@ -189,4 +195,52 @@ fn a_write_waits_for_the_other_process() {
     writer.join().unwrap();
     assert!(other.wait().unwrap().success());
     assert_eq!(value(&database), 100);
+}
+
+#[test]
+fn a_cached_listing_sees_what_the_other_process_wrote() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    database.share();
+    let documents = Documents::new(database, "c").unwrap();
+    documents.put("ws", "a", "1", 0).unwrap();
+    let ids = || {
+        let rows = documents.list_cached("ws").unwrap();
+        rows.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(), ["a"]);
+    let mut other = start("document", &file);
+    assert_eq!(ids(), ["a"]);
+    go(&mut other);
+    assert!(other.wait().unwrap().success());
+    assert_eq!(ids(), ["a", "b"]);
+}
+
+#[test]
+fn a_database_open_in_an_idle_process_is_in_use() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    open(&file).exec("INSERT INTO counter VALUES (1)").unwrap();
+    assert!(!Database::in_use(&file).unwrap());
+    let mut other = start("idle", &file);
+    assert!(Database::in_use(&file).unwrap());
+    go(&mut other);
+    assert!(other.wait().unwrap().success());
+    assert!(!Database::in_use(&file).unwrap());
+    assert_eq!(value(&open(&file)), 1);
+}
+
+#[test]
+fn joining_never_upgrades_the_schema() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let guest = Database::open(&file, false).unwrap();
+    assert!(matches!(schema::join(&guest), Err(Error::NotUpgraded(0))));
+    let owner = Database::open(&file, false).unwrap();
+    schema::initialize(&owner).unwrap();
+    schema::join(&guest).unwrap();
+    owner.exec("PRAGMA user_version = 47").unwrap();
+    assert!(matches!(schema::join(&guest), Err(Error::NotUpgraded(47))));
+    assert_eq!(schema::schema_version(&owner).unwrap(), 47);
 }

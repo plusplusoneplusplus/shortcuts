@@ -1346,6 +1346,7 @@ export type { ExecutionServerOptions, ExecutionServer, Route, ServerCloseOptions
 export type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 // Runtime Config Service
+export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
 export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
 

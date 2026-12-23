@@ -41,6 +41,14 @@ const step = async (name, fn) => {
         try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
     });
     await step('gitOps', () => new addon.ForgeGitOpsStore(process.argv[2], 10));
+    await step('joinNew', () => {
+        const db = new addon.NativeDatabaseHandle(':memory:');
+        try { addon.initializeProcessDatabase(db); } finally { db.close(); }
+    });
+    await step('joinUpgraded', () => {
+        const db = new addon.NativeDatabaseHandle(':memory:');
+        try { db.pragma('user_version = ' + addon.processSchemaInfo().version); addon.initializeProcessDatabase(db); } finally { db.close(); }
+    });
     process.stdout.write(JSON.stringify(out));
 })();`;
     const childEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -98,7 +106,14 @@ describe('store owners', () => {
         expect(out.pageComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
         // Task and diff comments are in the SQLite database.
         expect(out).toMatchObject({ 'assert:notes_index': 'ok', notesIndex: 'ok', 'assert:sqlite': 'ok', storedComments: 'ok' });
-        expect(inChild({ COC_STORE_OWNER_SQLITE: 'server' }, tmp!).storedComments).toMatch(/store `sqlite` is owned by coc-server/);
+    });
+
+    it('joins the chat database instead of upgrading it when coc-server owns it', () => {
+        const root = notesRoot();
+        const joined = inChild({ COC_STORE_OWNER_SQLITE: 'server' }, root);
+        expect(joined.joinNew).toMatch(/has schema v0, not v\d+; coc-server upgrades it/);
+        expect(joined.joinUpgraded).toBe('ok');
+        expect(inChild({}, root).joinNew).toBe('ok');
     });
 
     it('refuses to open the git operation jobs in Node when coc-server owns them', () => {

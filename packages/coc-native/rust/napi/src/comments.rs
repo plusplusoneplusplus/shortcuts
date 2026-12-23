@@ -203,7 +203,6 @@ pub struct NativeStoredCommentsHandle {
 impl NativeStoredCommentsHandle {
     #[napi(constructor)]
     pub fn new(database: &NativeDatabaseHandle, diff: bool) -> Result<Self> {
-        crate::store_owner::node_may_open(StoreId::Sqlite)?;
         let kind = if diff { StoredKind::Diff } else { StoredKind::Task };
         let store = StoredComments::new(database.database.clone(), kind).map_err(stored_error)?;
         Ok(Self { store })

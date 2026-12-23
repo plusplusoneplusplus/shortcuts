@@ -10,6 +10,7 @@ use coc_base::store_owner::{StoreId, StoreOwner, StoreOwners};
 use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use serde_json::Value;
 
+use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
@@ -19,6 +20,7 @@ pub struct Stores {
     pub comments: Option<FileStore>,
     pub schedules: Option<FileStore>,
     pub git_ops: Option<Arc<GitOps>>,
+    pub chats: Option<ChatDatabase>,
 }
 
 impl Stores {
@@ -28,6 +30,7 @@ impl Stores {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
+            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
         }
     }
 
@@ -45,6 +48,9 @@ impl Stores {
                     async move { git_ops.call(op, &body).await }
                 });
             }
+        }
+        if let Some(chats) = &self.chats {
+            chats.register(&mut registry);
         }
         registry
     }
