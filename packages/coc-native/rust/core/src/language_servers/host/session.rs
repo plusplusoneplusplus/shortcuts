@@ -10,7 +10,7 @@ use super::bridge::StartWaiter;
 use super::definition::{Definition, Prepared};
 use super::watched_files::{watched_patterns, FilePattern, WatchedFiles, DID_CHANGE_WATCHED_FILES};
 use super::{
-    flavor, Host, HostOptions, Msg, Timer, TimerKey, DEFAULT_IDLE_TIMEOUT_MS,
+    flavor, with_added, Host, HostOptions, Msg, Timer, TimerKey, DEFAULT_IDLE_TIMEOUT_MS,
     DEFAULT_KILL_GRACE_MS, DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_START_TIMEOUT_MS,
 };
 use crate::child_process::{SIGKILL, SIGTERM};
@@ -59,6 +59,8 @@ pub(super) enum Pending {
     Browser(u64),
     /// An external file's semantic tokens, by host id.
     External(u64),
+    /// A library class's text, by host id.
+    JavaClass(u64),
 }
 
 #[derive(Debug)]
@@ -349,7 +351,7 @@ impl Host {
             command: runtime.command,
             args: runtime.args,
             cwd: Some(session.root_path.clone()),
-            env: session.env.clone(),
+            env: with_added(session.env.clone(), runtime.env_add),
         };
         self.cancel_timer(timer);
         self.watch_files(serial);
@@ -632,6 +634,7 @@ impl Host {
         match pending {
             Pending::Browser(id) => self.browser_answered(id, outcome),
             Pending::External(id) => self.external_answered(id, outcome),
+            Pending::JavaClass(id) => self.class_answered(id, outcome),
             Pending::Shutdown => self.shutdown_answered(serial, outcome.is_ok()),
             Pending::Initialize => {
                 // A session being stopped no longer wants the handshake.
@@ -693,7 +696,7 @@ impl Host {
 
     fn fail_pending(&mut self, serial: u32, pending: Vec<Pending>, message: &str) {
         for pending in pending {
-            if matches!(pending, Pending::Browser(_) | Pending::External(_)) {
+            if !matches!(pending, Pending::Initialize | Pending::Shutdown) {
                 self.server_answered(serial, pending, Err(RequestError::new("closed", message)));
             }
         }

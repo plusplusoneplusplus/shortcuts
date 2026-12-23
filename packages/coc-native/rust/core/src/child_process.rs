@@ -41,6 +41,8 @@ pub fn spawn_error_code(error: &io::Error) -> Option<String> {
     Some(
         match error.kind() {
             io::ErrorKind::NotFound => "ENOENT",
+            // Windows' own error for a missing working folder.
+            io::ErrorKind::NotADirectory if cfg!(windows) => "ENOENT",
             io::ErrorKind::PermissionDenied => "EACCES",
             _ => return None,
         }
@@ -289,5 +291,21 @@ impl Supervised {
         } else {
             kill();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_program_or_folder_is_enoent() {
+        let missing = Command::new("coc-no-such-program").spawn().unwrap_err();
+        assert_eq!(spawn_error_message("node", &missing), "spawn node ENOENT");
+
+        let folder = std::env::temp_dir().join("coc-no-such-folder");
+        let program = std::env::current_exe().unwrap();
+        let missing = Command::new(program).current_dir(folder).spawn().unwrap_err();
+        assert_eq!(spawn_error_message("node", &missing), "spawn node ENOENT");
     }
 }

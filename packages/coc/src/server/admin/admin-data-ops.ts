@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DataWiper, type WipeResult } from '../storage/data-wiper';
 import { getServeLoopPid } from './serve-loop-pid';
-import { recordRestartIntent } from '../processes/restart-intent';
+import { recordRestartIntent } from '@plusplusoneplusplus/coc-native';
 import type { AdminRouteOptions } from './admin-route-types';
 
 export interface AdminDataStats {

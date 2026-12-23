@@ -5,12 +5,14 @@
 //! [`run`] answers one operation. Arguments and answers cross as JSON
 //! ([`Js`]), in the key order the TypeScript produced.
 
+mod acp;
 mod claude;
 mod claude_cli;
 mod codex;
+mod copilot;
 mod guard;
 mod inventory;
-mod models;
+pub(crate) mod models;
 mod tools;
 mod wsl;
 
@@ -22,6 +24,7 @@ use crate::schedules::js_trim;
 pub fn run(op: &str, args: &Js) -> Result<Js, String> {
     Ok(match op {
         "model.contextWindow" => models::context_window(&args.prop("model")),
+        "model.claudeContextWindow" => models::claude_context_window(&args.prop("model")),
         "model.effortTiers" => models::effort_tiers(&args.prop("provider")),
         "model.mergeEffortTiers" => {
             models::merge_effort_tiers(&args.prop("provider"), &args.prop("stored"))
@@ -63,6 +66,14 @@ pub fn run(op: &str, args: &Js) -> Result<Js, String> {
         "claude.compactResult" => claude_cli::compact_result(args),
         "codex.turnUsage" => codex::turn_usage(args),
         "codex.compactResult" => codex::compact_result(args),
+        "copilot.sessionParams" => copilot::session_params(args),
+        "copilot.models" => copilot::models(args),
+        "copilot.todos" => copilot::todos(&args.prop("rows")),
+        "copilot.runningShells" => copilot::running_shells(&args.prop("tasks")),
+        "copilot.compactResult" => copilot::compact_result(&args.prop("answer")),
+        "acp.usage" => acp::usage(args),
+        "acp.freehandUsage" => acp::freehand_usage(&args.prop("journal")),
+        "acp.freehandCompaction" => acp::freehand_compaction(args),
         "guard.verdict" => guard::verdict(args),
         "tool.result" => tools::result(args),
         "wsl.agentFolder" => wsl::agent_folder(args),

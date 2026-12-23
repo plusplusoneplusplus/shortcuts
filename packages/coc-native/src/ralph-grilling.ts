@@ -12,6 +12,7 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { decode, encode, rethrowStoreError } from './ralph-internals';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRalphGrillingAddon {
@@ -94,28 +95,6 @@ export interface RalphGrillingMetadataPatch {
     };
 }
 
-const UNDEFINED = { $undefined: true };
-
-function encode(value: unknown): string {
-    return JSON.stringify(value, function (this: unknown, _key, v) {
-        return v === undefined && !Array.isArray(this) ? UNDEFINED : v;
-    });
-}
-
-function restoreUndefined(value: unknown): unknown {
-    if (Array.isArray(value)) {
-        for (let i = 0; i < value.length; i++) value[i] = restoreUndefined(value[i]);
-        return value;
-    }
-    if (value && typeof value === 'object') {
-        const record = value as Record<string, unknown>;
-        const keys = Object.keys(record);
-        if (keys.length === 1 && record['$undefined'] === true) return undefined;
-        for (const key of keys) record[key] = restoreUndefined(record[key]);
-    }
-    return value;
-}
-
 /** Rethrows a tagged native failure as the error the TypeScript threw. */
 function rethrow(err: unknown): never {
     const message = err instanceof Error ? err.message : String(err);
@@ -131,13 +110,7 @@ function rethrow(err: unknown): never {
         error.issues = JSON.parse(grilling[2]);
         throw error;
     }
-    const store = /^\[ralph-store:([^\]]+)\] ([\s\S]*)$/.exec(message);
-    if (!store) throw err;
-    const [, tag, text] = store;
-    if (tag === 'type') throw new TypeError(text);
-    const error = new Error(text) as Error & { code?: string };
-    if (tag.startsWith('fs:')) error.code = tag.slice(3);
-    throw error;
+    rethrowStoreError(err);
 }
 
 async function run<T>(dataDir: string, op: Record<string, unknown>): Promise<T> {
@@ -147,7 +120,7 @@ async function run<T>(dataDir: string, op: Record<string, unknown>): Promise<T> 
     } catch (err) {
         rethrow(err);
     }
-    return restoreUndefined(JSON.parse(raw)) as T;
+    return decode<T>(raw);
 }
 
 function view(process: RalphGrillingProcessView) {

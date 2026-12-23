@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { deriveScriptTitle, stripInjectedUserBlocks } from '../../src/server/executors/title-generator';
+import { stripInjectedUserBlocks } from '../../src/server/executors/title-generator';
+import { deriveScriptTitle } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // stripInjectedUserBlocks

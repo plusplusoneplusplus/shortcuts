@@ -88,7 +88,7 @@ import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
-import type { TurnPerformanceStore } from '../storage/turn-performance-store';
+import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
@@ -96,7 +96,6 @@ import { registerRalphSessionChangeListener } from '@plusplusoneplusplus/coc-nat
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
-import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
@@ -169,7 +168,7 @@ import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
 import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
+import { ChatLayout, LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -781,8 +780,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         }
     });
-    const chatFolderStore = taskGroupService.getChatFolderStore();
-    const groupFolderStore = new GroupFolderStore(store.getDatabase());
+    const chatLayout = new ChatLayout(store.getDatabase());
     // Project notifications (a chat needs the user, a turn finished), filtered by each project's switches.
     const projectNotifier = createProjectNotifier({
         resolveProject: workspaceId => {
@@ -814,8 +812,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             projectNotifier.onRemindersDue(projectId, threadIds);
         },
     }));
-    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, folders: chatFolderStore, groupFolders: groupFolderStore });
-    const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
+    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, layout: chatLayout });
+    const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, layout: chatLayout, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
     let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
     const chatSettings = createChatSettingsOps({

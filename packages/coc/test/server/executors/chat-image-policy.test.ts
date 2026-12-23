@@ -2,13 +2,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { cleanupTempDir, MAX_IMAGE_BYTES, saveImagesToTempFiles } from '../../../src/server/core/image-utils';
+import { cleanupTempDir, MAX_ATTACHMENT_SIZE, saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment } from '../../../src/agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
-import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
+import { assertCopilotImageModel, CHAT_IMAGE_FAILURE_TEXT } from '@plusplusoneplusplus/coc-native';
+import { assertIncomingImageFiles, assertChatImageTransport, cleanupChatAttachmentTempDir } from '../../../src/server/executors/chat-image-policy';
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
@@ -204,12 +205,12 @@ describe('admitted incoming image storage policy', () => {
     });
 
     it('bounds actual file bytes even when persisted history claims a small image', async () => {
-        fs.writeFileSync(attachments[0].path, Buffer.alloc(MAX_IMAGE_BYTES + 1));
+        fs.writeFileSync(attachments[0].path, Buffer.alloc(MAX_ATTACHMENT_SIZE + 1));
         await expect(validate(attachments, images, tempDir, dataDir)).rejects.toThrow(CHAT_IMAGE_FAILURE_TEXT.storage);
     });
 
     it('rejects a whole batch whose combined bytes exceed the cap', async () => {
-        const large = Buffer.concat([png, Buffer.alloc(MAX_IMAGE_BYTES / 2)]);
+        const large = Buffer.concat([png, Buffer.alloc(MAX_ATTACHMENT_SIZE / 2)]);
         fs.writeFileSync(attachments[0].path, large);
         const history = `data:image/png;base64,${large.toString('base64')}`;
         await expect(validate([attachments[0], attachments[0]], [history, history], tempDir, dataDir))

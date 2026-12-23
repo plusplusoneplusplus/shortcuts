@@ -9,7 +9,7 @@ import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { callNativeTool } from '../../../src/server/llm-tools/native-tool';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
 import { createSendToConversationTool, firstTask, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
-import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import { chatImageId } from '../../helpers/chat-image-id';
 import type { ServerListRow } from '../../../src/server/servers/server-list';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;

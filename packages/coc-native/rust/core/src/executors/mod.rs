@@ -2,20 +2,32 @@
 //! the tagged prompt blocks, the per-turn chat-mode directive and its
 //! re-injection decision, the executor system message, the continuation mode
 //! of a follow-up, the reply text of a turn and the prompt a queued task
-//! carries.
+//! carries. Also the skill folder resolution and staging (`skill_config`),
+//! the chat-style re-injection decision (`chat_style`) and the chat title
+//! text (`title`). The executors' policies (`src/executor-policies.ts`): the
+//! tool-call ledger fold (`tool_ledger`), the chat image policy
+//! (`chat_image`), the reasoning half of the turn policy (`turn_policy`) and
+//! the LLM tool approval gate's fixed rules (`tool_approval`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
 //! TypeScript left `undefined` is absent, which is how `??`, `!== undefined`
 //! and optional chaining are told apart from `null`.
 
+pub mod chat_image;
 pub mod chat_mode;
+pub mod chat_style;
 pub mod compaction;
 pub mod continuation;
 pub mod prompt_tags;
 pub mod prompt_text;
 pub mod reply_text;
+pub mod skill_config;
 pub mod system_message;
+pub mod title;
+pub mod tool_approval;
+pub mod tool_ledger;
+pub mod turn_policy;
 
 use serde_json::Value as Json;
 
@@ -193,6 +205,29 @@ pub fn call(op: &str, args: &Json) -> Result<Option<Json>, String> {
         "prependSelectedSkillsDirective" => text(Some(
             prompt_text::prepend_selected_skills_directive(&js_string(arg(0)), arg(1), arg(2)),
         )),
+        "expandSkillFolderCandidates" => {
+            Some(Json::from(skill_config::expand_skill_folder_candidates(&js_string(arg(0)))))
+        }
+        "expandHomePath" => {
+            text(Some(skill_config::expand_home_path(&js_string(arg(0)), &js_string(arg(1)))))
+        }
+        "oneDriveCloudStorageDir" => {
+            text(Some(skill_config::onedrive_cloud_storage_dir(&js_string(arg(0)))))
+        }
+        "oneDriveSkillCandidates" => {
+            let roots: Vec<String> = arg(1)
+                .and_then(Json::as_array)
+                .map(|items| items.iter().filter_map(Json::as_str).map(str::to_owned).collect())
+                .unwrap_or_default();
+            Some(Json::from(skill_config::onedrive_skill_candidates(&js_string(arg(0)), &roots)))
+        }
+        "resolveEffectiveSkills" => {
+            let candidates: Vec<skill_config::SkillCandidate> = arg(0)
+                .and_then(Json::as_array)
+                .map(|items| items.iter().map(skill_config::SkillCandidate::from_json).collect())
+                .unwrap_or_default();
+            Some(skill_config::effective_skills_json(&candidates))
+        }
         _ => return Err(format!("unknown executor prompt operation: {op}")),
     };
     Ok(out)

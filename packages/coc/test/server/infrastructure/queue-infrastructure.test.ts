@@ -24,10 +24,10 @@ import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue
 import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
 import { RepoQueueRegistry, SqliteQueueStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { RemoteDelegationAdmissionStore } from '../../../src/server/delegation/remote-delegation-admission-store';
-import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
+import type { RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import type { ExecutorRuntimeCapabilities } from '../../../src/server/executors/executor-runtime-contracts';
-import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';

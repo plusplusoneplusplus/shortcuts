@@ -6,7 +6,7 @@ import { TaskQueueManager, toQueueProcessId, type ConversationTurn } from '@plus
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
 import { RemoteDelegationAdmissionStore, type RemoteDelegationAdmission } from '../../../src/server/delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../../../src/server/delegation/remote-delegation-results';
-import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
+import type { RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';

@@ -24,8 +24,8 @@ import {
     replaceProviderModelEfforts,
     setProviderEnabledModels,
     type AgentProvidersRouteContext,
-    type EffortTiersMap,
 } from '../../../src/server/agent-providers/agent-providers-routes';
+import type { EffortTiersMap } from '@plusplusoneplusplus/coc-native';
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,

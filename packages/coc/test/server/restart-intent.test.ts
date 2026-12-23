@@ -21,9 +21,9 @@ import {
     RESTART_INTENT_FILE,
     RESTART_INTERRUPTED_ERROR,
     writeRestartIntent,
-} from '../../src/server/processes/restart-intent';
+} from '@plusplusoneplusplus/coc-native';
 import { sweepOrphanedRunningProcesses } from '../../src/server/processes/finalize-orphaned-turn';
-import { MAX_RESTART_RESUMES, RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
+import { RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
 import type { WakeupEnqueueOptions } from '../../src/server/cron/enqueue-wakeup';
 import { toProcessSummary } from '../../src/server/streaming/websocket';
 
@@ -76,14 +76,6 @@ describe('restart intent', () => {
     });
 
     describe('clearStaleRestartError', () => {
-        it('clears only a restart-interrupted error', () => {
-            expect(clearStaleRestartError(RESTART_INTERRUPTED_ERROR)).toEqual({ error: null });
-            expect(clearStaleRestartError(`${RESTART_INTERRUPTED_ERROR} (Claude Code process exited with code 143)`)).toEqual({ error: null });
-            expect(clearStaleRestartError('Claude Code process exited with code 1')).toEqual({});
-            expect(clearStaleRestartError(undefined)).toEqual({});
-            expect(clearStaleRestartError(null)).toEqual({});
-        });
-
         /** What the follow-up executor writes when a turn completes. */
         async function completeTurn(id: string): Promise<void> {
             await store.appendConversationTurn(id, turnIndex => ({
@@ -130,30 +122,6 @@ describe('restart intent', () => {
     });
 
     describe('collectRestartIntentRuns', () => {
-        it('records running runs once per chat, with workspace and provider', () => {
-            const runs = collectRestartIntentRuns([
-                task({ id: 't1' }),
-                // A follow-up task continues an existing chat: the chat is the run.
-                task({ id: 't2', payload: { kind: 'chat', prompt: 'more', processId: 'queue_t0', workspaceId: SANDBOX_WS } as any }),
-                task({ id: 't3', processId: 'queue_t1' }),
-                task({ id: 't4', status: 'queued' }),
-            ], [], SHUTDOWN);
-            expect(runs).toEqual([
-                { processId: 'queue_t1', taskId: 't1', workspaceId: SANDBOX_WS, provider: 'claude', interruptedAt: new Date(SHUTDOWN).toISOString() },
-                { processId: 'queue_t0', taskId: 't2', workspaceId: SANDBOX_WS, interruptedAt: new Date(SHUTDOWN).toISOString() },
-            ]);
-        });
-
-        it('keeps a run whose provider child saw the signal first, not older failures', () => {
-            const runs = collectRestartIntentRuns([], [
-                task({ id: 'just-failed', status: 'failed', completedAt: SHUTDOWN - 200 }),
-                task({ id: 'old-failure', status: 'failed', completedAt: SHUTDOWN - 60_000 }),
-                task({ id: 'done', status: 'completed', completedAt: SHUTDOWN - 100 }),
-                task({ id: 'cancelled', status: 'cancelled', completedAt: SHUTDOWN - 100 }),
-            ], SHUTDOWN);
-            expect(runs.map(r => r.processId)).toEqual(['queue_just-failed']);
-        });
-
         it('lists a chat continued after Stop: its task is in history but its turn is live', () => {
             // Stop moves the running task to history at once. "Continue" runs the
             // next turn while that task id stays cancelled, so only the live turn shows it.
@@ -204,9 +172,6 @@ describe('restart intent', () => {
             expect(recordStartupRecovery(dir, ['queue_swept'], SHUTDOWN + 90_000)?.id).toBe(saved?.id);
         });
 
-        it('merges candidates each once, in order', () => {
-            expect(mergeRestartCandidates(['a', 'b'], ['b', 'c', 'a'])).toEqual(['a', 'b', 'c']);
-        });
     });
 
     describe('intent file', () => {
@@ -227,16 +192,6 @@ describe('restart intent', () => {
             expect(readRestartIntent(dir)).toBeUndefined();
         });
 
-        it('still records the time when the queue cannot be read', () => {
-            const intent = recordRestartIntent(dir, { getRunning: () => { throw new Error('disposed'); }, getHistory: () => [] }, 'shutdown', SHUTDOWN);
-            expect(intent?.runs).toEqual([]);
-            expect(readRestartIntent(dir)?.requestedAt).toBe(new Date(SHUTDOWN).toISOString());
-        });
-
-        it('ignores a corrupt file', () => {
-            fs.writeFileSync(path.join(dir, RESTART_INTENT_FILE), '{not json');
-            expect(readRestartIntent(dir)).toBeUndefined();
-        });
     });
 
     describe('classifyRestartIntent', () => {
@@ -395,11 +350,12 @@ describe('restart intent', () => {
 
         it('repeated restarts during the resume count up and stop at the limit', async () => {
             await store.addProcess(chat('queue_live', { endTime: new Date(now + 360) }));
-            for (let round = 1; round <= MAX_RESTART_RESUMES + 1; round++) {
+            const maxResumes = 2;
+            for (let round = 1; round <= maxResumes + 1; round++) {
                 recordRestartIntent(dir, { getRunning: () => [task({ id: 'live' })], getHistory: () => [] }, 'restart', now);
                 await startup();
                 const state = readRestartResumeState((await store.getProcess('queue_live'))?.metadata);
-                if (round <= MAX_RESTART_RESUMES) {
+                if (round <= maxResumes) {
                     expect(state?.attempt).toBe(round);
                     // The resume starts when due, then the next restart cuts it off too.
                     now += RESTART_RESUME_DELAY_MS;
@@ -412,7 +368,7 @@ describe('restart intent', () => {
                     expect(state).toBeUndefined();
                 }
             }
-            expect(enqueued).toHaveLength(MAX_RESTART_RESUMES);
+            expect(enqueued).toHaveLength(maxResumes);
         });
 
         it('resumes a running chat the intent missed, and a chat both list only once', async () => {

@@ -13,7 +13,7 @@
  * promise can't kill the interval that scheduled it.
  */
 
-import { writeAutoPullState, type AutoPullOutcome } from './auto-pull-state';
+import { writeAutoPullState, type AutoPullOutcome } from '@plusplusoneplusplus/coc-native';
 import { SAFE_PULL_MESSAGES, startSafePull, type SafePullDeps } from './safe-pull';
 
 export { hasBlockingChanges } from './safe-pull';

@@ -7,7 +7,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
+import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr, runBatchReads } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createDeviceMethods } from '../../src/server/rpc/device-service';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, installTailnetGate, type PairingPort, type TunnelPhonePort } from '../../src/server/phone-gate';
@@ -145,7 +145,10 @@ describe('Dev Tunnel phone port', () => {
             mintTunnelAccess: async () => ({ url: `http://127.0.0.1:${await phonePort.ensure()}`, token: 'port-token', expiresAt: new Date('2026-12-17T00:00:00Z') }),
         });
         dispose = created.dispose;
-        const handleRpc = createRpcHandler(router => router.service(ServerService, created.methods));
+        const handleRpc = createRpcHandler(router => router.service(ServerService, {
+            ...created.methods,
+            batchReads: (req, ctx) => runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader }),
+        }));
         main = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(200); res.end('dashboard'); } });
         await new Promise<void>(resolve => main.listen(0, '127.0.0.1', resolve));
         mainUrl = `http://127.0.0.1:${(main.address() as AddressInfo).port}`;
@@ -192,6 +195,30 @@ describe('Dev Tunnel phone port', () => {
         // Removing the phone cuts it off.
         await client(mainUrl).deleteDevice({ id: registered.device!.id });
         expect((await fetch(`${url}/`, { headers: header })).status).toBe(401);
+    });
+
+    it('refuses device admin to phones inside other calls and through other servers', async () => {
+        const payload = decodePairingQr((await client(mainUrl).createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const url = payload.connection.case === 'tunnel' ? payload.connection.value.url : '';
+        const registered = await client(url).createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone' });
+        const listDevices = async (caller: ReturnType<typeof client>) => {
+            const results = [];
+            for await (const result of caller.batchReads({ reads: [{ method: 'coc.v1.ServerService/ListDevices', requestJson: '{}' }] })) {results.push(result);}
+            return results;
+        };
+        const phone = client(url, { 'X-Coc-Device': `${registered.device!.id} ${registered.deviceSecret}` });
+        expect(await listDevices(phone)).toMatchObject([{ responseJson: '', errorCode: 'permission_denied' }]);
+        expect(JSON.parse((await listDevices(client(mainUrl)))[0].responseJson).devices).toHaveLength(1);
+
+        // Another CoC server relaying for a phone names it with X-Coc-Phone.
+        const relayed = client(mainUrl, { 'X-Coc-Phone': '1' });
+        expect(await listDevices(relayed)).toMatchObject([{ responseJson: '', errorCode: 'permission_denied' }]);
+        const denied = { code: Code.PermissionDenied };
+        await expect(relayed.listDevices({})).rejects.toMatchObject(denied);
+        await expect(relayed.createPairing({ mode: PairingMode.DEV_TUNNEL })).rejects.toMatchObject(denied);
+        await expect(relayed.deletePairing({ pairingId: 'x' })).rejects.toMatchObject(denied);
+        await expect(relayed.deleteDevice({ id: registered.device!.id })).rejects.toMatchObject(denied);
+        expect((await client(mainUrl).listDevices({})).devices).toHaveLength(1);
     });
 
     it('keeps its port across restarts', async () => {

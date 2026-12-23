@@ -29,7 +29,8 @@ import type {
 import type { PermissionHandler } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
-import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, recordChatStyle } from './chat-style-prompt';
+import { buildChatStyleBlock, recordedChatStyle, recordChatStyle } from './chat-style-prompt';
+import { shouldInjectChatStyle } from '@plusplusoneplusplus/coc-native';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
@@ -72,7 +73,7 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { ensureOrchestratorAutoCompact, nativeCompactionOptions, readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, turnEnvironmentVariables } from '../processes/auto-compact';
 import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
@@ -263,6 +264,69 @@ export class FollowUpExecutor extends ChatBaseExecutor {
          * positional list.
          */
         options?: FollowUpTurnOptions,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
+    ): Promise<void> {
+        try {
+            await this.runFollowUp(
+                processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model,
+                turnSource, reasoningEffort, strictResumeSessionId, options, preparedSandbox,
+            );
+        } catch (error) {
+            await this.settleEarlyFailure(processId, error);
+            throw error;
+        }
+    }
+
+    /**
+     * Failures before the turn's own try block (disabled provider, missing
+     * sign-in, bad model, skill config) leave the chat marked running by the
+     * upstream accept step. Settle it as failed and show the error. A process
+     * the turn already settled as failed/cancelled is left alone.
+     */
+    private async settleEarlyFailure(processId: string, error: unknown): Promise<void> {
+        try {
+            const current = await this.store.getProcess(processId);
+            if (!current || current.status === 'failed' || current.status === 'cancelled') { return; }
+            const failedAt = new Date();
+            if (current.status === 'cancelling') {
+                await this.store.updateProcess(processId, { status: 'cancelled', endTime: failedAt });
+                this.store.emitProcessComplete(processId, 'cancelled', '0ms');
+                return;
+            }
+            const errorMsg = error instanceof Error ? error.message : String(error);
+            await this.store.appendConversationTurn(
+                processId,
+                (turnIndex) => ({
+                    role: 'assistant' as const,
+                    content: `Error: ${errorMsg}`,
+                    timestamp: failedAt,
+                    turnIndex,
+                    timeline: [],
+                }),
+                { additionalUpdates: { status: 'failed', endTime: failedAt, error: errorMsg } },
+            );
+            this.store.emitProcessComplete(processId, 'failed', '0ms');
+        } catch (settleError) {
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] Failed to settle early failure for ${processId}: ${settleError instanceof Error ? settleError.message : String(settleError)}`,
+            );
+        }
+    }
+
+    private async runFollowUp(
+        processId: string,
+        message: string,
+        attachments: Attachment[] | undefined,
+        mode: ChatMode | string | undefined,
+        deliveryMode: string | undefined,
+        images: string[] | undefined,
+        selectedSkillNames: string[] | undefined,
+        model: string | undefined,
+        turnSource: TurnSource | undefined,
+        reasoningEffort: ReasoningEffort | undefined,
+        strictResumeSessionId: string | undefined,
+        options: FollowUpTurnOptions | undefined,
         preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
         const logger = getLogger();
@@ -720,17 +784,19 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = chatPlugins;
             // Copilot and Claude compact in the background themselves; the
-            // chat's auto-compact threshold becomes their native trigger.
-            // A project chat without its own setting starts compacting at the
-            // orchestrator default, so its context does not grow without bound.
-            const compactionProcess = chatCtx.orchestrator
-                ? await ensureOrchestratorAutoCompact(this.store, processId, readOrchestratorAutoCompactTokens(this.dataDir)) ?? process
-                : process;
-            const nativeCompaction = nativeCompactionOptions(sessionProvider, compactionProcess, readNativeCompactionSettings(this.dataDir));
-            const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
-            const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
-                ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
-                : undefined;
+            // chat's auto-compact threshold becomes their native trigger,
+            // computed exactly as the first turn computed it.
+            const nativeCompaction = await resolveTurnNativeCompaction({
+                store: this.store,
+                dataDir: this.dataDir,
+                processId,
+                provider: sessionProvider,
+                orchestrator: !!chatCtx.orchestrator,
+                process,
+                modelId: policy.modelId,
+                modelMetadata: policy.modelMetadata,
+            });
+            const environmentVariables = turnEnvironmentVariables(await this.resolveChatEnvironmentVariables(wsId), nativeCompaction);
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the

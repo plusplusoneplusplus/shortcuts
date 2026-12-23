@@ -1,4 +1,4 @@
-import { getMostConstrainedProviderQuota } from '@plusplusoneplusplus/coc-native';
+import { getMostConstrainedProviderQuota, providerQuotaPause, type TightestProviderQuota } from '@plusplusoneplusplus/coc-native';
 import type { AgentProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AgentProvidersQuotaCache } from './quota-cache';
@@ -13,9 +13,6 @@ export interface QuotaPauseRule {
     /** When true (default), skip auto-pause if usageAllowedWithExhaustedQuota. */
     respectOverage: boolean;
 }
-
-/** Fallback pause duration when no future resetDate is available. */
-const FALLBACK_PAUSE_MS = 60 * 60 * 1000;
 
 export class QuotaPauseWatcher {
     private intervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -70,94 +67,48 @@ export class QuotaPauseWatcher {
             return;
         }
 
-        const enabledProviderIds = this.deps.enabledProviderIds?.();
-        const mostConstrained = getMostConstrainedProviderQuota(quotaData, enabledProviderIds);
-        const now = this.deps.now?.() ?? Date.now();
-
-        const rawRemaining = mostConstrained?.quotaType.remainingPercentage;
-        const rawBelowThreshold =
-            mostConstrained !== null &&
-            rawRemaining !== undefined &&
-            Number.isFinite(rawRemaining) &&
-            rawRemaining <= rule.threshold;
-
-        const exemptByOverage =
-            rawBelowThreshold &&
-            rule.respectOverage &&
-            !!mostConstrained?.quotaType.usageAllowedWithExhaustedQuota;
-
-        const effectiveBelowThreshold = rawBelowThreshold && !exemptByOverage;
-        const resetDate = mostConstrained?.quotaType.resetDate;
+        const tightest = getMostConstrainedProviderQuota(quotaData, this.deps.enabledProviderIds?.())?.quotaType;
+        const quota = tightest && {
+            remaining: tightest.remainingPercentage,
+            allowedWhenExhausted: tightest.usageAllowedWithExhaustedQuota,
+            resetsAt: tightest.resetDate ? Date.parse(tightest.resetDate) : undefined,
+        };
+        const queues = () => this.deps.bridge.registry.getAllQueues().values();
 
         if (rule.action === 'autopilot') {
-            this._applyRule(
-                effectiveBelowThreshold,
-                resetDate,
-                'globalAutopilotPaused',
-                'globalAutopilotPausedUntil',
-                'globalAutopilotPauseSource',
-                (until) => {
-                    for (const m of this.deps.bridge.registry.getAllQueues().values()) {
-                        m.pauseAutopilot(until);
-                    }
-                },
-                () => {
-                    for (const m of this.deps.bridge.registry.getAllQueues().values()) {
-                        m.resumeAutopilot();
-                    }
-                },
-                now,
-            );
+            this.applyRule(rule, quota, 'globalAutopilotPaused', 'globalAutopilotPausedUntil', 'globalAutopilotPauseSource',
+                until => { for (const m of queues()) {m.pauseAutopilot(until);} },
+                () => { for (const m of queues()) {m.resumeAutopilot();} });
         } else {
-            this._applyRule(
-                effectiveBelowThreshold,
-                resetDate,
-                'globalPaused',
-                'globalPausedUntil',
-                'globalPauseSource',
-                (until) => {
-                    for (const m of this.deps.bridge.registry.getAllQueues().values()) {
-                        m.pause(until);
-                    }
-                },
-                () => {
-                    for (const m of this.deps.bridge.registry.getAllQueues().values()) {
-                        m.resume();
-                    }
-                },
-                now,
-            );
+            this.applyRule(rule, quota, 'globalPaused', 'globalPausedUntil', 'globalPauseSource',
+                until => { for (const m of queues()) {m.pause(until);} },
+                () => { for (const m of queues()) {m.resume();} });
         }
     }
 
-    private _applyRule(
-        belowThreshold: boolean,
-        resetDate: string | undefined,
+    private applyRule(
+        rule: QuotaPauseRule,
+        quota: TightestProviderQuota | undefined,
         pausedKey: 'globalPaused' | 'globalAutopilotPaused',
         pausedUntilKey: 'globalPausedUntil' | 'globalAutopilotPausedUntil',
         pauseSourceKey: 'globalPauseSource' | 'globalAutopilotPauseSource',
         doPause: (until: number) => void,
         doResume: () => void,
-        now: number,
     ): void {
         const state = this.deps.state;
-        const isOurPause = state[pausedKey] && state[pauseSourceKey] === 'quota';
+        const pausedByQuota = state[pausedKey] ? state[pauseSourceKey] === 'quota' : undefined;
+        const { pauseUntil, resume } = providerQuotaPause(quota, rule, pausedByQuota, this.deps.now?.() ?? Date.now());
 
-        if (belowThreshold && (!state[pausedKey] || isOurPause)) {
-            const parsedReset = resetDate ? Date.parse(resetDate) : NaN;
-            const until = Number.isFinite(parsedReset) && parsedReset > now
-                ? parsedReset
-                : now + FALLBACK_PAUSE_MS;
-
+        if (pauseUntil !== undefined) {
             state[pausedKey] = true;
-            state[pausedUntilKey] = until;
+            state[pausedUntilKey] = pauseUntil;
             state[pauseSourceKey] = 'quota';
-            doPause(until);
+            doPause(pauseUntil);
             getLogger().info(
                 LogCategory.AI,
-                `[QuotaPauseWatcher] auto-paused (${pauseSourceKey}) until ${new Date(until).toISOString()}`,
+                `[QuotaPauseWatcher] auto-paused (${pauseSourceKey}) until ${new Date(pauseUntil).toISOString()}`,
             );
-        } else if (isOurPause && !belowThreshold) {
+        } else if (resume) {
             state[pausedKey] = false;
             state[pausedUntilKey] = undefined;
             state[pauseSourceKey] = undefined;

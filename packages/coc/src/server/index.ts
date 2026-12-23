@@ -60,7 +60,7 @@ import { backgroundCommandsTracker } from './streaming/background-tasks-registry
 import { ServerBrowser } from './server-browser/server-browser';
 import { BrowserStreamServer } from './server-browser/browser-stream-server';
 import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
-import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
+import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from '@plusplusoneplusplus/coc-native';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
@@ -69,7 +69,7 @@ import { createScheduleInfrastructure } from './infrastructure/schedule-infrastr
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 import { createTurnPerformanceInfrastructure } from './infrastructure/turn-performance-infrastructure';
-import { ConversationToolInventoryStore } from './storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
@@ -94,7 +94,7 @@ import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
 import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
-import { shortenHostname } from './core/hostname-utils';
+import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';

@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use coc_base::store_owner::StoreId;
 use coc_native_core::notes_index::{
     NotesIndex as CoreNotesIndex, NotesIndexOptions as CoreNotesIndexOptions,
     NotesSearchResponse as CoreNotesSearchResponse,
@@ -93,6 +94,7 @@ impl Task for BuildNotesIndexTask {
     type JsValue = NotesIndex;
 
     fn compute(&mut self) -> Result<Self::Output> {
+        crate::store_owner::node_may_open(StoreId::NotesIndex)?;
         CoreNotesIndex::build(self.root.clone(), self.options)
             .map_err(|error| to_napi_error("build", &self.root, error))
     }

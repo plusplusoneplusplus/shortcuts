@@ -24,7 +24,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createAutoPullManager } from '../../src/server/git/auto-pull-service';
-import { readAutoPullState, writeAutoPullState, type AutoPullOutcome } from '../../src/server/git/auto-pull-state';
+import { readAutoPullState, writeAutoPullState, type AutoPullOutcome } from '@plusplusoneplusplus/coc-native';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import type { AutoPullManager, AutoPullTimerApi } from '../../src/server/git/auto-pull-manager';
 import { safeRmSync } from '../helpers/safe-rm';

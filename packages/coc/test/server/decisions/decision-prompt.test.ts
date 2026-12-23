@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDecisionPrompt, buildExpectedShape, buildRepairPrompt, stableStringify } from '../../../src/server/decisions/decision-prompt';
+import { buildDecisionPrompt, buildDecisionRepairPrompt as buildRepairPrompt, decisionExpectedShape as buildExpectedShape } from '@plusplusoneplusplus/coc-native';
 import { validateDecisionRequest } from '../../../src/server/decisions/decision-validation';
 
 const body = {
@@ -13,11 +13,11 @@ const body = {
 
 describe('decision prompt compiler', () => {
     it('serializes with sorted keys so key order does not change the prompt', () => {
-        expect(stableStringify({ b: 1, a: { d: 1, c: 2 } })).toBe('{"a":{"c":2,"d":1},"b":1}');
         const reordered = { questions: body.questions, state: { a: { y: [{ c: 2, d: 1 }], z: 1 }, b: 2 } };
         const first = buildDecisionPrompt(validateDecisionRequest(body));
         expect(buildDecisionPrompt(validateDecisionRequest(body))).toBe(first);
         expect(buildDecisionPrompt(validateDecisionRequest(reordered))).toBe(first);
+        expect(first).toContain(JSON.stringify({ a: { y: [{ c: 2, d: 1 }], z: 1 }, b: 2 }, null, 2));
     });
 
     it('sends state once, wrapped and labelled as untrusted data', () => {

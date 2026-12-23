@@ -28,7 +28,7 @@ import { createSessionLogger } from './logger';
 import type { ToolCall } from './tool-call';
 import type { Attachment, ProviderCompactionEvent, TokenUsage } from './types';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
-import { createCopilotTurn, type CopilotTurnOutput, type NativeCopilotTurn } from '@plusplusoneplusplus/coc-native';
+import { copilotTodos, createCopilotTurn, type CopilotTurnOutput, type NativeCopilotTurn } from '@plusplusoneplusplus/coc-native';
 import { TurnEngine } from './turn-engine';
 import { SessionTelemetry } from './session-telemetry';
 import type { CapturedToolExecutionResult } from './tool-result-images';
@@ -588,14 +588,7 @@ export class StreamingSession {
         if (!plan?.readSqlTodos) return;
         this.todosRead = this.todosRead.then(async () => {
             const result = await plan.readSqlTodos!();
-            const todos = (result?.rows ?? [])
-                .map(row => ({
-                    ...(typeof row.id === 'string' ? { id: row.id } : {}),
-                    title: typeof row.title === 'string' ? row.title : '',
-                    ...(typeof row.description === 'string' ? { description: row.description } : {}),
-                    status: typeof row.status === 'string' ? row.status : 'pending',
-                }))
-                .filter(todo => todo.title.trim() || todo.description?.trim());
+            const todos = copilotTodos(result?.rows);
             const snapshot = JSON.stringify(todos);
             if (snapshot === this.lastTodos || !this.isStreaming) return;
             this.lastTodos = snapshot;

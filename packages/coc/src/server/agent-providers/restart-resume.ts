@@ -6,9 +6,8 @@
  * sends a "continue" follow-up on the chat's own provider session a few
  * seconds later, so work cut off by a deploy or crash picks up on its own.
  *
- * Limits: only turns active in the last 24 hours, at most
- * {@link MAX_RESTART_RESUMES} resumes in a row (a resume that is itself cut
- * off counts up), and nothing when Cron & Wakeups is off or the setting is off.
+ * Limits: only turns active in the last 24 hours, at most two resumes in a
+ * row (a resume that is itself cut off counts up), and nothing when Cron & Wakeups is off or the setting is off.
  * A user message before the wakeup fires, a finished turn, or Cancel ends it.
  *
  * The plan is recorded as `metadata.restartResume` so clients can show it.
@@ -17,7 +16,7 @@
 import { randomUUID } from 'crypto';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
-import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-native';
+import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX, restartResumeChange, restartResumePlan, restartResumeRecent } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 
@@ -27,13 +26,6 @@ export const RESTART_RESUME_PROMPT =
 
 /** Wait after startup so providers and remote connections are ready. */
 export const RESTART_RESUME_DELAY_MS = 10_000;
-/** Turns idle longer than this are not resumed. */
-export const RESTART_RESUME_WINDOW_MS = 24 * 60 * 60_000;
-/** Resumes in a row before giving up (a crash loop must not spin forever). */
-export const MAX_RESTART_RESUMES = 2;
-/** A turn that starts this close to the planned time is the resume itself. */
-const OWN_FIRE_TOLERANCE_MS = 5_000;
-
 export interface RestartResumeWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
     cancel(wakeupId: string): boolean;
@@ -133,21 +125,18 @@ export class RestartResumeService {
         if (!process.sdkSessionId) return false; // nothing to continue
 
         const now = this.now();
-        const lastActive = await this.lastActivityMs(process);
-        if (lastActive === undefined || now - lastActive > RESTART_RESUME_WINDOW_MS) return false;
+        if (!restartResumeRecent(await this.activityMs(process), now)) return false;
 
         const previous = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
-        if (previous && !previous.fired && !wakeups.cancel(previous.wakeupId)) {
-            // An earlier startup planned this resume (this one restarted during
-            // recovery). Its wakeup already fired: the "continue" is on its way,
-            // so another would resume twice. Cancelled: someone stopped it. A
-            // missing or failed wakeup is planned again below.
-            const status = wakeups.status?.(previous.wakeupId);
-            if (status === 'fired' || status === 'cancelled') return false;
-        }
-        // Re-planning an unfired resume is the same attempt, not a new one.
-        const attempt = previous ? (previous.fired ? previous.attempt + 1 : previous.attempt) : 1;
-        if (attempt > MAX_RESTART_RESUMES) {
+        // An earlier startup may have planned this resume (this one restarted
+        // during recovery): its wakeup must not fire beside the new one.
+        const wakeupCancelled = !!previous && !previous.fired && wakeups.cancel(previous.wakeupId);
+        const { action, attempt } = restartResumePlan(previous && {
+            attempt: previous.attempt, fired: !!previous.fired, wakeupCancelled,
+            wakeupStatus: previous.fired || wakeupCancelled ? undefined : wakeups.status?.(previous.wakeupId),
+        });
+        if (action === 'skip') return false;
+        if (action === 'giveUp') {
             await this.writeState(processId, undefined);
             getLogger().warn(LogCategory.AI, `[RestartResume] ${processId}: cut off ${attempt} times in a row, not resuming`);
             return false;
@@ -174,25 +163,15 @@ export class RestartResumeService {
         process = await this.readHeader(process.id) ?? process;
         const state = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
         if (!state) return;
-        if (process.status === 'running' || process.status === 'queued') {
-            if (state.fired) return;
-            const firesAt = Date.parse(state.firesAt);
-            if (Number.isFinite(firesAt) && firesAt > this.now() + OWN_FIRE_TOLERANCE_MS) {
-                // The user continued the chat before the resume was due.
-                await this.cancel(process.id);
-            } else {
-                await this.writeState(process.id, { ...state, fired: true });
-            }
-        } else if (process.status === 'completed' || process.status === 'cancelled') {
-            if (!state.fired) this.deps.getWakeups()?.cancel(state.wakeupId);
-            await this.writeState(process.id, undefined);
+        switch (restartResumeChange(process.status, state, this.now())) {
+            case 'cancel': await this.cancel(process.id); break;
+            case 'clear': await this.writeState(process.id, undefined); break;
+            case 'markFired': await this.writeState(process.id, { ...state, fired: true }); break;
         }
-        // 'failed': keep the state. A later restart sweep counts the attempt up;
-        // any other failure leaves a fired marker that the next success clears.
     }
 
-    /** Latest of the last turn's timestamp, the process end time and its start time. */
-    private async lastActivityMs(process: AIProcess): Promise<number | undefined> {
+    /** The last turn's timestamp, the process end time and its start time. */
+    private async activityMs(process: AIProcess): Promise<number[]> {
         let turnMs: number | undefined;
         try {
             const turns = typeof this.deps.store.getConversationTurns === 'function'
@@ -203,9 +182,8 @@ export class RestartResumeService {
         } catch {
             // Fall back to process timestamps.
         }
-        const candidates = [turnMs, toMs(process.endTime as Date | string | undefined), toMs(process.startTime as Date | string | undefined)]
+        return [turnMs, toMs(process.endTime as Date | string | undefined), toMs(process.startTime as Date | string | undefined)]
             .filter((ms): ms is number => ms !== undefined);
-        return candidates.length ? Math.max(...candidates) : undefined;
     }
 
     private async writeState(processId: string, state: RestartResumeState | undefined): Promise<void> {

@@ -18,7 +18,7 @@ vi.mock('os', async (importOriginal) => {
 });
 
 import { registerSkillRoutes } from './helpers/skill-rpc-routes';
-import { sortSkillsByUsage, skillCache, workspaceSkillCacheKey, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace, readConfiguredGlobalExtraFolders } from '../../src/server/skills/skill-handler';
+import { skillCache, workspaceSkillCacheKey, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace } from '../../src/server/skills/skill-handler';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
 import { getRepoDataPath, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -939,58 +939,6 @@ describe('registerSkillRoutes', () => {
 });
 
 // ============================================================================
-// sortSkillsByUsage
-// ============================================================================
-
-describe('sortSkillsByUsage', () => {
-    const skill = (name: string) => ({ name }) as any;
-
-    it('returns empty array for empty input', () => {
-        expect(sortSkillsByUsage([], {})).toEqual([]);
-    });
-
-    it('sorts alphabetically when no usage data', () => {
-        const skills = [skill('zebra'), skill('apple'), skill('mango')];
-        const result = sortSkillsByUsage(skills, {});
-        expect(result.map(s => s.name)).toEqual(['apple', 'mango', 'zebra']);
-    });
-
-    it('puts single used skill first, rest alphabetical', () => {
-        const skills = [skill('beta'), skill('alpha'), skill('gamma')];
-        const result = sortSkillsByUsage(skills, {
-            'gamma': '2025-01-01T00:00:00.000Z',
-        });
-        expect(result.map(s => s.name)).toEqual(['gamma', 'alpha', 'beta']);
-    });
-
-    it('orders multiple used skills by most-recent first', () => {
-        const skills = [skill('c'), skill('a'), skill('b')];
-        const result = sortSkillsByUsage(skills, {
-            'a': '2025-01-01T00:00:00.000Z',
-            'c': '2025-01-03T00:00:00.000Z',
-        });
-        expect(result.map(s => s.name)).toEqual(['c', 'a', 'b']);
-    });
-
-    it('handles all skills having usage data', () => {
-        const skills = [skill('x'), skill('y'), skill('z')];
-        const result = sortSkillsByUsage(skills, {
-            'z': '2025-01-03T00:00:00.000Z',
-            'x': '2025-01-02T00:00:00.000Z',
-            'y': '2025-01-01T00:00:00.000Z',
-        });
-        expect(result.map(s => s.name)).toEqual(['z', 'x', 'y']);
-    });
-
-    it('does not mutate the original array', () => {
-        const skills = [skill('b'), skill('a')];
-        const copy = [...skills];
-        sortSkillsByUsage(skills, {});
-        expect(skills).toEqual(copy);
-    });
-});
-
-// ============================================================================
 // AC #2 — configured global extra skill folders
 // ============================================================================
 
@@ -1145,32 +1093,6 @@ describe('loadSkillsForWorkspace — configured global extra folders (AC #2)', (
         } finally {
             vi.mocked(os.homedir).mockReturnValue(_realHomedir);
         }
-    });
-});
-
-describe('readConfiguredGlobalExtraFolders (AC #2 config shapes)', () => {
-    it('returns the configured string folders', () => {
-        expect(readConfiguredGlobalExtraFolders(() => ({ skills: { globalExtraFolders: ['/a', '/b'] } }))).toEqual(['/a', '/b']);
-    });
-
-    it('drops non-string entries', () => {
-        expect(readConfiguredGlobalExtraFolders(() => ({ skills: { globalExtraFolders: ['/a', 3, null, '/b'] } }))).toEqual(['/a', '/b']);
-    });
-
-    it('returns [] when globalExtraFolders is not an array', () => {
-        expect(readConfiguredGlobalExtraFolders(() => ({ skills: { globalExtraFolders: 'nope' } }))).toEqual([]);
-    });
-
-    it('returns [] when the skills namespace is absent', () => {
-        expect(readConfiguredGlobalExtraFolders(() => ({}))).toEqual([]);
-    });
-
-    it('returns [] when config is undefined', () => {
-        expect(readConfiguredGlobalExtraFolders(() => undefined)).toEqual([]);
-    });
-
-    it('never throws when the loader throws', () => {
-        expect(readConfiguredGlobalExtraFolders(() => { throw new Error('bad config'); })).toEqual([]);
     });
 });
 
