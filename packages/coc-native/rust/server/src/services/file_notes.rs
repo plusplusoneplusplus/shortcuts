@@ -396,16 +396,17 @@ fn array_index(key: &str) -> Option<u32> {
     key.parse().ok().filter(|index: &u32| *index < u32::MAX && index.to_string() == key)
 }
 
+/// A file time as a JavaScript `Date` holds it, in whole milliseconds.
+pub(crate) fn timestamp_of(mtime_ms: f64) -> Timestamp {
+    let ms = mtime_ms.trunc() as i64;
+    Timestamp { seconds: ms.div_euclid(1000), nanos: (ms.rem_euclid(1000) * 1_000_000) as i32 }
+}
+
 /// A note, with its modified time as the revision.
 fn page(path: String, mtime_ms: f64, size: usize) -> File {
-    let ms = mtime_ms.trunc() as i64;
-    let updated_at = Timestamp {
-        seconds: ms.div_euclid(1000),
-        nanos: (ms.rem_euclid(1000) * 1_000_000) as i32,
-    };
     File {
         revision: js_number(mtime_ms),
-        updated_at: Some(updated_at),
+        updated_at: Some(timestamp_of(mtime_ms)),
         ..file(path, size as i64)
     }
 }

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/peer.proto.
  */
 export const file_coc_v1_peer: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxInkKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDEg0KBWVwb2NoGAcgASgJIkwKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50IkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSJkChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMSDQoFZXBvY2gYAyABKAkSGAoQYWNjZXB0c19yZXF1ZXN0cxgEIAEoCCKCAQoZUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZRIiCgVldmVudBgBIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIABITCgloZWFydGJlYXQYAiABKAhIABIkCgdyZXF1ZXN0GAMgASgLMhEuY29jLnYxLlBlZXJFdmVudEgAQgYKBGl0ZW0iOAoVUGVlclNlcnZpY2VBY2tSZXF1ZXN0EgwKBHBlZXIYASABKAkSEQoJdXBfdG9fc2VxGAIgASgDIhgKFlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2UiUQoYUGVlclNlcnZpY2VBbnN3ZXJSZXF1ZXN0EgwKBGZyb20YASABKAkSJwoGcmVzdWx0GAIgASgLMhcuY29jLnYxLlBlZXJFdmVudFJlc3VsdCIbChlQZWVyU2VydmljZUFuc3dlclJlc3BvbnNlIkMKF1BlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0EgwKBHBlZXIYASABKAkSCgoCaWQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIjgKGFBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRINCgVjaHVuaxgBIAEoDBINCgVmb3VuZBgCIAEoCCJQChVQZWVyU2VydmljZVB1dFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJpZBgCIAEoCRIOCgZvZmZzZXQYAyABKAMSDQoFY2h1bmsYBCABKAwiQwoWUGVlclNlcnZpY2VQdXRSZXNwb25zZRIMCgRuZXh0GAEgASgDEgwKBGRvbmUYAiABKAgSDQoFa25vd24YAyABKAgy1wMKC1BlZXJTZXJ2aWNlElAKB0RlbGl2ZXISIS5jb2MudjEuUGVlclNlcnZpY2VEZWxpdmVyUmVxdWVzdBoiLmNvYy52MS5QZWVyU2VydmljZURlbGl2ZXJSZXNwb25zZRJPCgZTdHJlYW0SIC5jb2MudjEuUGVlclNlcnZpY2VTdHJlYW1SZXF1ZXN0GiEuY29jLnYxLlBlZXJTZXJ2aWNlU3RyZWFtUmVzcG9uc2UwARJECgNBY2sSHS5jb2MudjEuUGVlclNlcnZpY2VBY2tSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2USTQoGQW5zd2VyEiAuY29jLnYxLlBlZXJTZXJ2aWNlQW5zd2VyUmVxdWVzdBohLmNvYy52MS5QZWVyU2VydmljZUFuc3dlclJlc3BvbnNlEkoKBUZldGNoEh8uY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0GiAuY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRJECgNQdXQSHS5jb2MudjEuUGVlclNlcnZpY2VQdXRSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlUHV0UmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxInkKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDEg0KBWVwb2NoGAcgASgJIlgKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50EgoKAnRvGAMgASgJIkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSJwChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMSDQoFZXBvY2gYAyABKAkSGAoQYWNjZXB0c19yZXF1ZXN0cxgEIAEoCBIKCgJ0bxgFIAEoCSKCAQoZUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZRIiCgVldmVudBgBIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIABITCgloZWFydGJlYXQYAiABKAhIABIkCgdyZXF1ZXN0GAMgASgLMhEuY29jLnYxLlBlZXJFdmVudEgAQgYKBGl0ZW0iRAoVUGVlclNlcnZpY2VBY2tSZXF1ZXN0EgwKBHBlZXIYASABKAkSEQoJdXBfdG9fc2VxGAIgASgDEgoKAnRvGAMgASgJIhgKFlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2UiXQoYUGVlclNlcnZpY2VBbnN3ZXJSZXF1ZXN0EgwKBGZyb20YASABKAkSJwoGcmVzdWx0GAIgASgLMhcuY29jLnYxLlBlZXJFdmVudFJlc3VsdBIKCgJ0bxgDIAEoCSIbChlQZWVyU2VydmljZUFuc3dlclJlc3BvbnNlIk8KF1BlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0EgwKBHBlZXIYASABKAkSCgoCaWQYAiABKAkSDgoGb2Zmc2V0GAMgASgDEgoKAnRvGAQgASgJIjgKGFBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRINCgVjaHVuaxgBIAEoDBINCgVmb3VuZBgCIAEoCCJcChVQZWVyU2VydmljZVB1dFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJpZBgCIAEoCRIOCgZvZmZzZXQYAyABKAMSDQoFY2h1bmsYBCABKAwSCgoCdG8YBSABKAkiQwoWUGVlclNlcnZpY2VQdXRSZXNwb25zZRIMCgRuZXh0GAEgASgDEgwKBGRvbmUYAiABKAgSDQoFa25vd24YAyABKAgy1wMKC1BlZXJTZXJ2aWNlElAKB0RlbGl2ZXISIS5jb2MudjEuUGVlclNlcnZpY2VEZWxpdmVyUmVxdWVzdBoiLmNvYy52MS5QZWVyU2VydmljZURlbGl2ZXJSZXNwb25zZRJPCgZTdHJlYW0SIC5jb2MudjEuUGVlclNlcnZpY2VTdHJlYW1SZXF1ZXN0GiEuY29jLnYxLlBlZXJTZXJ2aWNlU3RyZWFtUmVzcG9uc2UwARJECgNBY2sSHS5jb2MudjEuUGVlclNlcnZpY2VBY2tSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2USTQoGQW5zd2VyEiAuY29jLnYxLlBlZXJTZXJ2aWNlQW5zd2VyUmVxdWVzdBohLmNvYy52MS5QZWVyU2VydmljZUFuc3dlclJlc3BvbnNlEkoKBUZldGNoEh8uY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0GiAuY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRJECgNQdXQSHS5jb2MudjEuUGVlclNlcnZpY2VQdXRSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlUHV0UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * One event between two servers.
@@ -93,6 +93,15 @@ export type PeerServiceDeliverRequest = Message<"coc.v1.PeerServiceDeliverReques
    * @generated from field: repeated coc.v1.PeerEvent events = 2;
    */
   events: PeerEvent[];
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 3;
+   */
+  to: string;
 };
 
 /**
@@ -193,6 +202,15 @@ export type PeerServiceStreamRequest = Message<"coc.v1.PeerServiceStreamRequest"
    * @generated from field: bool accepts_requests = 4;
    */
   acceptsRequests: boolean;
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 5;
+   */
+  to: string;
 };
 
 /**
@@ -256,6 +274,15 @@ export type PeerServiceAckRequest = Message<"coc.v1.PeerServiceAckRequest"> & {
    * @generated from field: int64 up_to_seq = 2;
    */
   upToSeq: bigint;
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 3;
+   */
+  to: string;
 };
 
 /**
@@ -295,6 +322,15 @@ export type PeerServiceAnswerRequest = Message<"coc.v1.PeerServiceAnswerRequest"
    * @generated from field: coc.v1.PeerEventResult result = 2;
    */
   result?: PeerEventResult | undefined;
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 3;
+   */
+  to: string;
 };
 
 /**
@@ -342,6 +378,15 @@ export type PeerServiceFetchRequest = Message<"coc.v1.PeerServiceFetchRequest"> 
    * @generated from field: int64 offset = 3;
    */
   offset: bigint;
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 4;
+   */
+  to: string;
 };
 
 /**
@@ -405,6 +450,15 @@ export type PeerServicePutRequest = Message<"coc.v1.PeerServicePutRequest"> & {
    * @generated from field: bytes chunk = 4;
    */
   chunk: Uint8Array;
+
+  /**
+   * The identity the caller means to reach. A server that is another
+   * identity refuses the call and acts on none of it (a different server
+   * took the address); empty from an older caller, which is accepted.
+   *
+   * @generated from field: string to = 5;
+   */
+  to: string;
 };
 
 /**

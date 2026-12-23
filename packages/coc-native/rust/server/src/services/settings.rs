@@ -95,11 +95,14 @@ impl Context {
         let Prefs::Repo(id) = scope else {
             return Err(invalid("tasks.* settings are WORKSPACE settings"));
         };
-        let Some(root) = &self.repo_root else {
-            return Err(ConnectError::new(Code::NotFound, "Workspace not found").into());
-        };
+        self.tasks_of(id)
+            .ok_or_else(|| ConnectError::new(Code::NotFound, "Workspace not found").into())
+    }
+
+    /// The task folders of repo `id`, the one asked for; `None` for one Node doesn't have.
+    pub fn tasks_of(&self, id: &str) -> Option<TaskRepo> {
         let (data_dir, trusted) = (self.data_dir.clone(), self.trusted_dirs.clone());
-        Ok(TaskRepo::new(data_dir, id.clone(), root.clone(), trusted))
+        Some(TaskRepo::new(data_dir, id.to_owned(), self.repo_root.clone()?, trusted))
     }
 }
 
