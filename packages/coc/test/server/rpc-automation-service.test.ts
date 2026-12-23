@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { Code } from '@connectrpc/connect';
 import {
-    AutomationActionKind, AutomationRunStatus, AutomationSchema, AutomationService, AutomationSource, AutomationState,
+    AutomationActionKind, AutomationRunStatus, AutomationSchema, AutomationService, AutomationSource, AutomationState, AutomationTriggerSchema,
     createCocClient, createCocTransport, decodeAutomationId, encodeAutomationId,
 } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -80,6 +80,72 @@ describe('Connect RPC: AutomationService', () => {
         await expect(client().createAutomation({ repoId: REPO, validateOnly: true, automation: draft('X', 'not a cron') })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().createAutomation({ repoId: REPO, refinePrompt: true, automation: draft('X') })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().createAutomation({ repoId: REPO, validateOnly: true, refinePrompt: true, automation: draft('X') })).rejects.toMatchObject({ code: Code.Unavailable });
+    });
+
+    describe.each([{ projectId: PROJECT }, { repoId: REPO }])('schedule scope %j', scope => {
+        it.each(['once', 'interval', 'pullRequest'] as const)('rejects %s without changing saved schedules', async kind => {
+            const saved = (await client().createAutomation({ ...scope, automation: draft('Existing') })).automation!;
+            const before = await client().getAutomation({ id: saved.id });
+            const invalid = draft('Unsupported');
+            invalid.triggers.push(create(AutomationTriggerSchema, { kind: { case: kind, value: {} } }));
+            const error = { code: Code.InvalidArgument, rawMessage: expect.stringContaining(kind) };
+
+            await expect(client().createAutomation({ ...scope, automation: invalid })).rejects.toMatchObject(error);
+            await expect(client().createAutomation({ ...scope, validateOnly: true, automation: invalid })).rejects.toMatchObject(error);
+            await expect(client().createAutomation({
+                ...scope, validateOnly: true, refinePrompt: true, automation: invalid,
+            })).rejects.toMatchObject(error);
+            await expect(client().updateAutomation({
+                automation: { ...saved, name: 'Must not change', state: AutomationState.PAUSED, triggers: invalid.triggers.slice(1) },
+                updateMask: { paths: ['name', 'state', 'triggers'] },
+            })).rejects.toMatchObject(error);
+
+            expect(await client().getAutomation({ id: saved.id })).toEqual(before);
+            const listed = await client().listAutomations(scope);
+            expect(listed.automations.map(a => a.id)).toEqual([saved.id]);
+        });
+    });
+
+    it('accepts cron with an echoed read-only api trigger', async () => {
+        const saved = (await client().createAutomation({ repoId: REPO, automation: draft('API') })).automation!;
+        await client().updateAutomation({
+            automation: { ...saved, triggers: [...saved.triggers, create(AutomationTriggerSchema, { kind: { case: 'api', value: {} } })] },
+            updateMask: { paths: ['api_token'] },
+        });
+        const echoed = (await client().getAutomation({ id: saved.id })).automation!;
+        expect(echoed.triggers.map(t => t.kind.case)).toEqual(['cron', 'api']);
+
+        const checked = await client().createAutomation({ repoId: REPO, validateOnly: true, automation: echoed });
+        expect(checked.automation?.triggers).toEqual(echoed.triggers);
+        const copied = (await client().createAutomation({ repoId: REPO, automation: echoed })).automation!;
+        expect(copied.triggers.map(t => t.kind.case)).toEqual(['cron']);
+        const updated = (await client().updateAutomation({
+            automation: { ...echoed, name: 'Renamed' }, updateMask: { paths: ['name', 'triggers'] },
+        })).automation!;
+        expect(updated.name).toBe('Renamed');
+        expect(updated.triggers).toEqual(echoed.triggers);
+        expect(updated.nextRunAt).toBeDefined();
+    });
+
+    it('keeps empty trigger lists and trigger field masks working', async () => {
+        const manual = draft('Manual');
+        manual.triggers = [];
+        await client().createAutomation({ repoId: REPO, validateOnly: true, automation: manual });
+        const saved = (await client().createAutomation({ repoId: REPO, automation: manual })).automation!;
+        expect(saved.triggers).toEqual([]);
+        const cron = (await client().updateAutomation({
+            automation: { ...saved, triggers: draft('Cron').triggers }, updateMask: { paths: ['triggers'] },
+        })).automation!;
+        const renamed = (await client().updateAutomation({
+            automation: { ...cron, name: 'Renamed', triggers: [create(AutomationTriggerSchema, { kind: { case: 'once', value: {} } })] },
+            updateMask: { paths: ['name'] },
+        })).automation!;
+        expect(renamed.triggers).toEqual(cron.triggers);
+        const cleared = (await client().updateAutomation({
+            automation: { ...renamed, triggers: [] }, updateMask: { paths: ['triggers'] },
+        })).automation!;
+        expect(cleared.triggers).toEqual([]);
+        expect(cleared.nextRunAt).toBeUndefined();
     });
 
     it('updates only the masked fields and rejects unknown paths', async () => {
