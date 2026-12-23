@@ -443,9 +443,14 @@ describe('BaseExecutor', () => {
             it('keeps a parent id that is already on the timeline (Copilot)', () => {
                 const outer = executor.buildToolEventHandlerPublic('proc-nest', () => 0);
                 const nested = executor.buildNestedToolEventHandlerPublic('proc-nest');
+                store.noteNestedToolEvent = vi.fn();
                 outer({ type: 'tool-start', toolCallId: 'script', toolName: 'run_tool_script', parameters: {} } as any);
                 nested({ type: 'tool-start', toolCallId: 'inner', toolName: 'read_canvas', parentToolCallId: 'script', parameters: {} } as any);
                 expect(parents('proc-nest')).toEqual([['script', undefined], ['inner', 'script']]);
+                // For the reply of a turn another process writes: only the script's own calls.
+                expect(vi.mocked(store.noteNestedToolEvent).mock.calls).toEqual([
+                    ['proc-nest', expect.objectContaining({ toolCallId: 'inner', parentToolCallId: 'script' })],
+                ]);
             });
 
             it('maps a bridge-minted parent id to the running script row, once per script', () => {
