@@ -54,6 +54,26 @@ pub(crate) type HostCallback = ThreadsafeFunction<String, Promise<String>, Strin
 
 pub(crate) struct AsyncHost(pub(crate) Arc<HostCallback>);
 
+/// A host kept for longer than one call; it never keeps the process alive.
+pub(crate) struct KeptHost(
+    ThreadsafeFunction<String, Promise<String>, String, Status, false, true>,
+);
+
+pub(crate) fn kept_host(host: Function<'_, String, Promise<String>>) -> Result<KeptHost> {
+    let host = host.build_threadsafe_function().callee_handled::<false>().weak::<true>();
+    Ok(KeptHost(host.build()?))
+}
+
+impl Host for KeptHost {
+    fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
+        let text = request(op, args);
+        Box::pin(async move {
+            let promise = self.0.call_async(text).await.map_err(napi_error)?;
+            answer(&promise.await.map_err(napi_error)?)
+        })
+    }
+}
+
 /// A host whose operations may answer later.
 pub(crate) fn async_host(host: Function<'_, String, Promise<String>>) -> Result<AsyncHost> {
     Ok(AsyncHost(Arc::new(host.build_threadsafe_function().callee_handled::<false>().build()?)))
