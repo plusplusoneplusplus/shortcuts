@@ -866,7 +866,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         if (!isChatPayload(task.payload)) return undefined;
         const chat = await getProcessInfo(this.store, processId);
         const provider = resolveChatProvider(task.payload.provider) ?? resolveChatProvider(chat && readActiveProviderSession(chat).provider);
-        if (provider && serverTurns().takes(task, provider)) return provider;
+        // coc-server starts no agent in a WSL distribution.
+        const folder = chat?.workingDirectory ?? this.executors.getWorkingDirectory(task);
+        const inWsl = resolveWorkspaceExecutionContext(folder).kind === 'wsl';
+        if (provider && !inWsl && serverTurns().takes(task, provider)) return provider;
         await serverTurns().leave(task, processId);
         return undefined;
     }

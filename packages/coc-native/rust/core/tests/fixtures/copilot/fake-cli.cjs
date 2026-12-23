@@ -75,6 +75,23 @@ function askClient(method, params) {
     });
 }
 
+/** Call a tool of the session's first HTTP MCP server and reply with what it says. */
+async function callTool(sessionId, servers, name, args) {
+    const [serverName, server] = Object.entries(servers ?? {}).find(([, { type }]) => type === 'http');
+    const ids = { toolCallId: 't-4', mcpServerName: serverName, mcpToolName: name };
+    event(sessionId, 'assistant.turn_start', { turnId: '0' });
+    event(sessionId, 'tool.execution_start', { ...ids, toolName: `${serverName}-${name}`, arguments: args });
+    const response = await fetch(server.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...server.headers },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    const { result, error } = JSON.parse((await response.text()).replace(/^[^{]*/, ''));
+    const content = result?.content?.map(part => part.text).join('') ?? JSON.stringify(error);
+    event(sessionId, 'tool.execution_complete', { ...ids, success: !error && !result.isError, result: { content } });
+    reply(sessionId, `tool said: ${content}`);
+}
+
 /** The scripted turn for `prompt`. */
 function turn(sessionId, prompt) {
     const session = sessions.get(sessionId);
@@ -174,6 +191,11 @@ function turn(sessionId, prompt) {
         setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
         return;
     }
+    const tool = /^call tool (\S+) (\{.*\})$/.exec(prompt);
+    if (tool) {
+        void callTool(sessionId, session.mcpServers, tool[1], JSON.parse(tool[2]));
+        return;
+    }
     if (prompt === 'crash now') {
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
         setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
@@ -192,7 +214,7 @@ function onSession(id, method, params) {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;
             }
-            sessions.set(sessionId, { model: params.model, waiting: false, shells: [], permission: undefined });
+            sessions.set(sessionId, { model: params.model, mcpServers: params.mcpServers, waiting: false, shells: [], permission: undefined });
             write({ jsonrpc: '2.0', id, result: { sessionId, workspacePath: `/ws/${sessionId}` } });
             return;
         case 'session.send':

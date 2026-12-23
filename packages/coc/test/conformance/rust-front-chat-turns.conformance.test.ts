@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatService, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatMode, ChatService, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -30,6 +30,11 @@ class Host {
 
     constructor(readonly owner: 'server' | 'node') {}
 
+    async restart(): Promise<void> {
+        await this.front.kill();
+        await this.serve();
+    }
+
     async start(): Promise<void> {
         this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-turns-')));
         for (const folder of ['data', 'repo', 'home']) {fs.mkdirSync(path.join(this.dir, folder));}
@@ -45,7 +50,12 @@ path.join = (...parts) => parts[2] === '@github' ? join(__dirname, ...parts.slic
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: copilot\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+        await this.serve();
+        await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
+    }
+
+    private async serve(): Promise<void> {
         this.front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
@@ -55,8 +65,7 @@ require(${JSON.stringify(COC_ENTRY)});
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
             FAKE_COPILOT_LAST_LINE: '1',
-        }, false, path.join(this.dir, 'data'), [], entry);
-        await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
+        }, false, path.join(this.dir, 'data'), [], path.join(this.dir, 'entry.cjs'));
     }
 
     async close(): Promise<void> {
@@ -97,14 +106,23 @@ require(${JSON.stringify(COC_ENTRY)});
             .filter(({ method }, at, kept) => method !== 'session.abort' || kept[at - 1]?.method !== method);
     }
 
-    async create(text: string): Promise<string> {
-        const { chat } = await this.client(ChatService).createChat({ repoId: REPO, text, title: 'Turns', model: { provider: 'copilot' } });
+    async create(text: string, mode = ChatMode.UNSPECIFIED): Promise<string> {
+        const { chat } = await this.client(ChatService).createChat({ repoId: REPO, text, mode, title: 'Turns', model: { provider: 'copilot' } });
         await until(() => expect(this.chat(chat!.id)).toBeDefined());
         return chat!.id;
     }
 
     async send(id: string, text: string): Promise<void> {
         await this.client(ChatService).sendMessage({ chatId: id, text, workspaceId: REPO });
+    }
+
+    /** The question the chat waits with, once it does. */
+    async question(id: string) {
+        return until(async () => {
+            const { chat } = await this.client(ChatService).getChat({ id, workspaceId: REPO });
+            expect(chat!.pendingQuestions).not.toHaveLength(0);
+            return chat!.pendingQuestions[0];
+        });
     }
 
     async settled(id: string, status: string, turns: number): Promise<void> {
@@ -185,15 +203,58 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
     }, 60_000);
 
+    it('posts a question, and its answer starts the next turn', async () => {
+        const seen = await same(async host => {
+            const id = await host.create(`call tool ask_user ${JSON.stringify({ questions: [{ question: 'Which color?', type: 'select', options: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }] }] })}`);
+            const question = await host.question(id);
+            await host.settled(id, 'completed', 2);
+            await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer: 'Blue' });
+            await host.settled(id, 'completed', 4);
+            return [question, words(host, id)];
+        });
+        expect(JSON.stringify(seen)).toContain('Blue');
+    }, 60_000);
+
+    it.each([['Allow once', 'approve-once'], ['Deny', 'reject']])('asks before a dangerous command: %s', async (answer, told) => {
+        const seen = await same(async host => {
+            const id = await host.create('ask permission: rm -rf /', ChatMode.ASK);
+            const question = await host.question(id);
+            if (process.env.DBG) console.log(JSON.stringify(question.options.map(o=>Object.assign({},o))));
+  await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer });
+            await host.settled(id, 'completed', 2);
+            return [question, words(host, id), host.turns(id)[1].timeline];
+        });
+        expect(seen[1]).toContainEqual(['assistant', `permission: ${told}`]);
+    }, 60_000);
+
     it('stops a turn', async () => {
         await same(async host => {
             const id = await host.create('please wait');
             await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.client(ChatService).stopChat({ id });
-            await until(() => expect(host.chat(id).status).toBe('cancelled'));
+            // Node says that it stopped before it has stored the reply.
+            await host.settled(id, 'cancelled', 2);
             await host.send(id, 'after the stop');
-            await until(() => expect(host.chat(id).status).toBe('completed'));
+            await host.settled(id, 'completed', 4);
             return words(host, id);
         });
     }, 60_000);
+
+    it('goes on after a restart: a cut-off turn runs again, and a finished chat resumes its session', async () => {
+        await same(async host => {
+            const done = await host.create('hello');
+            await host.settled(done, 'completed', 2);
+            const cut = await host.create('please wait');
+            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            const waits = () => host.sent().filter(({ params }) => String(params?.prompt).endsWith('please wait')).length;
+            const before = waits();
+            await host.restart();
+            await until(() => expect(waits()).toBe(before + 1));
+            await host.client(ChatService).stopChat({ id: cut });
+            await until(() => expect(host.chat(cut).status).toBe('cancelled'));
+            await host.send(done, 'still there?');
+            await host.settled(done, 'completed', 4);
+            return [words(host, done), words(host, cut)];
+        });
+    }, 90_000);
 });
