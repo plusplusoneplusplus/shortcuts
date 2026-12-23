@@ -11,7 +11,6 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { turnWrites } from '@plusplusoneplusplus/coc-native';
 import type { RemoteCopilotRun, RuntimeToolInventory } from '@plusplusoneplusplus/coc-native';
 import type { CopilotCliClient, CopilotSessionConfig } from './copilot-cli/client';
 import type { PermissionHandler } from './copilot-cli/types';
@@ -88,10 +87,6 @@ export async function runCopilotTurnInServer(
         return { success: false, error: `Session resume failed: ${message}`, sessionId: options.sessionId, effectiveModel: options.model };
     }
 
-    // coc-server writes the chat's reply too: its events reach the store's
-    // bus from there from now on.
-    if (options.writesTurnOf) await turnWrites().begin(options.writesTurnOf);
-
     let sessionId = options.sessionId ?? '';
     let release: (() => void) | undefined;
     const cancel = () => run.cancel();
@@ -101,7 +96,6 @@ export async function runCopilotTurnInServer(
         mcpServers: turn.mcpServers,
         excludedTools: turn.excludedTools,
         attachments: turn.attachments,
-        ...(options.writesTurnOf ? { writesTurnOf: options.writesTurnOf } : {}),
         timeoutMs: turn.timeoutMs,
         idleTimeoutMs: turn.idleTimeoutMs,
         deadline: turn.startTime + turn.timeoutMs,

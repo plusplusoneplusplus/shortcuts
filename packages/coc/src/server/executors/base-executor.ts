@@ -778,8 +778,6 @@ export abstract class BaseExecutor {
         if (!toolCallId) { return; }
         if (target) { target.approvalOutcome = record.outcome; }
         this.getOrCreateStreamingState(processId).toolApprovalOutcomes.set(toolCallId, record.outcome);
-        // A turn coc-server writes keeps its live rows there.
-        this.store.noteToolApproval?.(processId, { toolName: record.toolName, toolCallId, outcome: record.outcome });
     }
 
     /**

@@ -112,48 +112,12 @@ function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFi
     };
 }
 
-/**
- * Another process that writes some chats' turns (coc-native's `TurnWrites`:
- * `coc-server` with `COC_TURN_OWNER_<PROVIDER>=server` and
- * `COC_STORE_OWNER_SQLITE=server`). While it {@link owns} a chat, the store
- * writes nothing of that chat's turn: the reply's row, its final turn and its
- * events go there, and the bus is fed from there.
- */
-export interface ProcessTurnWriter {
-    attach(
-        bus: { event(id: string, event: ProcessOutputEvent): void; complete(id: string, status: string, duration: string): void },
-        log: (message: string) => void,
-    ): void;
-    owns(id: string): boolean;
-    /** `true` when the chat is owned: the event went there (or was its own). */
-    emit(id: string, event: ProcessOutputEvent): boolean;
-    complete(id: string, status: string, duration: string): boolean;
-    /** The reply so far: timeline items with `Date` times. */
-    live(id: string): { content: string; timeline: object[] } | undefined;
-    flush(id: string, streaming: boolean): Promise<void>;
-    /**
-     * Store the final turn with the process updates; updates made from the
-     * chat's head (`additionalUpdates(current)`) are made from the head the
-     * writer reads, in one step with the write.
-     */
-    finish(
-        id: string,
-        turn: ConversationTurn,
-        updates: object | ((current: never) => object | undefined) | undefined,
-    ): Promise<{ turnIndex: number; allTurns: unknown[] } | undefined>;
-    /** How the approval gate settled a gated tool call; `true` when the chat is owned. */
-    approval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): boolean;
-    /** The executor let go of the chat. */
-    turnEnded(id: string): void;
-}
-
 export class SqliteProcessStore implements ProcessStore {
     private readonly db: NativeDatabase;
     private readonly dbPath: string;
     private readonly bus = createProcessEventBus();
     private readonly flushHandlers = new Map<string, () => Promise<void>>();
     private readonly liveTurnReaders = new Map<string, () => LiveStreamingTurn | undefined>();
-    private turnWriter: ProcessTurnWriter | undefined;
 
     /** Process row queries, in Rust over {@link db}. */
     private readonly native: NativeProcessStore;
@@ -621,26 +585,12 @@ export class SqliteProcessStore implements ProcessStore {
         this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
     }
 
-    /** Let `writer` write the turns of the chats it owns (see {@link ProcessTurnWriter}). */
-    writeTurnsWith(writer: ProcessTurnWriter): void {
-        this.turnWriter = writer;
-        writer.attach({
-            event: (id, event) => this.bus.emitProcessEvent(id, event),
-            complete: (id, status, duration) => this.bus.emitProcessComplete(id, status as AIProcessStatus, duration),
-        }, message => getLogger().warn('SqliteProcessStore', message));
-    }
-
     async upsertStreamingTurn(
         processId: string,
         content: string,
         streaming: boolean,
         timeline?: TimelineItem[],
     ): Promise<void> {
-        // The writer stores its own reply; only a settle is asked of it.
-        if (this.turnWriter?.owns(processId)) {
-            if (!streaming) await this.turnWriter.flush(processId, false);
-            return;
-        }
         await this.native.upsertDomainStreamingTurn(processId, content, streaming, timeline ?? [], new Date().toISOString());
         this.onProcessChange?.({ type: 'process-updated' });
     }
@@ -655,10 +605,6 @@ export class SqliteProcessStore implements ProcessStore {
                 | ((current: AIProcess) => Partial<Omit<AIProcess, 'conversationTurns'>>);
         }
     ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
-        if (options?.filterStreaming && this.turnWriter?.owns(processId)) {
-            const written = await this.appendWrittenTurn(processId, makeTurn, options);
-            if (written !== false) return written;
-        }
         let appendResult: { turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined;
 
         // Keep JS callbacks on the writer's thread: they can synchronously re-enter
@@ -706,26 +652,6 @@ export class SqliteProcessStore implements ProcessStore {
         }
 
         return appendResult;
-    }
-
-    /**
-     * {@link appendConversationTurn} of an owned chat's final reply, stored by
-     * the turn writer; `false` for a turn that is not a reply (Node's own).
-     */
-    private async appendWrittenTurn(
-        processId: string,
-        makeTurn: (turnIndex: number) => ConversationTurn,
-        options: NonNullable<Parameters<SqliteProcessStore['appendConversationTurn']>[2]>,
-    ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined | false> {
-        // The writer claims the index; the turn only carries it.
-        const turn = makeTurn(-1);
-        if (turn.role !== 'assistant') return false;
-        // The writer reads the head the updates are made from, in one step with the write.
-        const stored = await this.turnWriter!.finish(processId, turn, options.additionalUpdates as object | ((current: never) => object) | undefined);
-        if (!stored) return undefined;
-        turn.turnIndex = stored.turnIndex;
-        this.emitProcessUpdated(processId, turn);
-        return { turn, allTurns: stored.allTurns as ConversationTurn[] };
     }
 
     async appendPendingMessage(processId: string, message: PendingMessage): Promise<PendingMessage[] | undefined> {
@@ -871,17 +797,14 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     emitProcessOutput(id: string, content: string): void {
-        if (this.turnWriter?.emit(id, { type: 'chunk', content })) return;
         this.bus.emitProcessOutput(id, content);
     }
 
     emitProcessComplete(id: string, status: AIProcessStatus, duration: string): void {
-        if (this.turnWriter?.complete(id, status, duration)) return;
         this.bus.emitProcessComplete(id, status, duration);
     }
 
     emitProcessEvent(id: string, event: ProcessOutputEvent): void {
-        if (this.turnWriter?.emit(id, event)) return;
         this.bus.emitProcessEvent(id, event);
     }
 
@@ -901,24 +824,17 @@ export class SqliteProcessStore implements ProcessStore {
     unregisterFlushHandler(id: string): void {
         this.flushHandlers.delete(id);
         this.liveTurnReaders.delete(id);
-        this.turnWriter?.turnEnded(id);
     }
 
     lastOutputTimes(): Record<string, string> {
         return this.bus.lastOutputTimes();
     }
 
-    noteToolApproval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void {
-        this.turnWriter?.approval(id, record);
-    }
-
     getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {
-        if (this.turnWriter?.owns(id)) return this.turnWriter.live(id) as LiveStreamingTurn | undefined;
         return this.liveTurnReaders.get(id)?.();
     }
 
     async requestFlush(id: string): Promise<void> {
-        if (this.turnWriter?.owns(id)) return this.turnWriter.flush(id, true);
         const handler = this.flushHandlers.get(id);
         if (handler) { await handler(); }
     }

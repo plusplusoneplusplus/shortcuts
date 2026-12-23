@@ -1509,7 +1509,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     idleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
-                    processId,
                     pinWarm,
                     systemMessage,
                     tools,

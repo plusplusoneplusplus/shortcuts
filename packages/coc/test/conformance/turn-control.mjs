@@ -6,17 +6,10 @@
  */
 import * as fs from 'node:fs';
 import * as http from 'node:http';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { internalChannel, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-
-const FAKE_CODEX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
 
 let store;
 const turns = new Map();
-/** Codex turns coc-server runs and writes: their thread and how they ended. */
-const written = new Map();
 
 const STEPS = {
     /** A turn that streams its reply, stored only when a reader asks for it. */
@@ -43,33 +36,11 @@ const STEPS = {
         turns.get(id).timeline.push({ type: 'tool-complete', timestamp: at, toolCall: { status: 'completed', startTime: at, endTime: at, ...toolCall } });
     },
     event(id, event) { store.emitProcessEvent(id, event); },
-    /** A Codex turn coc-server runs and writes (COC_TURN_OWNER_CODEX=server), on the fake app-server. */
-    async codex(id, prompt) {
-        if (!turnWrites().attached) {store.writeTurnsWith(turnWrites());}
-        await turnWrites().begin(id);
-        const run = { thread: undefined, done: undefined };
-        written.set(id, run);
-        run.done = internalChannel().stream('codex_turns', 'run', {
-            client: `tc-${id}`, idleClose: true, run: id, spawn: { command: process.execPath, prefixArgs: [FAKE_CODEX] },
-            threadId: null, options: {}, inputJson: JSON.stringify(prompt), processId: id, writesTurn: true,
-        }, line => { if (line.kind === 'sessionId') {run.thread = line.text;} });
-        while (!run.thread) {await new Promise(resolve => setTimeout(resolve, 10));}
-    },
-    async steer(id, text) {
-        const run = written.get(id);
-        const input = JSON.stringify([{ type: 'text', text }]);
-        // The turn takes a steer once it has started.
-        while (!(await internalChannel().call('codex_turns', 'steer', { client: `tc-${id}`, threadId: run.thread, inputJson: input }))) {
-            await new Promise(resolve => setTimeout(resolve, 20));
-        }
-        await run.done;
-    },
     async finish(id, status) {
-        const { content, timeline } = turns.get(id) ?? store.getLiveStreamingTurn(id);
+        const { content, timeline } = turns.get(id);
         await store.appendConversationTurn(id, turnIndex => ({ role: 'assistant', content, timeline, timestamp: new Date(), turnIndex }), { filterStreaming: true });
         store.unregisterFlushHandler(id);
         turns.delete(id);
-        written.delete(id);
         await store.updateProcess(id, { status, endTime: new Date(), result: content });
         store.emitProcessComplete(id, status, '1s');
     },

@@ -3,7 +3,8 @@
 //!
 //! The switch is per provider, read once per process from
 //! `COC_TURN_OWNER_<PROVIDER>=node|server` (`COC_TURN_OWNER_ACP`,
-//! `COC_TURN_OWNER_CODEX`, `COC_TURN_OWNER_COPILOT`), like the
+//! `COC_TURN_OWNER_CLAUDE`, `COC_TURN_OWNER_CODEX`,
+//! `COC_TURN_OWNER_COPILOT`), like the
 //! store owners (`store_owner`, whose [`StoreOwner::parse`] reads the
 //! values): unset or empty means `node`, any other value than `node` or
 //! `server` is an error, and a `COC_TURN_OWNER_*` variable for a provider
@@ -31,6 +32,8 @@ pub const ENV_PREFIX: &str = "COC_TURN_OWNER_";
 pub enum TurnProvider {
     /// Agents speaking the Agent Client Protocol (Freehand).
     Acp,
+    /// Claude (the Claude Code CLI in stream-json mode).
+    Claude,
     /// Codex (`codex app-server`).
     Codex,
     /// GitHub Copilot (`copilot --headless --stdio`).
@@ -38,14 +41,15 @@ pub enum TurnProvider {
 }
 
 impl TurnProvider {
-    pub const ALL: [TurnProvider; 3] =
-        [TurnProvider::Acp, TurnProvider::Codex, TurnProvider::Copilot];
+    pub const ALL: [TurnProvider; 4] =
+        [TurnProvider::Acp, TurnProvider::Claude, TurnProvider::Codex, TurnProvider::Copilot];
 
     /// The id used in the environment and the TS API.
     pub fn as_str(self) -> &'static str {
         match self {
             TurnProvider::Acp => "acp",
             TurnProvider::Codex => "codex",
+            TurnProvider::Claude => "claude",
             TurnProvider::Copilot => "copilot",
         }
     }
@@ -181,10 +185,12 @@ mod tests {
         let o = owners(&[("COC_TURN_OWNER_CODEX", "")]).unwrap();
         assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
         let listed: Vec<_> = o.iter().map(|(p, _)| p.as_str()).collect();
-        assert_eq!(listed, ["acp", "codex", "copilot"]);
-        let o = owners(&[("COC_TURN_OWNER_COPILOT", "server")]).unwrap();
-        assert_eq!(o.owner(TurnProvider::Copilot), StoreOwner::Server);
-        assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
+        assert_eq!(listed, ["acp", "claude", "codex", "copilot"]);
+        for provider in [TurnProvider::Claude, TurnProvider::Copilot] {
+            let o = owners(&[(&provider.env_var(), "server")]).unwrap();
+            assert_eq!(o.owner(provider), StoreOwner::Server);
+            assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
+        }
     }
 
     #[test]
@@ -201,7 +207,7 @@ mod tests {
         let error = owners(&[("COC_TURN_OWNER_GEMINI", "server")]).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "COC_TURN_OWNER_GEMINI is not a turn owner switch (known: COC_TURN_OWNER_ACP, COC_TURN_OWNER_CODEX, COC_TURN_OWNER_COPILOT)"
+            "COC_TURN_OWNER_GEMINI is not a turn owner switch (known: COC_TURN_OWNER_ACP, COC_TURN_OWNER_CLAUDE, COC_TURN_OWNER_CODEX, COC_TURN_OWNER_COPILOT)"
         );
         // Node strips the switches case-insensitively, so a lower-case one is ours too.
         assert!(owners(&[("coc_turn_owner_codex", "server")]).is_err());
@@ -214,6 +220,7 @@ mod tests {
         }
         assert_eq!(TurnProvider::Acp.env_var(), "COC_TURN_OWNER_ACP");
         assert_eq!(TurnProvider::Codex.env_var(), "COC_TURN_OWNER_CODEX");
+        assert_eq!(TurnProvider::Claude.env_var(), "COC_TURN_OWNER_CLAUDE");
         assert_eq!(TurnProvider::Copilot.env_var(), "COC_TURN_OWNER_COPILOT");
     }
 }

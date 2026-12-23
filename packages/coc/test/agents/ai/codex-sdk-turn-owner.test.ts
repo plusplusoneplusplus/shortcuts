@@ -57,4 +57,40 @@ describe('CodexSDKService turn owner', () => {
             expect(fs.existsSync(log)).toBe(false);
         });
     }
+
+    it('runs a WSL turn\'s client in coc-server with the wsl.exe launch Node computes, and stops WSL on close', async () => {
+        const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-owner-')), 'log');
+        const made = makeService('server', log);
+        svc = made.svc;
+        const internals = svc as unknown as {
+            resolveCodexSpawn: (wsl?: unknown, env?: Record<string, string>) => unknown;
+            createAppServerClient: (options: { wsl?: unknown }) => RemoteCodexClient;
+        };
+        const launched: unknown[] = [];
+        let stopped = 0;
+        const wsl = {
+            launch: (args: string[], env: NodeJS.ProcessEnv) => { launched.push(args); return { command: 'wsl.exe', args: ['-d', 'Ubuntu'], env: { WSLENV: 'X', PATH: String(env.PATH) } }; },
+            stop: async () => { stopped++; },
+        };
+        // The service's own spawn resolution, not the test stand-in.
+        delete (internals as { resolveCodexSpawn?: unknown }).resolveCodexSpawn;
+        const client = internals.createAppServerClient({ wsl });
+        expect(client).toBeInstanceOf(RemoteCodexClient);
+        const spawn = (client as unknown as { resolveSpawn: () => unknown }).resolveSpawn();
+        expect(spawn).toEqual({ command: 'wsl.exe', prefixArgs: ['-d', 'Ubuntu'], env: { WSLENV: 'X', PATH: String(process.env.PATH) } });
+        expect(launched).toEqual([[]]);
+        client.close();
+        expect(stopped).toBe(1);
+    });
+
+    it('fails the quota, compaction and model list, never starting codex here, when coc-server is not there', async () => {
+        const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-owner-')), 'log');
+        const made = makeService('server', log);
+        svc = made.svc;
+        const unavailable = 'could not run in coc-server (COC_TURN_OWNER_CODEX=server): coc-server internal channel is not configured (not running behind coc-server)';
+        await expect(svc.getAccountQuota()).rejects.toThrow(`Codex rate limit read ${unavailable}`);
+        await expect(svc.compactSession('thread-1')).rejects.toThrow(`Codex compaction ${unavailable}`);
+        await expect(svc.listModels()).rejects.toThrow(`Codex model list ${unavailable}`);
+        expect(fs.existsSync(log)).toBe(false);
+    });
 });

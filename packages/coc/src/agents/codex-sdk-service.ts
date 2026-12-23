@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, RemoteCodexClient, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, turnWrites, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
 import { layeredMatcher, screenDangerousCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
@@ -487,13 +487,17 @@ export class CodexSDKService implements ISDKService {
         if (this.appServerClientFactory) return this.appServerClientFactory(options);
         const { env, wsl, ...clientOptions } = options;
         if (this.readTurnOwner() === 'server') {
-            if (wsl) {
-                throw new Error('Codex turns in WSL cannot run in coc-server yet (COC_TURN_OWNER_CODEX=server)');
-            }
-            return new RemoteCodexClient(
-                () => ({ ...this.resolveCodexSpawn(undefined, env), ...(env ? { env } : {}) }),
+            // A WSL turn's `wsl.exe` command and environment are plain fields,
+            // computed here as for the in-process client; coc-server runs them.
+            const remote = new RemoteCodexClient(
+                () => ({ ...this.resolveCodexSpawn(wsl, env), ...(env && !wsl ? { env } : {}) }),
                 clientOptions,
             );
+            if (wsl) {
+                const close = remote.close.bind(remote);
+                remote.close = () => { close(); void wsl.stop(); };
+            }
+            return remote;
         }
         const client = new CodexAppServerClient(
             () => ({ ...this.resolveCodexSpawn(wsl, env), ...(env && !wsl ? { env } : {}) }),
@@ -517,7 +521,10 @@ export class CodexSDKService implements ISDKService {
     }
 
     private async loadModelCatalog(): Promise<IModelInfo[]> {
-        const { stdout } = await this.runCodexCli(['debug', 'models'], { timeout: 30_000 });
+        const stdout = this.readTurnOwner() === 'server'
+            // coc-server runs it, as `runCodexCli` would here (this process's environment).
+            ? await remoteCodexDebugModels(this.cliSpawn())
+            : (await this.runCodexCli(['debug', 'models'], { timeout: 30_000 })).stdout;
         return codexCatalogModels(stdout) as unknown as IModelInfo[];
     }
 
@@ -593,6 +600,12 @@ export class CodexSDKService implements ISDKService {
         return { command: process.execPath, prefixArgs: [this.resolveCodexBinPath()] };
     }
 
+    /** How {@link runCodexCli} launches the CLI: in this process's environment. */
+    private cliSpawn(): { command: string; prefixArgs: string[] } {
+        const { command, prefixArgs } = this.resolveCodexSpawn();
+        return { command, prefixArgs };
+    }
+
     /**
      * Run the bundled Codex CLI (`codex <args>`) as a child process, resolving
      * with its captured stdio. Shared by the model-catalog and quota RPCs so
@@ -600,7 +613,7 @@ export class CodexSDKService implements ISDKService {
      * {@link resolveCodexSpawn}), rather than relying on a `codex` binary on PATH.
      */
     private runCodexCli(args: string[], options: { timeout: number }): Promise<{ stdout: string; stderr: string }> {
-        const { command, prefixArgs } = this.resolveCodexSpawn();
+        const { command, prefixArgs } = this.cliSpawn();
         return execFileAsync(command, [...prefixArgs, ...args], {
             timeout: options.timeout,
             maxBuffer: 50 * 1024 * 1024,
@@ -622,7 +635,8 @@ export class CodexSDKService implements ISDKService {
 
     /** `account/rateLimits/read` on a fresh `codex app-server` (coc-native, 10 s). */
     private async readRateLimitsViaStdioAppServer(): Promise<CodexRateLimitsResult> {
-        return await readCodexRateLimits(this.resolveCodexSpawn()) as CodexRateLimitsResult;
+        const read = this.readTurnOwner() === 'server' ? remoteReadCodexRateLimits : readCodexRateLimits;
+        return await read(this.resolveCodexSpawn()) as CodexRateLimitsResult;
     }
 
     /** Map Codex rate limits response to the IAccountQuotaResult format. */
@@ -929,17 +943,15 @@ export class CodexSDKService implements ISDKService {
             const streamed = remote
                 ? undefined
                 : await (thread as CodexThread).runStreamed(turnInput, { signal: abortController.signal, ...approvals });
-            // coc-server writes the chat's reply too: its events reach the
-            // store's bus from there from now on.
-            const writesTurnOf = remote ? options.writesTurnOf : undefined;
-            if (writesTurnOf) await turnWrites().begin(writesTurnOf);
             const remoteOutputs = remote
                 ? (thread as RemoteCodexThread).runTurn(turnInput, {
-                    ...(writesTurnOf ? { writesTurnOf } : {}),
                     signal: abortController.signal,
                     ...approvals,
                     ...(contextWindow !== undefined ? { contextWindow } : {}),
                     ...(options.workingDirectory ? { diffDirectory: options.workingDirectory } : {}),
+                    // coc-server also holds the turn to them; the watchdog here stays.
+                    ...(options.idleTimeoutMs ? { idleTimeoutMs: options.idleTimeoutMs } : {}),
+                    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
                 })
                 : undefined;
             watchdog.start();
@@ -1398,9 +1410,10 @@ export class CodexSDKService implements ISDKService {
         }
     }
 
-    /** Compact a thread on its own fresh app-server (coc-native). */
+    /** Compact a thread on its own fresh app-server (coc-native; in coc-server with `COC_TURN_OWNER_CODEX=server`). */
     private async compactOnAppServer(threadId: string, workingDirectory?: string): Promise<CodexCompaction> {
-        return compactCodexThread(this.resolveCodexSpawn(await prepareWslAgent(CODEX_PROVIDER, workingDirectory)), threadId);
+        const spawn = this.resolveCodexSpawn(await prepareWslAgent(CODEX_PROVIDER, workingDirectory));
+        return this.readTurnOwner() === 'server' ? remoteCompactCodexThread(spawn, threadId) : compactCodexThread(spawn, threadId);
     }
 
     public async abortSession(sessionId: string): Promise<boolean> {

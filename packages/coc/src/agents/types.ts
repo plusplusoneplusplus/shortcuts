@@ -207,12 +207,6 @@ export interface SendMessageOptions {
     /** The prompt to send */
     prompt: string;
     /**
-     * The chat whose turn this is, set only when coc-server writes chat turns
-     * (coc-native `turn-writes.ts`). A provider whose turn runs there has the
-     * reply written there; other providers ignore it.
-     */
-    writesTurnOf?: string;
-    /**
      * Pre-created CopilotClient to reuse for this request.
      * When provided, `RequestRunner` will use this client instead of spawning
      * a new child process, and will **not** call `client.stop()` in the finally

@@ -12,12 +12,17 @@
  * output with the reply, usage and tool records. The operations are
  * `store/codex_turns/*` on the internal channel (`rust/server/src/codex_turns.rs`).
  *
+ * The one-shot calls outside a turn ({@link remoteReadCodexRateLimits},
+ * {@link remoteCompactCodexThread}, {@link remoteCodexDebugModels}) run there
+ * too, each on its own fresh process, answering as the in-process calls do.
+ *
  * No fallback: when coc-server cannot be reached, or does not run Codex
- * turns, the turn fails with an error that says so; it never runs in Node.
+ * turns, the turn (or call) fails with an error that says so; it never runs
+ * in Node.
  */
 
 import { randomUUID } from 'crypto';
-import type { CodexAppServerInput, CodexAppServerSpawnSpec, CodexCommandApproval } from './codex-client';
+import type { CodexAppServerInput, CodexAppServerSpawnSpec, CodexCommandApproval, CodexCompaction } from './codex-client';
 import { internalChannel, InternalChannelError, type InternalChannelClient } from './internal-channel';
 
 const AREA = 'codex_turns';
@@ -52,10 +57,12 @@ export interface RemoteCodexTurnOptions {
     /** The folder whose repository the turn's file diffs are read from. */
     diffDirectory?: string;
     /**
-     * The chat whose reply coc-server writes itself (`turn-writes.ts`): its
-     * live turn stores the reply's row and publishes its events.
+     * The turn's idle window and wall-clock cap in ms (0 or absent = off), as
+     * the caller's own watchdog runs them; coc-server ends the turn with the
+     * same message when one runs out.
      */
-    writesTurnOf?: string;
+    idleTimeoutMs?: number;
+    timeoutMs?: number;
 }
 
 export interface RemoteCodexThread {
@@ -72,10 +79,10 @@ function turnError(message: string): Error {
     return error;
 }
 
-/** A channel failure, named as one: the turn could not run in coc-server. */
-function channelError(error: unknown): Error {
+/** A channel failure, named as one: the turn (or `what`) could not run in coc-server. */
+function channelError(error: unknown, what = 'Codex turn'): Error {
     const message = error instanceof Error ? error.message : String(error);
-    return new Error(`Codex turn could not run in coc-server (COC_TURN_OWNER_CODEX=server): ${message}`);
+    return new Error(`${what} could not run in coc-server (COC_TURN_OWNER_CODEX=server): ${message}`);
 }
 
 function spawnBody(spec: CodexAppServerSpawnSpec): { command: string; prefixArgs: string[]; env: Record<string, string> } {
@@ -213,7 +220,8 @@ export class RemoteCodexClient {
             ...(pending.skillRoots ? { skillRoots: pending.skillRoots } : {}),
             ...(turnOptions.contextWindow !== undefined ? { contextWindow: turnOptions.contextWindow } : {}),
             ...(turnOptions.diffDirectory ? { diffDirectory: turnOptions.diffDirectory } : {}),
-            ...(turnOptions.writesTurnOf ? { processId: turnOptions.writesTurnOf, writesTurn: true } : {}),
+            ...(turnOptions.idleTimeoutMs ? { idleTimeoutMs: turnOptions.idleTimeoutMs } : {}),
+            ...(turnOptions.timeoutMs ? { timeoutMs: turnOptions.timeoutMs } : {}),
         };
 
         type Item = { line: Record<string, unknown> } | { failed: Error } | { ended: true };
@@ -309,4 +317,54 @@ export class RemoteCodexClient {
         void answer().then(allow => channel.call(AREA, 'approve', { run, approvalId: request.approvalId, allow }))
             .catch(() => undefined);
     }
+}
+
+/** A one-shot call: its answer, or the error the in-process call would throw. */
+async function oneShot<T extends object>(
+    op: string,
+    what: string,
+    body: Record<string, unknown>,
+    channel: InternalChannelClient,
+    timeoutMs?: number,
+): Promise<T> {
+    const answer = await channel.call<T & { error?: string }>(AREA, op, body, timeoutMs)
+        .catch(error => { throw channelError(error, what); });
+    if (answer?.error !== undefined) throw turnError(answer.error);
+    return answer;
+}
+
+/** As coc-native's `readCodexRateLimits`, the process run by coc-server. */
+export async function remoteReadCodexRateLimits(
+    spawn: CodexAppServerSpawnSpec,
+    channel: InternalChannelClient = internalChannel(),
+): Promise<unknown> {
+    const answer = await oneShot<{ json: string | null }>('rateLimits', 'Codex rate limit read', { spawn: spawnBody(spawn) }, channel);
+    return answer.json === null ? undefined : JSON.parse(answer.json);
+}
+
+/** As coc-native's `compactCodexThread`, the process run by coc-server. No time limit. */
+export async function remoteCompactCodexThread(
+    spawn: CodexAppServerSpawnSpec,
+    threadId: string,
+    channel: InternalChannelClient = internalChannel(),
+): Promise<CodexCompaction> {
+    // 0: no channel time limit, as the in-process compaction has none.
+    const done = await oneShot<{ unsupported: boolean; firstTotal?: number | null; latestTotal?: number | null }>(
+        'compact', 'Codex compaction', { spawn: spawnBody(spawn), threadId }, channel, 0,
+    );
+    if (done.unsupported) return { unsupported: true };
+    return { unsupported: false, firstTotal: done.firstTotal ?? undefined, latestTotal: done.latestTotal ?? undefined };
+}
+
+/**
+ * `codex debug models` run by coc-server, as `execFile` with a 30 s timeout:
+ * its stdout; a failed run rejects with `execFile`'s message.
+ */
+export async function remoteCodexDebugModels(
+    spawn: CodexAppServerSpawnSpec,
+    channel: InternalChannelClient = internalChannel(),
+): Promise<string> {
+    // Past coc-server's own 30 s limit, so its answer comes first.
+    const answer = await oneShot<{ stdout: string }>('models', 'Codex model list', { spawn: spawnBody(spawn) }, channel, 45_000);
+    return answer.stdout;
 }

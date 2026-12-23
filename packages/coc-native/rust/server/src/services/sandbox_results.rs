@@ -29,7 +29,7 @@ use super::sandbox_writes::{assert_enabled, detached, refusal, status_is};
 use super::{failed, Answer};
 
 /// The `documents` collection of the projects' threads, by project.
-const THREADS: &str = "remote-project-chats";
+pub const THREADS: &str = "remote-project-chats";
 /// The longest title a caller can give, in UTF-16 units.
 const TITLE_MAX: usize = 200;
 

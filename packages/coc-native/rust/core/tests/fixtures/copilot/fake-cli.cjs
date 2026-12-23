@@ -13,8 +13,6 @@
 //                         (no Content-Length) before it
 //   exit               -> writes `bye` to stderr and exits with code 3
 //   env                -> { value: process.env[params.name] ?? null }
-//   account.getCurrentAuth -> { authInfo: FAKE_COPILOT_AUTH, as JSON }; an error
-//                         when it is not set
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
 //   session.create / session.resume -> { sessionId, workspacePath }; resuming
@@ -301,13 +299,6 @@ function onMessage(message) {
             break;
         case 'env':
             write({ jsonrpc: '2.0', id, result: { value: process.env[params.name] ?? null } });
-            break;
-        case 'account.getCurrentAuth':
-            if (process.env.FAKE_COPILOT_AUTH) {
-                write({ jsonrpc: '2.0', id, result: { authInfo: JSON.parse(process.env.FAKE_COPILOT_AUTH) } });
-            } else {
-                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'no auth' } });
-            }
             break;
         case 'exit':
             process.stderr.write('bye\n');

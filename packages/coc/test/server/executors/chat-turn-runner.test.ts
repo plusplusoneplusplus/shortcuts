@@ -166,7 +166,6 @@ function sendInput(overrides: Partial<ChatTurnSendOptionsInput> = {}): ChatTurnS
         idleTimeoutMs: 500,
         keepWarm: false,
         warmKey: 'proc-1',
-        processId: 'proc-1',
         systemMessage: { mode: 'append', content: 'sys' },
         tools: [],
         approvePermissions: false,

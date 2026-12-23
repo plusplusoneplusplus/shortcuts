@@ -9,8 +9,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { addChat } from './front-chats';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -18,7 +20,7 @@ const why = rustFrontUnavailable();
 
 type Body = Record<string, unknown>;
 interface Listed { id: string; name: string; enabled?: boolean; installed?: boolean; origin?: string; path?: string; skillReadError?: string }
-interface Answer { extensions?: Listed[]; results?: { name: string; action: string; reason?: string }[]; extension?: Listed; skillConflicts?: Body[]; code?: string; message?: string }
+interface Answer { extensions?: Listed[]; results?: { name: string; action: string; reason?: string }[]; extension?: Listed; commands?: { name: string }[]; skillConflicts?: Body[]; code?: string; message?: string }
 interface Side { base: string; front: RustFront; store: SqliteProcessStore; byFront: boolean }
 
 const SKILLS = '.github/skills';
@@ -75,11 +77,13 @@ esac
 `);
         fs.chmodSync(at('bin', 'gh'), 0o755);
         const front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: owner, COC_STORE_OWNER_SETTINGS: owner, COC_STORE_OWNER_SQLITE: 'server',
+            COC_SERVICE_OWNER_EXTENSION_SERVICE: owner, COC_SERVICE_OWNER_CHAT_SERVICE: owner, COC_STORE_OWNER_SETTINGS: owner, COC_STORE_OWNER_SQLITE: 'server',
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
         }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));
         write(path.join(front.dataDir, 'skills', 'shared', 'SKILL.md'), skillText('shared'));
+        // Names that sort by more than their bytes, and one that is a command's.
+        for (const name of ['Zed', 'écrit', 'eager', 'a-b', 'ab', 'a_b', 'model', 'x10', 'x9']) {write(path.join(front.dataDir, 'skills', name, 'SKILL.md'), skillText(name));}
         write(path.join(front.dataDir, 'preferences.json'), '{"theirs":1,"global":{"theme":"dark"}}');
         const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const id of ['repo', 'second']) {await store.registerWorkspace({ id, name: id, rootPath: at(id) });}
@@ -104,10 +108,10 @@ esac
 
     const filled = (side: Side, body: Body) => JSON.parse(JSON.stringify(body).replaceAll('<base>', JSON.stringify(side.base).slice(1, -1)).replaceAll('<data>', JSON.stringify(side.front.dataDir).slice(1, -1))) as Body;
     /** Asks both servers, which must answer alike and leave the same files. */
-    async function same(method: string, body: Body, code?: string): Promise<Answer> {
+    async function same(method: string, body: Body, code?: string, service: typeof ExtensionService | typeof ChatService = ExtensionService): Promise<Answer> {
         const asked = `${method} ${JSON.stringify(body)}`;
         const ask = async (side: Side) => {
-            const answer = await oneServiceAnswer(side.front.url, ExtensionService, method, filled(side, body));
+            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body));
             expect(answer.byFront, asked).toBe(side.byFront);
             return { status: answer.status, body: plain(side, JSON.stringify(answer.body)) };
         };
@@ -125,6 +129,7 @@ esac
     const install = (body: Body, code?: string) => same('installExtension', { kind: 'EXTENSION_KIND_SKILL', ...body }, code);
     const addFolder = (source: string, repoId = '', code?: string) => same('installExtension', { kind: 'EXTENSION_KIND_SKILL_FOLDER', source, repoId }, code);
     const update = (extension: Body, updateMask: string, repoId = '', code?: string) => same('updateExtension', { extension, updateMask, repoId }, code);
+    const commands = async (body: Body, code?: string) => (await same('listCommands', body, code, ChatService)).commands ?? [];
     const remove = (id: string, repoId = '', code?: string) => same('deleteExtension', { id, repoId }, code);
 
     beforeAll(async () => {
@@ -171,6 +176,22 @@ esac
         await get('skill-folder:/none', 'repo', '', 'not_found');
     }, 60_000);
 
+    it('lists the same slash commands', async () => {
+        for (const side of [node, rust]) {
+            for (const [id, workspace] of [['in-repo', 'repo'], ['in-project', 'group-1'], ['in-none', GLOBAL_WORKSPACE_ID], ['in-gone', 'gone']]) {await addChat(side.store, id, workspace, {});}
+        }
+        expect(await commands({})).toHaveLength((await list()).filter(e => e.enabled).length + 1);
+        const ofRepo = await commands({ repoId: 'repo' });
+        expect(ofRepo).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'own', kind: 'COMMAND_KIND_SKILL' })]));
+        expect(await commands({ chatId: 'in-repo', repoId: 'none' })).toEqual(ofRepo);
+        await commands({ repoId: 'repo', projectId: 'group-1' });
+        for (const chatId of ['in-project', 'in-none']) {await commands({ chatId });}
+        await commands({ chatId: 'in-gone' }, 'not_found');
+        await commands({ chatId: 'none' }, 'not_found');
+        await commands({ repoId: 'none' }, 'not_found');
+        for (const repoId of ['', 'repo']) {await sameServiceAnswer(rust.front.url, ChatService, 'listCommands', { repoId });}
+    }, 60_000);
+
     it('adds and removes folders', async () => {
         await addFolder('tools', 'repo');
         await addFolder(' tools ', 'repo');
@@ -209,8 +230,10 @@ esac
 
     it('turns skills off and on', async () => {
         const [off, on] = ['EXTENSION_SETTING_OFF', 'EXTENSION_SETTING_ON'];
+        expect((await commands({ repoId: 'repo' })).map(c => c.name)).toEqual(expect.arrayContaining(['compact', 'own']));
         const { extension } = await update({ id: 'skill:own', repoSetting: off }, 'repoSetting', 'repo');
         expect(extension?.enabled).toBeUndefined();
+        expect((await commands({ repoId: 'repo' })).map(c => c.name)).not.toContain('own');
         await update({ id: 'skill:mine', globalSetting: off }, 'globalSetting');
         await update({ id: 'skill:shared', globalSetting: off }, 'globalSetting', 'repo');
         await update({ id: 'skill:mine', globalSetting: on, repoSetting: off }, 'globalSetting,repoSetting', 'repo');

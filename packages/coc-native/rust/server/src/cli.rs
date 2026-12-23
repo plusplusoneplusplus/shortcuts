@@ -34,6 +34,9 @@ Environment:
   COC_TURN_OWNER_ACP=node|server
                              Run the Node server's ACP (Freehand) chat turns in
                              this process (default node: in the Node server)
+  COC_TURN_OWNER_CLAUDE=node|server
+                             Run the Node server's Claude chat turns in this
+                             process (default node: in the Node server)
   COC_TURN_OWNER_CODEX=node|server
                              Run the Node server's Codex chat turns in this
                              process (default node: in the Node server)

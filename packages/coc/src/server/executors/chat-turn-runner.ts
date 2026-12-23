@@ -28,7 +28,6 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SendMessageOptions, SystemMessageConfig } from '../../agents';
 import { approveAllPermissions, loadEffectiveMcpConfig } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { turnWrites } from '@plusplusoneplusplus/coc-native';
 import type { AgentMode, Tool } from '../../agents';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { McpOauthManager } from '../mcp-oauth';
@@ -167,8 +166,6 @@ export interface ChatTurnSendOptionsInput {
     keepWarm: boolean;
     /** Warm scope key; ignored unless `keepWarm`. CoC scopes by process id. */
     warmKey: string;
-    /** The chat's process id: a turn coc-server runs is written there too (`writesTurnOf`). */
-    processId: string;
     /** Pin the warm client (no idle TTL); ignored unless `keepWarm`. Orchestrator chats. */
     pinWarm?: boolean;
     systemMessage: SystemMessageConfig | undefined;
@@ -246,7 +243,6 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
     }
     return {
         prompt: input.prompt,
-        ...(turnWrites().attached ? { writesTurnOf: input.processId } : {}),
         mode: input.agentMode,
         ...(input.policy.modelId ? { model: input.policy.modelId } : {}),
         ...(input.policy.modelId && input.policy.modelIsDefault ? { modelIsDefault: true } : {}),

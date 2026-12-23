@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
+use crate::chat_skills::ChatSkills;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
@@ -44,6 +45,7 @@ pub struct Stores {
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
     pub canvas_extensions: Option<CanvasExtensions>,
+    pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
@@ -83,6 +85,7 @@ impl Stores {
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
+            chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
@@ -118,6 +121,9 @@ impl Stores {
         }
         if let Some(extensions) = &self.canvas_extensions {
             extensions.register(&mut registry);
+        }
+        if let Some(skills) = &self.chat_skills {
+            skills.register(&mut registry);
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);

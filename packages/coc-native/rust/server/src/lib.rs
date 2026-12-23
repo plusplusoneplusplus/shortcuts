@@ -8,8 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`, `acp_turns`, `copilot_turns`), and the turns it writes to
-//! the chat database it owns (`turn_writes`).
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`).
 
 pub mod accounts;
 pub mod acp_turns;
@@ -18,12 +17,13 @@ pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
+pub mod chat_skills;
+pub mod chat_turns;
 mod chats;
 pub mod child;
+pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
-pub mod copilot_clis;
-pub mod copilot_request;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
@@ -45,7 +45,6 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
-pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
@@ -120,22 +119,26 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
 fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let turns = process_turn_owners().map_err(|error| error.to_string())?;
     let mut registry = stores.channel();
-    if let Some(chats) = &stores.chats {
-        turn_writes::TurnWrites::new(chats.clone()).register(&mut registry);
-    }
     if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
         acp_turns::AcpTurns::default().register(&mut registry);
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
+    if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
+        claude_turns::ClaudeTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Claude turns here ({}=server)",
+            TurnProvider::Claude.env_var()
+        );
+    }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
-        codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
+        codex_turns::CodexTurns::default().register(&mut registry);
         eprintln!(
             "[coc-server] running Codex turns here ({}=server)",
             TurnProvider::Codex.env_var()
         );
     }
     if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
-        copilot_turns::CopilotTurns::writing_to(stores.chats.clone()).register(&mut registry);
+        copilot_turns::CopilotTurns::default().register(&mut registry);
         eprintln!(
             "[coc-server] running Copilot CLI turns here ({}=server)",
             TurnProvider::Copilot.env_var()
@@ -281,6 +284,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
+                        }
+                        if let Some(skills) = &stores.chat_skills {
+                            skills.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());

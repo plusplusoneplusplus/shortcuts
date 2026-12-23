@@ -29,7 +29,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -315,8 +315,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Reject invalid capabilities before opening stores, migrating state or listening.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
-    // coc-server runs and writes these providers' turns: their rows and live events are its.
-    if (store instanceof SqliteProcessStore && (serverWritesTurns('codex') || serverWritesTurns('copilot'))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 
@@ -1124,6 +1122,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        machineName: getServerName,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
@@ -1471,8 +1470,8 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin
-export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
-export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
+export { registerAdminRoutes } from './admin/admin-handler';
+export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

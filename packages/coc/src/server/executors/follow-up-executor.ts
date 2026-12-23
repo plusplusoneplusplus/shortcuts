@@ -826,7 +826,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     idleTimeoutMs: this.defaultIdleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
-                    processId,
                     pinWarm: chatCtx.orchestrator,
                     systemMessage: historySystemMessage,
                     tools: filteredTools,

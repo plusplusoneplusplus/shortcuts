@@ -1,6 +1,8 @@
-//! `coc.v1.FileService` writes on repo roots: `CreateFile`, `UpdateFile`,
-//! `DeleteFile` and `ReplaceText`, answered for `file_service` (whose doc says
-//! what stays with Node and why).
+//! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `DeleteFile` and
+//! `ReplaceText`, answered for `file_service` (whose doc says what stays with
+//! Node and why). The work on repo roots is here, on notes roots in
+//! `file_notes`, on a project's shared files in `file_projects` and on task
+//! folders in `file_tasks`.
 //!
 //! Node's handlers are `repoRoot`'s `create`, `write`, `move` and `remove` and
 //! the `updateFile` checks in coc's `server/rpc/file-service.ts`, and
@@ -10,10 +12,9 @@
 //! write Node re-walks the repo's file indexes before it answers; here the
 //! `repo-files-changed` event has Node do that, and the answer waits for it.
 //!
-//! Declined before any work, so Node answers: every root but a repo root
-//! (notes, project files, tasks and artifacts roots keep their own Node
-//! state), and a `ReplaceText` regular expression the matcher refuses: Node
-//! words that error with its own JavaScript engine.
+//! Declined before any work, so Node answers: artifacts roots, and a
+//! `ReplaceText` regular expression the matcher refuses: Node words that error
+//! with its own JavaScript engine.
 
 use std::net::SocketAddr;
 
@@ -30,10 +31,10 @@ use coc_native_core::repo_files::{
 use coc_native_core::repos::rules;
 
 use super::file_service::{
-    blocking, clean, file, files_changed, invalid, repo_error, repo_root, repo_root_id, required,
-    traverses, unknown_repo, TRAVERSAL,
+    blocking, clean, file, files_changed, invalid, note_path, repo_error, repo_root, required,
+    of_tasks, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
-use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
 
 pub const CREATE_FILE: &str = "coc.v1.FileService/CreateFile";
@@ -44,28 +45,49 @@ pub const REPLACE_TEXT: &str = "coc.v1.FileService/ReplaceText";
 /// The fields `UpdateFile` knows of any root.
 const UPDATABLE: [&str; 5] = ["content", "path", "pinned", "order", "note_chat"];
 
-pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let node = context.node.clone();
-    registry.register_unary(CREATE_FILE, move |req| create(node.clone(), req));
-    let node = context.node.clone();
-    registry.register_unary(UPDATE_FILE, move |req| update(node.clone(), req));
-    let node = context.node.clone();
-    registry.register_unary(DELETE_FILE, move |req| delete(node.clone(), req));
-    let node = context.node.clone();
+pub fn register(registry: &mut Registry, files: &Files) {
+    let of = files.clone();
+    registry.register_unary(CREATE_FILE, move |req| {
+        let of = of.clone();
+        detached(async move { create(of, req).await })
+    });
+    let of = files.clone();
+    registry.register_unary(UPDATE_FILE, move |req| {
+        let of = of.clone();
+        detached(async move { update(of, req).await })
+    });
+    let of = files.clone();
+    registry.register_unary(DELETE_FILE, move |req| {
+        let of = of.clone();
+        detached(async move { delete(of, req).await })
+    });
+    let node = files.node.clone();
     registry.register_unary(REPLACE_TEXT, move |req| replace(node.clone(), req));
 }
 
-async fn create(node: Upstream, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
-    let id = repo_root_id(req.root.as_ref(), false)?;
+async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        return Ok(CreateFileResponse { file: Some(files.tasks.create(req).await?) });
+    }
+    let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
-    if req.is_dir {
-        return Err(invalid("folders can't be created in a repo root"));
-    }
-    if exists(node.addr, &id, &path).await? {
-        let message = format!("{path} already exists");
-        return Err(ConnectError::new(Code::AlreadyExists, message).into());
-    }
-    Ok(CreateFileResponse { file: Some(write(node, id, path, req.content, req.binary).await?) })
+    let (is_dir, content, binary) = (req.is_dir, req.content, req.binary);
+    let made = match kind {
+        RootKind::Notes => {
+            let name = req.root.unwrap_or_default().name;
+            files.notes.create(id, name, path, is_dir, content, binary).await?
+        }
+        RootKind::ProjectFiles => {
+            files.project_files.create(id, path, is_dir, content, binary).await?
+        }
+        _ if is_dir => return Err(invalid("folders can't be created in a repo root")),
+        _ if exists(files.node.addr, &id, &path).await? => {
+            let message = format!("{path} already exists");
+            return Err(ConnectError::new(Code::AlreadyExists, message).into());
+        }
+        _ => write(files.node, id, path, content, binary).await?,
+    };
+    Ok(CreateFileResponse { file: Some(made) })
 }
 
 /// Node's `exists`: a read that finds the file, or a folder (`Not a file`)
@@ -115,10 +137,15 @@ async fn write(
     Ok(file(path, size))
 }
 
-async fn update(node: Upstream, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
-    let id = repo_root_id(req.root.as_ref(), false)?;
+async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        return Ok(UpdateFileResponse { file: Some(files.tasks.update(req).await?) });
+    }
+    let (kind, id) = root_of(req.root.as_ref(), false)?;
     let mask = req.update_mask.unwrap_or_default().paths;
-    let path = clean(&req.path).to_owned();
+    let notes = kind == RootKind::Notes;
+    let mut path = if notes { note_path(&req.path) } else { clean(&req.path) }.to_owned();
+    let to = req.file.unwrap_or_default();
     // A notes folder order may name the root itself ("").
     if mask != ["order"] {
         required(&path, "path")?;
@@ -139,28 +166,77 @@ async fn update(node: Upstream, req: UpdateFileRequest) -> Result<UpdateFileResp
         if mask.len() > 1 {
             return Err(invalid("note_chat is updated on its own"));
         }
-        return Err(invalid("note chats are on notes roots"));
+        if !notes {
+            return Err(invalid("note chats are on notes roots"));
+        }
+        let chat = to.note_chat.unwrap_or_default().chat_id;
+        let file = files.notes.bind_chat(id, &req.path, &chat).await?;
+        return Ok(UpdateFileResponse { file: Some(file) });
     }
-    if has("pinned") {
+    if has("pinned") && kind != RootKind::ProjectFiles {
         return Err(invalid("only project files can be pinned"));
     }
-    if has("order") {
+    if has("order") && !notes {
         return Err(invalid("order is for notes folders"));
     }
+    if notes && has("path") {
+        // Declined before anything is written.
+        files.notes.moves()?;
+    }
+    let name = req.root.unwrap_or_default().name;
+    let Files { node, notes, project_files, .. } = files;
     let mut result = None;
     if has("content") {
-        result = Some(write(node, id, path, req.content, req.binary).await?);
+        let (id, path, content) = (id.clone(), path.clone(), req.content);
+        let (binary, base) = (req.binary, req.base_revision);
+        result = Some(match kind {
+            RootKind::Notes => {
+                notes.write(id, name.clone(), path, content, binary, &base).await?
+            }
+            RootKind::ProjectFiles => project_files.write(id, path, content, binary, base).await?,
+            _ => write(node, id, path, content, binary).await?,
+        });
     }
     if has("path") {
-        required(clean(&req.file.unwrap_or_default().path), "file.path")?;
-        return Err(invalid("repo files can't be moved here; use GitService"));
+        let to = required(clean(&to.path), "file.path")?.to_owned();
+        let (id, name, from) = (id.clone(), name.clone(), path);
+        let moved = match kind {
+            RootKind::Notes => notes.rename(id, name, from, to).await?,
+            RootKind::ProjectFiles => project_files.rename(id, from, to).await?,
+            _ => return Err(invalid("repo files can't be moved here; use GitService")),
+        };
+        path = moved.path.clone();
+        result = Some(moved);
+    }
+    if has("pinned") {
+        result = Some(project_files.pin(id.clone(), path.clone(), to.pinned).await?);
+    }
+    if has("order") {
+        result = Some(notes.order(id, name, path, to.order).await?);
     }
     Ok(UpdateFileResponse { file: result })
 }
 
-async fn delete(node: Upstream, req: DeleteFileRequest) -> Result<DeleteFileResponse, Answer> {
-    let id = repo_root_id(req.root.as_ref(), false)?;
+async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        files.tasks.delete(req).await?;
+        return Ok(DeleteFileResponse {});
+    }
+    let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
+    match kind {
+        RootKind::Notes => {
+            let name = req.root.unwrap_or_default().name;
+            files.notes.delete(id, name, path).await?;
+            return Ok(DeleteFileResponse {});
+        }
+        RootKind::ProjectFiles => {
+            files.project_files.delete(id, path).await?;
+            return Ok(DeleteFileResponse {});
+        }
+        _ => {}
+    }
+    let node = files.node;
     // Node's `resolveDeletionRoot`: a registered folder, never a virtual one.
     let repo = rpc::registered_repo(node.addr, &id, true)
         .await

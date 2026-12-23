@@ -16,7 +16,8 @@
 //! Operations, on the internal channel as `store/codex_turns/<op>`:
 //!
 //! - `run` (streamed): `{client, idleClose, run, spawn, threadId, options,
-//!   inputJson, threadConfig?, skillRoots?, contextWindow?, diffDirectory?}`.
+//!   inputJson, threadConfig?, skillRoots?, contextWindow?, diffDirectory?,
+//!   idleTimeoutMs?, timeoutMs?}`.
 //!   `client` names a [`CodexClient`] here, made on first use (one process,
 //!   threads stay loaded: a warm client of Node's warm registry, a per-turn
 //!   client, or the shared one, `idleClose` as Node's); `run` names this turn
@@ -31,12 +32,17 @@
 //!   "tokenUsage","toolCalls"}` or `{"kind":"error","message"}` with the
 //!   message Node's in-process turn would throw (a Codex `turn.failed` /
 //!   `error` event, `Request aborted`, the process's exit, a spawn failure).
-//!   With `writesTurn: true` and the chat's `processId` (both switches on:
-//!   this one and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also
-//!   written here (`turn_writes`): each `chunk` and `tool` output goes into the
-//!   chat's live turn, which stores its row and publishes its events, and the
-//!   turn ends with the reply's last, empty chunk (a stopped turn fails its
-//!   open tool calls instead). A reply that cannot be stored fails the turn.
+//!   `idleTimeoutMs` and `timeoutMs` (milliseconds; absent, zero or negative
+//!   = off) are the turn's own idle window and wall-clock cap, on the core's
+//!   [`TurnTimers`] as Node's watchdog runs them: any app-server event is
+//!   activity, a turn with a running tool or an unanswered `approval` is
+//!   blocked rather than idle, an answered approval is activity. When one
+//!   runs out the turn is interrupted and ends `{"kind":"error","message",
+//!   "timeout":"idle"|"wallClock"}` with Node's text (`Request idle-timed out
+//!   after <n>ms with no activity`, `Request timed out after <n>ms`). Node
+//!   still runs its own watchdog (it starts first, so it normally fires
+//!   first, with the same text); these let a caller without one (the queue)
+//!   rely on `run` alone.
 //! - `cancel` `{run}`: interrupt the turn (`turn/interrupt`, then
 //!   [`coc_native_core::codex::client::INTERRUPT_GRACE`]); it ends `Request
 //!   aborted`. A client that goes away (its answer stream closes, which the
@@ -49,6 +55,22 @@
 //! - `close` `{client}`: stop that client's process; its running turns end
 //!   `Codex app-server closed`.
 //!
+//! One-shot calls Node's Codex service makes outside a turn, each on its own
+//! fresh process, as the addon makes them in Node (coc-native's
+//! `readCodexRateLimits` / `compactCodexThread`, and coc's `codex debug
+//! models` run). Each answers `{"error": message}` with the message Node's
+//! call would reject with:
+//!
+//! - `rateLimits` `{spawn}` → `{"json": text | null}`: `account/rateLimits/
+//!   read` ([`rpc::RATE_LIMITS_TIMEOUT`]), the answer's `result` as JSON text.
+//! - `compact` `{spawn, threadId}` → `{"unsupported": bool, "firstTotal"?,
+//!   "latestTotal"?}`: `thread/resume`, then `thread/compact/start`. No
+//!   deadline (Node calls it without a channel time limit).
+//! - `models` `{spawn}` → `{"stdout"}`: `<command> <prefixArgs> debug models`,
+//!   as Node's `execFile` with its 30 s timeout: a failed run answers
+//!   `Command failed: <command line>\n<stderr>`, a spawn failure `spawn
+//!   <command> ENOENT`.
+//!
 //! Lifetimes: a client lives until Node closes it, as the addon's did. Node's
 //! warm registry bounds the idle life of warm clients; per-turn clients are
 //! closed after their turn; `idleClose` clients stop their process whenever
@@ -56,22 +78,19 @@
 //! No session is cached here and nothing is resent.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use coc_native_core::agent_turn::{TimerKind, TurnTimers, TurnTimersConfig};
 use coc_native_core::codex::client::{CodexClient, ThreadOptions, TurnId, TurnOutput, CLOSED};
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
 use coc_native_core::codex::file_diffs::FileDiffTracker;
-use coc_native_core::codex::CodexAppServerSpawnOptions;
-use coc_native_core::ralph::json::Js;
+use coc_native_core::codex::{rpc, CodexAppServerSpawnOptions};
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::turn_writes::{LiveTurn, TurnWrites, SWITCH};
 
 /// The channel area of these operations.
 pub const AREA: &str = "codex_turns";
@@ -81,18 +100,25 @@ pub const HEARTBEAT: Duration = Duration::from_secs(10);
 /// Lines buffered per turn before the turn waits for Node to read them.
 const LINE_QUEUE: usize = 1024;
 
-/// The running turns, by Node's run id: their client, handle there, and
-/// whether Node stopped it.
-type Runs = Arc<Mutex<HashMap<String, (Arc<CodexClient>, TurnId, Arc<AtomicBool>)>>>;
+/// How long `models` may run, as Node's `execFile` timeout.
+pub const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A running turn: its client, its handle there, and where `approve` says an
+/// approval was answered (activity for the turn's idle window).
+struct Running {
+    client: Arc<CodexClient>,
+    turn: TurnId,
+    answered: mpsc::UnboundedSender<()>,
+}
+
+/// The running turns, by Node's run id.
+type Runs = Arc<Mutex<HashMap<String, Running>>>;
 
 /// The Codex clients and running turns this process holds for Node.
 #[derive(Clone, Default)]
 pub struct CodexTurns {
     clients: Arc<Mutex<HashMap<String, Arc<CodexClient>>>>,
     runs: Runs,
-    /// The chat database, when this process owns it: turns run with
-    /// `writesTurn` are written there.
-    chats: Option<ChatDatabase>,
 }
 
 fn invalid(message: impl Into<String>) -> ChannelError {
@@ -152,11 +178,6 @@ fn now_ms() -> f64 {
 }
 
 impl CodexTurns {
-    /// Turns that can be written to `chats` (`writesTurn`).
-    pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
-        Self { chats, ..Self::default() }
-    }
-
     /// Serve the operations on `registry`.
     pub fn register(&self, registry: &mut Registry) {
         let turns = self.clone();
@@ -168,8 +189,7 @@ impl CodexTurns {
         registry.register(AREA, "cancel", move |body| {
             let turns = turns.clone();
             async move {
-                if let Some((client, turn, stopped)) = turns.running(text_field(&body, "run")?) {
-                    stopped.store(true, Ordering::SeqCst);
+                if let Some((client, turn)) = turns.running(text_field(&body, "run")?) {
                     client.cancel(turn);
                 }
                 Ok(Value::Null)
@@ -183,8 +203,10 @@ impl CodexTurns {
                     .as_u64()
                     .ok_or_else(|| invalid("`approvalId` must be a number"))?;
                 let allow = body["allow"].as_bool().unwrap_or(false);
-                if let Some((client, turn, _)) = turns.running(text_field(&body, "run")?) {
+                let run = text_field(&body, "run")?;
+                if let Some((client, turn)) = turns.running(run) {
                     client.answer_approval(turn, approval, allow);
+                    turns.answered(run);
                 }
                 Ok(Value::Null)
             }
@@ -227,6 +249,37 @@ impl CodexTurns {
                 Ok(Value::Null)
             }
         });
+        registry.register(AREA, "rateLimits", |body| async move {
+            let spawn = spawn_options(&body)?;
+            Ok(
+                match blocking(move || rpc::read_rate_limits(&spawn, rpc::RATE_LIMITS_TIMEOUT))
+                    .await?
+                {
+                    Ok(json) => json!({ "json": json }),
+                    Err(message) => json!({ "error": message }),
+                },
+            )
+        });
+        registry.register(AREA, "compact", |body| async move {
+            let spawn = spawn_options(&body)?;
+            let thread = text_field(&body, "threadId")?.to_owned();
+            Ok(match blocking(move || rpc::compact_thread(&spawn, &thread)).await? {
+                Ok(done) => json!({
+                    "unsupported": false,
+                    "firstTotal": done.first_total,
+                    "latestTotal": done.latest_total,
+                }),
+                Err(rpc::CompactError::Unsupported) => json!({ "unsupported": true }),
+                Err(rpc::CompactError::Failed(message)) => json!({ "error": message }),
+            })
+        });
+        registry.register(AREA, "models", |body| async move {
+            let spawn = spawn_options(&body)?;
+            Ok(match exec_file(&spawn, &["debug", "models"], MODELS_TIMEOUT).await {
+                Ok(stdout) => json!({ "stdout": stdout }),
+                Err(message) => json!({ "error": message }),
+            })
+        });
     }
 
     /// How many clients are open (tests).
@@ -248,30 +301,16 @@ impl CodexTurns {
         ))
     }
 
-    fn running(&self, run: &str) -> Option<(Arc<CodexClient>, TurnId, Arc<AtomicBool>)> {
+    fn running(&self, run: &str) -> Option<(Arc<CodexClient>, TurnId)> {
         let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
-        runs.get(run)
-            .map(|(client, turn, stopped)| (Arc::clone(client), *turn, Arc::clone(stopped)))
+        runs.get(run).map(|running| (Arc::clone(&running.client), running.turn))
     }
 
-    /// Where a `writesTurn` run writes its reply; refused before anything
-    /// runs when this process cannot write it.
-    fn writes(&self, body: &Value) -> Result<Option<Writes>, ChannelError> {
-        if !body["writesTurn"].as_bool().unwrap_or(false) {
-            return Ok(None);
+    fn answered(&self, run: &str) {
+        let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(running) = runs.get(run) {
+            let _ = running.answered.send(());
         }
-        let process = text_field(body, "processId")?;
-        let refused = |why: &str| {
-            ChannelError::new(
-                ErrorCode::Unavailable,
-                format!("coc-server cannot write this turn ({SWITCH}): {why}"),
-            )
-        };
-        let chats =
-            self.chats.as_ref().ok_or_else(|| refused("it does not own the chat database"))?;
-        let database =
-            TurnWrites::database(chats).map_err(|_| refused("the chat database is not open"))?;
-        Ok(Some(Writes { live: chats.live_turns().begin(process), database }))
     }
 
     async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
@@ -281,6 +320,11 @@ impl CodexTurns {
         let thread_id = optional_text(&body, "threadId").filter(|id| !id.is_empty());
         let options = thread_options(&body["options"]);
         let context_window = body["contextWindow"].as_f64();
+        let timers = TurnTimersConfig {
+            timeout_ms: optional_ms(&body, "timeoutMs")?,
+            idle_ms: optional_ms(&body, "idleTimeoutMs")?,
+            grace_ms: 0.0,
+        };
         let diff_directory = optional_text(&body, "diffDirectory").filter(|dir| !dir.is_empty());
         let thread_config = match body.get("threadConfig") {
             None => None,
@@ -302,7 +346,6 @@ impl CodexTurns {
         if self.running(&run_id).is_some() {
             return Err(invalid(format!("turn `{run_id}` is already running")));
         }
-        let writes = self.writes(&body)?;
         let client = self.client(&body)?;
 
         // The files dirty before the turn, as Node's `fileDiffs.start()`.
@@ -327,27 +370,36 @@ impl CodexTurns {
             let _ = batches_tx.send(batch);
         });
         let turn = client.run_turn(spawn, thread_id, options, input, sink);
-        let stopped = Arc::new(AtomicBool::new(false));
-        self.runs
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(run_id.clone(), (Arc::clone(&client), turn, Arc::clone(&stopped)));
+        let (answered_tx, answered) = mpsc::unbounded_channel();
+        self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            run_id.clone(),
+            Running { client: Arc::clone(&client), turn, answered: answered_tx },
+        );
 
         let (out, lines) = mpsc::channel(LINE_QUEUE);
         let runs = Arc::clone(&self.runs);
         tokio::spawn(async move {
-            let exec = ExecTurn::new(context_window);
-            let mut run = Run { client, turn, out, exec, diffs, writes };
+            let mut run = Run {
+                client,
+                turn,
+                out,
+                exec: ExecTurn::new(context_window),
+                diffs,
+                timers: Timers::start(timers),
+                pending_approvals: 0,
+                answered,
+            };
             run.drive(batches).await;
-            if let Some(writes) = &run.writes {
-                // coc's `settleStoppedTools`: a stopped turn leaves no call running.
-                if stopped.load(Ordering::SeqCst) {
-                    writes.live.settle_stopped();
-                }
-            }
             runs.lock().unwrap_or_else(|e| e.into_inner()).remove(&run_id);
         });
         Ok(lines)
+    }
+}
+
+async fn sleep_until(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -358,13 +410,136 @@ struct Run {
     out: mpsc::Sender<Value>,
     exec: ExecTurn,
     diffs: FileDiffTracker,
-    writes: Option<Writes>,
+    timers: Timers,
+    /// `approval` lines sent and not answered yet.
+    pending_approvals: usize,
+    answered: mpsc::UnboundedReceiver<()>,
 }
 
-/// The chat whose reply a run writes, and the database it is stored in.
-struct Writes {
-    live: Arc<LiveTurn>,
-    database: coc_native_core::sqlite::Database,
+/// A turn's idle window and wall-clock cap, on a clock that starts with it.
+struct Timers {
+    state: TurnTimers,
+    started: tokio::time::Instant,
+}
+
+impl Timers {
+    fn start(config: TurnTimersConfig) -> Self {
+        let mut state = TurnTimers::new(config);
+        state.start(0.0);
+        Self { state, started: tokio::time::Instant::now() }
+    }
+
+    fn now(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
+    }
+
+    /// When the next timer is due, if one is armed.
+    fn next(&self) -> Option<tokio::time::Instant> {
+        let at = self.state.next_deadline()?;
+        Some(self.started + Duration::from_secs_f64(at.max(0.0) / 1000.0))
+    }
+
+    fn activity(&mut self) {
+        let now = self.now();
+        self.state.activity(now);
+    }
+
+    /// The timeout that ran out, if one did: its kind and Node's message.
+    fn fired(&mut self, blocked: bool) -> Option<(&'static str, String)> {
+        let now = self.now();
+        for kind in self.state.take_due(now) {
+            match kind {
+                TimerKind::Timeout => {
+                    let ms = self.state.timeout_ms().unwrap_or(0.0);
+                    return Some((
+                        "wallClock",
+                        format!("Request timed out after {}ms", js_number(ms)),
+                    ));
+                }
+                TimerKind::Idle if self.state.idle_fired(now, blocked) => {
+                    let ms = self.state.idle_ms().unwrap_or(0.0);
+                    return Some((
+                        "idle",
+                        format!(
+                            "Request idle-timed out after {}ms with no activity",
+                            js_number(ms)
+                        ),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+}
+
+/// A millisecond count as JavaScript prints a number.
+fn js_number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e21 {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+/// An optional millisecond field: absent or `null` is 0 (off).
+fn optional_ms(body: &Value, key: &str) -> Result<f64, ChannelError> {
+    match &body[key] {
+        Value::Null => Ok(0.0),
+        Value::Number(n) => Ok(n.as_f64().unwrap_or(0.0)),
+        _ => Err(invalid(format!("`{key}` must be a number"))),
+    }
+}
+
+/// Run blocking work off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ChannelError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
+}
+
+/// Node's `execFile(command, [...prefixArgs, ...args], {timeout})`: stdout
+/// on a clean exit, else the message Node's error carries.
+async fn exec_file(
+    spawn: &CodexAppServerSpawnOptions,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<String, String> {
+    let argv: Vec<String> =
+        spawn.prefix_args.iter().cloned().chain(args.iter().map(|arg| (*arg).to_owned())).collect();
+    let mut command = tokio::process::Command::new(&spawn.command);
+    command
+        .args(&argv)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    if let Some(env) = &spawn.env {
+        command.env_clear().envs(env.iter().map(|(key, value)| (key, value)));
+    }
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let child = command.spawn().map_err(|error| {
+        coc_native_core::child_process::spawn_error_message(&spawn.command, &error)
+    })?;
+    let line = std::iter::once(spawn.command.as_str())
+        .chain(argv.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+    // A run past the timeout is killed (dropping the child) and fails as
+    // Node's does, with what it wrote to stderr so far unknown: none.
+    let Ok(output) = tokio::time::timeout(timeout, child.wait_with_output()).await else {
+        return Err(format!("Command failed: {line}\n"));
+    };
+    let output = output.map_err(|error| error.to_string())?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(format!("Command failed: {line}\n{stderr}"))
+    }
 }
 
 /// Why a turn's stream stopped early.
@@ -380,7 +555,21 @@ impl Run {
         let mut heartbeat =
             tokio::time::interval_at(tokio::time::Instant::now() + HEARTBEAT, HEARTBEAT);
         loop {
+            let next = self.timers.next();
             tokio::select! {
+                () = sleep_until(next), if next.is_some() => {
+                    let blocked = self.exec.active_tool_count() > 0 || self.pending_approvals > 0;
+                    if let Some((kind, message)) = self.timers.fired(blocked) {
+                        self.client.cancel(self.turn);
+                        let line = json!({ "kind": "error", "message": message, "timeout": kind });
+                        let _ = self.send(line).await;
+                        return;
+                    }
+                }
+                Some(()) = self.answered.recv() => {
+                    self.pending_approvals = self.pending_approvals.saturating_sub(1);
+                    self.timers.activity();
+                }
                 batch = batches.recv() => {
                     let Some(batch) = batch else {
                         let _ = self.send(json!({ "kind": "error", "message": CLOSED })).await;
@@ -417,15 +606,6 @@ impl Run {
         }
     }
 
-    /// Reply text into the chat's live turn, its row stored when due.
-    async fn write_chunk(&self, text: &str) -> Result<(), Stop> {
-        let Some(writes) = &self.writes else { return Ok(()) };
-        if writes.live.chunk(text) {
-            writes.live.flush(writes.database.clone(), true).await.map_err(Stop::Failed)?;
-        }
-        Ok(())
-    }
-
     async fn send(&self, line: Value) -> Result<(), Stop> {
         self.out.send(line).await.map_err(|_| Stop::Gone)
     }
@@ -434,6 +614,8 @@ impl Run {
     async fn output(&mut self, output: TurnOutput) -> Result<bool, Stop> {
         match output {
             TurnOutput::Event(text) => {
+                // Every app-server event is activity, whatever its type.
+                self.timers.activity();
                 let event = Json::parse(&text).unwrap_or(Json::Null);
                 let actions = self.exec.push(&event, now_ms());
                 let active = self.exec.active_tool_count();
@@ -442,14 +624,13 @@ impl Run {
                 Ok(true)
             }
             TurnOutput::Approval(request) => {
+                self.pending_approvals += 1;
                 self.send(json!({ "kind": "approval", "request": request })).await?;
                 Ok(true)
             }
             TurnOutput::Done => {
                 let actions = self.exec.finish();
                 self.apply(actions).await?;
-                // Node's Codex service ends a reply with an empty chunk.
-                self.write_chunk("").await?;
                 self.send(json!({
                     "kind": "done",
                     "response": self.exec.response(),
@@ -473,20 +654,8 @@ impl Run {
             let line = match action {
                 ExecAction::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
                 ExecAction::Inventory => json!({ "kind": "inventory" }),
-                ExecAction::Chunk(text) => {
-                    self.write_chunk(&text).await?;
-                    json!({ "kind": "chunk", "text": text })
-                }
-                ExecAction::Tool(text) => {
-                    if let Some(writes) = &self.writes {
-                        // Tool-only replies are stored too, as coc's throttle does.
-                        if writes.live.tool(&Js::parse(&text).unwrap_or(Js::Null)) {
-                            let stored = writes.live.flush(writes.database.clone(), true).await;
-                            stored.map_err(Stop::Failed)?;
-                        }
-                    }
-                    json!({ "kind": "tool", "text": text })
-                }
+                ExecAction::Chunk(text) => json!({ "kind": "chunk", "text": text }),
+                ExecAction::Tool(text) => json!({ "kind": "tool", "text": text }),
                 ExecAction::Fail(message) => return Err(Stop::Failed(message)),
                 ExecAction::Enrich(changes) => {
                     let parameters = self.enrich(&changes).await;
