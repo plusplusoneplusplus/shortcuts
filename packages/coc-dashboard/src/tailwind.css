@@ -3883,3 +3883,266 @@ button.chat-pad-note { cursor: pointer; }
     text-decoration-line: line-through;
     text-decoration-color: currentColor;
 }
+
+/* Settings on touch: finger-sized buttons and fields. Here because admin-redesign.css takes container queries only. */
+@media (pointer: coarse) {
+  .admin-redesign .ar-btn,
+  .admin-redesign .ar-input,
+  .admin-redesign .ar-select,
+  .admin-redesign .ar-settings-search-input,
+  .admin-redesign .ar-settings-search-clear { min-height: 36px; min-width: 32px; }
+  .admin-redesign .ar-settings-search { padding-block: 0; }
+}
+
+/* ── Form controls ───────────────────────────────────────────── */
+.admin-redesign .ar-input,
+.admin-redesign .ar-select,
+.admin-redesign .ar-textarea {
+  background: var(--ar-bg-2);
+  border: 1px solid var(--ar-border-strong);
+  color: var(--ar-text);
+  padding: 7px 10px;
+  border-radius: var(--ar-radius-sm);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color .12s, box-shadow .12s;
+  min-width: 0;
+}
+.admin-redesign .ar-input:hover,
+.admin-redesign .ar-select:hover,
+.admin-redesign .ar-textarea:hover {
+  border-color: var(--ar-border-focus);
+}
+.admin-redesign .ar-input:focus,
+.admin-redesign .ar-select:focus,
+.admin-redesign .ar-textarea:focus {
+  border-color: var(--ar-accent);
+  box-shadow: 0 0 0 3px var(--ar-accent-bg);
+}
+.admin-redesign .ar-input.ar-mono {
+  font-family: var(--ar-font-mono);
+  font-size: 12.5px;
+}
+.admin-redesign .ar-input.ar-short { width: 90px; }
+.admin-redesign .ar-input.ar-med { width: 220px; }
+.admin-redesign .ar-input.ar-long { width: 320px; }
+.admin-redesign .ar-input.ar-full { width: 100%; }
+
+.admin-redesign .ar-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2380808d' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  padding-right: 26px;
+}
+
+.admin-redesign .ar-input-suffix {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ar-bg-2);
+  border: 1px solid var(--ar-border-strong);
+  border-radius: var(--ar-radius-sm);
+  overflow: hidden;
+}
+.admin-redesign .ar-input-suffix .ar-input {
+  border: none;
+  background: transparent;
+}
+.admin-redesign .ar-input-suffix .ar-input:focus {
+  box-shadow: none;
+}
+.admin-redesign .ar-input-suffix .ar-suffix {
+  padding: 0 10px;
+  color: var(--ar-text-dim);
+  font-size: 11.5px;
+  font-family: var(--ar-font-mono);
+  border-left: 1px solid var(--ar-border);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+.admin-redesign .ar-input-suffix:focus-within {
+  border-color: var(--ar-accent);
+  box-shadow: 0 0 0 3px var(--ar-accent-bg);
+}
+
+/* ── Button ─────────────────────────────────────────────────── */
+.admin-redesign .ar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--ar-radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background .12s, border-color .12s, color .12s, transform .04s;
+  white-space: nowrap;
+}
+.admin-redesign .ar-btn:active {
+  transform: translateY(0.5px);
+}
+.admin-redesign .ar-btn.ar-btn-primary {
+  background: var(--ar-accent);
+  color: white;
+  border-color: var(--ar-accent);
+}
+.admin-redesign .ar-btn.ar-btn-primary:hover {
+  background: var(--ar-accent-hover);
+  border-color: var(--ar-accent-hover);
+}
+.admin-redesign .ar-btn.ar-btn-secondary {
+  background: var(--ar-bg-2);
+  color: var(--ar-text);
+  border-color: var(--ar-border-strong);
+}
+.admin-redesign .ar-btn.ar-btn-secondary:hover {
+  background: var(--ar-bg-3);
+  border-color: var(--ar-border-focus);
+}
+.admin-redesign .ar-btn.ar-btn-ghost {
+  background: transparent;
+  color: var(--ar-text-2);
+  border-color: transparent;
+}
+.admin-redesign .ar-btn.ar-btn-ghost:hover {
+  background: var(--ar-bg-2);
+  color: var(--ar-text);
+}
+.admin-redesign .ar-btn.ar-btn-danger {
+  background: var(--ar-danger);
+  color: white;
+  border-color: var(--ar-danger);
+}
+.admin-redesign .ar-btn.ar-btn-danger:hover {
+  filter: brightness(1.08);
+}
+.admin-redesign .ar-btn.ar-btn-danger-outline {
+  background: var(--ar-danger-bg);
+  color: var(--ar-danger);
+  border-color: var(--ar-danger-border);
+}
+.admin-redesign .ar-btn.ar-btn-danger-outline:hover {
+  background: rgba(244, 86, 110, 0.2);
+}
+.admin-redesign .ar-btn.ar-btn-sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.admin-redesign .ar-btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Toggle ─────────────────────────────────────────────────── */
+.admin-redesign .ar-toggle {
+  position: relative;
+  display: inline-block;
+  width: 32px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.admin-redesign .ar-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+.admin-redesign .ar-toggle .ar-track {
+  position: absolute;
+  inset: 0;
+  background: var(--ar-border-strong);
+  border-radius: 999px;
+  transition: background .15s;
+}
+.admin-redesign .ar-toggle .ar-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--ar-text-2);
+  border-radius: 50%;
+  transition: transform .15s, background .15s;
+}
+.admin-redesign .ar-toggle input:checked ~ .ar-track {
+  background: var(--ar-accent);
+}
+.admin-redesign .ar-toggle input:checked ~ .ar-knob {
+  transform: translateX(14px);
+  background: white;
+}
+.admin-redesign .ar-toggle input:disabled ~ .ar-track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.admin-redesign .ar-toggle:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+/* ── Segmented control ──────────────────────────────────────── */
+.admin-redesign .ar-seg {
+  display: inline-flex;
+  background: var(--ar-bg-2);
+  border: 1px solid var(--ar-border);
+  padding: 2px;
+  border-radius: var(--ar-radius-sm);
+  gap: 2px;
+}
+.admin-redesign .ar-seg button {
+  background: transparent;
+  border: none;
+  color: var(--ar-text-mute);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background .12s, color .12s;
+}
+.admin-redesign .ar-seg button:hover {
+  color: var(--ar-text);
+}
+.admin-redesign .ar-seg button.is-on {
+  background: var(--ar-bg);
+  color: var(--ar-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+[data-theme="light"] .admin-redesign .ar-seg button.is-on {
+  box-shadow: 0 1px 3px rgba(15, 15, 30, 0.08);
+}
+
+/* ── Inline helpers ─────────────────────────────────────────── */
+.admin-redesign .ar-code {
+  font-family: var(--ar-font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ar-bg-2);
+  color: var(--ar-text-2);
+  border: 1px solid var(--ar-border);
+}
+.admin-redesign .ar-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ar-text-dim);
+  margin: 24px 0 10px;
+  padding: 0 20px;
+}
+.admin-redesign .ar-divider {
+  border: none;
+  border-top: 1px solid var(--ar-border);
+  margin: 12px 20px;
+}

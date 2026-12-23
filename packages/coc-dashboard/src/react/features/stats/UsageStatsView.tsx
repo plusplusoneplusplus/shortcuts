@@ -220,7 +220,7 @@ export function UsageStatsView() {
     const grandTotal = entries ? sumUsage(entries) : null;
 
     return (
-        <div className="flex flex-col h-full overflow-hidden bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]">
+        <div className="flex flex-col h-full overflow-hidden text-[#1e1e1e] dark:text-[#cccccc]">
             {/* Controls bar */}
             <div className="flex items-center gap-3 px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] shrink-0 flex-wrap">
                 <select
@@ -297,7 +297,7 @@ export function UsageStatsView() {
                         </tbody>
                         <tfoot>
                             {/* Grand total row */}
-                            <tr className="border-t-2 border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold bg-[#ffffff] dark:bg-[#1e1e1e]">
+                            <tr className="border-t-2 border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold">
                                 <td className="px-3 py-1.5 align-top font-mono text-[#1e1e1e] dark:text-[#cccccc] whitespace-nowrap" rowSpan={data.models.length + 1}>
                                     {tr('models.total')}
                                 </td>
@@ -311,7 +311,7 @@ export function UsageStatsView() {
                             {data.models.map(model => {
                                 const total = sumByModel(entries, model);
                                 return (
-                                    <tr key={model} className="border-b border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold bg-[#ffffff] dark:bg-[#1e1e1e]">
+                                    <tr key={model} className="border-b border-[#e0e0e0] dark:border-[#3c3c3c] font-semibold">
                                         <td className={`${tdClass} text-[#616161] dark:text-[#a0a0a0] truncate max-w-[200px]`} title={model}>
                                             {model}
                                         </td>
