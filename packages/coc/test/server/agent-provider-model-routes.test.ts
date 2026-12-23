@@ -58,7 +58,7 @@ function makeConfigFunctions(initialConfig?: CLIConfig): {
     storedConfig: CLIConfig | undefined;
     writtenConfig: CLIConfig | undefined;
     loadConfigFile: (p?: string) => CLIConfig | undefined;
-    writeConfigFile: (p: string, c: CLIConfig) => void;
+    updateConfigFile: AgentProvidersRouteContext['updateConfigFile'];
     getConfigFilePath: () => string;
 } {
     let storedConfig: CLIConfig | undefined = initialConfig;
@@ -66,9 +66,9 @@ function makeConfigFunctions(initialConfig?: CLIConfig): {
         get storedConfig() { return storedConfig; },
         writtenConfig: undefined as CLIConfig | undefined,
         loadConfigFile: (_p?: string) => storedConfig,
-        writeConfigFile: (_p: string, c: CLIConfig) => {
-            storedConfig = c;
-            result.writtenConfig = c;
+        updateConfigFile: async (_p: string, change: (current: CLIConfig | undefined) => CLIConfig) => {
+            storedConfig = change(storedConfig);
+            result.writtenConfig = storedConfig;
         },
         getConfigFilePath: () => '/fake/config.yaml',
     };
@@ -83,7 +83,7 @@ function makeCtx(overrides?: Partial<AgentProvidersRouteContext>): AgentProvider
         getClaudeAvailability: async () => ({ available: false, error: 'not installed' }),
         serverBaseUrl: 'http://localhost:4000',
         loadConfigFile: cfgFns.loadConfigFile,
-        writeConfigFile: cfgFns.writeConfigFile,
+        updateConfigFile: cfgFns.updateConfigFile,
         getConfigFilePath: cfgFns.getConfigFilePath,
         ...overrides,
     };

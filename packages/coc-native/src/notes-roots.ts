@@ -265,7 +265,7 @@ export interface NotesRootWorkspaceSource {
 /** The per-workspace preferences holding `additionalNotesRoots`. */
 export interface NotesRootPreferences<P extends { additionalNotesRoots?: string[] }> {
     readRepoPreferences(dataDir: string, workspaceId: string): P;
-    writeRepoPreferences(dataDir: string, workspaceId: string, prefs: P): void;
+    updateRepoPreferences(dataDir: string, workspaceId: string, change: (current: P) => P): Promise<unknown>;
 }
 
 function changed(change: Bindings.NativeNotesRootChange): string {
@@ -304,21 +304,24 @@ export function createNotesRootOps<P extends { additionalNotesRoots?: string[] }
 
         async add(workspaceId, rootPath) {
             const ws = await workspace(workspaceId);
-            const prefs = preferences.readRepoPreferences(dataDir, ws.id);
-            const existing = prefs.additionalNotesRoots ?? [];
-            const normalized = changed(loadNativeNotesRoots().addNotesRoot(rootPath, existing));
-            preferences.writeRepoPreferences(dataDir, ws.id, { ...prefs, additionalNotesRoots: [...existing, normalized] });
+            let normalized = '';
+            await preferences.updateRepoPreferences(dataDir, ws.id, prefs => {
+                const existing = prefs.additionalNotesRoots ?? [];
+                normalized = changed(loadNativeNotesRoots().addNotesRoot(rootPath, existing));
+                return { ...prefs, additionalNotesRoots: [...existing, normalized] };
+            });
             return { rootId: normalized, label: normalized, isDefault: false };
         },
 
         async remove(workspaceId, rootPath) {
             const ws = await workspace(workspaceId);
-            const prefs = preferences.readRepoPreferences(dataDir, ws.id);
-            const existing = prefs.additionalNotesRoots ?? [];
-            const normalized = changed(
-                loadNativeNotesRoots().removeNotesRoot(dataDir, ws.id, ws.rootPath, rootPath, existing),
-            );
-            preferences.writeRepoPreferences(dataDir, ws.id, { ...prefs, additionalNotesRoots: existing.filter(r => r !== normalized) });
+            await preferences.updateRepoPreferences(dataDir, ws.id, prefs => {
+                const existing = prefs.additionalNotesRoots ?? [];
+                const normalized = changed(
+                    loadNativeNotesRoots().removeNotesRoot(dataDir, ws.id, ws.rootPath, rootPath, existing),
+                );
+                return { ...prefs, additionalNotesRoots: existing.filter(r => r !== normalized) };
+            });
         },
     };
 }
