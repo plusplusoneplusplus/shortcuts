@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { SENTINEL_DISPATCHER_DIRECTIVE, buildChatModeDirective } from '../../../coc/src/server/executors/chat-mode-directive';
 import { extractInjectedBlocks, parseSelectedSkillNames, projectChatModeContextForDisplay } from '../../src/react/features/chat/conversation/injectedBlocks';
 
 const CHAT_STYLE_BLOCK = [

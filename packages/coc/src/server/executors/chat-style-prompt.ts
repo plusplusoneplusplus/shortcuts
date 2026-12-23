@@ -2,7 +2,7 @@ import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } fr
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-native';
-import { hasCompactionSince } from './conversation-context-invalidation';
+import { hasCompactionSince } from '@plusplusoneplusplus/coc-native';
 import type { ChatPayload } from '../tasks/task-types';
 import {
     hasCommitChatContext,

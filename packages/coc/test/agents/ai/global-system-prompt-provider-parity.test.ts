@@ -3,7 +3,7 @@
  *
  * The admin-configured global system prompt is injected by the coc executor
  * layer into the shared `SendMessageOptions.systemMessage` channel (see
- * `system-message-builder.ts` / `buildGlobalSystemPromptBlock` in the `coc`
+ * `buildGlobalSystemPromptBlock` in `coc-native`, used by the `coc`
  * package). These tests verify the *provider boundary*: that whatever block the
  * executor places in `systemMessage` is delivered to each provider's native
  * system-message channel identically —

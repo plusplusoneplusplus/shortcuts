@@ -30,7 +30,7 @@ import * as path from 'path';
 import type { AgentMode } from '../../agents';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { systemMessageBuilder } from './system-message-builder';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import type { ChatPayload } from '../tasks/task-types';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
@@ -38,7 +38,7 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { getRalphTaskKind } from '../ralph/task-kind';
 import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-native';
-import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
+import { buildSourceLocationMarkdownLinkSystemMessage } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // RalphExecutor
