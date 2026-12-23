@@ -13,10 +13,10 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { gunzipSync } from 'zlib';
+import { brotliDecompressSync, gunzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GitService, ListFilesRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -27,7 +27,7 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 const CHECK = '/rpc/coc.v1.SettingService/CheckClaudeProxy';
 /** Headers whose values must match; Date and connection headers may not. */
 const COMPARED = [
-    'content-type', 'content-encoding', 'cache-control', 'vary',
+    'content-type', 'content-encoding', 'connect-content-encoding', 'cache-control', 'vary',
     'access-control-allow-origin', 'access-control-allow-credentials',
     'access-control-allow-methods', 'access-control-allow-headers',
 ];
@@ -123,8 +123,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -167,7 +167,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('answers the Git reads like the Node server', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
         const { root, renamed, binary } = makeRepo(dir);
         const add = async (front: RustFront) => {
             const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' });
@@ -250,7 +250,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 180_000);
 
     it('answers GetOperation from its own store like the Node server, which reads it over the channel', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
         try {
             const transport = createCocTransport({ baseUrl: rust.url });
             const { root } = makeRepo(dir);
@@ -281,7 +281,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('runs the local Git operations like the Node server, and open pages hear of them', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
         const url = `/rpc/${GitService.typeName}/Run`;
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const { root } = makeRepo(path.join(dir, String(i)));
@@ -435,6 +435,123 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 180_000);
 
+    it('answers its share of a batch of reads like the Node server', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-batch-')));
+        fs.writeFileSync(path.join(dir, 'a "b" é.txt'), 'x');
+        for (let i = 0; i < 40; i++) {fs.mkdirSync(path.join(dir, `folder-${i}`));}
+        const envelope = (body: string, flags = 0) => {
+            const bytes = Buffer.from(body);
+            const head = Buffer.alloc(5);
+            head[0] = flags;
+            head.writeUInt32BE(bytes.length, 1);
+            return Buffer.concat([head, bytes]);
+        };
+        const send = async (front: RustFront, headers: Record<string, string>, body: Buffer) => {
+            const answer = await post(front.url, '/rpc/coc.v1.ServerService/BatchReads', { 'content-type': 'application/connect+json', 'connect-protocol-version': '1', ...headers }, body);
+            if (answer.status !== 200) {return answer;}
+            const unpack = answer.headers['connect-content-encoding'] === 'br' ? brotliDecompressSync : gunzipSync;
+            const answers: { flags: number; message: { index?: number } }[] = [];
+            for (let rest = Buffer.from(answer.body, 'base64'); rest.length >= 5;) {
+                const end = 5 + rest.readUInt32BE(1);
+                const message = rest.subarray(5, end);
+                // Which answers are compressed is part of what is compared.
+                answers.push({ flags: rest[0], message: JSON.parse((rest[0] & 1 ? unpack(message) : message).toString() || 'null') });
+                rest = rest.subarray(end);
+            }
+            // Each answer comes when it is ready, so only the end has its place.
+            expect((answers.at(-1)?.flags ?? 2) & 2).toBe(2);
+            answers.sort((a, b) => (a.flags & 2) - (b.flags & 2) || (a.message.index ?? 0) - (b.message.index ?? 0));
+            return { ...answer, body: answers };
+        };
+        const LIST = 'coc.v1.FileService/ListFiles';
+        const picker = JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: dir });
+        const reads = (...list: [string, string][]) => envelope(JSON.stringify({ reads: list.map(([method, requestJson]) => ({ method, requestJson })) }));
+        const mixed = reads(
+            [LIST, picker],
+            ['coc.v1.ProjectService/ListRepos', '{"ids":["nope"]}'],
+            [LIST, `  ${picker}\n`],
+            [LIST, JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: path.join(dir, 'gone') })],
+            [LIST, JSON.stringify({ root: { kind: 'ROOT_KIND_REPO', id: 'nope' }, path: '' })],
+            [LIST, 'not json'],
+            [LIST, ''],
+            [LIST, '{"path":7}'],
+            ['coc.v1.GitService/GetOperation', '{"repoId":"nope"}'],
+            ['coc.v1.GitService/Compare', '{"repoId":"nope"}'],
+            ['coc.v1.SettingService/CheckClaudeProxy', '{}'],
+            ['coc.v1.Nope/GetIt', '{}'],
+            ['coc.v1.EventService/Watch', '{}'],
+        );
+        const cases: [string, Record<string, string>, Buffer][] = [
+            ['mixed', {}, mixed],
+            ['mixed, gzip', { 'connect-accept-encoding': 'gzip' }, mixed],
+            ['mixed, brotli first', { 'connect-accept-encoding': 'br, gzip' }, mixed],
+            ['mixed, a page', { origin: 'http://localhost:4000' }, mixed],
+            ['ours only', {}, reads([LIST, picker])],
+            ['none ours', {}, reads(['coc.v1.ProjectService/ListRepos', '{"ids":["nope"]}'])],
+            ['empty', {}, reads()],
+            ['too many', {}, reads(...Array.from({ length: 65 }, (): [string, string] => [LIST, picker]))],
+            ['not a batch', {}, envelope('[]')],
+            ['cut', {}, mixed.subarray(0, 40)],
+            ['two messages', {}, Buffer.concat([mixed, mixed])],
+            ['wrong protocol', { 'connect-protocol-version': '2' }, mixed],
+        ];
+        try {
+            for (const [name, headers, body] of cases) {
+                const [fromNode, fromRust] = await Promise.all([send(node, headers, body), send(rust, headers, body)]);
+                expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+                if (name.startsWith('mixed')) {expect(fromRust.body).toHaveLength(14);}
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it('reads the My Work lists like the Node server', async () => {
+        const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
+        const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
+        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
+            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            return fromRust;
+        };
+        const repoId = 'my_work';
+        const write = (actionItems: string, followUps: string) => {
+            for (const front of [node, rust]) {
+                const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+                fs.mkdirSync(notes, { recursive: true });
+                fs.writeFileSync(path.join(notes, 'Action Items.md'), actionItems);
+                fs.writeFileSync(path.join(notes, 'Follow Ups.md'), followUps);
+            }
+        };
+        const list = (req: object) => compare(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ repoId, ...req }));
+        const get = (id: string) => compare(`get ${id}`, GET, json, JSON.stringify({ repoId, id }));
+
+        write('', '');
+        await list({});
+        await get('');
+        write([
+            '# Action Items', '- [ ] No date', '## Synced Aug 12', '- [ ] Ship the slice @due(2026-08-19) #contoso #two [↗](https://x.test/t?a=1&b=2)', '- [x] Écrire "le" parser 🎉 <b>',
+            '- [ ] Same', '- [ ] Same', '## Synced Dec 31, 2025', '  - [X] Indented\u2028', '## Synced 2026-02-31', '- [ ] Rolled over', '## Synced Smarch 3', '- [ ] Kept', '- [ ]  ', '## Archive', '- [x] Archived',
+        ].join('\n'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline #x\r\n### Bob B.\r\n- [x] Review\r\n## Synced Jan 2\r\n- [ ] Nobody\r\n');
+        for (const req of [
+            {}, { repoId: '' }, { repoId: 'other' }, { repoId: 'a"b' }, { statuses: ['WORK_ITEM_STATUS_DONE'] }, { statuses: ['WORK_ITEM_STATUS_CREATED', 'WORK_ITEM_STATUS_DONE'] },
+            { statuses: [0] }, { statuses: [8] }, { query: ' SAME ' }, { query: 'écrire' }, { query: '\ufeffship' }, { query: '\u0085ship' }, { query: 'nothing' }, { query: 'contoso' },
+            { pageSize: 2 }, { pageSize: 2, pageToken: '2' }, { pageSize: 2, pageToken: '99' }, { pageSize: 5000 }, { pageSize: -1 }, { pageToken: 'x' }, { pageToken: '-1' }, { pageToken: '007' }, { pageSize: 'x' },
+        ]) {await list(req);}
+        const all = JSON.parse(Buffer.from((await list({})).body, 'base64').toString()) as { workItems: Array<{ id: string; title: string }>; total: number };
+        // 13 checkbox lines less the archived one and the one that ends in U+2028, which the parser's `.` never matches.
+        expect(all.total).toBe(11);
+        for (const { id } of all.workItems) {await get(id);}
+        for (const id of ['', 'missing', 'a"b']) {await get(id);}
+        const proto = { list: (init: MessageInitShape<typeof ListWorkItemsRequestSchema>) => Buffer.from(toBinary(ListWorkItemsRequestSchema, create(ListWorkItemsRequestSchema, init))) };
+        await compare('proto list', LIST, protoHeaders, proto.list({ repoId }));
+        await compare('proto page', LIST, protoHeaders, proto.list({ repoId, statuses: [1], pageSize: 3 }));
+        await compare('proto elsewhere', LIST, protoHeaders, proto.list({ repoId: 'x' }));
+        await compare('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
+        write(Array.from({ length: 450 }, (_, n) => `- [ ] Item ${n}`).join('\n'), '');
+        for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
+    }, 60_000);
+
     describe('FileService reads', () => {
         const REPO = 'ws-rust-front-files';
         const LIST = '/rpc/coc.v1.FileService/ListFiles';
@@ -563,4 +680,51 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
         }, 60_000);
     });
+
+    it('saves settings through the server that owns them, like the Node server', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
+        const { root } = makeRepo(dir);
+        const sides = await Promise.all([node, rust].map(async front => {
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
+            const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
+                const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
+                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}`, json, JSON.stringify(scoped));
+                return { ...answer, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
+            };
+            return call;
+        }));
+        const both = async (...args: Parameters<typeof sides[0]>) => {
+            const [fromNode, fromRust] = await Promise.all(sides.map(call => call(...args)));
+            expect({ args, ...fromRust }).toEqual({ args, ...fromNode });
+            return fromRust;
+        };
+        try {
+            for (const [scope, request] of [
+                ['user', { values: { theme: 'dark', recentRemotes: ['a', 'b'] } }],
+                ['user', { values: { theme: 'pink', diffWordWrap: true, nope: 1 } }],
+                ['user', { values: { language: 'en' }, removeKeys: ['theme'] }],
+                ['repo', { values: { defaultModel: ' m ', autoPull: { enabled: true, intervalMinutes: 30 } } }],
+                ['repo', { values: { defaultModels: { ask: 'x' }, disabledLlmTools: ['web_search', 'web_search'] } }],
+                ['repo', { values: { defaultModels: { ask: '' }, maxRalphIterations: 7 }, removeKeys: ['autoPull'] }],
+                ['repo', { values: { maxRalphIterations: 100000 } }],
+                ['repo', { values: {} }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 2, model: 'm' } }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 'many' } }],
+                ['server', { values: { nope: 1 } }],
+                ['server', { values: { timeout: 60 }, removeKeys: ['model'] }],
+            ] as Array<['user' | 'repo' | 'server', JsonObject]>) {
+                await both('UpdateSettings', scope, request);
+                await both('GetSettings', scope, scope === 'server' ? { keys: ['chat.followUpSuggestions.count', 'model', 'timeout'] } : {});
+            }
+            // Changes made at the same time are all kept.
+            const names = Array.from({ length: 12 }, (_, i) => `skill-${i}`);
+            await Promise.all(sides.flatMap(call => names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } }))));
+            for (const call of sides) {
+                const { body } = await call('GetSettings', 'repo');
+                expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
 });

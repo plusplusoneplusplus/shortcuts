@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DataWiper, type WipeResult } from '../storage/data-wiper';
-import { getServeLoopPid } from './serve-loop-pid';
+import { getLiveServeLoopPid } from './serve-loop-pid';
 import { recordRestartIntent } from '@plusplusoneplusplus/coc-native';
 import type { AdminRouteOptions } from './admin-route-types';
 
@@ -53,8 +53,9 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
         restart() {
             // Under coc-serve-loop.sh: let the loop build first and stop this server only
             // once the build works. If the build fails this server keeps running.
-            const loopPid = getServeLoopPid();
-            if (loopPid !== undefined && process.ppid === loopPid) {
+            // Only while the parent is unchanged: the loop, or coc-server in front of it.
+            const loopPid = getLiveServeLoopPid();
+            if (loopPid !== undefined) {
                 try {
                     process.kill(loopPid, 'SIGUSR1');
                     return;

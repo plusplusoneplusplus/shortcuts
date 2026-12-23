@@ -66,15 +66,19 @@ pub enum StoreId {
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
     GitOps,
+    /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
+    /// their writes.
+    Settings,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 5] = [
+    pub const ALL: [StoreId; 6] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Sqlite,
         StoreId::GitOps,
+        StoreId::Settings,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -85,6 +89,7 @@ impl StoreId {
             StoreId::Schedules => "schedules",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
+            StoreId::Settings => "settings",
         }
     }
 
@@ -239,6 +244,9 @@ mod tests {
         assert_eq!(StoreId::parse("NOTES_INDEX"), None);
         assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(listed, ["notes_index", "comments", "schedules", "sqlite", "git_ops"]);
+        assert_eq!(
+            listed,
+            ["notes_index", "comments", "schedules", "sqlite", "git_ops", "settings"]
+        );
     }
 }

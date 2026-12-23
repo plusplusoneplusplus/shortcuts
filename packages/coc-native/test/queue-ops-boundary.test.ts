@@ -104,7 +104,11 @@ describe('queue op checks', () => {
                 ...(c.durationHours.kind !== 'undefined' ? { durationHours: value(c.durationHours) } : {}),
                 ...(c.until.kind !== 'undefined' ? { until: value(c.until) } : {}),
             } : undefined;
-            expectOutcome(outcome(() => queueOpPauseUntil(options, c.now)), c, u => expect(Object.is(u, dec(c.until_ms))).toBe(true));
+            // The golden was recorded in UTC; a string with no zone ("Jan 1 2099")
+            // parses in local time, so expect this machine's parse of it.
+            const local = c.until.kind === 'string' && Object.is(dec(c.until_ms), dec(c.untilParsed))
+                ? Date.parse(c.until.text) : dec(c.until_ms);
+            expectOutcome(outcome(() => queueOpPauseUntil(options, c.now)), c, u => expect(Object.is(u, local)).toBe(true));
         }
     });
 

@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'sqlite', 'git_ops']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'sqlite', 'git_ops', 'settings']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -40,6 +40,7 @@ const step = async (name, fn) => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
     });
+    await step('settings', () => addon.swapSettingsFile(process.argv[2] + '/config.yaml', undefined, ''));
     await step('gitOps', () => new addon.ForgeGitOpsStore(process.argv[2], 10));
     await step('joinNew', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
@@ -70,7 +71,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', sqlite: 'node', git_ops: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', sqlite: 'node', git_ops: 'node', settings: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -85,10 +86,10 @@ describe('store owners', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
             { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'sqlite', owner: 'node' },
-            { id: 'git_ops', owner: 'node' },
+            { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 
@@ -128,6 +129,14 @@ describe('store owners', () => {
         expect(out.scheduleWrite).toMatch(/store `schedules` is owned by coc-server \(COC_STORE_OWNER_SCHEDULES=server\)/);
         expect(fs.existsSync(path.join(tmp!, 'schedules'))).toBe(false);
         expect(out).toMatchObject({ 'assert:comments': 'ok', pageComments: 'ok', storedComments: 'ok' });
+    });
+
+    it('refuses to write the settings files in Node when coc-server owns them', () => {
+        const root = notesRoot();
+        const out = inChild({ COC_STORE_OWNER_SETTINGS: 'server' }, root);
+        expect(out.settings).toMatch(/store `settings` is owned by coc-server \(COC_STORE_OWNER_SETTINGS=server\)/);
+        expect(fs.existsSync(path.join(root, 'config.yaml'))).toBe(false);
+        expect(out).toMatchObject({ 'assert:git_ops': 'ok', gitOps: 'ok' });
     });
 
     it('fails loudly on a value that is not an owner', () => {

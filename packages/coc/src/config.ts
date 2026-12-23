@@ -17,7 +17,9 @@ import {
 } from './config/namespace-registry';
 import { type CLIConfig, type LoggingConfig, type ResolvedCLIConfig, type ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
+    assertNodeMayOpenStore,
     buildSpecDefaults,
+    changeSettingsFile,
     CONFIG_SPEC,
     DEFAULT_BUNDLED_SKILLS,
     dumpYaml,
@@ -158,8 +160,11 @@ function loadConfigFromPath(filePath: string): CLIConfig | undefined {
     if (!fs.existsSync(filePath)) {
         return undefined;
     }
+    return parseConfigText(fs.readFileSync(filePath, 'utf-8'), filePath);
+}
+
+function parseConfigText(content: string, filePath: string): CLIConfig | undefined {
     try {
-        const content = fs.readFileSync(filePath, 'utf-8');
         const config = loadYaml(content);
         return validateConfig(removeRetiredOpenCodeRouting(config, filePath));
     } catch (error) {
@@ -209,14 +214,41 @@ function validateConfig(config: unknown): CLIConfig | undefined {
 }
 
 /**
+ * Change the config file: `change` gets its validated content (`undefined`
+ * without a file) and may run again when another write got in first. Rejects
+ * for a file that is invalid, unless `replaceInvalid` treats it as missing.
+ */
+export async function updateConfigFile(
+    configPath: string,
+    change: (current: CLIConfig | undefined) => CLIConfig,
+    { replaceInvalid = false } = {},
+): Promise<void> {
+    await changeSettingsFile(configPath, text => {
+        let current: CLIConfig | undefined;
+        try {
+            current = text === undefined ? undefined : parseConfigText(text, configPath);
+        } catch (error) {
+            if (!replaceInvalid) {throw error;}
+        }
+        return dumpConfig(change(current));
+    });
+}
+
+function dumpConfig(config: CLIConfig): string {
+    return dumpYaml(config, { lineWidth: -1 });
+}
+
+/**
  * Write a CLIConfig to disk using atomic write (write-then-rename).
- * Creates parent directory if it does not exist.
+ * Creates parent directory if it does not exist. Server code changes the file
+ * with {@link updateConfigFile}; this one refuses when `coc-server` owns it.
  */
 export function writeConfigFile(configPath: string, config: CLIConfig): void {
+    assertNodeMayOpenStore('settings');
     const dir = path.dirname(configPath);
     fs.mkdirSync(dir, { recursive: true });
     const tmpPath = configPath + '.tmp';
-    fs.writeFileSync(tmpPath, dumpYaml(config, { lineWidth: -1 }), 'utf-8');
+    fs.writeFileSync(tmpPath, dumpConfig(config), 'utf-8');
     fs.renameSync(tmpPath, configPath);
 }
 

@@ -51,7 +51,7 @@ describe('Connect RPC: ExtensionService agent providers', () => {
             getClaudeAvailability: async () => ({ available: false }),
             getCopilotSdkService: () => ({ sendMessage, getAccountQuota, listModels }) as never,
             loadConfigFile: () => config,
-            writeConfigFile: (_p, c) => { config = c; },
+            updateConfigFile: async (_p, change) => { config = change(config); },
             getConfigFilePath: () => '/fake/config.yaml',
         };
         const handleRpc = createRpcHandler(router => registerExtensionService(router, {

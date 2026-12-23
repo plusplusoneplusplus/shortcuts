@@ -15,6 +15,7 @@ import * as path from 'node:path';
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { changeSettingsFile } from './settings-files';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -144,6 +145,8 @@ export interface GlobalPreferences {
 /** Top-level structure of the global preferences file on disk. */
 export interface PreferencesFile {
     global?: GlobalPreferences;
+    /** Names of the skills turned off everywhere. */
+    globalDisabledSkills?: string[];
 }
 
 export interface PreferencesPatchResult<TPreferences> {
@@ -289,7 +292,47 @@ export function readGlobalPreferences(dataDir: string): GlobalPreferences {
     return JSON.parse(loadNativePreferences().readGlobalPreferencesFile(globalFilePath(dataDir))) as GlobalPreferences;
 }
 
-/** Write the global preferences file as given (atomic write-then-rename; creates the data dir). */
+/** A preferences file's object; `{}` when it is missing or invalid. */
+function parseFile(text: string | undefined): Record<string, unknown> {
+    try {
+        const value: unknown = JSON.parse(text ?? '{}');
+        return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    } catch {
+        return {};
+    }
+}
+
+/**
+ * Change the global preferences file; `change` gets what it holds now, `global`
+ * validated and every other key as it is, and may run more than once.
+ */
+export async function updatePreferences(dataDir: string, change: (current: PreferencesFile) => PreferencesFile): Promise<void> {
+    await changeSettingsFile(globalFilePath(dataDir), text => {
+        const { global, ...others } = parseFile(text);
+        const validated = validateGlobalPreferences(global);
+        return JSON.stringify(change({ ...(Object.keys(validated).length ? { global: validated } : {}), ...others }), null, 2);
+    });
+}
+
+/** Change a repo's preferences; `change` may run more than once. Returns what was written, validated. */
+export async function updateRepoPreferences(
+    dataDir: string,
+    workspaceId: string,
+    change: (current: PerRepoPreferences) => PerRepoPreferences,
+    policy: PreferencesToolPolicy,
+): Promise<PerRepoPreferences> {
+    let written: PerRepoPreferences = {};
+    await changeSettingsFile(repoFilePath(dataDir, workspaceId), text => {
+        written = validatePerRepoPreferences(change(validatePerRepoPreferences(parseFile(text), policy)), policy);
+        return JSON.stringify(written, null, 2);
+    });
+    return written;
+}
+
+/**
+ * Write the global preferences file as given (atomic write-then-rename; creates the data dir).
+ * Throws when `coc-server` owns the store; use {@link updatePreferences}.
+ */
 export function writePreferences(dataDir: string, data: PreferencesFile): void {
     loadNativePreferences().writePreferencesFile(globalFilePath(dataDir), toJson(data));
 }
@@ -299,7 +342,10 @@ export function readRepoPreferences(dataDir: string, workspaceId: string, policy
     return JSON.parse(loadNativePreferences().readRepoPreferencesFile(repoFilePath(dataDir, workspaceId), toPolicy(policy))) as PerRepoPreferences;
 }
 
-/** Validate and write a repo's preferences (atomic; creates the directory). Returns what was written. */
+/**
+ * Validate and write a repo's preferences (atomic; creates the directory). Returns what was written.
+ * Throws when `coc-server` owns the store; use {@link updateRepoPreferences}.
+ */
 export function writeRepoPreferences(
     dataDir: string,
     workspaceId: string,

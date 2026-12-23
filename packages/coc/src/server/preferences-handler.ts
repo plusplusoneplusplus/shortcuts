@@ -13,6 +13,7 @@ import {
     applyRepoPreferencesPatch as nativeApplyRepoPreferencesPatch,
     readRepoPreferences as nativeReadRepoPreferences,
     resolveDefaultModel as nativeResolveDefaultModel,
+    updateRepoPreferences as nativeUpdateRepoPreferences,
     validatePerRepoPreferences as nativeValidatePerRepoPreferences,
     writeRepoPreferences as nativeWriteRepoPreferences,
     type DefaultModelMode,
@@ -37,6 +38,7 @@ export {
     RALPH_MAX_ITERATIONS_LIMIT,
     readGlobalPreferences,
     readPreferences,
+    updatePreferences,
     validateGlobalPreferences,
     writePreferences,
 } from '@plusplusoneplusplus/coc-native';
@@ -110,8 +112,24 @@ export function readRepoPreferences(dataDir: string, workspaceId: string): PerRe
 }
 
 /**
+ * Change per-repo preferences: `change` gets the current ones and may run
+ * again when another write got in first (see coc-native). Resolves with what
+ * was written, after notifying `onRepoPreferencesChanged` listeners.
+ */
+export async function updateRepoPreferences(
+    dataDir: string,
+    workspaceId: string,
+    change: (current: PerRepoPreferences) => PerRepoPreferences,
+): Promise<PerRepoPreferences> {
+    const preferences = await nativeUpdateRepoPreferences(dataDir, workspaceId, change, TOOL_POLICY);
+    emitRepoPreferencesChanged({ workspaceId, preferences });
+    return preferences;
+}
+
+/**
  * Validate and write per-repo preferences (atomic write-then-rename; creates
- * the directory), then notify `onRepoPreferencesChanged` listeners.
+ * the directory), then notify `onRepoPreferencesChanged` listeners. Server code
+ * changes them with {@link updateRepoPreferences}, which works for either owner.
  */
 export function writeRepoPreferences(dataDir: string, workspaceId: string, data: PerRepoPreferences): void {
     const preferences = nativeWriteRepoPreferences(dataDir, workspaceId, data, TOOL_POLICY);
