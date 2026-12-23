@@ -25,6 +25,7 @@
 //! - [`attempts`]: the Teams connection history.
 //! - [`job_ledger`]: which completion notices are owed, sent or done.
 //! - [`echo`]: telling CoC's own messages from requests.
+//! - [`incoming_images`]: saving a message's images for its chat turn.
 //! - [`pending_images`]: images waiting for their instructions.
 //! - `markdown`: the marked 12 lexer the first two render from.
 //!
@@ -37,6 +38,7 @@ pub mod control;
 pub mod echo;
 pub mod files;
 mod grammar;
+pub mod incoming_images;
 pub mod job_ledger;
 mod js;
 mod markdown;
