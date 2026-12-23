@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Duplex } from 'stream';
 import { hasPairedDevices } from '@plusplusoneplusplus/coc-native';
-import { createPhoneGateCheck, refuse, refuseUpgrade, type PhoneGateCheck } from './phone-gate';
+import { createPhoneGateCheck, MAX_PORT, refuse, refuseUpgrade, tryListen, type PhoneGateCheck } from './phone-gate';
 
 /** This machine's Tailscale IPv4 address (CGNAT range 100.64.0.0/10), if any. */
 export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string | undefined {
@@ -84,18 +84,6 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         }
     };
 
-    function tryListen(next: http.Server, port: number, address: string): Promise<boolean> {
-        return new Promise((resolve, reject) => {
-            const onError = (err: NodeJS.ErrnoException) => {
-                next.off('listening', onListening);
-                if (err.code === 'EADDRINUSE') {resolve(false);} else {reject(err);}
-            };
-            const onListening = () => { next.off('error', onError); resolve(true); };
-            next.once('error', onError);
-            next.once('listening', onListening);
-            next.listen(port, address);
-        });
-    }
     let closed = false;
 
     async function listenOn(address: string): Promise<TailnetEndpoint> {
@@ -121,13 +109,13 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         const inRange = (candidate: number) => candidate >= main && candidate <= main + FALLBACK_PORTS;
         const saved = savedPort();
         const reuse = saved !== undefined && inRange(saved) ? saved : undefined;
-        const candidates = [...new Set([...(reuse ? [reuse] : []), ...Array.from({ length: FALLBACK_PORTS + 1 }, (_, i) => main + i)])];
+        const candidates = [...new Set([...(reuse ? [reuse] : []), ...Array.from({ length: FALLBACK_PORTS + 1 }, (_, i) => main + i)])].filter(port => port <= MAX_PORT);
         let port: number | undefined;
         for (const candidate of candidates) {
             if (await tryListen(next, candidate, address)) { port = candidate; break; }
         }
         if (port === undefined) {
-            throw new Error(`ports ${main}-${main + FALLBACK_PORTS} are all in use on the Tailscale address ${address}`);
+            throw new Error(`ports ${main}-${main + FALLBACK_PORTS} are all taken on the Tailscale address ${address}`);
         }
         // Only a fallback port needs remembering; on CoC's own port, drop any old one.
         if (port === main) {
