@@ -29,6 +29,8 @@ export interface AgentProvidersQuotaContext {
 export interface AgentProvidersQuotaCacheOptions {
     refreshIntervalMs?: number;
     now?: () => Date;
+    /** Reads the usage in place of the providers' services. */
+    read?: () => Promise<AgentProvidersQuotaResponse>;
 }
 
 export interface AgentProvidersQuotaGetOptions {
@@ -121,7 +123,7 @@ export class AgentProvidersQuotaCache {
 
     constructor(
         private readonly ctx: AgentProvidersQuotaContext,
-        options: AgentProvidersQuotaCacheOptions = {},
+        private readonly options: AgentProvidersQuotaCacheOptions = {},
     ) {
         this.refreshIntervalMs = options.refreshIntervalMs ?? AGENT_PROVIDERS_QUOTA_REFRESH_INTERVAL_MS;
         this.now = options.now ?? (() => new Date());
@@ -162,6 +164,11 @@ export class AgentProvidersQuotaCache {
         return this.cachedResponse;
     }
 
+    /** Keep usage that was read elsewhere. */
+    accept(response: AgentProvidersQuotaResponse): void {
+        this.cachedResponse = response;
+    }
+
     isStale(): boolean {
         if (!this.cachedResponse?.lastUpdated) {
             return true;
@@ -178,9 +185,8 @@ export class AgentProvidersQuotaCache {
             return this.refreshPromise;
         }
         const refreshPromise = (async () => {
-            const live = await fetchAgentProvidersQuota(this.ctx);
-            const response: AgentProvidersQuotaResponse = {
-                ...live,
+            const response = await this.options.read?.() ?? {
+                ...await fetchAgentProvidersQuota(this.ctx),
                 lastUpdated: this.now().toISOString(),
             };
             this.cachedResponse = response;

@@ -49,6 +49,7 @@ import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
+import { agentCatalogInServer, agentLaunch, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { getModelContextWindow, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
@@ -517,7 +518,16 @@ export class CodexSDKService implements ISDKService {
         if (this.disposed) throw new Error('CodexSDKService has been disposed');
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        if (agentCatalogInServer()) return serverAgentModels('codex', await this.catalogLaunch());
         return this.loadModelCatalog();
+    }
+
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const avail = await this.isAvailable();
+        if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        const { command, prefixArgs } = this.cliSpawn();
+        return agentLaunch(command, prefixArgs);
     }
 
     private async loadModelCatalog(): Promise<IModelInfo[]> {

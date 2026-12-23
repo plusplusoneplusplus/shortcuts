@@ -502,7 +502,7 @@ async fn blocking<T: Send + 'static>(
 
 /// Node's `execFile(command, [...prefixArgs, ...args], {timeout})`: stdout
 /// on a clean exit, else the message Node's error carries.
-async fn exec_file(
+pub(crate) async fn exec_file(
     spawn: &CodexAppServerSpawnOptions,
     args: &[&str],
     timeout: Duration,

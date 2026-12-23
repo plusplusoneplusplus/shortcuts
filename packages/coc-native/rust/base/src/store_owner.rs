@@ -86,6 +86,8 @@ pub enum StoreId {
     McpClient,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
+    /// The models and plan usage the agents' command line tools report.
+    AgentCatalog,
     /// The skills a chat's agent gets, and `skills-effective/`, where they are
     /// put together for it.
     ChatSkills,
@@ -107,7 +109,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 20] = [
+    pub const ALL: [StoreId; 21] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -121,6 +123,7 @@ impl StoreId {
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
+        StoreId::AgentCatalog,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
         StoreId::Logs,
@@ -146,6 +149,7 @@ impl StoreId {
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
+            StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Logs => "logs",

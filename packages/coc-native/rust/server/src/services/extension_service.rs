@@ -3,8 +3,9 @@
 //! plugins and marketplaces (list, details, install, update and delete), the
 //! list of canvas extensions, the built-in prompts (`built_in_prompts`), a
 //! repo's language servers (`language_servers`), skills with the folders they
-//! are read from (`skills`), and a repo's MCP servers (`mcp_servers`) while
-//! this front owns the chat database.
+//! are read from (`skills`), a repo's MCP servers (`mcp_servers`) while
+//! this front owns the chat database, and the agent providers
+//! (`agent_providers`) while it owns the agent catalog.
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
 //! addon; the messages are mapped like coc's `server/rpc/extension-service.ts`
@@ -55,7 +56,8 @@ use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
 use super::mcp_servers::McpServers;
 use super::skills::{self, Skills};
-use super::{built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{agent_providers, built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::agent_catalog::AgentCatalog;
 use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::rpc::{self, Upstream};
 
@@ -64,19 +66,21 @@ pub const SERVICE: &str = "ExtensionService";
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let (stores, node) = (&context.stores, &context.node);
     let mcp = McpServers::new(context);
-    let (list_node, list_mcp) = (node.clone(), mcp.clone());
+    let catalog = &stores.agent_catalog;
+    let (list_node, list_mcp, of) = (node.clone(), mcp.clone(), catalog.clone());
     registry.register_unary("coc.v1.ExtensionService/ListExtensions", move |req| {
-        list_extensions(list_node.clone(), list_mcp.clone(), req)
+        list_extensions(list_node.clone(), list_mcp.clone(), of.clone(), req)
     });
-    let (get_node, get_mcp) = (node.clone(), mcp.clone());
+    let (get_node, get_mcp, of) = (node.clone(), mcp.clone(), catalog.clone());
     registry.register_unary("coc.v1.ExtensionService/GetExtension", move |req| {
-        get_extension(get_node.clone(), get_mcp.clone(), req)
+        get_extension(get_node.clone(), get_mcp.clone(), of.clone(), req)
     });
     let skills = Skills::new(node, stores);
     let (update_node, update_mcp, of) = (node.clone(), mcp.clone(), skills.clone());
-    let settings = stores.settings;
+    let (settings, providers) = (stores.settings, catalog.clone().filter(|_| stores.settings));
     registry.register_unary("coc.v1.ExtensionService/UpdateExtension", move |req| {
-        update_extension(update_node.clone(), update_mcp.clone(), settings, of.clone(), req)
+        let (node, mcp) = (update_node.clone(), update_mcp.clone());
+        update_extension(node, mcp, settings, providers.clone(), of.clone(), req)
     });
     let (install_node, install_mcp, of) = (node.clone(), mcp.clone(), skills.clone());
     registry.register_unary("coc.v1.ExtensionService/InstallExtension", move |req| {
@@ -261,8 +265,16 @@ impl PluginHost for GitHub<'_> {
 async fn list_extensions(
     node: Upstream,
     mcp: McpServers,
+    catalog: Option<AgentCatalog>,
     req: ListExtensionsRequest,
 ) -> Result<ListExtensionsResponse, Answer> {
+    if req.kinds.contains(&(ExtensionKind::Provider as i32)) {
+        let catalog = catalog.ok_or(Answer::Decline)?;
+        if req.kinds.len() > 1 {
+            return Err(invalid("list providers on their own"));
+        }
+        return agent_providers::list(&node, &catalog, &req).await;
+    }
     if req.kinds == [ExtensionKind::LlmTool as i32] {
         let context = Context::ask(&node, &req.repo_id).await?;
         context.require_repo(&req.repo_id)?;
@@ -391,6 +403,7 @@ async fn list_canvas_extensions(
 async fn get_extension(
     node: Upstream,
     mcp: McpServers,
+    catalog: Option<AgentCatalog>,
     req: GetExtensionRequest,
 ) -> Result<GetExtensionResponse, Answer> {
     let Some((kind, key)) = req.id.split_once(':').filter(|(_, key)| !key.is_empty()) else {
@@ -410,6 +423,9 @@ async fn get_extension(
             let tool = named(&tools, key)
                 .ok_or_else(|| not_found(format!("LLM tool '{key}' not found")))?;
             tool_extension(tool, &tool_policy(&context, &req.repo_id))
+        }
+        "provider" => {
+            agent_providers::get(&node, &catalog.ok_or(Answer::Decline)?, key).await?
         }
         "prompt" => built_in_prompts::get(key).ok_or_else(|| not_found(format!("prompt '{key}' not found")))?,
         "marketplace" => {
@@ -522,6 +538,9 @@ async fn delete_extension(
         return mcp.delete(Context::ask(&node, "").await?.home()?, req, name).await;
     }
     built_in_prompts::refuse_change(&req.id)?;
+    if agent_providers::name(&req.id).is_some() {
+        return Err(agent_providers::refuse_delete());
+    }
     let refuse = |message: String| Err(ConnectError::new(Code::FailedPrecondition, message).into());
     let (kind, key) = store_id(&req.id)?;
     let plugins = Context::ask(&node, "").await?.plugins()?;
@@ -574,6 +593,7 @@ async fn update_extension(
     node: Upstream,
     mcp: McpServers,
     settings: bool,
+    providers: Option<AgentCatalog>,
     skills: Skills,
     req: UpdateExtensionRequest,
 ) -> Result<UpdateExtensionResponse, Answer> {
@@ -587,7 +607,13 @@ async fn update_extension(
     if mcp_server.is_some() || (!has_id && kind == ExtensionKind::McpServer as i32) {
         return mcp.update(Context::ask(&node, "").await?.home()?, req, mcp_server).await;
     }
-    built_in_prompts::refuse_change(named.map_or("", |extension| &extension.id))?;
+    let id = named.map_or("", |extension| &extension.id);
+    built_in_prompts::refuse_change(id)?;
+    if agent_providers::name(id).is_some() {
+        let catalog = providers.ok_or(Answer::Decline)?;
+        let extension = agent_providers::update(node, catalog, req).await?;
+        return Ok(UpdateExtensionResponse { extension: Some(extension) });
+    }
     let own_kinds = [ExtensionKind::Unspecified, ExtensionKind::Plugin, ExtensionKind::Marketplace];
     if !has_id && !own_kinds.iter().any(|own| *own as i32 == kind) {
         // The LLM tool lists are in the settings files.

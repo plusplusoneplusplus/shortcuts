@@ -12,6 +12,7 @@
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_catalog;
 pub mod azure_cli;
 pub mod batch;
 pub mod canvas_extensions;
@@ -25,6 +26,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_cli;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;

@@ -87,6 +87,7 @@ import {
     type ClaudeQueryOptions,
 } from './claude-cli/query';
 import { claudeProcessEnv, getClaudeBaseUrl } from './claude-cli/base-url';
+import { agentCatalogInServer, agentLaunch, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { ClaudeCodeNotInstalledError, loadClaudeRuntime } from './claude-cli/runtime';
 
 export type { ClaudeAccountInfo } from './claude-cli/query';
@@ -693,12 +694,29 @@ export class ClaudeSDKService implements ISDKService {
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
 
+        if (agentCatalogInServer()) return serverAgentModels('claude', await this.catalogLaunch());
         try {
             const cliModels = await this.listModelsViaClaudeCli();
             return cliModels;
         } catch {
             return claudeFallbackModels();
         }
+    }
+
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const avail = await this.isAvailable();
+        if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
+        const { command, args } = this.resolveClaudeCliCommand();
+        const turnQuota = this.turnQuota();
+        return { ...agentLaunch(command, args, claudeProcessEnv()), ...(turnQuota ? { turnQuota } : {}) };
+    }
+
+    /** What the last turn said about the plan. */
+    private turnQuota(): IAccountQuotaResult | undefined {
+        if (this.lastRateLimitInfo) return mapClaudeRateLimitInfoToQuota(this.lastRateLimitInfo);
+        if (this.lastAccountInfo) return mapClaudeAccountInfoToQuota(this.lastAccountInfo);
+        return undefined;
     }
 
     private async listModelsViaClaudeCli(): Promise<IModelInfo[]> {
@@ -815,9 +833,7 @@ export class ClaudeSDKService implements ISDKService {
             const oauthQuota = await fetchClaudeOAuthQuota({ signal: controller.signal });
             if (controller.signal.aborted) return { quotaSnapshots: {} };
             if (Object.keys(oauthQuota.quotaSnapshots).length > 0) return oauthQuota;
-            if (this.lastRateLimitInfo) return mapClaudeRateLimitInfoToQuota(this.lastRateLimitInfo);
-            if (this.lastAccountInfo) return mapClaudeAccountInfoToQuota(this.lastAccountInfo);
-            return { quotaSnapshots: {} };
+            return this.turnQuota() ?? { quotaSnapshots: {} };
         } finally {
             this.quotaRequests.delete(controller);
         }
