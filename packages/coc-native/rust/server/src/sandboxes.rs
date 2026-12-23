@@ -39,7 +39,7 @@ pub const RECORDS_KEY: &str = "_server";
 /// Node's side of what the engine asks.
 const HOST_QUERY: &str = "sandbox-host";
 /// The longest Node's side may take: a repo's setup command has 30 minutes or more.
-const HOST_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
+pub const HOST_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// The engine, what it asks and the data folder it is for.
 struct Opened {
