@@ -27,6 +27,11 @@ import { RelayThreadProvider, type RelayThreadHost, type RelayThreadQuestions } 
 
 const question = (batchId: string, questionId: string, text: string) => ({ batchId, questionId, question: text, type: 'text', turnIndex: 1, index: 0, batchSize: 1 });
 
+const answered = (batchId: string, more: object = {}) => ({
+    id: `${batchId}-q`, batchId, question: 'Which?', answer: 'SQLite', chosen: [1], typed: '', skipped: false,
+    options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'One file, no server.' }], ...more,
+});
+
 function waitingItem(askBatchId = 'b1'): RelayItem {
     const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
         title: 'Pick a DB', outcome: 'waiting', summary: 'Postgres or SQLite?', askBatchId, links: ['#t/1'],
@@ -60,21 +65,34 @@ describe('ThreadQuestionCard', () => {
         expect(get).toHaveBeenCalledWith('p1', { workspace: 'sandbox-1', exclude: ['conversation'] });
     });
 
-    it('says Answered once the set is gone, after a submit here or an answer in the thread', async () => {
+    it('keeps the question and the choice once answered, after a submit here or in the thread', async () => {
         get.mockResolvedValueOnce({ process: { pendingAskUser: [question('b1', 'q1', 'Which?')] } });
         const { rerender } = render(<RelayThreadProvider value={host()}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
         await screen.findByTestId('ask-card');
-        get.mockResolvedValue({ process: { pendingAskUser: [] } });
+        get.mockResolvedValue({ process: { answeredQuestions: [answered('b0', { question: 'Older?' }), answered('b1')] } });
         await act(async () => { fireEvent.click(screen.getByText('Submit')); });
-        await screen.findByTestId('thread-question-answered');
+        const card = await screen.findByTestId('thread-question-answered');
+        expect(card).toHaveTextContent('Which? SQLiteOne file, no server.');
+        expect(card).not.toHaveTextContent('Postgres');
+        expect(card).not.toHaveTextContent('Older?');
 
         // Answered in the thread: the listing's count changes and the card re-reads.
         get.mockResolvedValueOnce({ process: { pendingAskUser: [question('b1', 'q1', 'Which?')] } });
         rerender(<RelayThreadProvider value={host({ open: 2 })}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
         await screen.findByTestId('ask-card');
-        get.mockResolvedValue({ process: { pendingAskUser: [] } });
+        get.mockResolvedValue({ process: { answeredQuestions: [answered('b0', { question: 'Older?' }), answered('b1')] } });
         rerender(<RelayThreadProvider value={host({ open: 0 })}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
         await screen.findByTestId('thread-question-answered');
+    });
+
+    it('shows a typed answer, and a skipped question without a tick', async () => {
+        get.mockResolvedValue({ process: { answeredQuestions: [
+            answered('b1', { id: 'a', question: 'Name?', answer: 'Skiff', typed: 'Skiff', chosen: [], options: [] }),
+            answered('b1', { id: 'b', question: 'Why?', answer: 'Skipped', chosen: [], skipped: true }),
+        ] } });
+        render(<RelayThreadProvider value={host()}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
+        expect(await screen.findByTestId('thread-question-answered')).toHaveTextContent('Name? SkiffWhy? Skipped');
+        expect(screen.getAllByTestId('answered-tick')).toHaveLength(1);
     });
 
     it('says Dismissed once the set is dismissed here', async () => {
@@ -83,13 +101,13 @@ describe('ThreadQuestionCard', () => {
         await screen.findByTestId('ask-card');
         get.mockResolvedValue({ process: { pendingAskUser: [] } });
         await act(async () => { fireEvent.click(screen.getByText('Dismiss')); });
-        expect(await screen.findByTestId('thread-question-answered')).toHaveTextContent('Dismissed');
+        expect(await screen.findByTestId('thread-question-closed')).toHaveTextContent('Dismissed');
     });
 
     it('leaves a later question set to the result that reported it', async () => {
         get.mockResolvedValue({ process: { pendingAskUser: [question('b2', 'q2', 'Newer?')] } });
         render(<RelayThreadProvider value={host()}><RelayRow items={[waitingItem('b1')]} /></RelayThreadProvider>);
-        await screen.findByTestId('thread-question-answered');
+        await screen.findByTestId('thread-question-closed');
         expect(screen.queryByTestId('ask-card')).toBeNull();
     });
 
