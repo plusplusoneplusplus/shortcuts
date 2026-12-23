@@ -1,8 +1,9 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! and the changes to projects (`project_changes.rs`). Projects are read from
-//! their `group.json` files on every call (`coc_native_core::repo_groups`, the code the Node server runs
+//! and the changes to projects (`project_changes.rs`) and repos
+//! (`repo_changes.rs`). Projects are read from their `group.json` files on
+//! every call (`coc_native_core::repo_groups`, the code the Node server runs
 //! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
 //! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
 //!
@@ -33,7 +34,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{failed, node_query_failed, project_changes, remote_repos, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -47,7 +48,7 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 
 /// Node's query for this computer's name and the clones it runs
 /// (`server/front-events.ts`).
-const CLONES_QUERY: &str = "project-clones";
+pub(super) const CLONES_QUERY: &str = "project-clones";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // lib.rs's `WRITERS` refuses to start this service without its store.
@@ -62,6 +63,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
+    repo_changes::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request| {
         list_context_items(chats.clone(), node.clone(), request)
@@ -73,11 +75,19 @@ async fn blocking<T: Send + 'static>(
     chats: ChatDatabase,
     read: impl FnOnce(&Known) -> Read<T> + Send + 'static,
 ) -> Read<T> {
+    with_database(&chats, move |database, data_dir| read(&Known::read(database, data_dir)?)).await
+}
+
+/// Runs `work` on a blocking thread, with the chat database and the data
+/// directory.
+pub(super) async fn with_database<T: Send + 'static>(
+    chats: &ChatDatabase,
+    work: impl FnOnce(&Database, PathBuf) -> Read<T> + Send + 'static,
+) -> Read<T> {
     let database = chats.get().ok_or(Answer::Decline)?;
     let data_dir = chats.data_dir().ok_or(Answer::Decline)?;
-    let work = move || read(&Known::read(&database, data_dir)?);
-    let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|error| Err(failed("the project read", error)))
+    let done = tokio::task::spawn_blocking(move || work(&database, data_dir)).await;
+    done.unwrap_or_else(|error| Err(failed("the project service", error)))
 }
 
 pub(super) fn not_found(project: &str) -> Answer {
@@ -143,11 +153,11 @@ impl Known {
         self.data_dir.to_string_lossy().into_owned()
     }
 
-    fn all(&self) -> &[Js] {
+    pub(super) fn all(&self) -> &[Js] {
         items(&self.workspaces)
     }
 
-    fn get(&self, id: &str) -> Option<&Js> {
+    pub(super) fn get(&self, id: &str) -> Option<&Js> {
         self.all().iter().find(|workspace| text(workspace, "id") == id)
     }
 
@@ -376,7 +386,7 @@ fn plain_repo(own: &Js) -> Repo {
 }
 
 /// A workspace with every display field (`all`).
-fn full_repo(own: &Js, groups: &[Group], host: &WslHost) -> Read<Repo> {
+pub(super) fn full_repo(own: &Js, groups: &[Group], host: &WslHost) -> Read<Repo> {
     let plain = plain_repo(own);
     let project = groups.iter().find(|(id, _)| *id == plain.id).map(|(_, file)| file);
     let shown = |key: &str| project.map_or(String::new(), |file| text(file, key));
@@ -414,13 +424,13 @@ fn count_plans(folder: &ScannedTaskFolder) -> i32 {
 
 /// Whether this server runs inside WSL, and in which distro: coc's
 /// `host-copy-path.ts` and `wsl-workspace.ts`.
-struct WslHost {
+pub(super) struct WslHost {
     native: bool,
     distro: Option<String>,
 }
 
 impl WslHost {
-    fn of_this_process() -> Self {
+    pub(super) fn of_this_process() -> Self {
         let set = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let distro = set("WSL_DISTRO_NAME");
         let kernel = || {

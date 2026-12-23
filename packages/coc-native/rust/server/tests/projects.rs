@@ -1,6 +1,6 @@
 //! `ProjectService` through the proxy with a fake Node server. That the answers
-//! equal Node's is checked by coc's `test/conformance/rust-front-projects` and
-//! `rust-front-project-changes` tests.
+//! equal Node's is checked by coc's `test/conformance/rust-front-projects`,
+//! `rust-front-project-changes` and `rust-front-repo-changes` tests.
 
 mod common;
 
@@ -75,4 +75,9 @@ async fn node_answers_what_only_it_knows() {
     assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
+    // Nor this computer's name, which a new repo's id is made from.
+    let create = json!({ "rootPath": data.path() });
+    assert_eq!(front.rpc("ProjectService/CreateRepo", create).await["code"], "internal");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
 }

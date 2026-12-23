@@ -23,7 +23,7 @@ use coc_native_core::store::workspace::remove_workspace;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::project_service::{get_project, items, not_found, text, Known};
+use super::project_service::{get_project, items, not_found, text, with_database, Known};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
@@ -96,14 +96,11 @@ impl Changes {
         &self,
         change: impl FnOnce(&Database, &Known) -> Result<T, Answer> + Send + 'static,
     ) -> Result<T, Answer> {
-        let database = self.chats.get().ok_or(Answer::Decline)?;
-        let data_dir = self.chats.data_dir().ok_or(Answer::Decline)?;
-        let work = move || {
+        with_database(&self.chats, move |database, data_dir| {
             let _held = lock(&data_dir.to_string_lossy()).map_err(refused)?;
-            change(&database, &Known::read(&database, data_dir)?)
-        };
-        let done = tokio::task::spawn_blocking(work).await;
-        done.unwrap_or_else(|error| Err(failed("the project change", error)))
+            change(database, &Known::read(database, data_dir)?)
+        })
+        .await
     }
 
     /// The project as it is now.

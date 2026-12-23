@@ -3,8 +3,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnvironmentStore } from '../../src/server/environments/environment-store';
+import { gitInfoCache } from '../../src/server/git/git-info-cache';
+import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
 import type { ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { createFrontProjectEvents, createProjectRulesQuery } from '../../src/server/workspaces/front-projects';
+
+vi.mock('../../src/server/language-servers/active', () => ({ disposeLanguageServersForWorkspace: vi.fn(async () => undefined) }));
 
 describe('project changes made by coc-server', () => {
     let dataDir: string;
@@ -28,6 +32,17 @@ describe('project changes made by coc-server', () => {
         await events['project-order-changed']({});
         expect(calls).toEqual([['created', workspace], ['added', 'group-a'], ['removed', 'group-b'], ['pins', 'group-a'], ['order']]);
         await expect(events['project-changed']({ projectId: 'group-b', action: 'added' })).rejects.toThrow('not registered');
+    });
+
+    it('and to repos run them too, with the state kept here', async () => {
+        const invalidate = vi.spyOn(gitInfoCache, 'invalidate');
+        const calls: unknown[] = [];
+        const events = createFrontProjectEvents({ dataDir, onRepoChanged: (id, action) => { calls.push([action, id]); } } as unknown as ProjectServiceDeps);
+        for (const action of ['added', 'updated', 'removed']) {await events['repo-changed']({ repoId: 'ws-a', action });}
+        expect(calls).toEqual([['added', 'ws-a'], ['updated', 'ws-a'], ['removed', 'ws-a']]);
+        expect(invalidate.mock.calls).toEqual([['ws-a']]);
+        expect(disposeLanguageServersForWorkspace).toHaveBeenCalledExactlyOnceWith('ws-a');
+        invalidate.mockRestore();
     });
 
     it('are checked against the live settings, servers and saved environments', async () => {

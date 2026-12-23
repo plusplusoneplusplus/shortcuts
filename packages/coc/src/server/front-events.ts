@@ -48,6 +48,8 @@ const EVENTS = {
     'project-pins-changed': ['projectId'],
     /** The front changed the order of the projects. */
     'project-order-changed': [],
+    /** The front registered, changed or forgot a repo; `action` is `added`, `updated` or `removed`. */
+    'repo-changed': ['repoId', 'action'],
     /** A live event of the Teams chats, a `WatchMessagesResponse` as JSON text. */
     'teams-chats-event': ['event'],
     /** The front found the user's Teams region, and uses it once this is answered. */
