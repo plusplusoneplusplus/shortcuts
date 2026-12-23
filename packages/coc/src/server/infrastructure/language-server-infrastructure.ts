@@ -1,47 +1,30 @@
 /**
- * Creates the language-server session manager and the browser-facing
- * WebSocket bridge, and publishes the manager for the rest of the server.
+ * Creates the native language-server host and its WebSocket endpoint, and
+ * publishes the host for the rest of the server.
  *
- * Construction is cheap: no process starts until a browser attaches a document
- * that a definition claims. Composing the infrastructure unconditionally
- * therefore costs one object and one config subscription.
- *
- * Follows the same factory pattern as terminal-infrastructure.
+ * No language server starts until a browser attaches a document that a
+ * definition claims. Follows the same factory pattern as
+ * terminal-infrastructure.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { LanguageServerManager } from '../language-servers/manager';
-import type { LanguageServerManagerOptions } from '../language-servers/manager';
+import { LanguageServerHost, type LanguageServerHostOptions } from '@plusplusoneplusplus/coc-native';
 import { LanguageServerWebSocketServer } from '../language-servers/ws-bridge';
-import { setActiveLanguageServerManager } from '../language-servers/active';
+import { setActiveLanguageServerHost } from '../language-servers/active';
 import { getServerLogger } from '../logging/server-logger';
 
-// ============================================================================
-// Types
-// ============================================================================
-
 export interface LanguageServerInfrastructure {
-    manager: LanguageServerManager;
+    host: LanguageServerHost;
     languageServerWsServer: LanguageServerWebSocketServer;
-    /** Drops every socket, then every process, timer, and listener. */
+    /** Drops every socket, then every process. */
     dispose(): Promise<void>;
 }
 
-export interface LanguageServerInfrastructureOptions {
-    /** Live bound on sessions across all workspaces. */
-    maxSessions?: LanguageServerManagerOptions['maxSessions'];
-    /** Live bound on sessions in one workspace. */
-    maxSessionsPerWorkspace?: LanguageServerManagerOptions['maxSessionsPerWorkspace'];
-    /** How long a session survives after its last document detaches. */
-    idleTimeoutMs?: number;
-}
-
-// ============================================================================
-// Factory
-// ============================================================================
+export type LanguageServerInfrastructureOptions =
+    Pick<LanguageServerHostOptions, 'maxSessions' | 'maxSessionsPerWorkspace' | 'idleTimeoutMs'>;
 
 /**
- * @param store   - Supplies the workspace list the bridge validates against.
+ * @param store   - Supplies the workspace list the endpoint validates against.
  * @param dataDir - Resolved CoC data dir; per-workspace language-server
  *                  configuration lives under `<dataDir>/repos/<workspaceId>/`.
  */
@@ -50,32 +33,23 @@ export function createLanguageServerInfrastructure(
     dataDir: string,
     options: LanguageServerInfrastructureOptions = {},
 ): LanguageServerInfrastructure {
-    const manager = new LanguageServerManager({
+    const host = new LanguageServerHost({
+        ...options,
         dataDir,
-        maxSessions: options.maxSessions,
-        maxSessionsPerWorkspace: options.maxSessionsPerWorkspace,
-        idleTimeoutMs: options.idleTimeoutMs,
-        onError: (err) => {
-            getServerLogger().warn({ err }, '[LanguageServer] session error');
-        },
+        onWarning: (message) => { getServerLogger().warn(`[LanguageServer] ${message}`); },
     });
-    const languageServerWsServer = new LanguageServerWebSocketServer(store, manager);
-    const unregister = setActiveLanguageServerManager(manager);
+    const languageServerWsServer = new LanguageServerWebSocketServer(store, host);
+    const unregister = setActiveLanguageServerHost(host);
 
-    let disposed = false;
     return {
-        manager,
+        host,
         languageServerWsServer,
         dispose: async () => {
-            if (disposed) {
-                return;
-            }
-            disposed = true;
             // Sockets first: a client that loses its transport stops issuing
             // requests into sessions that are about to go away.
             languageServerWsServer.closeAll();
             unregister();
-            await manager.dispose();
+            await host.dispose();
         },
     };
 }

@@ -23,7 +23,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { readCommitChatContext, readPullRequestChatContext } from '@plusplusoneplusplus/coc-native';
 import type { RalphContext } from '@plusplusoneplusplus/coc-native';
-import type { MessagingJobOrigin } from '../messaging/job-notices';
+import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 
 // ============================================================================

@@ -16,7 +16,7 @@ import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-binding
 import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-command-router';
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
 import { incomingImageTaskPayload } from '../../../src/server/messaging/incoming-images';
-import { PENDING_IMAGE_TTL_MS } from '../../../src/server/messaging/pending-images';
+import { PENDING_IMAGE_TTL_MS } from '@plusplusoneplusplus/coc-native';
 import { CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../../src/server/paths';

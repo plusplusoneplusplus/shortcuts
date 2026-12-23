@@ -8,7 +8,7 @@
  * `COC_REQUIRE_CLANGD=1` to turn a missing runtime into a failure.
  */
 
-import { languageServerPreset, parseExternalResourceUri } from '@plusplusoneplusplus/coc-native';
+import { languageServerPreset, LanguageServerHost, writeLanguageServerConfig } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -17,11 +17,8 @@ import type { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
-import { LanguageServerManager } from '../../../src/server/language-servers/manager';
-import { writeLanguageServerConfig } from '../../../src/server/language-servers/repository';
+import { HostSession, parseExternalResourceUri } from './host-harness';
 import { LanguageServerWebSocketServer } from '../../../src/server/language-servers/ws-bridge';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import {
@@ -88,25 +85,22 @@ function tokenAt(tokens: DecodedToken[], marker: string, occurrence = 0, text = 
 }
 
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 
 describeWithClangd('real clangd semantic tokens', () => {
     beforeAll(async () => {
         root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'coc-lsp-clangd-tokens-'));
         fs.writeFileSync(path.join(root, '.clangd'), '{}\n');
         fs.writeFileSync(path.join(root, 'widget.cpp'), SOURCE);
-        const prepared = prepareDefinitionForRoot({
-            ...languageServerPreset('clangd'),
-            initializationOptions: { fallbackFlags: ['-std=c++17'] },
-        }, root);
-        session = new LanguageServerSession({
-            definition: prepared.definition,
+        session = new HostSession({
+            definition: {
+                ...languageServerPreset('clangd'),
+                initializationOptions: { fallbackFlags: ['-std=c++17'] },
+            },
             rootPath: root,
-            runtimeLabel: prepared.runtimeLabel,
-            commandLabel: prepared.commandLabel,
+            document: 'widget.cpp',
             startTimeoutMs: 45_000,
             requestTimeoutMs: REQUEST_TIMEOUT_MS,
-            idleTimeoutMs: 10 * 60_000,
         });
         await session.start();
         session.sendNotification('textDocument/didOpen', {
@@ -169,7 +163,7 @@ int spin() {
 describeWithClangd('real clangd semantic tokens for an external header', () => {
     const WORKSPACE_ID = 'ws-clangd-external';
     const dirs: string[] = [];
-    let manager: LanguageServerManager;
+    let host: LanguageServerHost;
     let bridge: LanguageServerWebSocketServer;
     let server: http.Server;
     let socket: WebSocket;
@@ -203,10 +197,10 @@ describeWithClangd('real clangd semantic tokens for an external header', () => {
                 initializationOptions: { fallbackFlags: ['-std=c++17', `-I${external}`] },
             }],
         }).ok).toBe(true);
-        manager = new LanguageServerManager({ dataDir, startTimeoutMs: 45_000, requestTimeoutMs: REQUEST_TIMEOUT_MS });
+        host = new LanguageServerHost({ dataDir, startTimeoutMs: 45_000, requestTimeoutMs: REQUEST_TIMEOUT_MS });
         bridge = new LanguageServerWebSocketServer({
             getWorkspaces: async () => [{ id: WORKSPACE_ID, rootPath: workspace }],
-        }, manager);
+        }, host);
         server = http.createServer();
         attachWebSocketUpgradeHandler(server, new ProcessWebSocketServer(), undefined, bridge);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -224,7 +218,7 @@ describeWithClangd('real clangd semantic tokens for an external header', () => {
     afterAll(async () => {
         socket?.close();
         bridge?.closeAll();
-        await manager?.dispose();
+        await host?.dispose();
         await new Promise<void>(resolve => (server ? server.close(() => resolve()) : resolve()));
         for (const dir of dirs) {
             await safeRm(dir);

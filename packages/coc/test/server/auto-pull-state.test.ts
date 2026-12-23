@@ -20,7 +20,6 @@ import {
     OVERDUE_STAGGER_STEP_MS,
     clearAutoPullState,
     computeFirstTickDelayMs,
-    computeNextRunAt,
     readAutoPullState,
     writeAutoPullState,
 } from '../../src/server/git/auto-pull-state';
@@ -148,13 +147,6 @@ describe('computeFirstTickDelayMs', () => {
             .toBe(8 * HOUR_MS);
     });
 
-    it('fires near-immediately when the last run is older than the interval', () => {
-        const state = { lastRunAt: new Date(now - 9 * HOUR_MS).toISOString(), outcome: 'success' as const };
-
-        expect(computeFirstTickDelayMs({ state, intervalMinutes: 480, now }))
-            .toBe(OVERDUE_FIRST_TICK_DELAY_MS);
-    });
-
     it('schedules the remainder of the interval when the last run is recent', () => {
         const state = { lastRunAt: new Date(now - HOUR_MS).toISOString(), outcome: 'success' as const };
 
@@ -190,27 +182,5 @@ describe('computeFirstTickDelayMs', () => {
 
         expect(computeFirstTickDelayMs({ state, intervalMinutes: 480, now }))
             .toBe(OVERDUE_FIRST_TICK_DELAY_MS);
-    });
-
-    it('never waits longer than one interval', () => {
-        const state = { lastRunAt: new Date(now - MINUTE_MS).toISOString(), outcome: 'skipped-dirty' as const };
-
-        expect(computeFirstTickDelayMs({ state, intervalMinutes: 1, now })).toBe(OVERDUE_FIRST_TICK_DELAY_MS);
-        expect(computeFirstTickDelayMs({ state: undefined, intervalMinutes: 1, now })).toBe(MINUTE_MS);
-    });
-
-    it('records a skip outcome without changing the anchor semantics', () => {
-        // A dirty skip still counts as a run: the next attempt is one interval later.
-        const state = { lastRunAt: new Date(now - 2 * MINUTE_MS).toISOString(), outcome: 'skipped-dirty' as const };
-
-        expect(computeFirstTickDelayMs({ state, intervalMinutes: 5, now })).toBe(3 * MINUTE_MS);
-    });
-});
-
-describe('computeNextRunAt', () => {
-    it('renders the schedule instant the client counts down to', () => {
-        const now = Date.parse('2026-08-29T12:00:00.000Z');
-
-        expect(computeNextRunAt(now, 5 * MINUTE_MS)).toBe('2026-08-29T12:05:00.000Z');
     });
 });

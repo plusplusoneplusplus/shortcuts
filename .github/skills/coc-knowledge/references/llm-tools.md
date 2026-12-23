@@ -15,7 +15,7 @@ CoC gives chats its own tools, in `packages/coc/src/server/llm-tools/`. `llm-too
 | Data and web | `kusto_query`, `execute_kusto_query`, `execute_kusto_command`, `tavily_web_search`, `browser` |
 | Helpers | `scheduleWakeup`, `cron`, `system_one` (quick judgments), `run_tool_script` (JavaScript that calls other tools) |
 
-`add_project_repo` adds a repo or folder CoC already has registered right away. For a new URL or folder path it posts an approval card (`workspaces/project-access.ts`) and returns; when the user allows it, the server adds exactly what the card showed and wakes the chat with the outcome. A new one is refused in turns nobody can answer.
+`add_project_repo` adds a repo or folder CoC already has registered right away. For a new URL or folder path it posts an approval card (coc-native `src/project-access.ts`) and returns; when the user allows it, the server adds exactly what the card showed and wakes the chat with the outcome. A new one is refused in turns nobody can answer.
 
 Some appear only for certain chats (orchestrator, sandbox, desktop) or when their feature is on.
 

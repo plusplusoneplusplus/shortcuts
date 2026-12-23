@@ -1,5 +1,8 @@
 import * as path from 'node:path';
-import { loadNativeGit, runRepoGit, type NativeGitRepositoryStatus, type NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
+import {
+    describeGitFailure, formatGitReply, formatGitSummary, loadNativeGit, readGitChanges, runRepoGit,
+    type NativeGitRepositoryStatus, type NativeGitStatusEntry,
+} from '@plusplusoneplusplus/coc-native';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 
@@ -19,29 +22,22 @@ export const readMessagingGitStatus: MessagingGitStatusReader = async rootPath =
     const run = (args: string[]) => runRepoGit(args, rootPath, { timeout: 15_000, maxBuffer: 50 * 1024 * 1024, safeDirectory: false });
     const metadata = await run(['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=all']);
     const changes = await run(['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all']);
+    const { ordinary, conflicts, tracking } = readGitChanges(metadata, changes);
     return {
         branch: await addon.parseGitBranchStatus(metadata),
-        // Porcelain v1's UI parser treats AA/DD as ordinary changes. All seven
-        // unmerged codes are separate here; porcelain v2 reports one `u` per file.
-        // Type changes count as modifications even though the UI parser omits T.
-        entries: await addon.parseGitStatusPorcelain(changes.split('\n')
-            .filter(line => !/^(?:DD|AU|UD|UA|DU|AA|UU) /.test(line))
-            .map(line => line.slice(0, 2).replace(/T/g, 'M') + line.slice(2)).join('\n')),
-        conflicts: metadata.split('\n').filter(line => line.startsWith('u ')).length,
-        trackingAvailable: /^# branch\.ab /m.test(metadata),
+        entries: await addon.parseGitStatusPorcelain(ordinary),
+        conflicts,
+        trackingAvailable: tracking,
     };
 };
 
-/** One concise segment: `clean` or nonzero change/conflict counts, plus a reliable positive ahead count. */
 function statusSummary({ branch, entries, conflicts, trackingAvailable }: MessagingGitStatus): string {
-    const counts = { staged: 0, unstaged: 0, untracked: 0, conflicts };
-    for (const entry of entries) {
-        if (entry.stage === 'staged' || entry.stage === 'unstaged' || entry.stage === 'untracked') counts[entry.stage]++;
-    }
-    const parts = Object.entries(counts).filter(([, n]) => n).map(([name, n]) => `${n} ${n === 1 && name === 'conflicts' ? 'conflict' : name}`);
-    const summary = parts.length ? parts.join(', ') : 'clean';
+    const count = (stage: string) => entries.filter(entry => entry.stage === stage).length;
     const reliable = trackingAvailable && !branch.isDetached && !branch.unborn && !!branch.trackingBranch;
-    return reliable && Number.isInteger(branch.ahead) && branch.ahead > 0 ? `${summary}, ${branch.ahead} ahead` : summary;
+    return formatGitSummary({
+        staged: count('staged'), unstaged: count('unstaged'), untracked: count('untracked'), conflicts,
+        ahead: reliable ? branch.ahead : undefined,
+    });
 }
 
 /** The supplied registry is the caller's access scope; group membership never widens it. */
@@ -80,15 +76,8 @@ export async function localGitStatusReply(
             lines.push(`${label} - ${statusSummary(await readStatus(ws.rootPath))}`);
         } catch (error) {
             console.error('[messaging] Git status failed:', ws.id, error);
-            const message = error instanceof Error ? error.message : '';
-            const reason = /not a git repository/i.test(message) ? 'not a Git repository'
-                : /ENOENT|does not exist|cannot (?:change|chdir)|no such file/i.test(message) ? 'repository unavailable' : 'status failed';
-            lines.push(`${label}: ${reason}`);
+            lines.push(`${label}: ${describeGitFailure(error instanceof Error ? error.message : '')}`);
         }
     }
-    const rows = [...lines, ...notices];
-    return [
-        `Git status - local repos (${repos.size})`,
-        rows.length ? rows.join('\n') : 'No accessible local repos registered.',
-    ].join('\n\n');
+    return formatGitReply(repos.size, [...lines, ...notices]);
 }

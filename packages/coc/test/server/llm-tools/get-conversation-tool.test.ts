@@ -6,9 +6,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     createGetConversationTool,
-    compactTranscript,
 } from '../../../src/server/llm-tools/get-conversation-tool';
+import { callNativeToolSync } from '../../../src/server/llm-tools/native-tool';
 import type { ProcessStore, ConversationTurn, ToolCall, AIProcess } from '@plusplusoneplusplus/forge';
+
+const compactTranscript = (turns: ConversationTurn[], maxChars: number, includeToolCalls: boolean) =>
+    callNativeToolSync<{ text: string; compactionLevel: number; truncated: boolean }>('conversations.compact', { turns, maxChars, includeToolCalls });
 
 // Minimal invocation stub for handler calls
 const invocationStub = {

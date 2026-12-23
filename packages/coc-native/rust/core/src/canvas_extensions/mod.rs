@@ -2,10 +2,12 @@
 //! (`packages/coc/src/server/canvas-extensions`): where an owner's session
 //! state and generated packages live (`paths`, `session_workspace`), the
 //! extension folder scan (`discovery`), saved instance record checks
-//! (`instances`), generated package staging, publication records and the
-//! managed-path guard (`generated`), and the `session.mcp.list` answer
-//! (`mcp`). coc keeps the extension host, the Node child processes, the
-//! owner queue and the publication orchestration.
+//! and lookup (`instances`), generated package staging and publication records
+//! (`generated`), publishing, replacing and deleting packages with their
+//! records (`publication`), the `session.mcp.list` answer (`mcp`), and the
+//! host of one running extension (`host`). The extension itself is
+//! JavaScript in a Node child process. coc keeps the registry of running
+//! hosts and the owner queue, and runs the extension during a publication.
 //!
 //! Failures are `canvas::fsx::Failure`s: the JavaScript error class, Node
 //! `code` and message the TypeScript threw.
@@ -15,9 +17,11 @@
 
 pub mod discovery;
 pub mod generated;
+pub mod host;
 pub mod instances;
 pub mod mcp;
 pub mod paths;
+pub mod publication;
 pub mod session_workspace;
 
 pub use crate::canvas::fsx::Failure;

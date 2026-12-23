@@ -36,6 +36,27 @@ function drive(api, dataDir, store, op) {
         case 'setPaused': return api.setRepoGroupPaused(dataDir, groupId, op.input);
         case 'readOrder': return api.readSavedProjectOrder(dataDir);
         case 'writeOrder': return api.writeSavedProjectOrder(dataDir, op.ids);
+        case 'parseContextUrl': return api.parseContextRepoUrl(op.url);
+        case 'contextItems': return api.listProjectContext(dataDir, store, groupId, op.clones && { states: () => op.clones });
+        case 'addContextRepos': return api.addProjectRepos(dataDir, store, groupId, op.inputs);
+        case 'updateContextItem': return api.updateProjectContextItem(dataDir, groupId, op.itemId, op.input, store.list);
+        case 'removeContextItem': return api.removeProjectContextItem(dataDir, groupId, op.itemId, store.list);
+        case 'setContextPins':
+            return op.pins
+                ? api.setProjectContextPins(dataDir, store, groupId, op.itemId, op.pins)
+                : api.setProjectContextPin(dataDir, store, groupId, op.itemId, op.path, op.pinned);
+        case 'chatContext': return api.projectChatContext(dataDir, store, groupId);
+        case 'memberChatContext': return api.memberRepoChatContext(dataDir, store, op.workspaceId);
+        case 'sandboxChatContext': return api.sandboxChatContext(dataDir, op.sandbox);
+        case 'resolveAccess': return api.resolveProjectAccess(dataDir, store, groupId, op.request);
+        case 'isRegisteredAccess': return api.isRegisteredAccess(store, op.approval);
+        case 'accessQuestion': return api.projectAccessQuestion(op.approval);
+        case 'remoteRepoHandles': return api.extractRemoteRepoHandles(op.prompt);
+        case 'remoteRepoRefs': return api.resolveRemoteRepoRefsBlock({ list: async () => ({ entries: op.entries }) }, op.prompt);
+        case 'pack': return api.packProjectExtensions(op.project);
+        case 'save': return api.saveSandboxProjectExtensions(dataDir, op.workspaceId, op.extensions);
+        case 'readExtensions': return api.readSavedProjectExtensions(dataDir, op.workspaceId);
+        case 'mergeProjectServers': return api.withProjectMcpServers(op.servers, op.project);
         default: throw new Error(`unknown op ${op.op}`);
     }
 }

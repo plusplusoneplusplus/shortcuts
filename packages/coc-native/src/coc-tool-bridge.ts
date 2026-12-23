@@ -15,12 +15,14 @@ export type NativeCocToolBridgeRegistration = Bindings.NativeCocToolBridgeRegist
 /** The slice of the addon this capability needs. */
 export interface NativeCocToolBridgeAddon {
     NativeCocToolBridge: typeof Bindings.NativeCocToolBridge;
+    runCocToolStdioBridge: typeof Bindings.runCocToolStdioBridge;
 }
 
 function isCocToolBridgeAddon(addon: unknown): addon is NativeCocToolBridgeAddon {
     const candidate = addon as Partial<NativeCocToolBridgeAddon> | null;
     return typeof candidate?.NativeCocToolBridge === 'function'
-        && typeof candidate.NativeCocToolBridge.prototype?.register === 'function';
+        && typeof candidate.NativeCocToolBridge.prototype?.register === 'function'
+        && typeof candidate.runCocToolStdioBridge === 'function';
 }
 
 let cached: NativeCocToolBridgeAddon | undefined;
@@ -78,4 +80,13 @@ export class NativeCocToolBridgeServer {
     closeAll(): void {
         this.native.closeAll();
     }
+}
+
+/**
+ * Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+ * on the server at `endpoint` (`rust/core/src/mcp_bridge/stdio.rs`). Resolves
+ * once stdin ended and every message is answered.
+ */
+export function runCocToolStdioBridge(endpoint: string, token: string): Promise<void> {
+    return loadNativeCocToolBridge().runCocToolStdioBridge(endpoint, token);
 }

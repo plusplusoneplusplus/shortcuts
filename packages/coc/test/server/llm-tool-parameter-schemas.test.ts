@@ -1,5 +1,5 @@
 /**
- * Covers coc-native's display-only mirror of tool input schemas
+ * Covers the tool input schemas behind the settings page
  * (`llmToolParameterSchemas()`) against coc's tools, and the `params` summary
  * the settings list attaches to registry metadata.
  *

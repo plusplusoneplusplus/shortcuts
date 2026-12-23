@@ -13,11 +13,13 @@ import { parseThreadResultPayload, THREAD_PULL_REQUEST_EVENT_RULE, THREAD_RESULT
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import {
-    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, MAX_THREAD_RESULT_SUMMARY, THREAD_RESULT_SUMMARY_CUT, threadResultContent, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadResultContent, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
     type ThreadResultBatching,
 } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 
+const MAX_THREAD_RESULT_SUMMARY = 4_000;
+const THREAD_RESULT_SUMMARY_CUT = '\n…[cut: the rest of this report is in the thread]';
 const PROJECT = 'group-shop';
 const ORCHESTRATOR = 'queue_orchestrator';
 

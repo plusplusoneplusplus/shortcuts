@@ -6,7 +6,7 @@
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
-import { getOrCreateServerIdentity } from '../servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
@@ -186,8 +186,7 @@ import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
-import type { ConnectorEcho } from '../messaging/connector-echo';
-import { MessagingJobNotices } from '../messaging/job-notices';
+import { MessagingJobNotices, type ConnectorEcho } from '../messaging/job-notices';
 import { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';

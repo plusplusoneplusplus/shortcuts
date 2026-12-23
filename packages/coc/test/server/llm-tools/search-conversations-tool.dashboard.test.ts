@@ -147,6 +147,7 @@ describe('search_conversations dashboard title lookup', () => {
         });
         const controller = new AbortController();
         const pending = tool.handler(args, { signal: controller.signal } as never);
+        await vi.waitFor(() => expect(client.send).toHaveBeenCalled());
         const request = JSON.parse(client.send.mock.calls[0][0] as string).request;
         controller.abort(new Error('cancelled'));
         expect(await pending).toMatchObject({ code: 'unavailable' });

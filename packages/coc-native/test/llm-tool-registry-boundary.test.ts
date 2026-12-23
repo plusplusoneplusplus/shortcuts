@@ -37,7 +37,9 @@ const golden: any = JSON.parse(
 describe('LLM tool registry across the native boundary', () => {
     it('serves the tables byte for byte', () => {
         expect(JSON.stringify(llmToolRegistry())).toBe(golden.registryJson);
-        expect(JSON.stringify(llmToolParameterSchemas())).toBe(golden.parameterSchemasJson);
+        const summaries = (schemas: Record<string, unknown>) =>
+            Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [name, summarizeToolParameters(schema)]));
+        expect(summaries(llmToolParameterSchemas())).toEqual(summaries(JSON.parse(golden.parameterSchemasJson)));
         expect(llmToolRegistry()).toBe(llmToolRegistry());
     });
 

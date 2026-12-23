@@ -13,11 +13,12 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use coc_native_core::canvas::edits::{self, CommentError, SaveOutcome};
 use coc_native_core::canvas::excalidraw;
-use coc_native_core::canvas::fsx::{self, Failure};
+use coc_native_core::canvas::fsx::Failure;
 use coc_native_core::canvas::{ids, js, kusto, read_version_meta, CanvasStore};
 use coc_native_core::transcripts::json::Json;
-use napi::bindgen_prelude::{AsyncTask, Buffer, Either, Function};
+use napi::bindgen_prelude::{AsyncTask, Function};
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
 
@@ -56,6 +57,14 @@ pub struct ExcalidrawSceneResult {
     pub error: Option<String>,
 }
 
+/// The added comment as JSON text, or why it was refused.
+#[napi(object)]
+pub struct AddCanvasCommentResult {
+    pub comment: Option<String>,
+    pub error: Option<String>,
+    pub not_found: bool,
+}
+
 enum CommentsError {
     Js(Error),
     Store(Failure),
@@ -70,7 +79,7 @@ impl From<Failure> for CommentsError {
 /// The canvas and artifact record store over one data directory.
 #[napi]
 pub struct NativeCanvasStore {
-    inner: Arc<CanvasStore>,
+    pub(crate) inner: Arc<CanvasStore>,
 }
 
 #[napi]
@@ -100,6 +109,51 @@ impl NativeCanvasStore {
             .update_canvas(&workspace_id, &canvas_id, &input, &now)
             .map(|r| r.to_json().stringify())
             .map_err(thrown)
+    }
+
+    /// A user's save as JSON text: `{ kind, ... }` (`CanvasSaveOutcome`).
+    #[napi]
+    pub fn save_canvas(
+        &self,
+        workspace_id: String,
+        canvas_id: String,
+        input_json: String,
+        now: String,
+    ) -> Result<String> {
+        let input = parse(&input_json)?;
+        let outcome = edits::save(&self.inner, &workspace_id, &canvas_id, &input, &now);
+        let (kind, fields) = match outcome.map_err(thrown)? {
+            SaveOutcome::Ok(canvas) => ("ok", vec![("canvas", canvas)]),
+            SaveOutcome::NotFound => ("not-found", vec![]),
+            SaveOutcome::RevisionConflict(revision, canvas) => (
+                "revision-conflict",
+                vec![("currentRevision", revision), ("canvas", canvas.unwrap_or(Json::Null))],
+            ),
+            SaveOutcome::Invalid(error) => ("invalid", vec![("error", Json::Str(error))]),
+        };
+        let mut entries = vec![("kind".to_owned(), Json::Str(kind.into()))];
+        entries.extend(fields.into_iter().map(|(key, value)| (key.to_owned(), value)));
+        Ok(Json::Obj(entries).stringify())
+    }
+
+    /// Add a comment from `{ selectedText?, comment }`.
+    #[napi]
+    pub fn add_comment(
+        &self,
+        workspace_id: String,
+        canvas_id: String,
+        body_json: String,
+        now: String,
+    ) -> Result<AddCanvasCommentResult> {
+        let body = parse(&body_json)?;
+        let (comment, error, not_found) =
+            match edits::add_comment(&self.inner, &workspace_id, &canvas_id, &body, &now) {
+                Ok(comment) => (Some(comment.stringify()), None, false),
+                Err(CommentError::Invalid(error)) => (None, Some(error.to_owned()), false),
+                Err(CommentError::NotFound) => (None, None, true),
+                Err(CommentError::Store(failure)) => return Err(thrown(failure)),
+            };
+        Ok(AddCanvasCommentResult { comment, error, not_found })
     }
 
     #[napi]
@@ -305,14 +359,4 @@ pub fn create_empty_kusto_state(seed_json: Option<String>) -> Result<String> {
 #[napi]
 pub fn read_canvas_version_meta(file: String) -> Result<String> {
     read_version_meta(&file).map(|v| v.stringify()).map_err(thrown)
-}
-
-/// `writeFileAtomic`: one file through a temp and a rename.
-#[napi]
-pub fn write_canvas_file_atomic(file_path: String, data: Either<String, Buffer>) -> Result<()> {
-    let bytes: Vec<u8> = match data {
-        Either::A(text) => text.into_bytes(),
-        Either::B(buffer) => buffer.to_vec(),
-    };
-    fsx::write_file_atomic(&file_path, &bytes).map_err(thrown)
 }

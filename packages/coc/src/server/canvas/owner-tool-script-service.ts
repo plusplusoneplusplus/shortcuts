@@ -1,6 +1,8 @@
 import type { OwnerScriptRunner, OwnerToolOperation } from '../executors/owner-script-runner';
 import { OwnerScriptUnavailableError } from '../executors/owner-script-runner';
-import { MAX_HOST_SCRIPT_RESULT_BYTES, validateExtensionScriptTools } from '../canvas-extensions/script-tools';
+import { validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
+
+const MAX_HOST_SCRIPT_RESULT_BYTES = 16 * 1024 * 1024;
 
 export interface OwnerToolScriptRequest {
     code: string;

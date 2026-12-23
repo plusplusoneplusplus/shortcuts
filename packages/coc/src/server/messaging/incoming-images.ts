@@ -1,15 +1,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
-import { downloadInboundImage, ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-native';
+import { downloadInboundImage, ImageDownloadError, MAX_MESSAGING_IMAGES, type InboundImage } from '@plusplusoneplusplus/coc-native';
 import {
     MAX_ATTACHMENT_SIZE, processMessageAttachments, type AttachmentPayload,
 } from '../core/attachment-utils';
 import { cleanupTempDir } from '../core/image-utils';
 import { getRepoDataPath } from '../paths';
 
-/** Matches the existing chat image persistence limit; never truncate an intended batch. */
-export const MAX_MESSAGING_IMAGES = 5;
 export const MAX_MESSAGING_IMAGE_BATCH_BYTES = MAX_ATTACHMENT_SIZE;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 

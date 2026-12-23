@@ -17,7 +17,7 @@ interface GoldenCase {
 
 const golden = JSON.parse(fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/llm_tools/golden.json'), 'utf8')
     .replace(/<x\*(\d+)>/g, (_, length) => 'x'.repeat(Number(length)))) as {
-    now: number; processId: string; maxCommentLength: number; cases: GoldenCase[];
+    now: number; processId: string; maxCommentLength: number; reads: string[]; cases: GoldenCase[];
 };
 const context = { nowMs: golden.now, processId: golden.processId, maxLength: golden.maxCommentLength };
 
@@ -30,9 +30,10 @@ function goldenHost({ host }: GoldenCase) {
     const calls: GoldenCase['calls'] = [];
     const operations = new Proxy<LlmToolHost>({}, {
         get: (_, op: string) => (...args: unknown[]) => {
-            calls.push({ op, args });
-            const answer = host[op] as { $throw?: string; name?: string } | undefined;
-            if (answer?.$throw) throw Object.assign(new Error(answer.$throw), answer.name ? { name: answer.name } : {});
+            if (!golden.reads.includes(op)) calls.push({ op, args });
+            const recorded = host[op] as { $by?: Record<string, unknown> } | undefined;
+            const answer = (recorded?.$by ? recorded.$by[args.find(arg => (arg as string) in recorded.$by!) as string] : recorded) as { $throw?: string; name?: string } | undefined;
+            if (typeof answer?.$throw === 'string') throw Object.assign(new Error(answer.$throw), answer.name ? { name: answer.name } : {});
             return answer;
         },
     });
@@ -72,6 +73,6 @@ describe('native LLM tools', () => {
     it('names an unknown tool or host operation', async () => {
         expect(() => llmToolDefinition('nope')).toThrow('no native definition for LLM tool nope');
         await expect(runLlmTool('nope', {})).rejects.toThrow('unknown LLM tool: nope');
-        await expect(runLlmTool('pad_set', {})).rejects.toThrow('LLM tool host has no operation pad.set');
+        await expect(runLlmTool('pad_set', {})).rejects.toThrow('native call host has no operation pad.set');
     });
 });

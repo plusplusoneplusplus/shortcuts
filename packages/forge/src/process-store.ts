@@ -496,6 +496,12 @@ export interface ProcessStore {
      * page of them. No JSON is parsed per row. Optional.
      */
     listProcessHeads?(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]>;
+    /**
+     * The same rows as one JSON text, for native code to read: an array of
+     * `[id, type, status, archived, pinnedAt, startTime, endTime, lastEventAt,
+     * hasDreamStep, hasOpenMarks]`. Optional.
+     */
+    processHeadsJson?(filter: { workspaceId: string; status?: AIProcessStatus[] }): string;
     /** Exact workspace ownership when supplied; exclusive cursor, chronological page. */
     getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined>;
     getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]>;

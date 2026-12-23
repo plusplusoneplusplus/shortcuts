@@ -21,7 +21,7 @@ export type ChatScope = 'per-note' | 'per-section' | 'per-workspace';
  * which has no section.
  *
  * Nearest parent, not top-level: `MultiModal/sub/note.md` is a note of section `MultiModal/sub`. Mirrors
- * `noteSectionPath` in the server's note-chat-binding-ops; the two must agree or a chat binds to one key and resolves
+ * `noteSectionPath` in coc-native (`notes_files::paths`); the two must agree or a chat binds to one key and resolves
  * from another.
  */
 export function noteSectionOf(notePath: string | null | undefined): string | null {

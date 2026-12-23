@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { artifactKindOf, toArtifactDescriptor } from '../../../src/server/artifacts/artifact-types';
+import { artifactKindOf } from '../../../src/server/artifacts/artifact-types';
 
 const WS = 'ws';
 
@@ -111,15 +111,5 @@ describe('artifact kinds', () => {
         expect(artifactKindOf({ type: 'code', language: 'svg' })).toBe('svg');
         expect(artifactKindOf({ type: 'kusto' })).toBeNull();
         expect(artifactKindOf({ type: 'copilot-extension' })).toBeNull();
-    });
-
-    it('replaces the stored type with the kind', () => {
-        const descriptor = {
-            id: 'a', workspaceId: 'ws', title: 'A', type: 'code' as const, language: 'svg',
-            revision: 1, createdAt: 't', updatedAt: 't', lastEditor: 'ai' as const,
-        };
-        const { type: _type, ...rest } = descriptor;
-        expect(toArtifactDescriptor(descriptor)).toStrictEqual({ ...rest, kind: 'svg' });
-        expect(toArtifactDescriptor({ ...descriptor, type: 'kusto' })).toBeNull();
     });
 });

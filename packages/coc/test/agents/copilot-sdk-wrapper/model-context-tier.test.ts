@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import {
     getCopilotContextTierForModel,
     getCopilotLongContextPromptLimit,
-} from '../../../src/agents/model-context-tier';
+} from '@plusplusoneplusplus/coc-native';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
 
 function makeModel(billing?: unknown): ModelInfo {

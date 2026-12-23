@@ -18,7 +18,7 @@ import {
     RepoGroupValidationError,
     type RepoGroupMember,
 } from './repo-group-workspace';
-import { addProjectRepos, type AddProjectRepoInput } from './project-context';
+import { addProjectRepos, type AddProjectRepoInput } from '@plusplusoneplusplus/coc-native';
 import { registerProjectFilesRoutes } from './project-files-handler';
 import { registerRepoFolder } from './repo-registration';
 
