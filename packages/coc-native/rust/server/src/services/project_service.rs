@@ -272,42 +272,63 @@ fn place_of(groups: &[Group], id: &str) -> i32 {
 
 pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
     let file = known.group(id).filter(|_| known.get(id).is_some()).ok_or_else(|| not_found(id))?;
+    let place = place_of(&known.groups(), id);
+    Ok(GetProjectResponse { project: Some(project(known, id, &file, place)?) })
+}
+
+/// Every project in the user's order, with or without the archived ones.
+pub(super) async fn list_projects(
+    chats: &ChatDatabase,
+    include_archived: bool,
+) -> Read<Vec<Project>> {
+    let list = move |known: &Known| {
+        let groups = known.groups();
+        let placed = groups.iter().zip(0..);
+        placed
+            .filter(|((_, file), _)| include_archived || !file.prop("archivedAt").truthy())
+            .map(|((id, file), place)| project(known, id, file, place))
+            .collect()
+    };
+    blocking(chats.clone(), list).await
+}
+
+fn project(known: &Known, id: &str, file: &Js, place: i32) -> Read<Project> {
     let members = known.run("resolveMembers", id, vec![])?;
     let repos = items(&members).iter().map(|member| member_repo(known, member)).collect();
     let models = file.prop("models");
-    let project = Project {
+    Ok(Project {
         id: id.to_owned(),
-        name: text(&file, "name"),
-        icon: text(&file, "icon"),
-        color: text(&file, "color"),
+        name: text(file, "name"),
+        icon: text(file, "icon"),
+        color: text(file, "color"),
         pinned: file.prop("pinnedAt").truthy(),
-        archived_at: date(&file, "archivedAt")?,
+        archived_at: date(file, "archivedAt")?,
         repos,
-        instructions: text(&file, "instructions"),
+        instructions: text(file, "instructions"),
         project_chat_model: model_choice(&models.prop("orchestrator")),
         thread_model: model_choice(&models.prop("threads")),
-        project_chat_id: text(&file, "orchestratorProcessId"),
+        project_chat_id: text(file, "orchestratorProcessId"),
         updated_at: changed_at(&known.data_dir(), id),
         needs_you_count: 0,
-        usage_limit_auto_retry: flag(&file, "usageLimitAutoRetry"),
+        usage_limit_auto_retry: flag(file, "usageLimitAutoRetry"),
         run_server_id: text(&file.prop("runOn"), "serverId"),
-        saved_environment_id: text(&file, "environmentId"),
-        sort_order: place_of(&known.groups(), id),
-        adopted_at: date(&file, "adoptedAt")?,
-        thread_marks: map(&file, "threadMarks", |mark| {
+        saved_environment_id: text(file, "environmentId"),
+        sort_order: place,
+        adopted_at: date(file, "adoptedAt")?,
+        thread_marks: map(file, "threadMarks", |mark| {
             Ok(ThreadMark {
                 resolved: mark.prop("resolved").truthy(),
                 marked_at: date(mark, "at")?,
                 remind_at: date(mark, "remindAt")?,
             })
         })?,
-        sandbox_setup: map(&file, "sandboxSetup", |setup| {
+        sandbox_setup: map(file, "sandboxSetup", |setup| {
             Ok(RepoSandboxSetup { command: text(setup, "command"), copy: string_list(setup, "copy") })
         })?,
         member_chats_in_repos: file.prop("memberChatsInRepos") == Js::Bool(true),
-        pinned_files: string_list(&file, "pinnedFiles"),
-        paused_at: date(&file, "pausedAt")?,
-        paused_chat_ids: string_list(&file, "pausedChats"),
+        pinned_files: string_list(file, "pinnedFiles"),
+        paused_at: date(file, "pausedAt")?,
+        paused_chat_ids: string_list(file, "pausedChats"),
         notifications: file.get("notifications").filter(|set| set.truthy()).map(|set| {
             ProjectNotificationSettings {
                 needs_input: flag(set, "needsInput"),
@@ -315,12 +336,11 @@ pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
                 threads: flag(set, "threads"),
             }
         }),
-        pinned_threads: map(&file, "pinnedThreads", |at| {
+        pinned_threads: map(file, "pinnedThreads", |at| {
             let pin = Js::obj(vec![("at", at.clone())]);
             Ok(ThreadPin { pinned_at: date(&pin, "at")? })
         })?,
-    };
-    Ok(GetProjectResponse { project: Some(project) })
+    })
 }
 
 /// A project's repo, from `resolveMembers`.
