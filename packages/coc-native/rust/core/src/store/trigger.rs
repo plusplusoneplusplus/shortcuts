@@ -142,18 +142,21 @@ fn update_values(record: &TriggerRecord) -> Vec<Value> {
 
 /// Insert a trigger; an `active` one fails once the server-wide limit is reached.
 pub fn insert(database: &Database, record: &TriggerRecord) -> Result<()> {
-    if record.status == "active" && count_active(database)? >= MAX_ACTIVE_TRIGGERS {
-        return Err(Error::InvalidArgument(format!(
-            "Server-wide active trigger limit reached ({MAX_ACTIVE_TRIGGERS})"
-        )));
-    }
-    let sql = format!(
-        "INSERT INTO triggers ({}) VALUES ({})",
-        COLUMNS.join(", "),
-        vec!["?"; COLUMNS.len()].join(", ")
-    );
-    database.prepare(sql).run(&positional(values(record)))?;
-    Ok(())
+    // The count and the insert are one step, so two inserts cannot both take the last place.
+    database.transaction(|| {
+        if record.status == "active" && count_active(database)? >= MAX_ACTIVE_TRIGGERS {
+            return Err(Error::InvalidArgument(format!(
+                "Server-wide active trigger limit reached ({MAX_ACTIVE_TRIGGERS})"
+            )));
+        }
+        let sql = format!(
+            "INSERT INTO triggers ({}) VALUES ({})",
+            COLUMNS.join(", "),
+            vec!["?"; COLUMNS.len()].join(", ")
+        );
+        database.prepare(sql).run(&positional(values(record)))?;
+        Ok(())
+    })
 }
 
 /// Overwrite a trigger by id (no row: nothing happens).
@@ -266,13 +269,6 @@ pub fn count_active(database: &Database) -> Result<i64> {
         .prepare("SELECT COUNT(*) as cnt FROM triggers WHERE status = 'active'")
         .get(&Parameters::None)?;
     Ok(row.as_ref().and_then(|row| integer(row, "cnt")).unwrap_or(0))
-}
-
-/// Take the SQLite writer inside an open transaction before reading state
-/// shared with the to-do ledger.
-pub fn reserve_writer(database: &Database) -> Result<()> {
-    database.prepare("UPDATE triggers SET revision = revision WHERE 0").run(&Parameters::None)?;
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------

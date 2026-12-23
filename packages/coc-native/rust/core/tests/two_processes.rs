@@ -1,0 +1,192 @@
+//! Two processes on one database file: no change is lost, no write fails
+//! because the other process wrote first, and a killed writer leaves nothing
+//! behind. The second process is this test binary, running `other_process`.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use coc_native_core::comments::stored::{StoredComments, StoredKind};
+use coc_native_core::comments::JsJson;
+use coc_native_core::sqlite::{Database, Parameters, Value};
+use tempfile::tempdir;
+
+const ROLE: &str = "COC_TEST_PROCESS_ROLE";
+const FILE: &str = "COC_TEST_PROCESS_FILE";
+const CHANGES: i64 = 150;
+
+fn open(file: &Path) -> Database {
+    let database = Database::open(file.to_str().unwrap(), false).unwrap();
+    database
+        .exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS counter (value INTEGER)")
+        .unwrap();
+    database
+}
+
+fn value(database: &Database) -> i64 {
+    match database.prepare("SELECT value FROM counter").get(&Parameters::None).unwrap().unwrap()
+        ["value"]
+    {
+        Value::Integer(value) => value,
+        ref other => panic!("not a number: {other:?}"),
+    }
+}
+
+fn set(database: &Database, value: i64) {
+    let one = Parameters::Positional(vec![Value::Integer(value)]);
+    database.prepare("UPDATE counter SET value = ?").run(&one).unwrap();
+}
+
+/// Reads, lets the other process in, then writes what follows from the read.
+fn count(database: &Database) {
+    for _ in 0..CHANGES {
+        database
+            .transaction(|| {
+                let seen = value(database);
+                std::thread::sleep(Duration::from_micros(200));
+                set(database, seen + 1);
+                Ok(())
+            })
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn comment(database: &Database, who: &str) {
+    let comments = StoredComments::new(database.clone(), StoredKind::Task).unwrap();
+    for n in 0..CHANGES {
+        let fields = JsJson::parse(r#"{"comment":"hi"}"#).unwrap();
+        comments.add("ws", "plan.md", fields, &format!("{who}-{n}"), "now", n).unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn start(role: &str, file: &Path) -> Child {
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "other_process", "--nocapture"])
+        .env(ROLE, role)
+        .env(FILE, file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ready = BufReader::new(child.stdout.as_mut().unwrap())
+        .lines()
+        .any(|line| line.unwrap().contains("process ready"));
+    assert!(ready, "the other process did not start");
+    child
+}
+
+/// The second process; does nothing in a normal test run.
+#[test]
+fn other_process() {
+    let Ok(role) = std::env::var(ROLE) else { return };
+    let database = open(Path::new(&std::env::var(FILE).unwrap()));
+    let ready = || {
+        println!("process ready");
+        std::io::stdout().flush().unwrap();
+        // The other side closes or writes to stdin when it is ready too.
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    };
+    match role.as_str() {
+        "count" => {
+            ready();
+            count(&database);
+        }
+        "comment" => {
+            ready();
+            comment(&database, "other");
+        }
+        "hold" => database
+            .transaction(|| {
+                set(&database, 99);
+                ready();
+                Ok(())
+            })
+            .unwrap(),
+        other => panic!("unknown role {other}"),
+    }
+}
+
+fn go(child: &mut Child) {
+    drop(child.stdin.take());
+}
+
+#[test]
+fn changes_that_depend_on_a_read_are_not_lost_and_do_not_fail() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    database.exec("INSERT INTO counter VALUES (0)").unwrap();
+    let mut other = start("count", &file);
+    go(&mut other);
+    count(&database);
+    assert!(other.wait().unwrap().success());
+    assert_eq!(value(&database), 2 * CHANGES);
+}
+
+#[test]
+fn comments_added_by_both_processes_are_all_kept() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    let mut other = start("comment", &file);
+    go(&mut other);
+    comment(&database, "this");
+    assert!(other.wait().unwrap().success());
+    let comments = StoredComments::new(database, StoredKind::Task).unwrap();
+    assert_eq!(comments.read("ws", "plan.md").unwrap().len(), 2 * CHANGES as usize);
+}
+
+#[test]
+fn a_process_killed_while_writing_leaves_nothing_behind() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    database.exec("INSERT INTO counter VALUES (1)").unwrap();
+    let mut other = start("hold", &file);
+    // SIGKILL, or TerminateProcess on Windows, inside its open transaction.
+    other.kill().unwrap();
+    other.wait().unwrap();
+
+    assert_eq!(value(&database), 1);
+    let started = Instant::now();
+    database
+        .transaction(|| {
+            set(&database, 2);
+            Ok(())
+        })
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(4), "the lock outlived its process");
+    assert_eq!(value(&database), 2);
+    let check = database.prepare("PRAGMA integrity_check").get(&Parameters::None).unwrap().unwrap();
+    assert_eq!(check["integrity_check"], Value::Text("ok".into()));
+}
+
+#[test]
+fn a_write_waits_for_the_other_process() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    database.exec("INSERT INTO counter VALUES (1)").unwrap();
+    let mut other = start("hold", &file);
+    let writer = {
+        let database = database.clone();
+        std::thread::spawn(move || {
+            database
+                .transaction(|| {
+                    let seen = value(&database);
+                    set(&database, seen + 1);
+                    Ok(())
+                })
+                .unwrap()
+        })
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!writer.is_finished());
+    go(&mut other);
+    writer.join().unwrap();
+    assert!(other.wait().unwrap().success());
+    assert_eq!(value(&database), 100);
+}

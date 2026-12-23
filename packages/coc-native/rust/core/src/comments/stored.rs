@@ -311,10 +311,12 @@ impl StoredComments {
         comment.assign(&utf16("id"), s(id));
         comment.assign(&utf16("createdAt"), s(now));
         comment.assign(&utf16("updatedAt"), s(now));
-        let mut comments = self.read(workspace_id, key)?;
-        comments.push(comment.clone());
-        self.write(workspace_id, key, comments, now_ms)?;
-        Ok(comment)
+        self.records.transaction_with(|| {
+            let mut comments = self.read(workspace_id, key)?;
+            comments.push(comment.clone());
+            self.write(workspace_id, key, comments, now_ms)?;
+            Ok(comment)
+        })?
     }
 
     /// Add a comment to a task file (`key`), or to the diff its `context`
@@ -377,21 +379,26 @@ impl StoredComments {
         now: &str,
         now_ms: i64,
     ) -> StoredResult<Option<JsJson>> {
-        let mut comments = self.read(workspace_id, key)?;
-        let Some(comment) = comments.iter_mut().find(|c| is_str(c.get("id"), id)) else {
-            return Ok(None);
-        };
-        if let JsJson::Obj(updates) = updates {
-            for (field, value) in updates {
-                if !["id", "createdAt"].iter().any(|k| field.iter().copied().eq(k.encode_utf16())) {
-                    comment.assign(field, value.clone());
+        self.records.transaction_with(|| {
+            let mut comments = self.read(workspace_id, key)?;
+            let Some(comment) = comments.iter_mut().find(|c| is_str(c.get("id"), id)) else {
+                return Ok(None);
+            };
+            if let JsJson::Obj(updates) = updates {
+                for (field, value) in updates {
+                    if !["id", "createdAt"]
+                        .iter()
+                        .any(|k| field.iter().copied().eq(k.encode_utf16()))
+                    {
+                        comment.assign(field, value.clone());
+                    }
                 }
             }
-        }
-        comment.assign(&utf16("updatedAt"), s(now));
-        let updated = comment.clone();
-        self.write(workspace_id, key, comments, now_ms)?;
-        Ok(Some(updated))
+            comment.assign(&utf16("updatedAt"), s(now));
+            let updated = comment.clone();
+            self.write(workspace_id, key, comments, now_ms)?;
+            Ok(Some(updated))
+        })?
     }
 
     /// Every diff comment in the workspace. `oldRef` narrows only with
