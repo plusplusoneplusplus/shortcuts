@@ -635,6 +635,7 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
         assert.ok(main.with.key.includes(`'packages/coc-native/sdks/${sdk}/**'`));
         assert.ok(main.with.key.includes(`'!packages/coc-native/sdks/${sdk}/node/**'`));
     }
+    assert.ok(main.with.key.includes(`'packages/coc-native/sdks/connector/**'`), 'coc-server links its request rules');
     // The skiff helper is built and cached with the main binaries, not the SDK addon.
     assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);
