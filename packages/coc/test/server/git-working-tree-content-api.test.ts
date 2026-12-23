@@ -14,7 +14,7 @@ import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { gitCache } from '../../src/server/git/git-cache';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
@@ -115,7 +115,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
         fs.rmSync(repoB.root, { recursive: true, force: true });
     });
 
-    beforeEach(() => gitCache.clear());
+    beforeEach(() => forgetGitReads());
 
     it('returns index/disk sides for a real partially-staged file', async () => {
         const res = await get(url(WS_A, 'src/foo.ts', 'unstaged'));

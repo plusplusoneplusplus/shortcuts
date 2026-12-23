@@ -7,7 +7,7 @@
  * the path helpers in both flavours (win32 requests whose answer depends on
  * the process's own cwd — rooted without a drive, or drive-relative — are
  * left to the Rust replay, which pins a drive-letter cwd), and the scenarios
- * on rebuilt repositories, with 400s arriving as `GitFileRequestError`. Git's
+ * on rebuilt repositories, with 400s arriving as `RuleError`. Git's
  * own error words are compared only up to ` failed: `.
  */
 
@@ -19,14 +19,12 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
-    GitFileRequestError,
-    loadFileBlame,
-    loadFileHistory,
     loadNativeGitFileHistory,
-    loadRenamedCommitFilePatch,
     resolveWorkingTreePath,
     toRepoRelative,
 } from '../src/git-file-history';
+import { readGit } from '../src/git-reads';
+import { RuleError } from '../src/rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -44,18 +42,26 @@ function expected(c: any): unknown {
     return { result: c.result };
 }
 
+/** A commit's file diff answers the patch as `diff`, and every failure as a 400 that names the read. */
+function renamed(c: any): unknown {
+    const failure = c.badRequest ?? c.error;
+    return typeof failure === 'string'
+        ? { badRequest: loose(`Failed to get commit file diff: ${failure}`) }
+        : { result: c.result };
+}
+
 async function outcome(fn: () => Promise<unknown>): Promise<unknown> {
     try {
         return { result: JSON.parse(JSON.stringify(await fn())) };
     } catch (err) {
-        if (err instanceof GitFileRequestError) return { badRequest: loose(err.message) };
+        if (err instanceof RuleError) return { badRequest: loose(err.message) };
         return { error: loose((err as Error).message) };
     }
 }
 
 describe('git file history capability', () => {
     it('loads', () => {
-        expect(typeof loadNativeGitFileHistory().gitLoadFileHistory).toBe('function');
+        expect(typeof loadNativeGitFileHistory().gitResolveWorkingTreePath).toBe('function');
     });
 });
 
@@ -123,12 +129,13 @@ describe('scenarios', () => {
     it('replays history, blame and renamed patches', async () => {
         for (const scenario of golden.scenarios) {
             const root = roots.get(scenario.name)!;
+            const repo = { id: scenario.name, rootPath: root };
             for (const q of scenario.history) {
-                const got = await outcome(() => loadFileHistory(root, request(root, q), { limit: q.limit, skip: q.skip }));
+                const got = await outcome(() => readGit(repo, 'fileHistory', { path: request(root, q), limit: q.limit, skip: q.skip }));
                 expect(got, `${scenario.name} history ${JSON.stringify(q.path ?? q.abs)}`).toEqual(expected(q));
             }
             for (const q of scenario.blame) {
-                const got = await outcome(() => loadFileBlame(root, request(root, q)));
+                const got = await outcome(() => readGit(repo, 'blame', { path: request(root, q) }));
                 expect(got, `${scenario.name} blame ${JSON.stringify(q.path ?? q.abs)}`).toEqual(expected(q));
                 if (q.result) {
                     const blame = (got as any).result;
@@ -137,8 +144,8 @@ describe('scenarios', () => {
             }
             for (const q of scenario.renamedPatch) {
                 const hash = q.hash ?? execFileSync('git', ['rev-parse', q.rev], { cwd: root, encoding: 'utf8' }).trim();
-                const got = await outcome(() => loadRenamedCommitFilePatch(root, hash, q.oldPath, q.path));
-                expect(got, `${scenario.name} renamed patch ${q.oldPath} -> ${q.path}`).toEqual(expected(q));
+                const got = await outcome(() => readGit(repo, 'commitFileDiff', { hash, oldPath: q.oldPath, path: q.path }));
+                expect(got, `${scenario.name} renamed patch ${q.oldPath} -> ${q.path}`).toEqual(renamed(q));
             }
         }
     }, 120_000);

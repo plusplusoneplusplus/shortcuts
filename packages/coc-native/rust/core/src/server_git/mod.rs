@@ -13,6 +13,7 @@
 //! - [`rebase_prompt`]: the commit-reorder autopilot prompt.
 //! - [`auto_pull_state`]: the per-repo `auto-pull-state.json` file and the
 //!   boot scheduling math (was `auto-pull-state.ts`).
+//! - [`git_reads`]: the Git tab's reads of a checkout and their cache.
 //! - [`git_rules`]: request checks, clone and GitHub remote names, the AI
 //!   commit message, patch-transfer refusals and the auto-pull schedule.
 //! - [`safe_pull`]: one unattended `pull --rebase`.
@@ -24,6 +25,7 @@
 
 pub mod auto_pull_state;
 pub mod create_pr;
+pub mod git_reads;
 pub mod git_rules;
 pub mod out;
 pub mod patch_metadata;

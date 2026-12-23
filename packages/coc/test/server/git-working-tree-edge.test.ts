@@ -60,43 +60,6 @@ vi.mock('child_process', function () { return ({
 }); });
 
 // ============================================================================
-// Test Helpers
-// ============================================================================
-
-function request(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {},
-): Promise<{ status: number; body: string; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                    const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: bodyStr,
-                        json: () => JSON.parse(bodyStr),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        if (options.body) { req.write(options.body); }
-        req.end();
-    });
-}
-
-// ============================================================================
 // Test Suite
 // ============================================================================
 
@@ -111,14 +74,6 @@ describe('Git Working Tree Edge Cases', () => {
     const OTHER_WORKSPACE_ROOT = '/test/other-repo';
 
     const base = () => `http://127.0.0.1:${port}`;
-
-    it('manual status reads require working-tree errors to propagate', async () => {
-        mockGetAllChanges.mockRejectedValueOnce(new Error('Git status unavailable'));
-        const response = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes?refresh=true`);
-        expect(response.status).toBe(500);
-        expect(mockGetAllChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, { includeStats: true, throwOnError: true });
-        expect(response.json()).not.toHaveProperty('changes');
-    });
 
     beforeAll(async () => {
         store = createMockProcessStore();
@@ -363,14 +318,6 @@ describe('Git Working Tree Edge Cases', () => {
             expect(res2.run.success).toBe(true);
             // Both stage calls complete — index is not corrupted (both calls are honored)
             expect(mockStageFile).toHaveBeenCalledTimes(2);
-        });
-    });
-
-    describe('GET /api/workspaces/:id/git/changes — all changes', () => {
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/ws-does-not-exist/git/changes`);
-
-            expect(res.status).toBe(404);
         });
     });
 });

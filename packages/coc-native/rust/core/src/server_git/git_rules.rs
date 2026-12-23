@@ -41,6 +41,9 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "patchRepoState" => patch_repo_state(&op.prop("repoState")),
         "patchBranch" => or_refusal(patch_branch(&op.prop("branch"))),
         "patchFailure" => or_refusal(patch_failure(&op.prop("result"))),
+        "statusFromChar" => {
+            Js::str(super::git_reads::status_from_char(&op.prop("char").js_string()))
+        }
         "autoPullArm" => auto_pull_arm(op),
         "autoPullStatus" => auto_pull_status(op),
         other => return Err(format!("unknown git rule {other}")),

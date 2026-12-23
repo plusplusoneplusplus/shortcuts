@@ -860,6 +860,20 @@ mod tests {
     }
 
     #[test]
+    fn a_working_copy_past_the_size_guard_never_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        let np = NodePath::new(cfg!(windows), root);
+        let text = "A".repeat(MAX_CONTENT_BYTES as usize + 1);
+        std::fs::write(dir.path().join("a.ts"), &text).unwrap();
+        assert_eq!(snapshot_matches_working_copy(np, root, "a.ts", Some(&text)), Ok(false));
+        assert_eq!(
+            snapshot_matches_working_copy(np, root, "../a.ts", Some("")),
+            Err(ContentError::BadRequest(OUTSIDE_WORKSPACE.into()))
+        );
+    }
+
+    #[test]
     fn sniffs_binary_in_the_first_8000_bytes() {
         assert!(!is_binary(b"plain"));
         assert!(is_binary(b"a\0"));

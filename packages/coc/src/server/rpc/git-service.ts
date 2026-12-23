@@ -1,11 +1,10 @@
 /**
  * GitService: git on a repo. Reads (status, changes, history, blame, compare,
- * branches, diffs) run `git/git-read-ops.ts`, shared with the git REST
- * routes; every write is one `Run` call that drives the git kernel
+ * branches, diffs) run through `git/git-read-ops.ts`; every write is one `Run` call that drives the git kernel
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
-import { BranchService, WorkingTreeService, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
+import { BranchService, WorkingTreeService, forgetGitReads, gitStatusFromChar, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
 import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
@@ -21,10 +20,8 @@ import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { GitOpsStore, NotesGitError } from '@plusplusoneplusplus/coc-native';
 import { execGitArgsAsync } from '../core/api-handler';
 import { APIError } from '../errors';
-import { gitCache } from '../git/git-cache';
 import { GitOperationRunner, type GitChangeBroadcaster } from '../git/git-operation-runner';
-import { gitCharToStatus } from '../git/git-response';
-import { gitReadOps } from '../git/git-read-ops';
+import { gitRead } from '../git/git-read-ops';
 import type { AutoPullStatus } from '@plusplusoneplusplus/coc-native';
 import { GitPatchTransferService } from '../git/git-patch-transfer-service';
 import { GitRebaseReorderService, type RebaseReorderQueueBridge } from '../git/git-rebase-reorder-service';
@@ -66,7 +63,6 @@ type RunAnswer = MessageInitShape<typeof RunResponseSchema>;
 
 interface ChangeJson { filePath: string; oldPath?: string; status: string; stage: string; additions?: number; deletions?: number; isBinary?: boolean }
 interface CommitJson { hash: string; shortHash: string; subject: string; author: string; authorEmail?: string; date: string; parentHashes: string[]; body?: string }
-interface BranchJson { name: string; isCurrent: boolean; isRemote: boolean; remoteName?: string; lastCommitSubject?: string; lastCommitDate?: string }
 
 const STATUS: Record<string, FileStatus> = {
     M: FileStatus.MODIFIED, A: FileStatus.ADDED, D: FileStatus.DELETED, R: FileStatus.RENAMED,
@@ -160,7 +156,6 @@ export function toAutoCommitStatus(state: NotesAutoCommitState) {
 }
 
 export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitService> {
-    const reads = gitReadOps();
     const branches = new BranchService();
     const workingTree = new WorkingTreeService();
     const gitOpsStore = new GitOpsStore({ dataDir: deps.dataDir });
@@ -346,7 +341,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     filePath: op.value.path,
                     stage,
                     expected: expected.map(({ row, stage: rowStage }) => ({
-                        filePath: row.path, stage: rowStage!, status: gitCharToStatus(row.status) as any,
+                        filePath: row.path, stage: rowStage!, status: gitStatusFromChar(row.status) as any,
                         ...(row.oldPath ? { originalPath: row.oldPath } : {}),
                     })),
                 });
@@ -356,7 +351,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             case 'commit': {
                 const result = await workingTree.commitChanges(root, required(op.value.message, 'message').trim());
                 if (!result.success) {return { success: false, message: result.error || 'Commit failed' };}
-                gitCache.invalidateMutable(ws.id);
+                forgetGitReads(ws.id);
                 broadcast(ws, 'commit');
                 return { success: true, sha: result.hash ?? '', fileCount: result.fileCount ?? 0, commitMode: result.mode ?? '' };
             }
@@ -591,8 +586,8 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             const ws = await workspace(req.repoId);
             return withConnectErrors(async () => {
                 const [branch, changes] = await Promise.all([
-                    req.skipBranch ? undefined : reads.branchStatus(ws),
-                    req.skipChanges ? reads.repoState(ws).then(repoState => ({ changes: [], repoState })) : reads.changes(ws, { refresh: req.refresh }),
+                    req.skipBranch ? undefined : gitRead(ws, 'branchStatus', {}),
+                    req.skipChanges ? gitRead(ws, 'repoState', {}).then(repoState => ({ changes: [], repoState, untrackedTotal: undefined, untrackedTruncated: undefined })) : gitRead(ws, 'changes', { refresh: req.refresh }),
                 ]);
                 const { operation, conflictFiles } = changes.repoState;
                 const auto = deps.autoPullManager?.getStatus(ws.id);
@@ -607,8 +602,8 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     changes: changes.changes.map(c => toFileChange({
                         ...c, filePath: repoRelative(ws.rootPath, c.filePath), oldPath: c.oldPath && repoRelative(ws.rootPath, c.oldPath),
                     })),
-                    untrackedTruncated: 'untrackedTruncated' in changes && changes.untrackedTruncated === true,
-                    untrackedTotal: 'untrackedTotal' in changes ? changes.untrackedTotal ?? 0 : 0,
+                    untrackedTruncated: changes.untrackedTruncated === true,
+                    untrackedTotal: changes.untrackedTotal ?? 0,
                     operation: operation && operation !== 'none' ? operation : '',
                     conflictPaths: conflictFiles ?? [],
                     rootPath: ws.rootPath,
@@ -648,9 +643,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             return withConnectErrors(async () => {
                 if (req.sides) {
                     const path = required(req.path, 'path');
-                    const content = source.case === 'commitSha' ? await reads.commitFileDiffContent(ws, source.value, path)
-                        : source.case === 'compare' ? await reads.branchRangeFileDiffContent(ws, path, base)
-                        : await reads.workingTreeFileContent(ws, path, stage);
+                    const content = source.case === 'commitSha' ? await gitRead(ws, 'commitFileDiffContent', { hash: source.value, path })
+                        : source.case === 'compare' ? await gitRead(ws, 'branchRangeFileDiffContent', { path, baseMode: base })
+                        : await gitRead(ws, 'workingTreeFileContent', { path, stage });
                     return {
                         base: content.base, head: content.head, binary: content.binary, tooLarge: content.tooLarge,
                         language: content.language, headMatchesWorkingCopy: content.modifiedMatchesWorkingCopy === true,
@@ -659,21 +654,21 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 let result: { diff: string; truncated?: boolean; totalLines?: number };
                 if (source.case === 'commitSha') {
                     result = req.path
-                        ? await reads.commitFileDiff(ws, source.value, req.path, { full: req.full, oldPath: req.oldPath || undefined }, signal)
-                        : await reads.commitDiff(ws, source.value, signal);
+                        ? await gitRead(ws, 'commitFileDiff', { hash: source.value, path: req.path, full: req.full, oldPath: req.oldPath || undefined }, signal)
+                        : await gitRead(ws, 'commitDiff', { hash: source.value }, signal);
                 } else if (source.case === 'compare') {
                     result = req.path
-                        ? await reads.branchRangeFileDiff(ws, req.path, { full: req.full, baseMode: base }, signal)
-                        : await reads.branchRangeDiff(ws, base, signal);
+                        ? await gitRead(ws, 'branchRangeFileDiff', { path: req.path, full: req.full, baseMode: base }, signal)
+                        : await gitRead(ws, 'branchRangeDiff', { baseMode: base }, signal);
                 } else if (stage === 'untracked') {
                     // An untracked file has no patch; show its whole text as added lines.
                     const path = required(req.path, 'path');
-                    const content = await reads.workingTreeFileContent(ws, path, 'untracked');
+                    const content = await gitRead(ws, 'workingTreeFileContent', { path, stage: 'untracked' });
                     const rel = repoRelative(ws.rootPath, path);
                     const lines = content.binary || content.tooLarge ? [] : content.head.content.replace(/\n$/, '').split('\n');
                     result = { diff: lines.length ? `--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => `+${l}`).join('\n')}\n` : '' };
                 } else {
-                    result = await reads.workingTreeFileDiff(ws, required(req.path, 'path'), { stage, full: req.full }, signal);
+                    result = await gitRead(ws, 'workingTreeFileDiff', { path: required(req.path, 'path'), stage, full: req.full }, signal);
                 }
                 return { diff: result.diff, truncated: result.truncated ?? false, totalLines: result.totalLines ?? 0 };
             });
@@ -701,7 +696,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             const skip = offsetOf(req.pageToken);
             return withConnectErrors(async () => {
                 if (req.path) {
-                    const page = await reads.fileHistory(ws, req.path, { limit, skip: Math.min(skip, 10_000) });
+                    const page = await gitRead(ws, 'fileHistory', { path: req.path, limit, skip: Math.min(skip, 10_000) });
                     return {
                         commits: page.commits.map(c => create(CommitSchema, {
                             ...toCommit({ ...c, parentHashes: [] }), authorEmail: c.authorEmail ?? '',
@@ -710,8 +705,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                         nextPageToken: continuePage(skip, limit, page.hasMore),
                     };
                 }
-                if (req.refresh) {gitCache.invalidateMutable(ws.id);}
-                const result = await reads.listCommits(ws, { limit: limit + 1, skip, search: req.query || undefined });
+                const result = await gitRead(ws, 'listCommits', { limit: limit + 1, skip, refresh: req.refresh, search: req.query || undefined });
                 return {
                     commits: result.commits.slice(0, limit).map(c => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
                     nextPageToken: continuePage(skip, limit, result.commits.length > limit),
@@ -728,15 +722,15 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 // Both read at once, but the commit's own answer decides the error:
                 // the files read answers 400, not 404, for a commit it can't find.
                 const [commitRead, filesRead] = await Promise.allSettled([
-                    reads.getCommit(ws, req.sha),
-                    req.skipFiles ? Promise.resolve({ files: [] }) : reads.commitFiles(ws, req.sha),
+                    gitRead(ws, 'getCommit', { hash: req.sha }),
+                    req.skipFiles ? Promise.resolve({ files: [] }) : gitRead(ws, 'commitFiles', { hash: req.sha }),
                 ]);
                 if (commitRead.status === 'rejected') {throw commitRead.reason;}
                 if (filesRead.status === 'rejected') {throw filesRead.reason;}
                 const chatId = boundChat(ws.id, commitRead.value.hash) ?? boundChat(ws.id, req.sha) ?? '';
                 return {
                     commit: create(CommitSchema, { ...toCommit(commitRead.value), authorEmail: commitRead.value.authorEmail, chatId }),
-                    files: filesRead.value.files.map((f: { path: string; oldPath?: string; status: string; additions?: number; deletions?: number }) =>
+                    files: filesRead.value.files.map(f =>
                         toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
                 };
             });
@@ -745,7 +739,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         async compare(req, ctx) {
             const ws = await workspace(req.repoId);
             return withConnectErrors(async () => {
-                const range = await reads.branchRange(ws, { refresh: req.refresh, baseMode: baseMode(req.base) }, ctx.signal);
+                const range = await gitRead(ws, 'branchRange', { refresh: req.refresh, baseMode: baseMode(req.base) }, ctx.signal);
                 const base = range.baseMode === 'upstream' ? CompareBase.UPSTREAM : CompareBase.DEFAULT_BRANCH;
                 if (range.onDefaultBranch) {
                     return { onBase: true, branch: range.branchName ?? '', baseRef: range.baseRef ?? '', base, baseFallback: range.baseModeFallback === true };
@@ -753,10 +747,10 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 return {
                     branch: range.branchName ?? '', baseRef: range.baseRef, headRef: range.headRef,
                     baseSha: range.baseSha ?? '', headSha: range.headSha ?? '', mergeBase: range.mergeBase ?? '',
-                    commitCount: range.commitCount ?? 0, additions: range.additions ?? 0, deletions: range.deletions ?? 0, fileCount: range.fileCount ?? range.files?.length ?? 0,
-                    files: (range.files ?? []).map((f: { path: string; oldPath?: string; status: string; additions?: number; deletions?: number }) =>
+                    commitCount: range.commitCount ?? 0, additions: range.additions ?? 0, deletions: range.deletions ?? 0, fileCount: range.files?.length ?? 0,
+                    files: (range.files ?? []).map(f =>
                         toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
-                    commits: (range.commits ?? []).map((c: CommitJson) => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
+                    commits: (range.commits ?? []).map(c => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
                     base, baseFallback: range.baseModeFallback === true,
                 };
             });
@@ -765,7 +759,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         async blame(req) {
             const ws = await workspace(req.repoId);
             return withConnectErrors(async () => {
-                const blame = await reads.blame(ws, required(req.path, 'path'));
+                const blame = await gitRead(ws, 'blame', { path: required(req.path, 'path') });
                 return {
                     lines: blame.lines.map(l => ({ sha: l.hash, text: l.text })),
                     commits: Object.values(blame.commits).map(c => create(CommitSchema, {
@@ -782,8 +776,8 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             const offset = offsetOf(req.pageToken);
             return withConnectErrors(async () => {
                 const type = req.remote ? 'remote' : 'local';
-                const result = await reads.branches(ws, { type, limit, offset, search: req.query || undefined });
-                const page = (result as Partial<Record<'local' | 'remote', { branches: BranchJson[]; totalCount: number; hasMore: boolean }>>)[type];
+                const result = await gitRead(ws, 'branches', { type, limit, offset, search: req.query || undefined });
+                const page = result[type];
                 const branchList = page?.branches ?? [];
                 return {
                     branches: branchList.map(b => create(BranchSchema, {

@@ -78,6 +78,7 @@ export * from './generated-base';
 export * from './git';
 export * from './git-file-content';
 export * from './git-file-history';
+export * from './git-reads';
 export * from './git-rules';
 export * from './github';
 export * from './image-file';
