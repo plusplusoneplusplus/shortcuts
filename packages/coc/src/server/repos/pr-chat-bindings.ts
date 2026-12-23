@@ -8,7 +8,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceOriginId } from './origin-scope';
 import { APIError } from '../errors';
-import { PullRequestChatBindingStore } from '../processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
 import { PullRequestRouteError } from './pr-routes';
