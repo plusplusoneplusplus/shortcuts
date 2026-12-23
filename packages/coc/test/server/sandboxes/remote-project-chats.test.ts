@@ -17,7 +17,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxError, SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
@@ -809,9 +809,20 @@ describe('remote project chats', () => {
             expect(start).not.toHaveBeenCalled();
         });
 
-        it('passes on why an unreachable remote did not take the thread', async () => {
-            await expect(overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' }))
-                .rejects.toMatchObject({ status: 502, message: 'Devbox did not create a sandbox: server remote-identity cannot be reached from here' });
+        it('keeps the thread and says why when the remote does not answer', async () => {
+            const waiting = await overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' });
+            expect(waiting).toMatchObject({
+                state: 'preparing', sandboxId: '',
+                error: 'Devbox has not answered yet, asking again (server remote-identity cannot be reached from here)',
+            });
+            expect(waiting).not.toHaveProperty('ask');
+            expect((await overChannel().list(groupId))[0]).not.toHaveProperty('sandboxStatus');
+        });
+
+        it("passes on the remote's refusal with its status and keeps no thread", async () => {
+            const refuse = overChannel({ start: async () => { throw new SandboxError(429, 'Sandbox limit reached'); } });
+            await expect(refuse.start(groupId, { content: 'Go' })).rejects.toMatchObject({ status: 429, message: 'Sandbox limit reached' });
+            expect(await refuse.list(groupId)).toEqual([]);
         });
     });
 

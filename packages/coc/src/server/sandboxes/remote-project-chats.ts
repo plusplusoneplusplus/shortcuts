@@ -5,15 +5,18 @@
  *
  * Starting a chat:
  *   1. collect the members' repo URLs (`WorkspaceInfo.remoteUrl`) and read-only flags,
- *   2. create the sandbox with `origin = {server: <this server's identity>, project}`:
- *      `SandboxService.CreateSandbox` on the remote, or this server's `SandboxService` in-process
- *      (`local: true`, so the hosting switch doesn't apply),
- *   3. record a link here (`documents` collection `remote-project-chats`, keyed by project),
+ *   2. record a link here (`documents` collection `remote-project-chats`, keyed by project),
+ *      with the request in it,
+ *   3. create the sandbox with `origin = {server: <this server's identity>, project}` and the
+ *      link's id as its `requestId`: `SandboxService.CreateSandbox` on the remote, or this
+ *      server's `SandboxService` in-process (`local: true`, so the hosting switch doesn't apply).
+ *      A server that does not answer is asked again with the same id, which makes one sandbox
+ *      however often it is asked,
  *   4. once the sandbox is `ready`, queue the first message in its workspace: on a remote
  *      added by URL through the workspace directory's guarded `startRemoteChat` (identity
  *      checks, no blind retry), locally through the normal queue.
  *
- * A remote reached through a tunnel (`devtunnel`, `ssh`) does 2 and 4 itself: one
+ * A remote reached through a tunnel (`devtunnel`, `ssh`) does 3 and 4 itself: one
  * `thread.start` request over the event channel makes the sandbox with the first
  * message, which the remote queues once it is ready; the link reads the outcome from
  * `sandbox.firstChat`. A remote without the channel is refused, never reached another way.
@@ -21,8 +24,8 @@
  * Every sandbox has its own workspace and so its own queue: a project's chats
  * run side by side, each in its own worktrees.
  *
- * Step 4 runs from one background job (`remote-project-chats:advance`) that
- * polls every preparing link, so it survives restarts. The first message stays
+ * Asking again and step 4 run from one background job (`remote-project-chats:advance`)
+ * that polls every preparing link, so they survive restarts. The first message stays
  * in the link only until it is queued. Listing merges the links with the
  * remote's live `SandboxService.ListSandboxes(origin)` answer; an unreachable remote
  * leaves the links as last known, flagged offline.
@@ -94,6 +97,8 @@ interface PendingStart {
 
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
+    /** The request for the thread's sandbox, until its server answers; `copy` has one entry per repo. */
+    ask?: { body: CreateSandboxRequest; copy: Array<SandboxCopySource | null> };
     pending?: PendingStart;
     /** How the thread was started (no uploads), so a lost thread can start again the same way. */
     startRequest?: StartRemoteProjectChatRequest;
@@ -191,8 +196,8 @@ export interface RemoteProjectChatsOptions {
     pluginSnapshot?: (projectId: string) => Promise<{ snapshot: SandboxPluginSnapshot; skipped: string[] } | undefined>;
     /** This server's sandboxes, for projects that run on this computer. */
     sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders' | 'remove'>;
-    /** Queue a ChatService.CreateChat (`task`) chat body on this server; resolves to the process id. */
-    enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
+    /** Queue a ChatService.CreateChat (`task`) chat body on this server, once per task id; resolves to the process id. */
+    enqueueLocalChat?: (taskSpec: Record<string, unknown>, taskId: string) => Promise<string>;
     scheduler?: BackgroundScheduler;
     /**
      * Hands a thread's finished run back to the chat that started it. Without
@@ -285,12 +290,21 @@ interface SandboxHost {
     label: string;
     /** False while a remote is offline. */
     reachable: boolean;
-    /** `copy` (one entry per repo) is honoured only by this server's own sandboxes. */
-    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string }; environmentId?: string }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    /**
+     * Make the sandbox, one per `requestId`. A {@link SandboxError} is the host's
+     * refusal; any other error means it may or may not have made it.
+     * `copy` (one entry per repo) is honoured only by this server's own sandboxes.
+     */
+    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    /**
+     * `create` also takes the thread's first chat, which the host queues once the
+     * sandbox is ready. Remotes reached through a tunnel or SSH do; the others get it by `startChat`.
+     */
+    firstChatOnHost?: boolean;
     get(id: string): Promise<SandboxInfo | undefined>;
     list(origin: string): Promise<SandboxInfo[]>;
-    /** Queue a chat body; resolves to the process id. */
-    startChat(taskSpec: Record<string, unknown>): Promise<string>;
+    /** Queue the first chat of the thread `linkId`; resolves to the process id. */
+    startChat(taskSpec: Record<string, unknown>, linkId: string): Promise<string>;
     /** A chat's latest finished reply and error, for result reports. */
     readResult(workspaceId: string, chat: SandboxChat): Promise<{ reply: string; error?: string } | undefined>;
     /** A deleted sandbox's chat, which its host keeps until the thread is forgotten; null when it is gone too. */
@@ -299,12 +313,6 @@ interface SandboxHost {
     chatMissing?(workspaceId: string, processId: string): Promise<boolean>;
     /** Durable identity of the server the sandboxes live on, when known. */
     serverIdentity?: string;
-    /**
-     * Start a sandbox thread in one call: the host makes the sandbox and queues
-     * `firstChat` once it is ready. Remotes reached through a tunnel or SSH do
-     * this over the event channel; the others use `create` + `startChat`.
-     */
-    startThread?(body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
     /** Delete a removed or failed sandbox's chats and their data (`purge`); refused while it exists. */
     purge(id: string): Promise<void>;
     /** Base URL the dashboard reads chats from; absent for this server. */
@@ -333,6 +341,8 @@ export class RemoteProjectChats {
     private readonly fetchImpl: typeof fetch;
     private readonly now: () => Date;
     private advancing?: Promise<void>;
+    /** Links whose server is being asked for their sandbox now. */
+    private readonly asking = new Set<string>();
     private reporting?: Promise<void>;
     private lastReportAt = 0;
     private reportAgain = false;
@@ -400,9 +410,12 @@ export class RemoteProjectChats {
         return this.start(projectId, { ...rest, mainWorkspaceId: main });
     }
 
-    /** Create the remote sandbox and record the chat; the first message is queued once it is ready. */
+    /**
+     * Record the thread, then ask its server for a sandbox; the first message is queued
+     * once that is ready. A server that refuses leaves nothing behind. One that does not
+     * answer leaves the thread `preparing`, and is asked again.
+     */
     async start(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
-        const requestedAt = Date.now();
         const group = readRepoGroup(this.options.dataDir, projectId);
         const { content, mode, serverId, environmentId } = ruleOrRefusal<{ content: string; mode: 'ask' | 'autopilot'; serverId: string; environmentId?: string }>(
             'startPlace', { request, group });
@@ -435,38 +448,65 @@ export class RemoteProjectChats {
             return rule('firstChat', { request, content: prepared.content, mode, attachments: prepared.attachments });
         };
         const pluginSnapshot = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : await this.options.pluginSnapshot?.(projectId);
-        let sandbox: SandboxInfo | undefined;
-        try {
-            // Another server gets a copy of the project's own MCP servers and skills; a local sandbox reads them live.
-            const projectExtensions = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined
-                : await projectExtensionsForSandbox(this.options.store, this.options.dataDir, projectId).catch(() => undefined);
-            const createBody = {
-                repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin,
-                ...(environment ? { environmentId: environment.id } : {}), ...(projectExtensions ? { projectExtensions } : {}),
-                ...(pluginSnapshot ? { pluginSnapshot: pluginSnapshot.snapshot } : {}),
-            };
-            sandbox = host.startThread
-                ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
-                : await host.create(createBody, checkoutCopy.map(source => source ?? undefined));
-        } catch (error) {
-            // This server's own limit and validation errors keep their status.
-            if (error instanceof SandboxError) throw error;
-            throw new SandboxError(502, `${host.label} did not create a sandbox: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        if (!sandbox?.id || !sandbox.workspaceId) throw new SandboxError(502, `${host.label} returned no sandbox`);
+        // Another server gets a copy of the project's own MCP servers and skills; a local sandbox reads them live.
+        const projectExtensions = serverId === LOCAL_SANDBOX_SERVER_ID ? undefined
+            : await projectExtensionsForSandbox(this.options.store, this.options.dataDir, projectId).catch(() => undefined);
+        const body: CreateSandboxRequest = {
+            requestId: linkId,
+            repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin,
+            ...(environment ? { environmentId: environment.id } : {}), ...(projectExtensions ? { projectExtensions } : {}),
+            ...(pluginSnapshot ? { pluginSnapshot: pluginSnapshot.snapshot } : {}),
+            ...(host.firstChatOnHost ? { firstChat: firstChat() } : {}),
+        };
 
         const link = rule<StoredLink>('newLink', {
-            id: linkId, projectId, serverId, title, content, mode, request, sandbox, attachmentWarning, imageIds,
+            id: linkId, projectId, serverId, title, content, mode, request, attachmentWarning, imageIds,
             skippedSkills: pluginSnapshot?.skipped,
-            // From the request to here: mostly the host making its sandbox record.
-            recordMs: Date.now() - requestedAt,
             reports: !!this.options.reportRun,
-            firstChatOnHost: !!host.startThread,
+            firstChatOnHost: host.firstChatOnHost,
             attachmentPaths: forwardPaths,
+            ask: { body, copy: checkoutCopy },
         }, this.now());
-        this.putLink(projectId, link.id, link);
+        // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
+        this.links.put(projectId, linkId, link);
+        const refusal = await this.ask(link, host);
+        if (refusal) {
+            this.links.delete(projectId, linkId);
+            this.linksChanged(projectId);
+            throw refusal;
+        }
+        return rule('publicLink', { link: this.links.get(projectId, linkId) ?? link, label: host.label });
+    }
+
+    /**
+     * Ask a link's server for its sandbox and store the answer; resolves to the
+     * server's refusal, which the caller handles. Every ask carries the link's id, so
+     * asking again returns the sandbox an earlier, unanswered ask made.
+     */
+    private async ask(link: StoredLink, host: SandboxHost): Promise<SandboxError | undefined> {
+        const { projectId, id } = link;
+        this.asking.add(id);
+        try {
+            let answer: { answer: 'created'; sandbox: SandboxInfo } | { answer: 'silent'; error: string };
+            try {
+                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined));
+                if (!sandbox?.id || !sandbox.workspaceId) throw new Error('it returned no sandbox');
+                answer = { answer: 'created', sandbox };
+            } catch (error) {
+                if (error instanceof SandboxError) return error;
+                answer = { answer: 'silent', error: error instanceof Error ? error.message : String(error) };
+            }
+            this.answered(projectId, id, host, answer);
+        } finally {
+            this.asking.delete(id);
+        }
         void this.advance();
-        return rule('publicLink', { link, label: host.label });
+        return undefined;
+    }
+
+    private answered(projectId: string, id: string, host: SandboxHost, answer: { answer: 'created' | 'refused' | 'silent'; sandbox?: SandboxInfo; error?: string }): void {
+        const link = this.links.get(projectId, id);
+        if (link) this.putLink(projectId, id, rule('asked', { link, label: host.label, ...answer }, this.now()));
     }
 
     /** The project's remote chats, newest first, refreshed from each reachable remote. */
@@ -667,7 +707,7 @@ export class RemoteProjectChats {
 
     private async purgeOrphan(link: StoredLink): Promise<void> {
         const host = this.host(link.serverId);
-        if (!host?.reachable) return;
+        if (!host?.reachable || !link.sandboxId) return;
         const shared = this.links.listWorkspaceIds().some(projectId =>
             this.links.list(projectId).some(other => other.serverId === link.serverId && other.sandboxId === link.sandboxId));
         // The host refuses (409) while the sandbox still exists, so a live or closed one is never touched.
@@ -903,7 +943,7 @@ export class RemoteProjectChats {
     private async advanceOnce(): Promise<void> {
         for (const projectId of this.links.listWorkspaceIds()) {
             for (const link of this.links.list(projectId)) {
-                if (link.state !== 'preparing') continue;
+                if (link.state !== 'preparing' || this.asking.has(link.id)) continue;
                 await this.advanceLink(link).catch(() => undefined);
             }
         }
@@ -912,13 +952,20 @@ export class RemoteProjectChats {
     private async advanceLink(link: StoredLink): Promise<void> {
         const host = this.host(link.serverId);
         const next = (read?: 'ok' | 'failed', sandbox?: SandboxInfo) => {
-            const step = rule<{ do: 'fetch' | 'wait' | 'send' } | { do: 'finish'; link: StoredLink }>('advance', {
+            const step = rule<{ do: 'ask' | 'fetch' | 'wait' | 'send' } | { do: 'finish'; link: StoredLink }>('advance', {
                 link, host: host && { label: host.label, reachable: host.reachable }, read, sandbox,
             }, this.now());
             if (step.do === 'finish') this.putLink(link.projectId, link.id, step.link);
             return step.do;
         };
-        if (next() !== 'fetch' || !host) return;
+        const first = next();
+        if (first === 'ask' && host) {
+            // Not awaited: a server slow to answer does not hold up the other threads.
+            void this.ask(link, host)
+                .then(refusal => refusal && this.answered(link.projectId, link.id, host, { answer: 'refused', error: refusal.message }))
+                .catch(error => console.error(`[remote-project-chats] Could not ask again for thread ${link.id}:`, error));
+        }
+        if (first !== 'fetch' || !host) return;
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await host.get(link.sandboxId);
@@ -958,7 +1005,7 @@ export class RemoteProjectChats {
                 const payload = taskSpec.payload as Record<string, unknown>;
                 payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
             }
-            const processId = await host.startChat(taskSpec);
+            const processId = await host.startChat(taskSpec, link.id);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch, chatQueuedAt: this.now().toISOString(), ...diagnostics });
         } catch (error) {
             const uncertain = error instanceof RemoteChatAdmissionError && error.dispatchState === 'uncertain';
@@ -1043,13 +1090,23 @@ export class RemoteProjectChats {
             label: server.label,
             reachable: !!baseUrl,
             baseUrl,
-            create: async body => sandboxJson((await this.sandboxClient(baseUrl!).createSandbox(
-                createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError)).sandbox!),
+            // Remotes reached through a tunnel or SSH take the whole thread over the event channel.
+            ...(server.kind !== 'url' ? {
+                firstChatOnHost: true,
+                create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
+            } : {
+                create: async (body: CreateSandboxRequest) => sandboxJson((await this.sandboxClient(baseUrl!).createSandbox(
+                    createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(error => createError(server.label, error))).sandbox!),
+            }),
             get: async id => {
                 try {
                     const { sandbox } = await this.sandboxClient(baseUrl!).getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
                     return sandbox ? sandboxJson(sandbox) : undefined;
-                } catch (error) { return rpcError(error); }
+                } catch (error) {
+                    // The host's answer: deleted, not unreachable.
+                    if (error instanceof ConnectError && error.code === Code.NotFound) return undefined;
+                    return rpcError(error);
+                }
             },
             list: async origin => (await this.sandboxClient(baseUrl!).listSandboxes({ origin }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError))
                 .sandboxes.map(sandboxJson),
@@ -1091,8 +1148,6 @@ export class RemoteProjectChats {
                 }
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
-            // Remotes reached through a tunnel or SSH take the thread over the event channel.
-            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body) } : {}),
         };
     }
 
@@ -1123,11 +1178,15 @@ export class RemoteProjectChats {
         return {
             label: LOCAL_SANDBOX_LABEL,
             reachable: true,
-            create: (body, copy) => sandboxes.create(body, { local: true, copy }),
+            create: (body, copy) => sandboxes.create(body, { local: true, copy }).catch(error => {
+                // In this process, so an error is always the answer.
+                throw error instanceof SandboxError ? error
+                    : new SandboxError(502, `${LOCAL_SANDBOX_LABEL} did not create a sandbox: ${error instanceof Error ? error.message : String(error)}`);
+            }),
             get: id => sandboxes.get(id),
             list: origin => sandboxes.list(origin),
             purge: async id => { await sandboxes.remove(id, { purge: true }); },
-            startChat: enqueueLocalChat,
+            startChat: (body, linkId) => enqueueLocalChat(body, `first-${linkId}`),
             readResult: async (workspaceId, chat) => {
                 const proc = await this.options.store.getProcess(chat.processId, workspaceId);
                 if (!proc || proc.metadata?.workspaceId !== workspaceId) return undefined;
@@ -1163,6 +1222,17 @@ export class RemoteProjectChats {
 /** A remote's refusal keeps its own message, like the REST error body did. */
 function rpcError(error: unknown): never {
     throw error instanceof ConnectError ? new Error(error.rawMessage) : error;
+}
+
+/** Codes a server answers a create with when it made nothing; any other may come from the connection. */
+const REFUSED_CODES: ReadonlySet<Code> = new Set([
+    Code.InvalidArgument, Code.NotFound, Code.PermissionDenied, Code.Unauthenticated, Code.ResourceExhausted, Code.FailedPrecondition, Code.Unimplemented,
+]);
+
+/** A create that failed: the remote's refusal as a {@link SandboxError}, else no answer. */
+function createError(label: string, error: unknown): never {
+    if (error instanceof ConnectError && REFUSED_CODES.has(error.code)) throw new SandboxError(502, `${label} did not create a sandbox: ${error.rawMessage}`);
+    return rpcError(error);
 }
 
 /** What a report reads of a sandbox its host has deleted, besides its ids and chat. */

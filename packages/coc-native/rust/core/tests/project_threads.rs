@@ -147,3 +147,77 @@ fn an_unknown_operation_is_an_error() {
     let result = run_ready("threads.nope", &Js::Undef, &Js::Undef, &NoHost).unwrap();
     assert_eq!(result.unwrap_err().message, "unknown sandbox operation threads.nope");
 }
+
+const HOUR: i64 = 3_600_000;
+
+/// A thread stored `age` ms ago whose server has not answered for a sandbox.
+fn waiting(age: i64) -> (Value, impl Fn(&str, Value) -> Value) {
+    let link = json!({
+        "id": "l1", "projectId": "g", "serverId": "devbox", "sandboxId": "", "workspaceId": "",
+        "title": "T", "state": "preparing", "createdAt": "2026-12-23T00:00:00.000Z",
+        "updatedAt": "2026-12-23T00:00:00.000Z", "ask": { "body": {} },
+    });
+    let now = 1_797_984_000_000_i64 + age;
+    (link, move |op, args| run(&format!("threads.{op}"), &js(&args), &js(&json!({ "nowMs": now }))))
+}
+
+#[test]
+fn a_thread_is_asked_for_until_its_server_answers() {
+    let (link, at) = waiting(5_000);
+    let host = |reachable: bool| json!({ "label": "Devbox", "reachable": reachable });
+    let advance = |reachable| at("advance", json!({ "link": link, "host": host(reachable) }));
+    assert_eq!(advance(true), json!({ "do": "ask" }));
+    assert_eq!(advance(false), json!({ "do": "wait" }));
+
+    let silent = at(
+        "asked",
+        json!({ "link": link, "answer": "silent", "error": "timed out", "label": "Devbox" }),
+    );
+    assert_eq!(silent["state"], "preparing");
+    assert_eq!(silent["error"], "Devbox has not answered yet, asking again (timed out)");
+    assert_eq!(silent["ask"], link["ask"]);
+
+    let sandbox =
+        json!({ "id": "s1", "workspaceId": "sandbox-s1", "branch": "b", "status": "preparing" });
+    let made = at("asked", json!({ "link": silent, "answer": "created", "sandbox": sandbox }));
+    assert_eq!((&made["sandboxId"], &made["workspaceId"]), (&json!("s1"), &json!("sandbox-s1")));
+    assert_eq!((&made["recordMs"], &made["state"]), (&json!(5_000), &json!("preparing")));
+    assert!(made.get("ask").is_none() && made.get("error").is_none());
+
+    let refused =
+        at("asked", json!({ "link": link, "answer": "refused", "error": "Sandbox limit" }));
+    assert_eq!((&refused["state"], &refused["error"]), (&json!("failed"), &json!("Sandbox limit")));
+}
+
+#[test]
+fn a_thread_nobody_answered_for_ends_uncertain_not_failed() {
+    let (link, at) = waiting(HOUR);
+    let host = |reachable: bool| json!({ "label": "Devbox", "reachable": reachable });
+    // Back after a long stop: worth one more ask while the server still knows the id.
+    let back = at("advance", json!({ "link": link, "host": host(true) }));
+    assert_eq!(back, json!({ "do": "ask" }));
+    let silent =
+        at("asked", json!({ "link": link, "answer": "silent", "error": "x", "label": "Devbox" }));
+    assert_eq!(silent["state"], "uncertain");
+    assert!(silent.get("ask").is_none());
+    let offline = at("advance", json!({ "link": link, "host": host(false) }));
+    assert_eq!(offline["link"]["state"], "uncertain");
+
+    let (link, at) = waiting(24 * HOUR);
+    let late = at("advance", json!({ "link": link, "host": host(true) }));
+    assert_eq!(late["link"]["state"], "uncertain");
+    let forgotten = at("advance", json!({ "link": link }));
+    assert_eq!(forgotten["link"]["state"], "uncertain");
+}
+
+#[test]
+fn a_thread_without_a_sandbox_yet_is_not_listed_as_removed() {
+    let (link, at) = waiting(5_000);
+    let rows = at(
+        "rows",
+        json!({ "threads": [{ "link": link, "stored": true, "floor": 0 }], "live": true, "read": 1, "host": { "label": "Devbox" } }),
+    );
+    assert_eq!(rows[0]["row"]["state"], "preparing");
+    assert!(rows[0]["row"].get("sandboxStatus").is_none() && rows[0]["row"].get("ask").is_none());
+    assert!(rows[0].get("put").is_none());
+}

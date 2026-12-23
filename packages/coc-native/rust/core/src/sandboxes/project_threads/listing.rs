@@ -124,7 +124,7 @@ fn row(thread: &Js, live: bool, online: &Js, host: &Js, ctx: &Js) -> Result<Js, 
                 ("startup", some(sandbox.prop("startup"))),
             ],
         );
-    } else if live {
+    } else if live && link.prop("sandboxId").truthy() {
         row.set("sandboxStatus", Js::str("removed"));
     }
     if chat.truthy() {

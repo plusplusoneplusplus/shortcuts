@@ -111,7 +111,7 @@ export interface SandboxServiceOptions {
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Title and description for a new PR (default: AI from the branch, see `sandbox-pr-text.ts`). */
     writePrText?: (repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => Promise<SandboxPrText>;
-    /** Queue a sandbox thread's first chat in its ready sandbox; resolves to the process id. Absent: create refuses `firstChat`. */
+    /** Queue a sandbox thread's first chat in its ready sandbox, once however often it is called; resolves to the process id. Absent: create refuses `firstChat`. */
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
