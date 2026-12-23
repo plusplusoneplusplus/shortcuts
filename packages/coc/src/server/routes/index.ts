@@ -1550,7 +1550,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     if (!record?.origin) return {};
                     return record.local ? { projectId: record.origin.project } : { hostedFor: record.origin.server };
                 },
-                post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
+                post: ({ processId, content, relayFrom, requestId }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom, relayRequestId: requestId }),
+                posted: async (processId, requestId) => {
+                    const proc = await store.getProcess(processId).catch(() => undefined);
+                    return !!proc && !!(proc.conversationTurns?.some(turn => turn.relayRequestId === requestId)
+                        || proc.pendingMessages?.some(message => message.relayRequestId === requestId));
+                },
             });
             // Hosts push their sandbox changes: thread results and lists update at once.
             if (opts.changeFeed) {

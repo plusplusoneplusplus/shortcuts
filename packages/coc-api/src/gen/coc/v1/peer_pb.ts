@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/peer.proto.
  */
 export const file_coc_v1_peer: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxImoKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDIkwKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50IkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSI7ChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMiXAoZUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZRIiCgVldmVudBgBIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIABITCgloZWFydGJlYXQYAiABKAhIAEIGCgRpdGVtIjgKFVBlZXJTZXJ2aWNlQWNrUmVxdWVzdBIMCgRwZWVyGAEgASgJEhEKCXVwX3RvX3NlcRgCIAEoAyIYChZQZWVyU2VydmljZUFja1Jlc3BvbnNlMvYBCgtQZWVyU2VydmljZRJQCgdEZWxpdmVyEiEuY29jLnYxLlBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QaIi5jb2MudjEuUGVlclNlcnZpY2VEZWxpdmVyUmVzcG9uc2USTwoGU3RyZWFtEiAuY29jLnYxLlBlZXJTZXJ2aWNlU3RyZWFtUmVxdWVzdBohLmNvYy52MS5QZWVyU2VydmljZVN0cmVhbVJlc3BvbnNlMAESRAoDQWNrEh0uY29jLnYxLlBlZXJTZXJ2aWNlQWNrUmVxdWVzdBoeLmNvYy52MS5QZWVyU2VydmljZUFja1Jlc3BvbnNlYgZwcm90bzM");
+  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxInkKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDEg0KBWVwb2NoGAcgASgJIkwKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50IkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSJKChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMSDQoFZXBvY2gYAyABKAkiggEKGVBlZXJTZXJ2aWNlU3RyZWFtUmVzcG9uc2USIgoFZXZlbnQYASABKAsyES5jb2MudjEuUGVlckV2ZW50SAASEwoJaGVhcnRiZWF0GAIgASgISAASJAoHcmVxdWVzdBgDIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIAEIGCgRpdGVtIjgKFVBlZXJTZXJ2aWNlQWNrUmVxdWVzdBIMCgRwZWVyGAEgASgJEhEKCXVwX3RvX3NlcRgCIAEoAyIYChZQZWVyU2VydmljZUFja1Jlc3BvbnNlIlEKGFBlZXJTZXJ2aWNlQW5zd2VyUmVxdWVzdBIMCgRmcm9tGAEgASgJEicKBnJlc3VsdBgCIAEoCzIXLmNvYy52MS5QZWVyRXZlbnRSZXN1bHQiGwoZUGVlclNlcnZpY2VBbnN3ZXJSZXNwb25zZTLFAgoLUGVlclNlcnZpY2USUAoHRGVsaXZlchIhLmNvYy52MS5QZWVyU2VydmljZURlbGl2ZXJSZXF1ZXN0GiIuY29jLnYxLlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEk8KBlN0cmVhbRIgLmNvYy52MS5QZWVyU2VydmljZVN0cmVhbVJlcXVlc3QaIS5jb2MudjEuUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZTABEkQKA0FjaxIdLmNvYy52MS5QZWVyU2VydmljZUFja1JlcXVlc3QaHi5jb2MudjEuUGVlclNlcnZpY2VBY2tSZXNwb25zZRJNCgZBbnN3ZXISIC5jb2MudjEuUGVlclNlcnZpY2VBbnN3ZXJSZXF1ZXN0GiEuY29jLnYxLlBlZXJTZXJ2aWNlQW5zd2VyUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * One event between two servers.
@@ -56,11 +56,19 @@ export type PeerEvent = Message<"coc.v1.PeerEvent"> & {
 
   /**
    * The sender's outbox order for this receiver; Stream resumes and Ack
-   * confirms by it. Zero on Deliver.
+   * confirms by it. Zero for a request, which is not queued.
    *
    * @generated from field: int64 seq = 6;
    */
   seq: bigint;
+
+  /**
+   * The sending database's id. A new one (the database was rebuilt) starts
+   * the receiver's count for this sender over.
+   *
+   * @generated from field: string epoch = 7;
+   */
+  epoch: string;
 };
 
 /**
@@ -168,6 +176,14 @@ export type PeerServiceStreamRequest = Message<"coc.v1.PeerServiceStreamRequest"
    * @generated from field: int64 after_seq = 2;
    */
   afterSeq: bigint;
+
+  /**
+   * The epoch `after_seq` counts in. Another epoch streams from the oldest
+   * kept event.
+   *
+   * @generated from field: string epoch = 3;
+   */
+  epoch: string;
 };
 
 /**
@@ -198,6 +214,14 @@ export type PeerServiceStreamResponse = Message<"coc.v1.PeerServiceStreamRespons
      */
     value: boolean;
     case: "heartbeat";
+  } | {
+    /**
+     * A request for the caller to handle and answer with Answer.
+     *
+     * @generated from field: coc.v1.PeerEvent request = 3;
+     */
+    value: PeerEvent;
+    case: "request";
   } | { case: undefined; value?: undefined };
 };
 
@@ -246,6 +270,45 @@ export const PeerServiceAckResponseSchema: GenMessage<PeerServiceAckResponse> = 
   messageDesc(file_coc_v1_peer, 7);
 
 /**
+ * @generated from message coc.v1.PeerServiceAnswerRequest
+ */
+export type PeerServiceAnswerRequest = Message<"coc.v1.PeerServiceAnswerRequest"> & {
+  /**
+   * The caller's server identity.
+   *
+   * @generated from field: string from = 1;
+   */
+  from: string;
+
+  /**
+   * The outcome, under the request's id.
+   *
+   * @generated from field: coc.v1.PeerEventResult result = 2;
+   */
+  result?: PeerEventResult | undefined;
+};
+
+/**
+ * Describes the message coc.v1.PeerServiceAnswerRequest.
+ * Use `create(PeerServiceAnswerRequestSchema)` to create a new message.
+ */
+export const PeerServiceAnswerRequestSchema: GenMessage<PeerServiceAnswerRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 8);
+
+/**
+ * @generated from message coc.v1.PeerServiceAnswerResponse
+ */
+export type PeerServiceAnswerResponse = Message<"coc.v1.PeerServiceAnswerResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.PeerServiceAnswerResponse.
+ * Use `create(PeerServiceAnswerResponseSchema)` to create a new message.
+ */
+export const PeerServiceAnswerResponseSchema: GenMessage<PeerServiceAnswerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 9);
+
+/**
  * PeerService carries typed events between two CoC servers, in both
  * directions, over whichever side can dial the other.
  *
@@ -253,8 +316,12 @@ export const PeerServiceAckResponseSchema: GenMessage<PeerServiceAckResponse> = 
  * a Dev Tunnel, SSH or a URL) sends its events with Deliver. The peer that
  * cannot dial back keeps its events for the dialer in an outbox and streams
  * them on Stream, which the dialer holds open; the dialer confirms what it
- * handled with Ack. Events are delivered at least once and in send order per
- * peer; receivers drop repeats by (from, id).
+ * handled with Ack. When both can dial, each delivers its own events and the
+ * stream carries none. A request from the side that cannot dial goes out on
+ * the stream and its answer comes back with Answer. Queued events are
+ * delivered at least once and run once, in send order per peer: the receiver
+ * runs an event only when its `seq` is above the last one it handled from
+ * that sender's database (`epoch`), and answers a repeat from its record.
  *
  * @generated from service coc.v1.PeerService
  */
@@ -292,6 +359,17 @@ export const PeerService: GenService<{
     methodKind: "unary";
     input: typeof PeerServiceAckRequestSchema;
     output: typeof PeerServiceAckResponseSchema;
+  },
+  /**
+   * Answer carries the caller's answer to a request this server sent it on
+   * its Stream.
+   *
+   * @generated from rpc coc.v1.PeerService.Answer
+   */
+  answer: {
+    methodKind: "unary";
+    input: typeof PeerServiceAnswerRequestSchema;
+    output: typeof PeerServiceAnswerResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_peer, 0);

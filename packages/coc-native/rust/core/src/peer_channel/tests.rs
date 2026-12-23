@@ -164,6 +164,8 @@ impl Inbound for Recorder {
             if fail {
                 Err("not now".into())
             } else {
+                // Long enough for a second copy of the event to arrive meanwhile.
+                tokio::time::sleep(Duration::from_millis(5)).await;
                 Ok(None)
             }
         })
@@ -186,6 +188,7 @@ fn event(id: &str, seq: i64) -> PeerEvent {
         from: "remote".into(),
         created_at: "x".into(),
         seq,
+        epoch: "f1".into(),
     }
 }
 
@@ -236,29 +239,62 @@ fn queued_events_reach_a_dialed_peer_in_order_despite_a_failure() {
     let url = start_fake(state.clone());
     let channel = PeerChannel::open(options(None), Arc::new(Recorder::default())).unwrap();
     let ids: Vec<_> = (0..3)
-        .map(|i| channel.send("remote", "t", &format!("{{\"n\":{i}}}"), None).unwrap())
+        .map(|i| channel.send("remote", "t", &format!("{{\"n\":{i}}}"), None, None).unwrap())
         .collect();
     state.lock().fail_once.push(ids[1].clone());
     channel.set_peers(vec![Peer { identity: "remote".into(), url }]);
     wait_for("all delivered", || state.lock().delivered.len() == 3);
     assert_eq!(state.lock().delivered, ids);
-    wait_for("outbox empty", || channel.pending("remote", 0, 10).unwrap().is_empty());
+    wait_for("outbox empty", || channel.shared.store.pending("remote", 0, 10).unwrap().is_empty());
+    // This server delivers to that peer itself, so a stream from it carries nothing.
+    channel.send("remote", "t", "{}", None, None).unwrap();
+    assert!(!channel.stream_carries_events("remote"));
+    assert!(channel.pending("remote", 0, channel.epoch(), 10).unwrap().is_empty());
 }
 
 #[test]
 fn events_for_a_peer_that_dials_in_wait_in_the_outbox() {
     let channel = PeerChannel::open(options(None), Arc::new(Recorder::default())).unwrap();
-    let first = channel.send("dialer", "t", "{}", None).unwrap();
-    channel.send("dialer", "t", "{}", None).unwrap();
-    let pending = channel.pending("dialer", 0, 10).unwrap();
+    let first = channel.send("dialer", "t", "{}", None, None).unwrap();
+    channel.send("dialer", "t", "{}", None, None).unwrap();
+    let epoch = channel.epoch().to_owned();
+    let pending = channel.pending("dialer", 0, &epoch, 10).unwrap();
     assert_eq!(pending.len(), 2);
     assert_eq!(pending[0].id, first);
     assert_eq!(pending[0].from, "local");
+    assert_eq!(pending[0].epoch, epoch);
+    // Resuming in this epoch skips what the dialer counted; another epoch
+    // (this database was reopened since) starts from the oldest kept event.
+    assert_eq!(channel.pending("dialer", pending[0].seq, &epoch, 10).unwrap().len(), 1);
+    assert_eq!(channel.pending("dialer", pending[1].seq, "older", 10).unwrap().len(), 2);
     channel.ack("dialer", pending[0].seq).unwrap();
-    assert_eq!(channel.pending("dialer", 0, 10).unwrap().len(), 1);
-    assert!(channel.seen("dialer", "x").unwrap().is_none());
-    channel.mark_seen("dialer", "x", Some("1")).unwrap();
-    assert_eq!(channel.seen("dialer", "x").unwrap().unwrap().result.as_deref(), Some("1"));
+    assert_eq!(channel.pending("dialer", 0, &epoch, 10).unwrap().len(), 1);
+}
+
+#[test]
+fn receive_runs_each_event_once_whichever_path_brings_it() {
+    let recorder = Arc::new(Recorder::default());
+    let channel = PeerChannel::open(options(None), recorder.clone()).unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let channel = Arc::new(channel);
+    // The same event on Deliver and on a stream at once runs once.
+    let both: Vec<_> = (0..2)
+        .map(|_| {
+            let channel = channel.clone();
+            runtime.spawn(async move { channel.receive("remote", event("a", 1)).await })
+        })
+        .collect();
+    for task in both {
+        runtime.block_on(task).unwrap().unwrap();
+    }
+    // A lower number from the same database ran already; a new database's runs.
+    runtime.block_on(channel.receive("remote", event("b", 2))).unwrap();
+    runtime.block_on(channel.receive("remote", event("c", 1))).unwrap();
+    let mut fresh = event("d", 1);
+    fresh.epoch = "f2".into();
+    runtime.block_on(channel.receive("remote", fresh)).unwrap();
+    let handled: Vec<_> = recorder.handled.lock().iter().map(|(_, id)| id.clone()).collect();
+    assert_eq!(handled, ["a", "b", "d"]);
 }
 
 #[test]
@@ -285,7 +321,7 @@ fn a_peer_without_the_channel_is_marked_unsupported() {
     state.lock().missing = true;
     let url = start_fake(state.clone());
     let channel = PeerChannel::open(options(None), Arc::new(Recorder::default())).unwrap();
-    channel.send("remote", "t", "{}", None).unwrap();
+    channel.send("remote", "t", "{}", None, None).unwrap();
     channel.set_peers(vec![Peer { identity: "remote".into(), url }]);
     wait_for("unsupported", || channel.status().first().is_some_and(|s| !s.supported));
     // The event waits; it is never counted as a failed attempt.

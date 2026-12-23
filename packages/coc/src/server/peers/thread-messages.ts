@@ -15,6 +15,11 @@
  *   sandbox's origin server).
  * Anything else is refused. A refusal is an answer, not a failure, so the
  * sender does not retry it.
+ *
+ * Running the handler twice for one event (a crash after it posted, before
+ * the channel recorded it) posts once: the post carries the event id as its
+ * request id and is skipped when the chat already has it, and a forward
+ * reuses an id derived from the event's.
  */
 
 import { routeThreadMessage } from '@plusplusoneplusplus/coc-native';
@@ -56,7 +61,10 @@ export interface ThreadMessageDeps {
     peerIdentity(serverId: string): string | undefined;
     /** A chat on this server: its project if it is one of this server's project chats or threads, or the origin server of the sandbox hosting it for another server. */
     localChat(chatId: string): Promise<{ projectId?: string; hostedFor?: string } | undefined>;
-    post(input: { processId: string; content: string; relayFrom: ChatRelaySource }): Promise<{ delivery?: 'steered' | 'queued' }>;
+    /** Post into a chat; `requestId` marks the message so a repeat is skipped. */
+    post(input: { processId: string; content: string; relayFrom: ChatRelaySource; requestId: string }): Promise<{ delivery?: 'steered' | 'queued' }>;
+    /** Whether the chat already has the message posted with `requestId`. */
+    posted(processId: string, requestId: string): Promise<boolean>;
 }
 
 /** Register the `thread.message` handler. */
@@ -82,11 +90,13 @@ export async function handleThreadMessage(deps: ThreadMessageDeps, event: PeerEv
     const { content } = payload;
     const { relayFrom } = route;
     if ('post' in route) {
-        const { delivery } = await deps.post({ processId: route.post, content, relayFrom });
+        const requestId = `peer:${from}:${event.id}`;
+        if (await deps.posted(route.post, requestId)) return { status: 'delivered', chatId: route.post };
+        const { delivery } = await deps.post({ processId: route.post, content, relayFrom, requestId });
         return { status: 'delivered', chatId: route.post, ...(delivery ? { delivery } : {}) };
     }
     const { chatId, title } = relayFrom;
     const forward: ThreadMessagePayload = { target: route.forward, content, from: { chatId, ...(title ? { title } : {}) } };
-    deps.channel.send(route.peer, THREAD_MESSAGE, forward);
+    deps.channel.send(route.peer, THREAD_MESSAGE, forward, { id: `${event.id}:forward` });
     return { status: 'forwarded', chatId: route.forward };
 }

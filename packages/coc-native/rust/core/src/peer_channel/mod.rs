@@ -16,9 +16,24 @@
 //!   peer opens a stream here (served by the Node handler through
 //!   [`PeerChannel::pending`] and [`PeerChannel::ack`]).
 //!
-//! Delivery is at least once, in send order per peer; receivers drop repeats
-//! by sender and id ([`store::Store::seen`]). Undelivered events are given up
-//! on after 24 hours.
+//! When both servers can dial each other, each delivers its own events and the
+//! stream carries none ([`peer_delivery::stream_carries_events`]); it moves
+//! them only while this server's own Deliver to that peer is failing.
+//!
+//! Queued events reach the peer at least once within 24 hours and run once, in
+//! send order: every received event, by either path, goes through
+//! [`PeerChannel::receive`], which takes one event per sender at a time, asks
+//! [`store::Store::admit`] whether it ran before, runs the handler, and records
+//! it with [`store::Store::commit`]. The rules are proved with Verus in
+//! `coc_api_core::peer_delivery`. A crash after the handler and before the
+//! record runs the handler again on the repeat, so handlers must be safe to
+//! run twice for one event id. Undelivered events are given up on after 24
+//! hours, by age only.
+//!
+//! [`PeerChannel::request`] asks a peer and waits for its answer: directly
+//! when this server can dial it, otherwise on the stream that peer holds open
+//! here (the Node side puts it there, and the dialer answers with
+//! `PeerService.Answer`).
 
 pub mod client;
 pub mod routing;
@@ -28,6 +43,7 @@ pub mod wire;
 #[cfg(test)]
 mod tests;
 
+use coc_api_core::peer_delivery;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -36,14 +52,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coc_api::v1::{
-    peer_service_stream_response::Item, PeerEvent, PeerServiceAckRequest,
-    PeerServiceDeliverRequest, PeerServiceStreamRequest,
+    peer_service_stream_response::Item, PeerEvent, PeerEventResult, PeerServiceAckRequest,
+    PeerServiceAnswerRequest, PeerServiceDeliverRequest, PeerServiceStreamRequest,
 };
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot, Notify};
 
 use client::{CallError, Client};
-pub use store::{DeadEvent, OutboxEvent, Seen, Store};
+pub use store::{DeadEvent, OutboxEvent, Received, Store};
 
 /// A peer this server can dial.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,7 +77,18 @@ pub struct LinkStatus {
     pub connected: bool,
     /// False once the peer answered that it has no event channel.
     pub supported: bool,
+    /// This server's last Deliver to the peer got through (`None` before
+    /// the first one).
+    pub delivered: Option<bool>,
     pub last_error: Option<String>,
+}
+
+impl LinkStatus {
+    /// Whether this server gets its events to the peer itself, so the
+    /// stream the peer holds here need not carry them.
+    pub fn delivering(&self) -> bool {
+        self.supported && self.delivered.unwrap_or(self.connected)
+    }
 }
 
 pub type HandleFuture = Pin<Box<dyn Future<Output = Result<Option<String>, String>> + Send>>;
@@ -124,6 +151,8 @@ struct Shared {
     client: Client,
     inbound: Arc<dyn Inbound>,
     status: Mutex<HashMap<String, LinkStatus>>,
+    /// One event per sender runs at a time, whichever path brought it.
+    receivers: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 pub struct PeerChannel {
@@ -140,7 +169,7 @@ fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-fn to_proto(event: &OutboxEvent, from: &str) -> PeerEvent {
+fn to_proto(event: &OutboxEvent, from: &str, epoch: &str) -> PeerEvent {
     PeerEvent {
         id: event.id.clone(),
         r#type: event.event_type.clone(),
@@ -148,6 +177,7 @@ fn to_proto(event: &OutboxEvent, from: &str) -> PeerEvent {
         from: from.to_owned(),
         created_at: event.created_at.clone(),
         seq: event.seq,
+        epoch: epoch.to_owned(),
     }
 }
 
@@ -164,6 +194,7 @@ impl PeerChannel {
             client: Client::new(),
             inbound,
             status: Mutex::new(HashMap::new()),
+            receivers: Mutex::new(HashMap::new()),
         });
         let (commands, receiver) = mpsc::unbounded_channel();
         let runtime_shared = shared.clone();
@@ -186,17 +217,21 @@ impl PeerChannel {
 
     /// Queue `event_type` for `peer`; returns the event id. With a
     /// `coalesce_key`, an undelivered event with the same key stands for it.
+    /// With an `id`, sending again with that id is the same event: queued
+    /// once, and run once by the peer even after it was delivered (so a
+    /// handler that sends on can be run twice safely).
     pub fn send(
         &self,
         peer: &str,
         event_type: &str,
         payload: &str,
         coalesce_key: Option<&str>,
+        id: Option<&str>,
     ) -> Result<String, String> {
         let created_at = jiff::Timestamp::now().to_string();
         let id = self.shared.store.enqueue(
             peer,
-            &new_id(),
+            &id.map(str::to_owned).unwrap_or_else(new_id),
             event_type,
             payload,
             &created_at,
@@ -226,6 +261,7 @@ impl PeerChannel {
             from: self.shared.options.identity.clone(),
             created_at: jiff::Timestamp::now().to_string(),
             seq: 0,
+            epoch: String::new(),
         };
         let (reply, answer) = oneshot::channel();
         self.commands
@@ -239,34 +275,61 @@ impl PeerChannel {
         let _ = self.commands.send(Command::SetPeers(peers));
     }
 
-    /// Server side of `Stream`: events queued for `peer` after `after_seq`,
-    /// counted as sent (see [`Store::mark_sent`]).
+    /// This open database's epoch, which queued events carry.
+    pub fn epoch(&self) -> &str {
+        self.shared.store.epoch()
+    }
+
+    /// Server side of `Stream`: events queued for `peer` after `after_seq`
+    /// of `epoch` (from the oldest kept one when `epoch` is another),
+    /// counted as sent (see [`Store::mark_sent`]). None while this server
+    /// delivers to `peer` itself.
     pub fn pending(
         &self,
         peer: &str,
         after_seq: i64,
+        epoch: &str,
         limit: u32,
     ) -> Result<Vec<PeerEvent>, String> {
-        let from = &self.shared.options.identity;
-        let events = self.shared.store.pending(peer, after_seq, limit)?;
-        if let Some(last) = events.last() {
-            self.shared.store.mark_sent(peer, last.seq)?;
+        if !self.stream_carries_events(peer) {
+            return Ok(Vec::new());
         }
-        Ok(events.iter().map(|e| to_proto(e, from)).collect())
+        let store = &self.shared.store;
+        let after_seq = if epoch == store.epoch() { after_seq } else { 0 };
+        let from = &self.shared.options.identity;
+        let events = store.pending(peer, after_seq, limit)?;
+        if let Some(last) = events.last() {
+            store.mark_sent(peer, last.seq)?;
+        }
+        Ok(events.iter().map(|e| to_proto(e, from, store.epoch())).collect())
+    }
+
+    /// Whether the stream `peer` holds here should carry its events.
+    pub fn stream_carries_events(&self, peer: &str) -> bool {
+        let status = self.shared.status.lock();
+        let link = status.get(peer);
+        peer_delivery::stream_carries_events(
+            link.is_some(),
+            link.is_some_and(LinkStatus::delivering),
+        )
+    }
+
+    /// Whether this server can dial `peer`.
+    pub fn dials(&self, peer: &str) -> bool {
+        self.shared.status.lock().contains_key(peer)
+    }
+
+    /// Handle `sender`'s event, whether it came on Deliver, on a stream or as
+    /// a request: once per event (a repeat gets the first run's result), one
+    /// at a time per sender. `Err` means not handled, so the sender tries
+    /// again.
+    pub async fn receive(&self, sender: &str, event: PeerEvent) -> Result<Option<String>, String> {
+        receive(&self.shared, sender, event).await
     }
 
     /// Server side of `Ack`.
     pub fn ack(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
         self.shared.store.ack(peer, up_to_seq).map(|_| ())
-    }
-
-    /// Server side of `Deliver`: whether `sender`'s event was handled before.
-    pub fn seen(&self, sender: &str, id: &str) -> Result<Option<Seen>, String> {
-        self.shared.store.seen(sender, id)
-    }
-
-    pub fn mark_seen(&self, sender: &str, id: &str, result: Option<&str>) -> Result<(), String> {
-        self.shared.store.mark_seen(sender, id, result, now_ms())
     }
 
     pub fn dead(&self, limit: u32) -> Result<Vec<DeadEvent>, String> {
@@ -299,6 +362,29 @@ impl PeerChannel {
 impl Drop for PeerChannel {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+async fn receive(
+    shared: &Shared,
+    sender: &str,
+    event: PeerEvent,
+) -> Result<Option<String>, String> {
+    let lock = shared.receivers.lock().entry(sender.to_owned()).or_default().clone();
+    let _turn = lock.lock().await;
+    let store = &shared.store;
+    let (epoch, seq, id) = (event.epoch.clone(), event.seq, event.id.clone());
+    match store.admit(sender, &epoch, seq, &id)? {
+        Received::Duplicate(result) => {
+            // Counted too, so a stream resumes after it.
+            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            Ok(result)
+        }
+        Received::Run => {
+            let result = shared.inbound.handle(sender, event).await?;
+            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            Ok(result)
+        }
     }
 }
 
@@ -440,21 +526,27 @@ async fn stream_link(shared: Arc<Shared>, peer: String, url: String) {
             Ok(()) => {}
         }
         tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(options.retry_max);
+        backoff = next_backoff(backoff, options);
     }
 }
 
+fn next_backoff(current: Duration, options: &Options) -> Duration {
+    let ms = |d: Duration| d.as_millis().min(u64::MAX as u128) as u64;
+    let (min, max) = (ms(options.retry_min), ms(options.retry_max).max(ms(options.retry_min)));
+    Duration::from_millis(peer_delivery::next_backoff(ms(current), min, max))
+}
+
 async fn stream_once(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     peer: &str,
     url: &str,
     backoff: &mut Duration,
 ) -> Result<(), CallError> {
     let identity = &shared.options.identity;
-    let mut cursor = shared.store.cursor(peer).map_err(CallError::Transport)?;
+    let (epoch, after_seq) = shared.store.inbox(peer).map_err(CallError::Transport)?;
     let mut stream = shared
         .client
-        .stream(url, &PeerServiceStreamRequest { peer: identity.clone(), after_seq: cursor })
+        .stream(url, &PeerServiceStreamRequest { peer: identity.clone(), after_seq, epoch })
         .await?;
     loop {
         let item = match tokio::time::timeout(shared.options.stream_idle, stream.next()).await {
@@ -468,28 +560,49 @@ async fn stream_once(
             s.supported = true;
             s.last_error = None;
         });
-        let Some(Item::Event(event)) = item.item else { continue };
-        if event.seq <= cursor {
-            continue;
+        match item.item {
+            // The link's identity, not the event's own `from`, names the sender.
+            Some(Item::Event(event)) => {
+                let seq = event.seq;
+                receive(shared, peer, event).await.map_err(CallError::Transport)?;
+                // A lost ack is harmless: the event stays queued there, and
+                // its repeat is answered from this server's record.
+                let _ = shared
+                    .client
+                    .ack(url, &PeerServiceAckRequest { peer: identity.clone(), up_to_seq: seq })
+                    .await;
+            }
+            Some(Item::Request(event)) => {
+                // Answered on the side, so a slow handler holds up neither
+                // the stream nor the heartbeats.
+                let (shared, peer, url) = (shared.clone(), peer.to_owned(), url.to_owned());
+                tokio::spawn(async move {
+                    let id = event.id.clone();
+                    let result = match receive(&shared, &peer, event).await {
+                        Ok(result) => PeerEventResult {
+                            id,
+                            accepted: true,
+                            result_json: result.unwrap_or_default(),
+                            error: String::new(),
+                        },
+                        Err(error) => PeerEventResult {
+                            id,
+                            accepted: false,
+                            result_json: String::new(),
+                            error,
+                        },
+                    };
+                    let req = PeerServiceAnswerRequest {
+                        from: shared.options.identity.clone(),
+                        result: Some(result),
+                    };
+                    if let Err(e) = shared.client.answer(&url, &req).await {
+                        eprintln!("[peer-channel] answering {peer} failed: {e}");
+                    }
+                });
+            }
+            _ => {}
         }
-        let seq = event.seq;
-        // The link's identity, not the event's own `from`, names the sender.
-        if shared.store.seen(peer, &event.id).map_err(CallError::Transport)?.is_none() {
-            let id = event.id.clone();
-            let result = shared.inbound.handle(peer, event).await.map_err(CallError::Transport)?;
-            shared
-                .store
-                .mark_seen(peer, &id, result.as_deref(), now_ms())
-                .map_err(CallError::Transport)?;
-        }
-        shared.store.set_cursor(peer, seq).map_err(CallError::Transport)?;
-        cursor = seq;
-        // A lost ack is harmless: the next stream starts after the cursor,
-        // and a later ack covers this event too.
-        let _ = shared
-            .client
-            .ack(url, &PeerServiceAckRequest { peer: identity.clone(), up_to_seq: seq })
-            .await;
     }
 }
 
@@ -513,10 +626,14 @@ async fn deliver_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<
         }
         let req = PeerServiceDeliverRequest {
             from: options.identity.clone(),
-            events: batch.iter().map(|e| to_proto(e, &options.identity)).collect(),
+            events: batch
+                .iter()
+                .map(|e| to_proto(e, &options.identity, shared.store.epoch()))
+                .collect(),
         };
         let failed = match shared.client.deliver(&url, &req).await {
             Ok(res) => {
+                set_status(&shared, &peer, |s| s.delivered = Some(true));
                 let mut failed = false;
                 for event in &batch {
                     match res.results.iter().find(|r| r.id == event.id) {
@@ -546,15 +663,19 @@ async fn deliver_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<
                 tokio::time::sleep(options.unsupported_retry).await;
                 continue;
             }
-            // Not counted as an attempt: an offline peer gets the full 24 hours.
+            // The peer's stream here carries the events meanwhile, if it
+            // can dial this server.
             Err(e) => {
-                set_status(&shared, &peer, |s| s.last_error = Some(e.to_string()));
+                set_status(&shared, &peer, |s| {
+                    s.delivered = Some(false);
+                    s.last_error = Some(e.to_string());
+                });
                 true
             }
         };
         if failed {
             tokio::time::sleep(backoff).await;
-            backoff = (backoff * 2).min(options.retry_max);
+            backoff = next_backoff(backoff, options);
         } else {
             backoff = options.retry_min;
         }
