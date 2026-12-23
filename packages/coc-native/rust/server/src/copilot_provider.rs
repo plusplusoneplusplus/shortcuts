@@ -1,0 +1,283 @@
+//! Copilot as a chat turn's [`Provider`]: a prepared turn on a CLI of
+//! coc-server's own ([`crate::copilot_clis`]), with the questions the CLI asks
+//! answered here. What Node's `RequestRunner`, `runCopilotTurnInServer` and
+//! `registerCopilotCocTools` (`packages/coc/src/agents`) do around a turn.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
+use coc_native_core::ralph::json::Js;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+use tokio::task::JoinSet;
+
+use crate::chat_database::ChatDatabase;
+use crate::chat_turns::{
+    send_options, CocTools, Event, Links, McpTokens, Prepared, Provider, Reply, Steer,
+};
+use crate::copilot_clis::CopilotClis;
+use crate::copilot_request::{self, cli_request, run_request};
+use crate::copilot_run::{Run, Shared, Writes};
+use crate::turn_guard::Guard;
+use crate::turn_writes::TurnWrites;
+
+/// The server of Microsoft Teams, which CoC signs in to itself (Node's
+/// `TEAMS_NATIVE_MCP_NAME`).
+const TEAMS_SERVER: &str = "Microsoft Teams";
+/// How long a call of a CoC tool may take: the longest a Node timer runs. One
+/// that asks the user waits for the answer.
+const TOOL_CALL_TIMEOUT_MS: u32 = i32::MAX as u32;
+
+/// Runs chat turns on Copilot.
+#[derive(Clone)]
+pub struct CopilotProvider {
+    clis: CopilotClis,
+    chats: ChatDatabase,
+    home: PathBuf,
+    shared: Shared,
+}
+
+/// CoC's tools as the CLI takes them.
+fn coc_tools(tools: &CocTools) -> copilot_request::CocTools {
+    let server = json!({
+        "type": "http",
+        "url": tools.url,
+        "headers": { "Authorization": format!("Bearer {}", tools.token) },
+        "tools": ["*"],
+        "timeout": TOOL_CALL_TIMEOUT_MS,
+    });
+    copilot_request::CocTools {
+        servers: Js::obj(vec![(COC_LLM_TOOLS_MCP_SERVER_NAME, Js::from_value(&server))]),
+        excluded_tools: tools.overrides.iter().map(|name| format!("builtin:{name}")).collect(),
+    }
+}
+
+/// The servers of `servers` CoC signs in to, by name with their address.
+fn managed_servers(servers: &Js) -> Js {
+    let teams = servers.prop(TEAMS_SERVER);
+    let url = teams.prop("url");
+    let remote = ["http", "sse"].into_iter().any(|kind| teams.prop("type") == Js::str(kind));
+    let managed = remote && matches!(url, Js::Str(_));
+    Js::obj(if managed { vec![(TEAMS_SERVER, url)] } else { Vec::new() })
+}
+
+/// Node's `BackgroundTasksInfo`. Without `shells` the turn waits for the
+/// agent's own background work; with them it has ended and they still run.
+fn background_tasks(shells: Option<&Value>) -> Value {
+    let mut info = json!({
+        "backgroundAgents": [],
+        "backgroundShells": shells.unwrap_or(&json!([])),
+        "backgroundTotalActive": shells.and_then(Value::as_array).map_or(0, Vec::len),
+        "backgroundWaitingForDrain": shells.is_none(),
+    });
+    if shells.is_some() {
+        info["afterTurn"] = true.into();
+    }
+    info
+}
+
+/// A field of a line that holds JSON text.
+fn parsed(line: &Value, key: &str) -> Value {
+    line[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
+}
+
+fn reply(result: &Value) -> Reply {
+    let text = |key: &str| result[key].as_str().map(str::to_owned);
+    let failed = || text("error").unwrap_or_else(|| "Copilot did not answer".into());
+    Reply {
+        error: (result["success"] != true).then(failed),
+        text: text("response").unwrap_or_default(),
+        session_id: text("sessionId"),
+        model: text("effectiveModel"),
+        usage: Some(result["tokenUsage"].clone()).filter(|usage| !usage.is_null()),
+        user_message_event_id: text("userMessageEventId"),
+    }
+}
+
+/// What answers the questions of a run.
+#[derive(Clone)]
+struct Answers {
+    approve: bool,
+    guard: Guard,
+    mcp_tokens: Arc<dyn McpTokens>,
+    events: mpsc::UnboundedSender<Event>,
+}
+
+impl Answers {
+    async fn answer(&self, kind: &str, payload: Value) -> Result<Js, String> {
+        let request = &payload["request"];
+        match kind {
+            "permission" => {
+                if request["kind"] == "shell" {
+                    let command = request["fullCommandText"].as_str().unwrap_or_default();
+                    if let Err(feedback) = self.guard.check(command).await {
+                        let refused = json!({ "kind": "reject", "feedback": feedback });
+                        return Ok(Js::from_value(&refused));
+                    }
+                }
+                let kind = if self.approve { "approve-once" } else { "reject" };
+                Ok(Js::obj(vec![("kind", Js::str(kind))]))
+            }
+            "mcpAuth" => self.mcp_tokens.answer(request).await.map(|token| Js::from_value(&token)),
+            "inventory" => {
+                let _ = self.events.send(Event::Tools(payload));
+                Ok(Js::Undef)
+            }
+            _ => Err(format!("CoC does not answer {kind} questions of Copilot")),
+        }
+    }
+}
+
+async fn steer(run: &Arc<Run>, steer: Steer) {
+    let mut message = json!({ "prompt": steer.text });
+    if !steer.attachments.is_empty() {
+        message["attachments"] = steer.attachments.into();
+    }
+    let taken = run.steer(&Js::from_value(&message)).await;
+    let _ = steer.taken.send(taken);
+}
+
+impl CopilotProvider {
+    pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf) -> Self {
+        Self { clis, chats, home, shared: Shared::default() }
+    }
+
+    fn request(&self, turn: &Prepared) -> Js {
+        let options = Value::Object(send_options(&turn.ask, &turn.settings, &turn.prompt));
+        let options = Js::from_value(&options);
+        let tools = turn.tools.as_ref().map(coc_tools);
+        let mut request = run_request(&options, tools.as_ref(), &self.home);
+        for want in ["Chunks", "Usage", "ToolInventory", "BackgroundTasks"] {
+            request.set(&format!("wants{want}"), Js::Bool(true));
+        }
+        request.set("wantsOauthNotice", Js::Bool(turn.settings.sign_ins));
+        let managed = managed_servers(&request.prop("mcpServers"));
+        if !managed.spread_entries().is_empty() {
+            request.set("wantsMcpAuth", Js::Bool(true));
+            request.set("managedMcpAuthServers", managed);
+        }
+        request
+    }
+
+    /// The turn's end, from a run's lines.
+    async fn follow(
+        run: &Arc<Run>,
+        lines: &mut mpsc::UnboundedReceiver<Vec<Value>>,
+        links: Links,
+        approve: bool,
+    ) -> Option<Reply> {
+        let Links { events, mut steers, cancel, guard, mcp_tokens } = links;
+        let answers = Answers { approve, guard, mcp_tokens, events: events.clone() };
+        let mut stopped = false;
+        let mut steerable = true;
+        // Questions still open when the turn ends are dropped with this.
+        let mut tasks = JoinSet::new();
+        loop {
+            let batch = tokio::select! {
+                batch = lines.recv() => batch?,
+                () = cancel.cancelled(), if !stopped => {
+                    stopped = true;
+                    run.cancel();
+                    continue;
+                }
+                message = steers.recv(), if steerable => {
+                    match message {
+                        Some(message) => {
+                            let run = Arc::clone(run);
+                            tasks.spawn(async move { steer(&run, message).await });
+                        }
+                        None => steerable = false,
+                    }
+                    continue;
+                }
+            };
+            for line in batch {
+                let event = match line["kind"].as_str().unwrap_or_default() {
+                    "session" => {
+                        Event::Session(line["sessionId"].as_str().unwrap_or_default().into())
+                    }
+                    "usage" => Event::Usage(parsed(&line, "usage")),
+                    "compaction" => Event::Compaction(parsed(&line, "event")),
+                    "backgroundTasks" => {
+                        let shells = parsed(&line, "shells");
+                        Event::BackgroundTasks(background_tasks(
+                            Some(&shells).filter(|shells| shells.is_array()),
+                        ))
+                    }
+                    "oauth" => Event::SignIn(parsed(&line, "event")),
+                    "ask" => {
+                        let (run, answers) = (Arc::clone(run), answers.clone());
+                        tasks.spawn(async move {
+                            let kind = line["type"].as_str().unwrap_or_default();
+                            let answer = answers.answer(kind, parsed(&line, "payload")).await;
+                            run.answer(line["id"].as_u64().unwrap_or_default(), answer);
+                        });
+                        continue;
+                    }
+                    "log" => {
+                        if line["level"] == "warn" || line["level"] == "error" {
+                            eprintln!("[coc-server] Copilot: {}", line["message"]);
+                        }
+                        continue;
+                    }
+                    "done" => return Some(reply(&parsed(&line, "result"))),
+                    _ => continue,
+                };
+                let _ = events.send(event);
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl Provider for CopilotProvider {
+    async fn run(&self, turn: &Prepared, links: Links) -> Reply {
+        let failed = |error: String| Reply {
+            error: Some(error),
+            session_id: turn.settings.session_id.clone(),
+            model: turn.settings.model.clone(),
+            ..Reply::default()
+        };
+        let database = match TurnWrites::database(&self.chats) {
+            Ok(database) => database,
+            Err(message) => return failed(message),
+        };
+        let live = self.chats.live_turns().begin(&turn.ask.turn.process_id);
+        let request = self.request(turn);
+        let cli = match self.clis.acquire(&cli_request(&request)).await {
+            Ok(cli) => cli,
+            // A CLI that cannot start cannot resume either.
+            Err(message) if turn.settings.strict_resume && turn.settings.session_id.is_some() => {
+                return failed(format!("Session resume failed: {message}"));
+            }
+            Err(message) => return failed(format!("Copilot SDK error: {message}")),
+        };
+        let writes = Writes { live: Arc::clone(&live), database };
+        let (run, mut lines) = copilot_request::start(&cli, &self.shared, request, Some(writes));
+        let cancel = links.cancel.clone();
+        let approve = turn.settings.approve_permissions;
+        let reply = Self::follow(&run, &mut lines, links, approve).await;
+        let mut reply =
+            reply.unwrap_or_else(|| failed("Copilot SDK error: the turn ended early".into()));
+        if reply.error.is_some() && reply.text.is_empty() {
+            if let Js::Str(text) = live.live().prop("content") {
+                reply.text = text;
+            }
+        }
+        cli.release(reply.error.is_none() && !cancel.is_cancelled()).await;
+        reply
+    }
+
+    async fn leave(&self, chat: &str) {
+        self.clis.evict(chat).await;
+    }
+
+    async fn stop(&self) {
+        self.clis.stop().await;
+    }
+}
+
+#[cfg(test)]
+mod tests;

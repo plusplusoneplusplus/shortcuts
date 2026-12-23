@@ -7,6 +7,7 @@
  */
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
@@ -24,8 +25,10 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
+import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -54,6 +57,7 @@ import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
+import { pageSocketsFrontRegistration } from './streaming/front-page-sockets';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
@@ -63,11 +67,13 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
     agentProviders: ProviderExtensionDeps | undefined;
+    /** The agent the server runs on, which completes prompts. */
+    completionAi: ISDKService | undefined;
     /** Where comments go to the AI. */
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
@@ -92,6 +98,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** What stopping, compacting and answering a chat share with ChatService. */
+    chatActs: FrontChatActDeps['chatActs'];
     /** What sending a message shares with ChatService. */
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
@@ -122,6 +130,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         canvasExtensionsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
+        chatActsFrontRegistration(deps),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         chatMessagesFrontRegistration(deps),
@@ -133,9 +142,11 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        promptCompletionFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

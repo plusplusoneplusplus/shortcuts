@@ -53,10 +53,7 @@ import {
 import { buildRalphGrillSuffix, rewriteLargePrompt } from '@plusplusoneplusplus/coc-native';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
-import {
-    hasCommitChatContext, hasNoteChatContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext,
-    hasTaskGenerationContext, normalizeChatModeOrDefault,
-} from '../tasks/task-types';
+import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
 import { assertNoAskUserConflict } from '@plusplusoneplusplus/coc-native';
@@ -97,6 +94,7 @@ import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
+import type { ServerTurns } from './server-turns';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
@@ -236,10 +234,23 @@ export interface TurnToolsRequest {
 }
 
 export interface OpenTurnTools {
-    context: ChatTurnContext;
+    context: Pick<ChatTurnContext, 'tools' | 'parts' | 'dispose'>;
     /** Asks the user on a card of the chat; a card the turn's end takes away is a `deny`. */
     askApproval: NonNullable<InteractiveAskUserHandles['askApproval']>;
-    close: () => Promise<void>;
+    /** `answered` when the model has replied, not when the turn failed or was stopped. */
+    close: (answered: boolean) => Promise<void>;
+}
+
+export type OwnToolsTurn = Pick<TurnToolsInput, 'query' | 'provider' | 'signal' | 'timelineElsewhere'>;
+
+/** The tools of a first message whose kind of chat does not get the standard ones. */
+export interface OwnTools {
+    tools: Tool<unknown>[];
+    toolGuidance: string;
+    parts?: ChatTurnContext['parts'];
+    dispose?: () => void;
+    /** What the tools noted is saved once the model has replied. */
+    settle?: () => Promise<void>;
 }
 
 // ============================================================================
@@ -348,9 +359,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * and so the bridge aborts against `provider` — the provider this turn is
      * really being sent to, which during a cross-provider switch is not yet the
      * provider persisted on the process. Always returns a controller so the
-     * signal can be passed to the SDK unconditionally.
+     * signal can be passed to the SDK unconditionally. `server` runs the turn
+     * when it is coc-server's.
      */
-    protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
+    protected registerTurnAbortController(processId: string, provider: ChatProvider, server?: ServerTurns): AbortController {
         const controller = new AbortController();
         // A new turn is new work: drop any status line (intent, todo step,
         // tool activity, "reply finished, still running") an earlier turn or
@@ -359,6 +371,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
+            ...(server ? { server } : {}),
             steer: (steeringId, dispatch) => controller.signal.aborted
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
@@ -1076,6 +1089,37 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         };
     }
 
+    /** The own tools of this executor's first messages; none for the standard ones. */
+    protected buildOwnTools(
+        _processId: string, _payload: ChatPayload, _workingDirectory: string | undefined, _turn: OwnToolsTurn,
+    ): Promise<OwnTools> | undefined {
+        return undefined;
+    }
+
+    /**
+     * What a bundle of own tools gets beside them, once the browser is on: the
+     * browser tool and the chat's project tools (decision cards, thread tools,
+     * PR queries). Only the ones the bundle lacks, or a duplicate list would
+     * differ from the follow-up's and restart a live Claude session.
+     */
+    private async addBrowserTools(
+        processId: string, payload: ChatPayload, prompt: string, tools: Tool<unknown>[], signal: AbortSignal, timelineElsewhere?: boolean,
+    ): Promise<ChatTurnContext | undefined> {
+        if (tools.some(tool => tool.name === 'browser') || !this.runtime.getBrowserControlRuntime?.()?.getEnabled()) return undefined;
+        const context = await buildChatTurnContext({
+            browserOnly: true, dataDir: this.dataDir, store: this.store,
+            workspaceId: payload.workspaceId, processId, query: prompt,
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            browserActivation: 'resumedFrom' in payload ? false : undefined,
+            ...(timelineElsewhere ? {} : { onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record) }),
+        });
+        const present = new Set(tools.map(tool => tool.name));
+        tools.push(...context.tools.filter(tool => !present.has(tool.name)));
+        return context;
+    }
+
     /**
      * The tools of a turn that `coc-server` runs (`front-turn-tools.ts`). They
      * and its approval cards work as for a turn that runs here, until `close`.
@@ -1085,14 +1129,32 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const process = await getProcessInfo(this.store, chatId);
         if (!process) {throw new Error(`Process not found: ${chatId}`);}
         const abort = new AbortController();
+        const own = request.first ? await this.buildOwnTools(chatId, payload, workingDirectory, {
+            query: payload.prompt, provider: request.provider, signal: abort.signal, timelineElsewhere: true,
+        }) : undefined;
+        if (own) {
+            const browser = await this.addBrowserTools(chatId, payload, payload.prompt, own.tools, abort.signal, true);
+            const dispose = () => {
+                own.dispose?.();
+                browser?.dispose();
+            };
+            return {
+                context: {
+                    tools: own.tools,
+                    parts: own.parts ?? { projectThreadsDigest: '', ...browser?.parts, toolGuidance: own.toolGuidance },
+                    dispose,
+                },
+                // As for these chats here: nothing asks the user, so a dangerous command is refused.
+                askApproval: async () => 'deny',
+                close: async answered => {
+                    abort.abort();
+                    dispose();
+                    if (answered) await own.settle?.();
+                },
+            };
+        }
         let input: Pick<TurnToolsInput, 'relayRequestId' | 'browserInputAllowed' | 'browserActivation' | 'writes' | 'askUser'>;
         if (request.first) {
-            const fields = payload as unknown as Record<string, unknown>;
-            if (mode === 'ralph' || payload.tools?.includes('resolve-comments')
-                || [hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext,
-                    hasCommitChatContext, hasNoteChatContext].some(has => has(fields))) {
-                throw new Error('coc-server cannot run the first message of this kind of chat yet.');
-            }
             input = this.firstTurnTools(request.taskId, payload, mode === 'ask');
         } else {
             const context = payload.context as Record<string, unknown> | undefined;
@@ -1347,25 +1409,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
         let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, pinWarm, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
         // Specialized chat executors keep their own bundles but share the browser turn context.
-        if (!tools.some(tool => tool.name === 'browser')
-            && this.runtime.getBrowserControlRuntime?.()?.getEnabled()) {
-            const browser = await buildChatTurnContext({
-                browserOnly: true, dataDir: this.dataDir, store: this.store,
-                workspaceId: payload.workspaceId, processId, query: prompt,
-                browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-                browserState: this.runtime.getBrowserToolState?.(),
-                browserSignal: turnAbort.signal,
-                browserActivation: 'resumedFrom' in payload ? false : undefined,
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-            });
-            // The browser-only context also builds the chat's own project tools
-            // (decision cards, thread tools, PR queries); add only the ones the
-            // bundle lacks, or a duplicate list would differ from the
-            // follow-up's and restart a live Claude session.
-            const present = new Set(tools.map(tool => tool.name));
-            tools.push(...browser.tools.filter(tool => !present.has(tool.name)));
-            if (browser.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
-        }
+        const browser = await this.addBrowserTools(processId, payload, prompt, tools, turnAbort.signal);
+        if (browser?.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
 
         this.persistSystemPromptAsync(processId, task.type, systemMessage?.content);
 

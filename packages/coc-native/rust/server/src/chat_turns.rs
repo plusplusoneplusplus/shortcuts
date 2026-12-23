@@ -155,6 +155,9 @@ pub struct Settings {
     /// timer starts the turn, what would be asked is refused.
     #[serde(skip)]
     pub attended: bool,
+    /// Look for MCP servers that want the user to sign in ([`Event::SignIn`]).
+    #[serde(skip)]
+    pub sign_ins: bool,
 }
 
 /// What the model is told. Serialized like [`Settings`].
@@ -320,6 +323,12 @@ pub trait Provider: Send + Sync {
     /// still replies with what there was. The live turn is begun before this
     /// and finished after it.
     async fn run(&self, turn: &Prepared, links: Links) -> Reply;
+
+    /// End what it keeps running for the chat's next turn, which runs elsewhere.
+    async fn leave(&self, _chat: &str) {}
+
+    /// End everything it keeps running: this process stops.
+    async fn stop(&self) {}
 }
 
 #[cfg(test)]

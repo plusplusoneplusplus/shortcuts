@@ -1,9 +1,10 @@
 //! `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox` for `sandbox_service`,
-//! when this process owns the sandboxes. Was `create`, `park`, `restore`,
+//! when this process owns the sandboxes; `sandbox_first_chats` starts the chat
+//! a create asks for. Was `create`, `park`, `restore`,
 //! `addRepo` and `remove` of coc's `server/sandboxes/sandbox-service.ts`, which
 //! Node still uses for its own work.
 //!
-//! The chats' turns and queue are Node's, so it is asked to stop a sandbox's
+//! The chats' turns are Node's, so it is asked to stop a sandbox's
 //! chats (`sandbox-stop-chats`), to delete them for good
 //! (`sandbox-purge-chats`), to close finished sandboxes when no slot is free
 //! (`sandbox-release-finished`) and which ignored files a local sandbox gets
@@ -13,6 +14,7 @@
 //! when the client goes away.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use coc_api::v1::{
     CreateSandboxRequest, CreateSandboxResponse, DeleteSandboxRequest, DeleteSandboxResponse,
@@ -30,7 +32,9 @@ use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{get_process_head_json, update_process_json};
 use serde_json::{json, Value};
 
+use super::chat_queue::ChatQueue;
 use super::sandbox_extras::Extras;
+use super::sandbox_first_chats as first_chats;
 use super::sandbox_messages::{items, sandbox_message, text};
 use super::sandbox_reads::{refused, rule, unreadable, Reads, Rules};
 use super::sandbox_service::{
@@ -104,19 +108,27 @@ impl Reads {
         }
     }
 
+    /// `queue` takes the first chat; without one Node queues it.
     pub async fn create(
         self,
         request: CreateSandboxRequest,
+        queue: Option<Arc<ChatQueue>>,
     ) -> Result<CreateSandboxResponse, Answer> {
         self.writable()?;
-        if request.first_chat.is_some() {
-            return Err(Answer::Decline);
-        }
+        let first_chat = match (request.first_chat, queue) {
+            (None, _) => None,
+            (Some(asked), Some(queue)) => Some((asked, queue)),
+            (Some(_), None) => return Err(Answer::Decline),
+        };
         let extras = Extras::read(&request.plugin_snapshot_json, request.project_extensions)?;
         detached(async move {
             let context = Context::ask(&self.node, &Default::default()).await?;
             extras.check()?;
             assert_enabled(&Js::Undef, &context)?;
+            let first_chat = match first_chat {
+                Some((asked, queue)) => Some((first_chats::read(asked)?, queue)),
+                None => None,
+            };
             let mut options = vec![];
             if let Some(origin) = request.origin {
                 let mut asked = vec![("server", Js::Str(origin.server))];
@@ -149,6 +161,9 @@ impl Reads {
             let args = Js::obj(vec![("request", Js::obj(asked)), ("options", Js::obj(options))]);
             let record = self.acquire(args, repos).await?;
             extras.save(self.data_dir(), text(&record.prop("workspaceId"))).await?;
+            if let Some((asked, queue)) = first_chat {
+                self.keep_first_chat(queue, text(&record.prop("id")), asked).await?;
+            }
             let store = self.store()?;
             let sandbox = blocking(move || {
                 let mut record = record;
@@ -162,7 +177,7 @@ impl Reads {
         .await
     }
 
-    fn data_dir(&self) -> String {
+    pub fn data_dir(&self) -> String {
         self.chats.data_dir().unwrap_or_default().to_string_lossy().into_owned()
     }
 

@@ -128,8 +128,10 @@ async fn the_agent_gets_the_tools_node_built_until_the_turn_ends() {
     assert!(answer.contains("ran"), "{answer}");
     assert_eq!(setup.got("agent-tool-call", 1).await[0]["turn"], asked["turn"]);
 
+    open.answered();
     drop(open);
-    assert_eq!(setup.got("turn-tools-ended", 1).await, [json!({ "turn": asked["turn"] })]);
+    let ended = json!({ "turn": asked["turn"], "outcome": "answered" });
+    assert_eq!(setup.got("turn-tools-ended", 1).await, [ended]);
     assert_eq!(call(&tools).await, None);
 }
 
@@ -180,7 +182,7 @@ async fn only_a_yes_from_the_user_lets_a_command_run() {
 async fn a_turn_without_its_tools_does_not_start() {
     let refused = setup(json!({ "error": "Not this kind of chat yet." }), Value::Null).await;
     assert_eq!(refused.open(&settings()).await.err().unwrap(), "Not this kind of chat yet.");
-    refused.got("turn-tools-ended", 1).await;
+    assert_eq!(refused.got("turn-tools-ended", 1).await[0]["outcome"], "stopped");
 
     let broken = setup(json!({ "tools": 1 }), Value::Null).await;
     let error = broken.open(&settings()).await.err().unwrap();

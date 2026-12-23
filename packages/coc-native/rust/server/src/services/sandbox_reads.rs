@@ -206,9 +206,14 @@ pub struct Store {
 
 /// One of the rules that asks nothing.
 pub fn rule(op: &str, args: Js) -> Result<Js, String> {
+    rule_at(op, args, &Js::obj(vec![]))
+}
+
+/// [`rule`] for one that reads the clock in `ctx` (`nowMs`).
+pub fn rule_at(op: &str, args: Js, ctx: &Js) -> Result<Js, String> {
     // As the addon gets it: JSON text, so an undefined value is no key.
     let args = args.stringify().and_then(|text| Js::parse(&text)).unwrap_or(Js::Null);
-    let done = run_ready(op, &args, &Js::obj(vec![]), &NoHost);
+    let done = run_ready(op, &args, ctx, &NoHost);
     done.ok_or_else(|| format!("{op} had to wait"))?.map_err(|error| error.message)
 }
 
@@ -257,7 +262,8 @@ impl Store {
             return Ok(record);
         }
         let workspace = record.prop("workspaceId");
-        let rows = rule("chats.rows", Js::obj(vec![("chats", chat_facts(&self.database, &workspace)?)]))?;
+        let rows =
+            rule("chats.rows", Js::obj(vec![("chats", chat_facts(&self.database, &workspace)?)]))?;
         // As in Node, a record without a workspace is read as having every chat.
         let workspace = match &workspace {
             Js::Str(id) => Some(id.as_str()),
@@ -272,9 +278,12 @@ impl Store {
         Ok(record)
     }
 
+    pub fn first_chats(&self) -> Result<Documents, String> {
+        Documents::new(self.database.clone(), FIRST_CHATS).map_err(|error| error.to_string())
+    }
+
     pub fn first_chat(&self, id: &str) -> Result<Option<Js>, String> {
-        let chats = Documents::new(self.database.clone(), FIRST_CHATS);
-        let chat = chats.and_then(|chats| chats.get(RECORDS_KEY, id));
+        let chat = self.first_chats()?.get(RECORDS_KEY, id);
         let Some(chat) = chat.map_err(|error| error.to_string())? else { return Ok(None) };
         let chat = Js::parse(&chat).ok_or_else(|| format!("the first chat of {id} is not JSON"))?;
         Ok(Some(chat))

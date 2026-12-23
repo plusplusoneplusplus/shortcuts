@@ -55,10 +55,18 @@
 //! failed; the one repeat is a live CLI found dead before it answered, which
 //! runs again on a new CLI.
 //!
+//! A turn from the queue here has no Node around it: [`provider`] runs it as a
+//! [`crate::chat_turns::Provider`], prepared by [`prepare`], and answers the
+//! questions itself.
+//!
 //! One deliberate difference from Node: a stopped turn always fails as
 //! aborted. In Node a frame already waiting could still end it as a success.
 
+mod prepare;
+mod provider;
 mod turn;
+
+pub use provider::{chat_run, ClaudeProvider};
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -328,6 +336,22 @@ impl Runs {
     fn run(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let id = text_field(body, "run")?.to_owned();
         let request = Request::parse(body, self.chats.as_ref())?;
+        let (handle, run_lines) = self.start(id, request)?;
+        let (node, answer) = mpsc::channel(LINE_QUEUE);
+        tokio::spawn(async move {
+            if forward(run_lines, node).await {
+                handle.stop.send_replace(true);
+            }
+        });
+        Ok(answer)
+    }
+
+    /// Start the turn `request` as run `id`; its lines end with `done`.
+    fn start(
+        &self,
+        id: String,
+        request: Request,
+    ) -> Result<(Handle, mpsc::UnboundedReceiver<Value>), ChannelError> {
         let (lines, run_lines) = mpsc::unbounded_channel();
         let (commands, inbox) = mpsc::unbounded_channel();
         let handle = Handle {
@@ -348,21 +372,15 @@ impl Runs {
         }
         // Said first: from here on the other operations find the run.
         handle.out.emit(json!({ "kind": "started" }));
-        let (node, answer) = mpsc::channel(LINE_QUEUE);
-        let stop = Arc::clone(&handle.stop);
-        tokio::spawn(async move {
-            if forward(run_lines, node).await {
-                stop.send_replace(true);
-            }
-        });
         let runs = self.clone();
+        let started = handle.clone();
         tokio::spawn(async move {
             let done = runs.drive(&request, &handle, inbox).await;
             lock(&runs.runs).remove(&id);
             lock(&handle.out.asks).take();
             handle.out.emit(done.line());
         });
-        Ok(answer)
+        Ok((started, run_lines))
     }
 
     /// Run the turn, on its chat's live session when it has a fitting one.
