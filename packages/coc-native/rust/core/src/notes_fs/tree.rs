@@ -5,9 +5,7 @@
 //! twin in `executors/note-create-executor.ts`), minus the sorting.
 //!
 //! Siblings come back in raw `readdir` order together with the directory's
-//! `.order.json` list; Node applies the dirs-first + `localeCompare` fallback
-//! sort and `applyOrder` on top. Collation is ICU, and a second implementation
-//! of it here would eventually disagree with the one the SPA sees.
+//! `.order.json` list; [`super::sorted`] puts them in display order.
 
 use std::fs;
 use std::io;
@@ -48,7 +46,7 @@ pub struct TreeEntry {
     pub kind: TreeEntryKind,
     pub last_modified_at: Option<String>,
     pub children: Option<Vec<TreeEntry>>,
-    /// The directory's `.order.json` contents, for Node to apply.
+    /// The directory's `.order.json` contents, for [`super::sorted`].
     pub explicit_order: Option<Vec<String>>,
 }
 

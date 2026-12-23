@@ -214,13 +214,13 @@ describe('language-server RPCs', () => {
     it('GET lists which servers this host can install', async () => {
         const { json } = await call('GET', WORKSPACE);
         expect(Array.isArray(json.installable)).toBe(true);
-        // Java has no package-manager install, whatever is on this machine.
-        expect(json.installable).not.toContain('java');
+        // CoC has no installer for Kotlin, whatever is on this machine.
+        expect(json.installable).not.toContain('kotlin');
     });
 
     it('install refuses a server CoC cannot install and a missing id', async () => {
-        const java = await call('POST', WORKSPACE, { definitionId: 'java' }, '/install');
-        expect(java.status).toBe(400);
+        const kotlin = await call('POST', WORKSPACE, { definitionId: 'kotlin' }, '/install');
+        expect(kotlin.status).toBe(400);
         const missing = await call('POST', WORKSPACE, {}, '/install');
         expect(missing.json.error).toMatch(/definitionId/);
         expect(missing.status).toBe(400);

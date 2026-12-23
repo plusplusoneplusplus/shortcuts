@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
+    claudeCliArgs,
     claudeExceptionLog,
     claudeToolInventory,
     createRuntimeToolInventory,
@@ -11,18 +12,44 @@ import {
     readClaudeCliModels,
     resolveModelForProvider,
 } from '../src/agent-rules';
+import { createClaudeRun } from '../src/claude-cli';
 
-interface GoldenCase { op: string; args: unknown; answer?: unknown }
-const golden: GoldenCase[] = JSON.parse(
-    fs.readFileSync(path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'agent_rules', 'golden.json'), 'utf8'),
+interface GoldenCase { op: string; args: unknown; answer?: unknown; error?: string }
+const fixture = (name: string) => JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', name, 'golden.json'), 'utf8'),
 );
+const golden: GoldenCase[] = [...fixture('agent_rules'), ...fixture('agent_tools'), ...fixture('agent_wsl'), ...fixture('claude_query').rules, ...fixture('codex_service').rules];
 
 describe('agent rules through the addon', () => {
     it('answers every recorded case as the TypeScript did', () => {
         const { agentRule } = loadNativeAgentRules();
-        for (const { op, args, answer } of golden) {
+        for (const { op, args, answer, error } of golden) {
+            if (error !== undefined) {
+                expect(() => agentRule(op, JSON.stringify(args)), `${op} ${JSON.stringify(args)}`).toThrow(error);
+                continue;
+            }
             expect(agentRule(op, JSON.stringify(args)) ?? undefined, `${op} ${JSON.stringify(args)}`).toBe(JSON.stringify(answer));
         }
+    });
+
+    it('leaves callbacks, environment and WSL objects out of the CLI flags', () => {
+        const wsl: Record<string, unknown> = {};
+        wsl.self = wsl;
+        const options = { model: 'opus', canUseTool: () => true, hooks: { Stop: [] }, env: { SECRET: 's' }, wsl };
+        expect(claudeCliArgs(options)).toEqual(['--model=opus', '--permission-prompt-tool=stdio']);
+        expect(() => claudeCliArgs({ plugins: [{ type: 'remote' }] } as object)).toThrow('Unsupported plugin type: remote');
+    });
+
+    it('follows a run to its end', () => {
+        const run = createClaudeRun(true);
+        run.input();
+        expect(run.message('{"type":"system","subtype":"session_state_changed","state":"running"}')).toEqual({ deliver: true });
+        expect(run.message('{"type":"result","is_error":true,"errors":["boom"]}')).toEqual({ deliver: true, ceiling: 'arm' });
+        expect(run.ended).toBe(false);
+        expect(run.exitError('exited')).toBe('Claude Code returned an error result: boom');
+        expect(run.message('{"type":"system","subtype":"session_state_changed","state":"idle"}').ceiling).toBe('clear');
+        expect(run.ended).toBe(true);
+        expect(run.exitError('Claude Code process exited with code 0')).toBeNull();
     });
 
     it('returns the caller\'s own catalog entry', () => {

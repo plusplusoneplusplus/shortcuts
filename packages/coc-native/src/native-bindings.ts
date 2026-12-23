@@ -294,6 +294,48 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** One running canvas extension. Dropping it kills the process. */
+export declare class NativeCanvasExtensionHost {
+  /** Starts the extension. Events do not keep Node running. */
+  constructor(options: CanvasExtensionHostStart, onEvent: (arg: CanvasExtensionHostEvent) => void)
+  /** Whether the extension still takes requests. */
+  get running(): boolean
+  /**
+   * Ask the extension for `op` (`open`, `invoke`, `close`, `callTool`,
+   * `runCommand` or `dispose`) with JSON `params`. The outcome is the
+   * `reply` event for `id`.
+   */
+  request(id: number, op: string, params: string): void
+  /** Give up on a `callTool` or `runCommand` request. */
+  cancel(id: number): void
+  /** Answer a `call` with JSON text, or with the `error` it failed with. */
+  answer(id: number, result?: string | undefined | null, error?: string | undefined | null): void
+  /**
+   * One process output event of the owning conversation, as JSON text,
+   * with the conversation snapshot the event needs.
+   */
+  output(event: string, snapshot?: string | undefined | null): void
+  /** Revoke outstanding scripts and tool requests at once. */
+  cancelScripts(): void
+}
+
+/** A staged and journalled candidate package. */
+export declare class NativeCanvasPublication {
+  /**
+   * Recover the owner's packages, stage the candidate and journal it.
+   * `args` is the tool's arguments as JSON text.
+   */
+  static begin(store: NativeCanvasStore, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string): NativeCanvasPublication
+  plan(): CanvasPublicationPlan
+  /**
+   * Save the opened instances (`titles` in plan order) and commit. The
+   * published record comes first.
+   */
+  commit(titles: Array<string>): CanvasPublicationWrites
+  /** Remove the candidate; the records returned now ask for a reload. */
+  rollback(retired: boolean, active: boolean, refresh: boolean): CanvasPublicationWrites
+}
+
 /** The canvas and artifact record store over one data directory. */
 export declare class NativeCanvasStore {
   constructor(dataDir: string)
@@ -301,6 +343,10 @@ export declare class NativeCanvasStore {
   createCanvas(inputJson: string, now: string): string
   /** `{ ok, ... }` as JSON text; `now` is `new Date().toISOString()`. */
   updateCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  /** A user's save as JSON text: `{ kind, ... }` (`CanvasSaveOutcome`). */
+  saveCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  /** Add a comment from `{ selectedText?, comment }`. */
+  addComment(workspaceId: string, canvasId: string, bodyJson: string, now: string): AddCanvasCommentResult
   getCanvas(workspaceId: string, canvasId: string): string | null
   retireUnsupportedCanvas(workspaceId: string, canvasId: string): void
   listCanvases(workspaceId: string, processId?: string | undefined | null): string
@@ -401,6 +447,27 @@ export declare class NativeClaudeForkStore {
   planRewind(sessionId: string, eventId: string): Promise<ClaudeRewindPlan>
   /** Store a fork under a new session id and return that id. */
   record(fork: ClaudePendingFork): Promise<string>
+}
+
+/**
+ * When a query's run ends: a `result` with the session idle
+ * (`coc_native_core::claude::run`). The caller runs the one timer.
+ */
+export declare class NativeClaudeRun {
+  /** `bidirectional`: the CLI may call back (permission prompts, hooks). */
+  constructor(bidirectional: boolean)
+  get ended(): boolean
+  /** A user message was written; the caller clears the timer. */
+  input(): void
+  /** The timer fired. */
+  expire(): void
+  /** One message line the CLI wrote. */
+  message(line: string): ClaudeRunStep
+  /**
+   * The error the query ends with when the CLI exits for `reason`;
+   * `null` for a clean exit.
+   */
+  exitError(reason: string): string | null
 }
 
 /** One Claude turn (one prompt plus the steers sent into it). */
@@ -512,6 +579,26 @@ export declare class NativeCodexClient {
   close(): void
 }
 
+/**
+ * One turn's auto-compactions (`coc_native_core::codex::compaction_watch`).
+ * Calls must not overlap.
+ */
+export declare class NativeCodexCompactionWatch {
+  constructor()
+  /**
+   * Note where the rollout ends before the turn starts. A resumed thread
+   * without one is not watched.
+   */
+  begin(rolloutPath: string | undefined | null, resumed: boolean): Promise<void>
+  /** Whether the next `scan` needs the rollout's path. */
+  get needsRollout(): boolean
+  /**
+   * Compactions written since the last scan. One without `tokensAfter` may
+   * come again, with it, from a later scan.
+   */
+  scan(rolloutPath?: string | undefined | null): Promise<CodexRolloutCompaction[]>
+}
+
 /** One Codex turn as the service reads it. */
 export declare class NativeCodexExecTurn {
   /**
@@ -536,6 +623,18 @@ export declare class NativeCodexExecTurn {
   enriched(parametersJson: string, nowMs: number): Array<CodexExecOutput>
   /** The stream ended. */
   finish(): Array<CodexExecOutput>
+}
+
+/**
+ * Unified diffs for the files one Codex turn changes. Outside a repository
+ * and after a failure there are none; nothing here rejects.
+ */
+export declare class NativeCodexFileDiffs {
+  constructor(workingDirectory?: string | undefined | null)
+  /** Note the files that are dirty before the turn. Call once, first. */
+  start(): Promise<void>
+  /** What changed in `paths` since they were last seen, or `null`. */
+  diff(paths: Array<string>): Promise<string | null>
 }
 
 /** Deadline bookkeeping for one health wait. */
@@ -799,6 +898,56 @@ export declare class NativeMcpConfigCache {
   cached(path: string): McpConfigFileLoad | null
   invalidate(path: string): void
   clear(): void
+}
+
+/**
+ * Note chat bindings over one shared `NativeDatabaseHandle`. Synchronous on
+ * the writer connection, so calls join an enclosing transaction.
+ */
+export declare class NativeNoteChatBindingsHandle {
+  constructor(database: NativeDatabaseHandle)
+  list(workspaceId: string): Array<NativeNoteChatBinding>
+  get(workspaceId: string, notePath: string): NativeNoteChatBinding | null
+  bind(workspaceId: string, notePath: string, taskId: string, now: string): void
+  unbind(workspaceId: string, notePath: string): boolean
+  unbindTask(workspaceId: string, taskId: string): number
+  renamePath(workspaceId: string, from: string, to: string): number
+  renameFolder(workspaceId: string, from: string, to: string): number
+  deleteFolder(workspaceId: string, folder: string): number
+}
+
+/**
+ * Which notes roots have a search index, and when each refreshes. Methods
+ * that close scopes return their ids.
+ */
+export declare class NativeNoteSearchScopes {
+  constructor()
+  /**
+   * The scope to search, created when the root has none. Throws when the
+   * root cannot be searched.
+   */
+  open(scope: NoteSearchScope): NoteSearchOpened
+  has(workspaceId: string, rootId: string): boolean
+  isOpen(scope: number): boolean
+  close(scope: number): void
+  /**
+   * Drop one root and refuse it until it is reconciled or its workspace
+   * is activated again.
+   */
+  evictRoot(workspaceId: string, rootId: string): Array<number>
+  /** Drop a workspace and refuse it until it is activated again. */
+  evictWorkspace(workspaceId: string): Array<number>
+  activateWorkspace(workspaceId: string): void
+  /**
+   * Allow these roots and evict the workspace's others. `configuredOnly`
+   * leaves the default root and task-derived roots alone.
+   */
+  reconcileRoots(workspaceId: string, rootIds: Array<string>, configuredOnly: boolean): Array<number>
+  dispose(): Array<number>
+  /** Files changed under the scope's root; the refresh to start, if any. */
+  changed(scope: number, paths: Array<string>, rescan: boolean): NoteSearchRefresh | null
+  /** The scope's refresh ended; the next one to start, if any. */
+  refreshed(scope: number, failed: boolean): NoteSearchRefresh | null
 }
 
 /** This server's end of the event channel. */
@@ -1237,6 +1386,36 @@ export declare class NativeStatementHandle {
   get(values?: Array<number | string | Buffer | null>, names?: string[]): Record<string, number | string | Buffer | null> | null
   all(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
   iterate(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
+}
+
+/**
+ * Task file comments, or diff comments, over one shared
+ * `NativeDatabaseHandle`. Synchronous on the writer connection, so calls
+ * join an enclosing transaction. The key is the task path or the diff key.
+ */
+export declare class NativeStoredCommentsHandle {
+  constructor(database: NativeDatabaseHandle, diff: boolean)
+  /** Every comment on a target. */
+  read(workspaceId: string, key: string): string
+  /** Replace every comment on a target. */
+  write(workspaceId: string, key: string, commentsJson: string): void
+  /** Add a comment; a diff comment goes to the diff its `context` names. */
+  add(workspaceId: string, key: string, fieldsJson: string, id: string, now: string): string
+  /**
+   * Create a comment from a request body: `{ comment, key }` or
+   * `{ error, status? }`.
+   */
+  create(workspaceId: string, key: string | undefined | null, bodyJson: string, id: string, now: string): string
+  /** Merge fields into a comment; `null` when it is gone. */
+  update(workspaceId: string, key: string, id: string, updatesJson: string, now: string): string | null
+  /** Every comment in the workspace, narrowed to a diff range. */
+  listAll(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null): string
+  /** Comments per task path or diff key; only diffs take the filters. */
+  counts(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null, statuses?: Array<string> | undefined | null): string
+  /** Comments per commit hash (the diff's `newRef`). */
+  totals(workspaceId: string, hashes: Array<string>, statuses?: Array<string> | undefined | null): string
+  /** What "Resolve with AI" sends: `{ run, total }` or `{ error, status? }`. */
+  prepareResolve(workspaceId: string, key: string | undefined | null, absolutePath: string | undefined | null, bodyJson: string): string
 }
 
 /** The task-group store's queries over one shared `NativeDatabaseHandle`. */
@@ -2070,6 +2249,13 @@ export interface AcpTurnOutput {
   noLoadSession?: boolean
 }
 
+/** The added comment as JSON text, or why it was refused. */
+export interface AddCanvasCommentResult {
+  comment?: string
+  error?: string
+  notFound: boolean
+}
+
 /** Check a root path to add to the configured roots. */
 export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
 
@@ -2492,14 +2678,65 @@ export interface CanvasCorruptionReport {
 /** `assertManagedPath`. */
 export declare function canvasExtAssertManagedPath(dataDir: string, target: string): void
 
+/** Mark a generated package as being deleted; the package as JSON text. */
+export declare function canvasExtBeginDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): string
+
 /**
  * `readCanvasExtensionInstance`'s verdict: `ok`, `not-extension`, `syntax`
  * (the caller lets `JSON.parse` throw) or `invalid`.
  */
 export declare function canvasExtCheckInstance(canvasType: string, content: string): string
 
+/** A successful open clears a generated package's failed replacement. */
+export declare function canvasExtConfirmPackage(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): void
+
+/** Remove the records of every package generated for the owner; their ids. */
+export declare function canvasExtDeleteGeneratedRecords(store: NativeCanvasStore, workspaceId: string, processId: string): Array<string>
+
 /** One extensions directory's folders (`discoverDirectory`), on a worker. */
 export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
+
+/**
+ * One thing the host tells Node, in order:
+ *
+ * - `log`: `text`, a line for the server log.
+ * - `joined`: `text`, JSON `{ declarations, tools, commands }`.
+ * - `startFailed`: `error`; the process is gone.
+ * - `call`: `id`, `method` and `text` (JSON params); answer with `answer`.
+ * - `abort`: `id`, and `error`, the reason when there is one.
+ * - `reply`: `id`, and `text` (JSON) or `error` (JSON `{ message, code?,
+ *   data? }`), the outcome of a request.
+ */
+export interface CanvasExtensionHostEvent {
+  kind: string
+  id?: number
+  method?: string
+  text?: string
+  error?: string
+}
+
+export interface CanvasExtensionHostStart {
+  /**
+   * The Node executable, its arguments and the whole environment
+   * (`[name, value]` pairs).
+   */
+  command: string
+  args: Array<string>
+  env: Array<Array<string>>
+  cwd: string
+  workspaceId: string
+  processId: string
+  dataDir: string
+  extensionKey: string
+  extensionPath: string
+  generatedId?: string
+  /** The installed Copilot SDK's protocol version. */
+  protocolVersion: number
+  /** Replaces every request deadline. */
+  timeoutMs?: number
+  /** The `call` methods this caller answers. */
+  callbacks: Array<string>
+}
 
 /** A conversation that owns extension state. */
 export interface CanvasExtensionOwnerRef {
@@ -2507,11 +2744,11 @@ export interface CanvasExtensionOwnerRef {
   processId: string
 }
 
+/** Remove a marked package with its state and records; the records as JSON text. */
+export declare function canvasExtFinishDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, id: string): Array<string>
+
 /** `generatedExtensionKey`. */
 export declare function canvasExtGeneratedExtensionKey(workspaceId: string, processId: string, id: string): string
-
-/** The extension-key prefix of an owner's generated packages. */
-export declare function canvasExtGeneratedKeyPrefix(workspaceId: string, processId: string): string
 
 /** `generatedOwnerRoot`. */
 export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId: string, processId: string): string
@@ -2519,8 +2756,20 @@ export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId
 /** `generatedPackageRoot`. */
 export declare function canvasExtGeneratedPackageRoot(dataDir: string, workspaceId: string, processId: string, id: string): string
 
+/**
+ * Whether a canvas script may call this tool: registered, scriptable,
+ * read-only, not `run_tool_script`.
+ */
+export declare function canvasExtIsScriptTool(name: string): boolean
+
 /** `listGeneratedPackages` as a JSON array. */
 export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
+
+/**
+ * Every saved instance of a conversation, newest first: a JSON array of
+ * `{ canvas, instance }`.
+ */
+export declare function canvasExtListInstances(store: NativeCanvasStore, workspaceId: string, processId: string): string
 
 /** `listSessionWorkspaceOwners(dataDir)`, on a worker. */
 export declare function canvasExtListSessionOwners(dataDir: string): Promise<Array<CanvasExtensionOwnerRef>>
@@ -2531,8 +2780,20 @@ export declare function canvasExtReadGeneratedPackage(dataDir: string, workspace
 /** `readSource`; `source` is `null` when the caller's value is not a string. */
 export declare function canvasExtReadSource(source: string | undefined | null, roots: Array<string>, limit: number): Buffer
 
+/** Undo or finish the publications and deletions a stopped server left. */
+export declare function canvasExtReconcilePublications(store: NativeCanvasStore, workspaceId: string, processId: string): void
+
 /** `removeManagedPath`. */
 export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/** The saved `{ canvas, instance }` an open request means, as JSON text. */
+export declare function canvasExtResolveInstance(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string, canvasId: string, instanceId?: string | undefined | null): string | null
+
+/**
+ * The problem with an extension's declared script tools (JSON text), or
+ * null when they are valid.
+ */
+export declare function canvasExtScriptToolsError(tools: string): string | null
 
 /** `sessionWorkspacePath(dataDir, owner)`. */
 export declare function canvasExtSessionWorkspacePath(dataDir: string, workspaceId: string, processId: string): string
@@ -2561,6 +2822,32 @@ export interface CanvasMcpServerSource {
 
 /** `session.mcp.list`'s servers from a resolution and `enabledMcpServers`. */
 export declare function canvasMcpServerStatuses(servers: Array<CanvasMcpServerSource>, enabled?: Array<string> | undefined | null): Array<CanvasMcpServerEntry>
+
+/** An instance to open on a candidate package. `input` is JSON text. */
+export interface CanvasPublicationOpening {
+  canvasId: string
+  instanceId: string
+  input?: string
+  title?: string
+}
+
+/**
+ * What coc runs between staging a candidate and committing it.
+ * `candidate` and `previous` are packages as JSON text.
+ */
+export interface CanvasPublicationPlan {
+  candidate: string
+  previous?: string
+  declaredCanvasId: string
+  requiredCanvasIds: Array<string>
+  openings: Array<CanvasPublicationOpening>
+}
+
+/** Canvas records written, as JSON text, and why the cleanup after them stopped. */
+export interface CanvasPublicationWrites {
+  canvases: Array<string>
+  cleanupError?: string
+}
 
 export interface CanvasReference {
   canvasId: string
@@ -2857,6 +3144,14 @@ export interface ClaudeRewindPlan {
   eventsRemoved: number
 }
 
+/** What a message means for the query's caller. */
+export interface ClaudeRunStep {
+  /** Whether the caller gets the message. */
+  deliver: boolean
+  /** Start (over) or clear the busy-session timer; omitted: leave it. */
+  ceiling?: 'arm' | 'clear'
+}
+
 /** The turn options a Claude session's settings come from. */
 export interface ClaudeSessionInput {
   model?: string
@@ -3086,6 +3381,12 @@ export interface CodexRolloutContextUsage {
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
 
+/**
+ * The thread config of a text-only request as JSON, with the MCP servers of
+ * `<codexHome>/config.toml` turned off.
+ */
+export declare function codexTextOnlyConfig(codexHome: string): Promise<string>
+
 /** The turn options a Codex thread's settings come from. */
 export interface CodexThreadInput {
   model?: string
@@ -3170,6 +3471,12 @@ export declare function collectFailingCiRuns(detailsUrls: Array<string | undefin
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
+
+/**
+ * The prompt of an Ask AI request about a comment on a document or, when
+ * `diff`, on a diff.
+ */
+export declare function commentAskAiPromptJson(diff: boolean, commentJson: string, bodyJson: string): string
 
 /**
  * The queue input of a resolve chat; attached files resolve with
@@ -3666,6 +3973,9 @@ export interface DiffCommentContext {
   newRef: string
   commitHash?: string
 }
+
+/** The target key of a diff's comments. */
+export declare function diffCommentKey(repositoryId: string, oldRef: string, newRef: string, filePath: string): string
 
 export interface DiffCommentReply {
   id: string
@@ -5022,8 +5332,14 @@ export declare function isUserComment(comment: MarkdownComment): boolean
 /** `isValidCanvasId` for a string. */
 export declare function isValidCanvasId(id: string): boolean
 
+/** `/^[0-9a-f]{64}$/`: the target key of a diff's comments. */
+export declare function isValidDiffCommentKey(key: string): boolean
+
 /** `/^[A-Za-z0-9_-]{1,200}$/`: a chat's process id. */
 export declare function isValidPageCommentProcessId(id: string): boolean
+
+/** Whether a workspace id is letters, digits, `-` and `_` only. */
+export declare function isValidWorkspaceId(id: string): boolean
 
 export declare function isWav(bytes: Buffer): boolean
 
@@ -5973,6 +6289,13 @@ export interface NativeMessagingCommandSpec {
 export interface NativeMessagingModeSpec {
   mode: string
   summary: string
+}
+
+/** One `note_chat_bindings` row. */
+export interface NativeNoteChatBinding {
+  notePath: string
+  taskId: string
+  createdAt: string
 }
 
 /**
@@ -7064,6 +7387,9 @@ export interface NativeWorkspaceExecutionContext {
 
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
 
+/** A new comment from a request body, or `{ error }`. */
+export declare function newNoteCommentJson(bodyJson: string, id: string, now: string): string
+
 /**
  * The first minute after `afterMs` that `expr` matches in the IANA zone
  * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
@@ -7104,6 +7430,12 @@ export declare function normalizeGlobalPreferencesForReadJson(globalJson: string
 /** The POSIX workspace-relative form used for matching. */
 export declare function normalizeLanguageServerPath(filePath: string): string
 
+/**
+ * A root-relative note path with forward slashes only; `null` when it is
+ * empty, absolute, or has `.` or `..` segments.
+ */
+export declare function normalizeNotePath(path: string): string | null
+
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
 
@@ -7115,8 +7447,56 @@ export declare function normalizeText(text: string): string
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
 
+/**
+ * The file behind an attachment path, which must be in the root's
+ * attachment folder. The file itself may be missing.
+ */
+export declare function noteAttachmentFile(request: NoteRootRequest, path: string): Promise<NoteAttachmentResult>
+
+/**
+ * A stored attachment (`path` as notes reference it, `rootId`), the file
+ * behind one (`path` absolute), or a refusal.
+ */
+export interface NoteAttachmentResult {
+  path?: string
+  rootId?: string
+  error?: string
+  statusCode?: number
+}
+
 /** A note comment as a resolve prompt item. */
 export declare function noteCommentResolveItemJson(commentJson: string): ResolveCommentItem
+
+/**
+ * A note's comments (`commentsJson`), the text of a file that is not JSON
+ * (`invalidText`), or a refusal.
+ */
+export interface NoteCommentsRead {
+  commentsJson?: string
+  invalidText?: string
+  error?: string
+  statusCode?: number
+}
+
+/** The folder of a normalized note path; `null` at the notes root. */
+export declare function notePathSection(path: string): string | null
+
+/** Why a request was refused. */
+export interface NoteRefusal {
+  error: string
+  statusCode: number
+}
+
+/** The notes root a request names, before it is resolved. */
+export interface NoteRootRequest {
+  dataDir: string
+  workspaceId: string
+  workspaceRoot?: string
+  /** The `root` parameter; absent, empty or `default` is the managed root. */
+  root?: string
+  /** The workspace's `additionalNotesRoots` preference. */
+  additionalRoots?: Array<string>
+}
 
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
@@ -7142,6 +7522,31 @@ export interface NotesDeleteResult {
   /** `file` or `dir`. */
   kind: string
   rel: string
+}
+
+/**
+ * The scope a search uses. When `created`, subscribe to `absolutePath` and
+ * `close` the scope if that fails; `closed` is the scope it replaces.
+ */
+export interface NoteSearchOpened {
+  scope: number
+  created: boolean
+  absolutePath: string
+  closed?: number
+}
+
+/** An index refresh to run: these files, or the whole index without `files`. */
+export interface NoteSearchRefresh {
+  files?: Array<string>
+}
+
+/** One notes root to search, already authorized. */
+export interface NoteSearchScope {
+  workspaceId: string
+  rootId: string
+  absolutePath: string
+  isDefault: boolean
+  isTaskDerived?: boolean
 }
 
 /** Which regime a create, rename, delete or order write runs under. */
@@ -7319,30 +7724,21 @@ export interface NotesSearchResult {
 }
 
 /**
- * Scan a Notes root recursively, unsorted, with each directory's
- * `.order.json` alongside its children.
+ * Scan a Notes root recursively: folders before pages, each by name, with
+ * the names in a folder's `.order.json` first.
  */
-export declare function notesTree(root: string, options: NotesTreeOptions): Promise<NotesTreeResult>
+export declare function notesTree(root: string, options: NotesTreeOptions): Promise<Array<NotesTreeNode>>
 
-/**
- * One entry in the Notes tree, in raw readdir order.
- *
- * Nothing here is sorted: sibling order is `localeCompare` plus `applyOrder`,
- * and both stay in Node so the ICU collation the SPA has always shown does not
- * drift into a Rust reimplementation.
- */
-export interface NotesTreeEntry {
+/** One notebook, section or page of the Notes tree, siblings in display order. */
+export interface NotesTreeNode {
   name: string
   /** Root-relative path with `/` separators on every platform. */
   path: string
-  /** `notebook`, `section` or `page`. */
-  kind: string
+  type: 'notebook' | 'section' | 'page'
+  /** Present, possibly empty, exactly for a folder. */
+  children?: Array<NotesTreeNode>
   /** ISO-8601 mtime, present only for a page. */
   lastModifiedAt?: string
-  /** Present, possibly empty, exactly for a directory. */
-  children?: Array<NotesTreeEntry>
-  /** The directory's `.order.json` list. Present exactly for a directory. */
-  explicitOrder?: Array<string>
 }
 
 /** Which regime a tree scan runs under. */
@@ -7352,13 +7748,6 @@ export interface NotesTreeOptions {
    * symlinks and routes even the `.order.json` read through containment.
    */
   isDefaultRoot: boolean
-}
-
-/** The scan of one Notes root. */
-export interface NotesTreeResult {
-  entries: Array<NotesTreeEntry>
-  /** The root's own `.order.json` list. */
-  explicitOrder: Array<string>
 }
 
 /** The two ways an autosave can end, as one object. */
@@ -8228,6 +8617,12 @@ export declare function readLanguageServerConfig(dataDir: string, workspaceId: s
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
 /**
+ * Read a note's comments file, either version, as version 2 comments.
+ * `notePath` is relative to the root, or absolute on the default root.
+ */
+export declare function readNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string): Promise<NoteCommentsRead>
+
+/**
  * One generic password from the OS credential store, or `null`: the macOS
  * Keychain through `/usr/bin/security`, the Linux Secret Service by
  * `service` and `username` attributes, nothing elsewhere. Never throws.
@@ -8361,6 +8756,9 @@ export declare function relayQuestionOptionLines(question: NativeRelayQuestion):
 export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
+
+/** The comments moved to where their text is now; `null` when none moved. */
+export declare function relocateTaskCommentsJson(content: string, commentsJson: string): string | null
 
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
@@ -8547,6 +8945,12 @@ export interface RepoReplaceOptions {
 }
 
 /**
+ * Runs one pull request or repo file rule (`op` names it; see
+ * `repos::rules::run`). Values cross as JSON text.
+ */
+export declare function repoRuleRun(opJson: string): string
+
+/**
  * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
  * the override status as JSON text (`null` for none).
  */
@@ -8707,6 +9111,13 @@ export interface RewrittenPastePrompt {
  * mode. A running task implies `taskExists`.
  */
 export declare function routeFollowUp(facts: NativeFollowUpFacts): string
+
+/**
+ * Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+ * on the CoC server at `endpoint`. Resolves once stdin ended and every
+ * message is answered.
+ */
+export declare function runCocToolStdioBridge(endpoint: string, token: string): Promise<void>
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
@@ -8924,6 +9335,12 @@ export declare function sanitizeRequestScope(scope: string): string
 
 /** Replaces a bridge's JSON file with `text`, whole or not at all. */
 export declare function saveMessagingFile(file: string, text: string): void
+
+/**
+ * Store an image or PDF in the root's attachment folder under a fresh name;
+ * only `fileName`'s extension is used.
+ */
+export declare function saveNoteAttachment(request: NoteRootRequest, fileName: string, data: Buffer): Promise<NoteAttachmentResult>
 
 /** Write the overrides (JSON text) atomically. */
 export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
@@ -10118,9 +10535,6 @@ export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): 
 /** True when a workspace root holds `.git`. */
 export declare function workspaceHasGitDirectory(root: string): boolean
 
-/** `writeFileAtomic`: one file through a temp and a rename. */
-export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
-
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
  * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
@@ -10134,6 +10548,12 @@ export declare function writeLanguageServerConfig(dataDir: string, workspaceId: 
  * rejecting when `expectedMtime` no longer matches disk.
  */
 export declare function writeNote(root: string, path: string, content: string, expectedMtime: number | undefined | null, options: NotesContentOptions): Promise<NotesWriteResult>
+
+/**
+ * Replace a note's comments file, as version 2. Resolves to a refusal, or
+ * nothing once written.
+ */
+export declare function writeNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string, commentsJson: string): Promise<NoteRefusal | null>
 
 /**
  * Persist one directory's custom sibling order. An empty `parentPath` means

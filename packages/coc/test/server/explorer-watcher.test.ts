@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { ExplorerWatcher, explorerChangeFromBatch, watchRepoFiles } from '../../src/server/repos/explorer-watcher';
+import { explorerChangeFromBatch } from '@plusplusoneplusplus/coc-native';
+import { ExplorerWatcher, watchRepoFiles } from '../../src/server/repos/explorer-watcher';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 const ROOT = path.resolve('repo');

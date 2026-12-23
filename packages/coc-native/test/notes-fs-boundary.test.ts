@@ -52,38 +52,32 @@ afterEach(() => {
 });
 
 describe('tree marshalling', () => {
-    it('returns a promise and a recursive node shape with per-directory order', async () => {
+    it('returns a promise and a recursive node shape in display order', async () => {
         write('Notebook/Section/page.md', '# page');
-        write('Notebook/.order.json', JSON.stringify({ order: ['Section'] }, null, 2));
+        write('Notebook/a.md', '');
+        write('Notebook/b.md', '');
+        write('Notebook/.order.json', JSON.stringify({ order: ['b.md'] }, null, 2));
 
         const scanning = notesFsAddon.notesTree(root, { isDefaultRoot: true });
         expect(scanning).toBeInstanceOf(Promise);
-        const tree = await scanning;
+        const [notebook, ...others] = await scanning;
 
-        expect(tree.explicitOrder).toEqual([]);
-        const notebook = tree.entries.find((entry) => entry.name === 'Notebook');
-        expect(notebook?.kind).toBe('notebook');
-        expect(notebook?.path).toBe('Notebook');
-        expect(notebook?.explicitOrder).toEqual(['Section']);
-        expect(notebook?.lastModifiedAt).toBeUndefined();
+        expect(others).toEqual([]);
+        expect(notebook).toMatchObject({ name: 'Notebook', path: 'Notebook', type: 'notebook' });
+        expect(notebook.lastModifiedAt).toBeUndefined();
+        expect(notebook.children?.map(child => child.name)).toEqual(['b.md', 'Section', 'a.md']);
 
-        const section = notebook?.children?.[0];
-        expect(section?.kind).toBe('section');
-        expect(section?.path).toBe('Notebook/Section');
+        const section = notebook.children?.[1];
+        expect(section).toMatchObject({ type: 'section', path: 'Notebook/Section' });
 
         const page = section?.children?.[0];
-        expect(page?.kind).toBe('page');
-        expect(page?.path).toBe('Notebook/Section/page.md');
+        expect(page).toMatchObject({ type: 'page', path: 'Notebook/Section/page.md' });
         expect(page?.children).toBeUndefined();
-        expect(page?.explicitOrder).toBeUndefined();
         expect(page?.lastModifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
     });
 
-    it('returns nothing but the root order for an empty root', async () => {
-        expect(await notesFsAddon.notesTree(root, { isDefaultRoot: false })).toEqual({
-            entries: [],
-            explicitOrder: [],
-        });
+    it('returns nothing for an empty root', async () => {
+        expect(await notesFsAddon.notesTree(root, { isDefaultRoot: false })).toEqual([]);
     });
 });
 

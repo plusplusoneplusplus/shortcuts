@@ -300,17 +300,40 @@ test("the suites that read git natively download the addon", () => {
 // a test failure. The linux binary has to be built against the image's own
 // glibc, in both workflows, or the one we ship cannot load it.
 test('the linux addon is built against the glibc the image ships', () => {
-    assert.equal(jobOf('coc-native-linux').container, '${{ matrix.container }}', 'ci.yml: coc-native-linux must honour its container');
-    assert.ok(jobOf('coc-native-linux').strategy.matrix.container.every((image) => /^public\.ecr\.aws\/docker\/library\/node:\d+-bookworm$/.test(image)),
-        'ci.yml: coc-native-linux must build in Docker\'s public ECR bookworm container');
-    for (const name of ['native-rust-checks']) {
-        assert.ok(jobOf(name).strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && /^public\.ecr\.aws\/docker\/library\/node:\d+-bookworm$/.test(entry.container)),
-            `ci.yml: ${name} linux entry must build in Docker's public ECR bookworm container`);
+    assert.equal(jobOf('coc-native-linux').container.image, '${{ matrix.container }}', 'ci.yml: coc-native-linux must honour its container');
+    assert.ok(jobOf('coc-native-linux').strategy.matrix.container.every((image) => MIRRORED_NODE.test(image)),
+        'ci.yml: coc-native-linux must build in the bookworm container mirrored to ghcr.io');
+    for (const name of ['native-rust-checks', 'native-rust-warm']) {
+        assert.ok(jobOf(name).strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && MIRRORED_NODE.test(entry.container)),
+            `ci.yml: ${name} linux entry must build in the bookworm container mirrored to ghcr.io`);
     }
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const block = jobBlock(release, 'build-native');
     assert.match(block, /^    container: \$\{\{ matrix\.container \}\}$/m, 'release.yml: build-native must honour a per-entry container');
     assert.ok(block.split('\n').some(line => /container: node:\d+-bookworm/.test(line)), 'release.yml: the linux entry must build in a bookworm container');
+});
+
+// Anonymous pulls from public.ecr.aws and Docker Hub are limited per address,
+// and GitHub's shared runners use the limit up ("Data limit exceeded" before
+// the job starts). ci-images.yml copies the image to ghcr.io, which Actions
+// pulls without a limit, so every container job reads that copy, signed in.
+const MIRRORED_NODE = /^ghcr\.io\/plusplusoneplusplus\/shortcuts\/ci-node:\d+-bookworm$/;
+
+test('container jobs pull the ghcr.io copy that ci-images.yml publishes', () => {
+    const mirror = readFileSync(new URL('../.github/workflows/ci-images.yml', import.meta.url), 'utf8');
+    const containerJobs = Object.entries(ciWorkflow.jobs).filter(([, job]) => job.container);
+    assert.ok(containerJobs.length >= 3, 'expected the native container jobs');
+    for (const [name, job] of containerJobs) {
+        if (typeof job.container === 'string' || !/matrix\.container/.test(job.container.image)) continue;
+        assert.deepEqual(job.container.credentials, { username: '${{ github.actor }}', password: '${{ github.token }}' },
+            `ci.yml: ${name} must sign in to pull from ghcr.io`);
+        const images = [].concat(job.strategy.matrix.container ?? [], (job.strategy.matrix.include ?? []).map((e) => e.container)).filter(Boolean);
+        for (const image of images) {
+            assert.match(image, MIRRORED_NODE, `ci.yml: ${name} must use the ghcr.io copy, not ${image}`);
+            const tag = image.split(':')[1];
+            assert.ok(mirror.includes(`ci-node:${tag}`), `ci-images.yml must publish ci-node:${tag}`);
+        }
+    }
 });
 
 test('every linux build entry names a container', () => {
@@ -330,7 +353,7 @@ test('every linux build entry names a container', () => {
 // that both runs in a container and runs git against the workspace has to mark
 // it safe first.
 test('a containerised job trusts the workspace before running git on it', () => {
-    assert.equal(jobOf('coc-native-linux').container, '${{ matrix.container }}');
+    assert.equal(jobOf('coc-native-linux').container.image, '${{ matrix.container }}');
     const job = jobBlock(ci, 'coc-native');
     const trust = job.indexOf('safe.directory');
     const usesGit = job.indexOf('git diff --exit-code');

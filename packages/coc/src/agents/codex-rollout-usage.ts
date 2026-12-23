@@ -6,21 +6,18 @@
  * (occupancy plus the real context window) and a `compacted` record whenever
  * it replaces the history, to the session rollout JSONL under
  * `~/.codex/sessions/YYYY/MM/DD/`. coc-native reads those files
- * (`rust/core/src/codex/rollout.rs`); this module keeps the option shapes the
- * Codex service uses and the per-turn compaction watcher. Display metadata
+ * (`rust/core/src/codex/rollout.rs`, `compaction_watch.rs`); this module keeps
+ * the option shapes the Codex service uses and queues the watcher's scans. Display metadata
  * only: every failure is `undefined` or an empty scan, never a throw.
  */
 
 import {
-    codexRolloutSize,
+    createNativeCodexCompactionWatch,
     locateCodexRollout as nativeLocateCodexRollout,
     readCodexRolloutContextUsage as nativeReadCodexRolloutContextUsage,
-    readCodexRolloutTailTokens,
-    scanCodexRolloutCompactions,
     type CodexRolloutContextUsage,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProviderCompactionEvent } from './types';
-
 
 export interface ReadCodexRolloutOptions {
     /** `~/.codex/sessions` root to search. */
@@ -68,62 +65,31 @@ export function createCodexCompactionWatcher(options: {
     emit?: (event: ProviderCompactionEvent) => void;
 }): CodexCompactionWatcher {
     const { locate, emit } = options;
-    let rolloutPath: string | undefined;
-    let offset: number | undefined;
-    let disabled = !emit;
-    let lastTokens: number | undefined;
-    let awaitingAfter: ProviderCompactionEvent | undefined;
+    if (!emit) return { begin: async () => undefined, scan: async () => undefined };
+    const watch = createNativeCodexCompactionWatch();
     let chain: Promise<void> = Promise.resolve();
 
-    const send = (event: ProviderCompactionEvent): void => {
-        try {
-            emit?.(event);
-        } catch {
-            // Observational only.
-        }
-    };
-
     const runScan = async (): Promise<void> => {
-        if (disabled) return;
-        if (!rolloutPath) {
-            rolloutPath = await locate();
-            if (!rolloutPath) return;
-            offset ??= 0;
+        const found = await watch.scan(watch.needsRollout ? await locate() : undefined);
+        for (const { offset, tokensBefore, tokensAfter } of found) {
+            try {
+                emit({
+                    id: `codex-compaction-${offset}`,
+                    phase: 'completed',
+                    trigger: 'threshold',
+                    execution: 'blocking',
+                    ...(tokensBefore != null ? { tokensBefore } : {}),
+                    ...(tokensAfter != null ? { tokensAfter } : {}),
+                });
+            } catch {
+                // Observational only.
+            }
         }
-        const result = await scanCodexRolloutCompactions(rolloutPath, offset ?? 0);
-        offset = result.endOffset;
-        if (awaitingAfter && result.firstTokens !== undefined) {
-            send({ ...awaitingAfter, tokensAfter: result.firstTokens });
-            awaitingAfter = undefined;
-        }
-        for (const compaction of result.compactions) {
-            const event: ProviderCompactionEvent = {
-                id: `codex-compaction-${compaction.offset}`,
-                phase: 'completed',
-                trigger: 'threshold',
-                execution: 'blocking',
-            };
-            const before = compaction.tokensBefore ?? lastTokens;
-            if (before !== undefined) event.tokensBefore = before;
-            if (compaction.tokensAfter !== undefined) event.tokensAfter = compaction.tokensAfter;
-            send(event);
-            awaitingAfter = compaction.tokensAfter === undefined ? event : undefined;
-        }
-        if (result.lastTokens !== undefined) lastTokens = result.lastTokens;
     };
 
     return {
         async begin(resumed) {
-            if (disabled) return;
-            rolloutPath = await locate().catch(() => undefined);
-            if (rolloutPath) {
-                offset = await codexRolloutSize(rolloutPath);
-                if (offset === undefined) disabled = true;
-                // Occupancy before the turn, for a compaction early in it.
-                else lastTokens = await readCodexRolloutTailTokens(rolloutPath);
-            } else if (resumed) {
-                disabled = true;
-            }
+            await watch.begin(await locate().catch(() => undefined), resumed);
         },
         scan() {
             chain = chain.then(runScan).catch(() => undefined);
