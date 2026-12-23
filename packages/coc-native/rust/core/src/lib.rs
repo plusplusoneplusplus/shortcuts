@@ -25,6 +25,7 @@ pub mod copilot;
 pub mod copilot_http;
 pub mod cron;
 pub mod dangerous_command;
+pub mod decisions;
 pub mod devtunnel;
 pub mod dreams;
 pub mod executors;
