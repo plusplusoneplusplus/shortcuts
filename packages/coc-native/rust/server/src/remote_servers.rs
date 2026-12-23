@@ -454,6 +454,24 @@ impl RemoteServers {
             }
         }
         self.runtime().end_probe(&id, Some(health.clone()));
+        // Saved, so the server is still known as itself while it is down,
+        // also after a restart here (`knownIdentity`).
+        if health.prop("status") == Js::str("online") {
+            if let Some(identity) = filled(&health, "serverIdentity") {
+                if server.prop("knownIdentity") != Js::str(&identity) {
+                    let server = server.clone();
+                    let saved = self
+                        .with_store(move |store| {
+                            store.remember_known_identity(&server, &identity, now())
+                        })
+                        .await;
+                    if let Err(error) = saved {
+                        let (_, _, message) = error.describe();
+                        eprintln!("[coc-server] could not save the identity of {id}: {message}");
+                    }
+                }
+            }
+        }
         let after = self.runtime_of(server);
         let same = |key: &str| before.prop(key) == after.prop(key);
         if announce && !(same("serverIdentity") && same("status")) {

@@ -336,3 +336,33 @@ async fn a_tunnel_that_cannot_be_listed_fails_with_its_reason() {
     assert_eq!(added["status"], "REMOTE_SERVER_STATUS_FAILED", "{added}");
     assert!(added["lastError"].as_str().unwrap().contains("box-coc"), "{added}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_goes_down_is_still_known_by_its_identity_also_after_a_restart() {
+    let setup = Setup::new("", "").await;
+    let remote = Remote::start("box-1").await;
+    let added = setup.add("URL", &format!("http://127.0.0.1:{}", remote.port), 0).await;
+    assert_eq!(added["serverIdentity"], "box-1");
+    let id = added["id"].as_str().unwrap().to_owned();
+
+    *remote.identity.lock().unwrap() = "down";
+    let got = setup.rpc("GetRemoteServer", json!({ "id": id })).await;
+    assert_eq!(got["health"]["error"], "HTTP 502");
+    let down = setup.shows("status", "REMOTE_SERVER_STATUS_OFFLINE").await;
+    assert_eq!(down["serverIdentity"], "box-1");
+
+    // A restart here while it is still down: the saved identity is used.
+    let chats = ChatDatabase::default();
+    chats.open(setup.dir.path().to_str().unwrap()).unwrap();
+    let restarted = RemoteServers::new(chats, Options::default());
+    let front = Front::with_remote_servers(restarted).await;
+    let opened = front.store("remote_servers/open", json!({})).await;
+    assert_eq!(opened["result"]["value"][0]["serverIdentity"], "box-1");
+
+    // A different server at the address replaces it.
+    *remote.identity.lock().unwrap() = "box-2";
+    let got = front.rpc("ServerService/GetRemoteServer", json!({ "id": id })).await;
+    assert_eq!(got["health"]["serverIdentity"], "box-2");
+    let listed = front.rpc("ServerService/ListRemoteServers", json!({})).await;
+    assert_eq!(listed["servers"][0]["serverIdentity"], "box-2");
+}
