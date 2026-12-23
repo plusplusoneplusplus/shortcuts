@@ -21,8 +21,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerGitRestRoutes } from '../helpers/git-rest-routes';
-import { GitWorktreeService } from '../../../src/server/worktree/worktree-service';
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { GitWorktrees, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -106,17 +105,20 @@ describe('Git worktree management routes (AC-06)', () => {
 
     /** Create a real worktree record + checkout for WS via the service. */
     async function seedWorktree(runId: string, extra?: { processId?: string; ralphSessionId?: string; slug?: string }) {
-        const svc = new GitWorktreeService({ dataDir, db: store.getDatabase() });
-        const { metadata } = await svc.createWorktree({
+        return worktrees().create(sourceRepo, {
             workspaceId: WS,
-            sourceRepoRoot: sourceRepo,
             runId,
             slug: extra?.slug ?? runId,
             processId: extra?.processId,
             ralphSessionId: extra?.ralphSessionId,
         });
-        return metadata;
     }
+
+    const addChat = (id: string, status: string) => store.getDatabase()
+        .prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)')
+        .run(id, WS, status, new Date().toISOString());
+    const worktrees = () => new GitWorktrees(store.getDatabase(), dataDir);
+    const stored = (id: string) => worktrees().list(WS).find(w => w.id === id);
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-routes-data-'));
@@ -165,11 +167,10 @@ describe('Git worktree management routes (AC-06)', () => {
     it('scopes the list strictly to the requested workspace (no cross-workspace mixing)', async () => {
         // Seed a worktree for WS and, via the store directly, one for another ws.
         await seedWorktree('run-a');
-        const otherSvc = new GitWorktreeService({ dataDir, db: store.getDatabase() });
         // A second source repo for ws-2 so its worktree is a real record.
         const otherRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-routes-src2-'));
         initRepo(otherRepo);
-        await otherSvc.createWorktree({ workspaceId: 'ws-2', sourceRepoRoot: otherRepo, runId: 'run-x' });
+        await worktrees().create(otherRepo, { workspaceId: 'ws-2', runId: 'run-x' });
 
         const res = await get(baseUrl, `/api/workspaces/${WS}/worktrees`);
         expect(res.status).toBe(200);
@@ -205,7 +206,7 @@ describe('Git worktree management routes (AC-06)', () => {
         // Checkout removed, branch preserved, record marked cleaned.
         expect(fs.existsSync(wt.path)).toBe(false);
         expect(branchExists(sourceRepo, wt.branch)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
+        const record = stored('run-a');
         expect(record?.status).toBe('cleaned');
     });
 
@@ -225,32 +226,20 @@ describe('Git worktree management routes (AC-06)', () => {
 
     it('refuses cleanup while a linked process is still running (409)', async () => {
         const wt = await seedWorktree('run-a', { processId: 'queue_proc-1' });
-        await store.addProcess({
-            id: 'queue_proc-1',
-            type: 'chat',
-            status: 'running',
-            startTime: new Date(),
-            metadata: { workspaceId: WS },
-        } as any);
+        addChat('queue_proc-1', 'running');
 
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/run-a/cleanup`);
         expect(res.status).toBe(409);
         expect(res.body.toLowerCase()).toContain('running');
         // Non-destructive: checkout + record intact.
         expect(fs.existsSync(wt.path)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
+        const record = stored('run-a');
         expect(record?.status).toBe('active');
     });
 
     it('allows cleanup once the linked process has completed', async () => {
         await seedWorktree('run-a', { processId: 'queue_proc-1' });
-        await store.addProcess({
-            id: 'queue_proc-1',
-            type: 'chat',
-            status: 'completed',
-            startTime: new Date(),
-            metadata: { workspaceId: WS },
-        } as any);
+        addChat('queue_proc-1', 'completed');
 
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/run-a/cleanup`);
         expect(res.status).toBe(200);
@@ -264,7 +253,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/ralph-sess-1/cleanup`);
         expect(res.status).toBe(409);
-        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'ralph-sess-1');
+        const record = stored('ralph-sess-1');
         expect(record?.status).toBe('active');
     });
 
@@ -297,7 +286,7 @@ describe('Git worktree management routes (AC-06)', () => {
         // Git error surfaced; checkout + record + branch all intact.
         expect(fs.existsSync(wt.path)).toBe(true);
         expect(branchExists(sourceRepo, wt.branch)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
+        const record = stored('run-a');
         expect(record?.status).toBe('active');
     });
 

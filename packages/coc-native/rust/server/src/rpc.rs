@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{
-    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
-    ListReposResponse, Repo, Server,
+    Chat, GetChatRequest, GetChatResponse, GetServerRequest, GetServerResponse, GetStatusRequest,
+    GetStatusResponse, ListReposRequest, ListReposResponse, Repo, Server,
 };
 use coc_api::Message;
 use coc_native_core::ralph::json::Js;
@@ -36,7 +36,7 @@ use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// For a query whose answer Node may first have to run Git for.
+/// For a query whose answer Node may first have to run Git or start a program for.
 const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
@@ -248,6 +248,16 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
     internal_call(node, &format!("query/{name}"), body, CALL_TIMEOUT).await
 }
 
+/// [`query`] for work that may take up to `limit`.
+pub async fn query_within(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, limit).await
+}
+
 /// [`query`] for an answer that can take Node minutes.
 pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
     internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
@@ -323,6 +333,17 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
     let response: GetServerResponse =
         unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
     response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
+}
+
+/// `ChatService.GetChat` of a chat still in Node's queue; `None` when Node
+/// does not have it either.
+pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcError> {
+    let request = GetChatRequest { id: id.to_owned(), ..Default::default() };
+    match unary::<_, GetChatResponse>(addr, "ChatService", "GetChat", &request).await {
+        Ok(response) => Ok(response.chat),
+        Err(RpcError::Status(StatusCode::NOT_FOUND, _)) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The folder of a repo or sandbox checkout, as the Node server resolves

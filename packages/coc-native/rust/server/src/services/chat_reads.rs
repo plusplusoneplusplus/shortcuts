@@ -4,8 +4,7 @@
 //! `server/rpc/chat-context.ts`). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
-//! Left to Node: a chat still in the queue, one whose reply is streaming, job
-//! previews, a queued task's own data and the project feed.
+//! Left to Node: a chat still in the queue, job previews, a queued task's own data and the project feed.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -25,7 +24,7 @@ use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::get_seen_map;
 use coc_native_core::store::process_index::{heads_json, summaries_json, ReplyPreviews};
-use coc_native_core::store::process_ops::get_workspaces_json;
+use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -64,7 +63,7 @@ pub enum Parts {
     Row,
     /// That and the chat's folder.
     Folder,
-    /// All of it, unless the chat's reply is streaming.
+    /// All of it, and the reply that is streaming.
     Whole,
 }
 
@@ -72,9 +71,9 @@ pub enum Parts {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Context {
-    /// The chat's reply is streaming: its newest text is only in Node.
+    /// The chat's streaming reply as JSON; its newest text is only in Node.
     #[serde(default)]
-    live: bool,
+    live: Option<String>,
     #[serde(default)]
     chats: String,
     /// Chats with a command still running after their turn.
@@ -131,6 +130,13 @@ pub fn complete(chat: &mut Chat, node: Chat) {
     chat.pad = node.pad;
 }
 
+/// The light view of one chat.
+pub struct Light {
+    pub chat: Chat,
+    /// Its streaming reply, for the turns read after it.
+    pub live: Option<Js>,
+}
+
 pub struct ChatReads {
     pub chats: ChatDatabase,
     pub node: Upstream,
@@ -149,11 +155,6 @@ impl Store {
         let seen = get_seen_map(&self.database, id)
             .map_err(|error| failed("reading the chats seen", error))?;
         Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
-    }
-
-    /// A chat with its newest turns.
-    pub fn history(&self, id: &str) -> Read<History> {
-        History::read(&self.database, id, "", PAGE_SIZE, None)?.ok_or(Answer::Decline)
     }
 
     /// The light view of a stored chat, with the part only Node knows.
@@ -202,22 +203,33 @@ impl ChatReads {
         if !light || req.include_children || !req.workspace_id.is_empty() {
             return self.record(req).await;
         }
+        // Node looks for a chat that is not here in its queue.
+        let light = self.light(req.id).await?.ok_or(Answer::Decline)?;
+        Ok(GetChatResponse { chat: Some(light.chat), children: Vec::new() })
+    }
+
+    /// The light view of a chat; `None` when it is not stored.
+    pub async fn light(&self, id: String) -> Read<Option<Light>> {
         let store = self.store()?;
-        let (store, history) = blocking(move || {
-            let history = store.history(&req.id)?;
-            Ok((store, history))
+        let (store, head) = blocking(move || {
+            let head = get_process_head_json(&store.database, &id, true)
+                .map_err(|error| failed("reading the chat", error))?;
+            Ok((store, head))
         })
         .await?;
-        let entry = Entry::whole(&history.process)?;
+        let Some(head) = head.as_deref().and_then(Js::parse) else { return Ok(None) };
+        let entry = Entry::whole(&head)?;
         let asked = [Asked::of(entry.id, entry.workspace)];
+        // Before the turns: a reply that is saved meanwhile is then whole.
         let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
-        if context.live {
-            return Err(Answer::Decline);
-        }
+        let id = entry.id.to_owned();
         blocking(move || {
             let part = context.parts(1)?.pop().ok_or(Answer::Decline)?;
-            let chat = store.light_chat(&history, part)?;
-            Ok(GetChatResponse { chat: Some(chat), children: Vec::new() })
+            let live = context.live.as_deref().and_then(Js::parse);
+            let history = History::read(&store.database, &id, "", PAGE_SIZE, None)?;
+            let Some(mut history) = history else { return Ok(None) };
+            history.with_live(live.as_ref());
+            Ok(Some(Light { chat: store.light_chat(&history, part)?, live }))
         })
         .await
     }

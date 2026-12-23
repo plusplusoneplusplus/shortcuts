@@ -20,6 +20,7 @@
 export * from './account-rules';
 export * from './acp';
 export * from './acp-freehand';
+export * from './acp-remote-turn';
 export * from './ado';
 export * from './agent-rules';
 export * from './agent-turn';
@@ -244,3 +245,4 @@ export type {
 export * from './wkwebview';
 export * from './workspace-id';
 export * from './workspace-mcp';
+export * from './worktrees';

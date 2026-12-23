@@ -1,4 +1,7 @@
 /**
+ * Opens the sandbox manager: `SandboxManager` in this process, or the Rust one
+ * in `coc-server` when that owns the sandboxes (`COC_STORE_OWNER_SANDBOXES=server`).
+ *
  * The Rust sandbox manager (`rust/core/src/sandboxes/engine.rs`) behind the
  * interface of `SandboxManager`. The engine makes, closes, restores and cleans
  * up sandboxes; reading and saving records, and looking into a checkout, stay
@@ -8,11 +11,14 @@
  * own memory.
  */
 
-import { NativeCallError, resolveSandboxLocation, runSandboxOp, type NativeHost, type SandboxEngineAnswer } from '@plusplusoneplusplus/coc-native';
+import * as path from 'path';
+
+import { internalChannel, NativeCallError, resolveSandboxLocation, runSandboxOp, storeOwner, type InternalChannelClient, type NativeHost, type SandboxEngineAnswer } from '@plusplusoneplusplus/coc-native';
 import type { CreateSandboxRequest, SandboxCapabilities, SandboxInfo, SandboxManagerStatus, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
+import { githubTokenStoreOptions } from '../accounts/github-tokens';
 import { getServerLogger } from '../logging/server-logger';
 import {
-    defaultGit, defaultRunSetup, readMachineLoad, SandboxError,
+    defaultGit, defaultRunSetup, readMachineLoad, SandboxError, SandboxManager,
     type AcquireOptions, type SandboxCopySource, type SandboxEngine, type SandboxManagerOptions, type SandboxWorktreeWork,
 } from './sandbox-manager';
 import { diskFreeBytes } from './sandbox-wsl';
@@ -130,6 +136,25 @@ export class NativeSandboxManager implements SandboxEngine {
         if (!error) {return ok as T;}
         throw error.status === undefined ? new Error(error.message) : new SandboxError(error.status, error.message);
     }
+}
+
+/** Closing, restoring or waiting for a sandbox runs Git and setup commands, which may take long. */
+const ENGINE_CALL_MS = 3 * 60 * 60 * 1000;
+
+/** The sandbox manager of this server, and what `coc-server` asks when it runs there. */
+export function openSandboxManager(
+    options: SandboxManagerOptions,
+    channel?: Pick<InternalChannelClient, 'call'>,
+): { manager: SandboxEngine; engineHost?: NativeHost } {
+    if (storeOwner('sandboxes') === 'node') {return { manager: new SandboxManager(options) };}
+    const client = channel ?? internalChannel();
+    const dataDir = path.resolve(options.dataDir);
+    const manager = new NativeSandboxManager(options, async (op, args) => JSON.parse(
+        await client.call<string>('sandboxes', 'call', { dataDir: options.dataDir, op, args: JSON.stringify(args) }, ENGINE_CALL_MS),
+    ) as SandboxEngineAnswer);
+    // coc-server has the records, runs Git and finds the sign-ins itself.
+    const { git: _git, credentialHeader: _header, record: _record, records: _records, putRecord: _put, ...host } = sandboxEngineHost(options);
+    return { manager, engineHost: { ...host, credentialScope: () => ({ dataDir, tokenStore: githubTokenStoreOptions(dataDir), context: null }) } };
 }
 
 /** What the engine asks its server, answered from the manager's options. */

@@ -14,11 +14,11 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 /** The stores that have an owner switch. */
-export type StoreId = 'notes_index' | 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'pairings' | 'voice' | 'terminals' | 'remote_servers' | 'sqlite' | 'git_ops' | 'settings' | 'queue';
+export type StoreId = 'notes_index' | 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'pairings' | 'voice' | 'sandboxes' | 'terminals' | 'remote_servers' | 'logs' | 'sqlite' | 'git_ops' | 'settings' | 'queue';
 /** The process that opens a store. */
 export type StoreOwner = 'node' | 'server';
 
-export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'pairings', 'voice', 'terminals', 'remote_servers', 'sqlite', 'git_ops', 'settings', 'queue'];
+export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'remote_servers', 'logs', 'sqlite', 'git_ops', 'settings', 'queue'];
 
 interface NativeStoreOwnerAddon {
     storeOwners: typeof Bindings.storeOwners;
