@@ -8,11 +8,21 @@
  * than silently arming nothing in production.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createAutoPullManager } from '../../src/server/git/auto-pull-service';
+
+const front = vi.hoisted(() => ({ owner: 'node', call: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async original => ({
+    ...await original<object>(),
+    storeOwner: () => front.owner,
+    internalChannel: () => ({ call: front.call }),
+}));
+
+import { createAutoPullManager, createAutoPulls } from '../../src/server/git/auto-pull-service';
+import { AutoPullManager as Manager } from '../../src/server/git/auto-pull-manager';
+import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import type { AutoPullManager } from '../../src/server/git/auto-pull-manager';
 
@@ -77,5 +87,34 @@ describe('createAutoPullManager', () => {
         await manager.configureWorkspace('repo-on');
         expect(manager.isArmed('repo-on')).toBe(false);
         expect(manager.armedCount).toBe(0);
+    });
+
+    it('leaves the timers to coc-server when that owns the git operation jobs', async () => {
+        writeRepoPreferences(tmpDir, 'repo-on', { autoPull: { enabled: true, intervalMinutes: 30 } });
+        writeAutoPullState(tmpDir, 'repo-on', { lastRunAt: '2026-01-01T00:00:00.000Z', outcome: 'success' });
+        expect(createAutoPulls({ dataDir: tmpDir, processStore })).toBeInstanceOf(Manager);
+
+        front.owner = 'server';
+        try {
+            const pulls = createAutoPulls({ dataDir: tmpDir, processStore });
+            await pulls.startAll();
+            expect(front.call).not.toHaveBeenCalled();
+
+            front.call.mockResolvedValueOnce(null);
+            await pulls.configureWorkspace('repo-on');
+            expect(front.call).toHaveBeenLastCalledWith('git_ops', 'auto_pull_changed', { repoId: 'repo-on' });
+
+            front.call.mockResolvedValueOnce('2026-01-01T00:30:00.000Z');
+            expect(await pulls.getStatus('repo-on')).toEqual({
+                enabled: true, intervalMinutes: 30, nextRunAt: '2026-01-01T00:30:00.000Z',
+                lastRunAt: '2026-01-01T00:00:00.000Z', outcome: 'success',
+            });
+            expect(front.call).toHaveBeenLastCalledWith('git_ops', 'auto_pull_next_run', { repoId: 'repo-on' });
+
+            front.call.mockRejectedValue(new Error('coc-server is not there'));
+            await expect(pulls.getStatus('repo-on')).rejects.toThrow('coc-server is not there');
+        } finally {
+            front.owner = 'node';
+        }
     });
 });

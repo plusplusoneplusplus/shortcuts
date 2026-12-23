@@ -11,14 +11,12 @@ import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
 import { RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
-import {
-    createWorkspaceDirectory, RemoteServerOfflineError,
-    type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions,
-} from '../../../src/server/servers/workspace-directory';
+import { RemoteServerOfflineError, type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
 function remoteServer(id: string, label: string, kind: string, effectiveUrl?: string) {
-    return { id, label, kind, url: effectiveUrl, effectiveUrl, status: 'online', addedAt: 0, updatedAt: 0 } as any;
+    return { id, serverIdentity: `identity-${id}`, label, kind, url: effectiveUrl, effectiveUrl, status: 'online', addedAt: 0, updatedAt: 0 } as any;
 }
 
 function json(body: unknown, status = 200): Response {
