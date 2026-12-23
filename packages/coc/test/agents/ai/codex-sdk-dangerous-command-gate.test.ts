@@ -1,0 +1,135 @@
+/**
+ * The Codex side of the dangerous-command guard.
+ *
+ * With the guard on, a Codex thread starts with the `untrusted` approval
+ * policy so Codex asks before each command; the service answers each ask with
+ * the shared `screenDangerousCommand`. Flagged commands go to the approval
+ * card, all others run, and with the guard off nothing changes.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    tryMatchDangerousCommand: vi.fn(),
+}));
+
+import { tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
+import { CodexSDKService } from '../../../src/agents/codex-sdk-service';
+import { unwrapShellCommand, type DangerousCommandGuardOptions } from '../../../src/agents/dangerous-command-guard';
+
+const mockMatch = vi.mocked(tryMatchDangerousCommand);
+const DD = "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'";
+
+beforeEach(() => {
+    mockMatch.mockReset();
+    // The real matcher is anchored at the start of a command: it fires on the bare `dd`.
+    mockMatch.mockImplementation(command => command.startsWith('dd ')
+        ? { matched: true, ruleId: 'disk-tool', description: 'raw disk tool', matchedSegment: command }
+        : { matched: false });
+});
+
+async function send(guard: DangerousCommandGuardOptions | undefined, extra: Record<string, unknown> = {}) {
+    const thread = {
+        id: 'thread-1',
+        runStreamed: vi.fn(async () => ({
+            events: (async function* () {
+                yield { type: 'thread.started' as const, thread_id: 'thread-1' };
+                yield { type: 'item.completed' as const, item: { id: 'i', type: 'agent_message', text: 'ok' } };
+            })(),
+        })),
+    };
+    const client = { startThread: vi.fn(() => thread), resumeThread: vi.fn(() => thread) };
+    const svc = new CodexSDKService();
+    (svc as unknown as { sdk: unknown }).sdk = client;
+    (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+    try {
+        const result = await svc.sendMessage({ prompt: 'hi', dangerousCommandGuard: guard, ...extra });
+        expect(result.success).toBe(true);
+    } finally {
+        svc.dispose();
+    }
+    const turnOptions = (thread.runStreamed.mock.calls[0] as unknown[])[1] as {
+        onCommandApproval?: (r: { command: string; cwd: string | null }) => Promise<boolean>;
+    };
+    return { client, thread, turnOptions };
+}
+
+describe('Codex dangerous-command guard', () => {
+    it('asks for approval when the guard is on, also in a resumed chat', async () => {
+        const fresh = await send({ enabled: true });
+        expect(fresh.client.startThread.mock.calls[0][0]).toMatchObject({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' });
+        expect(fresh.turnOptions.onCommandApproval).toBeTypeOf('function');
+
+        const resumed = await send({ enabled: true }, { sessionId: 'thread-1' });
+        expect(resumed.client.resumeThread.mock.calls[0][1]).toMatchObject({ approvalPolicy: 'untrusted' });
+        expect(resumed.turnOptions.onCommandApproval).toBeTypeOf('function');
+    });
+
+    it('changes nothing when the guard is off', async () => {
+        for (const guard of [undefined, { enabled: false }]) {
+            const { client, turnOptions } = await send(guard);
+            expect(client.startThread.mock.calls[0][0]).toMatchObject({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' });
+            expect(turnOptions.onCommandApproval).toBeUndefined();
+        }
+    });
+
+    it('does not ask in a text-only call', async () => {
+        const { client, turnOptions } = await send({ enabled: true }, { textOnly: true });
+        expect(client.startThread.mock.calls[0][0]).toMatchObject({ approvalPolicy: 'never' });
+        expect(turnOptions.onCommandApproval).toBeUndefined();
+    });
+
+    it('waits for the answer on a flagged command, and runs it on approve once', async () => {
+        let answer!: (d: 'approve-once') => void;
+        const requestApproval = vi.fn(() => new Promise<'approve-once'>(r => { answer = r; }));
+        const { turnOptions } = await send({ enabled: true, requestApproval });
+
+        let settled: boolean | undefined;
+        const pending = turnOptions.onCommandApproval!({ command: DD, cwd: '/tmp' }).then(v => (settled = v));
+        await Promise.resolve();
+        expect(requestApproval).toHaveBeenCalledOnce();
+        expect(requestApproval.mock.calls[0][0]).toMatchObject({ ruleId: 'disk-tool', command: 'dd if=/dev/zero of=/dev/null count=1' });
+        expect(settled).toBeUndefined();
+        answer('approve-once');
+        expect(await pending).toBe(true);
+    });
+
+    it('declines a flagged command on deny', async () => {
+        const requestApproval = vi.fn(async () => 'deny' as const);
+        const { turnOptions } = await send({ enabled: true, requestApproval });
+        expect(await turnOptions.onCommandApproval!({ command: DD, cwd: null })).toBe(false);
+    });
+
+    it('runs a flagged command on approve for the session', async () => {
+        const requestApproval = vi.fn(async () => 'approve-session' as const);
+        const { turnOptions } = await send({ enabled: true, requestApproval });
+        expect(await turnOptions.onCommandApproval!({ command: DD, cwd: null })).toBe(true);
+    });
+
+    it('declines a flagged command when nobody can be asked', async () => {
+        const { turnOptions } = await send({ enabled: true });
+        expect(await turnOptions.onCommandApproval!({ command: DD, cwd: null })).toBe(false);
+    });
+
+    it('runs an ordinary command without a question', async () => {
+        const requestApproval = vi.fn();
+        const { turnOptions } = await send({ enabled: true, requestApproval });
+        expect(await turnOptions.onCommandApproval!({ command: "/bin/bash -lc 'ls -la'", cwd: null })).toBe(true);
+        expect(requestApproval).not.toHaveBeenCalled();
+    });
+});
+
+describe('unwrapShellCommand', () => {
+    it('returns the script of a shell -c wrapper', () => {
+        expect(unwrapShellCommand(DD)).toBe('dd if=/dev/zero of=/dev/null count=1');
+        expect(unwrapShellCommand(`bash -c "echo 'a b' && rm -rf /tmp/x"`)).toBe("echo 'a b' && rm -rf /tmp/x");
+        expect(unwrapShellCommand(`/bin/zsh -lc 'echo '"'"'hi'"'"''`)).toBe("echo 'hi'");
+    });
+
+    it('leaves other commands and broken quoting alone', () => {
+        expect(unwrapShellCommand('dd if=a of=b')).toBe('dd if=a of=b');
+        expect(unwrapShellCommand("bash -lc 'unclosed")).toBe("bash -lc 'unclosed");
+        expect(unwrapShellCommand('python -c "print(1)"')).toBe('python -c "print(1)"');
+    });
+});

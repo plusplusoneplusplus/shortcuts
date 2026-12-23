@@ -40,6 +40,7 @@ import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { CodexAppServerClient, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn } from '@plusplusoneplusplus/coc-native';
+import { screenDangerousCommand, unwrapShellCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -135,6 +136,8 @@ interface CodexThread {
 
 interface CodexTurnOptions {
     signal?: AbortSignal;
+    /** Decides each command Codex asks to run (threads started with `untrusted`). */
+    onCommandApproval?: (request: { command: string; cwd: string | null }) => Promise<boolean>;
 }
 
 interface CodexThreadResult {
@@ -883,7 +886,12 @@ export class CodexSDKService implements ISDKService {
             if (options.workingDirectory) await fileDiffs.start();
             await compactionWatcher.begin(Boolean(options.sessionId));
             const input = this.buildCodexInput(options);
-            const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, { signal: abortController.signal });
+            const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, {
+                signal: abortController.signal,
+                ...(options.dangerousCommandGuard?.enabled && !options.textOnly
+                    ? { onCommandApproval: this.commandApprovalHandler(options.dangerousCommandGuard, abortController.signal) }
+                    : {}),
+            });
             watchdog.start();
 
             let inventoryCaptured = false;
@@ -1095,6 +1103,33 @@ export class CodexSDKService implements ISDKService {
         }
     }
 
+    /**
+     * Screen each command Codex asks about with the shared guard. A flagged
+     * command asks the user; everything else runs. Any failure declines.
+     */
+    private commandApprovalHandler(
+        guard: DangerousCommandGuardOptions,
+        signal: AbortSignal,
+    ): NonNullable<CodexTurnOptions['onCommandApproval']> {
+        return async ({ command }) => {
+            const result = await screenDangerousCommand('Bash', { command: unwrapShellCommand(command) }, guard, { signal });
+            if (result.match) {
+                getSDKLogger().info(
+                    {
+                        provider: CODEX_PROVIDER,
+                        event: 'codex_dangerous_command_guard',
+                        ruleId: result.match.ruleId,
+                        decision: result.decision,
+                        allowed: result.allowed,
+                    },
+                    // The command text itself is never logged — it can carry secrets.
+                    'Dangerous-command guard decided a Codex command',
+                );
+            }
+            return result.allowed;
+        };
+    }
+
     private buildThreadOptions(options: SendMessageOptions): CodexStartThreadOptions {
         // Codex runs with no approvals and a full-access sandbox: ask mode is
         // enforced by CoC's read-only system message (coc-native codex/options.rs).
@@ -1114,6 +1149,8 @@ export class CodexSDKService implements ISDKService {
             approvalPolicy: plan.approvalPolicy,
             sandboxMode: plan.sandboxMode,
             networkAccessEnabled: true,
+            // Under full access only `untrusted` makes Codex ask before a command.
+            ...(options.dangerousCommandGuard?.enabled && !options.textOnly ? { approvalPolicy: 'untrusted' as const } : {}),
             ...(options.textOnly ? { sandboxMode: 'read-only', networkAccessEnabled: false, baseInstructions: TEXT_ONLY_SYSTEM_PROMPT, ephemeral: true } : {}),
         };
     }
