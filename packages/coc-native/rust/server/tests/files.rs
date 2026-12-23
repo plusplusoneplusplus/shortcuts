@@ -326,7 +326,11 @@ async fn update_and_replace_text_cannot_overwrite_each_other() {
         call(&registry, "UpdateFile", update),
         call(&registry, "ReplaceText", replace)
     );
-    let updated = updated.is_ok();
+    let updated = match updated {
+        Ok(_) => true,
+        Err(Answer::Error(error)) if error.code == Code::Aborted => false,
+        other => panic!("unexpected UpdateFile result: {other:?}"),
+    };
     let replaced = replaced.unwrap();
     let replaced = replaced["replacedFiles"] == 1;
     assert_ne!(updated, replaced, "exactly one write must win");
