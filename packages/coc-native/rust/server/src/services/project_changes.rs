@@ -161,8 +161,9 @@ impl Changes {
         let id = self.alone(create).await?;
         // Node must know the project before it can hold chats and schedules.
         let body = json!({ "projectId": id, "action": "added" });
-        let told = rpc::tell(&self.node, "project-changed", &body).await;
-        told.map_err(|error| node_query_failed("announcing the project", error))?;
+        if !rpc::send_event(&self.node, "project-changed", &body).await {
+            return Err(failed("announcing the project", "the Node server did not take it"));
+        }
         Ok(CreateProjectResponse { project: self.load(id).await? })
     }
 

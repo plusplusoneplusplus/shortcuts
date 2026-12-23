@@ -9,6 +9,7 @@ import { createScheduleContextQuery } from './schedule/schedule-context';
 import { createFrontProjectEvents, createProjectRulesQuery } from './workspaces/front-projects';
 import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
+import { createSandboxContextQuery } from './rpc/sandbox-service';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -31,7 +32,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { forgetGitReads, getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
+import { forgetGitReads, getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -108,6 +109,7 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
+import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
@@ -1042,7 +1044,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const teamsChats = new (storeOwner('teams_chats') === 'server' ? FrontTeamsChats : TeamsChatsRuntime)(
+        { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const teamsChannels = new TeamsChannelsRuntime({
         credential: () => teamsMessagingManager.getMessagingCredential(),
@@ -1114,6 +1118,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         ...createFrontChatEvents({ store, bridge, getWsServer: () => wsServer }),
         ...createFrontProjectEvents(rpcDeps.projects),
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
+        'teams-chats-event': ({ event }) => frontTeamsChats?.liveEvent(event),
+        'teams-region-found': ({ region }) => frontTeamsChats?.regionFound(region),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1147,6 +1153,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         }),
+        'sandbox-context': createSandboxContextQuery(rpcDeps.sandboxes),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

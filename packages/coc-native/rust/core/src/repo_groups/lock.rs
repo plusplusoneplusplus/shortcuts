@@ -53,6 +53,40 @@ mod tests {
         lock(&data_dir).unwrap();
     }
 
+    /// A process of its own that holds the lock until it is killed, started by
+    /// the test below.
+    #[test]
+    fn holds_until_killed() {
+        let Ok(data_dir) = std::env::var("COC_TEST_HOLD_PROJECT_LOCK") else { return };
+        let _held = lock(&data_dir).unwrap();
+        fs::write(format!("{data_dir}/held"), "").unwrap();
+        std::thread::sleep(Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_killed_holder_leaves_the_lock_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().to_string_lossy().into_owned();
+        let mut holder = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "repo_groups::lock::tests::holds_until_killed"])
+            .env("COC_TEST_HOLD_PROJECT_LOCK", &data_dir)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let started = std::time::Instant::now();
+        while !dir.path().join("held").exists() {
+            assert!(started.elapsed() < Duration::from_secs(30), "the holder did not start");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (send, got) = mpsc::channel();
+        std::thread::spawn(move || send.send(lock(&data_dir).is_ok()));
+        assert!(got.recv_timeout(Duration::from_millis(100)).is_err(), "the holder has it");
+        holder.kill().unwrap();
+        holder.wait().unwrap();
+        assert_eq!(got.recv_timeout(Duration::from_secs(30)), Ok(true));
+        assert!(dir.path().join(LOCK_FILE_NAME).exists(), "the file itself stays");
+    }
+
     #[test]
     fn a_folder_that_cannot_be_made_is_an_error() {
         let file = tempfile::NamedTempFile::new().unwrap();

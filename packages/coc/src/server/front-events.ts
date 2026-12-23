@@ -19,7 +19,8 @@ import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
 
 const PATH = new RegExp(`^/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/(event|query)/(.*)$`, 's');
-const MAX_BODY = 64 * 1024;
+/** Above a live chat message with its HTML. */
+const MAX_BODY = 1024 * 1024;
 
 const STATUS = {
     permission_denied: 403, unauthenticated: 401, not_found: 404, method_not_allowed: 405, invalid_argument: 400, internal: 500,
@@ -47,6 +48,10 @@ const EVENTS = {
     'project-pins-changed': ['projectId'],
     /** The front changed the order of the projects. */
     'project-order-changed': [],
+    /** A live event of the Teams chats, a `WatchMessagesResponse` as JSON text. */
+    'teams-chats-event': ['event'],
+    /** The front found the user's Teams region, and uses it once this is answered. */
+    'teams-region-found': ['region'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
@@ -78,6 +83,8 @@ export interface FrontQueryHandlers {
     'data-dir': () => Promise<{ dataDir: string }>;
     /** The live settings ExtensionService's handlers go by (`rpc/extension-context.ts`). */
     'extension-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** Whether this server hosts sandboxes, and what only it knows of their overview (`rpc/sandbox-service.ts`). */
+    'sandbox-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

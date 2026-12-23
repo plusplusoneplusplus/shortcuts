@@ -35,6 +35,7 @@ pub struct Capabilities {
     pub get_check_log: bool,
     pub merge_pull_request: bool,
     pub get_viewer: bool,
+    pub list_pull_requests_for_commit: bool,
 }
 
 #[allow(async_fn_in_trait)]
@@ -99,6 +100,15 @@ pub trait PullRequestsService {
         _repository_id: &str,
         _pull_request_id: &Id,
     ) -> ProviderResult<Vec<PullRequestCommit>> {
+        unsupported()
+    }
+
+    /// The pull requests that contain a commit, open or merged, newest first.
+    async fn list_pull_requests_for_commit(
+        &self,
+        _repository_id: &str,
+        _sha: &str,
+    ) -> ProviderResult<Vec<PullRequest>> {
         unsupported()
     }
     async fn get_checks(

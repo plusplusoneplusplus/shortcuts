@@ -673,6 +673,8 @@ export interface PullRequestActions {
     threads(repoId: string, prId: string): Promise<{ threads: unknown[] }>;
     reviewers(repoId: string, prId: string, force?: boolean): Promise<{ reviewers: unknown[] }>;
     commits(repoId: string, prId: string): Promise<{ commits: unknown[] }>;
+    /** The pull requests that contain a commit, newest first; 501 where the provider can't look them up. */
+    forCommit(repoId: string, sha: string): Promise<{ pullRequests: unknown[] }>;
     checks(repoId: string, prId: string, force?: boolean): Promise<{ checks: unknown[] }>;
     setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
     /** One page of the repo's pull requests, newest created first, from a 60-minute cache. */
@@ -1221,6 +1223,15 @@ export function createPullRequestActions(
             }, 'threads'),
         setReviewerRequired: (repoId, prId, reviewerId, required) => providerWrite(repoId, prId, 'Changing reviewers',
             prSvc => prSvc.setReviewerRequired?.(repoId, prId, reviewerId, required), 'all'),
+        async forCommit(repoId, sha) {
+            if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
+            if (!/^[0-9a-f]{7,64}$/i.test(sha)) {throw new PullRequestRouteError(400, 'sha must be a commit hash');}
+            const prSvc = await resolvePullRequestsService(dataDir, svc, repoId);
+            if (typeof prSvc.listPullRequestsForCommit !== 'function') {
+                throw new PullRequestRouteError(501, 'Finding pull requests by commit is not supported for this repository');
+            }
+            return { pullRequests: await providerRead(() => prSvc.listPullRequestsForCommit!(repoId, sha)) };
+        },
         async checkLog(repoId, prId, checkId, tailLines) {
             const o = await readOptions(repoId, positiveNumber(prId));
             const prSvc = await serviceForRepo(o.repo);

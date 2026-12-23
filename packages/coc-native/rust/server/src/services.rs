@@ -107,9 +107,10 @@ pub enum Code {
     NotFound,
     FailedPrecondition,
     Aborted,
+    ResourceExhausted,
+    DeadlineExceeded,
     Unimplemented,
     Unavailable,
-    DeadlineExceeded,
     Internal,
 }
 
@@ -122,9 +123,10 @@ impl Code {
             Code::NotFound => "not_found",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
+            Code::ResourceExhausted => "resource_exhausted",
+            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
-            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Internal => "internal",
         }
     }
@@ -136,9 +138,10 @@ impl Code {
             Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
             Code::Aborted => StatusCode::CONFLICT,
+            Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
+            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
