@@ -19,15 +19,18 @@ use coc_api::v1::{
     Sandbox, SandboxRepoSpec, SandboxState, UpdateSandboxRequest, UpdateSandboxResponse,
 };
 use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::forge_utils::js_trim;
 use coc_native_core::llm_tools::Host;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::INSTRUCTIONS_MAX;
 use coc_native_core::sandboxes::engine::Refusal;
 use coc_native_core::sandboxes::run;
+use coc_native_core::saved_environments;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{get_process_head_json, update_process_json};
 use serde_json::{json, Value};
 
+use super::sandbox_extras::Extras;
 use super::sandbox_messages::{items, sandbox_message, text};
 use super::sandbox_reads::{refused, rule, unreadable, Reads, Rules};
 use super::sandbox_service::{
@@ -79,6 +82,19 @@ fn repo_spec(repo: SandboxRepoSpec) -> Js {
     Js::obj(entries)
 }
 
+/// The environment's setup command for a repo that names none.
+fn with_setup(mut repo: Js, environment: Option<&Js>) -> Js {
+    if let Some(environment) = environment.filter(|_| !repo.prop("setupCommand").truthy()) {
+        let setups = environment.prop("repos");
+        let command =
+            setups.prop(&saved_environments::repo_key(&text(&repo.prop("url")))).prop("command");
+        if command.truthy() {
+            repo.set("setupCommand", command);
+        }
+    }
+    repo
+}
+
 impl Reads {
     /// Whether this process makes the changes; decided before any work.
     pub fn writable(&self) -> Result<(), Answer> {
@@ -93,15 +109,13 @@ impl Reads {
         request: CreateSandboxRequest,
     ) -> Result<CreateSandboxResponse, Answer> {
         self.writable()?;
-        if request.first_chat.is_some()
-            || request.project_extensions.is_some()
-            || !request.environment_id.is_empty()
-            || !request.plugin_snapshot_json.is_empty()
-        {
+        if request.first_chat.is_some() {
             return Err(Answer::Decline);
         }
+        let extras = Extras::read(&request.plugin_snapshot_json, request.project_extensions)?;
         detached(async move {
             let context = Context::ask(&self.node, &Default::default()).await?;
+            extras.check()?;
             assert_enabled(&Js::Undef, &context)?;
             let mut options = vec![];
             if let Some(origin) = request.origin {
@@ -117,16 +131,24 @@ impl Reads {
                 let origin = run("host.origin", &args, &Js::obj(vec![]), &self.rules()?).await;
                 options.push(("origin", origin.map_err(|error| refusal(400, error.message))?));
             }
-            let repos = Js::Arr(request.repos.into_iter().map(repo_spec).collect());
+            let environment = self.environment(&request.environment_id).await?;
+            let specs = |repos: Vec<SandboxRepoSpec>| -> Js {
+                let repos = repos.into_iter().map(repo_spec);
+                Js::Arr(repos.map(|repo| with_setup(repo, environment.as_ref())).collect())
+            };
+            let repos = specs(request.repos);
             let mut asked = vec![("repos", repos.clone())];
             if !request.available.is_empty() {
-                let available = request.available.into_iter().map(repo_spec).collect();
-                asked.push(("available", Js::Arr(available)));
+                asked.push(("available", specs(request.available)));
             }
-            asked
-                .extend(given(vec![("title", request.title), ("requestId", request.request_id)]));
+            asked.extend(given(vec![
+                ("title", request.title),
+                ("requestId", request.request_id),
+                ("environmentId", js_trim(&request.environment_id).to_owned()),
+            ]));
             let args = Js::obj(vec![("request", Js::obj(asked)), ("options", Js::obj(options))]);
             let record = self.acquire(args, repos).await?;
+            extras.save(self.data_dir(), text(&record.prop("workspaceId"))).await?;
             let store = self.store()?;
             let sandbox = blocking(move || {
                 let mut record = record;
@@ -138,6 +160,26 @@ impl Reads {
             Ok(CreateSandboxResponse { sandbox: Some(sandbox.await.map_err(unreadable)?) })
         })
         .await
+    }
+
+    fn data_dir(&self) -> String {
+        self.chats.data_dir().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    /// This server's saved environment `id`, when one is named.
+    async fn environment(&self, id: &str) -> Result<Option<Js>, Answer> {
+        let id = js_trim(id).to_owned();
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let (data_dir, wanted) = (self.data_dir(), id.clone());
+        let found = blocking(move || {
+            saved_environments::get(&data_dir, &wanted).map_err(|error| error.message)
+        });
+        match found.await.map_err(|error| failed("the saved environments", error))? {
+            Some(environment) => Ok(Some(environment)),
+            None => Err(refusal(400, format!("Environment '{id}' does not exist on this server"))),
+        }
     }
 
     /// Make the sandbox. At a limit, first close the ones whose work is done
@@ -168,7 +210,8 @@ impl Reads {
         ]);
         let context = Js::obj(vec![("nowMs", Js::Num(now_millis() as f64))]);
         let message = run("host.explainCapacity", &args, &context, &rules).await;
-        let message = message.map_err(|error| failed("listing who holds the slots", error.message))?;
+        let message =
+            message.map_err(|error| failed("listing who holds the slots", error.message))?;
         Err(refusal(429, message.js_string()))
     }
 
@@ -200,9 +243,9 @@ impl Reads {
                     self.full(record, context).await
                 }
                 SandboxState::Parked => self.park(&id, stop_chats).await,
-                _ => Err(invalid(
-                    "state can be set to SANDBOX_STATE_PARKED or SANDBOX_STATE_READY",
-                )),
+                _ => {
+                    Err(invalid("state can be set to SANDBOX_STATE_PARKED or SANDBOX_STATE_READY"))
+                }
             }
         });
         Ok(UpdateSandboxResponse { sandbox: Some(sandbox.await?) })
@@ -215,8 +258,7 @@ impl Reads {
             return Err(ConnectError::new(Code::NotFound, "Sandbox not found").into());
         }
         let repos = record.prop("repos");
-        let have: Vec<String> =
-            items(&repos).iter().map(|repo| text(&repo.prop("name"))).collect();
+        let have: Vec<String> = items(&repos).iter().map(|repo| text(&repo.prop("name"))).collect();
         if have.iter().any(|name| !wanted.contains(name)) {
             return Err(invalid("repos can't be taken out of a sandbox"));
         }
@@ -332,10 +374,9 @@ impl Reads {
     /// The full sandbox plus who uses it, as the Admin list shows it.
     async fn full(&self, record: Js, context: Context) -> Result<Sandbox, Answer> {
         let store = self.store()?;
-        let data_dir = self.chats.data_dir().unwrap_or_default();
+        let data_dir = self.data_dir();
         let sandbox = blocking(move || {
             let mut sandbox = sandbox_message(&store.with_chats(&record, &context.last_output)?)?;
-            let data_dir = data_dir.to_string_lossy();
             let rows = overview(&store.database, &data_dir, vec![record], &context)??;
             if let Some(row) = rows.into_iter().next() {
                 sandbox.server_label = row.server_label;
@@ -390,7 +431,10 @@ impl Reads {
     async fn resolve_chats(&self, record: &Js) -> Result<(), Answer> {
         let (database, workspace) = (self.store()?.database, record.prop("workspaceId"));
         let resolved = blocking(move || {
-            let ids = rule("chats.toResolve", Js::obj(vec![("chats", chat_facts(&database, &workspace)?)]))?;
+            let ids = rule(
+                "chats.toResolve",
+                Js::obj(vec![("chats", chat_facts(&database, &workspace)?)]),
+            )?;
             let ids: Vec<String> = items(&ids).iter().map(text).collect();
             let at = iso_from_millis(now_millis());
             for id in &ids {

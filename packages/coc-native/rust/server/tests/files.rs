@@ -94,7 +94,7 @@ async fn front_with(
                         let ask = ListReposRequest::decode(body).unwrap();
                         let repos = repos
                             .into_iter()
-                            .filter(|repo| ask.ids.contains(&repo.id))
+                            .filter(|repo| ask.ids.is_empty() || ask.ids.contains(&repo.id))
                             // Only `all` says which ones are virtual.
                             .map(|repo| Repo { r#virtual: repo.r#virtual && ask.all, ..repo })
                             .collect();
@@ -107,7 +107,7 @@ async fn front_with(
                     let result = if name == "data-dir" {
                         json!({ "dataDir": data_dir })
                     } else if name == "settings-context" {
-                        let known = body["repoId"] == "r";
+                        let known = ["r", "sandbox-s1"].iter().any(|id| body["repoId"] == *id);
                         json!({
                             "dataDir": data_dir, "configPath": "", "revision": 1, "address": null,
                             "repoRoot": known.then_some(repo_root), "trustedDirs": [],
@@ -387,6 +387,11 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "UpdateFile",
             json!({ "root": notes, "path": "x.md", "updateMask": "content,path", "content": "x", "file": { "path": "y" } }),
         ),
+        // A sandbox's checkouts are in the chat database too.
+        (
+            "GetFile",
+            json!({ "root": { "kind": REPO, "id": "sandbox-s1" }, "path": "x", "view": "FILE_VIEW_STAT" }),
+        ),
         // Only Node's engine words a bad pattern.
         ("ReplaceText", json!({ "root": root, "query": "(", "regex": true, "files": [] })),
     ] {
@@ -396,7 +401,8 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "{method} {body}"
         );
     }
-    let changes = events(&seen).into_iter().filter(|(name, _)| name != "data-dir");
+    let asked = ["data-dir", "settings-context"];
+    let changes = events(&seen).into_iter().filter(|(name, _)| !asked.contains(&name.as_str()));
     assert_eq!(changes.collect::<Vec<_>>(), []);
 }
 
@@ -528,6 +534,7 @@ async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
         ("ReplaceText", json!({ "root": root, "query": "x" })),
         ("ListFiles", json!({ "root": root })),
         ("GetFile", json!({ "root": root, "path": "a.txt" })),
+        ("GetFile", json!({ "root": root, "path": "a.txt", "view": "FILE_VIEW_IDENTITY" })),
         ("ListRoots", json!({ "kind": "ROOT_KIND_NOTES", "id": "r" })),
     ] {
         let (code, message) = refused(&registry, method, body).await;
@@ -617,6 +624,50 @@ async fn searches_every_repo_of_a_project() {
     ] {
         let refusal = refused(&registry, "SearchFiles", body).await;
         assert_eq!(refusal, (expected.0, expected.1.to_owned()));
+    }
+}
+
+#[tokio::test]
+async fn previews_files_and_reads_them_by_their_server_path() {
+    let dirs = dirs();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let view = |path: &str, view: &str| json!({ "root": root, "path": path, "view": format!("FILE_VIEW_{view}") });
+    let shown = call(&registry, "GetFile", view("a.txt", "PREVIEW")).await.unwrap();
+    let shown = &shown["preview"];
+    assert_eq!(shown["lines"], json!(["one", "foo bar foo"]));
+    assert_eq!((&shown["language"], &shown["resolvedRepoId"]), (&json!("txt"), &json!("r")));
+    let folder = call(&registry, "GetFile", view(".", "PREVIEW")).await.unwrap();
+    assert_eq!(folder["preview"]["entries"][0], json!({ "name": "src", "isDir": true }));
+    let named = call(&registry, "GetFile", view("src", "STAT")).await.unwrap();
+    assert_eq!(named["preview"]["kind"], "PREVIEW_KIND_DIRECTORY");
+    let own = call(&registry, "GetFile", view("src/b.ts", "IDENTITY")).await.unwrap();
+    assert_eq!(own, json!({ "preview": { "path": "src/b.ts" } }));
+
+    let file = dirs.repo.path().join("a.txt");
+    let server = |path: &str| json!({ "root": { "kind": "ROOT_KIND_SERVER" }, "path": path });
+    let read = call(&registry, "GetFile", server(file.to_str().unwrap())).await.unwrap();
+    assert_eq!(
+        (&read["content"], &read["file"]["name"]),
+        (&json!("one\nfoo bar foo\n"), &json!("a.txt"))
+    );
+
+    let nowhere =
+        json!({ "root": { "kind": REPO, "id": "nope" }, "path": "x", "view": "FILE_VIEW_STAT" });
+    let notes = json!({ "root": { "kind": "ROOT_KIND_NOTES", "id": "r" }, "path": "x", "view": "FILE_VIEW_STAT" });
+    let outside = if cfg!(windows) { "C:\\Windows\\win.ini" } else { "/etc/passwd" };
+    for (body, code, message) in [
+        (view("", "PREVIEW"), Code::InvalidArgument, "path is required"),
+        (view("none.txt", "PREVIEW"), Code::NotFound, "File not found"),
+        (view("a.txt", "HTML"), Code::InvalidArgument, "Unsupported HTML type"),
+        (nowhere, Code::NotFound, "Workspace not found"),
+        (notes, Code::InvalidArgument, "file views take a repo root"),
+        (view(outside, "STAT"), Code::PermissionDenied, "Access denied: path is outside workspace"),
+        (server(outside), Code::PermissionDenied, "Path is outside trusted directories"),
+        (server(" "), Code::NotFound, "File not found"),
+    ] {
+        let refusal = refused(&registry, "GetFile", body.clone()).await;
+        assert_eq!(refusal, (code, message.to_owned()), "{body}");
     }
 }
 

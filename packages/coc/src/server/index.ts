@@ -1123,6 +1123,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        workspaceDirectory: rpcDeps.workspaceDirectory,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         canvases: canvasMutations,
@@ -1135,6 +1136,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
             prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+            openTurnTools: request => bridge.openTurnTools(request),
         },
         devices,
         config: () => runtimeConfigService.config,

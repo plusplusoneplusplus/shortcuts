@@ -44,6 +44,7 @@ export interface QueueEnqueueOps {
     summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown; lensChat?: unknown }): Promise<{ taskId: string }>;
 }
 
+/** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
 export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
     const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);

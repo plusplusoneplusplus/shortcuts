@@ -176,6 +176,21 @@ pub struct Prompt {
     /// The names of CoC's tools the turn gets.
     #[serde(skip)]
     pub coc_tools: Vec<String>,
+    /// A long message that was saved to a file. Step 4 deletes it.
+    #[serde(skip)]
+    pub paste_file: Option<String>,
+    /// What step 4 records as the chat's style once the model has answered.
+    #[serde(skip)]
+    pub style: Option<Style>,
+}
+
+/// The chat's style for the turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Style {
+    pub name: String,
+    /// What the prompt starts with; `None` when the session still has it, and
+    /// for the default style.
+    pub block: Option<String>,
 }
 
 /// CoC's own tools, as an MCP server on this computer for the length of the

@@ -15,6 +15,7 @@ import { type CommentFrontDeps, commentsFrontRegistration } from './comments/fro
 import type { QueueExecutorBridge } from './core/api-handler';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
+import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -47,7 +48,7 @@ import { diffCommentsFrontRegistration } from './tasks/comments/front-registrati
 import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
-import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -65,6 +66,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** The repos of this server and of the ones it is connected to. */
+    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
@@ -93,7 +96,7 @@ export interface FrontRegistrationDeps {
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** What a chat turn that `coc-server` runs needs of this process. */
-    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'>;
+    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -132,6 +135,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
+        turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
