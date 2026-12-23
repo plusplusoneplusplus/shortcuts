@@ -9,7 +9,8 @@
 //! chat turn on it is one `run`, from opening the session to detaching
 //! ([`crate::copilot_run`]). What is not a turn (compact, fork, rewind, the
 //! model list, quota) stays in Node, whose client sends its own messages
-//! through `request`. Node's side is coc-native's `src/copilot-remote-cli.ts`
+//! through `request`; the last two are [`crate::agent_catalog`]'s once this
+//! process owns them. Node's side is coc-native's `src/copilot-remote-cli.ts`
 //! and `src/copilot-remote-run.ts`. Every input is a plain field.
 //!
 //! Operations, on the internal channel as `store/copilot_turns/<op>`:
@@ -140,23 +141,23 @@ pub(crate) struct Conn {
 }
 
 impl Conn {
-    /// Start a CLI. Its messages that belong to no run go to `lines`; `Err`
-    /// says why it could not start.
-    pub(crate) async fn spawn(
+    /// Start the CLI; `lines` gets what no run asked for, as Node's stream lines.
+    pub(crate) async fn start(
         options: CopilotSpawnOptions,
-        lines: mpsc::UnboundedSender<Vec<Value>>,
-    ) -> Result<Self, String> {
+        lines: impl Fn(Vec<Value>) + Send + Sync + 'static,
+    ) -> Result<Arc<Conn>, String> {
         let routes: Arc<Routes> = Arc::default();
         let callback_routes = Arc::clone(&routes);
         let connection = tokio::task::spawn_blocking(move || {
             CopilotConnection::spawn(&options, move |batch| {
-                let batch =
-                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect();
-                let _ = lines.send(batch);
+                lines(
+                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect(),
+                );
             })
-        });
-        let connection = connection.await.map_err(|error| error.to_string())??;
-        Ok(Self { connection, routes })
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        Ok(Arc::new(Conn { connection, routes }))
     }
 
     pub(crate) fn pid(&self) -> u32 {
@@ -175,12 +176,12 @@ impl Conn {
         answer.await.unwrap_or_else(|_| Err(gone()))
     }
 
-    /// End the CLI's input, so it finishes what it writes and exits.
+    /// Close the CLI's stdin, which lets it finish and exit.
     pub(crate) fn end_input(&self) {
         self.connection.end_input();
     }
 
-    /// Kill the CLI and fail what still waits for it.
+    /// Kill the CLI's process tree; runs and requests on it fail.
     pub(crate) async fn dispose(self: Arc<Self>) {
         self.connection.dispose();
         self.routes.close(DISPOSED_REASON);
@@ -579,8 +580,11 @@ impl CopilotTurns {
         }
         let (out, lines) = mpsc::channel(LINE_QUEUE);
         let (events_tx, events) = mpsc::unbounded_channel();
-        let conn = match Conn::spawn(options, events_tx).await {
-            Ok(conn) => Arc::new(conn),
+        let started = Conn::start(options, move |lines| {
+            let _ = events_tx.send(lines);
+        });
+        let conn = match started.await {
+            Ok(conn) => conn,
             Err(message) => {
                 let _ = out.send(json!({ "kind": "failed", "message": message })).await;
                 return Ok(lines);

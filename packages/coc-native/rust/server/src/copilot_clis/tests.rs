@@ -107,12 +107,12 @@ async fn a_cli_starts_in_its_folder_with_its_own_environment() {
 #[tokio::test]
 async fn the_clis_stored_token_is_used_only_when_nothing_better_signs_in() {
     let node = node!();
-    let gh = r#"{"type":"gh-cli"}"#;
+    let gh = "gh-cli";
     for (variables, used) in [
         (vec![("FAKE_COPILOT_AUTH", gh)], true),
-        (vec![("FAKE_COPILOT_AUTH", "null")], true),
+        (vec![], true),
         // The CLI's own keyring, then an explicit token.
-        (vec![("FAKE_COPILOT_AUTH", r#"{"type":"user"}"#)], false),
+        (vec![("FAKE_COPILOT_AUTH", "user")], false),
         (vec![("FAKE_COPILOT_AUTH", gh), ("GH_TOKEN", "explicit")], false),
     ] {
         let setup = setup(node.clone(), &variables);
@@ -130,12 +130,12 @@ async fn the_clis_stored_token_is_used_only_when_nothing_better_signs_in() {
 async fn a_sign_in_that_cannot_be_read_fails_the_start() {
     let node = node!();
     // The CLI does not say how it is signed in.
-    let unknown = setup(node.clone(), &[]);
+    let unknown = setup(node.clone(), &[("FAKE_COPILOT_AUTH", "fail")]);
     unknown.sign_in();
     let error = unknown.clis.acquire(&CliRequest::default()).await.err().unwrap();
     assert_eq!(error, "Copilot runtime authentication discovery failed.");
     // Its config is broken: no other account is tried.
-    let broken = setup(node, &[("FAKE_COPILOT_AUTH", "null")]);
+    let broken = setup(node, &[]);
     broken.sign_in();
     std::fs::write(broken.home.path().join(".copilot/config.json"), "{ oops").unwrap();
     let error = broken.clis.acquire(&CliRequest::default()).await.err().unwrap();

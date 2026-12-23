@@ -1,5 +1,5 @@
 //! Chat turns this process writes itself: a turn that runs here
-//! (`COC_TURN_OWNER_<PROVIDER>=server`, see `codex_turns`) in the chat
+//! (`COC_TURN_OWNER_<PROVIDER>=server`, see `claude_run` and `codex_turns`) in the chat
 //! database this process owns (`COC_STORE_OWNER_SQLITE=server`). Both switches
 //! on, and the run asks for it (`writesTurn`, with the chat's `processId`):
 //! this process keeps the reply as it streams, stores its row, publishes its
@@ -703,6 +703,57 @@ impl Place {
         let mut boundary: Value = serde_json::from_str(&stringify(marker)).ok()?;
         boundary.as_object_mut()?.remove("type");
         Some(boundary)
+    }
+}
+
+/// The reply a run writes as it streams: its chat's live turn, and the
+/// database that turn is stored in.
+pub struct Reply {
+    live: Arc<LiveTurn>,
+    database: Database,
+}
+
+impl Reply {
+    /// Where the run `body` asks for (`writesTurn`, `processId`) writes its
+    /// reply, if it asks; refused, before anything runs, when this process
+    /// does not own `chats` or it is not open.
+    pub fn asked(body: &Value, chats: Option<&ChatDatabase>) -> Result<Option<Self>, ChannelError> {
+        if !body["writesTurn"].as_bool().unwrap_or(false) {
+            return Ok(None);
+        }
+        let process = process_field(body)?;
+        let refused = |why: &str| {
+            ChannelError::new(
+                ErrorCode::Unavailable,
+                format!("coc-server cannot write this turn ({SWITCH}): {why}"),
+            )
+        };
+        let chats = chats.ok_or_else(|| refused("it does not own the chat database"))?;
+        let database = chats.get().ok_or_else(|| refused("the chat database is not open"))?;
+        Ok(Some(Self { live: chats.live_turns().begin(&process), database }))
+    }
+
+    /// Reply text into the live turn, its row stored when due.
+    pub async fn chunk(&self, text: &str) -> Result<(), String> {
+        self.store_if(self.live.chunk(text)).await
+    }
+
+    /// A tool event (JSON) into the live turn, its row stored when due:
+    /// tool-only replies are stored too, as coc's throttle does.
+    pub async fn tool(&self, event: &str) -> Result<(), String> {
+        self.store_if(self.live.tool(&Js::parse(event).unwrap_or(Js::Null))).await
+    }
+
+    /// The turn was stopped: its open tool calls fail.
+    pub fn settle_stopped(&self) {
+        self.live.settle_stopped();
+    }
+
+    async fn store_if(&self, due: bool) -> Result<(), String> {
+        match due {
+            true => self.live.flush(self.database.clone(), true).await,
+            false => Ok(()),
+        }
     }
 }
 

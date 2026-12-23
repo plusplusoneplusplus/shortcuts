@@ -93,14 +93,13 @@ use coc_native_core::codex::client::{CodexClient, ThreadOptions, TurnId, TurnOut
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
 use coc_native_core::codex::file_diffs::FileDiffTracker;
 use coc_native_core::codex::{rpc, CodexAppServerSpawnOptions};
-use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::turn_writes::{LiveTurn, TurnWrites, SWITCH};
+use crate::turn_writes::Reply;
 
 /// The channel area of these operations.
 pub const AREA: &str = "codex_turns";
@@ -336,26 +335,6 @@ impl CodexTurns {
         }
     }
 
-    /// Where a `writesTurn` run writes its reply; refused before anything
-    /// runs when this process cannot write it.
-    fn writes(&self, body: &Value) -> Result<Option<Writes>, ChannelError> {
-        if !body["writesTurn"].as_bool().unwrap_or(false) {
-            return Ok(None);
-        }
-        let process = text_field(body, "processId")?;
-        let refused = |why: &str| {
-            ChannelError::new(
-                ErrorCode::Unavailable,
-                format!("coc-server cannot write this turn ({SWITCH}): {why}"),
-            )
-        };
-        let chats =
-            self.chats.as_ref().ok_or_else(|| refused("it does not own the chat database"))?;
-        let database =
-            TurnWrites::database(chats).map_err(|_| refused("the chat database is not open"))?;
-        Ok(Some(Writes { live: chats.live_turns().begin(process), database }))
-    }
-
     async fn run(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
         let run_id = text_field(&body, "run")?.to_owned();
         let spawn = spawn_options(&body)?;
@@ -389,7 +368,7 @@ impl CodexTurns {
         if self.running(&run_id).is_some() {
             return Err(invalid(format!("turn `{run_id}` is already running")));
         }
-        let writes = self.writes(&body)?;
+        let reply = Reply::asked(&body, self.chats.as_ref())?;
         let client = self.client(&body)?;
 
         // The files dirty before the turn, as Node's `fileDiffs.start()`.
@@ -438,13 +417,13 @@ impl CodexTurns {
                 timers: Timers::start(timers),
                 pending_approvals: 0,
                 answered,
-                writes,
+                reply,
             };
             run.drive(batches).await;
-            if let Some(writes) = &run.writes {
+            if let Some(reply) = &run.reply {
                 // coc's `settleStoppedTools`: a stopped turn leaves no call running.
                 if stopped.load(Ordering::SeqCst) {
-                    writes.live.settle_stopped();
+                    reply.settle_stopped();
                 }
             }
             runs.lock().unwrap_or_else(|e| e.into_inner()).remove(&run_id);
@@ -467,17 +446,11 @@ struct Run {
     out: mpsc::Sender<Value>,
     exec: ExecTurn,
     diffs: FileDiffTracker,
-    writes: Option<Writes>,
+    reply: Option<Reply>,
     timers: Timers,
     /// `approval` lines sent and not answered yet.
     pending_approvals: usize,
     answered: mpsc::UnboundedReceiver<()>,
-}
-
-/// The chat whose reply a run writes, and the database it is stored in.
-struct Writes {
-    live: Arc<LiveTurn>,
-    database: coc_native_core::sqlite::Database,
 }
 
 /// A turn's idle window and wall-clock cap, on a clock that starts with it.
@@ -566,7 +539,7 @@ async fn blocking<T: Send + 'static>(
 
 /// Node's `execFile(command, [...prefixArgs, ...args], {timeout})`: stdout
 /// on a clean exit, else the message Node's error carries.
-async fn exec_file(
+pub(crate) async fn exec_file(
     spawn: &CodexAppServerSpawnOptions,
     args: &[&str],
     timeout: Duration,
@@ -672,11 +645,10 @@ impl Run {
 
     /// Reply text into the chat's live turn, its row stored when due.
     async fn write_chunk(&self, text: &str) -> Result<(), Stop> {
-        let Some(writes) = &self.writes else { return Ok(()) };
-        if writes.live.chunk(text) {
-            writes.live.flush(writes.database.clone(), true).await.map_err(Stop::Failed)?;
+        match &self.reply {
+            Some(reply) => reply.chunk(text).await.map_err(Stop::Failed),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     async fn send(&self, line: Value) -> Result<(), Stop> {
@@ -734,12 +706,8 @@ impl Run {
                     json!({ "kind": "chunk", "text": text })
                 }
                 ExecAction::Tool(text) => {
-                    if let Some(writes) = &self.writes {
-                        // Tool-only replies are stored too, as coc's throttle does.
-                        if writes.live.tool(&Js::parse(&text).unwrap_or(Js::Null)) {
-                            let stored = writes.live.flush(writes.database.clone(), true).await;
-                            stored.map_err(Stop::Failed)?;
-                        }
+                    if let Some(reply) = &self.reply {
+                        reply.tool(&text).await.map_err(Stop::Failed)?;
                     }
                     json!({ "kind": "tool", "text": text })
                 }

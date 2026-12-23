@@ -227,7 +227,7 @@ impl Front {
         Self::start_with("CHAT_SERVICE", stores, answers.into(), None).await
     }
 
-    async fn start_with(
+    pub async fn start_with(
         env: &str,
         stores: Stores,
         answers: Answers,

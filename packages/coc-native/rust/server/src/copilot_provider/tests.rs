@@ -55,7 +55,7 @@ impl Host {
     fn new(node: String) -> Self {
         let data = tempfile::tempdir().unwrap();
         let log = data.path().join("cli.log");
-        let auth = r#"{"type":"user"}"#;
+        let auth = "user";
         let env = [("FAKE_COPILOT_LOG", &*log.to_string_lossy()), ("FAKE_COPILOT_AUTH", auth)];
         let clis = setup(node, &env);
         let chats = ChatDatabase::default();

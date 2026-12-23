@@ -16,6 +16,7 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::agent_catalog::AgentCatalog;
 use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
@@ -52,6 +53,7 @@ pub struct Stores {
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
+    pub agent_catalog: Option<AgentCatalog>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
     pub agent_tools: Option<AgentTools>,
@@ -99,6 +101,7 @@ impl Stores {
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
+            agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
@@ -144,6 +147,9 @@ impl Stores {
         }
         if let Some(scripts) = &self.tool_scripts {
             scripts.register(&mut registry);
+        }
+        if let Some(catalog) = &self.agent_catalog {
+            catalog.register(&mut registry);
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);

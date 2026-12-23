@@ -13,6 +13,7 @@
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_catalog;
 pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
@@ -28,6 +29,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_cli;
 pub mod copilot_clis;
 pub mod copilot_provider;
 pub mod copilot_request;
@@ -182,7 +184,7 @@ fn internal_registry(
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
-        claude_turns::ClaudeTurns::default().register(&mut registry);
+        claude_turns::ClaudeTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Claude turns here ({}=server)",
             TurnProvider::Claude.env_var()
