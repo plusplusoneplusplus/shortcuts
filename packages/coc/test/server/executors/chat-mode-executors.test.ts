@@ -34,7 +34,7 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundCommandsTracker, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import { formatResidualTasksStatus, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
-import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
+import { saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';

@@ -48,8 +48,8 @@ vi.mock('../../src/ai-invoker', () => ({
 
 const mockLoadImages = vi.fn().mockResolvedValue([]);
 const mockCleanupTempDir = vi.fn();
-vi.mock('../../src/server/core/image-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/core/image-utils')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
         cleanupTempDir: (dir: string) => {

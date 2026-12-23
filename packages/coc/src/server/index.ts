@@ -94,7 +94,7 @@ import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
 import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
-import { shortenHostname } from './core/hostname-utils';
+import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';

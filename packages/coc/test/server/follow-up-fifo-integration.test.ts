@@ -56,8 +56,8 @@ vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),
 }));
 
-vi.mock('../../src/server/core/image-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/core/image-utils')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, cleanupTempDir: vi.fn() };
 });
 vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {

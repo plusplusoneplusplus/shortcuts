@@ -13,9 +13,8 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { isValidWorkspaceId } from '@plusplusoneplusplus/coc-native';
+import { isValidWorkspaceId, cleanupTempDir, isImageDataUrl, saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
 import { resolveDefaultModel } from '../../preferences-handler';
-import { isImageDataUrl, saveImagesToTempFiles, cleanupTempDir } from '../../core/image-utils';
 import type { ChatSideNote, ChatSideNoteTurn } from './chat-sidenotes-manager';
 import {
     ChatSideNotesManager,
