@@ -39,6 +39,15 @@ function norm(p: string): string {
     return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
 }
 
+/** `norm` of the folder's real path: Git names a folder without the links or Windows short names in it. */
+function realNorm(p: string): string {
+    try {
+        return norm(fs.realpathSync.native(p));
+    } catch {
+        return norm(p);
+    }
+}
+
 let rootsWrite: Promise<unknown> = Promise.resolve();
 
 /** Write the folder -> workspace/project map the helper reads, after any write still running. */
@@ -88,7 +97,8 @@ export async function credentialForRequest(
     const remoteUrl = credentialRequestRemote(request);
     if (!remoteUrl) return undefined;
     const topLevel = await (deps.topLevel ?? (async dir => (await execGitAsync(['rev-parse', '--show-toplevel'], dir, { timeout: 5_000 })).trim()))(cwd).catch(() => undefined);
-    const entry = topLevel ? readGitRootsMap(dataDir).find(e => norm(e.root) === norm(topLevel)) : undefined;
+    const roots = topLevel ? readGitRootsMap(dataDir) : [];
+    const entry = topLevel ? roots.find(e => norm(e.root) === norm(topLevel)) ?? roots.find(e => realNorm(e.root) === realNorm(topLevel)) : undefined;
     const { account, githubToken } = await getAccountsService(dataDir).credentialsFor({
         remoteUrl,
         ...(entry ? { repoId: entry.repoId, ...(entry.projectId ? { projectId: entry.projectId } : {}) } : {}),

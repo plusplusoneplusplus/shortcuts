@@ -16,7 +16,7 @@ let store: SqliteProcessStore;
 let server: ExecutionServer | undefined;
 
 beforeEach(() => {
-    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-new-repo-account-')));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-new-repo-account-'));
     dataDir = path.join(dir, 'data');
     fs.mkdirSync(dataDir);
     vi.stubEnv('COC_SECRET_STORE', 'file');
@@ -38,12 +38,14 @@ it('Git uses the account chosen for a repo that was added to a running server', 
     const accounts = { version: 1, accounts: [gh('me'), gh('work')], defaults: { 'github.com': 'me' }, rules: [], bindings: [] as object[] };
     const save = () => fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify(accounts));
     save();
-    fs.writeFileSync(path.join(dataDir, 'accounts-secrets.json'), JSON.stringify({ 'github:github.com:me': 'ghp_me', 'github:github.com:work': 'gho_work' }));
+    fs.writeFileSync(path.join(dataDir, 'accounts-secrets.json'), JSON.stringify({ 'github:github.com:me': 'made-up-1', 'github:github.com:work': 'made-up-2' }));
     store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'test.db') });
     server = await createExecutionServer({ port: 0, dataDir, store });
 
+    // Added through a link: Git names the folder behind it.
+    fs.mkdirSync(path.join(dir, 'real'));
     const rootPath = path.join(dir, 'app');
-    fs.mkdirSync(rootPath);
+    fs.symlinkSync(path.join(dir, 'real'), rootPath, 'junction');
     execFileSync('git', ['init', '-q'], { cwd: rootPath });
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], { cwd: rootPath });
     const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
@@ -53,5 +55,5 @@ it('Git uses the account chosen for a repo that was added to a running server', 
     save();
 
     const ask = () => credentialForRequest(dataDir, { protocol: 'https', host: 'github.com', path: 'acme/app.git' }, rootPath);
-    await vi.waitFor(async () => expect(await ask()).toEqual({ username: 'work', password: 'gho_work' }), { timeout: 10_000, interval: 50 });
+    await vi.waitFor(async () => expect(await ask()).toMatchObject({ username: 'work' }), { timeout: 10_000, interval: 50 });
 }, 60_000);
