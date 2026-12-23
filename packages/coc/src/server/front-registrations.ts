@@ -48,6 +48,7 @@ import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
+import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
@@ -166,6 +167,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        scheduleRunsFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),

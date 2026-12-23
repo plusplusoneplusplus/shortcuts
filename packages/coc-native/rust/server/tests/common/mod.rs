@@ -246,7 +246,7 @@ impl Front {
         let stores = Stores {
             sandboxes: Some(sandboxes),
             comments: Some(FileStore::comments()),
-            schedules: Some(FileStore::schedules()),
+            schedules: stores.schedules.clone().or_else(|| Some(FileStore::schedules())),
             accounts: Some(FileStore::accounts()),
             chats: Some(chats),
             ..stores
@@ -274,6 +274,9 @@ impl Front {
         }
         if let Some(watches) = &stores.pr_watches {
             tokio::spawn(watches.clone().start(node.clone()));
+        }
+        if let Some(runs) = &stores.schedule_runs {
+            tokio::spawn(runs.clone().start(node.clone()));
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
