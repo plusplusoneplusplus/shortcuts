@@ -96,6 +96,22 @@ describe('SandboxManager prewarming', () => {
         return fs.readdirSync(manager.sandboxesDir).filter(name => /^sb[0-9a-f]+$/.test(name) && !records.has(name));
     }
 
+    it('restores a parked sandbox without claiming a prewarmed checkout', async () => {
+        const first = await ready('First', 'npm install');
+        const repo = first.repos[0].path;
+        fs.appendFileSync(path.join(repo, '.gitignore'), '.env\n');
+        fs.writeFileSync(path.join(repo, '.env'), 'saved');
+        await manager.waitForWarm();
+        const [spareId] = spareFolders();
+        const spareRepo = path.join(manager.sandboxesDir, spareId, 'app');
+        fs.writeFileSync(path.join(spareRepo, 'build-info.ts'), 'spare metadata');
+        await manager.release(first.id, { park: 'always' });
+        await manager.restore(first.id);
+        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('saved');
+        expect(fs.readFileSync(path.join(spareRepo, 'build-info.ts'), 'utf8')).toBe('spare metadata');
+        expect(spareFolders()).toContain(spareId);
+    });
+
     it('warms a spare after a sandbox is ready and the next sandbox takes it without running setup again', async () => {
         const first = await ready('First', 'npm install');
         expect(setups[0].cwd).toBe(first.repos[0].path);
