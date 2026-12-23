@@ -35,6 +35,7 @@ use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
+use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -71,6 +72,8 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    /// What the turns run here tell the model; needs the chat database.
+    pub turn_prompt: Option<TurnPrompt>,
 }
 
 impl Stores {
@@ -81,6 +84,7 @@ impl Stores {
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
@@ -103,9 +107,10 @@ impl Stores {
                 .map(AgentTools::new),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
-            settings: owned(StoreId::Settings).then(LiveConfig::default),
+            settings,
             queue: queued.map(TaskQueues::new),
         }
     }
@@ -142,6 +147,9 @@ impl Stores {
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
+        }
+        if let Some(turns) = &self.turn_prompt {
+            turns.register(&mut registry);
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);

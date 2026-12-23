@@ -55,6 +55,7 @@ pub mod teams_chats;
 pub mod terminals;
 pub mod tool_scripts;
 pub mod turn_guard;
+pub mod turn_prompt;
 pub mod turn_settings;
 pub mod turn_writes;
 pub mod turns;
@@ -315,6 +316,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
+                        }
+                        if let Some(turns) = &stores.turn_prompt {
+                            turns.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());

@@ -680,6 +680,24 @@ pub fn update_user_turn_field(
         .changes)
 }
 
+/// [`update_user_turn_field`] on the last user turn.
+pub fn update_last_user_turn_field(
+    database: &Database,
+    process_id: &str,
+    field: &str,
+    value: &str,
+) -> Result<u64> {
+    if !USER_TURN_FIELDS.contains(&field) {
+        return Err(Error::InvalidArgument(format!("turn column `{field}` cannot be updated")));
+    }
+    let sql = format!(
+        "UPDATE conversation_turns SET {field} = ?1 WHERE process_id = ?2 AND turn_index =
+         (SELECT MAX(turn_index) FROM conversation_turns WHERE process_id = ?2 AND role = 'user')"
+    );
+    let params = positional(vec![text(value), text(process_id)]);
+    Ok(database.prepare(sql).run(&params)?.changes)
+}
+
 /// Copy a process's visible turns (through `up_to_turn_index`) to another
 /// process as historical, finished turns. Returns the number copied.
 pub fn copy_turns(

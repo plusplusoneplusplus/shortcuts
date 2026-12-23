@@ -221,6 +221,7 @@ pub fn call(op: &str, args: &Json) -> Result<Option<Json>, String> {
         }
         "extractPrompt" => text(Some(prompt_text::extract_prompt(arg(0)))),
         "findContextFileSuffix" => text(prompt_text::find_context_file_suffix(as_str(arg(0)))),
+        "buildRalphGrillSuffix" => text(Some(prompt_text::ralph_grill_directive(arg(0)))),
         "resolveSelectedSkillReferences" => {
             Some(prompt_text::resolve_selected_skill_references(arg(0), arg(1), arg(2)))
         }

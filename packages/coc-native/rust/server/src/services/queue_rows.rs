@@ -314,6 +314,82 @@ pub fn finished(chat: &Js, shows_bot: bool) -> Read<Js> {
     ]))
 }
 
+/// The task a chat's first turn came from, as far as the chat's record (not
+/// its light head) still tells: coc's `processToTaskDetail`.
+pub fn first_task(chat: &Js) -> Js {
+    let metadata = chat.prop("metadata");
+    let (id, kind) = (text(chat, "id"), text(chat, "type"));
+    let title = display_title(chat);
+    let mut payload = Js::obj(vec![
+        ("kind", if kind == "dream-run" { Js::str(kind) } else { Js::Undef }),
+        ("prompt", chat.prop("fullPrompt")),
+        ("processId", Js::str(id)),
+        ("workingDirectory", chat.prop("workingDirectory")),
+        ("workspaceId", metadata.prop("workspaceId")),
+        ("mode", metadata.prop("mode")),
+        ("pipelineName", metadata.prop("pipelineName")),
+        ("workItemId", metadata.prop("workItemId")),
+        ("provider", metadata.prop("provider")),
+    ]);
+    // What a run of several chats, or a commit's chat, needs to go on as one.
+    let mut context = Js::obj(vec![]);
+    if let Some(ralph) = object(&metadata, "ralph") {
+        context.set("ralph", ralph.clone());
+        if let Some(group) = object(&metadata, "taskGroup") {
+            context.set("taskGroup", group.clone());
+        }
+    }
+    if let Some(commit) = object(&metadata, "commitChat").and_then(commit_context) {
+        context.set("commitChat", commit);
+    }
+    if !context.js_entries().is_empty() {
+        payload.set("context", context);
+    }
+    let dream = dream(chat);
+    let timeout = dream.iter().find(|(key, _)| *key == "timeoutMs");
+    let timeout = timeout.map_or(Js::Undef, |(_, timeout)| timeout.clone());
+    for (key, value) in dream {
+        if !matches!(key, "kind" | "provider") {
+            payload.set(key, value);
+        }
+    }
+    Js::obj(vec![
+        ("id", Js::str(id.strip_prefix(QUEUE_PREFIX).unwrap_or(id))),
+        ("type", Js::str(if kind == "clarification" { "chat" } else { kind })),
+        (
+            "status",
+            match text(chat, "status") {
+                "cancelling" => Js::str("cancelled"),
+                status => Js::str(status),
+            },
+        ),
+        ("payload", payload),
+        ("displayName", Js::str(if title.is_empty() { id.to_owned() } else { title })),
+        ("repoId", metadata.prop("workspaceId")),
+        ("error", chat.prop("error")),
+        (
+            "config",
+            Js::obj(vec![
+                ("model", metadata.prop("model")),
+                ("reasoningEffort", metadata.prop("reasoningEffort")),
+                ("timeoutMs", timeout),
+            ]),
+        ),
+    ])
+}
+
+fn commit_context(commit: &Js) -> Option<Js> {
+    let hash = text(commit, "commitHash").trim();
+    let message = Some(text(commit, "commitMessage")).filter(|message| !message.trim().is_empty());
+    (!hash.is_empty()).then(|| {
+        let mut context = Js::obj(vec![("commitHash", Js::str(hash))]);
+        if let Some(message) = message {
+            context.set("commitMessage", Js::str(message));
+        }
+        context
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
