@@ -4,6 +4,7 @@
  * Repos and projects are registered in the database and folders both read.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -13,8 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { CheckoutState, ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
-import { GLOBAL_WORKSPACE_ID, createRepoGroup, mutateRepoGroup, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
+import { GLOBAL_WORKSPACE_ID, PullRequestChatBindingStore, createRepoGroup, mutateRepoGroup, projectFilesRoot, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { CanvasStore } from '../../src/server/canvas/canvas-store';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -211,8 +213,55 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         await exclusive(false);
     });
 
-    it('leaves to Node the repo lists with git status, which it keeps', async () => {
-        for (const request of [{ git: true }, { git: true, badges: true, access: true }]) {await list(request, false);}
+    it('shows the same git status', async () => {
+        const root = path.join(dir, await repo('ws-status', { remoteUrl: 'https://github.com/owner/status.git' }));
+        execFileSync('git', ['init', '-q', '-b', 'topic', root]);
+        fs.writeFileSync(path.join(root, 'new.txt'), 'new\n');
+        const { repos } = await list({ git: true });
+        expect(repos?.find(r => r.id === 'ws-status')?.git).toMatchObject({ isGitRepo: true, branch: 'topic', dirty: true, remoteUrl: 'https://github.com/owner/status.git' });
+        expect(repos?.find(r => r.id === 'ws-folder')).toHaveProperty('git', {});
+        // Not kept in the Rust server: it shows what a refresh reads now.
+        execFileSync('git', ['-C', root, 'symbolic-ref', 'HEAD', 'refs/heads/other']);
+        expect((await list({ git: true, refresh: true, ids: ['ws-status'] })).repos?.[0].git).toMatchObject({ branch: 'other' });
+        await list({ git: true, all: true, badges: true, access: true, accessProjectId: full });
+        await list({ git: true, ids: ['none'] });
+        await list({ git: true, discoverPath: dir });
+        await store.removeWorkspace('ws-status');
+    });
+
+    it('counts the same usage', async () => {
+        const chat = async (id: string, workspaceId: string, total: number, over: Record<string, unknown> = {}, model?: string) => {
+            await store.addProcess({
+                id, type: 'chat', promptPreview: `chat ${id}`, fullPrompt: id, status: 'completed', startTime: new Date(T0), endTime: new Date(T0),
+                metadata: { type: 'chat', workspaceId, ...(model ? { model, provider: 'claude' } : {}) },
+                ...(total ? { cumulativeTokenUsage: { inputTokens: total - 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: total, turnCount: 1 } } : {}), ...over,
+            } as unknown as AIProcess);
+        };
+        await chat('chat-1', full, 100, { title: 'The project chat' }, 'claude-opus-4-5');
+        await chat('queue_u-2', full, 5000, { customTitle: '  Named ' }, 'claude-sonnet-4-5');
+        await chat('u-3', full, 700, { startTime: new Date(), endTime: new Date() });
+        await chat('u-idle', full, 0);
+        await chat('u-other', 'ws-ado', 9000, {}, 'unknown-model');
+        const bindings = new PullRequestChatBindingStore(store.getDatabase());
+        bindings.bind('origin-x', '12', 'u-2');
+        bindings.bind('origin-y', '13', 'u-2');
+        new CanvasStore(front.dataDir).createCanvas({ workspaceId: full, type: 'markdown', title: 'Plan', content: '# Plan', processId: 'queue_u-2' });
+        const files = projectFilesRoot(front.dataDir, full);
+        fs.mkdirSync(path.join(files, 'deep'), { recursive: true });
+        fs.writeFileSync(path.join(files, 'deep', 'a.txt'), 'hello');
+
+        const usage = (request: object) => sameServiceAnswer<Loose>(front.url, ProjectService, 'getProjectUsage', request, true, 'generatedAt');
+        const all = await usage({ projectId: full });
+        expect((all.threads as Loose[]).map(t => [t.chatId, t.title, t.projectChat ?? false, t.pullRequests ?? 0, t.artifacts ?? 0])).toEqual([
+            ['queue_u-2', 'Named', false, 2, 1], ['u-3', 'chat u-3', false, 0, 0], ['chat-1', 'The project chat', true, 0, 0],
+        ]);
+        expect(all).toMatchObject({ threadCount: 2, fileCount: 1, fileBytes: '5' });
+        expect((await usage({ projectId: full, days: 1 })).threads).toHaveLength(1);
+        await usage({ projectId: plain });
+        expect((await usage({ chatIds: ['u-other', 'chat-1', 'none'], days: 0 })).threads).toHaveLength(2);
+        for (const request of [{}, { projectId: full, days: -1 }, { projectId: 'none' }, { projectId: 'group-none' }, { chatIds: Array.from({ length: 501 }, (_, n) => `${n}`) }]) {
+            await same('getProjectUsage', request);
+        }
     });
 
     it('lists the same context, clones that run or failed too', async () => {

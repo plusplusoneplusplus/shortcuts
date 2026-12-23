@@ -36,6 +36,7 @@ import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
@@ -79,6 +80,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
+        chatActivityFrontRegistration({ store }),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),

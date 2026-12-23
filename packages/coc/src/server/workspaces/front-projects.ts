@@ -1,16 +1,22 @@
 /**
  * What this server does when `coc-server` changed a project or a repo: the same
- * hooks run as after a change made here. The `project-rules` query answers what only this
- * process knows before a change.
+ * hooks run as after a change made here. The queries answer what only this
+ * process knows.
  */
 
+import { toJson, type JsonValue } from '@bufbuild/protobuf';
+import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
+import { projectUsageWithTimes } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
 import { gitInfoCache } from '../git/git-info-cache';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
+import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
 type ChangeAction = 'added' | 'updated' | 'removed';
 
@@ -46,6 +52,20 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             },
         },
         queries: {
+            /** The threads a project's usage counts, with the answers of the other servers they run on. */
+            'project-usage-threads': async ({ projectId, days }) => {
+                if (typeof projectId !== 'string' || typeof days !== 'number' || !deps.usage) {return undefined;}
+                const { local, servers } = await deps.usage.threads(projectId, days);
+                return { local, servers: servers.map(server => ({ ...server, usage: server.usage && projectUsageWithTimes(server.usage) })) };
+            },
+            /** The pull requests of each chat, as last read. */
+            'chat-pull-request-states': async ({ chatIds }) => isStrings(chatIds) ? deps.usage?.pullRequests(chatIds) : undefined,
+            /** The git status of the repos `ids`, by id, for a repo list. */
+            'repo-git-status': async ({ ids, refresh, trigger }) => {
+                if (!isStrings(ids)) {return undefined;}
+                const read = await readRepoGitSummaries(ids, { refresh: refresh === true, trigger: String(trigger), cache: deps.gitInfo });
+                return Object.fromEntries([...read].map(([id, git]): [string, JsonValue] => [id, toJson(RepoGitSchema, git)]));
+            },
             /** What a project change is checked against. */
             'project-rules': async () => ({
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
