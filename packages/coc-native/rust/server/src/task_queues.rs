@@ -17,8 +17,10 @@
 //! the task is finished here: its result or error, the wait before another
 //! attempt, the pause after a failure. Those are changes too, so Node makes
 //! them first (`queue-change`, coc's `server/queue/front-queue.ts`).
+//!
+//! Who waits for tasks to end [listens](TaskQueues::listen).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -27,14 +29,14 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_queue::executor::{failure_plan, task_timeout_ms, FailurePlan};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::QueuePersistence;
-use coc_native_core::task_queue::{default_is_exclusive, Options, TaskQueue};
+use coc_native_core::task_queue::{default_is_exclusive, Change, Options, TaskQueue};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::Notify;
+use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
-use crate::chat_messages::values::text;
+use crate::chat_messages::values::{string, text};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
@@ -90,6 +92,23 @@ struct Run {
     cancel: CancellationToken,
 }
 
+/// A task that will not run any more, as it was when it ended.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ended {
+    pub queue: u64,
+    pub repo_id: String,
+    pub task_id: String,
+    /// The chat it ran in, or would have.
+    pub chat_id: String,
+    /// `completed`, `failed` or `cancelled`, or `removed` when it was taken
+    /// out of the queue before it ran.
+    pub status: String,
+    pub error: Option<String>,
+    /// False for one that ended while it waited.
+    pub started: bool,
+    pub payload: Js,
+}
+
 /// A repository's queue as [`TaskQueues::read`] shows it.
 pub struct RepoQueue<'a> {
     pub id: u64,
@@ -113,6 +132,10 @@ struct Queue {
     last_run: u64,
     asking: bool,
     refusals: u32,
+    /// The stored tasks that wait or run.
+    open: HashSet<String>,
+    /// Tasks whose end is stored, for who listens.
+    ended: Vec<Ended>,
 }
 
 impl Queue {
@@ -183,7 +206,43 @@ impl Queue {
 
     fn save(&mut self, store: &mut QueuePersistence) -> Result<(), String> {
         let saved = self.tasks.save(store, &self.repo_id, &self.root_path);
-        saved.map(drop).map_err(|error| error.to_string())
+        let changes = saved.map_err(|error| error.to_string())?;
+        if !changes.is_empty() {
+            self.note_ended(&changes);
+        }
+        Ok(())
+    }
+
+    fn note_ended(&mut self, changes: &[Change]) {
+        let tasks = self.tasks.items().filter(|item| item.get("kind").is_none());
+        let open = tasks.chain(self.tasks.running()).map(|task| text(task, "id").to_owned());
+        let mut before = std::mem::replace(&mut self.open, open.collect());
+        for Change { kind, item } in changes {
+            let Some(task) = item else { continue };
+            let id = text(task, "id");
+            if *kind == "added" {
+                before.insert(id.to_owned());
+            }
+            let status = match text(task, "status") {
+                "queued" | "running" if *kind == "removed" => "removed",
+                "queued" | "running" => continue,
+                status => status,
+            };
+            // A finished task can still change, or leave the history.
+            if self.open.contains(id) || !before.remove(id) {
+                continue;
+            }
+            self.ended.push(Ended {
+                queue: 0,
+                repo_id: self.repo_id.clone(),
+                task_id: id.to_owned(),
+                chat_id: chat_of(task).unwrap_or_else(|| format!("{QUEUE_PREFIX}{id}")),
+                status: status.to_owned(),
+                error: string(task, "error").map(str::to_owned),
+                started: task.get("startedAt").is_some_and(|at| !at.is_nullish()),
+                payload: task.prop("payload"),
+            });
+        }
     }
 
     /// What to ask Node now, if anything.
@@ -233,6 +292,19 @@ impl Queue {
 struct State {
     store: Option<QueuePersistence>,
     queues: BTreeMap<u64, Queue>,
+    listeners: Vec<mpsc::UnboundedSender<Ended>>,
+}
+
+impl State {
+    /// Tell who listens of the tasks whose end is stored.
+    fn announce(&mut self) {
+        for (id, queue) in &mut self.queues {
+            for ended in queue.ended.drain(..) {
+                let ended = Ended { queue: *id, ..ended };
+                self.listeners.retain(|listener| listener.send(ended.clone()).is_ok());
+            }
+        }
+    }
 }
 
 /// Every repository's queue.
@@ -411,9 +483,23 @@ impl TaskQueues {
         queues.map(&mut read).collect()
     }
 
+    /// Every task that ends from now on, once its end is stored. What ended
+    /// while this process did not run is only in the database.
+    pub fn listen(&self) -> mpsc::UnboundedReceiver<Ended> {
+        let (listener, ended) = mpsc::unbounded_channel();
+        self.lock().listeners.push(listener);
+        ended
+    }
+
     fn apply(&self, ops: &[Op]) -> Result<(), String> {
         let mut state = self.lock();
-        let State { store, queues } = &mut *state;
+        let applied = self.apply_to(&mut state, ops);
+        state.announce();
+        applied
+    }
+
+    fn apply_to(&self, state: &mut State, ops: &[Op]) -> Result<(), String> {
+        let State { store, queues, .. } = state;
         let store = self.store(store)?;
         let mut failed = Ok(());
         for op in ops {
@@ -445,10 +531,13 @@ impl TaskQueues {
 
     fn asks(&self, now: f64) -> Vec<Ask> {
         let mut state = self.lock();
-        let State { store, queues } = &mut *state;
+        let State { store, queues, .. } = &mut *state;
         // Before Node opened the database there is no queue either.
         let Ok(store) = self.store(store) else { return Vec::new() };
-        queues.iter_mut().filter_map(|(id, queue)| queue.next(*id, store, now)).collect()
+        let asks = queues.iter_mut().filter_map(|(id, queue)| queue.next(*id, store, now));
+        let asks = asks.collect();
+        state.announce();
+        asks
     }
 
     /// Take Node's answer; whether to look at the queue again at once.
@@ -640,6 +729,70 @@ mod tests {
         node.send("cancelTask", json!(["a"]));
         assert!(node.is_stopped(2));
         assert_eq!(node.turn(2), None);
+    }
+
+    #[test]
+    fn who_listens_hears_once_how_each_task_ended() {
+        let mut node = Node::new();
+        let mut listener = node.queues.listen();
+        let mut heard = || {
+            let ended = std::iter::from_fn(|| listener.try_recv().ok());
+            ended.map(|task| (task.task_id, task.status, task.started)).collect::<Vec<_>>()
+        };
+        let ended = |id: &str, status: &str, started| (id.to_owned(), status.to_owned(), started);
+        node.enqueue("done", "ask");
+        node.start();
+        node.send("markRetry", json!(["done", true]));
+        assert_eq!(heard(), [], "it waits for another attempt");
+        node.free(1);
+        node.start();
+        for id in ["broken", "stopped", "removed", "cleared"] {
+            node.enqueue(id, "ask");
+        }
+        node.start();
+        node.send("markCompleted", json!(["done", null]));
+        node.send("markFailed", json!(["broken", "no luck"]));
+        assert_eq!(heard(), [ended("done", "completed", true), ended("broken", "failed", true)]);
+        // They are over: this ends nothing.
+        node.send("removeHistoryEntry", json!(["done"]));
+        node.send("clearHistory", json!([]));
+        node.send("cancelTask", json!(["stopped"]));
+        node.send("removeTask", json!(["removed"]));
+        assert_eq!(
+            heard(),
+            [ended("stopped", "cancelled", false), ended("removed", "removed", false)]
+        );
+        // One that comes and goes in the same call.
+        let brief = node.op("enqueue", json!([{ "id": "brief", "type": "chat", "priority": "normal", "payload": {}, "config": {} }]));
+        let clear = node.op("clear", json!([]));
+        node.queues.apply(&[brief, clear]).unwrap();
+        assert_eq!(
+            heard(),
+            [ended("cleared", "cancelled", false), ended("brief", "cancelled", false)]
+        );
+    }
+
+    #[test]
+    fn an_end_is_told_when_it_is_stored() {
+        let mut node = Node::new();
+        let mut listener = node.queues.listen();
+        node.enqueue("a", "ask");
+        node.start();
+        let database = node.queues.chats.get().unwrap();
+        let refuse = "CREATE TRIGGER refuse BEFORE UPDATE ON queue_tasks
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;
+             CREATE TRIGGER refuse_new BEFORE INSERT ON queue_tasks
+             BEGIN SELECT RAISE(ABORT, 'refused'); END";
+        database.exec(refuse).unwrap();
+        let failed = node.op("markFailed", json!(["a", "no luck"]));
+        assert!(node.queues.apply(&[failed]).is_err());
+        assert!(listener.try_recv().is_err());
+        database.exec("DROP TRIGGER refuse; DROP TRIGGER refuse_new").unwrap();
+        node.asked(NOW);
+        let ended = listener.try_recv().unwrap();
+        assert_eq!((ended.queue, &*ended.repo_id, &*ended.chat_id), (1, "repo", "queue_a"));
+        assert_eq!(ended.error.as_deref(), Some("no luck"));
+        assert_eq!(ended.payload.prop("prompt"), Js::str("hi"));
     }
 
     #[test]

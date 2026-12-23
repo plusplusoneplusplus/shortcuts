@@ -220,26 +220,30 @@ impl ChatQueue {
             query_as(&self.reads.node, "message-settings", &json!({ "workspaceId": workspace }))
                 .await
                 .map_err(|error| node_query_failed("asking Node for the message's settings", error))?;
-        let (input, files) = blocking(move || {
+        let input = blocking(move || {
             let settings = Settings { style: known.chat_style, browser: known.browser };
-            let input = prepare(&chat, &body, &settings, &std::env::temp_dir()).map_err(|no| {
-                refused(no.status, no.message, no.code.map(str::to_owned))
-            })?;
-            Ok((input.to_json(), string(&input, "imageTempDir").map(str::to_owned)))
+            prepare(&chat, &body, &settings, &std::env::temp_dir())
+                .map_err(|no| refused(no.status, no.message, no.code.map(str::to_owned)))
         })
         .await?;
+        let delivery = self.hand_over(&id, &workspace, &input).await?;
+        Ok(Accepted { delivery, waited })
+    }
 
+    /// Give a stored chat a message that is ready: `input` is coc's
+    /// `FollowUpMessageInput`, which may name what sent it (`turnSource`).
+    /// Answers the delivery: `{processId, turnIndex, delivery, …}`.
+    pub async fn hand_over(&self, id: &str, workspace: &str, input: &Js) -> Result<Js, Answer> {
         let what = "delivering the message";
-        let request = json!({ "chatId": id, "workspaceId": workspace, "message": input });
+        let request = json!({ "chatId": id, "workspaceId": workspace, "message": input.to_json() });
         let answer = query_and_wait(&self.reads.node, "message-deliver", &request)
             .await
             .map_err(|error| node_query_failed(what, error))?;
         match serde_json::from_value(answer).map_err(|error| failed(what, error))? {
-            Delivered::Delivery(delivery) => {
-                Ok(Accepted { delivery: Js::from_value(&delivery), waited })
-            }
+            Delivered::Delivery(delivery) => Ok(Js::from_value(&delivery)),
             Delivered::Refused { status, message, code } => {
                 // Nothing took the message, so nothing needs its files.
+                let files = string(input, "imageTempDir").map(str::to_owned);
                 if let Some(dir) = files.filter(|_| status < 500) {
                     let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
                 }
