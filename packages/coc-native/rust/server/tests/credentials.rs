@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use auth::github::{GitHubToken, GitHubTokenStore, GitHubTokenStoreOptions};
 use auth::Secret;
 use base64::Engine;
+use coc_native_core::github::{GitHubClient, GitHubClientOptions, Json};
 use coc_native_core::providers::accounts::AccountContext;
 use coc_native_core::providers::token::{AccessToken, AdoCliAccount};
 use coc_native_core::providers::ProviderError;
@@ -310,4 +311,74 @@ async fn the_old_token_stands_in_only_when_no_account_is_picked() {
     std::fs::write(locked.path().join("secrets.json"), "not a token store").unwrap();
     let error = api(&locked, APP, None).await.unwrap_err();
     assert!(!error.to_string().contains("ghp_"), "{error}");
+}
+
+/// A GitHub API with one private repository, `acme/app`, which it shows only to
+/// `token`; to everyone else it does not exist, as on github.com.
+async fn private_github(token: &'static str) -> String {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut chunk = [0; 4096];
+            while !request.ends_with(b"\r\n\r\n") {
+                match stream.read(&mut chunk).await {
+                    Ok(n) if n > 0 => request.extend_from_slice(&chunk[..n]),
+                    _ => break,
+                }
+            }
+            let request = String::from_utf8_lossy(&request).into_owned();
+            let sent = request.lines().find_map(|line| {
+                let (name, value) = line.split_once(": ")?;
+                name.eq_ignore_ascii_case("authorization").then_some(value)
+            });
+            let known = sent.and_then(|value| value.split_once(' ')).map(|(_, sent)| sent);
+            let (status, body) =
+                if request.starts_with("GET /repos/acme/app ") && known == Some(token) {
+                    ("200 OK", r#"{"full_name":"acme/app","private":true}"#)
+                } else {
+                    ("404 Not Found", r#"{"message":"Not Found"}"#)
+                };
+            let reply = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes()).await;
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn the_old_token_reads_a_private_repo_and_git_gets_none() {
+    let github_url = private_github("ghp_old").await;
+    // The status GitHub answers CoC's own client with.
+    let read = |token: Option<String>| {
+        let base_url = Some(github_url.clone());
+        let options = GitHubClientOptions { token, base_url, ..Default::default() };
+        async move {
+            let client = GitHubClient::new(options).unwrap();
+            let answer = client.request("GET /repos/acme/app", &Json::Obj(vec![])).await.unwrap();
+            answer.map(|response| response.status).map_err(|error| error.status)
+        }
+    };
+    let save = |fixture: &Fixture, token: &str| {
+        let text = json!({ "providers": { "github": { "token": token } } }).to_string();
+        std::fs::write(fixture.path().join("providers.json"), text).unwrap();
+    };
+    // The repository is private: without the token nobody sees it.
+    assert_eq!(read(None).await, Err(404));
+
+    let fixture = Fixture::new("{}");
+    save(&fixture, "ghp_old");
+    let (_, login, token) = api(&fixture, APP, None).await.unwrap().unwrap();
+    assert_eq!(login, None);
+    assert_eq!(read(Some(token)).await, Ok(200));
+    // Git runs with nothing added, though the token would work.
+    assert_eq!(fixture.env(&Credentials::default(), github(None)).await, Ok(vec![]));
+
+    save(&fixture, "ghp_revoked");
+    let (_, _, token) = api(&fixture, APP, None).await.unwrap().unwrap();
+    assert_eq!(read(Some(token)).await, Err(404));
 }
