@@ -6,6 +6,7 @@
 // Private methods are called on a manager with stub ports (TypeScript
 // `private` is compile-time only). Paths are POSIX and fake, so the golden is
 // replayed on Unix only.
+// `networkEnv` was edited by hand since: Git now gets no other sign-in.
 'use strict';
 const fs = require('fs');
 const os = require('os');

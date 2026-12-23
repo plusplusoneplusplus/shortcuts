@@ -11,10 +11,14 @@
 //!
 //! Nothing here reads the clock, makes an id or does IO: `now` (epoch ms) and
 //! new ids come from the caller. [`TaskQueue::save`] (`saved.rs`) writes the
-//! noted changes to the database; an owner whose save failed loads the queue
-//! again from what is stored.
+//! noted changes to the database, and keeps them for the next save when it
+//! fails. [`TaskQueue::apply`] (`wire.rs`) runs an operation named as the
+//! manager's method.
 
 mod saved;
+mod wire;
+
+pub use wire::default_is_exclusive;
 
 use crate::forge_queue::{check_task_delay_minutes, freeze_until};
 use crate::queue_scheduler::{DelayScope, PickMode, QueueEntry};
@@ -275,6 +279,22 @@ impl TaskQueue {
     /// Assign `updates` to a task wherever it is; an `Undef` value removes the
     /// field. Whether there is such a task.
     pub fn update(&mut self, id: &str, updates: &[(String, Js)]) -> bool {
+        let task = self.assign(id, updates);
+        let found = task.is_some();
+        if found {
+            self.note("updated", task);
+        }
+        found
+    }
+
+    /// [`Self::update`] for what a run learned about its own task (its
+    /// conversation, provider and model). No change is noted: it is stored
+    /// with the task's next one.
+    pub fn amend(&mut self, id: &str, updates: &[(String, Js)]) -> bool {
+        self.assign(id, updates).is_some()
+    }
+
+    fn assign(&mut self, id: &str, updates: &[(String, Js)]) -> Option<Js> {
         let assign = |task: &mut Js| {
             for (key, value) in updates {
                 match value {
@@ -283,35 +303,32 @@ impl TaskQueue {
                 }
             }
         };
-        let task = if let Some(key) = self.queued_key(id) {
+        if let Some(key) = self.queued_key(id) {
             let priority =
                 updates.iter().any(|(key, value)| key == "priority" && *value != Js::Undef);
             if priority {
-                let Some(mut task) = self.take_queued(key) else { return false };
+                let mut task = self.take_queued(key)?;
                 assign(&mut task);
                 self.insert(task.clone(), false);
-                task
+                Some(task)
             } else {
-                let Some(task) = self.edit_queued(key, assign) else { return false };
-                task
+                self.edit_queued(key, assign)
             }
         } else if let Some(at) = self.running_at(id) {
             assign(&mut self.running[at].1);
             let task = self.running[at].1.clone();
             let entry = self.entry(&task);
             self.state.order_mut().set_running(entry, text(&task, "status"));
-            task
+            Some(task)
         } else {
-            let Some(key) = self.state.history().find(id) else { return false };
-            let Some(task) = self.history.get_mut(&key) else { return false };
+            let key = self.state.history().find(id)?;
+            let task = self.history.get_mut(&key)?;
             assign(task);
             let task = task.clone();
             let status = text(&task, "status");
             self.state.history_mut().sync(key, &id_of(&task), status);
-            task
-        };
-        self.note("updated", Some(task));
-        true
+            Some(task)
+        }
     }
 
     /// Drop a queued task. Whether it was queued.

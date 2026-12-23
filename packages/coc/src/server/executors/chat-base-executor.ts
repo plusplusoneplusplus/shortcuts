@@ -1259,20 +1259,21 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     async execute(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<ChatModeExecutionResult> {
         const processId = toQueueProcessId(task.id);
-        const provider = (task.payload as unknown as ChatPayload).provider ?? this.provider;
+        const payload = { ...task.payload } as unknown as ChatPayload;
+        const provider = payload.provider ?? this.provider;
         const turnAbort = this.registerTurnAbortController(processId, provider);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
-            const payload = task.payload as unknown as ChatPayload;
             const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
             if (sandbox) {
                 Object.assign(payload, sandboxExecutionPaths(sandbox, payload));
             }
             inventoryCapture = await this.beginToolInventoryCapture(
                 processId, provider, turnAbort.signal,
-                (task.payload as unknown as ChatPayload).workspaceId,
+                payload.workspaceId,
             );
-            return await this.executeTurn(task, prompt, turnAbort, inventoryCapture);
+            // The turn fills in its own copy of the payload (sandbox paths, images).
+            return await this.executeTurn({ ...task, payload: payload as unknown as Record<string, unknown> }, prompt, turnAbort, inventoryCapture);
         } finally {
             inventoryCapture?.dispose();
             this.releaseTurnAbortController(processId, turnAbort);
@@ -1315,8 +1316,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // reconstructable from the raw row.
         this.beginChatTurn(processId, { enqueuedAt: task.createdAt });
 
-        // Rehydrate externalized images from blob store before image decoding
-        await rehydrateImagesIfNeeded(payload as unknown as Record<string, unknown>);
+        // Load externalized images from the blob store before image decoding
+        Object.assign(payload, await rehydrateImagesIfNeeded(payload));
 
         let attachments: Attachment[] | undefined;
         let imageTempDir: string | undefined;

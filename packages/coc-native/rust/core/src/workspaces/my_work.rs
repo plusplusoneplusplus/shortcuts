@@ -546,11 +546,12 @@ pub fn run(op: &Js) -> Outcome {
     }
 }
 
-/// Both lists of the My Work notes under `data_dir`, as `run_on_disk`'s `list`
-/// answers them, read on this machine's local day.
-pub fn list(data_dir: &str) -> Outcome {
+/// Runs `run_on_disk`'s operation `op` on the My Work notes under `data_dir`,
+/// on this machine's local day.
+pub fn run_today(data_dir: &str, op: &str, mut args: Vec<(&str, Js)>) -> Outcome {
     let today = jiff::Zoned::now().date().to_string();
-    let op = Js::obj(vec![("op", Js::str("list")), ("today", Js::Str(today))]);
+    args.extend([("op", Js::str(op)), ("today", Js::Str(today))]);
+    let op = Js::obj(args);
     run_on_disk(&join(data_dir, &["repos", "my_work", "notes"]), &op)
 }
 

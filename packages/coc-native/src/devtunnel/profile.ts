@@ -1,5 +1,10 @@
 import type { PairingOptions, Pairings } from '../sdks';
 
+/** {@link Pairings}, in this process or, with promises, in another one. */
+export type PairingStore = {
+    [Name in keyof Pairings]: (...args: Parameters<Pairings[Name]>) => ReturnType<Pairings[Name]> | Promise<ReturnType<Pairings[Name]>>;
+};
+
 export interface TunnelAccess {
     url: string;
     token: string;
@@ -18,7 +23,7 @@ export interface DevTunnelPairingContext {
 export interface DevTunnelPairingAdapter {
     /** Reject configuration the implementation cannot honor before startup has effects. */
     validate?(profile: DevTunnelProfile): void;
-    create(options: PairingOptions): Pairings;
+    create(options: PairingOptions): PairingStore;
     mintAccess(context: DevTunnelPairingContext): Promise<TunnelAccess>;
 }
 

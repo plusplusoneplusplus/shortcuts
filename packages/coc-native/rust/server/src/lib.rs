@@ -24,17 +24,23 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod live;
+pub mod pairings;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
 pub mod snippets;
 pub mod stores;
+pub mod streams;
+mod task_queues;
 pub mod teams_chats;
+pub mod voice;
+pub mod websocket;
 
 use std::sync::{Arc, OnceLock};
 
 use coc_base::service_owner::{env_var, ServiceOwners};
-use coc_base::store_owner::{process_store_owners, StoreOwner, StoreOwners};
+use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
 use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -69,6 +75,14 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
                 ));
             }
         }
+    }
+    let owner = |store| owners.owner(store);
+    if owner(StoreId::Queue) == StoreOwner::Server && owner(StoreId::Sqlite) == StoreOwner::Node {
+        return Err(format!(
+            "{}=server needs {}=server: the queue is in the chat database",
+            StoreId::Queue.env_var(),
+            StoreId::Sqlite.env_var()
+        ));
     }
     Ok(())
 }
@@ -224,6 +238,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(queue) = &stores.queue {
+                            queue.start(node.clone());
+                        }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
                     if !services.is_empty() {
@@ -266,6 +283,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     };
     proxy.abort();
     internal.abort();
+    if let Some(pairings) = &stores.pairings {
+        pairings.close_all();
+    }
+    if let Some(voice) = &stores.voice {
+        voice.stop();
+    }
     code
 }
 

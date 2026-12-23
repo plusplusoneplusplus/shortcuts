@@ -20,6 +20,7 @@ import type { ConnectRouter } from '@connectrpc/connect';
 import type { UniversalHandler } from '@connectrpc/connect/protocol';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { getServerLogger } from '../logging/server-logger';
+import { protectWebSocketMessage } from '../shared/websocket-message';
 
 export const RPC_WEBSOCKET_PATH = '/ws/rpc';
 
@@ -126,6 +127,7 @@ async function serve(ws: WebSocket, req: http.IncomingMessage, handlers: Map<str
         end('{}');
     } catch (error) {
         if (abort.signal.aborted) {return;}
+        getServerLogger().error({ err: error }, 'RPC WebSocket stream failed');
         end(endJson('internal', error instanceof Error ? error.message : String(error)));
     }
 }
@@ -148,7 +150,7 @@ export function createRpcWebSocketServer(getRouter: () => ConnectRouter | undefi
     };
     wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
         const timer = setTimeout(() => ws.close(1008, 'no call named'), FIRST_MESSAGE_TIMEOUT_MS);
-        ws.once('message', data => {
+        ws.once('message', protectWebSocketMessage(ws, data => {
             clearTimeout(timer);
             const routes = handlersOf();
             const text = Buffer.isBuffer(data) ? data.toString('utf-8') : String(data);
@@ -157,10 +159,10 @@ export function createRpcWebSocketServer(getRouter: () => ConnectRouter | undefi
                 ws.close(1000);
                 return;
             }
-            serve(ws, req, routes, text).catch(err => {
+            return serve(ws, req, routes, text).catch(err => {
                 getServerLogger().warn({ err }, 'RPC WebSocket stream failed');
             });
-        });
+        }));
         ws.once('close', () => clearTimeout(timer));
         ws.on('error', () => { /* the close handler ends the call */ });
     });
