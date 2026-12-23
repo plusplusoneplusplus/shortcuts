@@ -282,10 +282,15 @@ export class SandboxService {
      */
     async status(options: { forThisServer?: boolean } = {}): Promise<SandboxManagerStatus> {
         const status = await this.manager.status(options.forThisServer === true || this.options.isEnabled());
+        return { ...status, diskWarnings: await this.diskWarnings(status.disk.freeBytes) };
+    }
+
+    /** The disk warnings of {@link status}; noting the free space raises or clears the low-disk one. */
+    async diskWarnings(freeBytes: number | undefined): Promise<NonNullable<SandboxManagerStatus['diskWarnings']>> {
         const enabled = this.options.diskWarningsEnabled?.() ?? true;
         const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
         const maxSandboxBytes = this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3;
-        this.observeDiskSpace(status.disk.freeBytes, enabled, minFreeBytes);
+        this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
         const largestRecords = (enabled ? this.manager.list().filter(hasSandboxFolder) : [])
             .map(record => ({ record, measurement: this.diskMeasurements.get(record.id) }))
             .filter((entry): entry is { record: SandboxInfo; measurement: { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes: number; lastKnownAt: string } } => entry.measurement?.lastKnownSizeBytes !== undefined && !!entry.measurement.lastKnownAt)
@@ -296,9 +301,9 @@ export class SandboxService {
             return { id: record.id, title: record.title, sizeBytes: measurement.lastKnownSizeBytes, measuredAt: measurement.lastKnownAt,
                 ...(process?.id ? { processId: process.id } : {}) };
         }));
-        return { ...status, diskWarnings: {
+        return {
             enabled, hostName: this.options.hostName?.() ?? '', minFreeBytes, maxSandboxBytes, lowFree: this.lowDiskWarning, largest,
-        } };
+        };
     }
 
     /** Free-space-only poll; does not rescan the shared clone cache or Git sign-ins. */
@@ -435,11 +440,14 @@ export class SandboxService {
     }
 
     /**
-     * What only this process knows of {@link overview}'s rows, for coc-server,
+     * What only this process knows of the sandboxes, for coc-server,
      * which reads the rest itself: the labels of the named servers that have one,
-     * and each sandbox's last disk measurement.
+     * each sandbox's last disk measurement, whether hosting is on and when each
+     * streaming chat last wrote.
      */
     overviewContext(servers: readonly string[]): {
+        enabled: boolean;
+        lastOutput: Record<string, string>;
         serverLabels: Record<string, string>;
         measurements: Record<string, { measuredAt: string; sizeBytes?: number }>;
     } {
@@ -450,7 +458,10 @@ export class SandboxService {
         }
         const measurements = [...this.diskMeasurements].map(([id, { measuredAt, sizeBytes }]) =>
             [id, { measuredAt, ...(sizeBytes !== undefined ? { sizeBytes } : {}) }] as const);
-        return { serverLabels: Object.fromEntries(labels), measurements: Object.fromEntries(measurements) };
+        return {
+            enabled: this.enabled, lastOutput: this.options.store.lastOutputTimes?.() ?? {},
+            serverLabels: Object.fromEntries(labels), measurements: Object.fromEntries(measurements),
+        };
     }
 
     /**
