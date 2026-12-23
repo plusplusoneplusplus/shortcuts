@@ -213,7 +213,6 @@ export async function resolveTurnNativeCompaction(input: TurnNativeCompactionInp
     const proc = input.orchestrator
         ? await ensureOrchestratorAutoCompact(input.store, input.processId, readOrchestratorAutoCompactTokens(input.dataDir)) ?? input.process
         : input.process;
-    if (input.provider === 'claude') rememberClaudeContextWindow(input.dataDir, input.modelId, proc?.tokenLimit);
     return nativeCompactionOptions(input.provider, proc, readNativeCompactionSettings(input.dataDir),
         turnContextWindow(input.provider, input.modelId, input.modelMetadata, input.dataDir));
 }

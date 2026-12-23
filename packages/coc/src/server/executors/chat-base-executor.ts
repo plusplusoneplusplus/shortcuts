@@ -14,7 +14,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { resolveTurnNativeCompaction, turnEnvironmentVariables } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, rememberClaudeContextWindow, turnEnvironmentVariables } from '../processes/auto-compact';
 import type {
     AgentMode,
     Attachment,
@@ -1580,6 +1580,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             if (!result.success) {
                 throw new Error(result.error || 'AI execution failed');
             }
+            // The window Claude reported for this turn's model, so the next
+            // chat's first turn starts with the same environment.
+            if (taskProvider === 'claude') rememberClaudeContextWindow(this.dataDir, policy.modelId, result.tokenUsage?.tokenLimit);
 
             // Capture session state BEFORE the finally block runs cleanup.
             // (return value expressions are evaluated before finally executes)

@@ -131,8 +131,10 @@ describe('project chat native compaction environment', () => {
         it('remembers the reported window, so the next chat starts with the follow-up environment', async () => {
             mockSendMessage.mockImplementation(async (options: any) => {
                 options?.onSessionCreated?.('claude-session-1');
-                options?.onTokenUsage?.({ tokenLimit: 1_000_000, currentTokens: 20_000 });
-                return { success: true, response: 'All quiet.', sessionId: 'claude-session-1' };
+                return {
+                    success: true, response: 'All quiet.', sessionId: 'claude-session-1',
+                    tokenUsage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 15, turnCount: 1, tokenLimit: 1_000_000, currentTokens: 20_000 },
+                };
             });
             const runChat = async () => {
                 const chatStore = createMockProcessStore();
@@ -153,6 +155,21 @@ describe('project chat native compaction environment', () => {
             const [turn, followUp] = await runChat();
             expect(turn?.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE).toBe('10');
             expect(turn).toEqual(followUp);
+        });
+
+        it("never stores a window another provider's turn left on the chat", async () => {
+            // The chat's last turn ran on Copilot and left its window; this
+            // Claude turn reports none, so nothing is learned about Claude.
+            mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's' });
+            const executor = new CLITaskExecutor(store, { provider: 'claude', dataDir });
+            await executor.execute(projectChatTask());
+            await store.updateProcess('queue_orch-1', { tokenLimit: 922_000, status: 'completed' });
+            await executor.executeFollowUp('queue_orch-1', 'And now?');
+            expect(fs.existsSync(path.join(dataDir, 'claude-context-windows.json'))).toBe(false);
+
+            resetClaudeContextWindowCache();
+            await new CLITaskExecutor(createMockProcessStore(), { provider: 'claude', dataDir }).execute(projectChatTask());
+            expect(mockSendMessage.mock.calls.at(-1)![0].environmentVariables?.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE).toBe('50');
         });
 
         it('ignores a damaged window file', async () => {
