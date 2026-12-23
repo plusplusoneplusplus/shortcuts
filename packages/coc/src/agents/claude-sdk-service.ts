@@ -48,6 +48,7 @@ import {
     readClaudeCliModels,
     RemoteClaudeRun,
     turnOwner,
+    turnWrites,
     unavailableToolInventory,
     type ClaudeFailureContext,
     type ClaudeTurnOutput,
@@ -1307,6 +1308,10 @@ export class ClaudeSDKService implements ISDKService {
                 }
             };
             if (inServer) {
+                // coc-server writes the chat's reply too: its events reach the
+                // store's bus from there from now on.
+                const { writesTurnOf } = options;
+                if (writesTurnOf) await turnWrites().begin(writesTurnOf);
                 const run = new RemoteClaudeRun({
                     ...claudeServerLaunch(queryOptions.options!),
                     content: initialMessages[0]!.message.content,
@@ -1319,6 +1324,7 @@ export class ClaudeSDKService implements ISDKService {
                     drainCapMs,
                     contextUsageTimeoutMs: contextUsageTimeoutMs(),
                     ...(liveKey ? { live: { key: liveKey, fingerprint: liveFingerprint, resume: options.sessionId, max: this.maxLiveSessions } } : {}),
+                    ...(writesTurnOf ? { writesTurnOf } : {}),
                 }, {
                     onOutput: relayOutput,
                     onResultFailed: frame => logResultFailure(JSON.parse(frame) as ClaudeSDKMessage),

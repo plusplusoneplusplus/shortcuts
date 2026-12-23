@@ -169,11 +169,22 @@ pub struct ConnectError {
     pub message: String,
     /// The error's details as JSON objects, in connect-es's form.
     details: Vec<String>,
+    /// Sent as headers of a plain call's answer.
+    headers: Vec<(&'static str, String)>,
 }
 
 impl ConnectError {
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), details: Vec::new() }
+        Self { code, message: message.into(), details: Vec::new(), headers: Vec::new() }
+    }
+
+    /// Adds the HTTP status and error code (`SESSION_EXPIRED`) apps tell
+    /// errors of the same Connect code apart by; the names are in coc-api's
+    /// `errors.ts`.
+    pub fn with_status(mut self, status: u16, code: Option<String>) -> Self {
+        self.headers.push(("coc-http-status", status.to_string()));
+        self.headers.extend(code.map(|code| ("coc-error-code", code)));
+        self
     }
 
     /// Adds `detail` for clients that know its type.
@@ -686,10 +697,13 @@ pub fn is_plain_loopback_origin(origin: &str) -> bool {
 /// CORS policy (`shared/cors.ts`, `rpc/rpc-handler.ts`) put on it.
 /// `request` is the answered request's headers.
 pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
+    let mut own_headers = Vec::new();
     let (status, content_type, body) = match answer {
         Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
         Answer::Error(error) => {
-            (error.code.status(), "application/json", Bytes::from(error.json()))
+            let body = Bytes::from(error.json());
+            own_headers = error.headers;
+            (error.code.status(), "application/json", body)
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
@@ -709,6 +723,11 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     if compressed {
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    for (name, value) in own_headers {
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            headers.insert(name, value);
+        }
     }
     res
 }

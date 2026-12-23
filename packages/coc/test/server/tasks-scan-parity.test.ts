@@ -1,13 +1,11 @@
 /**
- * End-to-end parity of the task tree scan and the from-feature context reads
- * with forge's TypeScript they replaced.
+ * End-to-end parity of the task tree scan with forge's TypeScript it replaced.
  *
  * `coc-native`'s `rust/core/tests/fixtures/forge_tasks/golden.json` holds what
- * forge's `getFullTaskHierarchy`, coc's old `buildArchiveFolderNode` and
- * forge's `gatherFeatureContext` answered over temp-dir scenarios. This
- * rebuilds each scenario and compares the server's functions (Rust scan plus
- * `loadYaml` status and `related.yaml` reads here) byte for byte as JSON, key
- * order and statuses included. Recorded on Linux: on Windows the readdir
+ * forge's `getFullTaskHierarchy` and coc's old `buildArchiveFolderNode`
+ * answered over temp-dir scenarios. This rebuilds each scenario and compares
+ * the server's functions (Rust scan plus `loadYaml` status) byte for byte as
+ * JSON, key order and statuses included. Recorded on Linux: on Windows the readdir
  * order differs (as Node's did), so the scan cases run on Unix only.
  */
 
@@ -17,7 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TaskFiles } from '@plusplusoneplusplus/coc-native';
-import { gatherFeatureContext, parseTaskStatusFrontmatter } from '../../src/server/tasks/task-yaml';
+import { parseTaskStatusFrontmatter } from '../../src/server/tasks/task-yaml';
 
 // The fixture lives with the Rust tests in coc-native; locate that package
 // through module resolution rather than a path into its source tree.
@@ -83,35 +81,6 @@ describe.skipIf(process.platform === 'win32')('task tree scan parity', () => {
             if (scenario.archive) {
                 expect(JSON.stringify(normalize(archive, root))).toBe(JSON.stringify(scenario.archiveNode));
             }
-        });
-    }
-});
-
-/** Whether the temp volume tells `x` from `X` (macOS and Windows volumes usually don't). */
-const caseSensitiveFs = (() => {
-    const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-scan-case-'));
-    try {
-        fs.writeFileSync(path.join(probe, 'x'), '');
-        return !fs.existsSync(path.join(probe, 'X'));
-    } finally {
-        fs.rmSync(probe, { recursive: true, force: true });
-    }
-})();
-
-describe('feature context parity', () => {
-    for (const scenario of golden.feature) {
-        it.skipIf(scenario.caseSensitiveFs && !caseSensitiveFs)(scenario.name, async () => {
-            const folder = newRoot();
-            if (scenario.folderIsFile) {fs.writeFileSync(folder, 'file');}
-            else if (!scenario.missingRoot) {fs.mkdirSync(folder);}
-            materialize(folder, scenario.entries);
-            let result: any;
-            try {
-                result = { value: await gatherFeatureContext(folder) };
-            } catch (error: any) {
-                result = { error: { name: error.name, code: error.code ?? null, message: error.message } };
-            }
-            expect(JSON.stringify(normalize(result, folder))).toBe(JSON.stringify(scenario.result));
         });
     }
 });

@@ -70,6 +70,8 @@ interface Told {
     mode?: string;
     project?: string;
     browserMode?: boolean;
+    /** What a new chat shows as the user's message. */
+    shown?: (string | undefined)[];
 }
 
 describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -114,13 +116,14 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
     };
 
     /** Runs a turn of Node's executors; what it sent to the provider. */
-    async function nodeTurn(run: () => Promise<unknown>) {
+    async function nodeTurn(run: () => Promise<unknown>, ralph = false) {
         texts.turn = undefined;
         sdk.mockListModels.mockResolvedValue(Object.values(MODELS).map(id => ({ id, name: id, capabilities: { supports: { vision: true } } })));
         sdk.mockSendMessage.mockReset().mockImplementation(async () => ({ success: true, response: 'Done.', sessionId: 'session-new' }));
         const guidance = vi.spyOn(SystemMessageBuilder.prototype, 'appendToolGuidance');
         await run();
-        const own = guidance.mock.calls.at(-1)?.[0];
+        // Ralph's executor passes on the finished text, not the tools' own part of it.
+        const own = ralph ? undefined : guidance.mock.calls.at(-1)?.[0];
         guidance.mockRestore();
         expect(sdk.mockSendMessage).toHaveBeenCalled();
         const sent = sdk.mockSendMessage.mock.calls[0][0] as Record<string, any>;
@@ -133,11 +136,12 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
         return { sent, tools };
     }
 
-    async function noted(chat: string): Promise<Pick<Told, 'mode' | 'project' | 'browserMode'> & { style?: StyleContext }> {
+    async function noted(chat: string): Promise<Pick<Told, 'mode' | 'project' | 'browserMode' | 'shown'> & { style?: StyleContext }> {
         const stored = (await store.getProcess(chat))!;
         const turn = stored.conversationTurns!.filter(turn => turn.role === 'user').at(-1) as ConversationTurn & { chatModeContext?: string; repoGroupContext?: string };
         return {
             mode: turn.chatModeContext, project: turn.repoGroupContext, browserMode: stored.metadata?.browserMode as boolean | undefined,
+            shown: turn.turnIndex === 0 ? [stored.fullPrompt, stored.promptPreview, turn.content] : undefined,
             style: stored.metadata?.chatStyleContext as StyleContext | undefined,
         };
     }
@@ -187,13 +191,17 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
         const node = await nodeTurn(async () => {
             const result = await executor(provider).execute(task);
             if (!result.success) {throw result.error;}
-        });
+        }, full.mode === 'ralph');
         const stored = (await store.getProcess(toQueueProcessId(id)))!;
         const [{ chatModeContext: _m, repoGroupContext: _p, ...turn }] = stored.conversationTurns as (ConversationTurn & Record<string, unknown>)[];
         const { browserMode: _b, chatStyleContext: _s, ...metadata } = stored.metadata!;
         const before = {
             ...stored, status: 'running', endTime: undefined, result: undefined, sdkSessionId: undefined, activeProviderSession: undefined,
             conversationTurns: [turn], metadata,
+            // A chat that writes a task file shows the text it was given, from the start of its turn on.
+            ...((full as { context?: { taskGeneration?: unknown } }).context?.taskGeneration ? {
+                fullPrompt: full.prompt, promptPreview: full.prompt, conversationTurns: [{ ...turn, content: full.prompt }],
+            } : {}),
         } as unknown as AIProcess;
         return compare(`${name}, first message, ${provider}`, before, node, { type, provider, payload: full, mode: String(full.mode) });
     }
@@ -351,6 +359,51 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
             await first('grilling', provider, { context: { ralph: { phase: 'grilling', sessionId: 'r1' } } });
         }, 60_000);
 
+        it('tells the model the same when a chat writes a task file', async () => {
+            const tasks = path.join(dataDir, 'repos', 'repo', 'tasks');
+            for (const folder of ['parser', 'parser/lexer', 'archive', 'parser/archive', '.hidden']) {fs.mkdirSync(path.join(tasks, folder), { recursive: true });}
+            const feature = path.join(tasks, 'feature');
+            write(path.join(feature, 'related.yaml'), 'description: The parser\nitems:\n  - { name: main, type: file, path: src/main.ts }\n  - { name: Fix, type: commit, hash: abcdef123 }\n');
+            write(path.join(feature, 'plan.md'), `# Plan ${'x'.repeat(3000)}`);
+            write(path.join(feature, 'a.spec.md'), '# Spec\nAs in #far@box.\n');
+            const taskChat = (name: string, taskGeneration: Record<string, unknown>, more = {}) =>
+                first(`task, ${name}`, provider, { ...more, context: { taskGeneration } });
+
+            const plain = await taskChat('no folder', {});
+            expect(plain.system).toContain('You are a plan generator.');
+            expect(plain.system).toContain('Be kind');
+            expect(plain.prompt).not.toContain('<chat-style>');
+            expect((await taskChat('new folder', { targetFolder: 'new/one', name: 'Split it', depth: 'deep' })).prompt).toContain('new/one');
+            expect(fs.existsSync(path.join(tasks, 'new', 'one'))).toBe(true);
+            expect((await taskChat('picked folder', { targetFolder: '__auto__' })).system).toContain('parser/lexer');
+            await taskChat('picked folder and name', { targetFolder: '__auto__', name: ' ' });
+            const from = await taskChat('from a feature', { targetFolder: 'feature', mode: 'from-feature' });
+            expect(from.prompt).toContain('src/main.ts');
+            expect(from.prompt).toContain('far-repo');
+            await taskChat('from a feature, deep', { targetFolder: 'feature', mode: 'from-feature', depth: 'deep', name: 'next' }, { skills: ['own'], images: [IMAGE] });
+            write(path.join(feature, 'related.yaml'), 'description: [unclosed\n');
+            await taskChat('unusable related.yaml', { targetFolder: 'feature', mode: 'from-feature' });
+            await taskChat('no repo', {}, { workspaceId: undefined });
+        }, 60_000);
+
+        it('tells the model the same in a Ralph run', async () => {
+            const run = (name: string, ralph: Record<string, unknown>, more = {}) => first(`Ralph, ${name}`, provider, { mode: 'ralph', ...more, context: { ralph } });
+            const goal = { phase: 'executing', sessionId: 'r1', originalGoal: 'Split the parser, like #far@box', currentIteration: 3, maxIterations: 9 };
+            const iteration = await run('iteration', goal);
+            expect(iteration.prompt).toContain('Iteration 3 of 9.');
+            expect(iteration.prompt).toContain('far-repo');
+            expect(iteration.system).toContain('Be kind');
+            await run('answered', { ...goal, humanInput: {
+                iteration: 2, answeredAt: '2026-12-01T00:00:00.000Z', note: 'Go on', answers: [{ question: 'Which?', answer: ['a', 'b'] }, { question: 'Why?', answer: 'So' }],
+            } }, { skills: ['own'], images: [IMAGE] });
+            await run('no session', { phase: 'executing' });
+            const check = await run('final check', { ...goal, finalCheck: { loopIndex: 1 } });
+            expect(check.prompt).toContain('Look at the parser');
+            expect(check.system).toContain('Name the files you read.');
+            await run('pull request', { ...goal, submit: { loopIndex: 1 } });
+            await run('project', goal, { workspaceId: project.id, workingDirectory: project.rootPath });
+        }, 60_000);
+
         it('tells the model the same with a follow-up', async () => {
             const known = await first('ask', provider);
             const fresh = await later('nothing noted', provider, { metadata: { chatStyle: 'terse' } });
@@ -414,6 +467,8 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
             try {
                 expect((await first('browser', provider, { prompt: '/browser open the page' })).browserMode).toBe(true);
                 await first('no browser', provider);
+                await first('browser on a task', provider, { prompt: '/browser look', context: { taskGeneration: {} } });
+                await first('browser in a Ralph run', provider, { prompt: '/browser look', mode: 'ralph', context: { ralph: { originalGoal: 'Look' } } });
                 await first('browser on a commit', provider, { prompt: '/browser look', context: { commitChat: { commitHash: 'abc123' } } });
                 expect((await later('browser', provider, { payload: { prompt: '/browser again' } })).browserMode).toBe(true);
                 await later('browser on', provider, { metadata: { browserMode: true } });
