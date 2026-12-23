@@ -417,7 +417,7 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
         "id": "queue_chat-3", "type": "chat", "promptPreview": "", "fullPrompt": "",
         "status": "completed", "startTime": "2026-01-01T00:00:00.000Z", "metadata": metadata,
     });
-    insert_process_json(&node_side, &chat.to_string()).unwrap();
+    insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
     seen.lock().unwrap().clear();
     let run = async |op: serde_json::Value| {
         let mut body = op;

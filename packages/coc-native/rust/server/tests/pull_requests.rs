@@ -159,7 +159,10 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     // What waits for the checks gets them past the caches, with the pull request
     // read before and after them. Node names the repo, asked for nothing more.
     let ask = |id: &str| {
-        let scope = pull_request_scope(&json!({ "repoId": id }).to_string(), data_dir.path().to_str().unwrap());
+        let scope = pull_request_scope(
+            &json!({ "repoId": id }).to_string(),
+            data_dir.path().to_str().unwrap(),
+        );
         json!({ "repoId": id, "scope": scope["result"], "number": "7" })
     };
     let checks = front.store("pull_requests/checks", ask("github")).await["result"].take();

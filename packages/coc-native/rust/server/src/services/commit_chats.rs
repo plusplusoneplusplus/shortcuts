@@ -17,7 +17,6 @@ use super::git_run::now_ms;
 use super::git_service::invalid;
 use super::pull_request_state::{archive_bound_chat, bare, bound_chat};
 use super::{failed, Answer, Code, ConnectError};
-use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::rpc::{send_event, Upstream};
 
@@ -108,10 +107,12 @@ fn rebind(
     let mut commit = vec![("commitHash", Js::str(new))];
     let before = metadata.prop("commitChat");
     // The message counts only with the hash it belongs to.
-    if matches!(before.prop("commitHash"), Js::Str(hash) if !hash.is_empty()) {
-        if let Js::Str(message) = before.prop("commitMessage") {
-            commit.extend((!message.is_empty()).then(|| ("commitMessage", Js::Str(message))));
-        }
+    let text = |key: &str| match before.prop(key) {
+        Js::Str(text) if !text.is_empty() => Some(text),
+        _ => None,
+    };
+    if let Some(message) = text("commitHash").and_then(|_| text("commitMessage")) {
+        commit.push(("commitMessage", Js::Str(message)));
     }
     metadata.set("commitChat", Js::obj(commit));
     let updates = Js::obj(vec![("metadata", metadata)]).stringify().unwrap_or_default();
