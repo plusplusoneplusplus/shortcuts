@@ -479,7 +479,11 @@ impl Run {
                 }
                 ExecAction::Tool(text) => {
                     if let Some(writes) = &self.writes {
-                        writes.live.tool(&Js::parse(&text).unwrap_or(Js::Null));
+                        // Tool-only replies are stored too, as coc's throttle does.
+                        if writes.live.tool(&Js::parse(&text).unwrap_or(Js::Null)) {
+                            let stored = writes.live.flush(writes.database.clone(), true).await;
+                            stored.map_err(Stop::Failed)?;
+                        }
                     }
                     json!({ "kind": "tool", "text": text })
                 }

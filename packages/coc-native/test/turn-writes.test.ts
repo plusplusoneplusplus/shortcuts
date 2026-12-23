@@ -30,7 +30,8 @@ function fake(answers: Record<string, unknown> = {}, refuse?: Error): Fake {
         },
         async call(_area: string, op: string, body: Record<string, unknown>) {
             calls.push([op, body]);
-            return answers[op] ?? null;
+            const answer = answers[op];
+            return (typeof answer === 'function' ? answer(body) : answer) ?? null;
         },
     };
     return { calls, line: line => onLine(line), end: error => finish(error), channel: () => client as unknown as InternalChannelClient };
@@ -127,6 +128,54 @@ describe('TurnWrites', () => {
         front.end();
         await tick();
         expect(writes.owns('p')).toBe(false);
+    });
+
+    it('makes the process updates from the head coc-server reads, and again when it changed', async () => {
+        const heads = ['{"id":"p","status":"running","startTime":"2026-01-01T00:00:00.000Z"}', '{"id":"p","status":"cancelling","startTime":"2026-01-01T00:00:00.000Z"}'];
+        const front = fake({
+            finish: (body: Record<string, unknown>) => body.headJson === heads[1]
+                ? { turnIndex: 1, allTurns: '[]' }
+                : { head: body.headJson === '' ? heads[0] : heads[1] },
+        });
+        const writes = new TurnWrites(front.channel);
+        writes.attach(bus().bus);
+        const begun = writes.begin('p');
+        front.line({ live: null });
+        await begun;
+        const seen: unknown[] = [];
+        const stored = await writes.finish('p', { role: 'assistant', content: 'a', timestamp: new Date(0) }, current => {
+            seen.push(current);
+            return { status: current.status === 'cancelling' ? 'cancelled' : 'completed' };
+        });
+        expect(stored).toEqual({ turnIndex: 1, allTurns: [] });
+        expect(seen.map(head => (head as { status: string }).status)).toEqual(['running', 'cancelling']);
+        expect((seen[0] as { startTime: unknown }).startTime).toBeInstanceOf(Date);
+        const finishes = front.calls.filter(([op]) => op === 'finish').map(([, body]) => [body.headJson, body.updatesJson]);
+        expect(finishes).toEqual([['', undefined], [heads[0], '{"status":"completed"}'], [heads[1], '{"status":"cancelled"}']]);
+    });
+
+    it('puts an approval and a tool\'s progress on the reply\'s rows as coc-server did', async () => {
+        const front = fake({ approval: { stamped: 't' } });
+        const writes = new TurnWrites(front.channel);
+        const { seen, bus: target } = bus();
+        writes.attach(target);
+        const begun = writes.begin('p');
+        front.line({ live: null });
+        await begun;
+        const at = '2026-01-01T00:00:00.000Z';
+        front.line({ event: JSON.stringify({ type: 'tool-start', toolCallId: 't' }), item: JSON.stringify({ type: 'tool-start', timestamp: at, toolCall: { id: 't', status: 'running', startTime: at } }) });
+        expect(writes.approval('p', { toolName: 'ask_user', outcome: 'allow' })).toBe(true);
+        expect(writes.approval('other', { toolName: 'ask_user', outcome: 'allow' })).toBe(false);
+        await tick();
+        expect(front.calls.at(-1)).toEqual(['approval', { processId: 'p', toolName: 'ask_user', outcome: 'allow' }]);
+        expect(writes.live('p')!.timeline[0].toolCall.approvalOutcome).toBe('allow');
+        // Node's own progress is dropped; coc-server's updates the row in place.
+        expect(writes.emit('p', { type: 'tool-progress', toolCallId: 't', progressMessage: 'mine' } as never)).toBe(true);
+        front.line({ event: JSON.stringify({ type: 'tool-progress', toolCallId: 't', progressMessage: 'half' }) });
+        expect(writes.live('p')!.timeline).toHaveLength(1);
+        expect(writes.live('p')!.timeline[0].toolCall.progressMessage).toBe('half');
+        expect(seen.at(-1)).toEqual(['p', { type: 'tool-progress', toolCallId: 't', progressMessage: 'half' }]);
+        expect(front.calls.some(([op]) => op === 'publish')).toBe(false);
     });
 
     it('fails a turn coc-server cannot take, naming the switch', async () => {

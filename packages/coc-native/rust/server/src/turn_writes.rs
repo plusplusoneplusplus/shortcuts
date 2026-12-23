@@ -35,18 +35,25 @@
 //! - `publish` `{processId, eventJson}`: an event Node made for the chat.
 //! - `flush` `{processId, streaming}`: store the reply's row now
 //!   (`streaming: false` settles it, as Node's safety net did).
-//! - `finish` `{processId, turnJson, updatesJson?, updateKeys?, filterStreaming}`
-//!   → `{turnIndex, allTurns}` or `null` for a missing chat: append the final
-//!   turn (its `turnIndex` set here) with the process updates in one
-//!   transaction, as forge's `appendConversationTurn`. Only an assistant turn.
+//! - `finish` `{processId, turnJson, updatesJson?, updateKeys?, filterStreaming,
+//!   headJson?}` → `{turnIndex, allTurns}`, or `null` for a missing chat:
+//!   append the final turn (its `turnIndex` set here) with the process updates
+//!   in one transaction, as forge's `appendConversationTurn`. Only an
+//!   assistant turn. Updates Node made from the chat's head (forge's
+//!   `additionalUpdates(current)`) come with that head as `headJson`: when the
+//!   head read in the transaction is another, nothing is stored and the answer
+//!   is `{head}`, the head as it is now, for Node to make them again (an empty
+//!   `headJson` asks for it first). So the head they are made from and the
+//!   write are one step, as in Node's transaction.
+//! - `approval` `{processId, toolName, toolCallId?, outcome}`: how Node's
+//!   approval gate settled a gated CoC tool call (coc's
+//!   `recordLlmToolApproval`): on its running row now, and on its end row and
+//!   event (`approvalOutcome`). → `{stamped}`: the id of the call whose row
+//!   took it, or `null`.
 //! - `release` `{processId}`: the turn is over; its readers' streams end.
 //!
 //! Every failure to write is an error naming [`SWITCH`]: Node never writes the
 //! turn instead.
-//!
-//! Not here yet: a CoC tool's approval outcome (`approvalOutcome`, set by
-//! Node's approval gate) is not on the live rows and events, only on the
-//! final turn Node builds; `tool-progress` rows (no Codex event makes one).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -154,9 +161,36 @@ struct State {
     last_flush: Option<Instant>,
     /// The reply's row is in the database.
     row_stored: bool,
+    /// How the approval gate settled each gated call, for its end row.
+    approvals: HashMap<String, Js>,
 }
 
 impl State {
+    /// coc's `checkThrottleAndFlush`: whether the row is due a write.
+    fn due(&mut self) -> bool {
+        self.chunks_since_flush += 1;
+        let due = self.chunks_since_flush >= THROTTLE_CHUNKS
+            || self.last_flush.is_none_or(|at| at.elapsed() >= THROTTLE_TIME);
+        if due {
+            self.chunks_since_flush = 0;
+            self.last_flush = Some(Instant::now());
+        }
+        due
+    }
+
+    /// coc's `findLatestToolCall`: the newest row whose call matches.
+    fn latest_call(&mut self, matches: impl Fn(&Js) -> bool) -> Option<&mut Js> {
+        self.timeline.iter_mut().rev().filter_map(tool_call_mut).find(|call| matches(call))
+    }
+
+    /// Whether a row of call `id` has settled.
+    fn settled(&self, id: &Js) -> bool {
+        self.timeline.iter().any(|item| {
+            let call = item.prop("toolCall");
+            call.truthy() && call.prop("id") == *id && text(&call, "status") != "running"
+        })
+    }
+
     fn send(&mut self, line: Line) {
         self.followers.retain(|follower| follower.send(line.clone()).is_ok());
     }
@@ -183,6 +217,22 @@ impl State {
             ("timeline", Js::Arr(self.timeline.clone())),
         ])
     }
+}
+
+/// The tool call of a timeline item, to change in place.
+fn tool_call_mut(item: &mut Js) -> Option<&mut Js> {
+    let Js::Obj(fields) = item else { return None };
+    fields
+        .iter_mut()
+        .find(|(key, call)| key == "toolCall" && matches!(call, Js::Obj(_)))
+        .map(|(_, call)| call)
+}
+
+/// coc's `isSameToolName`: `ask_user` is also an MCP-qualified `…__ask_user`.
+fn same_tool_name(event_name: &str, tool_name: &str) -> bool {
+    event_name == tool_name
+        || event_name.ends_with(&format!("__{tool_name}"))
+        || event_name.ends_with(&format!(".{tool_name}"))
 }
 
 fn is_content(item: &Js) -> bool {
@@ -213,6 +263,16 @@ fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
 pub struct Finished {
     pub turn_index: i64,
     pub all_turns: String,
+}
+
+/// What [`LiveTurn::finish`] did.
+pub enum Finish {
+    Stored(Finished),
+    /// The chat is gone.
+    Gone,
+    /// The chat's head is not the one the updates were made from: nothing
+    /// was stored; here is the head as it is now, to make them again.
+    HeadChanged(String),
 }
 
 impl LiveTurn {
@@ -259,30 +319,34 @@ impl LiveTurn {
         state.push(item.clone());
         let event = Js::obj(vec![("type", Js::str("chunk")), ("content", Js::str(chunk))]);
         state.send(Line::Event { event, item: Some(item) });
-        state.chunks_since_flush += 1;
-        let due = state.chunks_since_flush >= THROTTLE_CHUNKS
-            || state.last_flush.is_none_or(|at| at.elapsed() >= THROTTLE_TIME);
-        if due {
-            state.chunks_since_flush = 0;
-            state.last_flush = Some(Instant::now());
-        }
-        due
+        state.due()
     }
 
     /// A provider tool event (coc's `ToolEvent`), as coc's
-    /// `buildToolEventHandler` records and relays it.
-    pub fn tool(&self, event: &Js) {
+    /// `buildToolEventHandler` records and relays it; `true` when the row is
+    /// due a write.
+    pub fn tool(&self, event: &Js) -> bool {
         let kind = text(event, "type");
         let status = match kind {
             "tool-start" => "running",
             "tool-complete" => "completed",
             "tool-failed" => "failed",
-            _ => return,
+            "tool-progress" => return self.progress(event),
+            _ => return false,
         };
         if kind == "tool-complete" && text(event, "toolName") == SUGGESTIONS_TOOL {
-            return;
+            return false;
         }
         let mut state = self.lock();
+        // A gated call settles its approval before it ends: the outcome rides
+        // on its end row and event.
+        let approval = match kind {
+            "tool-start" => None,
+            _ => match event.prop("toolCallId") {
+                Js::Str(id) => state.approvals.get(&id).cloned(),
+                _ => None,
+            },
+        };
         let args = tool_args(&state.timeline, event, kind);
         let (id, at) = (event.prop("toolCallId"), now());
         let name = match event.prop("toolName") {
@@ -312,10 +376,88 @@ impl LiveTurn {
             ("result", event.prop("result")),
             ("error", event.prop("error")),
         ]);
+        if let Some(outcome) = approval {
+            call.push(("approvalOutcome", outcome.clone()));
+            relayed.push(("approvalOutcome", outcome));
+        }
         let item =
             Js::obj(vec![("type", Js::str(kind)), ("timestamp", at), ("toolCall", Js::obj(call))]);
         state.push(item.clone());
         state.send(Line::Event { event: Js::obj(relayed), item: Some(item) });
+        state.due()
+    }
+
+    /// coc's `applyToolProgress`: the running call's newest row takes the
+    /// message in place (no new row), and the event is relayed. A message
+    /// for a call that is not running is dropped.
+    fn progress(&self, event: &Js) -> bool {
+        let message = text(event, "progressMessage").trim().to_owned();
+        if message.is_empty() {
+            return false;
+        }
+        let id = event.prop("toolCallId");
+        let mut state = self.lock();
+        let Some(call) = state.latest_call(|call| call.prop("id") == id) else { return false };
+        if text(call, "status") != "running" {
+            return false;
+        }
+        call.set("progressMessage", Js::str(message.clone()));
+        let mut relayed = vec![
+            ("type", Js::str("tool-progress")),
+            ("toolCallId", id),
+            ("toolName", event.prop("toolName")),
+        ];
+        let parent = event.prop("parentToolCallId");
+        if parent.truthy() {
+            relayed.push(("parentToolCallId", parent));
+        }
+        relayed.push(("progressMessage", Js::str(message)));
+        state.send(Line::Event { event: Js::obj(relayed), item: None });
+        state.due()
+    }
+
+    /// coc's `recordLlmToolApproval`: how the approval gate settled a gated
+    /// call. Its running row takes the outcome now, its end row when it ends.
+    /// Without the provider's id (CoC tools reached over the MCP bridge), the
+    /// newest running, unstamped call of that tool is the one. The id of the
+    /// call whose row took it, if one did.
+    pub fn approval(&self, tool_call_id: Option<&str>, tool_name: &str, outcome: Js) -> Option<Js> {
+        let mut state = self.lock();
+        let given = tool_call_id.filter(|id| !id.is_empty()).map(Js::str);
+        let target = match &given {
+            Some(id) => {
+                state.latest_call(|call| call.prop("id") == *id).map(|call| call.prop("id"))
+            }
+            None => None,
+        };
+        let target = match target {
+            Some(id) => Some(id),
+            None => {
+                let running: Vec<Js> = state
+                    .timeline
+                    .iter()
+                    .rev()
+                    .map(|item| item.prop("toolCall"))
+                    .filter(|call| {
+                        call.truthy()
+                            && text(call, "status") == "running"
+                            && !call.prop("approvalOutcome").truthy()
+                            && same_tool_name(text(call, "name"), tool_name)
+                    })
+                    .map(|call| call.prop("id"))
+                    .collect();
+                running.into_iter().find(|id| !state.settled(id))
+            }
+        };
+        let id = target.clone().or(given)?;
+        let Js::Str(key) = id.clone() else { return None };
+        if target.is_some() {
+            if let Some(call) = state.latest_call(|call| call.prop("id") == id) {
+                call.set("approvalOutcome", outcome.clone());
+            }
+        }
+        state.approvals.insert(key, outcome);
+        target
     }
 
     /// A stopped turn's open tool calls fail, as coc's `settleStoppedTools`.
@@ -448,26 +590,29 @@ impl LiveTurn {
     }
 
     /// Store the final turn with the process updates, as forge's
-    /// `appendConversationTurn`; `None` for a chat that is gone. The reply is
-    /// no longer live from here on, even when the write fails.
+    /// `appendConversationTurn`. With `head`, the updates were made from that
+    /// head (forge's `additionalUpdates(current)`): they are stored only if
+    /// it is still the chat's head, read in the same transaction. The reply
+    /// is no longer live from here on, even when the write fails, unless the
+    /// head changed.
     pub async fn finish(
         &self,
         database: Database,
         turn: Js,
         updates: Option<(String, Vec<String>)>,
         filter_streaming: bool,
-    ) -> Result<Option<Finished>, String> {
+        head: Option<String>,
+    ) -> Result<Finish, String> {
         let _write = self.writes.lock().await;
-        {
-            let mut state = self.lock();
-            state.finalized = true;
-            state.send(Line::Finalized);
-        }
         let process = self.process.clone();
         let stored = tokio::task::spawn_blocking(move || {
             database.transaction(|| {
-                if process_ops::get_process_head_json(&database, &process, false)?.is_none() {
-                    return Ok(None);
+                let Some(current) = process_ops::get_process_head_json(&database, &process, false)?
+                else {
+                    return Ok(Finish::Gone);
+                };
+                if head.is_some_and(|head| head != current) {
+                    return Ok(Finish::HeadChanged(current));
                 }
                 let index = conversation::claim_turn_index(&database, &process, filter_streaming)?;
                 let mut turn = turn;
@@ -483,10 +628,15 @@ impl LiveTurn {
                     process_ops::update_process_json(&database, &process, updates, keys)?;
                 }
                 let all_turns = process_ops::get_turns_json(&database, &process)?;
-                Ok(Some(Finished { turn_index: index, all_turns }))
+                Ok(Finish::Stored(Finished { turn_index: index, all_turns }))
             })
         })
         .await;
+        if !matches!(stored, Ok(Ok(Finish::HeadChanged(_)))) {
+            let mut state = self.lock();
+            state.finalized = true;
+            state.send(Line::Finalized);
+        }
         match stored {
             Ok(Ok(finished)) => Ok(finished),
             Ok(Err(error)) => Err(write_failed("store the final turn", error)),
@@ -655,15 +805,39 @@ impl TurnWrites {
                     _ => return Err(invalid("`updatesJson` needs `updateKeys`")),
                 };
                 let filter = body["filterStreaming"].as_bool().unwrap_or(false);
+                let head = match &body["headJson"] {
+                    Value::String(head) => Some(head.clone()),
+                    Value::Null => None,
+                    _ => return Err(invalid("`headJson` must be JSON text")),
+                };
                 let database = Self::database(&writes.chats)
                     .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
                 let finished = turn
-                    .finish(database, made, updates, filter)
+                    .finish(database, made, updates, filter, head)
                     .await
                     .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                Ok(finished.map_or(Value::Null, |finished| {
-                    json!({ "turnIndex": finished.turn_index, "allTurns": finished.all_turns })
-                }))
+                Ok(match finished {
+                    Finish::Stored(finished) => {
+                        json!({ "turnIndex": finished.turn_index, "allTurns": finished.all_turns })
+                    }
+                    Finish::Gone => Value::Null,
+                    Finish::HeadChanged(head) => json!({ "head": head }),
+                })
+            }
+        });
+        let writes = self.clone();
+        registry.register(AREA, "approval", move |body| {
+            let writes = writes.clone();
+            async move {
+                let turn = writes.turn(&body)?;
+                let name =
+                    body["toolName"].as_str().ok_or_else(|| invalid("`toolName` is required"))?;
+                let outcome = match &body["outcome"] {
+                    Value::String(outcome) if !outcome.is_empty() => Js::str(outcome.clone()),
+                    _ => return Err(invalid("`outcome` is required")),
+                };
+                let stamped = turn.approval(body["toolCallId"].as_str(), name, outcome);
+                Ok(json!({ "stamped": stamped.map(|id| Value::String(id.js_string())) }))
             }
         });
         let writes = self.clone();
@@ -737,6 +911,38 @@ mod tests {
             line["event"],
             r#"{"type":"tool-failed","toolCallId":"b","toolName":"unknown","parameters":{},"error":"Stopped by user"}"#
         );
+    }
+
+    #[test]
+    fn an_approval_and_progress_go_on_the_rows_as_node_puts_them() {
+        let turn = LiveTurns::default().begin("p");
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"a","toolName":"mcp__coc__ask_user"}"#));
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"b","toolName":"shell"}"#));
+        // Over the MCP bridge: no provider id, the newest running call of the tool.
+        assert_eq!(turn.approval(None, "ask_user", Js::str("allow")), Some(Js::str("a")));
+        assert_eq!(turn.approval(Some("gone"), "x", Js::str("deny")), None, "no row: only kept");
+        assert_eq!(turn.approval(None, "nothing", Js::str("deny")), None);
+        let (_, mut rx) = turn.follow();
+        turn.tool(&js(r#"{"type":"tool-progress","toolCallId":"b","progressMessage":"  half  "}"#));
+        turn.tool(&js(r#"{"type":"tool-progress","toolCallId":"b","progressMessage":" "}"#));
+        turn.tool(&js(r#"{"type":"tool-complete","toolCallId":"a","toolName":"mcp__coc__ask_user","result":"ok"}"#));
+        turn.tool(&js(r#"{"type":"tool-progress","toolCallId":"a","progressMessage":"late"}"#));
+        let lines: Vec<Value> =
+            drain(&mut rx).iter().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 2, "an empty or late progress is dropped");
+        assert_eq!(
+            lines[0]["event"],
+            r#"{"type":"tool-progress","toolCallId":"b","progressMessage":"half"}"#
+        );
+        assert!(lines[0].get("item").is_none(), "progress adds no row");
+        let ended = lines[1]["event"].as_str().unwrap();
+        assert!(ended.ends_with(r#""result":"ok","approvalOutcome":"allow"}"#), "{ended}");
+        let Js::Arr(rows) = turn.live().prop("timeline") else { panic!("a list") };
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].prop("toolCall").prop("approvalOutcome"), Js::str("allow"));
+        assert_eq!(rows[1].prop("toolCall").prop("progressMessage"), Js::str("half"));
+        assert_eq!(rows[2].prop("toolCall").prop("approvalOutcome"), Js::str("allow"));
+        assert_eq!(rows[1].prop("toolCall").prop("approvalOutcome"), Js::Undef);
     }
 
     #[test]

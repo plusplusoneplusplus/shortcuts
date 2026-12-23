@@ -19,7 +19,7 @@
  */
 
 import { internalChannel, type InternalChannelClient } from './internal-channel';
-import { domainProcessUpdate, domainTurnJson, reviveDomainTurns, type NativeDomainObject } from './process-store';
+import { domainProcessUpdate, domainTurnJson, reviveDomainTurns, reviveProcess, type NativeDomainObject } from './process-store';
 import { storeOwner } from './store-owner';
 import { turnOwner, type TurnProvider } from './turn-owner';
 
@@ -32,7 +32,19 @@ const SWITCH = 'COC_STORE_OWNER_SQLITE=server';
  */
 const RELEASE_AFTER_MS = 10_000;
 /** The reply's own events: coc-server makes them from the run. */
-const REPLY_EVENTS = new Set(['chunk', 'tool-start', 'tool-complete', 'tool-failed']);
+const REPLY_EVENTS = new Set(['chunk', 'tool-start', 'tool-complete', 'tool-failed', 'tool-progress']);
+/** Tries at storing a final turn whose process updates are made from the chat's head, which may change meanwhile. */
+const FINISH_TRIES = 10;
+
+/** The process updates stored with a final turn: fixed, or made from the chat's head. */
+export type TurnWritesUpdates = object | ((current: NativeDomainObject) => object | undefined) | undefined;
+
+/** How the approval gate settled a gated tool call (coc's `LlmToolApprovalRecord`). */
+export interface TurnWritesApproval {
+    toolName: string;
+    toolCallId?: string;
+    outcome: string;
+}
 
 /** Whether coc-server writes `provider`'s chat turns: it runs them and owns the chat database. */
 export function serverWritesTurns(provider: TurnProvider): boolean {
@@ -71,6 +83,15 @@ function reviveItem(item: NativeDomainObject): NativeDomainObject {
         if ('endTime' in call) call.endTime = new Date(call.endTime);
     }
     return item;
+}
+
+/** The tool call of the reply's newest row for call `id`. */
+function latestCall(live: TurnWritesLive | undefined, id: string): NativeDomainObject | undefined {
+    for (const item of [...live?.timeline ?? []].reverse()) {
+        const call = item.toolCall as NativeDomainObject | undefined;
+        if (call?.id === id) return call;
+    }
+    return undefined;
 }
 
 function failure(error: unknown): Error {
@@ -143,6 +164,7 @@ export class TurnWrites {
             if (typeof line.event !== 'string') return;
             const event = JSON.parse(line.event) as { type: string; status?: unknown; duration?: unknown };
             if (typeof line.item === 'string') this.#apply(owned, event, reviveItem(JSON.parse(line.item)));
+            else if (event.type === 'tool-progress') this.#progress(owned, event as { type: string; toolCallId?: unknown; progressMessage?: unknown });
             if (event.type === 'complete') bus.complete(processId, String(event.status), String(event.duration));
             else bus.event(processId, event);
         };
@@ -206,20 +228,51 @@ export class TurnWrites {
     /**
      * Store the final turn (its `turnIndex` is set there) with the process
      * updates, as `appendConversationTurn`; `undefined` for a chat that is gone.
+     * Updates made from the chat's head (`additionalUpdates(current)`) are made
+     * from the head coc-server reads, and stored only while it is still the
+     * head, in the same transaction; made again when it changed.
      */
-    async finish(processId: string, turn: object, updates: object | undefined): Promise<{ turnIndex: number; allTurns: NativeDomainObject[] } | undefined> {
+    async finish(processId: string, turn: object, updates: TurnWritesUpdates): Promise<{ turnIndex: number; allTurns: NativeDomainObject[] } | undefined> {
         const owned = this.#turns.get(processId);
         if (!owned) throw new Error(`coc-server does not write the turn of ${processId} (${SWITCH})`);
         if (owned.phase === 'running') owned.phase = 'finished';
-        const update = updates ? domainProcessUpdate(updates) : undefined;
-        const answer = await this.#ordered(owned, () => this.#channel().call(AREA, 'finish', {
-            processId,
-            turnJson: domainTurnJson(turn),
-            filterStreaming: true,
-            ...(update ? { updatesJson: update.json, updateKeys: update.keys } : {}),
-        })) as { turnIndex: number; allTurns: string } | null;
-        owned.live = undefined;
-        return answer ? { turnIndex: answer.turnIndex, allTurns: reviveDomainTurns(answer.allTurns) } : undefined;
+        const turnJson = domainTurnJson(turn);
+        // An empty head asks coc-server for the chat's head first.
+        let head = typeof updates === 'function' ? '' : undefined;
+        for (let tries = 0; tries < FINISH_TRIES; tries++) {
+            const made = typeof updates === 'function' && head ? updates(reviveProcess(JSON.parse(head) as NativeDomainObject)) : updates;
+            const update = made && typeof made !== 'function' && Object.keys(made).length > 0 ? domainProcessUpdate(made) : undefined;
+            const answer = await this.#ordered(owned, () => this.#channel().call(AREA, 'finish', {
+                processId,
+                turnJson,
+                filterStreaming: true,
+                ...(update ? { updatesJson: update.json, updateKeys: update.keys } : {}),
+                ...(head !== undefined ? { headJson: head } : {}),
+            })) as { turnIndex: number; allTurns: string } | { head: string } | null;
+            if (answer && 'head' in answer) { head = answer.head; continue; }
+            owned.live = undefined;
+            return answer ? { turnIndex: answer.turnIndex, allTurns: reviveDomainTurns(answer.allTurns) } : undefined;
+        }
+        throw failure(`the chat changed ${FINISH_TRIES} times while its final turn was stored`);
+    }
+
+    /**
+     * How the approval gate settled a gated tool call of an owned chat: on its
+     * running row now, and on its end row and event. `false` when the chat is
+     * not owned.
+     */
+    approval(processId: string, record: TurnWritesApproval): boolean {
+        const owned = this.#turns.get(processId);
+        if (!owned) return false;
+        if (owned.phase !== 'running') return true;
+        void this.#ordered(owned, () => this.#channel().call(AREA, 'approval', { processId, ...record }))
+            .then(answer => {
+                const stamped = (answer as { stamped?: string | null } | null)?.stamped;
+                const call = stamped ? latestCall(owned.live, stamped) : undefined;
+                if (call) call.approvalOutcome = record.outcome;
+            })
+            .catch(error => this.#log(`coc-server did not take approval for ${processId}: ${failure(error).message}`));
+        return true;
     }
 
     /**
@@ -262,6 +315,12 @@ export class TurnWrites {
     #reviveLive(live: TurnWritesLive): TurnWritesLive {
         live.timeline.forEach(reviveItem);
         return live;
+    }
+
+    /** A running call's progress, on its newest row in place, as coc-server put it. */
+    #progress(owned: Owned, event: { toolCallId?: unknown; progressMessage?: unknown }): void {
+        const call = typeof event.toolCallId === 'string' ? latestCall(owned.live, event.toolCallId) : undefined;
+        if (call) call.progressMessage = event.progressMessage;
     }
 
     /** The item an event added to the reply, merged as coc-server merged it. */

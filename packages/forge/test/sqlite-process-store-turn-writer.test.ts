@@ -29,7 +29,12 @@ function writer(owned: Set<string>) {
         complete(id, status, duration) { if (!owned.has(id)) return false; calls.push(['complete', id, status, duration]); return true; },
         live: id => ({ content: `live ${id}`, timeline: [] }),
         async flush(id, streaming) { calls.push(['flush', id, streaming]); },
-        async finish(id, turn, updates) { calls.push(['finish', id, turn.turnIndex, updates]); return { turnIndex: 7, allTurns: ['all'] }; },
+        // The writer makes the updates from the head it reads.
+        async finish(id, turn, updates) {
+            calls.push(['finish', id, turn.turnIndex, typeof updates === 'function' ? updates({ promptPreview: 'head' } as never) : updates]);
+            return { turnIndex: 7, allTurns: ['all'] };
+        },
+        approval(id, record) { if (!owned.has(id)) return false; calls.push(['approval', id, record]); return true; },
         turnEnded(id) { calls.push(['turnEnded', id]); },
     };
     return { fake, calls, bus: () => bus };
@@ -69,6 +74,8 @@ it('routes an owned chat\'s turn to the writer and feeds the bus from it', async
     s.emitProcessOutput('owned', 'x');
     s.emitProcessEvent('owned', { type: 'suggestions', suggestions: ['a'] } as ProcessOutputEvent);
     s.emitProcessComplete('owned', 'completed', '1ms');
+    s.noteToolApproval('owned', { toolName: 'ask_user', toolCallId: 't1', outcome: 'allow' });
+    s.noteToolApproval('other', { toolName: 'ask_user', outcome: 'deny' });
     expect(heard).toEqual([]);
     // The writer's events reach the bus.
     bus().event('owned', { type: 'chunk', content: 'y' } as ProcessOutputEvent);
@@ -92,7 +99,8 @@ it('routes an owned chat\'s turn to the writer and feeds the bus from it', async
         ['emit', 'owned', { type: 'chunk', content: 'x' }],
         ['emit', 'owned', { type: 'suggestions', suggestions: ['a'] }],
         ['complete', 'owned', 'completed', '1ms'],
-        ['finish', 'owned', -1, { status: 'completed', result: 'prompt' }],
+        ['approval', 'owned', { toolName: 'ask_user', toolCallId: 't1', outcome: 'allow' }],
+        ['finish', 'owned', -1, { status: 'completed', result: 'head' }],
         ['turnEnded', 'owned'],
     ]);
     expect((await s.getConversationTurns!('owned')).map(turn => turn.role)).toEqual(['user']);

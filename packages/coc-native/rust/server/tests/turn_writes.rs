@@ -321,3 +321,66 @@ async fn a_reader_gets_the_reply_once_its_row_is_stored_and_none_once_its_final_
     let turns = setup.turns();
     assert_eq!((turns.len(), turns[1]["streaming"].clone()), (2, Value::Null));
 }
+
+#[tokio::test]
+async fn updates_made_from_a_head_that_changed_are_made_again() {
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let turn = r#"{"role":"assistant","content":"x","timestamp":"2026-01-01T00:00:00.000Z"}"#;
+    let finish = |head: &str| {
+        json!({
+            "processId": "c", "turnJson": turn, "filterStreaming": true, "headJson": head,
+            "updatesJson": r#"{"status":"completed"}"#, "updateKeys": ["status"],
+        })
+    };
+    // An empty head asks for it; nothing is stored, the reply stays live.
+    let answer = setup.call(AREA, "finish", finish("")).await.unwrap();
+    let head = answer["head"].as_str().unwrap().to_owned();
+    assert!(head.contains(r#""status":"running""#), "{head}");
+    assert_eq!(setup.turns().len(), 1);
+    assert!(!setup.chats.live_turns().get("c").unwrap().finalized());
+    // The chat changed after the head was read: made again from the new one.
+    setup
+        .chats
+        .get()
+        .unwrap()
+        .prepare("UPDATE processes SET status = 'cancelling' WHERE id = 'c'")
+        .run(&Default::default())
+        .unwrap();
+    let answer = setup.call(AREA, "finish", finish(&head)).await.unwrap();
+    let now = answer["head"].as_str().unwrap().to_owned();
+    assert!(now.contains(r#""status":"cancelling""#), "{now}");
+    let answer = setup.call(AREA, "finish", finish(&now)).await.unwrap();
+    assert_eq!(answer["turnIndex"], 1);
+    assert_eq!(setup.turns().len(), 2);
+    assert!(setup.chats.live_turns().get("c").unwrap().finalized());
+    assert_eq!(next(&mut follow).await.unwrap(), json!({ "finalized": true }));
+    let error = setup
+        .call(AREA, "finish", json!({ "processId": "c", "turnJson": turn, "headJson": 1 }))
+        .await
+        .unwrap_err();
+    assert!(error.contains("`headJson`"), "{error}");
+}
+
+#[tokio::test]
+async fn an_approval_needs_its_tool_and_outcome() {
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let body = json!({ "processId": "c", "toolName": "ask_user", "outcome": "allow" });
+    assert_eq!(setup.call(AREA, "approval", body).await.unwrap(), json!({ "stamped": null }));
+    for body in [
+        json!({ "processId": "c", "outcome": "allow" }),
+        json!({ "processId": "c", "toolName": "ask_user" }),
+    ] {
+        assert!(setup.call(AREA, "approval", body).await.is_err());
+    }
+    let error = setup
+        .call(AREA, "approval", json!({ "processId": "x", "toolName": "t", "outcome": "allow" }))
+        .await
+        .unwrap_err();
+    assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+}

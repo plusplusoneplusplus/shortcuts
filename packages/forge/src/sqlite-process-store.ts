@@ -131,7 +131,18 @@ export interface ProcessTurnWriter {
     /** The reply so far: timeline items with `Date` times. */
     live(id: string): { content: string; timeline: object[] } | undefined;
     flush(id: string, streaming: boolean): Promise<void>;
-    finish(id: string, turn: ConversationTurn, updates: object | undefined): Promise<{ turnIndex: number; allTurns: unknown[] } | undefined>;
+    /**
+     * Store the final turn with the process updates; updates made from the
+     * chat's head (`additionalUpdates(current)`) are made from the head the
+     * writer reads, in one step with the write.
+     */
+    finish(
+        id: string,
+        turn: ConversationTurn,
+        updates: object | ((current: never) => object | undefined) | undefined,
+    ): Promise<{ turnIndex: number; allTurns: unknown[] } | undefined>;
+    /** How the approval gate settled a gated tool call; `true` when the chat is owned. */
+    approval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): boolean;
     /** The executor let go of the chat. */
     turnEnded(id: string): void;
 }
@@ -706,15 +717,11 @@ export class SqliteProcessStore implements ProcessStore {
         makeTurn: (turnIndex: number) => ConversationTurn,
         options: NonNullable<Parameters<SqliteProcessStore['appendConversationTurn']>[2]>,
     ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined | false> {
-        const current = this.native.getDomainProcessHead(processId, false) as AIProcess | undefined;
-        if (!current) return undefined;
         // The writer claims the index; the turn only carries it.
         const turn = makeTurn(-1);
         if (turn.role !== 'assistant') return false;
-        const extra = typeof options.additionalUpdates === 'function'
-            ? options.additionalUpdates(current)
-            : options.additionalUpdates;
-        const stored = await this.turnWriter!.finish(processId, turn, extra && Object.keys(extra).length > 0 ? extra : undefined);
+        // The writer reads the head the updates are made from, in one step with the write.
+        const stored = await this.turnWriter!.finish(processId, turn, options.additionalUpdates as object | ((current: never) => object) | undefined);
         if (!stored) return undefined;
         turn.turnIndex = stored.turnIndex;
         this.emitProcessUpdated(processId, turn);
@@ -899,6 +906,10 @@ export class SqliteProcessStore implements ProcessStore {
 
     lastOutputTimes(): Record<string, string> {
         return this.bus.lastOutputTimes();
+    }
+
+    noteToolApproval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void {
+        this.turnWriter?.approval(id, record);
     }
 
     getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {
