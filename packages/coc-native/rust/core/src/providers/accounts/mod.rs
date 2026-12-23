@@ -14,8 +14,8 @@ pub use azure_cli::{
     AzRunner, AzureCliAccount,
 };
 pub use github_auth::{
-    direct_fetch, fetch_github_user, github_api_base, reqwest_fetch, AccountsFetch, FetchRequest,
-    FetchResponse, FetchUserOptions, GitHubAccountUser, GitHubAuthError,
+    direct_fetch, fetch_github_user, github_api_base, reqwest_fetch, untimed_fetch, AccountsFetch,
+    FetchRequest, FetchResponse, FetchUserOptions, GitHubAccountUser, GitHubAuthError,
 };
 pub use resolver::{
     account_id, empty_accounts_file, normalize_rule_pattern, parse_account_remote, resolve_account,

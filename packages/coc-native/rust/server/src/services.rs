@@ -109,6 +109,7 @@ pub enum Code {
     Aborted,
     Unimplemented,
     Unavailable,
+    DeadlineExceeded,
     Internal,
 }
 
@@ -123,6 +124,7 @@ impl Code {
             Code::Aborted => "aborted",
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
+            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Internal => "internal",
         }
     }
@@ -136,6 +138,7 @@ impl Code {
             Code::Aborted => StatusCode::CONFLICT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
