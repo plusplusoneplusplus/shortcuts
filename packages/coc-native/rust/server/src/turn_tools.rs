@@ -13,8 +13,8 @@
 //! open card goes away. A question with no answer, whether the turn was
 //! stopped or a server went away, is an error or a refusal, never a yes.
 //!
-//! Not here yet: the calls a tool script makes, and how an approval of a CoC
-//! tool was settled, are not shown in the turn's timeline.
+//! The calls a tool script makes, and how an approval of a CoC tool was
+//! settled, Node puts on the chat's live turn (`turn_writes`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
