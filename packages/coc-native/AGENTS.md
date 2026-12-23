@@ -297,6 +297,14 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 `coc-server` owns the public port and proxies to the Node server on loopback. Node learns a client's real address only through `clientAddress(req)` in `packages/coc/src/server/front.ts`; use it for every locality check, never `req.socket.remoteAddress`. The desktop app uses the front; `coc serve` and Docker do not.
 
+### Store owners and internal channel
+
+- Each store has one owner process: `node` (default) or `server` (`coc-server`). `COC_STORE_OWNER_<ID>=node|server` sets it per store (`notes_index`, `comments`, `sqlite`), read once per process by `coc-base`'s `store_owner` (`src/store-owner.ts`); any other value is an error. The Node child inherits the front's environment, so both agree.
+- A store owned by `server` must not open in Node: its constructor throws (`buildNotesIndex`, `NativeStoredCommentsHandle`, `PageCommentStore`). Guard every new store constructor the same way.
+- Node reaches a `server`-owned store over the internal channel (`rust/server/src/internal.rs`, client `src/internal-channel.ts`): `POST /__coc_internal/v1/store/<store>/<op>` with a JSON body on a separate loopback port (`COC_FRONT_INTERNAL_PORT`), plus `/__coc_internal/v1/ping`. Requests need the front secret in `X-Coc-Front` (401 otherwise) and a loopback peer (403 otherwise); the secret is compared in constant time and never logged. coc's `server/front.ts` configures the client and removes the port from the environment.
+- When the front is not reachable, a call fails at once with `unavailable`. Never fall back to opening the store in Node.
+- The handler `Registry` starts empty; a store registers its operations there when it moves to `server`.
+
 ## Finding binaries
 
 `COC_NATIVE_PATH` and similar overrides come first, then the local build, then `prebuilt/<triple>/`. Inside a packaged app, binaries load from `app.asar.unpacked`.

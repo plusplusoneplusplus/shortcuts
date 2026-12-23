@@ -131,6 +131,7 @@ mod skills;
 mod sqlite;
 mod storage_snapshot;
 mod storage_stores;
+mod store_owner;
 mod task;
 mod task_files;
 mod task_group_store;
