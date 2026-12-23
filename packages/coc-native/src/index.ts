@@ -148,6 +148,7 @@ export * from './shared-runtime';
 export * from './skills';
 export * from './sqlite';
 export * from './storage-snapshot';
+export * from './storage-stores';
 export * from './stored-comments';
 export * from './symbols-lsp';
 export * from './task-group-store';

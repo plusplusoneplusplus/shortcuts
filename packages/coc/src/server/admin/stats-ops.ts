@@ -14,7 +14,7 @@ import {
     type TurnPerformanceGroupBy,
     type TurnPerformanceStatsResponse,
 } from '@plusplusoneplusplus/coc-native';
-import type { TurnPerformanceStore } from '../storage/turn-performance-store';
+import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 
 export interface TurnPerformanceQuery {
     days?: number;

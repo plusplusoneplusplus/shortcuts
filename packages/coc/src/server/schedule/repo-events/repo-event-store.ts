@@ -14,7 +14,7 @@
 
 import type { NativeDatabase, RepoItemSnapshot } from '@plusplusoneplusplus/coc-native';
 import type { RepoEventSkip } from '@plusplusoneplusplus/coc-shared/coc';
-import { DocumentCollection } from '../../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 export interface RepoEventCursor {
     etag?: string;

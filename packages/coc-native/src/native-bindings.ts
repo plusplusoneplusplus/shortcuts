@@ -845,6 +845,26 @@ export declare class NativeDevTunnelHostRecovery {
   probeResult(hosts?: number | undefined | null): boolean
 }
 
+/** One collection of the `documents` table; creating it creates the table. */
+export declare class NativeDocumentsHandle {
+  constructor(database: NativeDatabaseHandle, collection: string)
+  /** The record's JSON text. */
+  get(workspaceId: string, id: string): string | null
+  /** The record's JSON text, from the cached listing. */
+  getCached(workspaceId: string, id: string): string | null
+  /** The workspace's records as one JSON array, ordered by id. */
+  list(workspaceId: string): string
+  /** `list`, from memory while nothing in this process wrote the table. */
+  listCached(workspaceId: string): string
+  listIds(workspaceId: string): Array<string>
+  listWorkspaceIds(): Array<string>
+  put(workspaceId: string, id: string, json: string, nowMs: number): void
+  /** Whether a record was removed. */
+  delete(workspaceId: string, id: string): boolean
+  /** Delete every workspace's records last written before `cutoffMs`. */
+  deleteOlderThan(cutoffMs: number): number
+}
+
 /** The dream lists over one shared `NativeDatabaseHandle`. */
 export declare class NativeDreamStoreHandle {
   /** Creates the `documents` table when it is missing. */
@@ -1839,6 +1859,17 @@ export declare class NativeThreadRunReporter {
   endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
 }
 
+/** Each chat's latest tool inventory; creating it creates the table. */
+export declare class NativeToolInventoryHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Make the chat's row pending for this turn. */
+  begin(turn: NativeToolInventoryTurn): void
+  /** Store the turn's inventory; false when the turn no longer owns the row. */
+  record(turn: NativeToolInventoryTurn, inventory: string, unsafeSchemas: Array<number>): boolean
+  /** `null` when the process is missing or another workspace's. */
+  get(workspaceId: string, processId: string): NativeToolInventory | null
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -1857,6 +1888,17 @@ export declare class NativeTriggerStoreHandle {
   countActive(): number
   /** Take the SQLite writer inside an open transaction. */
   reserveWriter(): void
+}
+
+/** The turn timings; creating it creates the table and its indexes. */
+export declare class NativeTurnPerformanceHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert or replace one turn. */
+  record(row: NativeTurnPerformanceRow): void
+  /** The matching turns, newest first. */
+  query(query: NativeTurnPerformanceQuery): Array<NativeTurnPerformanceRow>
+  pruneOlderThan(cutoff: string): number
+  deleteAll(): void
 }
 
 /**
@@ -7200,6 +7242,23 @@ export interface NativeTerminalSession {
   truncated: boolean
 }
 
+export interface NativeToolInventory {
+  /** `unavailable`, `pending` or `captured`. */
+  state: string
+  turn?: NativeToolInventoryTurn
+  /** The captured inventory, as JSON text. */
+  snapshot?: string
+}
+
+export interface NativeToolInventoryTurn {
+  workspaceId: string
+  processId: string
+  turnId: string
+  turnIndex: number
+  provider: string
+  startedAt: string
+}
+
 export interface NativeTriggerActionRoute {
   ownerCheck: boolean
   error?: string
@@ -7306,6 +7365,43 @@ export interface NativeTriggerTickRoute {
   reason?: string
   /** Thrown by a manual repair. */
   error?: string
+}
+
+/** Which turns to read; an absent field does not restrict. */
+export interface NativeTurnPerformanceQuery {
+  days?: number
+  processId?: string
+  firstTurnOnly: boolean
+  statuses: Array<string>
+  /** The reference time of `days`, epoch milliseconds. */
+  nowMs: number
+}
+
+/** A `turn_performance` row. Absent optional fields are `null` in the database. */
+export interface NativeTurnPerformanceRow {
+  id: string
+  processId: string
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  effortTier?: string
+  mode?: string
+  kind?: string
+  enqueuedAt?: string
+  startedAt: string
+  firstOutputAt?: string
+  endedAt: string
+  ttftMs?: number
+  queueWaitMs?: number
+  generationMs?: number
+  wallMs: number
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
 }
 
 /** An agent wake-up of the owner thread; `firesAtMs` is `Date.parse(firesAt)`. */
@@ -7477,6 +7573,9 @@ export interface NoteCommentsRead {
   error?: string
   statusCode?: number
 }
+
+/** Mark every cached `documents` listing stale, after a write with raw SQL. */
+export declare function noteDocumentsWritten(): void
 
 /** The folder of a normalized note path; `null` at the notes root. */
 export declare function notePathSection(path: string): string | null

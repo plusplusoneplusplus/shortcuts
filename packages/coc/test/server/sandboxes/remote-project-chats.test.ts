@@ -37,7 +37,7 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 /** The host's ChatService reads, answered from its process records by the test read routes. */
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';

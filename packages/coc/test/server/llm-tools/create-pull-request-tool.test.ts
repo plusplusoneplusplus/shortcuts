@@ -18,7 +18,7 @@ import {
 } from '../../../src/server/git/create-pull-request-service';
 import type { PrBindingWriterStore } from '../../../src/server/processes/record-pull-request-binding';
 import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 
 const WORKSPACE_ID = 'ws-shortcuts';
