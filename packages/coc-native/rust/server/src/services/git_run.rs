@@ -9,7 +9,7 @@
 //!
 //! Fetch, pull and push use the repo's connected account (`credentials`). When
 //! that account can't be used the operation fails: Git never runs with other
-//! credentials in its place.
+//! credentials in its place, also when the host refuses the account's token.
 //!
 //! Left to Node: notes, clone, and what needs chats, the queue, an AI call,
 //! workspaces or worktrees. A request goes to Node only before anything ran: once an
@@ -111,6 +111,30 @@ fn in_background(op: &Op) -> bool {
             | Op::ContinueOperation(_)
             | Op::AbortOperation(_)
     )
+}
+
+/// `env` with the chosen account as the only sign-in for its host: when the
+/// host refuses the token, Git would ask the computer's credential helper or a
+/// password prompt next. Without an account (`env` is empty) both stay.
+fn with_no_other_sign_in(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let url = env.iter().find_map(|(name, key)| {
+        let url = key.strip_prefix("http.").filter(|_| name == "GIT_CONFIG_KEY_0")?;
+        url.strip_suffix("/.extraheader").map(str::to_owned)
+    });
+    if let Some(url) = url {
+        env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
+        env.extend(
+            [
+                ("GIT_CONFIG_COUNT", "2"),
+                // An empty helper drops the ones configured before it.
+                ("GIT_CONFIG_KEY_1", &format!("credential.{url}.helper")),
+                ("GIT_CONFIG_VALUE_1", ""),
+                ("GIT_ASKPASS", ""),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        );
+    }
+    env
 }
 
 /// connect-node's answer when a handler throws something unexpected.
@@ -237,7 +261,7 @@ impl Repo {
         let mut network_env = Vec::new();
         if NETWORK_OPS.contains(&op) {
             match self.credentials.git_env_for_root(&self.node, &self.root).await {
-                Ok(env) => network_env = env,
+                Ok(env) => network_env = with_no_other_sign_in(env),
                 Err(error) => {
                     let error = ("error", s(error.to_string()));
                     return Ok(input(vec![("success", Json::Bool(false)), error]));

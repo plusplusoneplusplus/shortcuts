@@ -486,8 +486,15 @@ async fn network_operations_use_the_repos_account_or_fail() {
     let hook = root.join(".git/hooks/reference-transaction");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     let log = sent.to_str().unwrap().replace('\\', "/");
+    // What Git would ask after GitHub refused the token.
+    let asked = data.path().join("asked.txt");
+    let ask = format!(
+        "!echo asked >> '{}'; echo password=other; echo username=other; :",
+        asked.to_str().unwrap().replace('\\', "/")
+    );
+    git(&root, &["config", "credential.helper", &ask]);
     let script = format!(
-        "#!/bin/sh\ngit config --get http.https://github.com/.extraheader >> '{log}' || echo none >> '{log}'\n"
+        "#!/bin/sh\ngit config --get http.https://github.com/.extraheader >> '{log}' || echo none >> '{log}'\nprintf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill >/dev/null 2>&1\nexit 0\n"
     );
     std::fs::write(&hook, script).unwrap();
     #[cfg(unix)]
@@ -516,7 +523,9 @@ async fn network_operations_use_the_repos_account_or_fail() {
             git(&other, &["push", "-q"]);
         }
         let _ = std::fs::remove_file(&sent);
+        let _ = std::fs::remove_file(&asked);
         assert_eq!(run(op).await, r#"{"success":true}"#, "{op}");
+        assert!(!asked.exists(), "{op} asked the computer's own sign-in");
         assert!(!headers().is_empty(), "{op} changed no ref");
         assert!(headers().lines().all(|line| line == header), "{op}: {}", headers());
     }
@@ -524,9 +533,18 @@ async fn network_operations_use_the_repos_account_or_fail() {
     commit(&other, "last");
     git(&other, &["push", "-q"]);
     let _ = std::fs::remove_file(&sent);
+    let _ = std::fs::remove_file(&asked);
     let job = settled(r#""pull":{"rebase":true}"#).await;
     assert!(job.contains(r#""status":"success""#), "{job}");
     assert!(headers().lines().next() == Some(header.as_str()), "{}", headers());
     assert!(!job.contains("ghp_mine") && !job.contains(&pair));
+    assert!(!asked.exists(), "the pull asked the computer's own sign-in");
+
+    // Without an account it is the computer's sign-in that Git uses.
+    std::fs::remove_file(&answers).unwrap();
+    commit(&other, "unsigned");
+    git(&other, &["push", "-q"]);
+    assert_eq!(run(r#""fetch":{}"#).await, r#"{"success":true}"#);
+    assert!(asked.exists());
     assert!(root.join("last").exists());
 }
