@@ -38,6 +38,7 @@ use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
+use crate::services::repo_status::RepoStatus;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
@@ -71,6 +72,7 @@ pub struct Stores {
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
+    pub git_status: Option<RepoStatus>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
@@ -111,6 +113,8 @@ impl Stores {
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
+            // `lib.rs` refuses this one without the database, which lists the repos.
+            git_status: (chats.clone().filter(|_| owned(StoreId::GitStatus))).map(RepoStatus::new),
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
@@ -207,6 +211,9 @@ impl Stores {
         if let Some(auto_pull) = &self.auto_pull {
             auto_pull.register(&mut registry);
         }
+        if let Some(status) = &self.git_status {
+            status.register(&mut registry);
+        }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {
             let actions = pull_requests.get().cloned();
@@ -215,6 +222,16 @@ impl Stores {
                 match actions {
                     Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
                     None => Ok(Value::Bool(false)),
+                }
+            }
+        });
+        let pull_requests = Arc::clone(&self.pull_requests);
+        registry.register("pull_requests", "checks", move |body| {
+            let actions = pull_requests.get().cloned();
+            async move {
+                match actions {
+                    Some(actions) => actions.current_checks(body).await,
+                    None => Ok(Value::Null),
                 }
             }
         });

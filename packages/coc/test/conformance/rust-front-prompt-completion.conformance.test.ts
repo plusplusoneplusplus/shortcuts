@@ -57,9 +57,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         fs.rmSync(log(owner), { force: true });
         return lines.map(line => JSON.parse(line.replace(UUID, '<id>')) as { method?: string; params?: Record<string, unknown>; answer?: unknown })
             // Each client says hello in its own words, which its own tests cover.
-            .filter(line => line.method !== 'connect')
-            // Node leaves a session that it gave up on twice.
-            .filter((line, index, all) => line.method !== 'session.detach' || all[index - 1]?.method !== 'session.detach');
+            .filter(line => line.method !== 'connect');
     };
     const prefer = (promptAutocomplete: unknown) => fs.writeFileSync(path.join(dir, 'data', 'preferences.json'), JSON.stringify({ global: { promptAutocomplete } }));
 

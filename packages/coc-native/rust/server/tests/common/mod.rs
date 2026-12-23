@@ -41,7 +41,7 @@ use tokio::sync::watch;
 /// The (path, body) of each request the fake Node server got.
 pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-/// How the fake Node server answers one query. A test passes the answers it
+/// How the fake Node server answers one query or stream. A test passes the answers it
 /// needs (`Front::start_answering`), so a new query's fake answer lives in the
 /// test file, or a file of its own here, never in this one.
 #[derive(Clone)]
@@ -265,6 +265,9 @@ impl Front {
         }
         if let Some(tools) = &stores.agent_tools {
             tools.connect(&node);
+        }
+        if let Some(status) = &stores.git_status {
+            status.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
