@@ -220,7 +220,8 @@ pub fn json_struct(value: &Js) -> Struct {
     Struct { fields: fields.map(field).collect() }
 }
 
-fn json_value(value: &Js) -> JsonValue {
+/// Any JSON value as a `Value`.
+pub fn json_value(value: &Js) -> JsonValue {
     let kind = match value {
         Js::Undef | Js::Null => JsonKind::Null(0),
         // `JSON.stringify` writes `null` for these.

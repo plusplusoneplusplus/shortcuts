@@ -102,8 +102,8 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         const listed = await same<{ groups?: Loose[] }>('listChatGroups', { projectId: project, includeHidden: true });
         expect(listed.groups).toHaveLength(3);
         for (const request of [{}, { projectId: project }, { projectId: project, type: ' dream ' }, { projectId: project, type: 'dream', includeHidden: true }, { projectId: 'none' }]) {await same('listChatGroups', request);}
-        // Only Node reads every way a time can be written.
+        // A time that is no date is left out.
         add('odd', 'g5', { createdAt: 'not a date' });
-        await same('listChatGroups', { projectId: 'odd' }, false);
+        await same('listChatGroups', { projectId: 'odd' });
     });
 });
