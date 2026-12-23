@@ -318,7 +318,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     // coc-server runs and writes these providers' turns: their rows and live events are its.
-    if (store instanceof SqliteProcessStore && (serverWritesTurns('claude') || serverWritesTurns('codex'))) store.writeTurnsWith(turnWrites());
+    if (store instanceof SqliteProcessStore && (['claude', 'codex', 'copilot'] as const).some(provider => serverWritesTurns(provider))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 

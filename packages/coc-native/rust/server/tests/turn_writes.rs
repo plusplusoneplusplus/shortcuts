@@ -1,8 +1,9 @@
-//! Codex and Claude turns coc-server writes itself (`turn_writes.rs`;
-//! `codex_turns.rs` and `claude_run.rs` with `writesTurn`): the reply's row,
-//! its live events, the final turn, and the refusals when it cannot write.
-//! Runs against the core's fake `codex app-server` and coc's fake Claude CLI
-//! (skipped when `node` is missing).
+//! Codex, Claude and Copilot turns coc-server writes itself (`turn_writes.rs`;
+//! `codex_turns.rs`, `claude_run.rs` and `copilot_turns.rs` with
+//! `writesTurn`): the reply's row, its live events, the final turn, and the
+//! refusals when it cannot write. Runs against the core's fake `codex
+//! app-server` and Copilot CLI, and coc's fake Claude CLI (skipped when `node`
+//! is missing).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -14,6 +15,7 @@ use coc_native_core::store::process_ops::{get_turns_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::claude_turns::ClaudeTurns;
 use coc_server::codex_turns::CodexTurns;
+use coc_server::copilot_turns::CopilotTurns;
 use coc_server::internal::Registry;
 use coc_server::turn_writes::{TurnWrites, AREA};
 use serde_json::{json, Value};
@@ -46,6 +48,7 @@ async fn setup(open: bool) -> Setup {
     chats.register(&mut registry);
     TurnWrites::new(chats.clone()).register(&mut registry);
     CodexTurns::writing_to(Some(chats.clone())).register(&mut registry);
+    CopilotTurns::writing_to(Some(chats.clone())).register(&mut registry);
     ClaudeTurns::writing_to(Some(chats.clone())).register(&mut registry);
     if open {
         registry.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
@@ -460,4 +463,88 @@ async fn a_claude_turn_that_cannot_be_written_fails_naming_the_switch() {
     assert_eq!((&done["result"]["success"], &done["thrown"]), (&json!(false), &json!(true)));
     let error = done["result"]["error"].as_str().unwrap();
     assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+}
+
+/// Run `prompt` as a written turn on a fake Copilot CLI of its own.
+async fn copilot(setup: &Setup, node: &str, prompt: &str) -> Result<mpsc::Receiver<Value>, String> {
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let env: std::collections::HashMap<String, String> = std::env::vars().collect();
+    let open =
+        json!({ "conn": prompt, "command": node, "args": [script.to_string_lossy()], "env": env });
+    let mut cli = setup.stream("copilot_turns", "open", open).await?;
+    assert_eq!(next(&mut cli).await.unwrap()["kind"], "started");
+    // The CLI lives as long as its lines are read.
+    tokio::spawn(async move { while cli.recv().await.is_some() {} });
+    let request = json!({
+        "prompt": prompt, "timeoutMs": 20_000, "idleTimeoutMs": 20_000, "cwd": "/", "cocHome": "/coc",
+        "tempDir": "/tmp", "deadline": 9e15, "interceptTools": [], "wantsChunks": true,
+    });
+    let body = json!({
+        "conn": prompt, "run": prompt, "request": request.to_string(), "processId": "c", "writesTurn": true,
+    });
+    setup.stream("copilot_turns", "run", body).await
+}
+
+#[tokio::test]
+async fn a_written_copilot_turn_stores_and_publishes_its_reply() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let run = whole(copilot(&setup, &node, "use a slow tool").await.unwrap()).await;
+    assert_eq!(run.last().unwrap()["kind"], "done");
+    let mut events = Vec::new();
+    while let Ok(line) = follow.try_recv() {
+        events.push(event(&line));
+    }
+    let kinds: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds[..3], ["tool-start", "tool-progress", "tool-failed"], "{events:?}");
+    assert!(kinds[3..].iter().all(|kind| *kind == "chunk") && kinds.len() > 3, "{events:?}");
+    assert_eq!(events[1]["progressMessage"], "half way");
+
+    setup.call(AREA, "flush", json!({ "processId": "c", "streaming": true })).await.unwrap();
+    let turns = setup.turns();
+    assert_eq!(turns[1]["streaming"], true);
+    assert_eq!(turns[1]["content"], "it failed");
+}
+
+#[tokio::test]
+async fn a_stopped_written_copilot_turn_fails_its_open_tool_calls() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let setup = setup(true).await;
+    let mut follow =
+        setup.stream(AREA, "follow", json!({ "processId": "c", "begin": true })).await.unwrap();
+    next(&mut follow).await;
+    let mut lines = copilot(&setup, &node, "please wait").await.unwrap();
+    while next(&mut lines).await.unwrap()["kind"] != "running" {}
+    let open = r#"{"type":"tool-start","toolCallId":"t","toolName":"bash"}"#;
+    let open = coc_native_core::ralph::json::Js::parse(open).unwrap();
+    setup.chats.live_turns().get("c").unwrap().tool(&open);
+    setup.call("copilot_turns", "cancel", json!({ "run": "please wait" })).await.unwrap();
+    whole(lines).await;
+    let mut last = Value::Null;
+    while let Ok(line) = follow.try_recv() {
+        last = event(&line);
+    }
+    assert_eq!((&last["type"], &last["error"]), (&json!("tool-failed"), &json!("Stopped by user")));
+}
+
+#[tokio::test]
+async fn a_copilot_turn_whose_reply_cannot_be_stored_fails() {
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    // The chat database was never opened: refused before anything runs.
+    let closed = setup(false).await;
+    let error = copilot(&closed, &node, "hello").await.unwrap_err();
+    assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
+
+    // The database breaks under the turn.
+    let setup = setup(true).await;
+    setup.chats.get().unwrap().exec("DROP TABLE conversation_turns").unwrap();
+    let run = whole(copilot(&setup, &node, "use a tool").await.unwrap()).await;
+    let result: Value =
+        serde_json::from_str(run.last().unwrap()["result"].as_str().unwrap()).unwrap();
+    assert_eq!(result["success"], false, "{result}");
+    assert!(result["error"].as_str().unwrap().contains("conversation_turns"), "{result}");
 }

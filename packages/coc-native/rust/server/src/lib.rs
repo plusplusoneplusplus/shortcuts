@@ -29,6 +29,9 @@ pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
 mod copilot_cli;
+pub mod copilot_clis;
+pub mod copilot_provider;
+pub mod copilot_request;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
@@ -159,7 +162,7 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         );
     }
     if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
-        copilot_turns::CopilotTurns::default().register(&mut registry);
+        copilot_turns::CopilotTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Copilot CLI turns here ({}=server)",
             TurnProvider::Copilot.env_var()
