@@ -173,9 +173,15 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
         const answers = await both(async server => {
             const execute = (command: Message, ...rest: unknown[]) => server.call('browserControl', 'execute', 'w', 'p', command, ...rest);
             const out: unknown[] = [await execute({ action: 'snapshot' })];
-            await server.configure({ 'browserControl.enabled': true });
-            out.push(await execute({ action: 'snapshot' }));
             const page = await server.page();
+            /** Every change made in Node before this has reached the pages' owner, which hears of them in order. */
+            const told = async () => {
+                await server.call('', 'broadcastProcessEvent', { type: 'process-updated', process: { id: 'p', workspaceId: 'w', status: 'running' } });
+                await page.next('process-updated');
+            };
+            await server.configure({ 'browserControl.enabled': true });
+            await told();
+            out.push(await execute({ action: 'snapshot' }));
             page.send({ type: 'browser-capability', workspaceId: 'w', focused: true, humanTakeoverSupported: true });
             await taken(page);
             const reply = (request: Message, rest: Message) => page.send({ type: 'browser-command-result', reply: { id: request.id, ...rest } });
@@ -215,11 +221,13 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
             out.push(JSON.parse(fs.readFileSync(path.join(server.dataDir, 'browser-approved-sites.json'), 'utf8')).sites.includes('always.test'));
             // A deleted chat's sites are asked for again.
             await server.call('browserControl', 'forgetConversation', 'w', 'p');
+            await told();
             check('c6', 'https://b.example.test/');
             await page.next('browser-navigation-prompt');
 
             // The user takes the browser over and gives it back.
             await server.configure({ 'browserControl.humanTakeoverEnabled': true });
+            await told();
             const takeover = (status: string) => page.send({ type: 'browser-takeover-state', state: { workspaceId: 'w', processId: 'p', turnId: 'turn-1', status } });
             const revision = async () => (await server.call('browserControl', 'getHumanTakeoverRevision', 'w', 'p')).value;
             out.push(await revision());

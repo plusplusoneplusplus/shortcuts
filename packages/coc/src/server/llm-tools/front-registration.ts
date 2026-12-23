@@ -1,5 +1,5 @@
 /** What `coc-server` asks while it serves the agents' tools (`agents/llm-tools/server-bridge.ts`). */
-import { runServedOperation, runTurnTool } from '../../agents/llm-tools/server-bridge';
+import { runScriptCall, runServedOperation, runTurnTool } from '../../agents/llm-tools/server-bridge';
 import type { FrontRegistration } from '../front-events';
 
 const text = (value: unknown): string => typeof value === 'string' ? value : '';
@@ -11,6 +11,14 @@ export function agentToolsFrontRegistration(): FrontRegistration {
             'agent-tool-call': body => runTurnTool(text(body.turn), text(body.name), body.arguments),
             /** One operation of a tool `coc-server` runs. */
             'agent-tool-op': body => runServedOperation(text(body.turn), text(body.tool), text(body.request)),
+        },
+        streams: {
+            /** One call of a turn's script: its MCP result is the only line. A stream that ends first ends the call. */
+            'agent-script-call': (body, send) => {
+                const ended = new AbortController();
+                void runScriptCall(text(body.turn), text(body.id), text(body.name), body.arguments, ended.signal).then(send);
+                return () => ended.abort();
+            },
         },
     };
 }

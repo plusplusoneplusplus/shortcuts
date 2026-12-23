@@ -3,9 +3,14 @@
 use std::process::ExitCode;
 
 use coc_server::cli::{self, Parsed};
+use coc_server::command_line;
 
 fn main() -> ExitCode {
-    let options = match cli::parse(std::env::args_os().skip(1), |key| std::env::var_os(key)) {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if command_line::is_command_line(args.peek().map(|arg| arg.as_os_str())) {
+        return ExitCode::from(command_line::run(args.skip(1)));
+    }
+    let options = match cli::parse(args, |key| std::env::var_os(key)) {
         Ok(Parsed::Run(options)) => options,
         Ok(Parsed::Help) => {
             print!("{}", cli::USAGE);

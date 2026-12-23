@@ -71,6 +71,18 @@ export interface ServedTool {
     host: (invocation: ToolInvocation) => LlmToolHost;
 }
 
+/** The tools a `run_tool_script`'s scripts may call. */
+const scripted = new WeakMap<NonNullable<Tool<any>['handler']>, Tool<any>[]>();
+
+/** Mark a `run_tool_script` whose scripts `coc-server` can run itself, with the tools they may call. */
+export function scriptsServedByCocServer<TArgs>(tool: Tool<TArgs>, tools: Tool<any>[]): Tool<TArgs> {
+    if (tool.handler) {scripted.set(tool.handler, tools);}
+    return tool;
+}
+
+/** What {@link scriptsServedByCocServer} marked the tool with; nothing once its handler is wrapped. */
+export const scriptToolsOf = (tool: Tool<any>): Tool<any>[] | undefined => tool.handler && scripted.get(tool.handler);
+
 const served = new WeakMap<NonNullable<Tool<any>['handler']>, ServedTool>();
 
 /** Mark a tool as one `coc-server` can run itself. */

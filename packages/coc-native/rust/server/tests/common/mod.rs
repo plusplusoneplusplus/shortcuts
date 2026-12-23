@@ -72,7 +72,7 @@ impl From<Value> for NodeAnswer {
     }
 }
 
-/// Node's answers by query name; any other query gets `"node"`.
+/// Node's answers by query or stream name; any other query gets `"node"`.
 pub type Answers = HashMap<&'static str, NodeAnswer>;
 
 async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
@@ -95,7 +95,10 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
-                        let name = path.rsplit_once("/query/").map(|(_, name)| name);
+                        let name = path
+                            .rsplit_once("/query/")
+                            .or_else(|| path.rsplit_once("/stream/"))
+                            .map(|(_, name)| name);
                         let answer = match name.and_then(|name| answers.get(name)) {
                             Some(answer) => answer.answer(&body),
                             None if path.contains("/event/") => {
