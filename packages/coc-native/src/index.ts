@@ -150,6 +150,7 @@ export * from './sqlite';
 export * from './storage-snapshot';
 export * from './stored-comments';
 export * from './symbols-lsp';
+export * from './task-files';
 export * from './task-group-store';
 export * from './teams-action-policy';
 export * from './teams-azure-cli';
