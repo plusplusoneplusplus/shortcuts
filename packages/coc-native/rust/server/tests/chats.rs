@@ -324,8 +324,8 @@ async fn lists_the_commands_of_a_chats_repo() {
         std::fs::write(dir.join("SKILL.md"), format!("---\ndescription: In {path}\n---\n"))
             .unwrap();
     };
-    ["skills/zeta", "skills/model", "skills/off"].map(skill);
-    ["Beta", "alpha", "off"].map(|name| skill(&format!("r/.github/skills/{name}")));
+    ["skills/zeta", "skills/model", "skills/off"].into_iter().for_each(skill);
+    ["Beta", "alpha", "off"].iter().for_each(|name| skill(&format!("r/.github/skills/{name}")));
     let context = move |body: &str| {
         let body: Value = serde_json::from_str(body).unwrap();
         let repo = json!({
