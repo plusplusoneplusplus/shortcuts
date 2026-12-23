@@ -13,6 +13,7 @@ import { createServer } from 'net';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { sandboxBaseRefError as baseRefError, sandboxBuildWorktreeBranch as buildWorktreeBranch, sandboxClonePath as clonePath, sandboxSlugifyBranchComponent as slugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
 import { SandboxManager, SandboxError, readMachineLoad, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
+import { savedPathOverlaps, saveSandboxLocalFiles } from '../../../../src/server/sandboxes/sandbox-local-files';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 const URL_LIB = 'https://git.example.test/acme/lib.git';
@@ -443,6 +444,43 @@ describe('SandboxManager', () => {
         worktrees.mockRestore();
     });
 
+    it('releases a ready sandbox whose folder was deleted', async () => {
+        const sandbox = await ready();
+        fs.rmSync(sandbox.rootPath, { recursive: true, force: true });
+        const gitRunner: SandboxGitRunner = async () => { throw new Error('Git should not run'); };
+        for (const verify of [false, true]) {
+            await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), sandbox, [], gitRunner, verify)).resolves.toBe(0);
+        }
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
+    });
+
+    it('does not treat an existing non-directory or dangling root as missing', async () => {
+        const sandbox = await ready();
+        const root = path.join(tmp, 'not-a-directory');
+        fs.writeFileSync(root, 'file');
+        const gitRunner: SandboxGitRunner = async () => '';
+        await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), { ...sandbox, rootPath: root }, [], gitRunner)).rejects.toThrow();
+        fs.unlinkSync(root);
+        fs.symlinkSync(path.join(tmp, 'missing-target'), root, process.platform === 'win32' ? 'junction' : 'dir');
+        await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), { ...sandbox, rootPath: root }, [], gitRunner)).rejects.toThrow();
+    });
+
+    it('skips a missing worktree without skipping existing checkout files', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0].path;
+        fs.writeFileSync(path.join(repo, '.gitignore'), '.env\n');
+        fs.writeFileSync(path.join(repo, '.env'), 'saved');
+        const original = manager.worktrees.bind(manager);
+        const worktrees = vi.spyOn(manager, 'worktrees').mockImplementation(async (record, item) => [
+            ...await original(record, item),
+            { dir: path.join(sandbox.rootPath, 'deleted-worktree') },
+        ]);
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'parked' });
+        worktrees.mockRestore();
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('saved');
+    });
+
     it('keeps the sandbox copy when configured ignored files are copied before or after restore', async () => {
         const source = path.join(tmp, 'app-work');
         fs.writeFileSync(path.join(source, '.gitignore'), '.env\n');
@@ -469,6 +507,13 @@ describe('SandboxManager', () => {
         expect(restored.error).toBeUndefined();
         await manager['copyIgnored'](copy, sandbox.repos[0].path, sandbox);
         expect(fs.readFileSync(env, 'utf8')).toBe('sandbox');
+    });
+
+    it('matches Windows copy paths against WSL manifest paths', () => {
+        expect(savedPathOverlaps('app\\.env', 'app/.env', '\\')).toBe(true);
+        expect(savedPathOverlaps('app\\config', 'app/config/.env', '\\')).toBe(true);
+        expect(savedPathOverlaps('app\\config\\.env', 'app/config', '\\')).toBe(true);
+        expect(savedPathOverlaps('app\\config2', 'app/config/.env', '\\')).toBe(false);
     });
 
     it('keeps a sandbox when an ignored database exceeds the size limit', async () => {

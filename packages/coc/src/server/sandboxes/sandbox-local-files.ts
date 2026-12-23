@@ -25,13 +25,24 @@ async function wslCommand(distro: string, script: string, args: string[], maxOut
     return result.output;
 }
 
-async function canonicalPath(input: string): Promise<{ value: string; distro?: string }> {
+async function canonicalPath(input: string): Promise<{ value: string; distro?: string } | undefined> {
     const folder = wslFolder(input);
     if (folder) {
-        const value = (await wslCommand(folder.distro, 'realpath -e -- "$1"', [folder.linuxPath], 4096)).trim();
-        return { value, distro: folder.distro };
+        const script = 'if value=$(LC_ALL=C realpath -e -- "$1" 2>&1); then printf "P%s" "$value"; else case "$value" in *": No such file or directory") if [ -L "$1" ]; then exit 1; else printf M; fi;; *) exit 1;; esac; fi';
+        const value = await wslCommand(folder.distro, script, [folder.linuxPath], 4096);
+        if (value === 'M') {return undefined;}
+        if (!value.startsWith('P')) {throw new Error('Invalid WSL realpath result');}
+        return { value: value.slice(1), distro: folder.distro };
     }
-    return { value: fs.realpathSync.native(input) };
+    try {return { value: fs.realpathSync.native(input) };} catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            try {await fs.promises.lstat(input);} catch (statError) {
+                if ((statError as NodeJS.ErrnoException).code === 'ENOENT') {return undefined;}
+                throw statError;
+            }
+        }
+        throw error;
+    }
 }
 
 async function localStat(file: string, distro?: string): Promise<LocalStat> {
@@ -132,10 +143,11 @@ export async function saveSandboxLocalFiles(
     verify = false,
 ): Promise<number> {
     const rootInfo = await canonicalPath(record.rootPath);
+    if (!rootInfo) {return 0;}
     const remoteDistro = rootInfo.distro;
     const pathApi = remoteDistro ? path.posix : path;
     const root = rootInfo.value;
-    if ((await localStat(root, remoteDistro)).kind !== 'directory') {return 0;}
+    if ((await localStat(root, remoteDistro)).kind !== 'directory') {throw new Error('Sandbox root is not a directory');}
     const destination = backupPath(dataDir, record.id);
     const parent = path.dirname(destination);
     await fs.promises.mkdir(parent, { recursive: true, mode: 0o700 });
@@ -199,16 +211,18 @@ export async function saveSandboxLocalFiles(
         };
         const canonicalTrees = await Promise.all(worktrees.map(async tree => {
             const info = await canonicalPath(tree.dir);
+            if (!info) {return undefined;}
             if (info.distro !== remoteDistro) {throw new Error('A checkout is on a different filesystem');}
             return { ...tree, canonical: info.value };
         }));
-        for (const tree of canonicalTrees) {
+        const presentTrees = canonicalTrees.filter((tree): tree is NonNullable<typeof tree> => tree !== undefined);
+        for (const tree of presentTrees) {
             const relative = pathApi.relative(root, tree.canonical);
             if (!relative || relative === '..' || relative.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(relative)) {
                 throw new Error('A checkout is outside the sandbox root');
             }
         }
-        const treeDirs = canonicalTrees.map(tree => tree.canonical);
+        const treeDirs = presentTrees.map(tree => tree.canonical);
         const outside = async (dir: string): Promise<void> => {
             for (const name of await localReaddir(dir, remoteDistro)) {
                 const full = pathApi.join(dir, name);
@@ -243,7 +257,7 @@ export async function saveSandboxLocalFiles(
                 } else {await check(hostSubmodule, submodule, false);}
             }
         };
-        for (const tree of canonicalTrees) {await check(tree.dir, tree.canonical, tree.snapshot);}
+        for (const tree of presentTrees) {await check(tree.dir, tree.canonical, tree.snapshot);}
         entries.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         if (verify) {
             if (fs.existsSync(destination) !== (entries.length > 0)) {throw new Error('Local files changed during backup');}
@@ -297,6 +311,7 @@ export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxI
     if (!fs.existsSync(backup)) {return existingConflicts;}
     const entries: Entry[] = JSON.parse(await fs.promises.readFile(path.join(backup, 'manifest.json'), 'utf8'));
     const rootInfo = await canonicalPath(record.rootPath);
+    if (!rootInfo) {throw new Error('Sandbox root is missing during restore');}
     const remoteDistro = rootInfo.distro;
     const pathApi = remoteDistro ? path.posix : path;
     const root = rootInfo.value;
@@ -377,6 +392,12 @@ export async function savedSandboxLocalPaths(dataDir: string, id: string): Promi
     if (!fs.existsSync(backup)) {return [];}
     const entries: Entry[] = JSON.parse(await fs.promises.readFile(path.join(backup, 'manifest.json'), 'utf8'));
     return entries.map(entry => entry.path);
+}
+
+export function savedPathOverlaps(relative: string, saved: string, separator = path.sep): boolean {
+    const copyPath = relative.split(separator).join('/');
+    const savedPath = saved.split(separator).join('/');
+    return savedPath === copyPath || savedPath.startsWith(`${copyPath}/`) || copyPath.startsWith(`${savedPath}/`);
 }
 
 export async function removeAllSandboxLocalFiles(dataDir: string, id: string): Promise<void> {

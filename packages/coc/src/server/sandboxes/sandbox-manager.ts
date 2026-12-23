@@ -67,7 +67,7 @@ import {
 import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
-import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
+import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedPathOverlaps, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
 import { getServerLogger } from '../logging/server-logger';
 
 /**
@@ -1391,7 +1391,7 @@ export class SandboxManager {
         for (const rel of sandboxCopyCandidates(listed, source.patterns)) {
             const dest = path.join(target, rel);
             const relative = path.relative(sandbox.rootPath, dest);
-            if (saved.some(file => file === relative || file.startsWith(`${relative}${path.sep}`) || relative.startsWith(`${file}${path.sep}`))) {continue;}
+            if (saved.some(file => savedPathOverlaps(relative, file))) {continue;}
             if (fs.existsSync(dest)) {continue;}
             await fs.promises.mkdir(path.dirname(dest), { recursive: true });
             await copyTree(path.join(source.from, rel), dest);

@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { runInWsl, runInWslOrThrow, wslFolder } from '../../../src/agents';
 import { SandboxManager } from '../../../src/server/sandboxes/sandbox-manager';
@@ -142,6 +142,27 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         expect(await inDistro('cat "$1/.env"', appPath)).toBe('private WSL env');
         expect(await inDistro('stat -c %a "$1/.env"', appPath)).toBe('600');
         expect(await inDistro('readlink "$1/env-link"', appPath)).toBe('.env');
+    }, TEST_MS);
+
+    it('releases a sandbox whose WSL root was removed', async () => {
+        const sandbox = await ready({ repos: [{ url: URL_APP }], title: 'Deleted root' });
+        await inDistro('rm -rf -- "$1"', wslFolder(sandbox.rootPath)!.linuxPath);
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
+    }, TEST_MS);
+
+    it('skips a deleted WSL worktree and restores the remaining ignored files', async () => {
+        const sandbox = await ready({ repos: [{ url: URL_APP }], title: 'Deleted worktree' });
+        await inDistro('printf saved > "$1/.env"', wslFolder(sandbox.repos[0].path)!.linuxPath);
+        const original = manager.worktrees.bind(manager);
+        const worktrees = vi.spyOn(manager, 'worktrees').mockImplementation(async (record, repo) => [
+            ...await original(record, repo),
+            { dir: path.join(sandbox.rootPath, 'deleted-worktree') },
+        ]);
+        try {
+            await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'parked' });
+        } finally {worktrees.mockRestore();}
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, '.env'), 'utf8')).toBe('saved');
     }, TEST_MS);
 
     it('hands out a warm spare', async () => {
