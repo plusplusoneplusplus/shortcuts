@@ -11,10 +11,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../../src/agents';
 import { CommitChatExecutor } from '../../../src/server/executors/commit-chat-executor';
-import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+
+const { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } = executorPromptConstants();
 
 // ============================================================================
 // Mocks

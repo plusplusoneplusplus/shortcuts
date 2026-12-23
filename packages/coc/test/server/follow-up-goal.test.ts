@@ -20,6 +20,11 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
+}));
+
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
@@ -31,19 +36,6 @@ vi.mock('../../src/agents', async (importOriginal) => {
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-    };
-});
-
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 

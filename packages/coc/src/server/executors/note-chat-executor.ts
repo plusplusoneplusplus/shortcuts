@@ -24,7 +24,7 @@ import {
     buildTavilyWebSearchAddon,
     applyLlmToolPreferences,
 } from './prompt-builder';
-import { systemMessageBuilder } from './system-message-builder';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { readEffectiveDisabledLlmTools, readRepoPreferences } from '../preferences-handler';
 import { getNotesRoot } from '../notes/notes-paths';
 

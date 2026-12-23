@@ -29,10 +29,14 @@ import {
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
     applyLlmToolPreferences,
-    buildSourceLocationMarkdownLinkSystemMessage,
 } from './prompt-builder';
-import { buildChatModeDirective, loadChatModeInstructions, prependChatModeDirective } from './chat-mode-directive';
-import { systemMessageBuilder } from './system-message-builder';
+import {
+    buildChatModeDirective,
+    buildSourceLocationMarkdownLinkSystemMessage,
+    prependChatModeDirective,
+    systemMessageBuilder,
+} from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions } from './chat-mode-directive';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 

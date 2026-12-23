@@ -42,7 +42,7 @@ import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { RalphSessionStore, toNativePath } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
 import { _clearFinalCheckEnqueuedSet } from '../../src/server/ralph/enqueue-final-check';
@@ -72,6 +72,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
@@ -95,19 +96,6 @@ vi.mock('../../src/ai-invoker', () => ({
 }));
 
 const mockLoadImages = vi.fn().mockResolvedValue([]);
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
-
 // ============================================================================
 // Mock child_process for run-script tests
 // ============================================================================
@@ -1304,15 +1292,24 @@ describe('CLITaskExecutor', () => {
         // ====================================================================
 
         describe('CONTEXT.md auto-attachment', () => {
-            it('should append CONTEXT.md reference for new-style prompt (promptFilePath + planFilePath)', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/prompts/impl.prompt.md') return true;
-                    if (s === '/workspace/data/repos/abc/tasks/feature/CONTEXT.md') return true;
-                    return false;
-                });
+            // The CONTEXT.md lookup runs natively, so the plan folders are real.
+            let tmp: string;
+            beforeEach(() => {
+                tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-context-md-')));
+            });
+            afterEach(() => {
+                fs.rmSync(tmp, { recursive: true, force: true });
+            });
+            function planDir(name: string, withContext: boolean): string {
+                const dir = path.join(tmp, name);
+                fs.mkdirSync(dir, { recursive: true });
+                if (withContext) fs.writeFileSync(path.join(dir, 'CONTEXT.md'), 'context');
+                return dir;
+            }
+            const contextLine = (dir: string) => `See context details in ${toNativePath(path.join(dir, 'CONTEXT.md'))}`;
 
+            it('should append CONTEXT.md reference for new-style prompt (promptFilePath + planFilePath)', async () => {
+                const dir = planDir('feature', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-1',
@@ -1324,7 +1321,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/prompts/impl.prompt.md', '/workspace/data/repos/abc/tasks/feature/plan.md'] },
+                        context: { files: ['/workspace/.github/prompts/impl.prompt.md', path.join(dir, 'plan.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1333,18 +1330,11 @@ describe('CLITaskExecutor', () => {
                 const result = await executor.execute(task);
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
-                expect(prompt).toContain('See context details in /workspace/data/repos/abc/tasks/feature/CONTEXT.md');
-                existsSyncMock.mockReset();
+                expect(prompt).toContain(contextLine(dir));
             });
 
             it('should append CONTEXT.md reference for skill-type prompt (promptContent + planFilePath)', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/data/repos/abc/tasks/coc/CONTEXT.md') return true;
-                    return false;
-                });
-
+                const dir = planDir('coc', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-2',
@@ -1356,7 +1346,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: 'Use the impl skill.',
-                        context: { files: ['', '/workspace/data/repos/abc/tasks/coc/task.md'] },
+                        context: { files: ['', path.join(dir, 'task.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1366,18 +1356,11 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).toContain('Use the impl skill.');
-                expect(prompt).toContain('See context details in /workspace/data/repos/abc/tasks/coc/CONTEXT.md');
-                existsSyncMock.mockReset();
+                expect(prompt).toContain(contextLine(dir));
             });
 
             it('should not append CONTEXT.md reference when file does not exist', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/prompts/review.prompt.md') return true;
-                    return false;
-                });
-
+                const dir = planDir('feature', false);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-3',
@@ -1389,7 +1372,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/prompts/review.prompt.md', '/workspace/data/repos/abc/tasks/feature/plan.md'] },
+                        context: { files: ['/workspace/.github/prompts/review.prompt.md', path.join(dir, 'plan.md')] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1399,24 +1382,10 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).not.toContain('CONTEXT.md');
-                existsSyncMock.mockReset();
             });
 
             it('should not duplicate CONTEXT.md if additionalContext is already present', async () => {
-                const existsSyncMock = vi.mocked(fs.existsSync);
-                const readFileSyncMock = vi.mocked(fs.readFileSync);
-                existsSyncMock.mockImplementation((p: fs.PathLike) => {
-                    const s = String(p).replace(/\\/g, '/');
-                    if (s === '/workspace/.github/skills/impl/SKILL.md') return true;
-                    if (s === '/workspace/plan.md') return true;
-                    if (s === '/workspace/CONTEXT.md') return true;
-                    return false;
-                });
-                readFileSyncMock.mockImplementation((p: fs.PathOrFileDescriptor, _opts?: any) => {
-                    if (String(p).replace(/\\/g, '/') === '/workspace/plan.md') return '# Plan content';
-                    throw new Error('not found');
-                });
-
+                const dir = planDir('', true);
                 const executor = new CLITaskExecutor(store);
                 const task: QueuedTask = {
                     id: 'task-ctx-md-4',
@@ -1428,7 +1397,7 @@ describe('CLITaskExecutor', () => {
                         kind: 'chat' as const,
                         mode: 'autopilot',
                         prompt: '',
-                        context: { files: ['/workspace/.github/skills/impl/SKILL.md', '/workspace/plan.md'], blocks: [{ label: 'context', content: 'Already provided context.' }] },
+                        context: { files: ['/workspace/.github/skills/impl/SKILL.md', path.join(dir, 'plan.md')], blocks: [{ label: 'context', content: 'Already provided context.' }] },
                         workingDirectory: '/workspace',
                     },
                     config: {},
@@ -1438,9 +1407,7 @@ describe('CLITaskExecutor', () => {
                 expect(result.success).toBe(true);
                 const prompt = mockSendMessage.mock.calls[0][0].prompt;
                 expect(prompt).toContain('Already provided context.');
-                expect(prompt).toContain('See context details in /workspace/CONTEXT.md');
-                existsSyncMock.mockReset();
-                readFileSyncMock.mockReset();
+                expect(prompt.split(contextLine(dir)).length).toBe(2);
             });
         });
     });
