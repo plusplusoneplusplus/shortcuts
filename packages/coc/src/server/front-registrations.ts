@@ -13,6 +13,7 @@ import { pageCommentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
+import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
@@ -92,6 +93,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         diffCommentsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
+        languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),

@@ -1,7 +1,7 @@
 /**
- * Task file and diff comments (`CommentService`, `kind=file` and `kind=diff`)
- * must be the same whoever serves them: coc-server's and Node's answers over
- * the database they share must match, and so must what each of them stores.
+ * Task file, diff, note and artifact comments (`CommentService`) must be the
+ * same whoever serves them: coc-server's and Node's answers over the database
+ * and the files they share must match, and so must what each of them stores.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as crypto from 'crypto';
@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CommentService, encodeCommentId } from '@plusplusoneplusplus/coc-api';
 import { hashDiffContext } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -32,23 +34,33 @@ const context = (filePath: string, oldRef: string, newRef: string) => ({ reposit
 const A = context('a.ts', 'main', 'abc'), B = context('b.ts', 'main', 'def'), WORKING = context('a.ts', 'HEAD', 'working-tree');
 const onDiff = (id: string, at: Loose, status: string): Loose => ({ id, context: at, selection: { side: 'added', diffLineStart: 1, diffLineEnd: 2, 7: 'x' }, selectedText: 'x', comment: id, status, ...TIMES });
 
-describe.skipIf(why !== undefined)(`Rust front task and diff comments${why ? ` [skipped: ${why}]` : ''}`, () => {
+const ANCHOR = { quotedText: 'x', prefix: 'a ', suffix: ' b' };
+const note = (id: string, over: Loose = {}): Loose => ({ id, selectedText: 'x', comment: id, status: 'open', anchor: ANCHOR, ...TIMES, ...over });
+
+describe.skipIf(why !== undefined)(`Rust front task, diff, note and artifact comments${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     let store: SqliteProcessStore;
+    let canvases: CanvasStore;
+    let checkout: string;
+    const inRepo = (...parts: string[]) => path.join(front.dataDir, 'repos', WS, ...parts);
+    const write = (file: string, text: string) => {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+    };
     const put = (collection: string, key: string, comments: Loose[]) => store.getDatabase()
         .prepare('INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, 1)').run(collection, WS, key, JSON.stringify({ comments }));
     const stored = (collection: string, key: string) => (store.getDatabase()
         .prepare('SELECT json FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?').get(collection, WS, key) as { json: string } | undefined)?.json;
-    const taskFile = (name: string, text: string) => {
-        const file = path.join(front.dataDir, 'repos', WS, 'tasks', name);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, text);
-    };
+    const taskFile = (name: string, text: string) => write(inRepo('tasks', name), text);
 
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_COMMENTS: 'server', COC_SERVICE_OWNER_COMMENT_SERVICE: 'server' });
+        canvases = new CanvasStore(front.dataDir);
+        checkout = path.join(front.dataDir, 'checkout');
+        fs.mkdirSync(path.join(checkout, 'docs'), { recursive: true });
+        writeRepoPreferences(front.dataDir, WS, { additionalNotesRoots: ['docs'] });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
-        await store.registerWorkspace({ id: WS, name: 'Stored', rootPath: front.dataDir });
+        await store.registerWorkspace({ id: WS, name: 'Stored', rootPath: checkout });
         put('tasks-comments', recordOf('plan.md'), [anchored('t1', 'Second line here', 2)]);
         put('tasks-comments', recordOf('.vscode/tasks/old.md'), [{ id: 'o1', ...TIMES }]);
         put('tasks-comments', recordOf('gone.md'), [{ ...anchored('t2', 'Not there', 4), filePath: 'gone.md' }]);
@@ -95,6 +107,49 @@ describe.skipIf(why !== undefined)(`Rust front task and diff comments${why ? ` [
         ] as Array<[string, string, string, string?]>) {await same('getComment', { id: id(kind, at, commentId, replyId) });}
     }, 120_000);
 
+    it('on notes are read the same', async () => {
+        const list = (target: object, byFront = true, over: object = {}) =>
+            sameServiceAnswer<Loose>(front.url, CommentService, 'listComments', { target: { repoId: WS, kind: 'note', ...target }, ...over }, byFront);
+        const sidecar = (name: string, document: unknown) => write(inRepo('notes', `${name}.comments.json`), JSON.stringify(document));
+        sidecar('a.md', { version: 2, comments: [note('n1', { replies: [{ id: 'r1', author: 'You', text: 'why?', createdAt: TIMES.createdAt }] }), note('n2', { status: 'resolved', resolvedAt: TIMES.updatedAt })] });
+        const message = (id: string, content: string, over: Loose = {}) => ({ id, content, createdAt: TIMES.createdAt, ...over });
+        sidecar('old.md', { threads: { t1: { id: 't1', anchor: ANCHOR, status: 'resolved', createdAt: TIMES.createdAt, comments: [message('m1', 'one'), message('m2', 'two', { updatedAt: TIMES.updatedAt })] } } });
+        sidecar('odd.md', { version: 2, comments: [{ id: 5 }] });
+        for (const [key, count] of [['a.md', 2], ['old.md', 1]] as const) {expect((await list({ key })).comments).toHaveLength(count);}
+        expect((await list({ key: 'a.md', params: { root: 'default' } })).comments).toHaveLength(2);
+        for (const target of [
+            { key: 'none.md' }, { key: undefined }, { key: '../../../x.md' }, { key: 'a.md', repoId: 'ws-unknown' }, { key: 'a.md', repoId: 'a/b' },
+            { key: 'page.md', params: { root: 'docs' } }, { key: '../page.md', params: { root: 'docs' } }, { key: 'page.md', params: { root: 'nope' } }, { key: 'a.md', params: { root: '' } },
+            { key: path.join(checkout, 'src', 'read.md') }, { key: path.join(front.dataDir, 'config.yaml') }, { key: '/etc/passwd' },
+        ]) {await list(target);}
+        await list({ key: 'odd.md' }, false);
+        await list({ key: 'a.md', params: { root: 'docs', other: 'x' } }, false);
+        for (const view of ['COMMENT_VIEW_COUNTS', 'COMMENT_VIEW_TOTALS']) {await list({ key: 'a.md' }, true, { view });}
+        for (const [key, commentId, replyId, params] of [['a.md', 'n1'], ['a.md', 'n1', 'r1'], ['a.md', 'n1', 'r9'], ['a.md', 'n9'], ['a.md', 'n1', undefined, { root: 'default' }], ['a.md', 'n1', undefined, { root: 'nope' }]] as Array<[string, string, string?, Record<string, string>?]>) {
+            await sameServiceAnswer(front.url, CommentService, 'getComment', { id: encodeCommentId({ workspaceId: WS, kind: 'note', key, params: params ?? {}, commentId, replyId }) });
+        }
+
+        // Rust words the error of a damaged file itself.
+        write(inRepo('notes', 'broken.md.comments.json'), '{oops');
+        const broken = await oneServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind: 'note', key: 'broken.md' } });
+        expect(broken).toMatchObject({ status: 500, byFront: true, body: { code: 'internal', message: 'reading the comments failed: the comments file is not JSON' } });
+    }, 60_000);
+
+    it('on artifacts are read the same', async () => {
+        const doc = canvases.createCanvas({ workspaceId: WS, title: 'Doc', content: 'alpha beta' });
+        const uuid = '6f1b1f0e-7c1d-4a43-8f0e-2f7b1b3c9a10';
+        canvases.updateComments(WS, doc.id, () => [{ id: uuid, selectedText: 'alpha', comment: 'x', status: 'sent', ...TIMES, replies: [{ id: 'r1', author: 'AI', isAI: true, text: 'Done', createdAt: TIMES.createdAt }] }] as any);
+        const damaged = canvases.createCanvas({ workspaceId: WS, title: 'Damaged', content: 'x' });
+        write(inRepo('artifacts', damaged.id, 'comments.json'), '{oops');
+        const same = (method: string, request: object, byFront = true) => sameServiceAnswer<Loose>(front.url, CommentService, method, request, byFront);
+        const list = (target: object, byFront = true, over: object = {}) => same('listComments', { target: { repoId: WS, kind: 'artifact', ...target }, ...over }, byFront);
+        expect((await list({ key: doc.id })).comments).toHaveLength(1);
+        for (const target of [{ key: damaged.id }, { key: 'no-such-artifact' }, { key: 'A/../b' }, { key: undefined }, { key: doc.id, repoId: 'ws-unknown' }]) {await list(target);}
+        await list({ key: doc.id, params: { a: 'b' } }, false);
+        await list({ key: doc.id }, true, { view: 'COMMENT_VIEW_COUNTS' });
+        for (const [key, commentId, replyId] of [[doc.id, uuid], [doc.id, uuid, 'r1'], [doc.id, 'gone'], ['no-such-artifact', uuid]] as Array<[string, string, string?]>) {await same('getComment', { id: id('artifact', key, commentId, replyId) });}
+    }, 60_000);
+
     it('follow their text the same way when the file changes', async () => {
         for (const node of [true, false]) {
             const key = node ? 'moved-1.md' : 'moved-2.md';
@@ -116,30 +171,54 @@ describe.skipIf(why !== undefined)(`Rust front task and diff comments${why ? ` [
             .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME');
     }
 
-    it.each([
-        ['file', (n: number) => ({ key: `new-${n}.md` }), (n: number) => `new-${n}.md`],
-        ['diff', () => ({}), (n: number) => hashDiffContext(context(`new-${n}.ts`, 'main', 'abc'))],
-    ] as Array<[string, (n: number) => object, (n: number) => string]>)('%s comments are written the same', async (kind, over, keyOf) => {
+    /** Where a run's comments go: the target's key and params, fields of a new comment, and what is stored. */
+    interface Written { key: string; params?: object; data: Loose; record: () => string | undefined }
+    const readFile = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined);
+    const files: Record<string, (n: number) => Written> = {
+        file: n => ({ key: `new-${n}.md`, data: { filePath: `new-${n}.md` }, record: () => stored('tasks-comments', recordOf(`new-${n}.md`)) }),
+        diff: n => {
+            const at = context(`new-${n}.ts`, 'main', 'abc'), key = hashDiffContext(at);
+            return { key, data: { context: at }, record: () => stored('diff-comments', key) };
+        },
+        note: n => ({ key: `new-${n}.md`, data: { anchor: { ...ANCHOR, extra: 1 } }, record: () => readFile(inRepo('notes', `new-${n}.md.comments.json`)) }),
+        'note in a repo folder': n => ({
+            key: `new-${n}.md`, params: { root: 'docs' }, data: { anchor: ANCHOR },
+            record: () => {
+                const names = fs.existsSync(inRepo('notes-comments')) ? fs.readdirSync(inRepo('notes-comments')) : [];
+                return names.map(name => readFile(inRepo('notes-comments', name, `new-${n}.md.comments.json`))).find(Boolean);
+            },
+        }),
+        artifact: n => {
+            const { id: key } = canvases.createCanvas({ workspaceId: WS, title: `Art ${n}`, content: 'x' });
+            return { key, data: {}, record: () => readFile(inRepo('artifacts', key, 'comments.json')) };
+        },
+    };
+
+    it.each(Object.keys(files))('%s comments are written the same', async name => {
+        const kind = name.split(' ')[0];
+        /** Whether the store keeps a new comment's fields as they come. */
+        const asIs = kind === 'file' || kind === 'diff';
+        const places = [1, 2].map(n => files[name](n));
         const run = async (n: number): Promise<string[]> => {
             const log: string[] = [];
-            const key = keyOf(n);
+            const { key, params, data: own, record } = places[n - 1];
             const call = async (method: string, request: object, byFront = true): Promise<Loose> => {
                 const { status, body, byFront: ours } = await oneServiceAnswer(front.url, CommentService, method, request, n === 1);
                 if (status === 200 && JSON.stringify(body) !== '{}') {expect(ours, method).toBe(n === 2 && byFront);}
-                const text = `${method} ${JSON.stringify(request)}\n${status} ${JSON.stringify(body)}\n${kind === 'file' ? stored('tasks-comments', recordOf(key)) : stored('diff-comments', key)}`;
+                const text = `${method} ${JSON.stringify(request)}\n${status} ${JSON.stringify(body)}\n${record()}`;
                 log.push(named(text).replaceAll(key, 'KEY').replaceAll(`new-${n}`, 'new'));
                 return body as Loose;
             };
-            const target = { repoId: WS, kind, ...over(n) };
+            const target = { repoId: WS, kind, ...(kind === 'diff' ? {} : { key }), params };
             const data: Loose = {
-                ...(kind === 'file' ? { filePath: `new-${n}.md` } : { context: context(`new-${n}.ts`, 'main', 'abc') }),
+                ...own,
                 selection: { ...place(1), diffLineStart: 1, diffLineEnd: 1, side: 'added' }, selectedText: 'x', comment: ' One ', author: 'You', category: 'bug',
             };
             const first = (await call('createComment', { target, data })).comment;
             await call('createComment', { target, data: { ...data, comment: 'Two', status: 'resolved', id: 'no', replies: [] } });
             // Values Node stores as they come.
-            for (const odd of [{ comment: '' }, { selection: undefined }, { selectedText: undefined }, { context: undefined }, { filePath: undefined }, { replies: [{ id: 1 }] }, { comment: 5 }]) {
-                await call('createComment', { target, data: { ...data, ...odd } }, !('replies' in odd));
+            for (const odd of [{ comment: '' }, { selection: undefined }, { selectedText: undefined }, { context: undefined }, { filePath: undefined }, { replies: [{ id: 1 }] }, { comment: 5 }, { anchor: { quotedText: 'x' } }, { selectedText: 7 }]) {
+                await call('createComment', { target, data: { ...data, ...odd } }, !(asIs && 'replies' in odd));
             }
             await call('createComment', { target });
             await call('createComment', { target: { ...target, key: undefined }, data: { ...data, comment: '' } });
@@ -155,12 +234,12 @@ describe.skipIf(why !== undefined)(`Rust front task and diff comments${why ? ` [
             await call('deleteComment', { id: reply.id });
             await call('deleteComment', { id: first.id });
             await call('getComment', { id: first.id });
+            if (kind !== 'diff') {await call('createComment', { target: { ...target, repoId: 'ws-unknown' }, data });}
             return log;
         };
         const node = await run(1), rust = await run(2);
-        expect(rust[0]).toContain('{"comments":[{');
+        expect(rust[0]).toMatch(/"comment": ?"(?: One |One)"/);
         expect(rust).toEqual(node);
-        // The reply with a number for an id is left to Node.
-        await sameServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind, key: keyOf(2) } }, false);
+        await sameServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind, key: places[1].key, params: places[1].params } }, !asIs);
     }, 60_000);
 });

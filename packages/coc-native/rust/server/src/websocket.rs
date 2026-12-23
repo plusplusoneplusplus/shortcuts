@@ -9,11 +9,14 @@
 //! This front takes the socket when it answers any stream itself; a call of
 //! another method runs on the Node server and is passed on.
 
+use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
+use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{self, HeaderName, HeaderValue};
 use hyper::upgrade::Upgraded;
@@ -21,11 +24,13 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
-use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame, Role};
+use tokio_tungstenite::tungstenite::protocol::{
+    frame::coding::CloseCode, CloseFrame, Role, WebSocketConfig,
+};
 use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use tokio_tungstenite::WebSocketStream;
 
-use crate::proxy::{empty, ProxyBody};
+use crate::proxy::ProxyBody;
 use crate::rpc::{self, Upstream};
 use crate::services::{self, Code, Codec, Registry};
 use crate::streams::{self, Item, Items};
@@ -33,8 +38,61 @@ use crate::streams::{self, Item, Items};
 const PATH: &str = "/ws/rpc";
 /// How long a socket may stay open without naming its call.
 const FIRST_MESSAGE_TIMEOUT: Duration = Duration::from_secs(10);
+/// A long-lived connection that answered no ping for this long is dropped.
+pub const HEARTBEAT: Duration = Duration::from_secs(60);
+/// The largest message a client may send: Node's (`ws`) own limit.
+const MAX_MESSAGE: usize = 100 * 1024 * 1024;
 
-type Socket = WebSocketStream<TokioIo<Upgraded>>;
+pub type Socket = WebSocketStream<TokioIo<Upgraded>>;
+
+/// Answers the WebSocket handshakes of one path, once the caller has checked
+/// who asks.
+pub type SocketHandler = Arc<dyn Fn(Request<Incoming>) -> Response<Full<Bytes>> + Send + Sync>;
+
+/// Answers a WebSocket handshake; `serve` then runs with the open socket.
+pub fn open<F>(
+    mut req: Request<Incoming>,
+    serve: impl FnOnce(Socket) -> F + Send + 'static,
+) -> Response<Full<Bytes>>
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    let is = |name: HeaderName, wanted: &str| {
+        let given = req.headers().get(name).and_then(|given| given.to_str().ok());
+        given.is_some_and(|given| given.eq_ignore_ascii_case(wanted))
+    };
+    let valid = is(header::UPGRADE, "websocket") && is(header::SEC_WEBSOCKET_VERSION, "13");
+    let mut res = Response::new(Full::default());
+    let Some(key) = req.headers().get(header::SEC_WEBSOCKET_KEY).filter(|_| valid) else {
+        *res.status_mut() = StatusCode::BAD_REQUEST;
+        return res;
+    };
+    let accept = HeaderValue::from_str(&derive_accept_key(key.as_bytes()));
+    let upgrade = hyper::upgrade::on(&mut req);
+    tokio::spawn(async move {
+        if let Ok(upgraded) = upgrade.await {
+            let config = WebSocketConfig::default()
+                .max_message_size(Some(MAX_MESSAGE))
+                .max_frame_size(Some(MAX_MESSAGE));
+            let io = TokioIo::new(upgraded);
+            serve(WebSocketStream::from_raw_socket(io, Role::Server, Some(config)).await).await;
+        }
+    });
+    *res.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+    let headers = res.headers_mut();
+    headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+    headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+    let accept = accept.expect("base64 is a valid header value");
+    headers.insert(header::SEC_WEBSOCKET_ACCEPT, accept);
+    res
+}
+
+/// The value of a handshake's query parameter.
+pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
+    let url = reqwest::Url::parse(&format!("http://coc{uri}")).ok()?;
+    let mut pairs = url.query_pairs();
+    pairs.find(|(given, _)| given == name).map(|(_, value)| value.into_owned())
+}
 
 /// Whether an upgrade request opens a socket this front serves. Node gets
 /// every other one, also one it would refuse.
@@ -57,25 +115,9 @@ pub fn is_ours(local: &Registry, req: &Request<Incoming>, peer: SocketAddr) -> b
 }
 
 /// Open the socket and serve its one call.
-pub fn accept(local: Registry, node: Upstream, mut req: Request<Incoming>) -> Response<ProxyBody> {
-    let key = req.headers().get(header::SEC_WEBSOCKET_KEY).map(HeaderValue::as_bytes);
-    let accept = derive_accept_key(key.unwrap_or_default());
-    let upgrade = hyper::upgrade::on(&mut req);
-    tokio::spawn(async move {
-        if let Ok(upgraded) = upgrade.await {
-            let io = TokioIo::new(upgraded);
-            let socket = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
-            serve(socket, &local, node).await;
-        }
-    });
-    let mut res = Response::new(empty());
-    *res.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
-    let headers = res.headers_mut();
-    headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
-    headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
-    let accept = HeaderValue::from_str(&accept).expect("base64 is a valid header value");
-    headers.insert(header::SEC_WEBSOCKET_ACCEPT, accept);
-    res
+pub fn accept(local: Registry, node: Upstream, req: Request<Incoming>) -> Response<ProxyBody> {
+    open(req, move |socket| async move { serve(socket, &local, node).await })
+        .map(|body| body.map_err(|never| match never {}).boxed())
 }
 
 async fn serve(mut socket: Socket, local: &Registry, node: Upstream) {
