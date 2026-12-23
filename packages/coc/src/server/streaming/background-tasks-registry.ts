@@ -97,6 +97,10 @@ export function isPidAlive(pid: number): boolean {
     }
 }
 
+/** How long Stop waits for killed processes to finish exiting. */
+const STOP_EXIT_WAIT_MS = 2000;
+const STOP_EXIT_POLL_MS = 25;
+
 export interface BackgroundCommandsTrackerOptions {
     /** Liveness check; injected by tests. */
     isAlive?: (pid: number) => boolean;
@@ -208,9 +212,15 @@ export class BackgroundCommandsTracker {
                 }
                 const result = await this.terminateTree({ ...snapshot.tree, members });
                 if (result.survivors.length > 0) throw new Error('The background command is still running after Stop.');
+                // The process list can drop a killed process before it has
+                // finished exiting (Windows: `taskkill /F` returns while the
+                // process is still ending), so give the killed members a short
+                // fixed time to be gone before calling Stop a failure.
+                const deadline = Date.now() + STOP_EXIT_WAIT_MS;
                 for (const member of members) {
-                    if (this.isAlive(member.pid) && await this.readIdentity(member.pid) === snapshot.identities.get(member.pid)) {
-                        throw new Error('The background command is still running after Stop.');
+                    while (this.isAlive(member.pid) && await this.readIdentity(member.pid) === snapshot.identities.get(member.pid)) {
+                        if (Date.now() >= deadline) throw new Error('The background command is still running after Stop.');
+                        await new Promise(resolve => setTimeout(resolve, STOP_EXIT_POLL_MS));
                     }
                 }
                 const current = this.byChat.get(processId);
