@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { CommitChatBindingStore } from '../../src/server/processes/commit-chat-binding-store';
+import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 describe('CommitChatBindingStore', () => {
     let db: Database;

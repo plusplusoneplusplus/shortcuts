@@ -9,7 +9,6 @@ import {
     RestartResumeService,
     RESTART_RESUME_DELAY_MS,
     RESTART_RESUME_PROMPT,
-    MAX_RESTART_RESUMES,
 } from '../../../src/server/agent-providers/restart-resume';
 import type { WakeupEnqueueOptions } from '../../../src/server/cron/enqueue-wakeup';
 
@@ -195,7 +194,8 @@ describe('RestartResumeService', () => {
 
     it('counts up when a resume is cut off again and stops after the cap', async () => {
         const { service, processes, change, state } = setup(chat());
-        for (let attempt = 1; attempt <= MAX_RESTART_RESUMES; attempt++) {
+        const maxResumes = 2;
+        for (let attempt = 1; attempt <= maxResumes; attempt++) {
             expect(await service.scheduleInterrupted(['p1'])).toBe(1);
             expect(state()?.attempt).toBe(attempt);
             now += RESTART_RESUME_DELAY_MS;
@@ -204,7 +204,7 @@ describe('RestartResumeService', () => {
         }
         expect(await service.scheduleInterrupted(['p1'])).toBe(0);
         expect(state()).toBeUndefined();
-        expect(enqueued).toHaveLength(MAX_RESTART_RESUMES);
+        expect(enqueued).toHaveLength(maxResumes);
     });
 
     it('resumeNow fires immediately and cancel drops a pending resume', async () => {
