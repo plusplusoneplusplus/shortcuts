@@ -155,7 +155,9 @@ describe('the launcher process', () => {
             queue.push(...staticImports(file));
         }
         const light = [...seen].map(file => path.relative(SRC, file).split(path.sep).join('/')).sort();
-        expect(light).toEqual(['commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts']);
+        expect(light).toEqual([
+            'cli-owner.ts', 'commands/rust-cli.ts', 'commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts', 'server/core/build-metadata.ts',
+        ]);
 
         // Compile just those, with a stand-in CLI for the helper, and run the
         // entry for real: the helper sends its address over IPC, the "front"
