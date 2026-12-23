@@ -8,7 +8,7 @@ import {
     createRuntimeToolInventory, unavailableToolInventory,
     type RuntimeToolInventory, type ToolInventoryCategory,
 } from '../../../src/agents';
-import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 
 const categories: ToolInventoryCategory[] = [
     { source: 'builtin', status: 'complete' },

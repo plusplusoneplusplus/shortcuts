@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     DELEGATED_JOBS_COLLECTION, DelegatedJobStore, type DelegatedJobRegistration,
 } from '../../../src/server/delegation/delegated-job-store';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
 import { createDocumentsDomain } from '../../../src/server/storage/snapshot/documents-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';

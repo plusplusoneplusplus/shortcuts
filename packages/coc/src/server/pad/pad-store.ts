@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 /** Legacy per-workspace pad directory, and the documents collection name. */
 export const CHAT_PADS_DIR_NAME = 'chat-pads';

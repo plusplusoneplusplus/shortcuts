@@ -1,5 +1,5 @@
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 /** Legacy pin type names. The pin store is open: any task-group type pins under its own type string. */
 export const GROUP_PIN_TYPES = ['ralph-session'] as const;
