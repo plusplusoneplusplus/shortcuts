@@ -9,7 +9,7 @@
 //! Node knows (coc's `server/queue/front-queue.ts`), and waits for the same.
 //!
 //! Left to Node: failing the running tasks, which ends their turns, and a
-//! queued chat's provider.
+//! queued chat's provider. `chat_delete` has the calls that take a chat out.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -57,7 +57,7 @@ const NOT_QUEUED: &str = "Task not found in queue";
 /// What only Node knows of the queues.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Context {
+pub(super) struct Context {
     /// The asked repo's queue.
     queue: Option<u64>,
     global: Global,
@@ -91,7 +91,7 @@ pub struct ChatQueue {
     pub queues: TaskQueues,
 }
 
-fn refuse(code: Code, message: impl Into<String>) -> Answer {
+pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {
     ConnectError::new(code, message).into()
 }
 
@@ -286,12 +286,12 @@ fn chats(database: &Database, statuses: &[&str], repo: &str, more: ProcessFilter
     }
 }
 
-fn head(database: &Database, chat: &str) -> Read<Option<Js>> {
+pub(super) fn head(database: &Database, chat: &str) -> Read<Option<Js>> {
     let head = get_process_head_json(database, chat, true);
     Ok(head.map_err(|error| failed("reading a chat", error))?.as_deref().and_then(Js::parse))
 }
 
-fn workspace_of(chat: &Js) -> String {
+pub(super) fn workspace_of(chat: &Js) -> String {
     object(chat, "metadata").map_or("", |metadata| text(metadata, "workspaceId")).to_owned()
 }
 
@@ -528,7 +528,7 @@ pub fn is_queue_change(req: &UpdateChatRequest) -> bool {
 }
 
 impl ChatQueue {
-    async fn context(&self, repo: &str, create: bool) -> Read<Context> {
+    pub(super) async fn context(&self, repo: &str, create: bool) -> Read<Context> {
         let body = json!({ "repoId": repo, "create": create });
         query_as(&self.reads.node, "queue-context", &body)
             .await
@@ -536,7 +536,7 @@ impl ChatQueue {
     }
 
     /// Make a change in one queue, or in all; answers what each returned.
-    async fn change(&self, queue: Option<u64>, op: &str, args: Value) -> Read<Vec<Value>> {
+    pub(super) async fn change(&self, queue: Option<u64>, op: &str, args: Value) -> Read<Vec<Value>> {
         self.change_with(queue, op, args, Value::Null).await
     }
 

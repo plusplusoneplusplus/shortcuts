@@ -59,9 +59,7 @@ async fn node_answers_what_only_it_knows() {
     let front = Front::start("PROJECT_SERVICE").await;
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    for request in [json!({ "git": true }), json!({ "badges": true }), json!({ "access": true })] {
-        assert_eq!(front.rpc(LIST, request).await, "node");
-    }
+    assert_eq!(front.rpc(LIST, json!({ "git": true })).await, "node");
     let pause = json!({ "project": { "id": "group-a" }, "updateMask": "pausedAt" });
     assert_eq!(front.rpc(UPDATE, pause).await, "node");
     // Node runs the clones; the other context changes are answered here.
@@ -89,6 +87,10 @@ async fn node_answers_what_only_it_knows() {
     // Nor does it answer what a change is checked against.
     let change = json!({ "project": { "id": "group-a", "name": "B" }, "updateMask": "name" });
     assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
+    // Nor whether one writer per repo is on.
+    assert_eq!(front.rpc(LIST, json!({ "access": true })).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
     // Nor this computer's name, which a new repo's id is made from.

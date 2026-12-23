@@ -74,6 +74,8 @@ pub enum StoreId {
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
+    /// The web terminal: its shells and `repos/<repo>/terminals`.
+    Terminals,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -87,7 +89,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 11] = [
+    pub const ALL: [StoreId; 12] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -95,6 +97,7 @@ impl StoreId {
         StoreId::TeamsChats,
         StoreId::Pairings,
         StoreId::Voice,
+        StoreId::Terminals,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -111,6 +114,7 @@ impl StoreId {
             StoreId::TeamsChats => "teams_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
+            StoreId::Terminals => "terminals",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -279,6 +283,7 @@ mod tests {
                 "teams_chats",
                 "pairings",
                 "voice",
+                "terminals",
                 "sqlite",
                 "git_ops",
                 "settings",
