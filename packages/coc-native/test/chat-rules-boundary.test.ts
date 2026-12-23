@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-    activeChatSession, advanceChatSession, ChatRuleError, checkCompactable, checkRewindable, initializeProcessDatabase, NativeDatabase,
+    activeChatSession, advanceChatSession, RuleError, checkCompactable, checkRewindable, initializeProcessDatabase, NativeDatabase,
     NativeQueueStore, pendingSteerRefusal, planChatPatch, readAutomationSource, readPrAutoFix, readQuestionAnswers, usageAfterCompaction,
 } from '../src';
 
@@ -30,7 +30,7 @@ function answer(op: Op): unknown {
     try {
         return rules[op.op](op) ?? null;
     } catch (error) {
-        if (!(error instanceof ChatRuleError)) {throw error;}
+        if (!(error instanceof RuleError)) {throw error;}
         const { status, message, code, fields } = error;
         return { error: { status, message, code: code ?? null, ...(fields ? { fields } : {}) } };
     }

@@ -80,6 +80,7 @@ pub mod queue_scheduler;
 pub mod queue_state;
 pub mod queue_support;
 pub mod ralph;
+mod refusal;
 pub mod remote_connectors;
 pub mod remote_servers;
 pub mod repo_files;

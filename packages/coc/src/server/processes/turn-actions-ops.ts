@@ -8,7 +8,7 @@
 import type { AIProcess, AIProcessStatus, GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { checkRewindable, readQuestionAnswers, textareaAnswerError } from '@plusplusoneplusplus/coc-native';
-import { APIError, badRequest, chatRule, internalError, missingFields, notFound } from '../errors';
+import { APIError, badRequest, nativeRule, internalError, missingFields, notFound } from '../errors';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { readActiveProviderSession } from './active-provider-session';
 import { processOperationAdmission } from './process-operation-admission';
@@ -115,7 +115,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
 
                     // By turnIndex value, not array position, so gaps are handled.
                     const target = (proc.conversationTurns ?? []).find(t => t.turnIndex === turnIndex);
-                    chatRule(() => checkRewindable({
+                    nativeRule(() => checkRewindable({
                         status: proc.status,
                         pending: proc.pendingMessages?.length ?? 0,
                         bound: !!proc.activeProviderSession,
@@ -206,7 +206,7 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
         async answerQuestions(chatId, batchId, answers) {
             if (!batchId) {throw missingFields(['batchId']);}
             if (answers.length === 0) {throw missingFields(['answers']);}
-            const accepted = chatRule(() => readQuestionAnswers<AskUserAnswerInput>(answers));
+            const accepted = nativeRule(() => readQuestionAnswers<AskUserAnswerInput>(answers));
             if (!deps.answerAskUserQuestions) {throw notFound('Bridge not available');}
             const proc = await resolveProcess(store, chatId);
             const questions = proc?.pendingAskUser?.filter(q => q.batchId === batchId) ?? [];

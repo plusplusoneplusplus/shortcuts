@@ -62,6 +62,6 @@ describe('CodexAppServerClient turn translation (native)', () => {
     it('sends app-server input items for turn/start', async () => {
         const result = await run([['turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } }]]);
         const start = result.requests.find(([method]) => method === 'turn/start');
-        expect(start?.[1]).toEqual({ threadId: 'thread-1', input: [{ type: 'text', text: 'hi', text_elements: [] }] });
+        expect(start?.[1]).toEqual({ threadId: 'thread-1', input: [{ type: 'text', text: 'hi', text_elements: [] }], approvalPolicy: 'never' });
     });
 });

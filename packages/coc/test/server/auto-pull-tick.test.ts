@@ -1,25 +1,20 @@
 /**
- * Server-side auto-pull tick tests (AC-02 + the persistence half of AC-03).
- *
- * Ported from the deleted client suite `test/spa/react/features/git/autoPullTick.test.ts`:
- * one case per outcome (in-flight skip, dirty skip, pre-check error, job started,
- * job failed), plus the rules the client version couldn't express — that the pull
- * goes through `GitOperationRunner.start({ op: 'pull' })` rather than the branch
- * service, and that each terminal outcome lands in the run-state file.
+ * Server-side auto-pull tick tests: the pull goes through
+ * `GitOperationRunner.start({ op: 'pull' })`, and each terminal outcome lands
+ * in the run-state file. coc-native's tests cover which outcome a repository
+ * gets.
  *
  * A real `GitOperationRunner` over an in-memory git-ops store, so the 409
  * single-flight guard under test is the production one. Real filesystem under a
  * temp dir; no git, no timers.
  */
 
-import { type RepoOperationType } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { GitChange } from '@plusplusoneplusplus/coc-native';
-import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
-import { AUTO_PULL_MESSAGES, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
+import { GitOperationRunner } from '../../src/server/git/git-operation-runner';
+import { runAutoPullTick, type AutoPullTickDeps } from '../../src/server/git/auto-pull-tick';
 import { readAutoPullState } from '@plusplusoneplusplus/coc-native';
 
 const WS = 'ws-auto-pull';
@@ -43,16 +38,6 @@ function createGitOpsStore() {
     };
 }
 
-function change(stage: GitChange['stage'], filePath: string): GitChange {
-    return {
-        filePath,
-        status: stage === 'untracked' ? 'untracked' : 'modified',
-        stage,
-        repositoryRoot: REPO_ROOT,
-        repositoryName: 'root',
-    } as GitChange;
-}
-
 let dataDir: string;
 let store: ReturnType<typeof createGitOpsStore>;
 let runner: GitOperationRunner;
@@ -71,26 +56,17 @@ afterEach(() => {
     fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-interface Overrides {
-    isPullRunning?: () => Promise<boolean>;
-    getChanges?: (repoRoot: string) => Promise<readonly GitChange[]>;
-    pull?: (repoRoot: string) => Promise<GitOperationOutcome>;
-    getRepoOperation?: (repoRoot: string) => Promise<RepoOperationType>;
-    abortRebase?: (repoRoot: string) => Promise<GitOperationOutcome>;
-}
-
-function deps(overrides: Overrides = {}) {
+function deps(overrides: Partial<Pick<AutoPullTickDeps, 'isPullRunning' | 'check' | 'pull'>> = {}): AutoPullTickDeps {
     return {
         dataDir,
         workspaceId: WS,
         repoRoot: REPO_ROOT,
         runner,
         now: () => NOW,
-        isPullRunning: overrides.isPullRunning ?? (async () => false),
-        getChanges: overrides.getChanges ?? (async () => []),
-        pull: overrides.pull ?? (async (): Promise<GitOperationOutcome> => ({ success: true })),
-        getRepoOperation: overrides.getRepoOperation ?? (async (): Promise<RepoOperationType> => 'none'),
-        abortRebase: overrides.abortRebase ?? (async (): Promise<GitOperationOutcome> => ({ success: true })),
+        isPullRunning: async () => false,
+        check: async () => undefined,
+        pull: async () => ({ result: { outcome: 'success' }, job: { success: true } }),
+        ...overrides,
     };
 }
 
@@ -102,64 +78,29 @@ async function flush(): Promise<void> {
 
 describe('runAutoPullTick outcomes', () => {
     it('skips when a pull job is already running, without touching the tree', async () => {
-        const getChanges = vi.fn(async () => []);
-        const pull = vi.fn(async () => ({ success: true }));
+        const check = vi.fn(async () => undefined);
+        const pull = vi.fn();
 
-        const result = await runAutoPullTick(deps({ isPullRunning: async () => true, getChanges, pull }));
+        const result = await runAutoPullTick(deps({ isPullRunning: async () => true, check, pull }));
 
         expect(result.outcome).toBe('skipped-in-flight');
-        expect(getChanges).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
         expect(pull).not.toHaveBeenCalled();
         expect(readAutoPullState(dataDir, WS)?.outcome).toBe('skipped-in-flight');
     });
 
-    it('skips a dirty tree and records the reason', async () => {
-        const pull = vi.fn(async () => ({ success: true }));
+    it('records why a repository was skipped, without pulling it', async () => {
+        const pull = vi.fn();
 
-        const result = await runAutoPullTick(deps({
-            getChanges: async () => [change('unstaged', 'src/a.ts')],
-            pull,
-        }));
+        const result = await runAutoPullTick(deps({ check: async () => ({ outcome: 'skipped-dirty', message: 'dirty tree' }), pull }));
 
-        expect(result.outcome).toBe('skipped-dirty');
-        expect(result.message).toBe(AUTO_PULL_MESSAGES.dirty);
+        expect(result).toEqual({ outcome: 'skipped-dirty', message: 'dirty tree' });
         expect(pull).not.toHaveBeenCalled();
         expect(readAutoPullState(dataDir, WS)).toEqual({
             lastRunAt: new Date(NOW).toISOString(),
             outcome: 'skipped-dirty',
-            message: AUTO_PULL_MESSAGES.dirty,
+            message: 'dirty tree',
         });
-    });
-
-    it('skips a staged-only tree', async () => {
-        const result = await runAutoPullTick(deps({ getChanges: async () => [change('staged', 'src/a.ts')] }));
-        expect(result.outcome).toBe('skipped-dirty');
-    });
-
-    it('pulls an untracked-only tree', async () => {
-        const pull = vi.fn(async () => ({ success: true }));
-
-        const result = await runAutoPullTick(deps({
-            getChanges: async () => [change('untracked', 'notes.txt')],
-            pull,
-        }));
-
-        expect(result.outcome).toBe('started-job');
-        expect(pull).toHaveBeenCalledWith(REPO_ROOT);
-    });
-
-    it('skips when the working-tree pre-check throws', async () => {
-        const pull = vi.fn(async () => ({ success: true }));
-
-        const result = await runAutoPullTick(deps({
-            getChanges: async () => { throw new Error('git status exploded'); },
-            pull,
-        }));
-
-        expect(result.outcome).toBe('skipped-precheck-error');
-        expect(result.message).toBe(AUTO_PULL_MESSAGES.precheckError);
-        expect(pull).not.toHaveBeenCalled();
-        expect(readAutoPullState(dataDir, WS)?.outcome).toBe('skipped-precheck-error');
     });
 
     it('starts a pull job through the runner and records success when it settles', async () => {
@@ -180,7 +121,10 @@ describe('runAutoPullTick outcomes', () => {
     });
 
     it('records a failed outcome with the pull error when the job fails', async () => {
-        await runAutoPullTick(deps({ pull: async () => ({ success: false, error: 'refusing to merge unrelated histories' }) }));
+        await runAutoPullTick(deps({ pull: async () => {
+            const error = 'refusing to merge unrelated histories';
+            return { result: { outcome: 'failed', message: error }, job: { success: false, error } };
+        } }));
         await flush();
 
         expect(readAutoPullState(dataDir, WS)).toEqual({
@@ -232,110 +176,5 @@ describe('runAutoPullTick outcomes', () => {
         }));
 
         expect(result.outcome).toBe('started-job');
-    });
-});
-
-describe('runAutoPullTick never leaves a conflicted rebase behind', () => {
-    /** A repo whose `pull --rebase` stops on a conflict until the rebase is aborted. */
-    function conflictingRepo(abortSucceeds = true) {
-        let operation: RepoOperationType = 'none';
-        return {
-            getRepoOperation: vi.fn(async () => operation),
-            pull: vi.fn(async (): Promise<GitOperationOutcome> => {
-                operation = 'rebase';
-                return { success: false, error: 'could not apply 34c746cbc... feat: keep closed files' };
-            }),
-            abortRebase: vi.fn(async (): Promise<GitOperationOutcome> => {
-                if (!abortSucceeds) return { success: false, error: 'abort failed' };
-                operation = 'none';
-                return { success: true };
-            }),
-            current: () => operation,
-        };
-    }
-
-    it('aborts the rebase a conflicted pull left and records failed-conflict', async () => {
-        const repo = conflictingRepo();
-
-        await runAutoPullTick(deps(repo));
-        await flush();
-
-        expect(repo.abortRebase).toHaveBeenCalledWith(REPO_ROOT);
-        expect(repo.current()).toBe('none');
-        expect(readAutoPullState(dataDir, WS)).toEqual({
-            lastRunAt: new Date(NOW).toISOString(),
-            outcome: 'failed-conflict',
-            message: AUTO_PULL_MESSAGES.conflictRolledBack,
-        });
-        expect(store.jobs).toEqual([expect.objectContaining({ op: 'pull', status: 'failed' })]);
-    });
-
-    it('reports a stuck rebase when the abort itself fails', async () => {
-        const repo = conflictingRepo(false);
-
-        await runAutoPullTick(deps(repo));
-        await flush();
-
-        expect(readAutoPullState(dataDir, WS)).toEqual({
-            lastRunAt: new Date(NOW).toISOString(),
-            outcome: 'failed-conflict',
-            message: AUTO_PULL_MESSAGES.conflictStuck,
-        });
-    });
-
-    it('rolls back when the pull throws mid-rebase', async () => {
-        let operation: RepoOperationType = 'none';
-        const abortRebase = vi.fn(async () => { operation = 'none'; return { success: true }; });
-
-        await runAutoPullTick(deps({
-            getRepoOperation: async () => operation,
-            pull: async () => { operation = 'rebase'; throw new Error('pull exploded'); },
-            abortRebase,
-        }));
-        await flush();
-
-        expect(abortRebase).toHaveBeenCalledOnce();
-        expect(readAutoPullState(dataDir, WS)?.outcome).toBe('failed-conflict');
-    });
-
-    it('does not abort anything when a failed pull left no rebase', async () => {
-        const abortRebase = vi.fn(async () => ({ success: true }));
-
-        await runAutoPullTick(deps({
-            pull: async () => ({ success: false, error: 'network down' }),
-            abortRebase,
-        }));
-        await flush();
-
-        expect(abortRebase).not.toHaveBeenCalled();
-        expect(readAutoPullState(dataDir, WS)?.outcome).toBe('failed');
-    });
-
-    it.each(['rebase', 'merge', 'cherry-pick'] as const)(
-        'skips without pulling while a %s is already in progress',
-        async (operation) => {
-            const pull = vi.fn(async () => ({ success: true }));
-            const abortRebase = vi.fn(async () => ({ success: true }));
-
-            const result = await runAutoPullTick(deps({ getRepoOperation: async () => operation, pull, abortRebase }));
-
-            expect(result).toEqual({ outcome: 'skipped-in-progress', message: AUTO_PULL_MESSAGES.inProgress });
-            expect(pull).not.toHaveBeenCalled();
-            // Someone else's operation is theirs to finish — never abort it.
-            expect(abortRebase).not.toHaveBeenCalled();
-            expect(readAutoPullState(dataDir, WS)?.outcome).toBe('skipped-in-progress');
-        },
-    );
-
-    it('skips when the in-progress probe throws', async () => {
-        const pull = vi.fn(async () => ({ success: true }));
-
-        const result = await runAutoPullTick(deps({
-            getRepoOperation: async () => { throw new Error('git dir unreadable'); },
-            pull,
-        }));
-
-        expect(result.outcome).toBe('skipped-precheck-error');
-        expect(pull).not.toHaveBeenCalled();
     });
 });

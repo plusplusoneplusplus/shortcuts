@@ -14,7 +14,7 @@ import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { AutoCompactSettingsRequest, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { planChatPatch } from '@plusplusoneplusplus/coc-native';
-import { APIError, chatRule } from '../errors';
+import { APIError, nativeRule } from '../errors';
 import { emitPadUpdated } from '../streaming/sse-handler';
 import { ChatPadStore, PadValidationError, type ChatPad, type ReplacePadInput } from '../pad/pad-store';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -105,7 +105,7 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
                     && deps.getLiveFeatureFlags?.()?.browserControlEnabled === true
                     && typeof workspaceId === 'string'
                     && !(dataDir && readEffectiveDisabledLlmTools(dataDir, workspaceId).includes('browser'));
-                const updates = chatRule(() => planChatPatch(patch, existing.metadata, browserEnabled)) as Partial<AIProcess>;
+                const updates = nativeRule(() => planChatPatch(patch, existing.metadata, browserEnabled)) as Partial<AIProcess>;
                 if (Object.keys(updates).length > 0) {await store.updateProcess(existing.id, updates);}
                 // Keep the queue task's display name in step with a renamed chat.
                 if (updates.customTitle !== undefined && isQueueProcessId(existing.id) && bridge) {
