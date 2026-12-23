@@ -676,20 +676,26 @@ async fn a_quiet_turn_ends_at_its_idle_window_or_wall_clock_cap() {
 
 #[tokio::test]
 async fn an_unanswered_approval_is_not_idle() {
+    // The idle window has to cover what is activity-free but not blocked: the
+    // fake's start before its question, and its answer after the decline. A
+    // slow runner (Windows CI) takes well over 200ms for those; one second is
+    // still far below the wait below.
+    const IDLE: Duration = Duration::from_millis(1_000);
     let fake = fake!();
     let channel = channel().await;
     let mut body = run_body(&fake, "c1", "r1", None, "approve this");
     body["options"] = json!({ "approvalPolicy": "untrusted" });
-    body["idleTimeoutMs"] = json!(200);
+    body["idleTimeoutMs"] = json!(IDLE.as_millis() as u64);
     let mut run = stream(&channel, body).await;
     let approval = loop {
-        let line = run.next_output().await.unwrap();
+        let line = run.next_output().await.expect("the run asks before it ends");
+        assert_ne!(line["kind"], "error", "the run ended before its question: {line}");
         if line["kind"] == "approval" {
             break line;
         }
     };
-    // Three idle windows while the question waits.
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    // Well past the idle window while the question waits.
+    tokio::time::sleep(IDLE * 5 / 2).await;
     let request: Value = serde_json::from_str(approval["request"].as_str().unwrap()).unwrap();
     let answer = json!({ "run": "r1", "approvalId": request["approvalId"], "allow": false });
     assert_eq!(channel.call("approve", answer).await, json!({ "result": null }));
