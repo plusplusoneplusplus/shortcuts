@@ -5,22 +5,23 @@
 //! - `registry.json` holds the tool table in display order (name, settings
 //!   label and description, default on/off, `scriptable: false` for tools
 //!   `run_tool_script` may not call, `readOnly` for tools canvas scripts may
-//!   call) and a structural mirror of each tool's input-schema `parameters`.
+//!   call).
 //!   UI side channels (`suggest_follow_ups`, `react`, `update_checklist`),
 //!   stateful UI control (`browser`), questions (`ask_user`), job starts
 //!   (`send_message`, `cancel_thread`), outward side effects
 //!   (`create_pull_request`), `pad_set` and `extension_canvas` are not
-//!   scriptable. Both tables keep the old TypeScript key order, so their JSON
-//!   is byte for byte what the settings page received.
-//! - The mirror only feeds the settings page's compact parameter summary; the
-//!   live schemas stay with each tool's `defineTool()` in coc, and coc's drift
-//!   test compares the two. `browser` takes the shared browser tool schema.
+//!   scriptable. The table keeps the old TypeScript key order, so its
+//!   JSON is byte for byte what the settings page received.
+//! - The settings page's compact parameter summary comes from what the model
+//!   reads about each tool (`llm_tools::definitions`).
 //! - Feature groups hide tools whose feature is off; the removed names are
 //!   tools that no longer exist but may linger in saved preferences.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
+use crate::llm_tools::definitions;
+use crate::ralph::json::Js;
 use crate::transcripts::json::Json;
 
 /// Artifact and canvas-read tools.
@@ -86,20 +87,16 @@ fn tables() -> &'static Tables {
     TABLES.get_or_init(|| {
         let data = Json::parse(include_str!("registry.json")).expect("registry.json is valid");
         let registry = data.get("registry").and_then(Json::as_array).expect("registry").to_vec();
-        let names = registry
+        let names: Vec<String> = registry
             .iter()
             .map(|t| t.get("name").and_then(Json::as_str).expect("tool name").to_string())
             .collect();
-        let Some(Json::Obj(mut schemas)) = data.get("parameterSchemas").cloned() else {
-            panic!("parameterSchemas");
+        let schema = |name: &String| {
+            let definition = definitions::definition(name, &Js::Undef)?;
+            let schema = Json::parse(&definition.prop("parameters").stringify()?)?;
+            Some((name.clone(), schema))
         };
-        let browser = crate::shared_helpers::data()["constants"]["BROWSER_TOOL_PARAMETERS"].clone();
-        let browser = Json::parse(&browser.to_string()).expect("browser schema");
-        for (name, schema) in schemas.iter_mut() {
-            if name == "browser" {
-                *schema = browser.clone();
-            }
-        }
+        let schemas = names.iter().filter_map(schema).collect();
         Tables { registry, names, schemas }
     })
 }
@@ -172,6 +169,16 @@ fn set(entries: &mut Vec<(String, Json)>, key: &str, value: Json) {
 /// Whether `run_tool_script` may call the tool. Unregistered tools may not.
 pub fn is_scriptable(name: &str) -> bool {
     registry().iter().any(|tool| tool_name(tool) == name && flag(tool, "scriptable") != Some(false))
+}
+
+/// Whether the table lists the tool.
+pub fn is_registered(name: &str) -> bool {
+    registry().iter().any(|tool| tool_name(tool) == name)
+}
+
+/// Whether the tool only reads.
+pub fn is_read_only(name: &str) -> bool {
+    registry().iter().any(|tool| tool_name(tool) == name && flag(tool, "readOnly") == Some(true))
 }
 
 /// Whether the tool no longer exists.

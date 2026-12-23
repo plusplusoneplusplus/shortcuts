@@ -6,7 +6,7 @@
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
-import { getOrCreateServerIdentity } from '../servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';

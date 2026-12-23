@@ -10,9 +10,13 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::service::normalize_model;
 use crate::image_file::is_supported_codex_image_path;
+use crate::ralph::json::Js;
 use coc_base::workspace::node_path_resolve;
 
 /// Codex always runs with no approvals, a full-access sandbox and network:
@@ -112,7 +116,7 @@ pub fn linked_skill_targets(skill_directory: &str) -> Vec<String> {
 }
 
 /// A canonical path as Node's `realpathSync` prints it: no `\\?\` prefix.
-fn display_path(path: &Path) -> String {
+pub(super) fn display_path(path: &Path) -> String {
     let text = path.to_string_lossy();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
         return format!(r"\\{rest}");
@@ -139,6 +143,62 @@ pub fn turn_input(prompt: &str, system_message: Option<&str>, file_paths: &[Stri
     let image_paths =
         file_paths.iter().filter(|path| is_supported_codex_image_path(path)).cloned().collect();
     TurnInput { text, image_paths }
+}
+
+/// Codex features a text-only request turns off: its tools, integrations and hooks.
+const TEXT_ONLY_DISABLED_FEATURES: [&str; 14] = [
+    "shell_tool",
+    "unified_exec",
+    "apps",
+    "plugins",
+    "multi_agent",
+    "view_image",
+    "image_generation",
+    "tool_suggest",
+    "skill_search",
+    "hooks",
+    "browser_use",
+    "computer_use",
+    "goals",
+    "sleep_tool",
+];
+
+/// Thread config of a text-only request: no instructions or MCP servers beyond
+/// the prompt. Codex always keeps its script and patch tools; the read-only
+/// sandbox stops them from changing anything. Codex merges this over the user's
+/// `config.toml` (`config_toml`, empty when there is none), so each MCP server
+/// configured there has to be turned off by name.
+pub fn text_only_config(config_toml: &str) -> Js {
+    let mut servers = Js::obj(Vec::new());
+    for name in configured_mcp_servers(config_toml) {
+        servers.set(name, Js::obj(vec![("enabled", Js::Bool(false))]));
+    }
+    let features = TEXT_ONLY_DISABLED_FEATURES.map(|name| (name, Js::Bool(false)));
+    Js::obj(vec![
+        ("web_search", Js::str("disabled")),
+        ("project_doc_max_bytes", Js::Num(0.0)),
+        ("developer_instructions", Js::str("")),
+        ("notify", Js::Arr(Vec::new())),
+        ("include_permissions_instructions", Js::Bool(false)),
+        ("include_apps_instructions", Js::Bool(false)),
+        ("include_environment_context", Js::Bool(false)),
+        ("include_collaboration_mode_instructions", Js::Bool(false)),
+        ("skills", Js::obj(vec![("include_instructions", Js::Bool(false))])),
+        ("agents", Js::obj(vec![("enabled", Js::Bool(false))])),
+        ("features", Js::obj(features.into())),
+        ("mcp_servers", servers),
+    ])
+}
+
+/// Names of the `[mcp_servers.<name>]` tables in a Codex `config.toml`.
+fn configured_mcp_servers(toml: &str) -> impl Iterator<Item = &str> {
+    static HEADER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))"#)
+            .expect("a valid pattern")
+    });
+    HEADER.captures_iter(toml).filter_map(|header| {
+        header.get(1).or_else(|| header.get(2)).or_else(|| header.get(3)).map(|name| name.as_str())
+    })
 }
 
 #[cfg(test)]

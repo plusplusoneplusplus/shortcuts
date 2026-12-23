@@ -5,6 +5,10 @@
 //!   the Ask AI reply) as operations on a target's comment list;
 //! - [`page`] and [`page_store`]: web page comments (`kind=page`): request
 //!   parsing, the chat message, and the per-chat JSON file with screenshots;
+//! - [`stored`]: task file and diff comments (`kind=file`, `kind=diff`): their
+//!   records, request checks, counts and "Resolve with AI" runs;
+//! - [`relocate`]: where a task comment's text went when its file changed;
+//! - [`ask_ai`]: the Ask AI prompts of every kind;
 //! - [`items`]: task, diff and note comments as `ResolveCommentItem`s, and the
 //!   task input of a "Resolve with AI" chat.
 //!
@@ -12,13 +16,17 @@
 //! through JavaScript callbacks. Values are [`JsJson`], so key order, UTF-16
 //! lengths and number text match what V8 did.
 //!
-//! `rust/core/tests/fixtures/comments/golden.json` pins the TypeScript this
-//! replaced.
+//! `rust/core/tests/fixtures/comments/golden.json` and
+//! `rust/core/tests/fixtures/task_comments/golden.json` pin the TypeScript
+//! this replaced.
 
+pub mod ask_ai;
 pub mod items;
 pub mod ops;
 pub mod page;
 pub mod page_store;
+pub mod relocate;
+pub mod stored;
 
 use crate::storage_snapshot::json::utf16;
 pub use crate::storage_snapshot::json::JsJson;

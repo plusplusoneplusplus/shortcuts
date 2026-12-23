@@ -10,6 +10,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
+import { runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { capacityJson } from '../sandboxes/sandbox-messages';
 import type { SandboxHostLoad, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteServerSource } from './workspace-directory';
@@ -66,59 +67,21 @@ export interface ServerListOptions {
     timeoutMs?: number;
 }
 
-const GB = 1024 ** 3;
-
-function toGb(bytes: number): number {
-    return Math.round((bytes / GB) * 10) / 10;
-}
-
 /**
  * Why a machine has no room for another thread now, or undefined when it has:
  * as many busy sandboxes as its `maxBusy`, or less available memory than its
  * `minAvailableMemBytes` (when the machine reports available memory).
  */
 export function hostBusyReason(load: SandboxHostLoad): string | undefined {
-    if (load.busySandboxes >= load.maxBusy) {
-        return `${load.busySandboxes} sandbox${load.busySandboxes === 1 ? ' is' : 'es are'} already working there (limit ${load.maxBusy} on ${load.cpus} CPU${load.cpus === 1 ? '' : 's'})`;
-    }
-    if (load.minAvailableMemBytes > 0 && load.availableMemBytes !== undefined && load.availableMemBytes < load.minAvailableMemBytes) {
-        return `only ${toGb(load.availableMemBytes)} GB of memory is available (keeps ${toGb(load.minAvailableMemBytes)} GB free)`;
-    }
-    return undefined;
-}
-
-function summarizeMachine(load: SandboxHostLoad): ServerMachineSummary {
-    const busy = hostBusyReason(load);
-    return {
-        cpus: load.cpus,
-        loadAvg1m: load.loadAvg1m,
-        memGb: { total: toGb(load.totalMemBytes), ...(load.availableMemBytes === undefined ? {} : { available: toGb(load.availableMemBytes) }) },
-        busySandboxes: load.busySandboxes,
-        maxBusy: load.maxBusy,
-        ...(busy ? { busy } : {}),
-    };
+    return runRemoteServerOp({ op: 'hostBusy', load });
 }
 
 export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSandboxSummary {
-    return {
-        state: status.state,
-        slots: status.capacity,
-        perRepo: status.perRepo,
-        disk: {
-            ...(status.disk.freeBytes === undefined ? {} : { freeGb: toGb(status.disk.freeBytes) }),
-            minFreeGb: toGb(status.disk.minFreeBytes),
-            cacheGb: toGb(status.disk.cacheBytes),
-        },
-        cachedRepos: status.cachedRepos,
-        signIns: status.auth,
-        ...(status.host ? { machine: summarizeMachine(status.host) } : {}),
-    };
+    return runRemoteServerOp({ op: 'sandboxCapacity', status });
 }
 
 export function toConnection(status: string | undefined): ServerConnection {
-    if (status === 'online' || status === 'connecting') {return status;}
-    if (status === 'idle' || status === undefined) {return 'not-connected';}
-    return 'offline';
+    return runRemoteServerOp({ op: 'connection', status });
 }
 
 function errorText(err: unknown): string {

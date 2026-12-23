@@ -15,7 +15,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execGitAsync, readGitBlob } from '@plusplusoneplusplus/coc-native';
+import { execGitAsync, readGitBlob, toRepoRelative } from '@plusplusoneplusplus/coc-native';
 import type { GitCacheService } from './git-cache';
 
 export type WorkingTreeContentStage = 'staged' | 'unstaged' | 'untracked';
@@ -91,22 +91,6 @@ export interface WorkingTreeContentRequest {
     baseAbsPath: string;
     repoRoot: string;
     stage: WorkingTreeContentStage;
-}
-
-/** Repository-relative, forward-slash path — the spelling git's pathspecs and tree lookups take. */
-export function toRepoRelative(repoRoot: string, absPath: string): string {
-    return path.relative(repoRoot, absPath).split(path.sep).join('/');
-}
-
-/**
- * Resolve a caller-supplied path against the workspace root.
- * Returns `null` for a path that escapes the root or names the root itself.
- */
-export function resolveWorkingTreePath(repoRoot: string, filePath: string): string | null {
-    const absPath = path.isAbsolute(filePath) ? path.normalize(filePath) : path.join(repoRoot, filePath);
-    const rel = path.relative(repoRoot, absPath);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-    return absPath;
 }
 
 export function languageFromPath(filePath: string): string {

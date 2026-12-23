@@ -8,38 +8,22 @@
  * Mapping (per workspace):
  *   ~/.coc/repos/<workspaceId>/notes/  ↔  ~/.coc/sync/<sync-subfolder>/
  *
- * This file is the thin facade: it owns the {@link SyncStatus}, wires the
- * git / mirror / conflict / transaction / scheduler kernels together, and keeps
- * the public `start` / `stop` / `triggerSync` / `getStatus` API stable. The
- * ordering-sensitive work lives in the kernels beside it (`sync-git`,
- * `sync-mirror`, `sync-conflict`, `sync-transaction`, `sync-scheduler`).
+ * The sync itself (lock, copies, merges, push, and their order) is native:
+ * `coc-native`'s `runNotesSync`. This file owns the {@link SyncStatus}, the
+ * timer, the logger and the AI resolver.
  */
 
+import * as os from 'os';
 import * as path from 'path';
 import { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES } from './sync-constants';
-import { readSyncReconcileMarker, readSyncResolutionMarker, syncReconcileReport } from '@plusplusoneplusplus/coc-native';
+import { readSyncReconcileMarker, readSyncResolutionMarker, runNotesSync, syncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_LOGGER } from './sync-types';
 import type { SyncStatus, SyncEngineOptions, SyncLogger } from './sync-types';
-import { SyncGitRepository } from './sync-git';
-import { SyncMirrorCopier } from './sync-mirror';
-import { SyncConflictResolver } from './sync-conflict';
-import { SyncTransactionRunner } from './sync-transaction';
 import { SyncScheduler } from './sync-scheduler';
-import { acquireLock, releaseLock } from './sync-lock';
-
-// ── Re-exports ────────────────────────────────────────────────────────────────
-// The engine is the historical entry point; keep its surface stable by
-// re-exporting the primitives that moved into the kernel modules.
 
 export { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES };
-export { SYNC_IGNORE_NAMES, copyDirContents } from './sync-mirror';
 export { nextSyncDelayMs, SyncScheduler } from './sync-scheduler';
-export { backupTagStamp } from './sync-transaction';
-export { SyncGitRepository } from './sync-git';
-export { SyncMirrorCopier } from './sync-mirror';
-export { SyncConflictResolver } from './sync-conflict';
-export { SyncTransactionRunner } from './sync-transaction';
-export type { SyncStatus, SyncEngineOptions, SyncLogger, ReconcileResult } from './sync-types';
+export type { SyncStatus, SyncEngineOptions, SyncLogger } from './sync-types';
 
 export class SyncEngine {
     private readonly workspaceId: string;
@@ -60,12 +44,7 @@ export class SyncEngine {
         lastResolution: null,
     };
 
-    // Kernels are held as fields (not just constructor locals) so the ordered
-    // transaction can be driven and observed in isolation from tests.
-    private readonly git: SyncGitRepository;
-    private readonly mirror: SyncMirrorCopier;
-    private readonly resolver: SyncConflictResolver;
-    private readonly transaction: SyncTransactionRunner;
+    private readonly aiInvoker: SyncEngineOptions['aiInvoker'];
     private readonly scheduler: SyncScheduler;
 
     /** The remote of the most recent sync, so a scheduled tick knows where to push. */
@@ -84,18 +63,7 @@ export class SyncEngine {
         this.logger = opts.logger ?? DEFAULT_LOGGER;
         this.localDir = path.join(opts.dataDir, 'repos', opts.workspaceId, 'notes');
 
-        this.git = new SyncGitRepository(this.syncRepoDir, this.logger);
-        this.mirror = new SyncMirrorCopier(this.localDir, this.syncRepoDir);
-        this.resolver = new SyncConflictResolver(this.git, this.syncRepoDir, this.logger, opts.aiInvoker);
-        this.transaction = new SyncTransactionRunner({
-            git: this.git,
-            mirror: this.mirror,
-            resolver: this.resolver,
-            syncRepoDir: this.syncRepoDir,
-            localDir: this.localDir,
-            logger: this.logger,
-            status: this.status,
-        });
+        this.aiInvoker = opts.aiInvoker;
         this.scheduler = new SyncScheduler({
             logger: this.logger,
             maxBackoffMs: MAX_SYNC_BACKOFF_MINUTES * 60_000,
@@ -156,36 +124,32 @@ export class SyncEngine {
         return this.getStatus();
     }
 
-    /**
-     * Guard the ordered transaction with the in-progress flag and the cross-process
-     * lock, and fold any thrown failure into `lastError`. The ordering-sensitive
-     * body lives in {@link SyncTransactionRunner}; this wrapper only owns the
-     * things a skipped/failed tick must leave consistent.
-     */
+    /** Run one sync, unless one is already running here. */
     private async performSync(gitRemote: string): Promise<void> {
         if (this.status.inProgress) {
             this.logger.warn('Sync already in progress, skipping');
             return;
         }
-
-        if (!await acquireLock(this.lockPath)) {
-            this.logger.warn('Could not acquire sync lock, skipping');
-            return;
-        }
-
         this.gitRemoteCache = gitRemote;
-        this.status.inProgress = true;
-        this.status.lastError = null;
-
+        const { aiInvoker } = this;
         try {
-            await this.transaction.run(gitRemote);
+            await runNotesSync({
+                syncRepoDir: this.syncRepoDir,
+                localDir: this.localDir,
+                lockPath: this.lockPath,
+                gitRemote,
+                hostname: os.hostname(),
+                pushPending: this.status.pushPending,
+            }, {
+                log: (level, message) => this.logger[level](message),
+                status: changes => { Object.assign(this.status, changes); },
+                resolve: aiInvoker && (prompt => aiInvoker(prompt)),
+            });
         } catch (err: unknown) {
+            // The native side is missing or stopped; it reports everything else.
             const message = err instanceof Error ? err.message : String(err);
-            this.status.lastError = message;
             this.logger.error(`Sync failed: ${message}`);
-        } finally {
-            this.status.inProgress = false;
-            await releaseLock(this.lockPath);
+            Object.assign(this.status, { lastError: message, inProgress: false, reconcileInProgress: false });
         }
     }
 }

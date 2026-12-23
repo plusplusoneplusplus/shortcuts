@@ -207,11 +207,15 @@ pub fn read(path: &str) -> Outcome {
     ]))
 }
 
-/// True when a workspace root holds `.git`, a WSL root read through its share.
+/// Where `host` finds a workspace root's `.git`: a WSL root's is on its share.
+/// `None` when the root's distro is unknown.
+fn git_directory(host: &Host, root: &str) -> Option<String> {
+    host.resolve_path_for_host_filesystem(root, &[".git"]).ok()
+}
+
+/// True when a workspace root holds `.git`.
 pub fn has_git_directory(root: &str) -> bool {
-    Host::current()
-        .resolve_path_for_host_filesystem(root, &[".git"])
-        .is_ok_and(|git| node_fs::exists(&git))
+    git_directory(&Host::current(), root).is_some_and(|git| node_fs::exists(&git))
 }
 
 /// Git repos at `dir` (itself and its direct children) that are not among the
@@ -257,6 +261,21 @@ mod tests {
 
     fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
         expected.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn a_wsl_roots_git_folder_is_looked_up_on_its_share() {
+        let find = |win32: bool, distro: Option<&str>, root: &str| {
+            let host = Host { win32, default_distro: distro.map(str::to_owned) };
+            git_directory(&host, root)
+        };
+        let on_share = Some(r"\\wsl$\Ubuntu\home\tester\repo\.git".to_owned());
+        assert_eq!(find(true, Some("Ubuntu"), "/home/tester/repo"), on_share);
+        assert_eq!(find(true, None, r"\\wsl.localhost\Ubuntu\home\tester\repo"), on_share);
+        assert_eq!(find(true, None, "/home/tester/repo"), None);
+        assert_eq!(find(true, None, r"C:\src\repo").as_deref(), Some(r"C:\src\repo\.git"));
+        let linux = find(false, None, "/home/tester/repo");
+        assert_eq!(linux.as_deref(), Some("/home/tester/repo/.git"));
     }
 
     #[test]

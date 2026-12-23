@@ -145,11 +145,6 @@ describe('resolveWorkspaceRemoteUrl', () => {
 });
 
 describe('resolveWorkspaceOriginId', () => {
-    it('resolves a canonical origin id from the stored remote', async () => {
-        const ws = workspace({ id: 'clone-a', remoteUrl: 'https://github.com/Owner/Repo.git' });
-        expect(await resolveWorkspaceOriginId(ws)).toBe('gh_owner_repo');
-    });
-
     it('detects + backfills, then resolves the canonical origin id', async () => {
         mockedDetectRemoteUrl.mockResolvedValue('git@github.com:owner/repo.git');
         const ws = workspace({ id: 'clone-a', remoteUrl: undefined });

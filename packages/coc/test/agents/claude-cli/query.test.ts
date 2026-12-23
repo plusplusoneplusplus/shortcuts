@@ -4,7 +4,6 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ABORTED_MESSAGE,
-    buildClaudeCliArgs,
     buildClaudeCliEnv,
     CLAUDE_AGENT_SDK_PACKAGE,
     CLAUDE_AGENT_SDK_VERSION,
@@ -15,6 +14,7 @@ import {
     type ClaudeQuery,
     type ClaudeStreamingUserMessage,
 } from '../../../src/agents/claude-cli/query';
+import { claudeCliArgs } from '@plusplusoneplusplus/coc-native';
 import { claudeProcessEnv, setClaudeBaseUrl } from '../../../src/agents/claude-cli/base-url';
 
 const FAKE = path.join(__dirname, 'fixtures/fake-claude.cjs');
@@ -46,9 +46,9 @@ class Input {
     }
 }
 
-describe('buildClaudeCliArgs', () => {
+describe('claudeCliArgs', () => {
     it('passes the options CoC sets as the SDK does', () => {
-        const args = buildClaudeCliArgs({
+        const args = claudeCliArgs({
             model: 'claude-sonnet-4-5',
             effort: 'high',
             canUseTool: async () => ({ behavior: 'allow' }),
@@ -93,15 +93,15 @@ describe('buildClaudeCliArgs', () => {
     });
 
     it('passes nothing for no options, and keeps an explicit sandbox failIfUnavailable', () => {
-        expect(buildClaudeCliArgs({})).toEqual([]);
-        expect(buildClaudeCliArgs({ tools: [], safeMode: true, persistSession: false })).toEqual([
+        expect(claudeCliArgs({})).toEqual([]);
+        expect(claudeCliArgs({ tools: [], safeMode: true, persistSession: false })).toEqual([
             '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
         ]);
-        expect(buildClaudeCliArgs({ sandbox: { enabled: true, failIfUnavailable: false } })).toEqual([
+        expect(claudeCliArgs({ sandbox: { enabled: true, failIfUnavailable: false } })).toEqual([
             '--settings',
             '{"sandbox":{"enabled":true,"failIfUnavailable":false}}',
         ]);
-        expect(() => buildClaudeCliArgs({ plugins: [{ type: 'remote' as 'local', path: 'x' }] })).toThrow('Unsupported plugin type: remote');
+        expect(() => claudeCliArgs({ plugins: [{ type: 'remote' as 'local', path: 'x' }] })).toThrow('Unsupported plugin type: remote');
     });
 });
 

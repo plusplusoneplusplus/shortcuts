@@ -14,7 +14,16 @@
  */
 
 import { existsSync } from 'fs';
-import { ClaudeCliConnection, type ClaudeCliMessage } from '@plusplusoneplusplus/coc-native';
+import {
+    ClaudeCliConnection,
+    claudeCliArgs,
+    claudeCliEnv,
+    claudeCliPackages,
+    claudeSystemPromptFields,
+    createClaudeRun,
+    type ClaudeCliMessage,
+    type NativeClaudeRun,
+} from '@plusplusoneplusplus/coc-native';
 import { claudeProcessEnv } from './base-url';
 import type { WslAgent } from '../wsl/wsl-agent';
 
@@ -132,9 +141,6 @@ export interface ClaudeQuery extends AsyncIterable<Record<string, unknown>> {
     return(value?: unknown): Promise<{ done: true; value: unknown }>;
 }
 
-/** Message types that are protocol plumbing, not for the caller. */
-const HIDDEN_TYPES = new Set(['control_request', 'control_response', 'control_cancel_request', 'keep_alive', 'transcript_mirror']);
-
 /**
  * Start a query. Never throws: a CLI that can't start, exits with an error
  * or is aborted ends the iteration with that error.
@@ -153,10 +159,7 @@ export function claudeCodeBinaryPackages(
     arch: string = process.arch,
     preferMusl: boolean = platform === 'linux' && !hasGlibc(),
 ): string[] {
-    const base = `${CLAUDE_AGENT_SDK_PACKAGE}-${platform === 'android' ? 'linux' : platform}-${arch}`;
-    if (platform === 'android') return [`${base}-android`];
-    if (platform === 'linux') return preferMusl ? [`${base}-musl`, base] : [base, `${base}-musl`];
-    return [base];
+    return claudeCliPackages(platform, arch, preferMusl);
 }
 
 /** The CLI binary's path inside its package. */
@@ -192,44 +195,6 @@ function hasGlibc(): boolean {
     return report?.header?.glibcVersionRuntime !== undefined;
 }
 
-/** `--name=value`. */
-const flag = (name: string, value: string | number) => `${name}=${value}`;
-/** `--name value`, or `--name=value` when the value would read as a flag. */
-const flagPair = (name: string, value: string) =>
-    value.length > 1 && value.startsWith('-') ? [flag(name, value)] : [name, value];
-
-/** The CLI flags for `options`, in the SDK's order (stream-json flags are added natively). */
-export function buildClaudeCliArgs(options: NonNullable<ClaudeQueryOptions['options']>): string[] {
-    const args: string[] = [];
-    if (options.effort) args.push(flag('--effort', options.effort));
-    if (options.model) args.push(flag('--model', options.model));
-    if (options.canUseTool) args.push('--permission-prompt-tool=stdio');
-    if (options.resume) args.push(flag('--resume', options.resume));
-    if (options.tools) args.push('--tools', options.tools.join(','));
-    if (options.allowedTools?.length) args.push(flag('--allowedTools', options.allowedTools.join(',')));
-    if (options.disallowedTools?.length) args.push(flag('--disallowedTools', options.disallowedTools.join(',')));
-    if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
-        args.push(...flagPair('--mcp-config', JSON.stringify({ mcpServers: options.mcpServers })));
-    }
-    if (options.safeMode) args.push('--safe-mode', '--strict-mcp-config');
-    if (options.persistSession === false) args.push('--no-session-persistence');
-    if (options.settingSources !== undefined) args.push(flag('--setting-sources', options.settingSources.join(',')));
-    if (options.permissionMode) args.push(flag('--permission-mode', options.permissionMode));
-    if (options.allowDangerouslySkipPermissions) args.push('--allow-dangerously-skip-permissions');
-    if (options.includePartialMessages) args.push('--include-partial-messages');
-    for (const dir of options.additionalDirectories ?? []) args.push(flag('--add-dir', dir));
-    for (const plugin of options.plugins ?? []) {
-        if (plugin.type !== 'local') throw new Error(`Unsupported plugin type: ${(plugin as { type: string }).type}`);
-        args.push(flag('--plugin-dir', plugin.path));
-    }
-    if (options.forkSession) args.push('--fork-session');
-    if (options.resumeSessionAt) args.push(flag('--resume-session-at', options.resumeSessionAt));
-    if (options.sessionId) args.push(flag('--session-id', options.sessionId));
-    const settings = mergeSandbox(options.settings, options.sandbox);
-    if (settings) args.push(...flagPair('--settings', JSON.stringify(settings)));
-    return args;
-}
-
 /** `options` with this computer's paths as the CLI in WSL opens them. */
 function wslOptions(options: NonNullable<ClaudeQueryOptions['options']>, wsl: WslAgent): NonNullable<ClaudeQueryOptions['options']> {
     return {
@@ -241,56 +206,15 @@ function wslOptions(options: NonNullable<ClaudeQueryOptions['options']>, wsl: Ws
     };
 }
 
-/** Flag-level settings with the sandbox option folded in, like the SDK does. */
-function mergeSandbox(
-    settings: Record<string, unknown> | undefined,
-    sandbox: NonNullable<ClaudeQueryOptions['options']>['sandbox'],
-): Record<string, unknown> | undefined {
-    if (!sandbox) return settings;
-    const base = settings ?? {};
-    const existing = typeof base.sandbox === 'object' && base.sandbox !== null ? base.sandbox as Record<string, unknown> : {};
-    const merged: Record<string, unknown> = { ...existing, ...sandbox };
-    if (sandbox.enabled === true && merged.failIfUnavailable === undefined) merged.failIfUnavailable = true;
-    return { ...base, sandbox: merged };
-}
-
 /** The CLI's environment: the caller's (or this process's) plus the SDK's markers. */
 export function buildClaudeCliEnv(env: Record<string, string | undefined> | undefined): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(env ?? claudeProcessEnv())) if (value !== undefined) out[key] = value;
-    out.CLAUDE_CODE_ENTRYPOINT ||= 'sdk-ts';
-    out.CLAUDE_AGENT_SDK_VERSION ||= CLAUDE_AGENT_SDK_VERSION;
-    if (!Object.keys(out).some(key => key.toUpperCase() === 'CLAUDE_CODE_SDK_READS_SESSION_STATE')) {
-        out.CLAUDE_CODE_SDK_READS_SESSION_STATE = '1';
-    }
-    delete out.NODE_OPTIONS;
-    if (isTruthy(out.DEBUG_CLAUDE_AGENT_SDK)) out.DEBUG = '1';
-    else delete out.DEBUG;
-    return out;
-}
-
-function isTruthy(value: string | undefined): boolean {
-    return value !== undefined && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
-}
-
-/** `systemPrompt` as `initialize` takes it. */
-function systemPromptFields(systemPrompt: NonNullable<ClaudeQueryOptions['options']>['systemPrompt']): Record<string, unknown> {
-    if (systemPrompt === undefined) return { systemPrompt: [''] };
-    if (typeof systemPrompt === 'string') return { systemPrompt: [systemPrompt] };
-    if (Array.isArray(systemPrompt)) return { systemPrompt };
-    return systemPrompt.append === undefined ? {} : { appendSystemPrompt: systemPrompt.append };
+    return claudeCliEnv(env ?? claudeProcessEnv(), CLAUDE_AGENT_SDK_VERSION);
 }
 
 function abortError(): Error {
     const error = new Error(ABORTED_MESSAGE);
     error.name = 'AbortError';
     return error;
-}
-
-/** True for the close reason of a clean `exit 0`. */
-function isCleanExit(reason: string): boolean {
-    const head = reason.split('\n', 1)[0];
-    return head === 'Claude Code process exited with code 0';
 }
 
 class CliQuery implements ClaudeQuery {
@@ -307,11 +231,8 @@ class CliQuery implements ClaudeQuery {
     private finished = false;
     private failure: Error | undefined;
 
-    // The run (the SDK's end-of-run rule).
-    private resultReceived = false;
-    private runEnded = false;
-    private sessionState: string | undefined;
-    private lastErrorResultText: string | undefined;
+    // The run (the SDK's end-of-run rule, decided natively).
+    private readonly run: NativeClaudeRun;
     private runEndCeiling: ReturnType<typeof setTimeout> | undefined;
     private readonly runEndWaiters: Array<() => void> = [];
 
@@ -324,6 +245,7 @@ class CliQuery implements ClaudeQuery {
         this.wsl = options.wsl;
         this.abortController = params.abortController ?? new AbortController();
         this.bidirectional = !!options.canUseTool || Object.keys(options.hooks ?? {}).length > 0;
+        this.run = createClaudeRun(this.bidirectional);
         this.exited = new Promise(resolve => (this.markExited = resolve));
 
         let initializeResult: Promise<Record<string, unknown>>;
@@ -337,10 +259,10 @@ class CliQuery implements ClaudeQuery {
             }
             if (this.abortController.signal.aborted) throw abortError();
             const env = buildClaudeCliEnv(options.env);
-            const launch = this.wsl?.launch(buildClaudeCliArgs(wslOptions(options, this.wsl)), env);
+            const launch = this.wsl?.launch(claudeCliArgs(wslOptions(options, this.wsl)), env);
             const cli = new ClaudeCliConnection(launch ? { command: launch.command, args: launch.args, env: launch.env } : {
                 command: command!,
-                args: buildClaudeCliArgs(options),
+                args: claudeCliArgs(options),
                 ...(options.cwd ? { cwd: options.cwd } : {}),
                 env,
             });
@@ -353,7 +275,7 @@ class CliQuery implements ClaudeQuery {
             this.wire(cli, options);
             initializeResult = cli.request('initialize', {
                 hooks: this.hookPayload(options.hooks),
-                ...systemPromptFields(options.systemPrompt),
+                ...claudeSystemPromptFields(options.systemPrompt),
             });
             this.abortController.signal.addEventListener('abort', this.onAbort, { once: true });
             void this.pumpInput(params.prompt);
@@ -469,7 +391,7 @@ class CliQuery implements ClaudeQuery {
     // ── The CLI ─────────────────────────────────────────────────────────────
 
     private wire(cli: ClaudeCliConnection, options: NonNullable<ClaudeQueryOptions['options']>): void {
-        cli.onMessage(message => this.onMessage(message));
+        cli.onMessage((message, line) => this.onMessage(message, line));
         cli.onRequest('can_use_tool', async (request, signal) => {
             if (!options.canUseTool) throw new Error('canUseTool callback is not provided.');
             const toolUseID = request.tool_use_id as string;
@@ -513,8 +435,7 @@ class CliQuery implements ClaudeQuery {
             for await (const message of prompt) {
                 if (this.closing) return;
                 count += 1;
-                this.runEnded = false;
-                this.resultReceived = false;
+                this.run.input();
                 this.clearRunEndCeiling();
                 this.cli?.send(message as unknown as ClaudeCliMessage);
             }
@@ -527,54 +448,25 @@ class CliQuery implements ClaudeQuery {
         }
     }
 
-    private onMessage(message: ClaudeCliMessage): void {
-        if (HIDDEN_TYPES.has(message.type)) return;
-        if (message.type === 'result') {
-            this.lastErrorResultText = message.is_error === true ? errorResultText(message) : undefined;
-            this.resultReceived = true;
-            if (this.sessionState === undefined || this.sessionState === 'idle' || !this.bidirectional) this.endRun();
-            else this.armRunEndCeiling();
-        } else if (message.type === 'system' && message.subtype === 'session_state_changed') {
-            this.sessionState = message.state as string | undefined;
-            if (this.sessionState === 'idle') {
-                if (this.resultReceived) this.endRun();
-            } else {
-                this.runEnded = false;
-                if (this.sessionState === 'requires_action') this.clearRunEndCeiling();
-                else if (this.resultReceived) this.armRunEndCeiling();
-            }
-            if (message.sdk_host_only === true) return;
-        } else {
-            this.lastErrorResultText = undefined;
-            if ((message.type === 'assistant' || message.type === 'stream_event') && message.parent_tool_use_id === null) {
-                this.runEnded = false;
-                this.clearRunEndCeiling();
-            }
-        }
-        this.push(message);
+    private onMessage(message: ClaudeCliMessage, line: string): void {
+        const { deliver, ceiling } = this.run.message(line);
+        if (ceiling) this.clearRunEndCeiling();
+        if (ceiling === 'arm' && !this.closing) this.armRunEndCeiling();
+        if (this.run.ended) this.releaseRunEndWaiters();
+        if (deliver) this.push(message);
     }
 
     private onExit(reason: string): void {
         this.clearRunEndCeiling();
         this.releaseRunEndWaiters();
         this.markExited();
-        if (this.closing || isCleanExit(reason)) {
-            this.finish();
-            return;
-        }
-        const text = this.lastErrorResultText;
-        this.fail(new Error(text !== undefined ? `Claude Code returned an error result: ${text}` : reason));
-    }
-
-    private endRun(): void {
-        if (this.runEnded) return;
-        this.runEnded = true;
-        this.clearRunEndCeiling();
-        this.releaseRunEndWaiters();
+        const error = this.closing ? null : this.run.exitError(reason);
+        if (error === null) this.finish();
+        else this.fail(new Error(error));
     }
 
     private waitForRunEnd(): Promise<void> {
-        if (this.runEnded || this.closing) return Promise.resolve();
+        if (this.run.ended || this.closing) return Promise.resolve();
         return new Promise(resolve => this.runEndWaiters.push(resolve));
     }
 
@@ -583,9 +475,10 @@ class CliQuery implements ClaudeQuery {
     }
 
     private armRunEndCeiling(): void {
-        this.clearRunEndCeiling();
-        if (this.runEnded || this.closing) return;
-        this.runEndCeiling = setTimeout(() => this.endRun(), RUN_END_CEILING_MS);
+        this.runEndCeiling = setTimeout(() => {
+            this.run.expire();
+            this.releaseRunEndWaiters();
+        }, RUN_END_CEILING_MS);
         this.runEndCeiling.unref?.();
     }
 
@@ -593,12 +486,4 @@ class CliQuery implements ClaudeQuery {
         clearTimeout(this.runEndCeiling);
         this.runEndCeiling = undefined;
     }
-}
-
-/** The text of an error `result`, as the SDK reports it. */
-function errorResultText(message: ClaudeCliMessage): string | undefined {
-    if (message.subtype === 'success') return typeof message.result === 'string' && message.result ? message.result : undefined;
-    const errors = Array.isArray(message.errors) ? message.errors : [];
-    const text = errors.filter((e): e is string => typeof e === 'string').map(e => e.trim()).filter(Boolean).join('; ');
-    return text || undefined;
 }

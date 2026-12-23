@@ -1,20 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
+import { isExtensionScriptTool, validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
 import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { createKustoTools, KUSTO_QUERY_ROW_SAMPLE } from '../../../src/server/llm-tools/kusto-tools';
+import { createKustoTools } from '../../../src/server/llm-tools/kusto-tools';
 import {
     createEmptyKustoState,
     parseKustoState,
     serializeKustoState,
 } from '../../../src/server/canvas/kusto-state';
 import type { KustoClientFactory, KustoClientLike } from '../../../src/server/kusto/kusto-exec';
+
+/** How many result rows are echoed back to the model. */
+const KUSTO_QUERY_ROW_SAMPLE = 50;
 
 const WS = 'kusto-tool-ws';
 const NOW = '2026-07-18T00:00:00.000Z';

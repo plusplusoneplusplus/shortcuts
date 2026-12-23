@@ -182,6 +182,11 @@ impl SessionLifecycle {
         self.restarts
     }
 
+    /// Handshakes completed so far.
+    pub fn generation(&self) -> f64 {
+        self.generation
+    }
+
     pub fn last_crash_detail(&self) -> Option<&str> {
         self.last_crash_detail.as_deref()
     }

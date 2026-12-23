@@ -1,17 +1,10 @@
 /**
- * TaskCommentsManager — types, constants, and manager class for task comments.
- *
- * Extracted from task-comments-handler.ts to reduce file size.
- * The route registration remains in task-comments-handler.ts.
+ * Task file comments, stored by coc-native
+ * (`rust/core/src/comments/stored.rs`) in the `tasks-comments` collection of
+ * the SQLite `documents` table, one record per task path.
  */
 
-import * as crypto from 'crypto';
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { BaseCommentsManager } from './base-comments-manager';
-
-// ============================================================================
-// Types
-// ============================================================================
+import { StoredCommentStore, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Comment on a task file, compatible with extension format.
@@ -76,90 +69,35 @@ export interface CommentAnchor {
     textHash: string;
 }
 
-/**
- * Optional document context supplied by the client to enrich AI prompts.
- */
-export interface DocumentContext {
-    /** Lines surrounding the selection (excluding the selection itself). */
-    surroundingLines?: string;
-    /** Nearest markdown heading above the selection. */
-    nearestHeading?: string;
-    /** All headings in the document. */
-    allHeadings?: string[];
-    /** Relative path of the source file (overrides comment.filePath if provided). */
-    filePath?: string;
-}
+export class TaskCommentsManager {
+    readonly store: StoredCommentStore<TaskComment>;
 
-// ============================================================================
-// Constants
-// ============================================================================
-
-/** Documents collection for task comments, also the legacy JSON folder name. */
-export const COMMENTS_DIR_NAME = 'tasks-comments';
-
-// ============================================================================
-// TaskCommentsManager
-// ============================================================================
-
-/**
- * Manages task comments storage and operations.
- * Mirrors extension's CommentsManager but for server-side use.
- */
-export class TaskCommentsManager extends BaseCommentsManager<TaskComment, TaskCommentReply> {
-    /**
-     * @param db      - Shared SQLite database (`ProcessStore.getDatabase()`)
-     */
+    /** @param db Shared SQLite database (`ProcessStore.getDatabase()`). */
     constructor(db: NativeDatabase) {
-        super(db, COMMENTS_DIR_NAME);
+        this.store = new StoredCommentStore(db, 'task');
     }
 
-    /**
-     * Hash file path to create the storage key.
-     * Uses SHA-256 for consistent, collision-resistant hashes.
-     */
-    hashFilePath(filePath: string): string {
-        return crypto.createHash('sha256').update(filePath).digest('hex');
+    /** Comments on a task file, also under its old `.vscode/tasks/` path when the current one has none. */
+    async getComments(workspaceId: string, taskPath: string): Promise<TaskComment[]> {
+        return this.store.read(workspaceId, taskPath);
     }
 
-    /**
-     * Read all comments for a task file. Falls back to the key of the old
-     * `.vscode/tasks/`-prefixed path when the current one has none.
-     */
-    override async getComments(workspaceId: string, taskPath: string): Promise<TaskComment[]> {
-        return this.readRecord(workspaceId, this.hashFilePath(taskPath))
-            ?? this.readRecord(workspaceId, this.hashFilePath('.vscode/tasks/' + taskPath))
-            ?? [];
+    /** Replace every comment on a task file. An empty list removes the record. */
+    async writeComments(workspaceId: string, taskPath: string, comments: TaskComment[]): Promise<void> {
+        this.store.write(workspaceId, taskPath, comments);
     }
 
-    override async writeComments(workspaceId: string, taskPath: string, comments: TaskComment[]): Promise<void> {
-        return super.writeComments(workspaceId, this.hashFilePath(taskPath), comments);
+    async addComment(workspaceId: string, taskPath: string, commentData: Omit<TaskComment, 'id' | 'createdAt' | 'updatedAt'>): Promise<TaskComment> {
+        return this.store.add(workspaceId, taskPath, commentData);
     }
 
-    /** Add a new comment. */
-    async addComment(
-        workspaceId: string,
-        taskPath: string,
-        commentData: Omit<TaskComment, 'id' | 'createdAt' | 'updatedAt'>
-    ): Promise<TaskComment> {
-        return this.addCommentCore(workspaceId, taskPath, commentData);
+    /** Update a comment and stamp it. Returns null if not found. */
+    async updateComment(workspaceId: string, taskPath: string, id: string, updates: Partial<Omit<TaskComment, 'id' | 'createdAt'>>): Promise<TaskComment | null> {
+        return this.store.update(workspaceId, taskPath, id, updates);
     }
 
-    /** Delete all comments for a task file. */
-    async deleteAllComments(workspaceId: string, taskPath: string): Promise<void> {
-        this.deleteRecord(workspaceId, this.hashFilePath(taskPath));
-    }
-
-    /**
-     * Get comment counts for all task files in a workspace.
-     * Returns a map of filePath → comment count.
-     */
+    /** Comment count per task file, without the ones that have none. */
     async getCommentCounts(workspaceId: string): Promise<Record<string, number>> {
-        const counts: Record<string, number> = {};
-        for (const [, comments] of this.listRecords(workspaceId)) {
-            if (comments.length > 0 && comments[0].filePath) {
-                counts[comments[0].filePath] = comments.length;
-            }
-        }
-        return counts;
+        return this.store.counts(workspaceId);
     }
 }

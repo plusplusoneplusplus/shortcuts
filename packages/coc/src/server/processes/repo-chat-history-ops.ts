@@ -10,7 +10,7 @@ import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process
 import { projectProcessIndexBotControl } from './bot-control-read-model';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
+import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { collectDescendantProcessIds } from '../routes/process-subtree';
 

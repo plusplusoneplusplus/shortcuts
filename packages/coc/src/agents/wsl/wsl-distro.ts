@@ -8,8 +8,8 @@
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import {
-    buildWslCommandArgs, getDefaultWslDistroAsync, getWslExecutablePath, resolveWorkspaceExecutionContext, toWslUncPath, translatePathForExecution,
-    type WorkspaceExecutionContext,
+    getDefaultWslDistroAsync, readWslProbe, resolveWorkspaceExecutionContext, toWslUncPath, translatePathForExecution, wslRunCommand,
+    type WorkspaceExecutionContext, type WslDistroFacts,
 } from '@plusplusoneplusplus/coc-native';
 
 type WslContext = Extract<WorkspaceExecutionContext, { kind: 'wsl' }>;
@@ -22,17 +22,7 @@ export interface WslFolder {
     context: WslContext;
 }
 
-/** What CoC needs to know about a distribution before it runs work there. */
-export interface WslDistro {
-    name: string;
-    /** The default user's home folder (Linux path). */
-    home: string;
-    arch: 'x64' | 'arm64';
-    /** The C library is musl (Alpine). */
-    musl: boolean;
-    /** Linux programs reach this computer's loopback addresses (mirrored networking). */
-    sharesLoopback: boolean;
-}
+export type WslDistro = WslDistroFacts;
 
 export interface RunInWslOptions {
     /** Linux working directory; default the user's home. */
@@ -51,7 +41,7 @@ export interface WslRunResult {
     timedOut: boolean;
 }
 
-/** Marks every process CoC starts for one run, so {@link stopWslRun} finds those that left its session. */
+/** Marks every process CoC starts for one run (`wsl.command` sets it), so {@link stopWslRun} finds those that left its session. */
 const RUN_ID_ENV = 'COC_WSL_RUN';
 const PROBE_TIMEOUT_MS = 60_000;
 
@@ -71,11 +61,6 @@ export function wslHostPath(distro: string, linuxPath: string): string {
 /** A Windows path, or a UNC path into the same distribution, as Linux programs there open it. Throws for anything else. */
 export function wslLinuxPath(distro: string, hostPath: string): string {
     return translatePathForExecution(hostPath, { kind: 'wsl', distro, linuxWorkingDirectory: '/', originalWorkingDirectory: '/' });
-}
-
-/** Whether `value` is, as a whole, a path only Windows programs can open. */
-export function isHostPath(value: string): boolean {
-    return /^(?:[A-Za-z]:[\\/]|[\\/]{2}wsl(?:\$|\.localhost)[\\/])[^\r\n]*$/i.test(value);
 }
 
 /**
@@ -102,23 +87,7 @@ export interface WslCommand {
 /** The `wsl.exe` command that runs `argv` in `cwd`, with only the variables in `env` handed over. */
 export function wslCommand(distro: string, argv: string[], options: { cwd: string; env?: Record<string, string>; runId?: string }): WslCommand {
     const runId = options.runId ?? randomUUID();
-    const passed: Record<string, string> = { ...options.env, [RUN_ID_ENV]: runId };
-    const env: Record<string, string> = {};
-    for (const [name, value] of Object.entries(process.env)) {
-        if (value !== undefined) {env[name] = value;}
-    }
-    return {
-        command: getWslExecutablePath(),
-        args: buildWslCommandArgs({ kind: 'wsl', distro, linuxWorkingDirectory: options.cwd, originalWorkingDirectory: options.cwd }, argv),
-        env: {
-            ...env,
-            ...passed,
-            WSLENV: [...Object.keys(passed), ...(process.env.WSLENV ? [process.env.WSLENV] : [])].join(':'),
-            // wsl.exe's own messages are UTF-16 otherwise.
-            WSL_UTF8: '1',
-        },
-        runId,
-    };
+    return { ...wslRunCommand({ distro, argv, cwd: options.cwd, env: options.env, serverEnv: process.env, runId }), runId };
 }
 
 /** Run `argv` to its end. Never throws for a program that fails; does for a `wsl.exe` that can't start. */
@@ -174,23 +143,6 @@ const PROBE_SCRIPT = [
     '[ -d "$1" ] && echo drives=1 && cd "$1" && ./System32/cmd.exe /c "exit 0" </dev/null >/dev/null 2>&1 && echo interop=1',
     'exit 0',
 ].join('\n');
-
-/** What a distribution's probe printed, or why CoC can't use the distribution. */
-export function readWslProbe(name: string, output: string): WslDistro {
-    const facts = new Map(output.split(/\r?\n/).flatMap(line => {
-        const at = line.indexOf('=');
-        return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as const] : [];
-    }));
-    const home = facts.get('home');
-    const machine = facts.get('arch');
-    if (!home?.startsWith('/') || !machine) {throw new Error(`WSL distribution "${name}" gave no usable answer: ${output.trim().slice(0, 500)}`);}
-    const arch = machine === 'x86_64' ? 'x64' : machine === 'aarch64' ? 'arm64' : undefined;
-    if (!arch) {throw new Error(`WSL distribution "${name}" runs on ${machine}, which CoC's agents do not support`);}
-    if (!facts.has('git')) {throw new Error(`Git is not installed in WSL distribution "${name}". Install it there (for example \`sudo apt install git\`), or choose another distribution.`);}
-    if (!facts.has('drives')) {throw new Error(`WSL distribution "${name}" does not mount this computer's drives under /mnt. Turn on \`automount\` in its /etc/wsl.conf, then run \`wsl --shutdown\`.`);}
-    if (!facts.has('interop')) {throw new Error(`WSL distribution "${name}" can't start Windows programs, which CoC's tools and Git sign-ins need. Turn on \`interop\` in its /etc/wsl.conf, then run \`wsl --shutdown\`.`);}
-    return { name, home, arch, musl: facts.has('musl'), sharesLoopback: facts.get('network') === 'mirrored' };
-}
 
 const probes = new Map<string, Promise<WslDistro>>();
 

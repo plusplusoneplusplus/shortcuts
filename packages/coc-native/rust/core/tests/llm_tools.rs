@@ -172,6 +172,43 @@ fn definitions_offer_secrets_only_where_they_are_on() {
 }
 
 #[test]
+fn a_scripts_description_lists_what_it_can_call() {
+    let described = |options: &str| {
+        let options = Js::parse(options).unwrap();
+        let tool = definitions::definition("run_tool_script", &options).unwrap();
+        tool.prop("description").js_string()
+    };
+    let limits = r#""limits":{"calls":50,"inFlight":4,"depth":3}"#;
+    let plain = described(&format!(r#"{{"toolNames":["grep"],{limits}}}"#));
+    assert!(plain.contains(
+        "Callable: tools.grep, tools.run_tool_script. Limits: 50 tool calls per script, \
+         4 in flight, nested run_tool_script up to depth 3. "
+    ));
+    let listed = described(&format!(
+        r#"{{"toolNames":["mcp_list_tools"],"mcpServers":["docs","web"],{limits}}}"#
+    ));
+    assert!(listed.contains(
+        ". MCP servers: docs, web; use tools.mcp_list_tools({ server }) to see their tools. Limits"
+    ));
+    let called = described(r#"{"toolNames":["mcp_call"],"mcpServers":["docs"]}"#);
+    assert!(called.contains("see their tools and tools.mcp_call({ server, tool, args }) to call"));
+}
+
+/// Tools that coc runs itself: scripts and MCP servers through JavaScript
+/// engines and clients, canvas extensions through its extension hosts, and pull
+/// request queries through `server/git`.
+const RUN_BY_COC: [&str; 8] = [
+    "query_pull_request",
+    "run_tool_script",
+    "mcp_list_tools",
+    "mcp_call",
+    "extension_canvas",
+    "list_canvas_capabilities",
+    "manage_canvas",
+    "invoke_canvas_action",
+];
+
+#[test]
 fn every_defined_tool_runs() {
     let host = GoldenHost { answers: &Js::Null, reads: &[], calls: Mutex::default() };
     let Js::Obj(tools) = Js::parse(include_str!("../src/llm_tools/definitions.json")).unwrap()
@@ -182,6 +219,9 @@ fn every_defined_tool_runs() {
         assert!(matches!(definition.prop("parameters"), Js::Obj(_)), "{tool} has parameters");
         // `send_message.projectThread` is another definition of `send_message`.
         let tool = tool.split('.').next().unwrap();
+        if RUN_BY_COC.contains(&tool) {
+            continue;
+        }
         if let Some(Err(err)) = run_ready(tool, &Js::obj(vec![]), &Js::obj(vec![]), &host) {
             assert!(!err.message.starts_with("unknown LLM tool"), "{tool} is not handled");
         }

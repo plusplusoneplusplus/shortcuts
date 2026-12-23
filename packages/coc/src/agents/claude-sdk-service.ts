@@ -30,10 +30,23 @@ import { prepareWslImageOptions } from './wsl-image-attachments';
 import {
     ClaudeForkStore,
     claudeAccountInfoQuota,
+    claudeCanCompact,
+    claudeCompactResult,
     claudeContextSnapshot,
+    claudeExceptionLog,
+    claudeFallbackModels,
+    claudeLimitMs,
+    claudeMcpServerNames,
+    claudeMcpServers,
     claudeOAuthUsageQuota,
     claudeRateLimitQuota,
+    claudeResultFailureLog,
+    claudeToolInventory,
+    claudeUserText,
     createClaudeTurn,
+    readClaudeCliModels,
+    unavailableToolInventory,
+    type ClaudeFailureContext,
     type ClaudeTurnOutput,
     type NativeClaudeTurn,
 } from '@plusplusoneplusplus/coc-native';
@@ -78,8 +91,6 @@ import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { screenDangerousCommand, isScreenedShellTool } from './dangerous-command-guard';
 import { CocToolRuntime, type RuntimeToolDescriptor } from './llm-tools/coc-tool-runtime';
-import { captureClaudeToolInventory } from './claude-tool-inventory';
-import { unavailableToolInventory } from './tool-inventory';
 import { cocToolBridgeServer, type CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { evaluateClaudeImageFile, isSupportedCodexImagePath } from './image-converter';
@@ -509,22 +520,6 @@ class ClaudeInputGate {
     }
 }
 
-interface ClaudeDiagnosticLogContext {
-    requestedModel?: string;
-    effectiveModel?: string;
-    workingDirectory?: string;
-    permissionMode?: ClaudePermissionMode;
-    mcpServerNames: string[];
-    mcpConfigured?: boolean;
-    latestRateLimitInfo?: ClaudeRateLimitInfo | null;
-}
-
-type ClaudeResultFailureLogContext = ClaudeDiagnosticLogContext;
-
-interface ClaudeExceptionLogContext extends ClaudeDiagnosticLogContext {
-    sensitiveValues: string[];
-}
-
 // ============================================================================
 // ClaudeSDKService
 // ============================================================================
@@ -538,7 +533,7 @@ const CLAUDE_QUOTA_TIMEOUT_MS = 30_000;
  * normally resolves in well under a second; the guard only exists so a wedged or
  * lost control response can never stall turn settlement. 5s balances "never
  * stall" against tolerating a slow breakdown over a very large conversation.
- * Override with `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` (primarily for tests).
+ * Override with a positive `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` (primarily for tests).
  */
 const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000;
 /**
@@ -560,7 +555,8 @@ const CLAUDE_SUPPORTED_COMMANDS_TIMEOUT_MS = 5_000;
  * `settleIfReady` as soon as the last tracked task clears, so the cap should
  * never fire on healthy work. One hour is sized for a full-suite test sweep run
  * in the background while staying well under `StaleTaskDetector`'s ~8h05m
- * force-fail, which is the next net below it.
+ * force-fail, which is the next net below it. A positive
+ * `COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS` overrides it.
  */
 const CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS = 60 * 60_000;
 /**
@@ -580,35 +576,6 @@ const CLAUDE_POST_DRAIN_SETTLE_GRACE_MS = 30_000;
  * then force-kills after ~2 s) before CoC ends what is left of its tree.
  */
 const CLAUDE_CLI_EXIT_GRACE_MS = 2_500;
-/**
- * Resolve the `getContextUsage()` guard timeout. Honors a positive numeric
- * `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` override (used by tests to exercise the
- * timeout path deterministically) and otherwise falls back to the default.
- */
-function resolveClaudeContextUsageTimeoutMs(): number {
-    const raw = process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS;
-    if (raw !== undefined && raw.trim() !== '') {
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-    return CLAUDE_CONTEXT_USAGE_TIMEOUT_MS;
-}
-/**
- * Resolve the background-task drain cap ceiling. Honors a positive numeric
- * `COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS` override — an escape hatch for
- * background work that legitimately outruns the default — and otherwise falls
- * back to {@link CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS}.
- */
-function resolveClaudeBackgroundDrainCapMs(): number {
-    const raw = process.env.COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS;
-    if (raw !== undefined && raw.trim() !== '') {
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-    return CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS;
-}
-/** Reasoning-effort levels CoC forwards to Claude Code's `effort` option. */
-const CLAUDE_EFFORT_LEVELS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh'];
 const runtimeRequire = createRequire(__filename);
 
 /**
@@ -709,27 +676,15 @@ export class ClaudeSDKService implements ISDKService {
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
 
-        // Curated baseline used when CLI model discovery fails. Advertised
-        // efforts mirror known model capabilities so effort-tier validation
-        // still resolves; the Claude SDK silently downgrades an effort the
-        // model turns out not to support. Haiku exposes no effort levels.
-        const fallbackModels: IModelInfo[] = [
-            { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', supportedReasoningEfforts: ['low', 'medium', 'high'] },
-            { id: 'claude-opus-4-7', name: 'Claude Opus 4.7', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'] },
-            { id: 'claude-opus-4-6', name: 'Claude Opus 4.6', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'] },
-            { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5' },
-            { id: 'claude-provider-default', name: 'Claude Provider Default' },
-        ];
-
         try {
             const cliModels = await this.listModelsViaClaudeCli();
-            return cliModels && cliModels.length > 0 ? cliModels : fallbackModels;
+            return cliModels;
         } catch {
-            return fallbackModels;
+            return claudeFallbackModels();
         }
     }
 
-    private async listModelsViaClaudeCli(): Promise<IModelInfo[] | null> {
+    private async listModelsViaClaudeCli(): Promise<IModelInfo[]> {
         const cli = this.resolveClaudeCliCommand();
         return new Promise<IModelInfo[]>((resolve, reject) => {
             const child = spawn(cli.command, [
@@ -786,15 +741,8 @@ export class ClaudeSDKService implements ISDKService {
             });
 
             rl.on('line', (line) => {
-                let msg: unknown;
-                try {
-                    msg = JSON.parse(line);
-                } catch {
-                    return;
-                }
-
-                if (!this.isClaudeInitializeResponse(msg)) return;
-                const models = this.mapClaudeCliModels(msg.response.response.models);
+                const models = readClaudeCliModels(line);
+                if (models === undefined) return;
                 if (!models) {
                     fail(new Error('Claude CLI initialize response did not include valid model metadata'));
                     return;
@@ -835,59 +783,6 @@ export class ClaudeSDKService implements ISDKService {
         }
         // Fall back to PATH lookup.
         return { command: 'claude', args: [] };
-    }
-
-    private isClaudeInitializeResponse(msg: unknown): msg is {
-        type: 'control_response';
-        response: { response: { models: unknown } };
-    } {
-        if (typeof msg !== 'object' || msg === null) return false;
-        const record = msg as Record<string, unknown>;
-        if (record.type !== 'control_response') return false;
-        const response = record.response;
-        if (typeof response !== 'object' || response === null) return false;
-        const responseRecord = response as Record<string, unknown>;
-        // The Claude CLI nests `request_id` inside `response`; older builds placed
-        // it at the top level. Accept the init-1 reply in either location.
-        const requestId = record.request_id ?? responseRecord.request_id;
-        if (requestId !== 'init-1') return false;
-        const nested = responseRecord.response;
-        return typeof nested === 'object' && nested !== null && 'models' in nested;
-    }
-
-    private mapClaudeCliModels(models: unknown): IModelInfo[] | null {
-        if (!Array.isArray(models)) return null;
-        const mapped = models
-            .map(model => {
-                if (typeof model !== 'object' || model === null) return null;
-                const record = model as Record<string, unknown>;
-                const value = typeof record.value === 'string' ? record.value.trim() : '';
-                const displayName = typeof record.displayName === 'string' ? record.displayName.trim() : '';
-                if (!value || !displayName) return null;
-                const info: IModelInfo = { id: value, name: displayName };
-                // The description names the underlying model family (e.g.
-                // "Sonnet 4.6 · Best for everyday tasks" for the `default`
-                // alias) — keep it so catalog alias matching can use it.
-                const description = typeof record.description === 'string' ? record.description.trim() : '';
-                if (description) info.description = description;
-                const efforts = this.mapClaudeCliEffortLevels(record.supportedEffortLevels);
-                if (efforts.length > 0) info.supportedReasoningEfforts = efforts;
-                return info;
-            })
-            .filter((model): model is IModelInfo => model !== null);
-        return mapped.length > 0 ? mapped : null;
-    }
-
-    /**
-     * Map a Claude CLI model's `supportedEffortLevels` to the reasoning-effort
-     * levels CoC surfaces. The CLI advertises `low`/`medium`/`high`/`xhigh`/`max`;
-     * we keep only the levels in {@link CLAUDE_EFFORT_LEVELS} (CoC does not yet
-     * surface `max`) and return them in canonical order. A missing/empty list
-     * (e.g. Haiku) yields `[]` so no effort levels are advertised.
-     */
-    private mapClaudeCliEffortLevels(value: unknown): ReasoningEffort[] {
-        if (!Array.isArray(value)) return [];
-        return CLAUDE_EFFORT_LEVELS.filter(level => value.includes(level));
     }
 
     // ── Account quota from Claude rate-limit events or OAuth API ─────────────
@@ -1034,7 +929,7 @@ export class ClaudeSDKService implements ISDKService {
             plan.allowDangerouslySkipPermissions
                 ? { permissionMode: plan.permissionMode, allowDangerouslySkipPermissions: true }
                 : { permissionMode: plan.permissionMode };
-        let mcpServerNames = inferClaudeMcpServerNamesFromOptions(options);
+        let mcpServerNames = claudeMcpServerNames(options.mcpServers, !!options.tools?.length);
 
         // Streaming-input gate that keeps the query() session alive past the
         // first `result` while SDK-native background work is still pending. The
@@ -1406,7 +1301,7 @@ export class ClaudeSDKService implements ISDKService {
                 if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
                 inventoryCaptured = true;
                 await options.onToolInventory(frame
-                    ? captureClaudeToolInventory(frame, inventoryTools)
+                    ? claudeToolInventory(frame, inventoryTools)
                     : unavailableToolInventory(CLAUDE_PROVIDER));
             };
             // The `ToolCall` records the result carries, from the native tool events.
@@ -1603,8 +1498,7 @@ export class ClaudeSDKService implements ISDKService {
                 workingDirectory: options.workingDirectory,
                 permissionMode: permissionOptions.permissionMode,
                 mcpServerNames,
-                sensitiveValues: collectClaudeRequestSensitiveValues(options),
-            });
+            }, options);
             const message = watchdog.idleTimedOut
                 ? idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)
                 : err instanceof Error ? err.message : String(err);
@@ -1641,10 +1535,10 @@ export class ClaudeSDKService implements ISDKService {
 
     private logClaudeResultFailure(
         msg: ClaudeResultMessage,
-        context: ClaudeResultFailureLogContext,
+        context: ClaudeFailureContext & { latestRateLimitInfo?: unknown },
     ): void {
         getSDKLogger().warn(
-            buildClaudeResultFailureLogFields(msg, context),
+            claudeResultFailureLog({ ...msg }, context),
             'Claude SDK result message reported failure',
         );
     }
@@ -1678,9 +1572,9 @@ export class ClaudeSDKService implements ISDKService {
         else getSDKLogger().warn(fields, text);
     }
 
-    private logClaudeSDKException(err: unknown, context: ClaudeExceptionLogContext): void {
+    private logClaudeSDKException(err: unknown, context: ClaudeFailureContext, { prompt, systemMessage, mcpServers }: SendMessageOptions): void {
         getSDKLogger().error(
-            buildClaudeExceptionLogFields(err, context),
+            claudeExceptionLog(err, context, { prompt, systemMessage: systemMessage?.content, mcpServers }),
             'Claude SDK sendMessage threw',
         );
     }
@@ -1747,16 +1641,11 @@ export class ClaudeSDKService implements ISDKService {
     /**
      * Resolve the wall-clock ceiling for holding the input gate open while
      * background tasks drain. Honors a smaller caller `timeoutMs` budget when
-     * given, but never exceeds the ceiling from
-     * {@link resolveClaudeBackgroundDrainCapMs}.
+     * given, but never exceeds {@link CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS} or
+     * its override.
      */
     private resolveBackgroundDrainCapMs(options: SendMessageOptions): number {
-        const ceiling = resolveClaudeBackgroundDrainCapMs();
-        const requested = options.timeoutMs;
-        if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
-            return Math.min(requested, ceiling);
-        }
-        return ceiling;
+        return claudeLimitMs(process.env.COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS, CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS, options.timeoutMs);
     }
 
     /**
@@ -1806,14 +1695,7 @@ export class ClaudeSDKService implements ISDKService {
         runtime?: CocToolRuntime;
         registration?: CocToolBridgeRegistration;
     }> {
-        const servers: Record<string, ClaudeMcpServerConfig> = {};
-
-        if (options.mcpServers) {
-            for (const [name, cfg] of Object.entries(options.mcpServers)) {
-                const mapped = mapForgeMcpServerToClaude(cfg);
-                if (mapped) servers[name] = mapped;
-            }
-        }
+        const servers = claudeMcpServers<ClaudeMcpServerConfig>(options.mcpServers ?? {});
 
         const tools = options.tools;
         if (!tools || tools.length === 0) {
@@ -1956,7 +1838,7 @@ export class ClaudeSDKService implements ISDKService {
 
     private async safeGetClaudeContextUsage(handle: ClaudeQueryHandle): Promise<ClaudeContextUsage | undefined> {
         if (!handle.getContextUsage) return undefined;
-        const timeoutMs = resolveClaudeContextUsageTimeoutMs();
+        const timeoutMs = claudeLimitMs(process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS, CLAUDE_CONTEXT_USAGE_TIMEOUT_MS);
         const TIMED_OUT = Symbol('claude-context-usage-timeout');
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
@@ -2241,7 +2123,7 @@ export class ClaudeSDKService implements ISDKService {
                 if (this.isClaudeSystemSubtype(msg, 'compact_boundary')) {
                     boundary = msg.compact_metadata;
                 } else if (boundary && fallbackSummary === undefined && isClaudeUserMessage(msg)) {
-                    const text = extractClaudeUserMessageText(msg);
+                    const text = claudeUserText(msg);
                     if (text) fallbackSummary = text;
                 } else if (this.isResultMessage(msg)) {
                     // Terminal signal for both the success and the no-op/failed
@@ -2250,35 +2132,15 @@ export class ClaudeSDKService implements ISDKService {
                 }
             }
 
-            // AC-02: a manual boundary means the compaction actually ran.
-            if (boundary && boundary.trigger === 'manual') {
-                const pre = boundary.pre_tokens ?? 0;
-                const post = boundary.post_tokens ?? 0;
-                const summaryContent = compactSummary ?? fallbackSummary;
-                // Post-compaction usage snapshot. The probe must be issued while
-                // the input gate is still open — `finally` closes it, which tears
-                // the subprocess down and rejects in-flight control requests. The
-                // boundary's own `post_tokens` is the fallback for handles that
-                // expose no `getContextUsage` (or when the probe times out).
-                const contextUsage = extractClaudeContextSnapshot(await this.safeGetClaudeContextUsage(handle))
-                    ?? (post > 0 ? { currentTokens: post } : undefined);
-                return {
-                    success: true,
-                    tokensRemoved: Math.max(0, pre - post),
-                    // Not derivable from the resume stream: history is not fully
-                    // replayed and the metadata reports only the KEPT count, so an
-                    // exact diff is impossible — fall back to 0 while keeping
-                    // tokensRemoved accurate (AC-02 [assumption]).
-                    messagesRemoved: 0,
-                    ...(summaryContent ? { summaryContent } : {}),
-                    ...(contextUsage ? { contextUsage } : {}),
-                };
-            }
-
-            // Compaction IS supported but was a no-op (e.g. "Not enough messages
-            // to compact."). Report failure without throwing — only the
-            // capability-absent path throws CompactUnsupportedError (AC-04).
-            return { success: false, tokensRemoved: 0, messagesRemoved: 0 };
+            // Only a manual boundary means the compaction actually ran; without
+            // one it was a no-op (e.g. "Not enough messages to compact."),
+            // reported without throwing. The usage probe must be issued while
+            // the input gate is still open: `finally` closes it, which tears
+            // the subprocess down and rejects in-flight control requests.
+            const usage = boundary?.trigger === 'manual'
+                ? extractClaudeContextSnapshot(await this.safeGetClaudeContextUsage(handle))
+                : undefined;
+            return claudeCompactResult({ boundary, summary: compactSummary ?? fallbackSummary, usage });
         } finally {
             inputGate.close();
             abortController.abort();
@@ -2293,10 +2155,7 @@ export class ClaudeSDKService implements ISDKService {
      */
     private async assertClaudeCompactSupported(handle: ClaudeQueryHandle): Promise<void> {
         const commands = await this.safeGetClaudeSupportedCommands(handle);
-        const supported = !!commands && commands.some(
-            (c) => c?.name === 'compact' || (Array.isArray(c?.aliases) && c.aliases.includes('compact')),
-        );
-        if (!supported) throw new CompactUnsupportedError(CLAUDE_PROVIDER);
+        if (!claudeCanCompact(commands)) throw new CompactUnsupportedError(CLAUDE_PROVIDER);
     }
 
     /**
@@ -2417,141 +2276,6 @@ function isClaudeUserMessage(msg: ClaudeSDKMessage): msg is ClaudeUserMessage {
 }
 
 /**
- * Best-effort text of a user message's content, handling both the plain-string
- * shape and a block array (joining `text` blocks). Returns an empty string when
- * no text is present. Used only as the AC-02 summary fallback.
- */
-function extractClaudeUserMessageText(msg: ClaudeUserMessage): string {
-    const content = msg.message?.content;
-    if (typeof content === 'string') return content.trim();
-    if (Array.isArray(content)) {
-        return content
-            .map((block) => {
-                if (block && typeof block === 'object' && (block as { type?: unknown }).type === 'text') {
-                    const text = (block as { text?: unknown }).text;
-                    return typeof text === 'string' ? text : '';
-                }
-                return '';
-            })
-            .join('')
-            .trim();
-    }
-    return '';
-}
-
-/**
- * Normalize a forge `MCPServerConfig` into the Claude Code `mcpServers` shape.
- * Returns `undefined` for configs missing the fields Claude requires.
- */
-function mapForgeMcpServerToClaude(cfg: MCPServerConfig): ClaudeMcpServerConfig | undefined {
-    if (cfg.type === 'http' || cfg.type === 'sse') {
-        if (!cfg.url) return undefined;
-        return { type: cfg.type, url: cfg.url, ...(cfg.headers ? { headers: cfg.headers } : {}) };
-    }
-    const local = cfg as MCPLocalServerConfig;
-    if (!local.command) return undefined;
-    return {
-        type: 'stdio',
-        command: local.command,
-        args: local.args ?? [],
-        ...(local.env ? { env: local.env } : {}),
-    };
-}
-
-function buildClaudeResultFailureLogFields(
-    msg: ClaudeResultMessage,
-    context: ClaudeResultFailureLogContext,
-): Record<string, unknown> {
-    const fields: Record<string, unknown> = {
-        provider: CLAUDE_PROVIDER,
-        event: 'claude_result_failure',
-        mcpConfigured: context.mcpConfigured ?? context.mcpServerNames.length > 0,
-        mcpServerNames: context.mcpServerNames,
-    };
-
-    addStringField(fields, 'subtype', msg.subtype);
-    addBooleanField(fields, 'is_error', msg.is_error);
-    addStringField(fields, 'session_id', msg.session_id);
-    addNumberField(fields, 'duration_ms', msg.duration_ms);
-    addNumberField(fields, 'num_turns', msg.num_turns);
-    addStatusField(fields, 'api_error_status', msg.api_error_status);
-    addStringField(fields, 'terminal_reason', msg.terminal_reason);
-    addStringField(fields, 'stop_reason', msg.stop_reason);
-    addStringField(fields, 'requestedModel', context.requestedModel);
-    addStringField(fields, 'effectiveModel', context.effectiveModel);
-    addStringField(fields, 'workingDirectory', context.workingDirectory);
-    addStringField(fields, 'permissionMode', context.permissionMode);
-
-    const rateLimitInfo = context.latestRateLimitInfo;
-    if (rateLimitInfo) {
-        addStringField(fields, 'rateLimitType', rateLimitInfo.rateLimitType);
-        addStringField(fields, 'rateLimitStatus', rateLimitInfo.status);
-        addNumberField(fields, 'rateLimitUtilization', rateLimitInfo.utilization);
-        addNumberField(fields, 'rateLimitSurpassedThreshold', rateLimitInfo.surpassedThreshold);
-        addNumberField(fields, 'rateLimitResetsAt', rateLimitInfo.resetsAt);
-        addStringField(fields, 'rateLimitResetDate', toResetDate(rateLimitInfo.resetsAt));
-        addStringField(fields, 'rateLimitOverageStatus', rateLimitInfo.overageStatus);
-        addNumberField(fields, 'rateLimitOverageResetsAt', rateLimitInfo.overageResetsAt);
-        addStringField(fields, 'rateLimitOverageResetDate', toResetDate(rateLimitInfo.overageResetsAt));
-        addBooleanField(fields, 'rateLimitIsUsingOverage', rateLimitInfo.isUsingOverage);
-    }
-
-    return fields;
-}
-
-/** A rate-limit reset time (seconds below 1e10, else ms) as an ISO date, for the log. */
-function toResetDate(value: number | undefined): string | undefined {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
-    const date = new Date(value < 10_000_000_000 ? value * 1000 : value);
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
-function buildClaudeExceptionLogFields(
-    err: unknown,
-    context: ClaudeExceptionLogContext,
-): Record<string, unknown> {
-    const fields: Record<string, unknown> = {
-        provider: CLAUDE_PROVIDER,
-        event: 'claude_sdk_exception',
-        mcpConfigured: context.mcpConfigured ?? context.mcpServerNames.length > 0,
-        mcpServerNames: context.mcpServerNames,
-    };
-
-    addStringField(fields, 'requestedModel', context.requestedModel);
-    addStringField(fields, 'effectiveModel', context.effectiveModel);
-    addStringField(fields, 'workingDirectory', context.workingDirectory);
-    addStringField(fields, 'permissionMode', context.permissionMode);
-
-    const exceptionSummary = buildClaudeExceptionSummary(err, context.sensitiveValues);
-    Object.assign(fields, exceptionSummary);
-
-    const stack = buildClaudeSafeStackTrace(err, context.sensitiveValues);
-    if (stack) fields.stack = stack;
-
-    const cause = err instanceof Error ? (err as Error & { cause?: unknown }).cause : undefined;
-    const causeSummary = cause === undefined
-        ? undefined
-        : buildClaudeExceptionSummary(cause, context.sensitiveValues);
-    if (causeSummary && Object.keys(causeSummary).length > 0) {
-        fields.cause = causeSummary;
-    }
-
-    return fields;
-}
-
-function inferClaudeMcpServerNamesFromOptions(options: SendMessageOptions): string[] {
-    const names = new Set<string>();
-    for (const name of Object.keys(options.mcpServers ?? {})) {
-        const trimmed = name.trim();
-        if (trimmed) names.add(trimmed);
-    }
-    if (options.tools && options.tools.length > 0) {
-        names.add(COC_LLM_TOOLS_MCP_SERVER_NAME);
-    }
-    return Array.from(names).sort();
-}
-
-/**
  * Native Claude Code built-in for posing multiple-choice questions to the user.
  * CoC supersedes it with its own `ask_user` tool, but the two have different
  * names, so the SDK's `overridesBuiltInTool` flag — which only overrides a
@@ -2584,142 +2308,6 @@ function claudeAttachmentDisplayName(attachment: Attachment): string {
     const displayName = attachment.displayName?.trim();
     if (displayName) return displayName;
     return path.basename(attachment.path);
-}
-
-function collectClaudeRequestSensitiveValues(options: SendMessageOptions): string[] {
-    const values: string[] = [];
-    addSensitiveValue(values, options.prompt);
-    addSensitiveValue(values, options.systemMessage?.content);
-
-    for (const cfg of Object.values(options.mcpServers ?? {})) {
-        const record = cfg as unknown as Record<string, unknown>;
-        addSensitiveValue(values, record.url);
-        if (Array.isArray(record.args)) {
-            for (const arg of record.args) addSensitiveValue(values, arg);
-        }
-        addSensitiveObjectValues(values, record.env);
-        addSensitiveObjectValues(values, record.headers);
-    }
-
-    return Array.from(new Set(values)).sort((a, b) => b.length - a.length);
-}
-
-function addSensitiveObjectValues(values: string[], record: unknown): void {
-    if (typeof record !== 'object' || record === null || Array.isArray(record)) return;
-    for (const value of Object.values(record)) {
-        addSensitiveValue(values, value);
-    }
-}
-
-function addSensitiveValue(values: string[], value: unknown): void {
-    if (typeof value !== 'string') return;
-    const trimmed = value.trim();
-    if (trimmed) values.push(trimmed);
-}
-
-function buildClaudeExceptionSummary(
-    err: unknown,
-    sensitiveValues: readonly string[],
-): Record<string, unknown> {
-    const fields: Record<string, unknown> = {};
-    if (err instanceof Error) {
-        addSanitizedStringField(fields, 'name', err.name, sensitiveValues);
-        addSanitizedStringField(fields, 'message', err.message, sensitiveValues);
-        addExceptionProperty(fields, 'code', (err as Error & { code?: unknown }).code, sensitiveValues);
-        addExceptionProperty(fields, 'status', (err as Error & { status?: unknown }).status, sensitiveValues);
-        addExceptionProperty(fields, 'statusCode', (err as Error & { statusCode?: unknown }).statusCode, sensitiveValues);
-        addExceptionProperty(fields, 'type', (err as Error & { type?: unknown }).type, sensitiveValues);
-        return fields;
-    }
-
-    if (typeof err === 'object' && err !== null) {
-        const record = err as Record<string, unknown>;
-        addSanitizedStringField(fields, 'name', record.name, sensitiveValues);
-        addSanitizedStringField(fields, 'message', record.message, sensitiveValues);
-        addExceptionProperty(fields, 'code', record.code, sensitiveValues);
-        addExceptionProperty(fields, 'status', record.status, sensitiveValues);
-        addExceptionProperty(fields, 'statusCode', record.statusCode, sensitiveValues);
-        addExceptionProperty(fields, 'type', record.type, sensitiveValues);
-        return fields;
-    }
-
-    addSanitizedStringField(fields, 'message', String(err), sensitiveValues);
-    return fields;
-}
-
-function addExceptionProperty(
-    fields: Record<string, unknown>,
-    key: string,
-    value: unknown,
-    sensitiveValues: readonly string[],
-): void {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-        fields[key] = value;
-        return;
-    }
-    addSanitizedStringField(fields, key, value, sensitiveValues);
-}
-
-function buildClaudeSafeStackTrace(err: unknown, sensitiveValues: readonly string[]): string | undefined {
-    if (!(err instanceof Error) || typeof err.stack !== 'string') return undefined;
-    const frames = err.stack
-        .split(/\r?\n/)
-        .slice(1)
-        .map(line => line.trim())
-        .filter(line => line.startsWith('at '))
-        .slice(0, 20)
-        .map(line => sanitizeDiagnosticString(line, sensitiveValues, 500))
-        .filter((line): line is string => Boolean(line));
-    return frames.length > 0 ? frames.join('\n') : undefined;
-}
-
-function addSanitizedStringField(
-    fields: Record<string, unknown>,
-    key: string,
-    value: unknown,
-    sensitiveValues: readonly string[],
-): void {
-    if (typeof value !== 'string') return;
-    const sanitized = sanitizeDiagnosticString(value, sensitiveValues, 1000);
-    if (sanitized) fields[key] = sanitized;
-}
-
-function sanitizeDiagnosticString(
-    value: string,
-    sensitiveValues: readonly string[],
-    maxLength: number,
-): string | undefined {
-    let sanitized = value.trim();
-    if (!sanitized) return undefined;
-    for (const sensitive of sensitiveValues) {
-        sanitized = sanitized.split(sensitive).join('[redacted]');
-    }
-    if (sanitized.length > maxLength) {
-        sanitized = `${sanitized.slice(0, maxLength)}...`;
-    }
-    return sanitized;
-}
-
-function addStringField(fields: Record<string, unknown>, key: string, value: unknown): void {
-    if (typeof value !== 'string') return;
-    const trimmed = value.trim();
-    if (trimmed) fields[key] = trimmed;
-}
-
-function addBooleanField(fields: Record<string, unknown>, key: string, value: unknown): void {
-    if (typeof value === 'boolean') fields[key] = value;
-}
-
-function addNumberField(fields: Record<string, unknown>, key: string, value: unknown): void {
-    if (typeof value === 'number' && Number.isFinite(value)) fields[key] = value;
-}
-
-function addStatusField(fields: Record<string, unknown>, key: string, value: unknown): void {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-        fields[key] = value;
-        return;
-    }
-    addStringField(fields, key, value);
 }
 
 /**

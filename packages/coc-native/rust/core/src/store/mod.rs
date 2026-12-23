@@ -16,7 +16,9 @@
 
 pub mod conversation;
 pub mod cron;
+pub mod documents;
 pub mod domain;
+pub mod note_chat;
 pub mod process;
 pub mod process_ops;
 pub mod prompt_history;
@@ -27,7 +29,7 @@ pub mod relay;
 pub mod schedule_run;
 pub mod schema;
 mod schema_sql;
-mod search_index;
+pub(crate) mod search_index;
 mod sql;
 pub mod task_group;
 pub mod task_group_domain;

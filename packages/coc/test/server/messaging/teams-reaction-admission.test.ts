@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTeamsReactionAdmission, type TeamsRobotReactionEvidence } from '../../../src/server/messaging/teams-reaction-admission';
+import { createTeamsReactionAdmission, type TeamsRobotReactionEvidence } from '@plusplusoneplusplus/coc-native';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222' };
 const other = '8:orgid:33333333-3333-4333-8333-333333333333';

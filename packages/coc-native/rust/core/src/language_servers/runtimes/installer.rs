@@ -5,9 +5,9 @@
 
 use serde::Serialize;
 
-use super::find_executable::find_executable_on_path;
-use super::native::native_is_executable;
-use super::{truthy, Probe, RuntimeContext, RuntimeHost};
+use super::java;
+use super::toolchain::on_path;
+use super::{Probe, RuntimeContext, RuntimeHost};
 
 /// Folder under the CoC data dir that holds installed servers.
 pub const MANAGED_SERVERS_DIR: &str = "language-servers";
@@ -18,6 +18,8 @@ enum Kind {
     Go,
     Dotnet,
     Gem,
+    /// A release archive CoC downloads itself.
+    Download,
 }
 
 impl Kind {
@@ -27,14 +29,20 @@ impl Kind {
             Kind::Go => "go",
             Kind::Dotnet => "dotnet",
             Kind::Gem => "gem",
+            Kind::Download => "java",
         }
     }
 }
 
-/// Definitions CoC can install, in the TypeScript table's order.
-const INSTALLERS: [(&str, Kind, &str); 6] = [
+/// Roslyn's language server publishes prereleases only, whose command line
+/// may change between them.
+const ROSLYN_VERSION: &str = "5.13.0-1.26514.10";
+
+/// Definitions CoC can install, in preset order.
+const INSTALLERS: [(&str, Kind, &str); 7] = [
     ("go", Kind::Go, "golang.org/x/tools/gopls@latest"),
-    ("csharp", Kind::Dotnet, "csharp-ls"),
+    ("csharp", Kind::Dotnet, "roslyn-language-server"),
+    ("java", Kind::Download, java::ARCHIVE_URL),
     ("ruby", Kind::Gem, "ruby-lsp"),
     ("php", Kind::Npm, "intelephense"),
     ("shell", Kind::Npm, "bash-language-server"),
@@ -68,6 +76,13 @@ pub enum InstallPlan {
     MissingTool {
         message: String,
     },
+    /// Unpack the archive at `url` into `root` with
+    /// [`crate::language_servers::archive_install`].
+    Download {
+        root: String,
+        url: &'static str,
+        sha256: &'static str,
+    },
     #[serde(rename_all = "camelCase")]
     Run {
         root: String,
@@ -93,10 +108,11 @@ pub fn managed_server_dirs(
     };
     let path_api = ctx.host_path();
     let root = managed_server_root(ctx, data_dir, definition_id);
-    if kind == Kind::Npm {
-        vec![path_api.join(&[&root, "node_modules", ".bin"]), root]
-    } else {
-        vec![path_api.join(&[&root, "bin"])]
+    match kind {
+        Kind::Npm => vec![path_api.join(&[&root, "node_modules", ".bin"]), root],
+        // Not on a search path: `java` starts the archive's jar itself.
+        Kind::Download => Vec::new(),
+        _ => vec![path_api.join(&[&root, "bin"])],
     }
 }
 
@@ -111,8 +127,12 @@ pub fn installable_definition_ids(
     host: &dyn RuntimeHost,
 ) -> Probe<Vec<String>> {
     let mut ids = Vec::new();
-    for (id, _, _) in INSTALLERS {
-        if build_install_command(id, "/", ctx, host)?.is_some() {
+    for (id, kind, _) in INSTALLERS {
+        let installable = match kind {
+            Kind::Download => java::find_java(ctx, host)?.is_some(),
+            _ => build_install_command(id, "/", ctx, host)?.is_some(),
+        };
+        if installable {
             ids.push(id.to_owned());
         }
     }
@@ -130,18 +150,10 @@ pub fn build_install_command(
     let Some((kind, target)) = spec(definition_id) else {
         return Ok(None);
     };
-    let tool = match host.resolve_on_path(kind.tool()) {
-        Some(answer) => answer?,
-        None => find_executable_on_path(
-            kind.tool(),
-            ctx.env.path.as_deref(),
-            ctx.env.pathext.as_deref(),
-            ctx.win32(),
-            &ctx.cwd,
-            &mut |candidate| Ok(native_is_executable(candidate)),
-        )?,
-    };
-    let Some(tool) = truthy(tool) else {
+    if kind == Kind::Download {
+        return Ok(None);
+    }
+    let Some(tool) = on_path(kind.tool(), ctx, host)? else {
         return Ok(None);
     };
     let path_api = ctx.platform_path();
@@ -187,10 +199,19 @@ pub fn build_install_command(
         }),
         Kind::Dotnet => Some(InstallCommand {
             command: tool,
-            args: owned(&["tool", "install", "--tool-path", &bin, target]),
-            env_add: Vec::new(),
+            args: owned(&[
+                "tool",
+                "install",
+                "--tool-path",
+                &bin,
+                target,
+                "--version",
+                ROSLYN_VERSION,
+            ]),
+            env_add: vec![("DOTNET_CLI_TELEMETRY_OPTOUT".to_owned(), "1".to_owned())],
         }),
         Kind::Gem if shim => None,
+        Kind::Download => None,
         Kind::Gem => Some(InstallCommand {
             command: tool,
             args: owned(&[
@@ -220,6 +241,13 @@ pub fn plan_install(
         });
     };
     let root = managed_server_root(ctx, data_dir, definition_id);
+    if kind == Kind::Download {
+        return Ok(if java::find_java(ctx, host)?.is_some() {
+            InstallPlan::Download { root, url: java::ARCHIVE_URL, sha256: java::ARCHIVE_SHA256 }
+        } else {
+            InstallPlan::MissingTool { message: java::MISSING_JAVA.to_owned() }
+        });
+    }
     let Some(command) = build_install_command(definition_id, &root, ctx, host)? else {
         return Ok(InstallPlan::MissingTool {
             message: format!(
