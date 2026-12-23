@@ -83,9 +83,13 @@ export const explorerApi = {
         path: string,
         content: string,
         routingRef?: string | null,
-    ): Promise<{ success: boolean }> {
+        baseRevision?: string,
+    ): Promise<{ success: boolean; revision?: string }> {
+        if (baseRevision === undefined) {
+            return Promise.reject(new Error(tr('shared.fileRevisionUnavailable')));
+        }
         return repoFiles(getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef))
-            .writeBlob(workspaceId, path, content);
+            .writeBlob(workspaceId, path, content, baseRevision);
     },
 
     reveal(workspaceId: string, path: string, routingRef?: string | null): Promise<void> {

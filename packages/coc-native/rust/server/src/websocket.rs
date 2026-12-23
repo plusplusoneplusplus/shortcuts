@@ -87,6 +87,11 @@ where
     res
 }
 
+/// The message that closes a socket.
+pub fn closing(code: u16, reason: &'static str) -> Message {
+    Message::Close(Some(CloseFrame { code: code.into(), reason: reason.into() }))
+}
+
 /// The value of a handshake's query parameter.
 pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
     let url = reqwest::Url::parse(&format!("http://coc{uri}")).ok()?;

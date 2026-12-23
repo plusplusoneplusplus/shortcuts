@@ -22,7 +22,7 @@ export interface UseFileContentOptions {
     /** Reads the file. Rejections surface as `error`; aborts are ignored. */
     read: (signal: AbortSignal) => Promise<FileBlob>;
     /** Writes the edit buffer back. Omit for a read-only buffer. */
-    write?: (content: string) => Promise<void>;
+    write?: (content: string, baseRevision?: string) => Promise<void | { revision?: string }>;
     /** Called on a failed read (never on abort), before `error` is shown. */
     onError?: (err: Error) => void;
 }
@@ -62,10 +62,12 @@ export interface UseFileContent {
     editedContent: string;
     isDirty: boolean;
     isSaving: boolean;
+    saveError: string | null;
+    saveConflict: boolean;
     /** Records an edit. No-op when the buffer has no `write`. */
     onChange: (value: string) => void;
     /** Resolves true only when the write succeeded. */
-    save: () => Promise<boolean>;
+    save: (overwrite?: boolean) => Promise<boolean>;
     /** Drops unsaved edits, restoring the last read or saved text, and returns it. */
     discard: () => string;
 }
@@ -78,6 +80,9 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
     const [isDirty, setIsDirty] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [reloading, setReloading] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveConflict, setSaveConflict] = useState(false);
+    const revisionRef = useRef<string | undefined>(undefined);
     const abortRef = useRef<AbortController | null>(null);
     // Refs so changing callback identities never re-trigger the fetch.
     const readRef = useRef(read);
@@ -116,6 +121,9 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
 
         setLoading(true);
         setError(null);
+        setSaveError(null);
+        setSaveConflict(false);
+        revisionRef.current = undefined;
         setBlob(null);
         // A fresh read retires any reload in flight; its answer is now stale.
         reloadingRef.current = false;
@@ -135,6 +143,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             .then((data) => {
                 if (!controller.signal.aborted) {
                     setBlob(data);
+                    revisionRef.current = data.revision;
                     if (data.encoding === 'utf-8') {
                         setEditedContent(data.content);
                         savedContentRef.current = data.content;
@@ -169,7 +178,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
         setIsDirty(true);
     }, [canWrite]);
 
-    const save = useCallback(async (): Promise<boolean> => {
+    const save = useCallback(async (overwrite = false): Promise<boolean> => {
         const writeFn = writeRef.current;
         if (!writeFn || !canWrite || savingRef.current) return false;
         const content = editedContentRef.current;
@@ -179,14 +188,19 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
         saveRevisionRef.current++;
         setIsSaving(true);
         try {
-            await writeFn(content);
+            const saved = overwrite ? await writeFn(content, '')
+                : revisionRef.current === undefined ? await writeFn(content) : await writeFn(content, revisionRef.current);
             if (readController !== abortRef.current || readController?.signal.aborted) return false;
+            revisionRef.current = saved?.revision;
             savedContentRef.current = content;
+            setSaveError(null);
+            setSaveConflict(false);
             setIsDirty(editRevisionRef.current !== revision);
             return true;
         } catch (err) {
             if (readController === abortRef.current && !readController?.signal.aborted) {
-                setError(err instanceof Error ? err.message : tr('common.saveFailed'));
+                setSaveError(err instanceof Error ? err.message : tr('common.saveFailed'));
+                setSaveConflict((err as { code?: string } | null)?.code === 'Aborted');
             }
             return false;
         } finally {
@@ -218,7 +232,10 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
             }
             beforeApply?.();
             setBlob(data);
+            revisionRef.current = data.revision;
             setError(null);
+            setSaveError(null);
+            setSaveConflict(false);
             const text = data.encoding === 'utf-8' ? data.content : '';
             setEditedContent(text);
             savedContentRef.current = text;
@@ -245,6 +262,8 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
         editedContentRef.current = saved;
         setEditedContent(saved);
         setIsDirty(false);
+        setSaveError(null);
+        setSaveConflict(false);
         return saved;
     }, []);
 
@@ -267,6 +286,8 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
         editedContent,
         isDirty,
         isSaving,
+        saveError,
+        saveConflict,
         onChange,
         save,
         discard,

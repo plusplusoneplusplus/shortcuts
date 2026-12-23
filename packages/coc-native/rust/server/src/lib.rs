@@ -48,6 +48,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
@@ -60,6 +61,7 @@ pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
 pub mod schedule_runs;
+pub mod server_browser;
 pub mod server_logs;
 pub mod services;
 pub mod snippets;
@@ -81,6 +83,7 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
+pub mod whatsapp_answers;
 pub mod whatsapp_connection;
 
 use std::path::Path;
@@ -466,6 +469,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(pages) = &stores.page_sockets {
                             pages.connect(&node);
                         }
+                        if let Some(browser) = &stores.server_browser {
+                            browser.connect(&node);
+                        }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
@@ -569,6 +575,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;
+    }
+    if let Some(browser) = &stores.server_browser {
+        browser.stop().await;
     }
     if let Some(extensions) = &stores.canvas_extensions {
         extensions.stop().await;
