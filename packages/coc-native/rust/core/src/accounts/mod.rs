@@ -11,13 +11,15 @@ mod git;
 mod kusto;
 mod old_token;
 mod registry;
+mod sign_in;
 mod token_access;
 
 use crate::ralph::json::Js;
 
-pub use file::{read, ACCOUNTS_FILE};
+pub use file::{change, load, read, ACCOUNTS_FILE};
 pub use git::header_key;
 pub use old_token::old_github_token;
+pub use sign_in::{github_client_id, legacy_github_token_offered, GITHUB_CLIENT_ID_ENV};
 
 /// Runs one operation; `op` names it. An error is the message to throw.
 pub fn run(op: &Js) -> Result<Js, String> {
@@ -31,6 +33,9 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "setRules" => registry::set_rules(op),
         "setBinding" => registry::set_binding(op),
         "setNeedsSignIn" => registry::set_needs_sign_in(op),
+        "githubClientId" => {
+            Js::opt_str(github_client_id(Some(text(&op.prop("configured")))).as_deref())
+        }
         "githubAccount" => registry::github_account(op)?,
         "azureAccount" => registry::azure_account(op)?,
         "newAzureAccount" => registry::new_azure_account(op)?,

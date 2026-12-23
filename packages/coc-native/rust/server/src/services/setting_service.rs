@@ -1,12 +1,13 @@
 //! `coc.v1.SettingService` methods answered by this front.
 //!
-//! Only `CheckClaudeProxy`: it reads and writes no store and needs nothing
-//! only the Node server knows, so it is answered the same from either
-//! process. Every other `SettingService` method reads or writes the config
-//! file, preferences or accounts, all still Node's, and stays proxied.
-//! The Node implementation is `checkClaudeProxy` in coc's
-//! `server/rpc/setting-service.ts`; both take the `claude.baseUrl` rule from
-//! `coc_base::claude_proxy`.
+//! `CheckClaudeProxy` reads and writes no store and needs nothing only the
+//! Node server knows, so it is answered the same from either process. The
+//! account methods are in `accounts.rs`, served while this front owns the
+//! `accounts` store.
+//! Every other method reads or writes the config file or preferences, still
+//! Node's, and stays proxied. The Node implementation of `CheckClaudeProxy` is
+//! `checkClaudeProxy` in coc's `server/rpc/setting-service.ts`; both take the
+//! `claude.baseUrl` rule from `coc_base::claude_proxy`.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -22,7 +23,10 @@ pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 /// Node's `AbortSignal.timeout(5_000)` on the `/health` fetch.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub fn register(registry: &mut Registry, _context: &ServiceContext) {
+pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    if let Some(store) = &context.stores.accounts {
+        crate::accounts::register(registry, &context.node, store);
+    }
     registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
         Ok(check_claude_proxy(&req.base_url).await?)
     });

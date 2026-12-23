@@ -17,7 +17,6 @@ export interface AdminConfigFunctions {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getResolvedConfigWithSource: (configPath?: string) => any;
     loadConfigFile: (configPath?: string) => CLIConfig | undefined;
-    writeConfigFile: (configPath: string, config: CLIConfig) => void;
 }
 
 export interface AdminRouteOptions {

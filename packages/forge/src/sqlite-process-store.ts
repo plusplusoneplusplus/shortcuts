@@ -48,7 +48,7 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 /** compactStoredToolOutput truncates the WAL after this many batches. */
 const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
-import { computeMessagePreview, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
+import { computeMessagePreview, PAGE_TURNS, processDatabaseIsJoined } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();
 
@@ -183,9 +183,12 @@ export class SqliteProcessStore implements ProcessStore {
         this.dbPath = options.dbPath;
         this.db = new NativeDatabase(options.dbPath);
         initializeDatabase(this.db);
-        this.checkpointWalOnOpen();
-        this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
-        this.walWatch.unref?.();
+        // coc-server does the checkpoints of a database it owns.
+        if (!processDatabaseIsJoined()) {
+            this.checkpointWalOnOpen();
+            this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
+            this.walWatch.unref?.();
+        }
 
         this.native = new NativeProcessStore(this.db);
         this.repairInjectedPromptPreviews();
@@ -349,7 +352,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessSummaries(filter?: ProcessFilter): Promise<{ entries: ProcessIndexEntry[]; total: number }> {
-        const page = await this.native.getProcessSummaries({ ...nativeProcessFilter(filter), ids: filter?.ids, limit: filter?.limit, offset: filter?.offset }, this.bus.lastOutputTimes());
+        const page = await this.native.getProcessSummaries({ ...nativeProcessFilter(filter), ids: filter?.ids, limit: filter?.limit, offset: filter?.offset }, this.lastOutputTimes());
         return page as { entries: ProcessIndexEntry[]; total: number };
     }
 
@@ -811,6 +814,10 @@ export class SqliteProcessStore implements ProcessStore {
     unregisterFlushHandler(id: string): void {
         this.flushHandlers.delete(id);
         this.liveTurnReaders.delete(id);
+    }
+
+    lastOutputTimes(): Record<string, string> {
+        return this.bus.lastOutputTimes();
     }
 
     getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {

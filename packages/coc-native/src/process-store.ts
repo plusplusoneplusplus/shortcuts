@@ -18,6 +18,7 @@
  * in `rust/napi/src/process_store.rs`.
  */
 
+import { internalChannel } from './internal-channel';
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
@@ -28,6 +29,7 @@ import {
     normalizeValue,
     withSqliteError,
 } from './sqlite';
+import { storeOwner } from './store-owner';
 
 export type NativeProcessRecord = Bindings.NativeProcessRecord;
 export type NativeProcessHistoryPage = Bindings.NativeProcessHistoryPage;
@@ -164,6 +166,7 @@ export interface NativePromptAutocompleteRows {
 export interface NativeProcessStoreAddon {
     NativeProcessStoreHandle: typeof Bindings.NativeProcessStoreHandle;
     initializeProcessDatabase: typeof Bindings.initializeProcessDatabase;
+    processDatabaseInUse: typeof Bindings.processDatabaseInUse;
     processSchemaInfo: typeof Bindings.processSchemaInfo;
 }
 
@@ -222,7 +225,9 @@ export class NativeSchemaTooOldError extends Error {
  * current `user_version`. Idempotent. A database older than
  * `processSchemaInfo().minSupportedVersion` (or unversioned but holding
  * `processes`) is refused with {@link NativeSchemaTooOldError} before
- * anything is written.
+ * anything is written. When `coc-server` owns the database, this only joins it:
+ * it checks the version and never migrates or checkpoints (call
+ * {@link prepareProcessDatabase} first).
  */
 export function initializeProcessDatabase(database: NativeDatabase): void {
     const handle = nativeDatabaseHandle(database);
@@ -233,6 +238,27 @@ export function initializeProcessDatabase(database: NativeDatabase): void {
         if (match) throw new NativeSchemaTooOldError(Number(match[1]), (error as Error).message.slice(match[0].length));
         throw error;
     }
+}
+
+/** Whether `coc-server` owns the process database, so this process only joins it. */
+export function processDatabaseIsJoined(): boolean {
+    return storeOwner('sqlite') === 'server';
+}
+
+/** An upgrade of a large database takes minutes. */
+const PREPARE_TIMEOUT_MS = 15 * 60_000;
+
+/**
+ * Before opening `<dataDir>/processes.db`: have `coc-server` open and upgrade
+ * it, when it is the owner. Does nothing when Node is.
+ */
+export async function prepareProcessDatabase(dataDir: string): Promise<void> {
+    if (processDatabaseIsJoined()) await internalChannel().call('sqlite', 'open', { dataDir }, PREPARE_TIMEOUT_MS);
+}
+
+/** Whether any process, this one included, has the process database at `dbPath` open. */
+export function processDatabaseInUse(dbPath: string): boolean {
+    return withSqliteError(() => loadNativeProcessStore().processDatabaseInUse(dbPath));
 }
 
 /** The schema version the native initializer stamps and the oldest it upgrades. */

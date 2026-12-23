@@ -2421,6 +2421,12 @@ export interface AcceptedAttachment {
   category: 'image' | 'text' | 'binary'
 }
 
+/**
+ * Runs one change on the account list in `data_dir` and writes it (see
+ * `accounts::change`). Throws when the store belongs to coc-server.
+ */
+export declare function accountsChange(dataDir: string, opJson: string): string
+
 /** Runs one operation (`op` names it; see `accounts::run`). */
 export declare function accountsRun(opJson: string): string
 
@@ -5996,6 +6002,8 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
+ * When coc-server owns the database it has done this: Node then only joins,
+ * and never migrates or checkpoints.
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
@@ -9205,6 +9213,9 @@ export interface PreviewRequest {
  */
 export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
 
+/** Whether a process has the process database at `path` open. */
+export declare function processDatabaseInUse(path: string): boolean
+
 /** Join transported NUL metadata and resolve its comparison parent on a worker. */
 export declare function processGitCommitMetadata(nameStatus: string, numstat: string, parents: string): Promise<GitCommitFiles>
 
@@ -11166,6 +11177,12 @@ export declare function summarizeLlmToolParametersJson(schemaJson: string): stri
 
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
+
+/**
+ * Replace a settings file if it still holds `expected` (`null`: it does not
+ * exist); answers whether it did.
+ */
+export declare function swapSettingsFile(filePath: string, expected: string | undefined | null, content: string): boolean
 
 /** An AI answer checked: the resolved text, or the error to throw. */
 export interface SyncAiResolution {

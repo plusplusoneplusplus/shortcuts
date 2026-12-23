@@ -259,8 +259,8 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
             if (bad) {throw new ConnectError(`cannot update ${bad} of a provider`, Code.InvalidArgument);}
             await status(provider);
             const fields = req.extension?.agentProvider;
-            if (paths.includes('agent_provider.enabled_models')) {setProviderEnabledModels(ctx, provider, fields?.enabledModels ?? []);}
-            if (paths.includes('agent_provider.model_efforts')) {replaceProviderModelEfforts(ctx, provider, { ...fields?.modelEfforts });}
+            if (paths.includes('agent_provider.enabled_models')) {await setProviderEnabledModels(ctx, provider, fields?.enabledModels ?? []);}
+            if (paths.includes('agent_provider.model_efforts')) {await replaceProviderModelEfforts(ctx, provider, { ...fields?.modelEfforts });}
             if (paths.includes('agent_provider.effort_tiers')) {
                 const tiers: EffortTiersMap = {};
                 for (const [key, entry] of Object.entries(fields?.effortTiers ?? {})) {

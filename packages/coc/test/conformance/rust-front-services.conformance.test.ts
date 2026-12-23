@@ -13,7 +13,7 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { gunzipSync } from 'zlib';
+import { brotliDecompressSync, gunzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
@@ -21,13 +21,12 @@ import {
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 
 const CHECK = '/rpc/coc.v1.SettingService/CheckClaudeProxy';
 /** Headers whose values must match; Date and connection headers may not. */
 const COMPARED = [
-    'content-type', 'content-encoding', 'cache-control', 'vary',
+    'content-type', 'content-encoding', 'connect-content-encoding', 'cache-control', 'vary',
     'access-control-allow-origin', 'access-control-allow-credentials',
     'access-control-allow-methods', 'access-control-allow-headers',
 ];
@@ -124,7 +123,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
             startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -167,16 +166,25 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('answers the Git reads like the Node server', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
         const { root, renamed, binary } = makeRepo(dir);
         const add = async (front: RustFront) => {
             const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' });
             return repo!.id;
         };
         const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
-        const { diff, listCommits, compare, blame, listBranches } = GitService.method;
+        const { diff, listCommits, getCommit, compare, blame, listBranches } = GitService.method;
+        // One chat is bound to a full sha, one to the short sha it was opened with.
+        const short = binary.slice(0, 9);
+        for (const [front, repoId] of [[node, nodeId], [rust, rustId]] as const) {
+            const git = createCocClient(GitService, createCocTransport({ baseUrl: front.url }));
+            await git.run({ repoId, op: { case: 'bindChat', value: { sha: renamed, chatId: 'chat-full' } } });
+            await git.run({ repoId, op: { case: 'bindChat', value: { sha: short, chatId: 'chat-short' } } });
+            expect((await git.getCommit({ repoId, sha: renamed.slice(0, 7) })).commit?.chatId).toBe('chat-full');
+            expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
+        }
         const upstream = 'COMPARE_BASE_UPSTREAM';
-        const calls: Array<[typeof diff | typeof listCommits | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
+        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
             [compare, {}],
             [compare, { base: upstream }],
             [compare, { base: 'COMPARE_BASE_DEFAULT_BRANCH', refresh: true }],
@@ -201,6 +209,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             [listCommits, { path: 'b.txt', pageSize: 1 }],
             [listCommits, { path: 'gone.txt' }],
             [listCommits, { path: '../outside.txt' }],
+            [getCommit, { sha: renamed }],
+            [getCommit, { sha: short }],
+            [getCommit, { sha: binary, skipFiles: true }],
+            [getCommit, { sha: `${renamed}^` }],
+            [getCommit, { sha: '0123456789' }],
+            [getCommit, { sha: 'HEAD' }],
+            [getCommit, {}],
             [diff, {}],
             [diff, { stage: 'CHANGE_STAGE_UNSPECIFIED' }],
             [diff, { stage: 'CHANGE_STAGE_STAGED', path: 'b.txt' }],
@@ -250,7 +265,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 180_000);
 
     it('answers GetOperation from its own store like the Node server, which reads it over the channel', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
         try {
             const transport = createCocTransport({ baseUrl: rust.url });
             const { root } = makeRepo(dir);
@@ -435,6 +450,78 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 180_000);
 
+    it('answers its share of a batch of reads like the Node server', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-batch-')));
+        // Windows allows no quotes in a name.
+        fs.writeFileSync(path.join(dir, process.platform === 'win32' ? "a 'b' é.txt" : 'a "b" é.txt'), 'x');
+        for (let i = 0; i < 40; i++) {fs.mkdirSync(path.join(dir, `folder-${i}`));}
+        const envelope = (body: string, flags = 0) => {
+            const bytes = Buffer.from(body);
+            const head = Buffer.alloc(5);
+            head[0] = flags;
+            head.writeUInt32BE(bytes.length, 1);
+            return Buffer.concat([head, bytes]);
+        };
+        const send = async (front: RustFront, headers: Record<string, string>, body: Buffer) => {
+            const answer = await post(front.url, '/rpc/coc.v1.ServerService/BatchReads', { 'content-type': 'application/connect+json', 'connect-protocol-version': '1', ...headers }, body);
+            if (answer.status !== 200) {return answer;}
+            const unpack = answer.headers['connect-content-encoding'] === 'br' ? brotliDecompressSync : gunzipSync;
+            const answers: { flags: number; message: { index?: number } }[] = [];
+            for (let rest = Buffer.from(answer.body, 'base64'); rest.length >= 5;) {
+                const end = 5 + rest.readUInt32BE(1);
+                const message = rest.subarray(5, end);
+                // Which answers are compressed is part of what is compared.
+                answers.push({ flags: rest[0], message: JSON.parse((rest[0] & 1 ? unpack(message) : message).toString() || 'null') });
+                rest = rest.subarray(end);
+            }
+            // Each answer comes when it is ready, so only the end has its place.
+            expect((answers.at(-1)?.flags ?? 2) & 2).toBe(2);
+            answers.sort((a, b) => (a.flags & 2) - (b.flags & 2) || (a.message.index ?? 0) - (b.message.index ?? 0));
+            return { ...answer, body: answers };
+        };
+        const LIST = 'coc.v1.FileService/ListFiles';
+        const picker = JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: dir });
+        const reads = (...list: [string, string][]) => envelope(JSON.stringify({ reads: list.map(([method, requestJson]) => ({ method, requestJson })) }));
+        const mixed = reads(
+            [LIST, picker],
+            ['coc.v1.ProjectService/ListRepos', '{"ids":["nope"]}'],
+            [LIST, `  ${picker}\n`],
+            [LIST, JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: path.join(dir, 'gone') })],
+            [LIST, JSON.stringify({ root: { kind: 'ROOT_KIND_REPO', id: 'nope' }, path: '' })],
+            [LIST, 'not json'],
+            [LIST, ''],
+            [LIST, '{"path":7}'],
+            ['coc.v1.GitService/GetOperation', '{"repoId":"nope"}'],
+            ['coc.v1.GitService/Compare', '{"repoId":"nope"}'],
+            ['coc.v1.SettingService/CheckClaudeProxy', '{}'],
+            ['coc.v1.Nope/GetIt', '{}'],
+            ['coc.v1.EventService/Watch', '{}'],
+        );
+        const cases: [string, Record<string, string>, Buffer][] = [
+            ['mixed', {}, mixed],
+            ['mixed, gzip', { 'connect-accept-encoding': 'gzip' }, mixed],
+            ['mixed, brotli first', { 'connect-accept-encoding': 'br, gzip' }, mixed],
+            ['mixed, a page', { origin: 'http://localhost:4000' }, mixed],
+            ['ours only', {}, reads([LIST, picker])],
+            ['none ours', {}, reads(['coc.v1.ProjectService/ListRepos', '{"ids":["nope"]}'])],
+            ['empty', {}, reads()],
+            ['too many', {}, reads(...Array.from({ length: 65 }, (): [string, string] => [LIST, picker]))],
+            ['not a batch', {}, envelope('[]')],
+            ['cut', {}, mixed.subarray(0, 40)],
+            ['two messages', {}, Buffer.concat([mixed, mixed])],
+            ['wrong protocol', { 'connect-protocol-version': '2' }, mixed],
+        ];
+        try {
+            for (const [name, headers, body] of cases) {
+                const [fromNode, fromRust] = await Promise.all([send(node, headers, body), send(rust, headers, body)]);
+                expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+                if (name.startsWith('mixed')) {expect(fromRust.body).toHaveLength(14);}
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
     it('reads the My Work lists like the Node server', async () => {
         const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
         const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
@@ -609,4 +696,51 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
         }, 60_000);
     });
+
+    it('saves settings through the server that owns them, like the Node server', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
+        const { root } = makeRepo(dir);
+        const sides = await Promise.all([node, rust].map(async front => {
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
+            const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
+                const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
+                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}`, json, JSON.stringify(scoped));
+                return { ...answer, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
+            };
+            return call;
+        }));
+        const both = async (...args: Parameters<typeof sides[0]>) => {
+            const [fromNode, fromRust] = await Promise.all(sides.map(call => call(...args)));
+            expect({ args, ...fromRust }).toEqual({ args, ...fromNode });
+            return fromRust;
+        };
+        try {
+            for (const [scope, request] of [
+                ['user', { values: { theme: 'dark', recentRemotes: ['a', 'b'] } }],
+                ['user', { values: { theme: 'pink', diffWordWrap: true, nope: 1 } }],
+                ['user', { values: { language: 'en' }, removeKeys: ['theme'] }],
+                ['repo', { values: { defaultModel: ' m ', autoPull: { enabled: true, intervalMinutes: 30 } } }],
+                ['repo', { values: { defaultModels: { ask: 'x' }, disabledLlmTools: ['web_search', 'web_search'] } }],
+                ['repo', { values: { defaultModels: { ask: '' }, maxRalphIterations: 7 }, removeKeys: ['autoPull'] }],
+                ['repo', { values: { maxRalphIterations: 100000 } }],
+                ['repo', { values: {} }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 2, model: 'm' } }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 'many' } }],
+                ['server', { values: { nope: 1 } }],
+                ['server', { values: { timeout: 60 }, removeKeys: ['model'] }],
+            ] as Array<['user' | 'repo' | 'server', JsonObject]>) {
+                await both('UpdateSettings', scope, request);
+                await both('GetSettings', scope, scope === 'server' ? { keys: ['chat.followUpSuggestions.count', 'model', 'timeout'] } : {});
+            }
+            // Changes made at the same time are all kept.
+            const names = Array.from({ length: 12 }, (_, i) => `skill-${i}`);
+            await Promise.all(sides.flatMap(call => names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } }))));
+            for (const call of sides) {
+                const { body } = await call('GetSettings', 'repo');
+                expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
 });

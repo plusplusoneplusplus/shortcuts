@@ -24,6 +24,7 @@ import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-p
 import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { backgroundCommandsTracker } from '../../../src/server/streaming/background-tasks-registry';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -67,6 +68,8 @@ describe('sandbox auto-release', () => {
     let now: number;
     let mergedBranches: Set<string>;
     let scheduled: Set<string>;
+    let terminals: Set<string>;
+    let location: string | undefined;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
@@ -77,17 +80,23 @@ describe('sandbox auto-release', () => {
         now = Date.parse('2026-12-14T10:00:00Z');
         mergedBranches = new Set();
         scheduled = new Set();
+        terminals = new Set();
+        location = undefined;
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
-            git: runner, now: () => new Date(now).toISOString(),
+            git: runner, now: () => new Date(now).toISOString(), location: () => location,
             pullRequestState: async url => states[url] ?? 'open',
             branchMerged: async (_url, branch) => mergedBranches.has(branch),
             hasScheduledWork: ids => ids.some(id => scheduled.has(id)),
+            hasOpenTerminal: workspaceId => terminals.has(workspaceId),
         });
     });
 
-    afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    afterEach(() => {
+        backgroundCommandsTracker.dispose();
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
 
     async function make(urls: string[], title = 'Fix login') {
         const sandbox = await service.create({ title, repos: urls.map(url => ({ url })) }, { local: true });
@@ -98,6 +107,42 @@ describe('sandbox auto-release', () => {
     async function chat(id: string, workspaceId: string, extra: Record<string, unknown> = {}) {
         await store.addProcess({ id, status: 'completed', startTime: new Date(now - 60_000), endTime: new Date(now - 30_000), metadata: { workspaceId }, ...extra } as never);
     }
+
+    describe.each([
+        ['macOS', ['Users', 'alice', 'Library', 'Application Support', 'coc', 'sandboxes']],
+        ['Linux', ['home', 'alice', '.local', 'share', 'coc', 'sandboxes']],
+    ])('%s-style sandbox paths', (_platform, components) => {
+        beforeEach(() => {
+            location = path.join(tmp, ...components);
+        });
+
+        it('does not park an idle sandbox with a tracked background command', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            backgroundCommandsTracker.set('c1', []);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('does not park a sandbox with an open terminal', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            terminals.add(sandbox.workspaceId);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            terminals.delete(sandbox.workspaceId);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+    });
 
     it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
         const sandbox = await make([URL_APP]);

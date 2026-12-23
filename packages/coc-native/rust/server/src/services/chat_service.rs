@@ -1,0 +1,231 @@
+//! `coc.v1.ChatService` reads answered by this front when it owns the chat
+//! database (`sqlite`): a chat's messages here, chats in `chat_reads`. Sending, stopping, live updates and
+//! every other method are Node's, and so is what the database does not have: a
+//! chat still waiting in the queue, side notes.
+//!
+//! The Node implementation is coc's `server/rpc/chat-service.ts` and
+//! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
+
+use std::sync::Arc;
+
+use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
+use coc_api_core::paging::parse_offset_token;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::process_ops::{
+    get_pinned_turns_json, get_process_head_json, get_process_history_json,
+};
+
+use super::chat_reads::ChatReads;
+use super::{Answer, Registry};
+use crate::chat_messages::{
+    add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
+    whole_turn, Chat, Read,
+};
+use crate::services::ServiceContext;
+
+pub const SERVICE: &str = "ChatService";
+pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
+pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
+pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
+
+/// Turns read when the caller names no number.
+pub const PAGE_SIZE: i64 = 20;
+/// Most turns the store pages at once.
+const MAX_PAGE_SIZE: i64 = 200;
+/// How many turns past a page a read goes back to find the reply a steered
+/// message on it went into.
+const STEER_LOOKBACK: i64 = 64;
+/// The prefix of a chat that came through the queue.
+const QUEUE_PREFIX: &str = "queue_";
+
+pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    // lib.rs's `WRITERS` refuses to start this service without its store.
+    let Some(chats) = context.stores.chats.clone() else { return };
+    let reads = ChatReads::new(chats.clone(), context.node.clone());
+    let one = Arc::clone(&reads);
+    registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
+    registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
+    registry.register_unary(LIST_MESSAGES, move |request| {
+        let database = chats.get();
+        async move {
+            let database = database.ok_or(Answer::Decline)?;
+            let read = move || list_messages(&database, &request);
+            tokio::task::spawn_blocking(read).await.unwrap_or(Err(Answer::Decline))
+        }
+    });
+}
+
+/// A chat's row and a page of its turns.
+pub struct History {
+    pub process: Js,
+    pub turns: Vec<Js>,
+    has_more: bool,
+    total: i32,
+    revision: i64,
+}
+
+impl History {
+    pub fn read(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+        before: Option<i64>,
+    ) -> Read<Option<Self>> {
+        let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
+        let page = get_process_history_json(database, chat, workspace, limit, before, true);
+        let Some(page) = page.map_err(|_| Answer::Decline)? else { return Ok(None) };
+        let Some(Js::Obj(fields)) = Js::parse(&page) else { return Err(Answer::Decline) };
+        let mut history =
+            History { process: Js::Null, turns: vec![], has_more: false, total: 0, revision: 0 };
+        for (name, value) in fields {
+            match (name.as_str(), value) {
+                ("process", value) => history.process = value,
+                ("turns", Js::Arr(turns)) => history.turns = turns,
+                ("hasMore", Js::Bool(more)) => history.has_more = more,
+                ("totalTurns", Js::Num(total)) => history.total = total as i32,
+                ("historyRevision", Js::Num(revision)) => history.revision = revision as i64,
+                _ => {}
+            }
+        }
+        Ok(Some(history))
+    }
+
+    fn oldest(&self) -> Read<Option<i32>> {
+        self.turns.first().map(turn_index).transpose()
+    }
+
+    fn next_page(&self) -> Read<String> {
+        let oldest = self.oldest()?.filter(|_| self.has_more);
+        Ok(oldest.map_or(String::new(), |oldest| oldest.to_string()))
+    }
+}
+
+fn list_messages(
+    database: &Database,
+    req: &ListMessagesRequest,
+) -> Result<ListMessagesResponse, Answer> {
+    if req.side_notes_only {
+        return Err(Answer::Decline);
+    }
+    if req.pinned_only {
+        return pinned_messages(database, req);
+    }
+    let before = match req.page_token.as_str() {
+        "" => None,
+        token => {
+            let offset = parse_offset_token(&token.as_bytes().to_vec()).ok_or(Answer::Decline)?;
+            Some(i64::try_from(offset).map_err(|_| Answer::Decline)?)
+        }
+    };
+    let full = req.view() == MessageView::Full;
+    let default = if full { MAX_PAGE_SIZE } else { PAGE_SIZE };
+    let limit = match req.page_size {
+        size if size > 0 => i64::from(size).min(MAX_PAGE_SIZE),
+        _ => default,
+    };
+    if full {
+        return full_messages(database, req, limit, before);
+    }
+    let read = |limit| {
+        // Node looks for a chat that is not here in its queue.
+        History::read(database, &req.chat_id, &req.workspace_id, limit, before)?
+            .ok_or(Answer::Decline)
+    };
+    let mut history = read(limit)?;
+    // Back far enough to hold the reply each steered message went into.
+    let (mut extra, mut size) = (8, limit);
+    while extra <= STEER_LOOKBACK && history.has_more && has_strayed_steer(&history.turns)? {
+        let wider = (limit + extra).min(MAX_PAGE_SIZE);
+        if wider == size {
+            break;
+        }
+        size = wider;
+        history = read(size)?;
+        extra *= 2;
+    }
+    let mut messages = Chat::of(&req.chat_id, &history.process)?.messages(&history.turns)?;
+    for message in &mut messages {
+        add_file_edits(message, req.tool_output_max_bytes);
+        limit_outputs(message, req.tool_output_max_bytes, &req.keep_tool_names);
+        number_attachments(message, req.omit_attachment_data);
+    }
+    Ok(ListMessagesResponse {
+        messages,
+        next_page_token: history.next_page()?,
+        ..Default::default()
+    })
+}
+
+/// Every turn of the page as it is stored, with its message.
+fn full_messages(
+    database: &Database,
+    req: &ListMessagesRequest,
+    limit: i64,
+    before: Option<i64>,
+) -> Result<ListMessagesResponse, Answer> {
+    let id = resolve(database, &req.chat_id, &req.workspace_id)?.0;
+    let history = History::read(database, &id, &req.workspace_id, limit, before)?;
+    let history = history.ok_or(Answer::Decline)?;
+    let chat = Chat::of(&id, &history.process)?;
+    let mut messages = Vec::with_capacity(history.turns.len());
+    for (at, turn) in history.turns.iter().enumerate() {
+        let previous = at.checked_sub(1).map(|at| &history.turns[at]);
+        let mut message = chat.turn_message(turn, previous)?;
+        message.turn = Some(whole_turn(chat.answered(turn)?.as_ref())?);
+        messages.push(limited(message, req));
+    }
+    Ok(ListMessagesResponse {
+        messages,
+        next_page_token: history.next_page()?,
+        oldest_turn_index: history.oldest()?,
+        has_more: history.has_more,
+        total_turns: history.total,
+        history_revision: history.revision,
+    })
+}
+
+/// The chat's pinned messages, newest pin first.
+fn pinned_messages(
+    database: &Database,
+    req: &ListMessagesRequest,
+) -> Result<ListMessagesResponse, Answer> {
+    let (id, process) = resolve(database, &req.chat_id, &req.workspace_id)?;
+    let turns = get_pinned_turns_json(database, &id).map_err(|_| Answer::Decline)?;
+    let Some(Js::Arr(turns)) = Js::parse(&turns) else { return Err(Answer::Decline) };
+    let chat = Chat::of(&id, &process)?;
+    let mut messages = Vec::with_capacity(turns.len());
+    for turn in &turns {
+        let mut message = chat.turn_message(turn, None)?;
+        message.pinned = true;
+        message.pinned_at = pinned_at(turn)?;
+        if req.view() == MessageView::Full {
+            message.turn = Some(whole_turn(turn)?);
+        }
+        messages.push(limited(message, req));
+    }
+    Ok(ListMessagesResponse { messages, ..Default::default() })
+}
+
+fn limited(mut message: Message, req: &ListMessagesRequest) -> Message {
+    limit_outputs(&mut message, req.tool_output_max_bytes, &[]);
+    message
+}
+
+/// A chat by its id, or by its id without the queue's prefix, which a caller
+/// may have added.
+fn resolve(database: &Database, id: &str, workspace: &str) -> Read<(String, Js)> {
+    let ids = [Some(id), id.strip_prefix(QUEUE_PREFIX)];
+    for id in ids.into_iter().flatten() {
+        let head = get_process_head_json(database, id, true).map_err(|_| Answer::Decline)?;
+        let Some(head) = head else { continue };
+        let head = Js::parse(&head).ok_or(Answer::Decline)?;
+        let own = head.get("metadata").and_then(|metadata| metadata.get("workspaceId"));
+        if !workspace.is_empty() && own != Some(&Js::str(workspace)) {
+            break;
+        }
+        return Ok((id.to_owned(), head));
+    }
+    Err(Answer::Decline)
+}

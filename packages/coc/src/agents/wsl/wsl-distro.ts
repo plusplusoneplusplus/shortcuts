@@ -39,6 +39,7 @@ export interface WslRunResult {
     /** stdout and stderr, in the order they arrived. */
     output: string;
     timedOut: boolean;
+    exitCode?: number;
 }
 
 /** Marks every process CoC starts for one run (`wsl.command` sets it), so {@link stopWslRun} finds those that left its session. */
@@ -106,7 +107,31 @@ export async function runInWsl(distro: string, argv: string[], options: RunInWsl
             void stopWslRun(distro, launch.runId).finally(() => child.kill());
         }, options.timeoutMs) : undefined;
         child.on('error', error => { clearTimeout(timer); reject(error); });
-        child.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0 && !timedOut, output, timedOut }); });
+        child.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0 && !timedOut, output, timedOut, ...(code !== null ? { exitCode: code } : {}) }); });
+    });
+}
+
+/** Run a command in WSL with binary input on stdin. The input is never placed in arguments or logs. */
+export async function runInWslWithInput(distro: string, argv: string[], input: Buffer, options: RunInWslOptions = {}): Promise<WslRunResult> {
+    const launch = wslCommand(distro, argv, { cwd: options.cwd ?? '~', env: options.env });
+    const max = options.maxOutput ?? 1024 * 1024;
+    return new Promise((resolve, reject) => {
+        const child = spawn(launch.command, launch.args, { env: launch.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        let output = '';
+        let timedOut = false;
+        const keep = (chunk: string) => { output = (output + chunk).slice(-max); };
+        child.stdout.setEncoding('utf8').on('data', keep);
+        child.stderr.setEncoding('utf8').on('data', keep);
+        const timer = options.timeoutMs ? setTimeout(() => {
+            timedOut = true;
+            void stopWslRun(distro, launch.runId).finally(() => child.kill());
+        }, options.timeoutMs) : undefined;
+        child.on('error', error => { clearTimeout(timer); reject(error); });
+        child.on('close', code => {
+            clearTimeout(timer);
+            resolve({ ok: code === 0 && !timedOut, output, timedOut, ...(code !== null ? { exitCode: code } : {}) });
+        });
+        child.stdin.end(input);
     });
 }
 

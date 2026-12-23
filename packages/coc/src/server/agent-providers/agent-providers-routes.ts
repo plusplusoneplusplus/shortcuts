@@ -52,7 +52,7 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getFreehandSdkService?: () => ISDKService | undefined;
     configPath?: string;
     loadConfigFile: (p?: string) => CLIConfig | undefined;
-    writeConfigFile: (p: string, c: CLIConfig) => void;
+    updateConfigFile: (p: string, change: (current: CLIConfig | undefined) => CLIConfig) => Promise<void>;
     getConfigFilePath: () => string;
     quotaCache?: AgentProvidersQuotaCache;
 }
@@ -162,9 +162,8 @@ export function getProviderModelSettings(cfg: CLIConfig | undefined, provider: s
     return providerModelSettings(cfg?.models, provider);
 }
 
-function saveProviderModelSettings(ctx: AgentProvidersRouteContext, provider: string, update: Partial<SavedProviderModels>): void {
-    const cfg = ctx.loadConfigFile(ctx.configPath) ?? {};
-    ctx.writeConfigFile(ctx.getConfigFilePath(), { ...cfg, models: updateProviderModelSettings(cfg.models, provider, update) });
+async function saveProviderModelSettings(ctx: AgentProvidersRouteContext, provider: string, update: Partial<SavedProviderModels>): Promise<void> {
+    await ctx.updateConfigFile(ctx.configPath ?? ctx.getConfigFilePath(), cfg => ({ ...cfg, models: updateProviderModelSettings(cfg?.models, provider, update) }));
 }
 
 function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string): ISDKService | undefined {
@@ -298,9 +297,9 @@ export async function listProviderModelsWithEnabled(ctx: AgentProvidersRouteCont
     return models.map(m => ({ ...m, enabled: enabledSet.has(m.id) }));
 }
 
-export function setProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string, enabledModels: string[]): string[] {
+export async function setProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string, enabledModels: string[]): Promise<string[]> {
     checkProvider(provider);
-    saveProviderModelSettings(ctx, provider, { enabled: enabledModels });
+    await saveProviderModelSettings(ctx, provider, { enabled: enabledModels });
     return [...enabledModels];
 }
 
@@ -316,10 +315,10 @@ export function getProviderEnabledModels(ctx: AgentProvidersRouteContext, provid
 }
 
 /** Replaces the saved default efforts (model id -> effort); empty efforts are dropped. */
-export function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Record<string, string> {
+export async function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Promise<Record<string, string>> {
     checkProvider(provider);
     const next = cleanModelEfforts(efforts);
-    saveProviderModelSettings(ctx, provider, { reasoningEfforts: next });
+    await saveProviderModelSettings(ctx, provider, { reasoningEfforts: next });
     return next;
 }
 
@@ -341,7 +340,7 @@ export async function replaceProviderEffortTiers(ctx: AgentProvidersRouteContext
     const validated = checked(() => checkEffortTiers(tiers));
     const catalog = await getProviderCatalog(ctx, provider);
     checked(() => checkEffortTiersOffered(provider, validated, catalog));
-    saveProviderModelSettings(ctx, provider, { effortTiers: validated });
+    await saveProviderModelSettings(ctx, provider, { effortTiers: validated });
     return { effortTiers: mergeEffortTiersWithDefaults(provider, validated), defaults: getDefaultEffortTiers(provider) ?? {} };
 }
 

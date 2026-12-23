@@ -1,0 +1,170 @@
+//! The chat database (`processes.db`) when this front owns it
+//! (`COC_STORE_OWNER_SQLITE=server`).
+//!
+//! The front opens it, upgrades its schema and does its WAL checkpoints. Node
+//! calls `sqlite/open` on the internal channel with its data directory before
+//! it opens the file itself: as a second writer that never migrates or
+//! checkpoints (`store::schema::join`).
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
+
+use coc_base::store_owner::StoreId;
+use coc_native_core::sqlite::{Database, Error, Value as SqlValue};
+use coc_native_core::store::schema;
+use serde_json::Value;
+
+use crate::internal::{ChannelError, ErrorCode, Registry};
+
+const FILE: &str = "processes.db";
+const WATCH: Duration = Duration::from_secs(5 * 60);
+
+/// The open database and its path, once Node has asked for it.
+#[derive(Clone, Default)]
+pub struct ChatDatabase {
+    open: Arc<Mutex<Option<(PathBuf, Database)>>>,
+}
+
+impl ChatDatabase {
+    /// `None` until the Node server called `open`.
+    pub fn get(&self) -> Option<Database> {
+        self.lock().as_ref().map(|(_, database)| database.clone())
+    }
+
+    /// The data directory the open database is in.
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        self.lock().as_ref().and_then(|(path, _)| path.parent().map(Path::to_owned))
+    }
+
+    /// Open and upgrade `<data_dir>/processes.db`. Again for the same
+    /// directory does nothing.
+    pub fn open(&self, data_dir: &str) -> Result<(), ChannelError> {
+        let path = Path::new(data_dir).join(FILE);
+        let mut open = self.lock();
+        if let Some((current, _)) = open.as_ref() {
+            return match *current == path {
+                true => Ok(()),
+                false => Err(ChannelError::new(
+                    ErrorCode::InvalidArgument,
+                    "the chat database is open in another data directory",
+                )),
+            };
+        }
+        let database = open_and_upgrade(&path)
+            .map_err(|error| ChannelError::new(ErrorCode::Internal, describe(&error)))?;
+        watch(Arc::downgrade(&self.open));
+        *open = Some((path, database));
+        Ok(())
+    }
+
+    /// Serve `open` on the internal channel.
+    pub fn register(&self, registry: &mut Registry) {
+        let store = self.clone();
+        registry.register(StoreId::Sqlite.as_str(), "open", move |body| {
+            let store = store.clone();
+            async move {
+                let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
+                let data_dir = data_dir.map(str::to_owned).ok_or_else(|| {
+                    ChannelError::new(ErrorCode::InvalidArgument, "dataDir is required")
+                })?;
+                // An upgrade can take minutes.
+                match tokio::task::spawn_blocking(move || store.open(&data_dir)).await {
+                    Ok(opened) => opened.map(|()| Value::Null),
+                    Err(_) => Err(ChannelError::new(ErrorCode::Internal, "open failed")),
+                }
+            }
+        });
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(PathBuf, Database)>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn open_and_upgrade(path: &Path) -> Result<Database, Error> {
+    let database = Database::open(path, false)?;
+    schema::initialize(&database)?;
+    database.share();
+    // A WAL left large by the last run makes every read slower.
+    if let Some(left) = behind(&database, "TRUNCATE") {
+        eprintln!("[coc-server] chat database: {left} at start");
+    }
+    Ok(database)
+}
+
+/// The words coc uses for a database this release cannot upgrade.
+fn describe(error: &Error) -> String {
+    match error {
+        Error::SchemaTooOld(version) => format!(
+            "This CoC database uses schema v{version}, written by a CoC release older than October 2026. \
+             Start CoC v3.5.59 once to upgrade it, then start this version again."
+        ),
+        other => format!("cannot open the chat database: {other}"),
+    }
+}
+
+/// Copy the WAL back; what kept it from finishing, if anything did.
+fn behind(database: &Database, mode: &str) -> Option<String> {
+    let rows = match database.pragma(&format!("wal_checkpoint({mode})")) {
+        Ok(rows) => rows,
+        Err(error) => return Some(format!("the WAL checkpoint failed: {error}")),
+    };
+    let number = |name: &str| match rows.first().and_then(|row| row.get(name)) {
+        Some(SqlValue::Integer(number)) => *number,
+        _ => 0,
+    };
+    let (busy, log, copied) = (number("busy"), number("log"), number("checkpointed"));
+    (busy != 0 || copied < log)
+        .then(|| format!("{copied} of {log} WAL frames copied back, an old read is still open"))
+}
+
+/// Say when checkpoints stop keeping up, and when they do again.
+fn watch(open: Weak<Mutex<Option<(PathBuf, Database)>>>) {
+    let _ = std::thread::Builder::new().name("coc-chat-database-watch".into()).spawn(move || {
+        let mut stuck = false;
+        loop {
+            std::thread::sleep(WATCH);
+            let Some(open) = open.upgrade() else { return };
+            let database = ChatDatabase { open }.get();
+            let left = database.and_then(|database| behind(&database, "PASSIVE"));
+            match (&left, stuck) {
+                (Some(left), false) => eprintln!("[coc-server] chat database: {left}"),
+                (None, true) => eprintln!("[coc-server] chat database: checkpoints caught up"),
+                _ => {}
+            }
+            stuck = left.is_some();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_and_upgrades_once_per_data_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let data_dir = directory.path().to_str().unwrap();
+        let store = ChatDatabase::default();
+        assert!(store.get().is_none());
+        store.open(data_dir).unwrap();
+        store.open(data_dir).unwrap();
+        // What Node does next.
+        let node = Database::open(directory.path().join(FILE), false).unwrap();
+        schema::join(&node).unwrap();
+        assert_eq!(store.open("/other").unwrap_err().code, ErrorCode::InvalidArgument);
+    }
+
+    #[test]
+    fn refuses_a_database_too_old_to_upgrade_with_what_to_do() {
+        let directory = tempfile::tempdir().unwrap();
+        let old = Database::open(directory.path().join(FILE), false).unwrap();
+        old.exec("PRAGMA user_version = 12").unwrap();
+        let store = ChatDatabase::default();
+        let error = store.open(directory.path().to_str().unwrap()).unwrap_err();
+        assert!(error.message.contains("Start CoC v3.5.59 once"), "{}", error.message);
+        assert!(store.get().is_none());
+        assert_eq!(schema::schema_version(&old).unwrap(), 12);
+    }
+}

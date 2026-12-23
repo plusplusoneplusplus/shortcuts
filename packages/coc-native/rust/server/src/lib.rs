@@ -8,6 +8,11 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls.
 
+pub mod accounts;
+pub mod batch;
+pub mod chat_database;
+mod chat_messages;
+mod chats;
 pub mod child;
 pub mod cli;
 pub mod credentials;
@@ -31,11 +36,12 @@ use crate::proxy::Readiness;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 
-/// The service that writes each store of files: its handlers need this front
-/// to own the store.
-const WRITERS: [(StoreId, &str); 2] = [
+/// The service that needs each store: its handlers work only while this front
+/// owns the store.
+const WRITERS: [(StoreId, &str); 3] = [
     (StoreId::Comments, services::comment_service::SERVICE),
     (StoreId::Schedules, services::automation_service::SERVICE),
+    (StoreId::Sqlite, services::chat_service::SERVICE),
 ];
 
 /// The stores this front owns.
@@ -45,7 +51,7 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
         if owners.owner(store) == StoreOwner::Node && services.owner(service) == StoreOwner::Server
         {
             return Err(format!(
-                "{}=server needs {}=server: a service moves after the stores it writes",
+                "{}=server needs {}=server: a service moves after the stores it uses",
                 env_var(service),
                 store.env_var()
             ));

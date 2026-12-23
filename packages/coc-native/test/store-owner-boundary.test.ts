@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'sqlite', 'git_ops']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'sqlite', 'git_ops', 'settings']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -40,7 +40,16 @@ const step = async (name, fn) => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
     });
+    await step('settings', () => addon.swapSettingsFile(process.argv[2] + '/config.yaml', undefined, ''));
     await step('gitOps', () => new addon.ForgeGitOpsStore(process.argv[2], 10));
+    await step('joinNew', () => {
+        const db = new addon.NativeDatabaseHandle(':memory:');
+        try { addon.initializeProcessDatabase(db); } finally { db.close(); }
+    });
+    await step('joinUpgraded', () => {
+        const db = new addon.NativeDatabaseHandle(':memory:');
+        try { db.pragma('user_version = ' + addon.processSchemaInfo().version); addon.initializeProcessDatabase(db); } finally { db.close(); }
+    });
     process.stdout.write(JSON.stringify(out));
 })();`;
     const childEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -62,7 +71,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', sqlite: 'node', git_ops: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', sqlite: 'node', git_ops: 'node', settings: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -76,11 +85,11 @@ describe('store owners', () => {
     it('opens every store in Node when the owners are unset', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
-            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'sqlite', owner: 'node' },
-            { id: 'git_ops', owner: 'node' },
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+            { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 
@@ -98,7 +107,14 @@ describe('store owners', () => {
         expect(out.pageComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
         // Task and diff comments are in the SQLite database.
         expect(out).toMatchObject({ 'assert:notes_index': 'ok', notesIndex: 'ok', 'assert:sqlite': 'ok', storedComments: 'ok' });
-        expect(inChild({ COC_STORE_OWNER_SQLITE: 'server' }, tmp!).storedComments).toMatch(/store `sqlite` is owned by coc-server/);
+    });
+
+    it('joins the chat database instead of upgrading it when coc-server owns it', () => {
+        const root = notesRoot();
+        const joined = inChild({ COC_STORE_OWNER_SQLITE: 'server' }, root);
+        expect(joined.joinNew).toMatch(/has schema v0, not v\d+; coc-server upgrades it/);
+        expect(joined.joinUpgraded).toBe('ok');
+        expect(inChild({}, root).joinNew).toBe('ok');
     });
 
     it('refuses to open the git operation jobs in Node when coc-server owns them', () => {
@@ -113,6 +129,14 @@ describe('store owners', () => {
         expect(out.scheduleWrite).toMatch(/store `schedules` is owned by coc-server \(COC_STORE_OWNER_SCHEDULES=server\)/);
         expect(fs.existsSync(path.join(tmp!, 'schedules'))).toBe(false);
         expect(out).toMatchObject({ 'assert:comments': 'ok', pageComments: 'ok', storedComments: 'ok' });
+    });
+
+    it('refuses to write the settings files in Node when coc-server owns them', () => {
+        const root = notesRoot();
+        const out = inChild({ COC_STORE_OWNER_SETTINGS: 'server' }, root);
+        expect(out.settings).toMatch(/store `settings` is owned by coc-server \(COC_STORE_OWNER_SETTINGS=server\)/);
+        expect(fs.existsSync(path.join(root, 'config.yaml'))).toBe(false);
+        expect(out).toMatchObject({ 'assert:git_ops': 'ok', gitOps: 'ok' });
     });
 
     it('fails loudly on a value that is not an owner', () => {

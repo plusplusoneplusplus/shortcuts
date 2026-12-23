@@ -147,6 +147,20 @@ pub fn load_all_runs(database: &Database) -> Result<Vec<ScheduleRunGroup>> {
     Ok(groups)
 }
 
+/// One schedule's newest runs, newest first.
+pub fn load_runs(
+    database: &Database,
+    repo_id: &str,
+    schedule_id: &str,
+) -> Result<Vec<ScheduleRunRow>> {
+    let sql = format!(
+        "SELECT * FROM schedule_runs WHERE repo_id = ? AND schedule_id = ? \
+         ORDER BY started_at DESC LIMIT {MAX_RUNS_DEFAULT}"
+    );
+    let rows = database.prepare(&sql).all(&positional(vec![text(repo_id), text(schedule_id)]))?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
 /// stay and count toward the limit; the oldest completed and failed runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {

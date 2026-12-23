@@ -6,7 +6,7 @@
 //! TypeScript `db.transaction`.
 //!
 //! [`Documents::list_cached`] answers from memory until something in this
-//! process writes the table. [`note_written`] is for code that writes it with
+//! process writes the table, or another process writes the database. [`note_written`] is for code that writes it with
 //! its own SQL.
 
 use std::borrow::Cow;
@@ -28,6 +28,9 @@ pub fn note_written() {
 /// A workspace's `(id, JSON text)` rows, ordered by id.
 type Rows = Arc<Vec<(String, String)>>;
 
+/// The writes a listing was read after: this process's and the others'.
+type ReadAt = (u64, i64);
+
 const CREATE: &str = "CREATE TABLE IF NOT EXISTS documents (
     collection TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
@@ -42,8 +45,8 @@ const CREATE: &str = "CREATE TABLE IF NOT EXISTS documents (
 pub struct Documents {
     database: Database,
     collection: Cow<'static, str>,
-    /// Rows per workspace with the write count they were read at.
-    cache: Arc<Mutex<HashMap<String, (u64, Rows)>>>,
+    /// Rows per workspace with the writes they were read after.
+    cache: Arc<Mutex<HashMap<String, (ReadAt, Rows)>>>,
 }
 
 impl Documents {
@@ -89,18 +92,23 @@ impl Documents {
             .collect())
     }
 
-    /// Same as [`Self::list`], from memory when nothing in this process wrote
-    /// the table since the last read.
+    /// Same as [`Self::list`], from memory when nothing wrote the table
+    /// since the last read.
     pub fn list_cached(&self, workspace_id: &str) -> Result<Rows> {
+        // Both counts are read before the rows, so a write during the read makes them stale.
         let writes = WRITES.load(Ordering::SeqCst);
+        let Some(outside) = self.database.outside_version()? else {
+            return Ok(Arc::new(self.list(workspace_id)?));
+        };
+        let now = (writes, outside);
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((read_at, rows)) = cache.get(workspace_id) {
-            if *read_at == writes {
+            if *read_at == now {
                 return Ok(rows.clone());
             }
         }
         let rows = Arc::new(self.list(workspace_id)?);
-        cache.insert(workspace_id.to_owned(), (writes, rows.clone()));
+        cache.insert(workspace_id.to_owned(), (now, rows.clone()));
         Ok(rows)
     }
 

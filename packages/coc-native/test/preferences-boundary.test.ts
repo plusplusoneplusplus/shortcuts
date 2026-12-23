@@ -24,6 +24,8 @@ import {
     readPreferences,
     readRepoPreferences,
     resolveDefaultModel,
+    updatePreferences,
+    updateRepoPreferences,
     validateGlobalPreferences,
     validatePerRepoPreferences,
     writePreferences,
@@ -116,6 +118,36 @@ describe('preferences golden (through the wrapper)', () => {
             expect(file, c.data).toBe(c.file);
             expect(JSON.stringify(written, null, 2)).toBe(file);
         });
+    });
+
+    it('changes a file from what it holds, again when another write got in first', async () => {
+        const p = policy('coc');
+        writeRepoPreferences(tmp, 'ws', { lastDepth: 'deep' }, p);
+        const seen: unknown[] = [];
+        const written = await updateRepoPreferences(tmp, 'ws', current => {
+            seen.push(current);
+            if (seen.length === 1) {writeRepoPreferences(tmp, 'ws', { ...current, filesViewMode: 'tree' }, p);}
+            return { ...current, defaultModel: ' m ', nope: 1 } as typeof current;
+        }, p);
+        expect(seen).toEqual([{ lastDepth: 'deep' }, { lastDepth: 'deep', filesViewMode: 'tree' }]);
+        expect(written).toEqual({ lastDepth: 'deep', filesViewMode: 'tree', defaultModel: ' m ' });
+        expect(readRepoPreferences(tmp, 'ws', p)).toEqual(written);
+
+        await updatePreferences(tmp, file => ({ ...file, global: { ...file.global, theme: 'dark' } }));
+        await updatePreferences(tmp, file => ({ ...file, global: { ...file.global, language: 'en' } }));
+        expect(readPreferences(tmp)).toEqual({ global: { theme: 'dark', language: 'en' } });
+        // Another key of the file stays when `global` changes.
+        await updatePreferences(tmp, file => ({ ...file, globalDisabledSkills: ['a'] }));
+        await updatePreferences(tmp, file => ({ ...file, global: { ...file.global, theme: 'light' } }));
+        const text = fs.readFileSync(path.join(tmp, PREFERENCES_FILE_NAME), 'utf8');
+        expect(text).toBe(JSON.stringify({ global: { theme: 'light', language: 'en' }, globalDisabledSkills: ['a'] }, null, 2));
+        fs.writeFileSync(path.join(tmp, PREFERENCES_FILE_NAME), 'not json');
+        await updatePreferences(tmp, file => { expect(file).toEqual({}); return {}; });
+        await expect(updatePreferences(tmp, () => { throw new Error('refused'); })).rejects.toThrow('refused');
+        await expect(updatePreferences(tmp, file => {
+            writePreferences(tmp, { global: { gitGroupOrder: [String(Math.random())] } });
+            return file;
+        })).rejects.toThrow(/kept changing/);
     });
 
     it('sends undefined values the way JSON.stringify drops them', () => {

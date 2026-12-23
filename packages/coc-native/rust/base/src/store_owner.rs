@@ -62,19 +62,27 @@ pub enum StoreId {
     /// Schedule files: user schedules and repo schedule overrides under the
     /// data dir, and `.github/schedules/` in the repos.
     Schedules,
+    /// `accounts.json`: the connected accounts, their rules and bindings.
+    /// Only its changes have an owner; any process reads the file.
+    Accounts,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
     GitOps,
+    /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
+    /// their writes.
+    Settings,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 5] = [
+    pub const ALL: [StoreId; 7] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
+        StoreId::Accounts,
         StoreId::Sqlite,
         StoreId::GitOps,
+        StoreId::Settings,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -83,8 +91,10 @@ impl StoreId {
             StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
             StoreId::Schedules => "schedules",
+            StoreId::Accounts => "accounts",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
+            StoreId::Settings => "settings",
         }
     }
 
@@ -239,6 +249,9 @@ mod tests {
         assert_eq!(StoreId::parse("NOTES_INDEX"), None);
         assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(listed, ["notes_index", "comments", "schedules", "sqlite", "git_ops"]);
+        assert_eq!(
+            listed,
+            ["notes_index", "comments", "schedules", "accounts", "sqlite", "git_ops", "settings"]
+        );
     }
 }

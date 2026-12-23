@@ -3,6 +3,7 @@ import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunn
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
+import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -47,9 +48,10 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
+import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
-import { startAgentGitCredentials } from './accounts/git-credential-helper';
+import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -929,6 +931,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const routes: Route[] = [];
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
+    const stopGitRoots = keepGitRootsCurrent(dataDir, store, changeFeed,
+        err => getServerLogger().warn({ err }, 'Could not write the repo folders for the Git credential helper'));
     // Typed events to and from other CoC servers (rust: peer_channel). Opened
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
@@ -1040,6 +1044,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
+    const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1047,7 +1052,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         peers: peerChannel,
         store,
         server: {
-            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+            getName: getServerName,
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
@@ -1091,6 +1096,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
+        'accounts-changed': () => notifyAccountsChanged(dataDir),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1098,6 +1104,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'chat-context': createChatContext({
+            store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
+            chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+        }).query,
         'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
@@ -1140,6 +1150,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
     await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
+    await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
@@ -1304,7 +1315,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 unsubscribeCanvasExtensionsConfig();
                 return canvasExtensionHosts.dispose();
             },
-            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
+            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
@@ -1347,6 +1358,7 @@ export type { ExecutionServerOptions, ExecutionServer, Route, ServerCloseOptions
 export type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 // Runtime Config Service
+export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
 export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
 

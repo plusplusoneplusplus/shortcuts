@@ -7,8 +7,12 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
+use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
+use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::proxy::{self, Readiness};
@@ -27,6 +31,26 @@ use tokio::sync::watch;
 /// What the fake Node server knows about schedules.
 const CONTEXT: &str =
     r#"{"result":{"timeZone":"UTC","workspaces":[{"id":"ws","running":[],"lastRuns":{}}]}}"#;
+
+/// Node's part of the asked chats: `busy` runs a command, the reply of `live`
+/// is streaming.
+fn chat_context(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
+    if body["whole"] == true && ids.clone().any(|id| id == "live") {
+        return serde_json::json!({ "result": { "live": true } }).to_string();
+    }
+    let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
+    let chat = |id: &str| Chat {
+        id: id.to_owned(),
+        folder_id: "folder".to_owned(),
+        background_commands: (id == "busy").then(command).into_iter().collect(),
+        ..Default::default()
+    };
+    let chats = ListChatsResponse { chats: ids.map(chat).collect(), ..Default::default() };
+    let chats = BASE64_STANDARD.encode(chats.encode_to_vec());
+    serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
+}
 
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
@@ -50,6 +74,7 @@ async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
                         let body = String::from_utf8_lossy(&body).into_owned();
                         let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
                             Some("schedule-context") => CONTEXT.to_owned(),
+                            Some("chat-context") => chat_context(&body),
                             Some("data-dir") => data_dir,
                             _ => "\"node\"".to_owned(),
                         };
@@ -73,7 +98,7 @@ pub struct Front {
 }
 
 impl Front {
-    /// A front that owns the stores of files and answers the service `env`
+    /// A front that owns the stores of files and the chat database and answers the service `env`
     /// names (`COMMENT_SERVICE`).
     pub async fn start(env: &str) -> Front {
         Self::start_on(env, "").await
@@ -88,6 +113,8 @@ impl Front {
         let stores = Stores {
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
+            accounts: Some(FileStore::accounts()),
+            chats: Some(ChatDatabase::default()),
             ..Stores::default()
         };
         let internal = internal::bind_loopback().await.unwrap();
@@ -115,6 +142,12 @@ impl Front {
         serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
     }
 
+    /// A `BatchReads` call with this body; the answer's envelopes as text.
+    pub async fn batch(&self, body: Vec<u8>) -> String {
+        let path = "/rpc/coc.v1.ServerService/BatchReads";
+        send(self.public, path, "application/connect+json", body).await
+    }
+
     /// What Node got since the last call.
     pub fn node_got(&self) -> Vec<(String, String)> {
         std::mem::take(&mut self.seen.lock().unwrap())
@@ -122,16 +155,20 @@ impl Front {
 }
 
 async fn post(addr: SocketAddr, path: &str, body: String) -> String {
+    send(addr, path, "application/json", body.into()).await
+}
+
+async fn send(addr: SocketAddr, path: &str, content_type: &str, body: Vec<u8>) -> String {
     let stream = TcpStream::connect(addr).await.unwrap();
     let (mut sender, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
     tokio::spawn(conn);
     let req = Request::post(path)
         .header("host", addr.to_string())
-        .header("content-type", "application/json")
+        .header("content-type", content_type)
         .header("x-coc-front", "s")
         .body(Full::new(Bytes::from(body)))
         .unwrap();
     let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();
-    String::from_utf8(body.to_bytes().to_vec()).unwrap()
+    String::from_utf8_lossy(&body.to_bytes()).into_owned()
 }
