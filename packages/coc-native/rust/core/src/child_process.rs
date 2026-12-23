@@ -276,6 +276,11 @@ impl Supervised {
         self.pid
     }
 
+    /// Whether the child has not been reaped yet.
+    pub fn running(&self) -> bool {
+        self.child.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     /// Kill the child's whole tree with `signal` (see [`kill_tree`]), off the
     /// caller's thread on Windows, where `taskkill` is slow to start.
     /// Best-effort; a no-op after the exit.

@@ -19,6 +19,7 @@ use crate::forge_skills::node_fs::node_error;
 use crate::notes_fs::{resolve_safe_notes_path, SafePathOptions};
 use crate::notes_roots::encode_root_path;
 use crate::repo_files::locale_compare;
+use crate::storage_snapshot::fs::{atomic_write_text, lock_file};
 use crate::storage_snapshot::json::ObjectBuilder;
 
 pub const COMMENTS_SUFFIX: &str = ".comments.json";
@@ -183,13 +184,13 @@ pub fn read_comments(file: &str) -> Result<CommentsText, String> {
     })
 }
 
-/// Replace a comments file, as version 2.
-pub fn write_comments(file: &str, comments: Vec<JsJson>) -> Result<(), String> {
+/// Replace a comments file, as version 2. Another process can be reading it.
+fn write_comments(file: &str, comments: Vec<JsJson>) -> Result<(), String> {
     let document = ObjectBuilder::new()
         .set("version", Some(JsJson::Num(2.0)))
         .set("comments", Some(JsJson::Arr(comments)))
         .build();
-    write_file(file, document.stringify_pretty().as_bytes())
+    atomic_write_text(file, &document.stringify_pretty())
 }
 
 /// Write a file, creating its folder first.
@@ -237,12 +238,28 @@ pub fn read_note_comments(
     read_comments(&comments_file(request, home, note_path)?).map_err(Failure::Io)
 }
 
-/// Replace the comments of a request's note. See [`comments_file`].
-pub fn write_note_comments(
+/// Change the comments of a request's note in one step. `change` answers the
+/// next comments, or `None` to leave them, and what to answer; it does not run
+/// when the file is not JSON, whose text is the error. See [`comments_file`].
+pub fn change_note_comments<T>(
     request: &RootRequest,
     home: &str,
     note_path: &str,
-    comments: Vec<JsJson>,
-) -> Result<(), Failure> {
-    write_comments(&comments_file(request, home, note_path)?, comments).map_err(Failure::Io)
+    change: impl FnOnce(Vec<JsJson>) -> (Option<Vec<JsJson>>, T),
+) -> Result<Result<T, String>, Failure> {
+    let file = comments_file(request, home, note_path)?;
+    // One lock per workspace, in its data folder: a repo stays clean.
+    let lock = with_host_path(|np| {
+        np.join(&[&request.data_dir, "repos", &request.workspace_id, "notes-comments.lock"])
+    });
+    let _changing = lock_file(&lock).map_err(Failure::Io)?;
+    let comments = match read_comments(&file).map_err(Failure::Io)? {
+        CommentsText::Comments(comments) => comments,
+        CommentsText::Invalid(text) => return Ok(Err(text)),
+    };
+    let (next, answer) = change(comments);
+    if let Some(next) = next {
+        write_comments(&file, next).map_err(Failure::Io)?;
+    }
+    Ok(Ok(answer))
 }

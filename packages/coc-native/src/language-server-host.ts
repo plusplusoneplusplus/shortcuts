@@ -44,7 +44,8 @@ export function loadNativeLanguageServerHost(): NativeLanguageServerHostAddon {
     );
 }
 
-function hostFacts(): Bindings.LanguageServerHostFacts {
+/** What only this process knows about the machine, for the native host and coc-server. */
+export function languageServerHostFacts(): Bindings.LanguageServerHostFacts {
     return { nodePath: process.execPath, homeDir: os.homedir(), symbolsBinary: symbolsLspStatus().binaryPath };
 }
 
@@ -57,6 +58,12 @@ function resolveBundled(specifier: string): string | null {
     } catch {
         return null;
     }
+}
+
+/** {@link languageServerHostFacts} with the packages CoC ships, by specifier: all that coc-server's host needs. */
+export function languageServerHostFactsWithBundled(specifiers: readonly string[]): Bindings.LanguageServerHostFacts & { bundled: Record<string, string> } {
+    const bundled = specifiers.map(specifier => [specifier, resolveBundled(specifier)]).filter(([, found]) => found !== null);
+    return { ...languageServerHostFacts(), bundled: Object.fromEntries(bundled) as Record<string, string> };
 }
 
 // --------------------------------------------------------------------- host
@@ -144,7 +151,7 @@ export class LanguageServerHost {
         this.options = options;
         const { dataDir, idleTimeoutMs, startTimeoutMs, requestTimeoutMs, killGraceMs } = options;
         this.native = new (loadNativeLanguageServerHost().NativeLanguageServerHost)(
-            { dataDir, facts: hostFacts(), idleTimeoutMs, startTimeoutMs, requestTimeoutMs, killGraceMs },
+            { dataDir, facts: languageServerHostFacts(), idleTimeoutMs, startTimeoutMs, requestTimeoutMs, killGraceMs },
             resolveBundled,
             (event) => this.handleEvent(event),
         );
@@ -277,15 +284,17 @@ export function readLanguageServerConfig(dataDir: string, workspaceId: string): 
 
 /**
  * Validates and stores a configuration atomically. Any field-level error
- * aborts the write, so the last valid configuration stays on disk.
+ * aborts the write, so the last valid configuration stays on disk. An omitted
+ * part is emptied, or with `keepOmitted` keeps what is stored.
  */
 export function writeLanguageServerConfig(
     dataDir: string,
     workspaceId: string,
     config: Partial<LanguageServerConfigShape>,
+    keepOmitted = false,
 ): LanguageServerConfigWriteResult {
     return JSON.parse(
-        loadNativeLanguageServerHost().writeLanguageServerConfig(dataDir, workspaceId, JSON.stringify(config)),
+        loadNativeLanguageServerHost().writeLanguageServerConfig(dataDir, workspaceId, JSON.stringify(config), keepOmitted),
     ) as LanguageServerConfigWriteResult;
 }
 
@@ -296,7 +305,7 @@ export function languageServerConfigResponse(
     runtimes: LanguageServerSessionState[],
 ): LanguageServerConfigResponse {
     return JSON.parse(
-        loadNativeLanguageServerHost().languageServerConfigResponse(dataDir, workspaceId, JSON.stringify(runtimes), hostFacts()),
+        loadNativeLanguageServerHost().languageServerConfigResponse(dataDir, workspaceId, JSON.stringify(runtimes), languageServerHostFacts()),
     ) as LanguageServerConfigResponse;
 }
 
@@ -306,7 +315,7 @@ export function languageServerConfigResponse(
  * Resolves with the message to show when it failed.
  */
 export async function installLanguageServer(dataDir: string, definitionId: string): Promise<string | undefined> {
-    return (await loadNativeLanguageServerHost().installLanguageServer(dataDir, definitionId, hostFacts())) ?? undefined;
+    return (await loadNativeLanguageServerHost().installLanguageServer(dataDir, definitionId, languageServerHostFacts())) ?? undefined;
 }
 
 // ------------------------------------------------------------ file identity

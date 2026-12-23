@@ -19,10 +19,11 @@ use regress::Regex;
 use serde_json::json;
 
 use super::{chat_compaction, retry_at, Entry};
+use crate::chat_messages::token_usage;
 use crate::chat_messages::values::{
     date_if_set, int32, is_true, number, object, string, text, text_or_empty, timestamp, Read,
 };
-use crate::chat_messages::{json_struct, token_usage};
+use crate::json::json_struct;
 use crate::services::{failed, Answer};
 
 /// The model a Copilot CLI refused.

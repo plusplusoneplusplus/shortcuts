@@ -31,6 +31,8 @@ export function parseRepoGroupChatDeepLink(hash: string): RepoGroupChatDeepLink 
         || parts[3] !== 'member' || !parts[1] || !parts[4] || !parts[5]) return null;
     const groupSelectionId = decodeSegment(parts[1]);
     const ownerWorkspaceId = decodeSegment(parts[4]);
+    const processId = decodeSegment(parts[5]);
+    if (groupSelectionId === null || ownerWorkspaceId === null || processId === null) return null;
     if (!isRepoGroupWorkspaceId(groupSelectionId) || parseRemoteCloneKey(ownerWorkspaceId)) return null;
     const groupClone = parseRemoteCloneKey(groupSelectionId);
     return {
@@ -39,6 +41,6 @@ export function parseRepoGroupChatDeepLink(hash: string): RepoGroupChatDeepLink 
         ownerSelectionId: groupClone
             ? buildRemoteCloneKey(groupClone.serverId, ownerWorkspaceId)
             : ownerWorkspaceId,
-        processId: decodeSegment(parts[5]),
+        processId,
     };
 }

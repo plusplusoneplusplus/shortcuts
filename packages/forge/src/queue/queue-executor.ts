@@ -9,8 +9,9 @@
  * pause marker's pause ends. This class keeps the async dispatch loop, the
  * timers and the events.
  *
- * With a `dispatcher` there is no loop: it picks each task and pause marker
- * and has it started with {@link QueueExecutor.startItem}.
+ * With a `dispatcher` there is no loop, no slots and no retries here: it picks
+ * each task and pause marker, has it started with {@link QueueExecutor.startItem}
+ * and run with {@link QueueExecutor.runTask}, and ends it in the queue itself.
  */
 
 import { EventEmitter } from 'events';
@@ -57,8 +58,6 @@ export class QueueExecutor extends EventEmitter {
     private processingPromise: Promise<void> | null = null;
     /** Picks what starts, in place of the loop */
     private readonly dispatcher?: QueueDispatcher;
-    /** How many tasks the dispatcher has started */
-    private runs = 0;
 
     constructor(
         queueManager: TaskQueueManager,
@@ -270,6 +269,8 @@ export class QueueExecutor extends EventEmitter {
 
         // Also cancel in queue manager
         this.queueManager.cancelTask(taskId);
+        // The mark is for this class's own loop, which reads it when the task ends.
+        if (this.dispatcher) this.state.forgetCancelled(taskId);
 
         // Notify executor if it has cancel support
         if (this.taskExecutor.cancel) {
@@ -347,22 +348,22 @@ export class QueueExecutor extends EventEmitter {
     }
 
     /**
-     * Start the queued task, or act on the pause marker, with this id: the
-     * dispatcher's decision. False when it is not queued any more.
+     * Mark the queued task as started, or act on the pause marker, with this
+     * id: the dispatcher's decision. The item, or nothing when it is not queued any more.
      */
-    startItem(itemId: string): boolean {
+    startItem(itemId: string): QueuedTask | PauseMarker | undefined {
         const item = this.running ? this.queueManager.getQueueItems().find(({ id }) => id === itemId) : undefined;
-        if (!item) return false;
+        if (!item) return undefined;
         if ((item as PauseMarker).kind === 'pause-marker') {
             this.reachPauseMarker(item as PauseMarker);
-            return true;
+            return item;
         }
-        const run = ++this.runs;
-        this.dispatcher?.slotTaken(run, itemId);
-        this.executeTask(item as QueuedTask, () => this.dispatcher?.slotFreed(run)).catch(error => {
-            this.emit('error', error);
-        });
-        return true;
+        return this.queueManager.markStarted(itemId);
+    }
+
+    /** Do the work of a task {@link startItem} started, within its time limit. Changes nothing in the queue. */
+    async runTask(task: QueuedTask): Promise<TaskExecutionResult> {
+        return this.executeWithTimeout(task);
     }
 
     /** Consume the marker and pause what it says. */
@@ -449,7 +450,7 @@ export class QueueExecutor extends EventEmitter {
 
         const startTime = Date.now();
         this.queueManager.beginExecution(task);
-        const execution = (this.dispatcher?.stored() ?? Promise.resolve()).then(() => this.taskExecutor.execute(task))
+        const execution = Promise.resolve().then(() => this.taskExecutor.execute(task))
             .finally(() => this.queueManager.endExecution(task.id));
         if (timeoutMs === undefined) return execution;
 

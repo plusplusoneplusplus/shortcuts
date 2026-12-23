@@ -13,24 +13,25 @@
 //! Left to Node, and why:
 //! - `GetServer`: most of its fields are live Node state.
 //! - `BatchReads`: split by `batch.rs`, which runs the reads registered here.
-//! - `ListRemoteServers`, `GetRemoteServer`: the list joins the saved servers
-//!   with each connection's live state, kept in Node's memory, and starts
-//!   Node's background health probes; `GetRemoteServer` connects the tunnel
-//!   or SSH forward and asks the remote server for its health now. Only Node
-//!   can do either, so asking Node for it would be the whole answer.
-//! - `ListTerminals`: the terminal sessions and their PTYs live in Node.
+//! - The remote server methods, unless this process owns the connections
+//!   (`remote_servers`, `COC_STORE_OWNER_REMOTE_SERVERS=server`), and always
+//!   `TransferCommits`.
+//! - `WatchLogs`, unless this process keeps the log lines (`server_logs`,
+//!   `COC_STORE_OWNER_LOGS=server`).
+//! - The terminal methods, unless this process owns the terminals (`terminals`,
+//!   `COC_STORE_OWNER_TERMINALS=server`).
 //! - `CreateDevice`, `RenewTunnelAccess` and `CreatePairing` for Dev Tunnels:
 //!   see `pairings`, which has the other device methods while this process owns
 //!   that store (`COC_STORE_OWNER_PAIRINGS=server`).
 //! - The voice methods, unless this process owns voice (`voice`,
 //!   `COC_STORE_OWNER_VOICE=server`).
-//! - Every other method that changes something, the streams and delegation.
+//! - Every other method that changes something, and delegation.
 
 use coc_api::v1::{ListTokenUsageRequest, ListTurnPerformanceRequest};
 
 use super::server_stats::{self, Answered, TurnQuery};
 use super::{failed, Answer, Registry, ServiceContext};
-use crate::{pairings, voice};
+use crate::{pairings, remote_servers, server_logs, terminals, voice};
 
 pub const SERVICE: &str = "ServerService";
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
@@ -42,6 +43,15 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     }
     if let Some(voice) = &context.stores.voice {
         voice::register(registry, &context.node, voice);
+    }
+    if let Some(terminals) = &context.stores.terminals {
+        terminals::register(registry, terminals);
+    }
+    if let Some(servers) = &context.stores.remote_servers {
+        remote_servers::register(registry, servers);
+    }
+    if let Some(logs) = &context.stores.logs {
+        server_logs::register(registry, logs);
     }
     // Without the chat database the usage aggregates are Node's.
     let Some(chats) = context.stores.chats.clone() else { return };

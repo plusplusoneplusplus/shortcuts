@@ -21,8 +21,9 @@ use prost_types::Timestamp;
 
 use super::chat_service::History;
 use super::{failed, Answer, Code, ConnectError};
+use crate::json::json_struct;
 use crate::chat_messages::values::{date_if_set, int32, is_true, items, number, text, Read};
-use crate::chat_messages::{attachments, json_struct, timestamp, turn_index, units};
+use crate::chat_messages::{attachments, timestamp, turn_index, units};
 use crate::chats::GLOBAL_WORKSPACE;
 
 /// The largest file read for a message.

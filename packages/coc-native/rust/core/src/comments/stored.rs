@@ -17,6 +17,8 @@ use std::fmt;
 use sha2::{Digest, Sha256};
 
 use super::items::{diff_comment_item, task_comment_item};
+use super::ops::{self, Mutated, Mutation, MutationError};
+use super::relocate::relocate_comments;
 use super::{is_str, s, JsJson};
 use crate::comment_resolution::{
     build_diff_resolve_prompt, build_document_resolve_prompt, ResolveFile,
@@ -113,6 +115,11 @@ pub fn diff_storage_key(repository_id: &str, old_ref: &str, new_ref: &str, file:
 
 fn text_of(value: Option<&JsJson>) -> String {
     value.map_or_else(|| "undefined".to_owned(), JsJson::to_js_string)
+}
+
+/// The record id a diff comment lives under, from its own `context`.
+pub fn diff_comment_key(comment: &JsJson) -> String {
+    context_storage_key(comment.get("context"))
 }
 
 fn context_storage_key(context: Option<&JsJson>) -> String {
@@ -398,6 +405,47 @@ impl StoredComments {
             let updated = comment.clone();
             self.write(workspace_id, key, comments, now_ms)?;
             Ok(Some(updated))
+        })?
+    }
+
+    /// Apply one edit to the comment `id`, as one step.
+    pub fn mutate(
+        &self,
+        workspace_id: &str,
+        key: &str,
+        id: &str,
+        mutation: &Mutation,
+        now: &str,
+        now_ms: i64,
+    ) -> StoredResult<Result<Mutated, MutationError>> {
+        self.records.transaction_with(|| {
+            let done = match ops::mutate(&self.read(workspace_id, key)?, id, mutation, now) {
+                Ok(done) => done,
+                Err(refused) => return Ok(Err(refused)),
+            };
+            self.write(workspace_id, key, done.comments.clone(), now_ms)?;
+            Ok(Ok(done))
+        })?
+    }
+
+    /// Every comment on a task file whose text is now `content`; those whose
+    /// anchored text moved are stored where it is now.
+    pub fn relocated(
+        &self,
+        workspace_id: &str,
+        key: &str,
+        content: &str,
+        now_ms: i64,
+    ) -> StoredResult<Vec<JsJson>> {
+        let comments = self.read(workspace_id, key)?;
+        if relocate_comments(content, &comments).is_none() {
+            return Ok(comments);
+        }
+        self.records.transaction_with(|| {
+            let comments = self.read(workspace_id, key)?;
+            let Some(moved) = relocate_comments(content, &comments) else { return Ok(comments) };
+            self.write(workspace_id, key, moved.clone(), now_ms)?;
+            Ok(moved)
         })?
     }
 

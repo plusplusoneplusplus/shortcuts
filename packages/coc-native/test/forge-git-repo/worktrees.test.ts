@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addWorktree, removeWorktree, updateSubmodules, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT } from '../../src/forge-git-repo';
+import { addWorktree, updateSubmodules, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT } from '../../src/forge-git-repo';
 
 // Path translation for a WSL repository is Rust's (`forge_git::repo`,
 // `execution_path`), tested there; these are host paths, passed through.
@@ -30,18 +30,6 @@ describe('addWorktree', () => {
     it('passes a git failure to the caller', async () => {
         run.mockRejectedValue(new Error('git worktree add failed: already exists'));
         await expect(addWorktree(repo, { path: '/wt/one', branch: 'topic', base: 'main' }, run)).rejects.toThrow('already exists');
-    });
-});
-
-describe('removeWorktree', () => {
-    it('removes without force by default, so git refuses a dirty worktree', async () => {
-        await removeWorktree(repo, '/wt/one', {}, run);
-        expect(run).toHaveBeenCalledWith(['worktree', 'remove', '/wt/one'], repo, { timeout: WORKTREE_TIMEOUT });
-    });
-
-    it('forces removal when asked', async () => {
-        await removeWorktree(repo, '/wt/one', { force: true }, run);
-        expect(run).toHaveBeenCalledWith(['worktree', 'remove', '--force', '/wt/one'], repo, { timeout: WORKTREE_TIMEOUT });
     });
 });
 

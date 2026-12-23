@@ -8,15 +8,16 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { callWithHost, callWithHostSync, NativeCallError, type NativeHost } from './native-host';
+import { answerRequests, callWithHost, callWithHostSync, NativeCallError, type NativeHost } from './native-host';
 
-export { NativeCallError, type NativeHost };
+export { answerRequests, NativeCallError, type NativeHost };
 
 /** The slice of the addon this capability needs. */
 export interface NativeSandboxesAddon {
     runSandboxOp: typeof Bindings.runSandboxOp;
     runSandboxOpSync: typeof Bindings.runSandboxOpSync;
     NativeThreadRunReporter: typeof Bindings.NativeThreadRunReporter;
+    NativeSandboxEngine: typeof Bindings.NativeSandboxEngine;
 }
 
 let cached: NativeSandboxesAddon | undefined;
@@ -26,7 +27,7 @@ export function loadNativeSandboxes(): NativeSandboxesAddon {
     if (cached) return cached;
     const addon = loadNativeAddon() as Partial<NativeSandboxesAddon> | null;
     if (typeof addon?.runSandboxOp === 'function' && typeof addon.runSandboxOpSync === 'function'
-        && typeof addon.NativeThreadRunReporter === 'function') {
+        && typeof addon.NativeThreadRunReporter === 'function' && typeof addon.NativeSandboxEngine === 'function') {
         return (cached = addon as NativeSandboxesAddon);
     }
     throw new NativeAddonLoadError(
@@ -62,4 +63,20 @@ export class ThreadRunReports {
     endPass(context: object): Promise<void> {
         return callWithHost<void>(this.host, (toJson, callHost) => this.native.endPass(toJson(context), callHost));
     }
+}
+
+/** One answer of the sandbox engine; `status` is the HTTP status of a refusal. */
+export interface SandboxEngineAnswer {
+    ok?: unknown;
+    error?: { message: string; status?: number };
+}
+
+/**
+ * The Rust sandbox manager run in this process (`rust/core/src/sandboxes/engine.rs`,
+ * which lists the `host` operations and the calls it answers). `coc-server`
+ * runs the same one when it owns the sandboxes.
+ */
+export function openSandboxEngine(dataDir: string, host: NativeHost): (op: string, args: object) => Promise<SandboxEngineAnswer> {
+    const native = new (loadNativeSandboxes().NativeSandboxEngine)(dataDir, answerRequests(host));
+    return async (op, args) => JSON.parse(await native.call(op, JSON.stringify(args))) as SandboxEngineAnswer;
 }

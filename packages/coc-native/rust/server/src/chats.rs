@@ -29,7 +29,8 @@ use crate::chat_messages::values::{
     date_if_set, int32, is_true, items, number, object, rounded, slice, string, text,
     text_or_empty, timestamp, Millis, Read,
 };
-use crate::chat_messages::{image_attachment, json_struct, open_question, units, visible};
+use crate::chat_messages::{image_attachment, open_question, units, visible};
+use crate::json::json_struct;
 use crate::services::{failed, Answer};
 
 pub use detail::Whole;
@@ -335,7 +336,7 @@ impl Listed {
     }
 }
 
-fn display_title(record: &Js) -> String {
+pub fn display_title(record: &Js) -> String {
     let [custom, title, prompt] =
         ["customTitle", "title", "promptPreview"].map(|key| units(text(record, key)));
     String::from_utf16_lossy(&chat_display_title(&custom, &title, &prompt))

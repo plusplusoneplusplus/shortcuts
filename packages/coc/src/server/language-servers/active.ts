@@ -7,15 +7,23 @@
  * embedders that never build the infrastructure still work.
  */
 
-import type { LanguageServerHost } from '@plusplusoneplusplus/coc-native';
+import type { LanguageServerSessionState } from '@plusplusoneplusplus/coc-native';
 
-let activeHost: LanguageServerHost | undefined;
+/** What the rest of the server needs of the host, wherever it runs. */
+export interface ActiveLanguageServerHost {
+    listStates(workspaceId: string): Promise<LanguageServerSessionState[]>;
+    retry(workspaceId: string, sessionId: string): Promise<boolean>;
+    configChanged(workspaceId: string): Promise<void>;
+    disposeWorkspace(workspaceId: string): Promise<void>;
+}
+
+let activeHost: ActiveLanguageServerHost | undefined;
 
 /**
  * Publishes the host for this process and returns an unregister function,
  * which cannot clear a newer host that has already taken its place.
  */
-export function setActiveLanguageServerHost(host: LanguageServerHost): () => void {
+export function setActiveLanguageServerHost(host: ActiveLanguageServerHost): () => void {
     activeHost = host;
     return () => {
         if (activeHost === host) {
@@ -25,7 +33,7 @@ export function setActiveLanguageServerHost(host: LanguageServerHost): () => voi
 }
 
 /** The running host, or undefined when language support is not composed. */
-export function getActiveLanguageServerHost(): LanguageServerHost | undefined {
+export function getActiveLanguageServerHost(): ActiveLanguageServerHost | undefined {
     return activeHost;
 }
 

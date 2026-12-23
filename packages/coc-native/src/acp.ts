@@ -59,12 +59,24 @@ export interface AcpPermissionVerdict {
     lasting: boolean;
 }
 
+/** A running turn, in this process ({@link AcpTurn}) or in coc-server (`RemoteAcpTurn`). */
+export interface AcpTurnHandle {
+    /** Send the prompt, after the `opened` output. */
+    prompt(text: string, attachments?: AcpAttachment[]): void;
+    /** Answer the permission output `ask`. */
+    answer(ask: number, verdict: AcpPermissionVerdict | undefined): void;
+    /** `session/cancel`, then kill the agent 5 s later. */
+    cancel(): void;
+    /** Kill the agent now. */
+    dispose(): void;
+}
+
 /**
  * One turn: the constructor starts the agent and opens the session; send the
  * prompt after the `opened` output. Outputs arrive in order; `ended` or
  * `error` comes last, once, and the agent is gone after it.
  */
-export class AcpTurn {
+export class AcpTurn implements AcpTurnHandle {
     private readonly native: Bindings.NativeAcpTurn;
 
     constructor(options: AcpTurnOptions, onOutput: (output: AcpTurnOutput) => void, addon: NativeAcpAddon = loadNativeAcp()) {
@@ -81,12 +93,10 @@ export class AcpTurn {
         this.native.answer(ask, verdict?.approved ?? false, verdict?.lasting ?? false, verdict === undefined);
     }
 
-    /** `session/cancel`, then kill the agent 5 s later. */
     public cancel(): void {
         this.native.cancel();
     }
 
-    /** Kill the agent now. */
     public dispose(): void {
         this.native.dispose();
     }

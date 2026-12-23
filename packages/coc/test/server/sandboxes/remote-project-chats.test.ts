@@ -490,15 +490,17 @@ describe('remote project chats', () => {
         expect(remoteStartChat).not.toHaveBeenCalled();
     });
 
-    it('names the host a started thread\'s chat lives on, by its host chat id or link id, while the host is reachable', async () => {
+    it('names the host a started thread\'s chat lives on by its server identity, by its host chat id or link id', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
         await settle(created.sandboxId);
-        expect(chats.remoteChatHost('queue_task-1')).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
-        expect(chats.remoteChatHost(created.id)).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
+        const host = { peer: 'remote-identity', label: 'Devbox', chatId: 'queue_task-1' };
+        expect(chats.remoteChatHost('queue_task-1')).toEqual(host);
+        expect(chats.remoteChatHost(created.id)).toEqual(host);
         expect(chats.remoteChatHost('other-chat')).toBeUndefined();
+        // Offline, calls to it fail on the event channel with their own error.
         remoteOnline = false;
-        expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
+        expect(chats.remoteChatHost('queue_task-1')).toEqual(host);
     });
 
     it('keeps last-known links when the remote is offline', async () => {

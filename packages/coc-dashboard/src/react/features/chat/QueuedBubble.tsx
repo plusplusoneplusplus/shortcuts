@@ -118,8 +118,3 @@ export function QueuedFollowUps({ queue, onCancel }: QueuedFollowUpsProps) {
         </section>
     );
 }
-
-/** @deprecated Use QueuedFollowUps instead */
-export function QueuedBubble({ msg, onCancel }: QueuedItemProps) {
-    return <QueuedItem msg={msg} onCancel={onCancel} />;
-}

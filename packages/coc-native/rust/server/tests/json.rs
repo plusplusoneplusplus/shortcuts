@@ -38,12 +38,8 @@ fn reads_no_body_differently_from_protobuf_es() {
         json.as_bytes(),
     ) {
         Some(bytes) => {
-            // A `Struct` read from a body has no order of its own.
-            let json_of = |bytes: &[u8]| -> Option<Value> {
-                serde_json::from_str(&encode_named(name, bytes)?).ok()
-            };
-            let expected = expected.and_then(|hex| json_of(&unhex(hex)));
-            assert_eq!(json_of(&bytes), expected, "{name} {json}");
+            let expected = expected.and_then(|hex| encode_named(name, &unhex(hex)));
+            assert_eq!(encode_named(name, &bytes), expected, "{name} {json}");
             true
         }
         None => false,
@@ -57,6 +53,20 @@ fn reads_no_body_differently_from_protobuf_es() {
         let finite = !json.contains("NaN") && !json.contains("Infinity");
         assert!(reads(name, json, row[1].as_str()) || !finite, "{name} left to Node: {json}");
     }
+}
+
+/// The fields of an object are in JavaScript's order: array indexes, then the
+/// rest as they came.
+#[test]
+fn an_object_keeps_its_order() {
+    let read = |body: &str| {
+        let bytes = decode_named("google.protobuf.Struct", body.as_bytes()).unwrap();
+        encode_named("google.protobuf.Struct", &bytes).unwrap()
+    };
+    let body = r#"{"z":{"b":1,"a":[{"d":null,"c":true}]},"10":1,"y":"x","9":2,"a":3}"#;
+    let ordered = r#"{"9":2,"10":1,"z":{"b":1,"a":[{"d":null,"c":true}]},"y":"x","a":3}"#;
+    assert_eq!(read(body), ordered);
+    assert_eq!(decode_named("google.protobuf.Struct", br#"{"a":"\ud800"}"#), None);
 }
 
 #[test]

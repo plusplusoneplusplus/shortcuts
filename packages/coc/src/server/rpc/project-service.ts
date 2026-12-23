@@ -27,7 +27,7 @@ import { notificationStream, type ProjectNotifier } from '../workspaces/project-
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import { EnvironmentStore } from '../environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
 import { DiscoverReposError, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
