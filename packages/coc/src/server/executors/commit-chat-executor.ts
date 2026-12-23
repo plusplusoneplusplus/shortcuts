@@ -22,7 +22,7 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';
 import { createAddDiffCommentTool } from '../llm-tools/add-diff-comment-tool';
-import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutorOptions, OwnTools } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import {
     buildFollowUpSuggestionsAddon,
@@ -57,20 +57,11 @@ export class CommitChatExecutor extends ChatBaseExecutor {
         this.getWsServer = getWsServer;
     }
 
-    protected async buildModeOptions(
-        task: QueuedTask,
-        prompt: string,
-        workingDirectory: string | undefined,
-    ): Promise<ChatModeAIOptions> {
-        const payload = task.payload as unknown as ChatPayload;
-        const commitChat = payload.context?.commitChat;
-        const commitHash = commitChat?.commitHash ?? '';
+    protected async buildOwnTools(processId: string, payload: ChatPayload, workingDirectory: string | undefined): Promise<OwnTools> {
+        const commitHash = payload.context?.commitChat?.commitHash ?? '';
         const wsId = payload.workspaceId;
-
         const parentHash = await resolveParentHash(commitHash, workingDirectory);
 
-        // Build tools first so we can route the aggregated tool-guidance prose
-        // into the system message via `.appendToolGuidance()`.
         const tools: Tool<unknown>[] = [];
         let toolGuidance = '';
 
@@ -94,7 +85,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
             this.followUpSuggestions.enabled,
             this.followUpSuggestions.count,
         );
-        const searchConversations = buildSearchConversationsAddon(this.store, wsId, toQueueProcessId(task.id));
+        const searchConversations = buildSearchConversationsAddon(this.store, wsId, processId);
         const tavilySearch = buildTavilyWebSearchAddon(this.dataDir);
 
         const disabledLlmTools = this.dataDir && wsId
@@ -108,6 +99,17 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 
         tools.push(...filteredTools);
         toolGuidance += filteredGuidance;
+
+        return { tools, toolGuidance };
+    }
+
+    protected async buildModeOptions(
+        task: QueuedTask,
+        prompt: string,
+        workingDirectory: string | undefined,
+    ): Promise<ChatModeAIOptions> {
+        const payload = task.payload as unknown as ChatPayload;
+        const { tools, toolGuidance } = await this.buildOwnTools(toQueueProcessId(task.id), payload, workingDirectory);
 
         const systemMessage = await systemMessageBuilder()
             .appendGlobalSystemPrompt(this.resolveGlobalSystemPrompt())
