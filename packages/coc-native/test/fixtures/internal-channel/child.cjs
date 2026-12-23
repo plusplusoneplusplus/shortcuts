@@ -26,4 +26,10 @@ const server = http.createServer((req, res) => {
         res.end();
     }
 });
-server.listen(Number(flag('-p')), flag('-H'));
+server.listen(Number(flag('-p')), flag('-H'), () => {
+    // Tell the front which port this server got, as coc's front.ts does.
+    http.request({
+        host: '127.0.0.1', port: process.env.COC_FRONT_INTERNAL_PORT, method: 'POST', path: '/__coc_internal/v1/listening',
+        headers: { 'x-coc-front': process.env.COC_FRONT_SECRET },
+    }).end(JSON.stringify({ port: server.address().port }));
+});

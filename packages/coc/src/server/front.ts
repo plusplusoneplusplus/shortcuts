@@ -11,6 +11,10 @@
  * a client that connects directly (or through the tailnet listener, the
  * pairing port or the Dev Tunnel phone port) cannot claim another address.
  *
+ * This server binds a free loopback port and names it to the front on the
+ * internal channel (server/index.ts), so the front never proxies to a server it
+ * did not start.
+ *
  * The front also says where it listens (`COC_FRONT_HOST`, `COC_FRONT_PORT`):
  * that is the address clients, phones and tunnels use, so the server reports
  * and derives ports from it rather than from its own loopback port.
@@ -18,7 +22,7 @@
  * The front also serves an internal channel for store calls on its own
  * loopback port (`COC_FRONT_INTERNAL_PORT`), authenticated with the same
  * secret; {@link takeFrontConfig} points coc-native's `internalChannel()` at
- * it. No store is owned by the front yet, so nothing calls it.
+ * it. The front owns no store yet.
  *
  * {@link takeFrontConfig} reads the variables and removes the secret and the
  * internal port from the environment, so the agents, terminals and tools this

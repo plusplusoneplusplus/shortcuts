@@ -4,13 +4,13 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 use coc_api::v1::CheckClaudeProxyRequest;
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
-use coc_server::proxy::{self, Readiness, Upstream};
+use coc_server::proxy::{self, Readiness};
 use coc_server::services::{self, Registry};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -66,11 +66,12 @@ async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
     let (node, seen) = fake_node().await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let (_tx, ready) = watch::channel(Readiness::Ready);
+    let (_tx, ready) = watch::channel(Readiness::Ready(node));
     // Keep the sender alive with the proxy.
     std::mem::forget(_tx);
-    let upstream = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-    tokio::spawn(proxy::serve_with(listener, upstream, ready, Registry::for_owners(&owners, node)));
+    let secret = HeaderValue::from_static("s");
+    let local = Arc::new(OnceLock::from(Registry::for_owners(&owners, node)));
+    tokio::spawn(proxy::serve_with(listener, secret, ready, local));
     (addr, seen)
 }
 
