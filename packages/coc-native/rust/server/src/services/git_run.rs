@@ -16,8 +16,10 @@
 //! A clone belongs to no repo yet, so no account is chosen for it: Git signs in
 //! as this computer is set up to.
 //!
-//! Left to Node: notes, and what needs chats, the queue, an AI call,
-//! workspaces or worktrees. A request goes to Node only before anything ran: once an
+//! Removing a worktree is `git_worktrees`'.
+//!
+//! Left to Node: notes, and what needs chats, the queue, an AI call or
+//! workspaces. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
 
 use std::sync::Arc;
@@ -43,7 +45,8 @@ use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
 use super::git_service::{count, flag, invalid, required, s, string, text};
-use super::{failed as failed_to, Answer, Code, ConnectError, Registry};
+use super::{failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
+use crate::chat_database::ChatDatabase;
 use crate::credentials::Credentials;
 use crate::rpc::{repo_root, send_event, Upstream};
 use crate::stores::{GitOps, Stores};
@@ -56,16 +59,17 @@ const NETWORK_OPS: [&str; 6] =
     ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
 
 pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream) {
-    let (node, git_ops) = (node.clone(), stores.git_ops.clone());
+    let (node, git_ops, chats) = (node.clone(), stores.git_ops.clone(), stores.chats.clone());
     let credentials = Credentials::default();
     registry.register_unary("coc.v1.GitService/Run", move |req| {
-        run(node.clone(), git_ops.clone(), credentials.clone(), req)
+        run(node.clone(), git_ops.clone(), chats.clone(), credentials.clone(), req)
     });
 }
 
 async fn run(
     node: Upstream,
     git_ops: Option<Arc<GitOps>>,
+    chats: Option<ChatDatabase>,
     credentials: Credentials,
     req: RunRequest,
 ) -> Result<RunResponse, Answer> {
@@ -74,6 +78,10 @@ async fn run(
     };
     if let Op::Clone(op) = op {
         return tokio::spawn(clone(op)).await.map_err(|error| failed_to("the clone", error))?;
+    }
+    if let Op::RemoveWorktree(id) = op {
+        let chats = chats.ok_or(Answer::Decline)?;
+        return git_worktrees::remove(&chats, &node, req.repo_id, id).await;
     }
     let jobs = git_ops.and_then(|git_ops| git_ops.store());
     if jobs.is_none() && in_background(&op) {
@@ -170,6 +178,7 @@ fn runs_here(op: &Op) -> bool {
                 | Op::Fetch(_)
                 | Op::Push(_)
                 | Op::Clone(_)
+                | Op::RemoveWorktree(_)
         )
 }
 
