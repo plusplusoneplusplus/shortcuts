@@ -20,7 +20,9 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
+use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
+use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::voice::Voice;
 
@@ -34,6 +36,8 @@ pub struct Stores {
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub git_ops: Option<Arc<GitOps>>,
+    /// Goes with `git_ops`.
+    pub auto_pull: Option<AutoPull>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
@@ -44,22 +48,28 @@ pub struct Stores {
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
     /// still holds the text the change was computed from.
     pub settings: bool,
+    pub queue: Option<TaskQueues>,
 }
 
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
+        let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        let queued = chats.clone().filter(|_| owned(StoreId::Queue));
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            auto_pull: git_ops.clone().map(AutoPull::new),
+            git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
-            git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
-            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
+            chats,
             settings: owned(StoreId::Settings),
+            queue: queued.map(TaskQueues::new),
         }
     }
 
@@ -87,6 +97,9 @@ impl Stores {
                 });
             }
         }
+        if let Some(auto_pull) = &self.auto_pull {
+            auto_pull.register(&mut registry);
+        }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {
             let actions = pull_requests.get().cloned();
@@ -100,6 +113,9 @@ impl Stores {
         });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
+        }
+        if let Some(queue) = &self.queue {
+            queue.register(&mut registry);
         }
         if self.settings {
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {

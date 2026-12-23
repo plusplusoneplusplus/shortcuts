@@ -1,5 +1,5 @@
 /**
- * Every area's events and queries for `coc-server` (see `front-events.ts`).
+ * Every area's events, queries and streams for `coc-server` (see `front-events.ts`).
  * An area owns its names in a module of its own that returns a
  * {@link FrontRegistration}; this list only names those modules, one line
  * each, so parallel changes never edit the same line. A name registered twice
@@ -17,9 +17,12 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { queueFrontRegistration, type QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
+import type { ChangeFeed } from './rpc/change-feed';
+import { changesFrontRegistration } from './rpc/changes-front';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
@@ -51,10 +54,14 @@ export interface FrontRegistrationDeps {
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
     cronEnabled: boolean;
+    /** The change signals of every store and watcher. */
+    changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The queues when `coc-server` owns them. */
+    queueLink: QueueLink | undefined;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -65,6 +72,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
+        changesFrontRegistration(deps.changes),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
@@ -75,6 +83,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
+        queueFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),

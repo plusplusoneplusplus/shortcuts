@@ -170,6 +170,10 @@ export interface RustFront {
     /** The URL coc-server printed (its bound address). */
     readonly url: string;
     readonly dataDir: string;
+    /** Everything coc-server and its Node child have printed. */
+    log(): string;
+    /** Kill coc-server without a word, and wait until its Node child has stopped too. The data stays. */
+    kill(): Promise<void>;
     close(): Promise<void>;
 }
 
@@ -181,30 +185,31 @@ export interface RustFront {
  * is ready. `env` is added to this process's environment for the front (and
  * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
  * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
+ * `dataDir` starts it on the data a killed one left.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, terminalEnabled);
+            return await startRustFrontOnce(host, env, terminalEnabled, dataDir);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir?: string): Promise<RustFront> {
     const binary = builtCocServer();
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
-    fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
+    const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
+    if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',
         `  enabled: ${terminalEnabled}`,
         'skills:',
         '  autoUpdate: false',
         '  defaultSkills: []',
         '',
-    ].join('\n'));
+    ].join('\n'));}
     const child = spawn(binary, [
         '--port', '0', '--host', host, '--node', process.execPath, '--entry', COC_ENTRY,
         '--', '-d', dataDir, '--no-drain', '--no-color',
@@ -235,13 +240,21 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         void exited.then(code => {
             clearTimeout(timer);
             // close() removes the folder itself, once the Node child is gone too.
-            if (!closing) {fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });}
+            if (!closing && !keptDataDir) {fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });}
             reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
         });
     });
     return {
         url: baseUrl,
         dataDir,
+        log: () => output,
+        async kill() {
+            closing = true;
+            // The Node child writes to the same pipes: they close once it has stopped too.
+            const gone = new Promise(resolve => child.once('close', resolve));
+            child.kill('SIGKILL');
+            await gone;
+        },
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
             // Windows has no SIGTERM: end the tree, or the Node child outlives its front.

@@ -14,7 +14,7 @@ import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-t
 import { createAddProjectRepoTool } from '../../../src/server/llm-tools/add-project-repo-tool';
 import { registerRepoGroupRoutes, type RepoGroupMembership } from '../../../src/server/workspaces/repo-group-handler';
 import { createRepoGroup, readRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
-import { createWorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import type { Route } from '../../../src/server/types';
 
 describe('add_project_repo', () => {

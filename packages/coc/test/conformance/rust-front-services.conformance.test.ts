@@ -642,7 +642,48 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
     }, 60_000);
 
-    it('fetches, pushes and pulls like the Node server, and refuses an account that is not signed in', async () => {
+    it('changes the My Work lists like the Node server, down to the files', async () => {
+        const repoId = 'my_work';
+        const files = (front: RustFront) => ['Action Items.md', 'Follow Ups.md']
+            .map(name => fs.readFileSync(path.join(front.dataDir, 'repos', repoId, 'notes', name), 'utf8'));
+        const call = async (method: string, request: object) => {
+            const body = JSON.stringify({ repoId, ...request });
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(async front => {
+                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
+                return { method, request, ...answer, body: Buffer.from(answer.body, 'base64').toString(), files: files(front) };
+            }));
+            expect(fromRust).toEqual(fromNode);
+            return JSON.parse(fromRust.body) as { workItem?: { id: string }; archivedCount?: number };
+        };
+        for (const front of [node, rust]) {
+            const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+            fs.mkdirSync(notes, { recursive: true });
+            fs.writeFileSync(path.join(notes, 'Action Items.md'), '# Action Items\n- [ ] Same\n- [ ] Same @due(2026-08-19) #a\n\n## Archive\n- [x] Old\n');
+            fs.writeFileSync(path.join(notes, 'Follow Ups.md'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline\r\n');
+        }
+        for (const request of [
+            {}, { title: ' ' }, { repoId: 'x', title: '' }, { repoId: 'x', title: 'a' }, { title: ' Écrire "le" parser 🎉 ' }, { title: 'Same' },
+            { title: 'Ship @due(2026-09-01) #two' }, { title: 'two\nlines' }, { title: 'Ask', person: ' Sarah ' }, { title: 'Ask', person: 'Bob B.' }, { title: 'x', person: '  ' },
+        ]) {await call('CreateWorkItem', request);}
+        for (const request of [
+            { repoId: 'x' }, {}, { workItem: {} }, { workItem: {}, updateMask: 'person,createdAt' }, { workItem: { id: 'x' }, updateMask: 'archived' },
+            { workItem: { archived: true }, updateMask: 'archived,title' }, { workItem: {}, updateMask: 'archived' }, { workItem: { title: ' ' }, updateMask: 'title' },
+            { workItem: { id: 'x', due: '2026-8-1' }, updateMask: 'due' }, { workItem: { id: 'x', due: '2026-08-01\n' }, updateMask: 'due' }, { workItem: { title: 'a' }, updateMask: 'title' }, { workItem: { id: 'missing' }, updateMask: 'status' },
+        ]) {await call('UpdateWorkItem', request);}
+        for (const [title, person] of [['Mine', ''], ['Theirs', 'Sarah']]) {
+            for (const [fields, updateMask] of [
+                [{ status: 'WORK_ITEM_STATUS_DONE' }, 'status'], [{ status: 'WORK_ITEM_STATUS_CREATED' }, 'status'], [{ due: '2026-10-01' }, 'due'], [{ due: '' }, 'due'],
+                [{ title: ' Renamed ', status: 'WORK_ITEM_STATUS_DONE', due: '2026-99-99' }, 'title,status,due'],
+            ] as const) {
+                const { workItem } = await call('CreateWorkItem', { title: `${title} ${JSON.stringify(fields)}`, person });
+                await call('UpdateWorkItem', { workItem: { id: workItem!.id, ...fields }, updateMask });
+            }
+        }
+        expect((await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' })).archivedCount).toBe(2);
+        await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' });
+    }, 60_000);
+
+    it('fetches, pushes, pulls and clones like the Node server, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const folder = path.join(dir, String(i));
@@ -659,7 +700,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
                 repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
             };
+            fs.mkdirSync(path.join(folder, 'clones'));
             const call = async (method: string, request: JsonObject) => {
+                const clone = request.clone as JsonObject | undefined;
+                if (String(clone?.parentDir ?? '').trim()) {request = { clone: { ...clone, parentDir: path.join(folder, String(clone!.parentDir)) } };}
                 const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...request }));
                 // Git names the folder with forward slashes on Windows too.
                 const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
@@ -702,6 +746,12 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 expect(await pull(op)).toMatchObject({ status: 'success' });
             }
             same('log', '--all', '--format=%H %s');
+
+            const url = '../remote.git';
+            for (const [clone, answer] of [
+                [{ url: ` ${url} ` }, 'remote"'], [{ url, dirName: ' named ' }, 'named"'], [{ url }, 'already exists'],
+                [{ url: '../gone.git' }, 'does not exist'], [{ url, parentDir: 'gone' }, 'gone'], [{ url: ' ' }, 'required'], [{ url, parentDir: ' ' }, 'required'],
+            ] as const) {expect(await both({ clone: { parentDir: 'clones', ...clone } })).toContain(answer);}
 
             // The account chosen for the host is gone, or the list can't be read: nothing else is tried.
             await Promise.all(sides.map(side => side.onGitHub()));
