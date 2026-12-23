@@ -141,11 +141,6 @@ export function loadWorkspaceMcpConfig(workingDirectory: string, forceReload = f
     return loadMcpConfigFromPath(getWorkspaceMcpConfigPath(workingDirectory), 'workspace', forceReload);
 }
 
-/** Convenience wrapper for async contexts; the load itself is synchronous. */
-export async function loadDefaultMcpConfigAsync(forceReload = false): Promise<MCPConfigLoadResult> {
-    return loadDefaultMcpConfig(forceReload);
-}
-
 /** Merge default and explicit MCP servers; explicit entries win, explicit `{}` disables all. */
 export function mergeMcpConfigs(
     defaultConfig: Record<string, MCPServerConfig>,

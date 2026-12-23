@@ -417,10 +417,6 @@ export function isInheritedLensChatMode(value: unknown): value is InheritedLensC
     return candidate.inherited === true && candidate.source === 'features.commitChatLens';
 }
 
-export function hasRalphContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.ralph;
-}
-
 export function isRalphMode(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && payload.mode === 'ralph';
 }

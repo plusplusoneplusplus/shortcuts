@@ -167,15 +167,35 @@ pub(crate) fn copy_tree(source: &str, to: &str, verbatim_links: bool) -> Result<
             copy_tree(&from, &dest, verbatim_links)?;
         } else if entry.is_file {
             copy_file(&from, &dest)?;
-        } else if let Ok(link) = fs::read_link(&from) {
-            let resolved = resolve(&dirname(&from), &[&link.to_string_lossy()]);
-            let link =
-                if verbatim_links { link.to_string_lossy().into_owned() } else { resolved.clone() };
-            symlink(Path::new(&link), Path::new(&dest), Path::new(&resolved))
-                .map_err(|e| node_error(&e, "symlink", Some(&link), Some(&dest)))?;
+        } else {
+            copy_link(&from, &dest, verbatim_links)?;
         }
     }
     Ok(())
+}
+
+/// Copy a link; anything else that is no file or folder is left out.
+fn copy_link(from: &str, dest: &str, verbatim: bool) -> Result<(), String> {
+    let Ok(link) = fs::read_link(from) else { return Ok(()) };
+    let resolved = resolve(&dirname(from), &[&link.to_string_lossy()]);
+    let link = if verbatim { link.to_string_lossy().into_owned() } else { resolved.clone() };
+    symlink(Path::new(&link), Path::new(dest), Path::new(&resolved))
+        .map_err(|e| node_error(&e, "symlink", Some(&link), Some(dest)))
+}
+
+/// `fs.cp(from, dest, { recursive: true })` of a file, folder or link to a
+/// path that is not there yet.
+pub(crate) fn copy_entry(from: &str, dest: &str) -> Result<(), String> {
+    let kind = fs::symlink_metadata(from)
+        .map_err(|e| node_error(&e, "lstat", Some(from), None))?
+        .file_type();
+    if kind.is_dir() {
+        copy_tree(from, dest, false)
+    } else if kind.is_file() {
+        copy_file(from, dest)
+    } else {
+        copy_link(from, dest, false)
+    }
 }
 
 #[cfg(unix)]
