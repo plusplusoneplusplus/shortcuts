@@ -150,6 +150,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Every path rule takes an explicit Node `path` flavour (`NodePath`), and the file system sits behind `RootFs`, so Windows behaviour (drive letters, UNC, backslashes, case-insensitive keys) is replayed on any host. Wrapper functions take an optional `platform` for tests; production uses the host.
 - `rust/core/tests/fixtures/notes_roots/golden.json` pins the TypeScript it replaced: path-only cases in both flavours, in-memory file system scenarios in both flavours (Rust only), and real temp-directory scenarios (`tests/notes_roots.rs` and `test/notes-roots-boundary.test.ts`). Regenerate with `generate-golden.cjs`, which runs the pre-port sources from git.
 
+### Skills
+
+- `skills` (`src/skills.ts`) reads skill folders. `lists` merges the ones a workspace's chats can use (member repos, repo, global, global extra, extra, OneDrive; the first folder with a name wins, then most recently used first). Folders are read at once and shared by lists built together; OneDrive is waited for at most 300 ms, then counts with the skills it last had. `mirror` copies bundled skills into Claude's commands or Codex's skills folder and touches only copies that carry CoC's marker.
+- coc looks up the folders to read, caches each workspace's list and turns skills into API messages.
+- `rust/core/tests/fixtures/{skills,skill_lists}/golden.json` pin the TypeScript they replaced (`tests/skills.rs`, `tests/skill_lists.rs`, `test/skills-boundary.test.ts`).
+
 ### Task files and file previews
 
 - `task_files` (`src/task-files.ts`) serves a repo's task files. `TaskFiles` holds the tree over every task root (`forge_tasks::scan`), reads, writes with a last-known time, creates, renames, statuses, moves (across repos too), archiving, deletes and the task folder settings. `WorkspacePreviews` finds the file a chat link means (the repo, a project's member repos, sandbox checkouts) and reads its preview.
@@ -209,6 +215,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `live_relays` (`src/live-relays.ts`) decides both relays that ask one open dashboard window something over `/ws`: agent browser commands (`browser.rs`: windows, turns, navigation prompts, human takeover) and dashboard discovery (`dashboard.rs`). A Rust operation returns ordered effects; `LiveRelay` carries them out and owns the sockets, promises, time limits and abort signals. coc's `server/streaming/` classes add the live settings and the saved site approvals.
 - A window's answer counts only from the window that was asked, and only when every field checks out (`browser_result.rs`). Unknown fields are refused, so a new result field needs adding there first.
 - `rust/core/tests/fixtures/live_relays/golden.json` pins the TypeScript state machines they replaced (`tests/live_relays.rs`, coc's `test/server/streaming/live-relays-golden.test.ts`).
+
+### Decisions
+
+- `decisions` (`src/decisions.ts`) checks a decision request, words the prompt and reads the model's answer; coc's `server/decisions/` calls the model. Choices, scores, legends and confidence always come from code, never from the model's text.
+- A request's state is untrusted: it is sent once, inside `<state>`, with `<` escaped. Keep it out of the rules part of the prompt.
+- `rust/core/tests/fixtures/decisions/golden.json` pins the TypeScript they replaced (`tests/decisions.rs`, `test/decisions-boundary.test.ts`).
 
 ### Workspace folders
 

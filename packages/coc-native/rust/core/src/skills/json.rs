@@ -78,7 +78,7 @@ pub fn parsed_to_json(parsed: &ParsedSkillMd) -> String {
     out
 }
 
-fn write_skill(out: &mut String, skill: &SkillEntry) {
+fn write_skill(out: &mut String, skill: &SkillEntry, more: &[(&str, &str)]) {
     out.push('{');
     write_key(out, "name");
     write_str(out, &skill.name);
@@ -93,19 +93,28 @@ fn write_skill(out: &mut String, skill: &SkillEntry) {
     write_array(out, &skill.references, |out, name| write_str(out, name));
     write_key(out, "scripts");
     write_array(out, &skill.scripts, |out, name| write_str(out, name));
+    for (key, value) in more {
+        write_key(out, key);
+        write_str(out, value);
+    }
     out.push('}');
 }
 
 /// `JSON.stringify` of one skill as the TypeScript built it.
 pub fn skill_to_json(skill: &SkillEntry) -> String {
+    skill_to_json_with(skill, &[])
+}
+
+/// [`skill_to_json`] with text fields added.
+pub fn skill_to_json_with(skill: &SkillEntry, more: &[(&str, &str)]) -> String {
     let mut out = String::new();
-    write_skill(&mut out, skill);
+    write_skill(&mut out, skill, more);
     out
 }
 
 /// `JSON.stringify` of a skill list.
 pub fn skills_to_json(skills: &[SkillEntry]) -> String {
     let mut out = String::new();
-    write_array(&mut out, skills, write_skill);
+    write_array(&mut out, skills, |out, skill| write_skill(out, skill, &[]));
     out
 }

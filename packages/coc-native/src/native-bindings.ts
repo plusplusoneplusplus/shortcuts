@@ -3799,12 +3799,6 @@ export interface CopilotCliSessionQuery {
   limit?: number
 }
 
-/**
- * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
- * or `null` when it carries no usable numbers.
- */
-export declare function copilotCompactContextUsage(contextWindowJson?: string | undefined | null): string | null
-
 /** What `ensureCopilotFolderTrusted` did. */
 export interface CopilotFolderTrust {
   /** The folder as stored and compared. */
@@ -3999,6 +3993,9 @@ export interface DashboardChatReference {
   processId: string
   artifactPath?: string
 }
+
+/** Runs one operation (`op` names it; see `decisions::run`). */
+export declare function decisionRun(opJson: string): string
 
 /** Decode a base64 data URL; only an image one with `images_only`. */
 export declare function decodeDataUrl(dataUrl: string, imagesOnly: boolean): DecodedDataUrl | null
@@ -5786,10 +5783,24 @@ export interface LineColumn {
 }
 
 /**
+ * `<dataDir>/skills` as `readSkillFolder` answers it, in the order of
+ * `preferences.json`'s `globalSkillUsage`.
+ */
+export declare function listGlobalSkills(dataDir: string): Promise<string>
+
+/**
  * The workspace's notes root list: default, task-derived, then the
  * configured roots that are not a task root.
  */
 export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
+
+/**
+ * The skills a workspace's chats can use (`core::skills::lists`), as the JSON
+ * text of `readSkillFolder` entries with `source`, `folderPath`,
+ * `sourceRepoId?` and `folderLabel?`. Rejects when an extra folder's path
+ * can't be resolved on this machine.
+ */
+export declare function listWorkspaceSkills(request: WorkspaceSkillsRequest): Promise<string>
 
 /**
  * `{ description?, parameters }` of a tool as JSON; undefined when the addon
@@ -6013,6 +6024,21 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
+
+/**
+ * Copy the bundled skills in `skillsDir` into a provider's folder
+ * (`core::skills::mirror`): as `<name>.md` files for `commands`, as whole
+ * folders for `folders`. Up-to-date copies and the user's own files are left
+ * alone and not reported.
+ */
+export declare function mirrorBundledSkills(layout: 'commands' | 'folders', skillsDir: string, targetDir: string): Promise<Array<MirroredSkill>>
+
+/** A bundled skill that was copied, updated or could not be. */
+export interface MirroredSkill {
+  skillName: string
+  status: 'copied' | 'updated' | 'failed'
+  error?: string
+}
 
 /** The text to show for a provider's failed answer. */
 export declare function modelQueryError(error?: string | undefined | null): string
@@ -10042,6 +10068,19 @@ export declare function shortHostName(host: string): string
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
 
+/** A repo whose skills a project's own workspace inherits. */
+export interface SkillMemberRepo {
+  workspaceId: string
+  name?: string
+  rootPath: string
+}
+
+/** Another workspace, to name the repo an extra folder belongs to. */
+export interface SkillWorkspace {
+  id: string
+  rootPath: string
+}
+
 /**
  * Every run as the storage snapshot exports it, as JSON text:
  * `[[repoId, runs], ...]` in the order each repo's newest run appears.
@@ -11206,6 +11245,23 @@ export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): 
 
 /** True when a workspace root holds `.git`. */
 export declare function workspaceHasGitDirectory(root: string): boolean
+
+/** Whose skills to list, and the folders the caller looked up for it. */
+export interface WorkspaceSkillsRequest {
+  workspaceId: string
+  rootPath: string
+  /** Holds the global `skills` folder and the workspace's usage times. */
+  dataDir?: string
+  homeDir: string
+  members: Array<SkillMemberRepo>
+  /** The workspace's extra folders, absolute or relative to its root. */
+  extraFolders: Array<string>
+  /** Folders set for every workspace, absolute or under `~`; others are skipped. */
+  globalExtraFolders: Array<string>
+  /** Waited for only briefly; see `core::skills::lists`. */
+  oneDriveDirs: Array<string>
+  workspaces: Array<SkillWorkspace>
+}
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
