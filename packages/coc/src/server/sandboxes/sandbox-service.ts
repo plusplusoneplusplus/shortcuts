@@ -61,6 +61,11 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /**
+     * Called after every sandbox record save (status, pull requests, removal):
+     * the server that a sandbox is hosted for is told through it.
+     */
+    onRecordSaved?: (record: SandboxInfo) => void;
     /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
     cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
@@ -197,7 +202,10 @@ export class SandboxService {
                 // Listed on every sandbox read and thread listing: kept in memory
                 // between writes, so a read never waits on SQLite.
                 get: id => records.getCached(RECORDS_KEY, id),
-                put: record => records.put(RECORDS_KEY, record.id, record),
+                put: record => {
+                    records.put(RECORDS_KEY, record.id, record);
+                    options.onRecordSaved?.(record);
+                },
                 list: () => records.listCached(RECORDS_KEY),
             },
             activity: this.activity,

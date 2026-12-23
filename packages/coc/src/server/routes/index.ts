@@ -1328,6 +1328,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const sandboxService = new SandboxService({
             dataDir,
             store,
+            // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
+            onRecordSaved: record => opts.changeFeed?.notifyIn(record.workspaceId, 'sandboxes'),
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.
@@ -1557,7 +1559,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             registerThreadRuns({ channel: opts.peerChannel, runEnded: (project, run, from) => remoteProjectChats.runEnded(project, run, from) });
             // Hosts push their sandbox changes: thread results and lists update at once.
             if (opts.changeFeed) {
-                registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, report: () => remoteProjectChats.report() });
+                registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, hostChanged: from => remoteProjectChats.hostChanged(from) });
             }
         }
     }

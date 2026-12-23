@@ -1,7 +1,8 @@
 /**
  * `sandboxes.changed`: a sandbox host tells the server a sandbox was made for
- * that its chats there changed, so that server reads them at once (thread
- * results, questions, the Threads list) instead of waiting for its next pull.
+ * that its chats or the sandbox record (status, pull requests, removal)
+ * changed, so that server reads them at once (thread results, questions, PR
+ * events, the Threads list). It has no timed pull for hosts that signal.
  *
  * The host is usually a remote the other server dials; it cannot call back,
  * so the signal waits in the channel's outbox until that server's stream
@@ -35,13 +36,13 @@ export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): 
             try {
                 options.channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
             } catch {
-                // The channel is closed (shutdown) or its store failed: the peer's minute pull still runs.
+                // The channel is closed (shutdown) or its store failed: the peer reads this host again when it reconnects.
             }
         }
         pending.clear();
     };
     const unlisten = options.feed.listen((topic, workspaceId) => {
-        if (topic !== 'chats' || !workspaceId) return;
+        if ((topic !== 'chats' && topic !== 'sandboxes') || !workspaceId) return;
         const origin = options.hostedFor(workspaceId);
         if (!origin) return;
         pending.add(origin);
@@ -61,15 +62,19 @@ export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): 
 export interface SandboxChangeHandlerOptions {
     channel: Pick<PeerChannel, 'on'>;
     feed: Pick<ChangeFeed, 'notify'>;
-    /** Read the threads' hosts again (thread results, questions, PR events). */
-    report(): Promise<void>;
+    /**
+     * Read the threads on server `from` (by identity) again: thread results,
+     * questions, PR events. The host stays marked to be read until a read of
+     * it succeeds, so a failed read is tried again.
+     */
+    hostChanged(from: string): Promise<void>;
 }
 
 /** Origin side: a host's signal re-reads its threads and refreshes dashboards' thread lists. */
 export function registerSandboxChanges(options: SandboxChangeHandlerOptions): void {
-    options.channel.on(SANDBOXES_CHANGED, () => {
+    options.channel.on(SANDBOXES_CHANGED, event => {
         options.feed.notify('sandboxes');
         // Not awaited: a long pass must not hold the host's stream.
-        void options.report().catch(() => undefined);
+        void options.hostChanged(event.from).catch(() => undefined);
     });
 }

@@ -68,8 +68,6 @@ const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
 const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
-/** With every watched thread's host pushing its changes, the pull is only a backstop. */
-const REPORT_BACKSTOP_MS = 60_000;
 /**
  * How long a completed run a remote lists waits for that server's own
  * `thread.run` event, which comes after the events of earlier runs.
@@ -200,8 +198,9 @@ export interface RemoteProjectChatsOptions {
     dataDir: string;
     /**
      * Whether remote `serverId` pushes its sandbox changes over the event
-     * channel now (connected, and new enough). Threads on such hosts are
-     * reported on each push, and pulled only every minute as a backstop.
+     * channel now (connected, and new enough). Threads on such hosts are read
+     * when they push, and when marked to be read again (see
+     * {@link RemoteProjectChats.hostChanged}); there is no timed pull for them.
      */
     pushesChanges?: (serverId: string) => boolean;
     store: ProcessStore;
@@ -365,8 +364,20 @@ export class RemoteProjectChats {
     /** Links whose server is being asked for their sandbox now. */
     private readonly asking = new Set<string>();
     private reporting?: Promise<void>;
-    private lastReportAt = 0;
     private reportAgain = false;
+    /**
+     * Hosts (server ids) to read again, each with the mark's generation: set
+     * at start, when a host connects again and on each of its signals, and
+     * cleared only by a pass that read the host and left nothing there to
+     * ask again. A signal during a pass makes a newer generation, which that
+     * pass does not clear.
+     */
+    private readonly toRead = new Map<string, number>();
+    private markGeneration = 0;
+    /** Whether each host pushed its changes when last asked: a host that starts pushing again is marked. */
+    private readonly pushedBefore = new Map<string, boolean>();
+    /** Hosts whose current pass left something to ask again (a failed read, a PR event or run that waits). */
+    private readonly askAgain = new Set<string>();
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
     /** When each remembered PR's state was last read (by URL), and the reads in flight. */
@@ -799,17 +810,38 @@ export class RemoteProjectChats {
     }
 
     /**
-     * Whether the timed pull should run now: always while some watched thread's
-     * host does not push its changes (local sandboxes, older or disconnected
-     * remotes), else once a minute.
+     * A host signalled that its sandboxes changed (`from` is its server
+     * identity): mark it to be read and read now.
+     */
+    hostChanged(from: string): Promise<void> {
+        const serverId = this.options.remoteServers.list().find(server => server.serverIdentity === from)?.id;
+        if (serverId) this.markToRead(serverId);
+        return this.report();
+    }
+
+    private markToRead(serverId: string): void {
+        this.toRead.set(serverId, ++this.markGeneration);
+    }
+
+    /**
+     * Whether the timed pass should run now: while some watched thread's host
+     * does not push its changes (local sandboxes, older or disconnected
+     * remotes), or a pushing host is marked to be read again (see
+     * {@link toRead}). Otherwise its pushes alone start a pass.
      */
     reportDue(): boolean {
-        if (this.now().getTime() - this.lastReportAt >= REPORT_BACKSTOP_MS) return true;
         const pushes = this.options.pushesChanges;
         if (!pushes) return true;
         try {
             const links = this.allLinks();
-            return rule('due', { links, pushing: [...new Set(links.map(link => link.serverId))].filter(serverId => pushes(serverId)) });
+            const pushing = [...new Set(links.map(link => link.serverId))].filter(serverId => {
+                const now = pushes(serverId);
+                // At start and on each reconnect: signals sent while away may have expired.
+                if (now && !this.pushedBefore.get(serverId)) this.markToRead(serverId);
+                this.pushedBefore.set(serverId, now);
+                return now && !this.toRead.has(serverId);
+            });
+            return rule('due', { links, pushing });
         } catch {
             return true;
         }
@@ -831,7 +863,9 @@ export class RemoteProjectChats {
 
     private async reportOnce(): Promise<void> {
         if (!this.options.reportRun) return;
-        this.lastReportAt = this.now().getTime();
+        // Marks this pass may clear: a signal during it makes a newer one.
+        const marks = new Map(this.toRead);
+        this.askAgain.clear();
         // One listing per host and project per pass, shared by its threads.
         const listings = new Map<string, Promise<Listing | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
@@ -853,6 +887,9 @@ export class RemoteProjectChats {
         } catch (error) {
             console.error('[remote-project-chats] Could not post held thread results:', error);
         }
+        for (const [serverId, generation] of marks) {
+            if (!this.askAgain.has(serverId) && this.toRead.get(serverId) === generation) this.toRead.delete(serverId);
+        }
     }
 
     /** Finds the link's finished run for {@link offerRuns}; `'running'` when its thread is still starting, running or unreadable. */
@@ -872,6 +909,7 @@ export class RemoteProjectChats {
                 listings.set(listingKey, listing);
             }
             live = await listing;
+            if (!live) this.askAgain.add(link.serverId);
             if (live && !rule<boolean>('listingCurrent', { read: live.read, floor: this.floors.get(id) ?? 0 })) live = undefined;
             if (live) this.floors.set(id, live.read);
         }
@@ -891,6 +929,7 @@ export class RemoteProjectChats {
             try {
                 last = await host!.lastChat(at.workspaceId, at.processId!);
             } catch {
+                this.askAgain.add(link.serverId);
                 return 'running'; // Not answered: ask again next pass.
             }
             ({ link: at, heard, next } = step({ last }));
@@ -904,6 +943,8 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             case 'event': {
                 const pending = await this.reportPullRequestEvent(at, sandbox!, host!.serverIdentity, next.terminalOnly);
+                // The parent chat could not take it yet: read the host again.
+                if (pending) this.askAgain.add(link.serverId);
                 if (next.then === 'resolved') {
                     const current = this.links.get(projectId, id);
                     if (!pending && current) this.store({ link: current, put: rule('resolved', { link: current, sandbox }, this.now()) });
@@ -912,8 +953,12 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             }
             case 'read': {
-                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) return 'running';
+                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) {
+                    this.askAgain.add(link.serverId);
+                    return 'running';
+                }
                 const result = await host!.readResult(sandbox!.workspaceId, chat!).catch(() => undefined);
+                if (!result) this.askAgain.add(link.serverId);
                 const current = this.links.get(projectId, id);
                 if (!current) return;
                 const { put, run } = rule<{ put?: StoredLink; run?: ReportedRun }>('resultRead', {
